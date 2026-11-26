@@ -2583,7 +2583,9 @@ Each step lands on its own.
                    the grown size, and fails there: beyond the workspace's old frame the root
                    shows its own clear colour, since be-root draws no backdrop behind a child (be-host's
                    `Backdrop`, from the child's reported backdrop), so its target is left out
-                   until it does. Its own target (`:grown-web-host-test`) fails on its base
+                   until it does; reading the root's canvas with `drawImage` after its
+                   control moved to an offscreen canvas gives the frame it last committed.
+                   Its own target (`:grown-web-host-test`) fails on its base
                    too: the host's renderer makes no opaque WebGL clear before the test reads it.
            With counterparts whose paintings match be-host's: the desktop shell, F6 between
            views, the lock screen on Super+L (4g7g1), the groups 4g7g2a and 4g7g2b built, and the
