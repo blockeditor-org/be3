@@ -1470,9 +1470,7 @@ fn DocumentOrderFixture() -> NodeId {
         <Frame width=40.0 height=20.0 fill={BLUE} />
     };
     let second = view! {
-        <Frame width=40.0 padding={Sides::all(4.0)} fill={BLUE}>
-            {inner}
-        </Frame>
+        <Frame width=40.0 padding={Sides::all(4.0)} fill={BLUE}>{inner}</Frame>
     };
     let names = [
         (first, "first"),
@@ -1494,11 +1492,7 @@ fn DocumentOrderFixture() -> NodeId {
     };
     view! {
         <List spacing=12.0>
-            <List direction={Direction::Horizontal} spacing=8.0>
-                {first}
-                {second}
-                {third}
-            </List>
+            <List direction={Direction::Horizontal} spacing=8.0>{first}{second}{third}</List>
             <Text color={INK}>{report}</Text>
             <Button id="document_order.sort" label="Sort" on_click={sort} />
         </List>

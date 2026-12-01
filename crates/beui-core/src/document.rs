@@ -908,7 +908,12 @@ impl Document {
         let mut at = node;
         while let Some(parent) = self.arena.parent(at) {
             let children = self.arena.get(parent).children();
-            path.push(children.iter().position(|child| *child == at).unwrap_or(usize::MAX));
+            path.push(
+                children
+                    .iter()
+                    .position(|child| *child == at)
+                    .unwrap_or(usize::MAX),
+            );
             at = parent;
         }
         if Some(at) != self.root {
