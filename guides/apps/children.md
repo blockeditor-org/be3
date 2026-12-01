@@ -212,7 +212,10 @@ for drawing and for the pointer, but not the children inside it.
   handle takes back only the frame the child took over, keeping it active and
   the keyboard where it is, under be-host as under a root. A promotion made during a
   press that began over the child replays that press in the child from where
-  it went down (`be-host/src/compositor/app_view/handoff.rs`); a press already
+  it went down (`be-host/src/compositor/app_view/handoff.rs`, and under a root
+  be-sdk-root's `handoff`, which also gives the child the keyboard and waits for
+  one that takes the frame to be drawn at its new size and, if it pans and zooms,
+  laid out with its new view, `frame-report.laid-view`); a press already
   released is replayed only within half a second.
 - **Live**: the child is the whole of what the editor shows (the slide a
   presentation edits), live from placement, never taken away.
