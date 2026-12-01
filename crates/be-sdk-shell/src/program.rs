@@ -32,6 +32,8 @@ const PICTURE_SIZE: Size = Size::Xl3;
 const BODY_SPACING: Space = Space::Lg;
 const BUTTON_SPACING: Space = Space::Md;
 const BODY_PADDING: Space = Space::Xl3;
+/// How tall a placeholder's list of windows to pick grows before it scrolls.
+const PICK_LIST_LENGTH: Size = Size::Custom(320.0);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProgramRecord {
@@ -1083,11 +1085,14 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
         true => format!("{} is not shown", name.get()),
         false => format!("{} is not running", name.get()),
     });
-    let program_id = untrack(|| {
-        record.with(|record| record.as_ref().map(|record| record.program_id.clone()))
-    })
-    .filter(|program_id| !program_id.is_empty());
-    let program_id = create_memo(move || program_id.clone());
+    let program_id = create_memo(move || {
+        record.with(|record| {
+            record
+                .as_ref()
+                .map(|record| record.program_id.clone())
+                .filter(|program_id| !program_id.is_empty())
+        })
+    });
     let open_variant = create_memo(move || match picks.get() {
         true => ButtonVariant::Secondary,
         false => ButtonVariant::Primary,
@@ -1128,13 +1133,15 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
                         >|handle: PopoverHandle| {
                             let close = handle.close;
                             view! {
-                                <PickableList
-                                    editor
-                                    prefix={format!("workspace.placeholder.{}.pick", tab.value())}
-                                    program_id={program_id.get_untracked()}
-                                    launch={Some(tab.value())}
-                                    on_picked={Callback::new(move |()| close.call(()))}
-                                />
+                                <Scroll max_length={Some(PICK_LIST_LENGTH)} bleed=Bleed::POPOVER>
+                                    <PickableList
+                                        editor
+                                        prefix={format!("workspace.placeholder.{}.pick", tab.value())}
+                                        program_id={program_id.get_untracked()}
+                                        launch={Some(tab.value())}
+                                        on_picked={Callback::new(move |()| close.call(()))}
+                                    />
+                                </Scroll>
                             }
                         }</Popover>
                     </Show>

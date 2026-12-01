@@ -7,7 +7,7 @@ const UNCLAIMED_KEPT: usize = 32;
 pub struct Launch {
     pub process_id: Option<u32>,
     /// When that process started (`Desktop::process_started`), so a pid Windows reuses after it
-    /// exits is never taken for it.
+    /// exits is never taken for it: a launch with a process and no start time is let go.
     pub started: Option<u64>,
     pub program: Option<String>,
     pub command: Vec<String>,

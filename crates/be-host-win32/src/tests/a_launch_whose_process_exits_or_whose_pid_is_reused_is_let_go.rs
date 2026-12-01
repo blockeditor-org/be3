@@ -36,4 +36,14 @@ fn a_launch_whose_process_exits_or_whose_pid_is_reused_is_let_go() {
         model.snapshot().entries.is_empty() && !model.watching(),
         "nor is a process that got its pid afterwards taken for it"
     );
+
+    model.launched(Launch {
+        started: None,
+        ..paint(0)
+    });
+    model.update(&desktop, &[Event::Tick]);
+    assert!(
+        !model.watching(),
+        "and a launch whose start is unknown cannot be told from a stranger, so it is let go"
+    );
 }

@@ -3,7 +3,7 @@ use super::*;
 fn launch(process_id: Option<u32>, program: &str, target: &str, number: u64) -> Launch {
     Launch {
         process_id,
-        started: None,
+        started: Some(0),
         program: Some(program.to_owned()),
         command: vec![target.to_owned()],
         launch: Some(number),
