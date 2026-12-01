@@ -36,8 +36,6 @@ pub struct ScreenTelling {
     pub screen_statuses: Vec<ChildStatus>,
     /// Whether it is visible to others (`editor-event.presence`), read only as it opens.
     pub presence: bool,
-    /// Whether one of its views presents.
-    pub presenting: bool,
 }
 
 impl Serving {
@@ -109,7 +107,6 @@ impl Serving {
                     contacts_moved,
                     screen_statuses: screen.screen_statuses,
                     presence: screen.presence,
-                    presenting: screen.presenting,
                 },
                 &mut channel_news,
                 &mut opened,

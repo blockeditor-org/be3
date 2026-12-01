@@ -16,9 +16,23 @@ use crate::heads::{HeadRead, Heads};
 use crate::members::{Members, NamesRead};
 use crate::published::Published;
 
+/// Counts every instance that came or went, in any app: what the host looks at to know the
+/// blocks editors show may have changed (`roles_revision`).
+static ROLES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How many instances ever came or went.
+pub fn roles_revision() -> u64 {
+    ROLES.load(std::sync::atomic::Ordering::Acquire)
+}
+
+fn roles_changed() {
+    ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+}
+
 mod blocks;
 mod children;
 mod instance;
+mod lifecycle;
 mod network;
 mod pass;
 mod services;
@@ -213,6 +227,8 @@ pub enum ServedEvent {
         block: Uuid,
         access: be_sdk_api::AccessLevel,
     },
+    /// It closed.
+    Closed,
     /// It answered a render of a copied representation asked of it (`Serving::render_clip`).
     Rendered {
         request: u64,
@@ -519,6 +535,7 @@ impl InstanceBlocks {
     }
 
     pub fn new(role: InstanceRole) -> Self {
+        roles_changed();
         Self {
             role,
             state: InstanceState::default(),

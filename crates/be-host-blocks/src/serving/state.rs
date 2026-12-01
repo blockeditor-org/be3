@@ -35,6 +35,10 @@ pub struct InstanceState {
     /// Whether it asked to be shown as a card (`shell-message.show-card`).
     pub card: bool,
     pub menus: BTreeMap<ViewId, Vec<be_sdk_api::MenuEntry>>,
+    /// Whether it said it presents (`shell-message.present`).
+    pub presenting: bool,
+    /// Whether it shows within an instance that presents, as its placer has it.
+    pub presented: bool,
     /// Whether it was last told it is presenting (`editor-event.presenting-changed`).
     pub reported_presenting: bool,
     pub published: Watched,

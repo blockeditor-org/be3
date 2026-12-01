@@ -96,6 +96,11 @@ impl Serving {
                 }
                 served.state.dialog.answer = Some(answer);
             }
+            ShellMessage::Present(presenting) => {
+                let changed = served.state.presenting != presenting;
+                served.state.presenting = presenting;
+                return Ok(changed);
+            }
             ShellMessage::ShowCard(card) => {
                 if served.state.card == card {
                     return Ok(false);

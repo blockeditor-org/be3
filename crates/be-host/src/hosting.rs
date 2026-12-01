@@ -132,7 +132,7 @@ impl Hosts {
         let starting = self.running.values().any(|running| !running.ready);
         let revisions = (
             be_host_stack::lease_revision(),
-            be_host_runtime::roles_revision(),
+            be_host_blocks::serving::roles_revision(),
         );
         if !graph_changed && !starting && self.seen == Some(revisions) {
             return;
@@ -244,7 +244,7 @@ impl Hosts {
         self.tell_runtime();
         self.seen = Some((
             be_host_stack::lease_revision(),
-            be_host_runtime::roles_revision(),
+            be_host_blocks::serving::roles_revision(),
         ));
     }
 
