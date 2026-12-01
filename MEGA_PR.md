@@ -243,6 +243,7 @@ Landed on 2026-11-24:
 - `tools-test-parts-paint-accept`: `buck2 test` runs a run_apart test as its parts (be-host-runtime's no longer times out), and be-lib-paint-accept is the one acceptance of paintings for verify and `./scripts/test --update`, which now skips and names stale paintings. The bootstrap half goes live only once CI publishes a release and its pin lands.
 - `host-adapter-5e2a1`: an instance's role is held once (file saving and links go through ServingHost); an instance's state apart from its screens and blocks is be-host-blocks' InstanceState (5e2a–d sliced in the plan).
 - `host-adapter-5e2a2`: an instance's state lives in Serving's per-instance entry; Serving holds everything of a forwarded instance but its screens.
+- `canvas-text-draft`: a new canvas text box is a local draft until its first keystroke writes it, so an untouched box leaves nothing and peers see nothing; one undo removes the box and its typing.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
