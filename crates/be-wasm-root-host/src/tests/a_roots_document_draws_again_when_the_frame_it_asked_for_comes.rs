@@ -15,6 +15,8 @@ fn a_roots_document_draws_again_when_the_frame_it_asked_for_comes() {
                 window: window(),
                 describe: false,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             Instant::now() + PATIENT,
         )
@@ -50,6 +52,8 @@ fn a_roots_document_draws_again_when_the_frame_it_asked_for_comes() {
             window: window(),
             describe: false,
             phone: false,
+            held: None,
+            presents_late: false,
         },
         Instant::now() + PATIENT,
     )

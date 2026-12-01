@@ -138,6 +138,13 @@ struct State {
     /// pane each of its screens' trees hangs under, as be-host labels its own.
     name: Option<String>,
     wire: Wire,
+    /// What the app sent from its first present on, kept while the root's host takes presents
+    /// in late (`set_drive`, `drive present late`) until the root's next frame hears it first,
+    /// so a frame is drawn between the app's layout and its present.
+    late: Vec<Heard>,
+    /// What the app sent while the root's host holds it back (`set_drive`, `drive hold`),
+    /// heard in order, after `late`, once the hold ends.
+    withheld: Vec<Heard>,
     /// The app's run: its session, pacing, holds and layout. The root holds no answers for a
     /// later poll, so its holds keep only layouts.
     run: Run<()>,
@@ -568,6 +575,8 @@ impl Embedded {
             app,
             name: None,
             wire: Wire::default(),
+            late: Vec::new(),
+            withheld: Vec::new(),
             run,
             fonts,
             told_types: 0,
@@ -805,7 +814,10 @@ impl Embedded {
                 state.fail(format!("its module did not load within {LOAD_TIMEOUT:?}"));
             }
             state.run.session.tick(millis(now));
+            // What a late present or a hold kept is heard as the frame starts.
+            state.take_in(Vec::new(), false);
             state.failed_session();
+            state.flush();
             // Asked to describe its screens while the root's host asks for the root's tree, and
             // told the person's preferences as they change.
             let telling =
@@ -828,6 +840,10 @@ impl Embedded {
             if state.run.session.running() {
                 if matches!(asked, None | Some(Ask::AfterInput)) {
                     asked = Some(state.ask());
+                }
+                // Held back, or its present kept for the next frame, it is not waited for.
+                if state.held() || !state.late.is_empty() {
+                    return Poll::Ready(());
                 }
                 // The pacing says whether a frame is in flight, this one's or an earlier one's
                 // (asked again past `FRAME_TIMEOUT`).
@@ -853,7 +869,8 @@ impl Embedded {
     /// stopped.
     pub fn wants(&self) -> Wants {
         let state = self.state.borrow();
-        if state.failure.is_some() {
+        // Held back, it counts as settled until the hold ends.
+        if state.failure.is_some() || state.held() {
             return Wants::default();
         }
         let wants = wants(
@@ -862,22 +879,32 @@ impl Embedded {
             &state.run.pacing,
             state.now,
         );
-        // Children it placed, or what its docks or its editors said, that the root has yet to read want a frame
-        // now, which shows them.
-        // So is a drag one of its editors began, which the root lifts at once, and a change of
-        // whether one takes the drag over it, which the cursor shows.
-        let owes = state.placing
-            || !state.docks.is_empty()
-            || !state.told.is_empty()
-            || state.drag.is_some()
-            || state.restyled;
-        match owes {
-            true => Wants {
+        match state.read_owed().is_empty() {
+            true => wants,
+            false => Wants {
                 next: Some(state.now),
                 owed: true,
             },
-            false => wants,
         }
+    }
+
+    /// What the app owes the root now, each in words, as be-host words what its own apps owe
+    /// it (drive's `state`): empty when `wants` owes nothing.
+    pub fn owes(&self) -> Vec<&'static str> {
+        let state = self.state.borrow();
+        if state.failure.is_some() || state.held() {
+            return Vec::new();
+        }
+        let mut owes = match state.run.session.state() {
+            SessionState::Idle | SessionState::Starting => vec!["is starting"],
+            SessionState::ShuttingDown => vec!["is shutting down"],
+            SessionState::Running if state.draws() && state.run.pacing.drawing() => {
+                vec!["is drawing a frame"]
+            }
+            _ => Vec::new(),
+        };
+        owes.extend(state.read_owed());
+        owes
     }
 
     /// The layer showing `screen` with its top left at `origin` in its window's points, once
@@ -1743,12 +1770,66 @@ impl State {
             }
         }
         self.forward();
-        for heard in heard {
-            self.heard(heard);
-        }
+        self.take_in(heard, presents_late());
         self.failed_session();
         self.flush();
         self.wake();
+    }
+
+    /// Hears what the app sent after what a late present kept, in the order it came. Taken in
+    /// `late` (as it comes while the root's host takes presents in late, not as a frame
+    /// starts), everything from the first present on is kept again, for the next frame to
+    /// hear. While the root's host holds the app back, nothing it sends is heard (`withheld`):
+    /// be-host's runtime takes in its own apps' the same way.
+    fn take_in(&mut self, received: Vec<Heard>, late: bool) {
+        if self.held() {
+            self.withheld.extend(received);
+            return;
+        }
+        let mut heard = std::mem::take(&mut self.late);
+        heard.append(&mut self.withheld);
+        heard.extend(received);
+        if late
+            && let Some(first) = heard
+                .iter()
+                .position(|heard| matches!(heard, Heard::Presented(_)))
+        {
+            self.late = heard.split_off(first);
+        }
+        for heard in heard {
+            self.heard(heard);
+        }
+    }
+
+    /// What the app sent that the root owes a frame now to read, each in words: children it
+    /// placed, or what its docks or its editors said, which the frame shows; a drag one of its
+    /// editors began, which the root lifts at once, and a change of whether one takes the drag
+    /// over it, which the cursor shows; and what a late present or a hold kept, which the next
+    /// frame hears.
+    fn read_owed(&self) -> Vec<&'static str> {
+        [
+            (self.placing, "placed children the root has yet to show"),
+            (
+                !self.late.is_empty(),
+                "has a present held for the next frame to take in",
+            ),
+            (
+                !self.withheld.is_empty(),
+                "has what it sent while held for the next frame to take in",
+            ),
+            (!self.docks.is_empty(), "has dock messages for the root"),
+            (!self.told.is_empty(), "told the shell what the root has yet to act on"),
+            (self.drag.is_some(), "began a drag the root has yet to lift"),
+            (self.restyled, "changed the cursor"),
+        ]
+        .into_iter()
+        .filter_map(|(owes, why)| owes.then_some(why))
+        .collect()
+    }
+
+    /// Whether the root's host holds the app back this frame (`set_drive`).
+    fn held(&self) -> bool {
+        DRIVE.with_borrow(|drive| drive.0.as_deref() == Some(self.app.as_str()))
     }
 
     fn heard(&mut self, heard: Heard) {
@@ -2546,6 +2627,9 @@ thread_local! {
     static DESCRIBING: Cell<bool> = const { Cell::new(false) };
     /// Whether the root's shell lays out as on a phone (`set_phone`).
     static PHONE: Cell<bool> = const { Cell::new(false) };
+    /// The staged app the root's host holds back, and whether it takes presents in late
+    /// (`set_drive`).
+    static DRIVE: RefCell<(Option<String>, bool)> = const { RefCell::new((None, false)) };
     /// The next document a grafted tree's nodes are numbered in (`next_document`).
     static NEXT_DOCUMENT: Cell<u32> = const { Cell::new(1) };
 }
@@ -2572,6 +2656,20 @@ pub fn set_phone(phone: bool) {
 /// Whether the root's shell lays out as on a phone (`set_phone`).
 pub fn phone() -> bool {
     PHONE.get()
+}
+
+/// Takes what `drive` asks of the apps the root runs, as its frame request says
+/// (`frame-request.held`, `frame-request.presents-late`): the staged app whose instances the
+/// root hears nothing from, counting them settled, until the hold ends (`drive hold`), and
+/// whether a present is taken in only as the root's next frame starts, so a frame is drawn
+/// between an app's layout and its present (`drive present late`), as be-host takes in its own
+/// apps'.
+pub fn set_drive(held: Option<String>, presents_late: bool) {
+    DRIVE.set((held, presents_late));
+}
+
+fn presents_late() -> bool {
+    DRIVE.with_borrow(|drive| drive.1)
 }
 
 /// A document of its own for a tree the root grafts into its own: no two share one, and none is

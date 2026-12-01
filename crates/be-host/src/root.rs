@@ -149,8 +149,9 @@ struct RootShell {
     origin: Option<Instant>,
     /// When the root wants its next frame, in its time, as its last frame said.
     next: Option<Duration>,
-    /// Whether the root owes work now, as its last frame said: be-host is busy while it does.
-    owed: bool,
+    /// What the root owes now, as its last frame said (`frame-done.owes`): be-host is busy
+    /// while it names something.
+    owes: Vec<String>,
     /// The deadline each frame waits for the root's children until, as be-host's own UI
     /// keeps it (`FrameClock`): with drive's clock stopped, a long one, so which frame shows
     /// what a child drew does not depend on how fast the machine is.
@@ -267,7 +268,7 @@ impl RootShell {
             time_origin: None,
             origin: None,
             next: None,
-            owed: false,
+            owes: Vec::new(),
             clock: FrameClock::default(),
             pass: 0,
             stopped,
@@ -302,7 +303,7 @@ impl RootShell {
         self.root = None;
         self.editors.served.close_all();
         self.next = None;
-        self.owed = false;
+        self.owes.clear();
         self.requests = Requests::default();
     }
 
@@ -409,6 +410,10 @@ impl RootShell {
                 .served
                 .values()
                 .any(be_host_runtime::Forwarded::phone_layout),
+            // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
+            // `drive present late`).
+            held: context.held(),
+            presents_late: context.presents_late(),
         };
         #[cfg(not(target_arch = "wasm32"))]
         let done = root.frame(request, deadline);
@@ -494,7 +499,7 @@ impl RootShell {
             self.surfaces.painted(&self.app, painted);
         }
         self.next = done.next.map(Duration::from_nanos);
-        self.owed = done.owed;
+        self.owes = done.owes;
         self.requests = Requests {
             cursor: CursorIcon::from_name(&done.cursor).unwrap_or_default(),
             pointer_locked: done.pointer_locked,
@@ -715,8 +720,8 @@ impl beui::native::Program for RootShell {
         if !self.editors.finds.is_empty() {
             busy.push("the root's quick open waits for the search index".to_owned());
         }
-        if self.owed {
-            busy.push(format!("the root {} owes a frame", self.app));
+        for why in &self.owes {
+            busy.push(format!("the root {} owes a frame: {why}", self.app));
         }
         if self.painting && self.root.is_some() {
             busy.push(format!("the root {} owes a painting", self.app));
@@ -758,6 +763,10 @@ impl beui::native::Program for RootShell {
         }
     }
 
+    fn painting_pending(&self) -> bool {
+        self.painting && self.root.is_some()
+    }
+
     /// What a program `drive exec` starts is given to reach the desktop host's compositor, as
     /// under be-host's own UI: nothing without `--desktop`.
     fn environment(&self) -> Vec<(String, String)> {
@@ -767,8 +776,29 @@ impl beui::native::Program for RootShell {
         }
     }
 
+    /// be-host's own apps and those the root runs, which `drive hold` may name.
     fn holdable(&self) -> Vec<String> {
-        be_host_runtime::app_ids()
+        let mut apps = be_host_runtime::app_ids();
+        apps.extend(self.root.as_ref().map(Root::apps).unwrap_or_default());
+        apps.sort();
+        apps.dedup();
+        apps
+    }
+
+    /// The frames be-host's own apps and the root's ran since last asked, by app, which
+    /// `drive frames` reports beside the window's.
+    fn other_frames(&mut self) -> Vec<(String, beui::native::FrameTimes)> {
+        let mut steps = be_host_runtime::take_steps();
+        if let Some(root) = self.root.as_mut() {
+            for (app, count, longest) in root.take_app_steps() {
+                let times = beui::native::FrameTimes { count, longest };
+                match steps.iter_mut().find(|(held, _)| *held == app) {
+                    Some((_, held)) => held.merge(times),
+                    None => steps.push((app, times)),
+                }
+            }
+        }
+        steps
     }
 
     fn exiting(&mut self) {

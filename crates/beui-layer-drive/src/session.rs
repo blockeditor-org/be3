@@ -362,6 +362,8 @@ impl<'a> View<'a> {
 struct Settled {
     busy: Vec<String>,
     drawing: bool,
+    /// Whether a painting asked of the program has yet to be answered (`painting_pending`).
+    painting: bool,
     /// While `synced` waits: what keeps the program from being in step with its server.
     out_of_step: Vec<String>,
     /// While `offline` waits: whether the program is connected.
@@ -890,6 +892,7 @@ impl Session {
         let settled = Settled {
             busy,
             drawing: frame.program.drawing(),
+            painting: frame.program.painting_pending(),
             out_of_step,
             connected: match &self.active {
                 Some(Active {
@@ -996,8 +999,9 @@ impl Session {
                 window,
                 ..
             } => {
-                // Under `--no-settle`, the frame after the ask, as it is.
-                *ready = quiet || immediate;
+                // Under `--no-settle`, the frame after the ask, as it is, once the program
+                // answered it.
+                *ready = (quiet || immediate) && !settled.painting;
                 if *ready && let Some(target) = target {
                     let placed = match *window {
                         PLATFORM => shown_at(target, self.taps[0].as_deref(), view, above),

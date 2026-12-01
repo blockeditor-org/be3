@@ -888,6 +888,16 @@ impl<G: Inline> Core<G> {
         self.sandbox.app_of(instance).map(str::to_owned)
     }
 
+    /// The staged apps the root's instances run (`Server::apps`).
+    fn apps(&self) -> Vec<String> {
+        self.sandbox.apps()
+    }
+
+    /// The steps the root's apps finished since last asked, by app (`Server::take_steps`).
+    fn take_app_steps(&mut self) -> Vec<(String, u64, std::time::Duration)> {
+        self.sandbox.take_steps()
+    }
+
     /// Why the apps the root spawned have something in flight, if they do: frames wait between
     /// the root and the host, either way (`relay`, `take_forwarded`), the root has yet to be
     /// stepped with what its sandbox's `poll` or a relay answered it, or an instance has frames
@@ -902,7 +912,7 @@ impl<G: Inline> Core<G> {
         // On the page the root and its apps' workers step across the page's frames, so an app
         // that animates always has a step in flight or frames for the root to take in: there,
         // only what waits between the root and its host counts, and what the apps owe the root
-        // says itself (`frame-done.owed`, from their pacing, which an animation owes nothing).
+        // says itself (`frame-done.owes`, from their pacing, which an animation owes nothing).
         #[cfg(target_arch = "wasm32")]
         return None;
         #[cfg(not(target_arch = "wasm32"))]

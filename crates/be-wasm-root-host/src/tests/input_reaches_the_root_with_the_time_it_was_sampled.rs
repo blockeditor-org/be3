@@ -29,6 +29,8 @@ fn input_reaches_the_root_with_the_time_it_was_sampled() {
                 window: window(),
                 describe: false,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             Instant::now() + PATIENT,
         )

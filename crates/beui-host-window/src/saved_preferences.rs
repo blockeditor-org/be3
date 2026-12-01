@@ -100,6 +100,10 @@ impl<A: Program> Program for SavedPreferences<A> {
         self.program.request_painting();
     }
 
+    fn painting_pending(&self) -> bool {
+        self.program.painting_pending()
+    }
+
     fn other_frames(&mut self) -> Vec<(String, FrameTimes)> {
         self.program.other_frames()
     }

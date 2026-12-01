@@ -203,8 +203,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   rendering. The frame goes to the callback `frame` was given, inline if the
   root answered at once. A frame says when the root wants the next
   (`frame-done`'s `next`, in the frame clock's time; none while it wants
-  none) and whether it owes work now (`owed`: a child starting, or a frame
-  due or in flight; not an animation or a frame wanted later), and natively
+  none) and what it owes now, in words (`owes`: a child starting, a frame
+  due or in flight, or a present held for its next frame; not an animation
+  or a frame wanted later), which be-host's busy list shows, and natively
   `Root::on_wake` tells the host whenever the bell rings, so a host that
   draws on demand draws for both and counts as busy only while one is owed.
   A frame also says what the root asks of the host's one window: its input
@@ -450,7 +451,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   Once an app runs it is told the fonts `Spawn::fonts` carries, those
   `host.fonts` gave the root, and UTC as its offset (`Run::tell`).
   `Embedding::wants` is what its apps want of the root's frames, which a root
-  answers as `frame-done`'s `next` and `owed`: an app starting or shutting
+  answers as `frame-done`'s `next` and `owes` (`Embedding::owes` words it): an app starting or shutting
   down owes its hello or its going and wants a frame by `FRAME_TIMEOUT`; one
   that runs and draws owes a frame due or in flight, and wants one at once
   while one is due or it animates, or when its pacing says; one with no

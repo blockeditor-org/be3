@@ -170,6 +170,8 @@ fn own_paintings(root: &mut Root, time: u64) -> Vec<(u64, beui_paint_format::Pai
             window: window(),
             describe: false,
             phone: false,
+            held: None,
+            presents_late: false,
         },
         Instant::now() + PATIENT,
     )
@@ -237,6 +239,8 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
             window: window(),
             describe: false,
             phone: false,
+            held: None,
+            presents_late: false,
         },
         Instant::now() + PATIENT,
     )

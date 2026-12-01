@@ -12,10 +12,7 @@ const FRAMES: usize = 16;
 /// (`on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`).
 #[test]
 fn on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late() {
-    let mut host = HostTest::start(Options {
-        own_ui: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     host.run(&["resize", "390x844"]);
     host.click("#dock.back");

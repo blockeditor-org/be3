@@ -267,7 +267,7 @@ impl Frames {
         FrameDone {
             layers,
             next: None,
-            owed: false,
+            owes: Vec::new(),
             ime: None,
             every_sample: self.shows_child.get(),
             cursor: match over_child {

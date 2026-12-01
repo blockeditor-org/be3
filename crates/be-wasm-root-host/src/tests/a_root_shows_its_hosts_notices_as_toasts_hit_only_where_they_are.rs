@@ -186,6 +186,8 @@ fn draw(root: &mut Root, time: u64) -> FrameDone {
             window: window(),
             describe: false,
             phone: false,
+            held: None,
+            presents_late: false,
         },
         Instant::now() + PATIENT,
     )

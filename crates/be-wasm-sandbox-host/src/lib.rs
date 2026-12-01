@@ -262,6 +262,41 @@ impl Server {
         served.app.as_deref()
     }
 
+    /// The staged apps its running instances run, each once, in order.
+    pub fn apps(&self) -> Vec<String> {
+        let mut apps: Vec<String> = self
+            .instances
+            .keys()
+            .filter_map(|instance| self.app_of(*instance).map(str::to_owned))
+            .collect();
+        apps.sort();
+        apps.dedup();
+        apps
+    }
+
+    /// How many steps each staged app's instances finished since last asked, and the longest
+    /// one's wall time, by app (`Instance::take_stepped`): the frames `drive frames` counts for
+    /// each app, as be-host's runtimes count their own.
+    pub fn take_steps(&mut self) -> Vec<(String, u64, std::time::Duration)> {
+        let mut steps: BTreeMap<String, (u64, std::time::Duration)> = BTreeMap::new();
+        for served in self.instances.values_mut() {
+            let (Some(app), Ok(instance)) = (&served.app, &mut served.instance) else {
+                continue;
+            };
+            let (count, longest) = instance.take_stepped();
+            if count == 0 {
+                continue;
+            }
+            let held = steps.entry(app.clone()).or_default();
+            held.0 += count;
+            held.1 = held.1.max(longest);
+        }
+        steps
+            .into_iter()
+            .map(|(app, (count, longest))| (app, count, longest))
+            .collect()
+    }
+
     /// Serves the app with the id `app`: it may spawn the modules its own app stages, which
     /// `apps` is asked for only with its id (the host's loader answers only its workers), and
     /// modules it compiled from bytes, which talk to it in whatever protocol the two agree on

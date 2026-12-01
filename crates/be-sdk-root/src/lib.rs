@@ -71,7 +71,7 @@ pub use children::{
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,
-    next_document, phone, set_clock, set_describing, set_phone, set_preferences, staged_apps,
+    next_document, phone, set_clock, set_describing, set_drive, set_phone, set_preferences, staged_apps,
     tell_editor, when_apps_change,
 };
 pub use own::OwnSurface;
@@ -319,6 +319,20 @@ impl Embedding {
                 },
                 owed: all.owed || app.owed,
             })
+    }
+
+    /// What the root's apps owe it now (`Embedded::owes`), each in words naming its app, as
+    /// `be3:root`'s `frame-done.owes` carries them: empty when `wants` owes nothing.
+    pub fn owes(&self) -> Vec<String> {
+        self.apps
+            .iter()
+            .flat_map(|app| {
+                let id = app.app();
+                app.owes()
+                    .into_iter()
+                    .map(move |why| format!("{id} {why}"))
+            })
+            .collect()
     }
 
     /// Routes `window`'s input (`events`, be-lib-ui-types' `input::encode`, as `be3:root`'s

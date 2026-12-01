@@ -1637,6 +1637,7 @@ impl frames::Guest for Root {
             root.utc_offset.set(request.utc_offset);
             be_sdk_root::set_describing(request.describe);
             be_sdk_root::set_phone(request.phone);
+            be_sdk_root::set_drive(request.held.clone(), request.presents_late);
             root.each_surface(&mut |surface| surface.set_describing(request.describe));
             be_sdk_root::set_clock(
                 time,
@@ -1822,6 +1823,10 @@ impl frames::Guest for Root {
             let given = root.keyboard_into_children(&drawn_layers);
             let mut embedding = root.embedding.borrow_mut();
             let wants = embedding.wants();
+            let mut owes = embedding.owes();
+            if root.session_loading() {
+                owes.push("the root is loading its session's block".to_owned());
+            }
             root.told.set(wants);
             // The lock screen, or else the dialog, or else the accounts, drawn for the first time
             // takes the focus.
@@ -1929,7 +1934,7 @@ impl frames::Guest for Root {
                 accessibility,
                 layers: drawn.layers,
                 next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
-                owed: wants.owed || root.session_loading(),
+                owes,
                 ime: ime.map(|area| area.encode()),
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),

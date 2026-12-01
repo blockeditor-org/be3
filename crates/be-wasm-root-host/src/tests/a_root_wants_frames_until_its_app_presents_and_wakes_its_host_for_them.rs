@@ -21,6 +21,8 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
                 window: window(),
                 describe: false,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             Instant::now(),
         )
@@ -37,7 +39,7 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
         early.next
     );
     assert!(
-        early.owed,
+        !early.owes.is_empty(),
         "an app starting owes its hello, so the root owes work"
     );
 
@@ -51,6 +53,8 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
                 window: window(),
                 describe: false,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             Instant::now() + PATIENT,
         )
@@ -71,7 +75,7 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
     let timer = u64::try_from(be_sdk_root_testing::LATER.as_nanos()).expect("in range") + 1;
     let mut time = 2;
     let mut next = shown_at_last.next;
-    let mut owed = shown_at_last.owed;
+    let mut owed = !shown_at_last.owes.is_empty();
     while let Some(at) = next.filter(|at| *at < timer) {
         assert!(time < 5, "the root keeps wanting frames from {at}");
         time += 1;
@@ -85,13 +89,15 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
                     window: window(),
                     describe: false,
                     phone: false,
+                    held: None,
+                    presents_late: false,
                 },
                 Instant::now() + PATIENT,
             )
             .expect("the root draws");
         assert_eq!(shown(&again).len(), 3, "the screen stays shown");
         next = again.next;
-        owed = again.owed;
+        owed = !again.owes.is_empty();
         assert!(
             next.is_some() || !owed,
             "a root that wants nothing owes nothing"
