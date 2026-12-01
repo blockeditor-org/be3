@@ -6,7 +6,7 @@ use beui_view::escape::html_escape;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::CursorIcon;
+use beui_view::types::{CursorIcon, Key, KeyPress};
 use beui_view::{CORE, Core};
 
 /// What a link's face is drawn from.
@@ -20,8 +20,8 @@ pub struct LinkHandle {
     pub glyph: Memo<Option<Glyph>>,
 }
 
-/// A link: read as a `Link` with its URL, activated by a press or Enter, which reports
-/// `on_click`. Given `href`, on the HTML core it is an `<a>` the browser follows (with no `href`
+/// A link: read as a `Link` with its URL, activated by a press or Enter (not Space), which
+/// reports `on_click`. Given `href`, on the HTML core it is an `<a>` the browser follows (with no `href`
 /// while disabled); natively the URL is only read out, and `on_click` acts.
 #[component]
 pub fn Link(
@@ -86,9 +86,24 @@ pub fn Link(
         }),
         false => face,
     };
+    // Enter follows a link; Space does not (it scrolls the page, as in a browser).
+    let entered = StoredCell::new(false);
+    let keys = move |press: KeyPress| {
+        if press.pressed && matches!(press.key, Key::Enter | Key::Space) {
+            entered.set(press.key == Key::Enter);
+        }
+        false
+    };
     let (key_active_change, key_click): (Callback<bool>, Callback<()>) = match browser {
         true => (Callback::empty(), Callback::empty()),
-        false => (key_active.into(), Callback::new(move |()| click())),
+        false => (
+            Callback::new(move |down: bool| key_active.set(down && entered.get())),
+            Callback::new(move |()| {
+                if entered.get() {
+                    click();
+                }
+            }),
+        ),
     };
     view! {
         <Interactive
@@ -98,6 +113,7 @@ pub fn Link(
             on_focus_change={focused}
             on_activate_change={key_active_change}
             on_activate={key_click}
+            on_key={keys}
             key_active
             on_click={click}
             on_hover_change={hovered}

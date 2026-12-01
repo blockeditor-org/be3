@@ -21,4 +21,8 @@ fn a_disabled_link_has_no_href_on_the_html_core() {
         !markup.contains("/unavailable"),
         "a disabled link has no href: {markup}"
     );
+    assert!(
+        markup.contains("role=\"link\" aria-label=\"Unavailable\""),
+        "a disabled link, an <a> with no href, still reads as a link: {markup}"
+    );
 }
