@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn typing_after_a_new_session_opens_reaches_the_session() {
     let mut host = HostTest::start(Options {
+        own_ui: true,
         desktop: true,
         ..Options::default()
     });
