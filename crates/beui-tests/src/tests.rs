@@ -75,6 +75,7 @@ mod long_menus;
 mod menus;
 mod narrow_toast;
 mod nested_paste;
+mod nested_paste_field;
 mod offset;
 mod overlay;
 mod palette;

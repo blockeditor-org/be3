@@ -1,13 +1,9 @@
 # A paste travels the focus path: the nearest listener that takes the clip's format hears
-# it, one that takes another format leaves it to the next out, a field inside a listener for
-# text keeps the text pasted into it, and a listener gone hears nothing.
+# it, one that takes another format leaves it to the next out, and a listener gone hears
+# nothing.
 clock stop
 wait 'value="Heard nothing"'
 clipboard hello
-click '#paste.nested.field'
-key ctrl+v
-wait 'value="Typed hello"'
-wait 'value="Heard nothing"'
 click '#paste.nested.near'
 key ctrl+v
 wait 'value="Heard near text/plain hello"'

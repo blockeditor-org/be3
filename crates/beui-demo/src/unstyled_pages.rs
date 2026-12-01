@@ -390,12 +390,6 @@ pub(crate) fn SelectingPage() -> NodeId {
             >
                 <SizeRadios />
             </Sample>
-            <Sample
-                title="Composite items"
-                code={vec![LetterGrid::SOURCE, LetterFace::SOURCE]}
-            >
-                <LetterGrid />
-            </Sample>
             <Sample title="Disclosure" code={vec![DetailsDisclosure::SOURCE]}>
                 <DetailsDisclosure />
             </Sample>
@@ -417,6 +411,12 @@ pub(crate) fn SelectingPage() -> NodeId {
                 ]}
             >
                 <PlainNote />
+            </Sample>
+            <Sample
+                title="Composite items"
+                code={vec![LetterGrid::SOURCE, LetterFace::SOURCE]}
+            >
+                <LetterGrid />
             </Sample>
         </ScrollPage>
     }

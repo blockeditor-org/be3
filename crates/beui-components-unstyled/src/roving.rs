@@ -37,6 +37,7 @@ pub struct Roving<K: 'static> {
     disabled: Option<Func<K, bool>>,
     focus_disabled: bool,
     sent_only: bool,
+    hand_off: bool,
     follow: Callback<K>,
     /// The window's size, a page where no scroll is around the items.
     window: Memo<Vec2>,
@@ -62,6 +63,9 @@ pub struct RovingOptions<K: 'static> {
     /// keyboard on its own (pressed, or handed the keyboard back as a submenu closes) does not
     /// move it. A menu's, whose pointer and keys say which item has it.
     pub sent_only: bool,
+    /// Whether the focused item taken away hands the focus to the item now in its place (on by
+    /// default). Off for tabs, which carry the keyboard with them to another bar.
+    pub hand_off: bool,
     /// Told the item the arrow keys or typing moved the focus to, for a composite whose
     /// selection follows the focus (tabs, a radio group).
     pub follow: Callback<K>,
@@ -73,6 +77,7 @@ impl<K> Default for RovingOptions<K> {
             disabled: None,
             focus_disabled: false,
             sent_only: false,
+            hand_off: true,
             follow: Callback::empty(),
         }
     }
@@ -126,6 +131,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             disabled,
             focus_disabled,
             sent_only,
+            hand_off,
             follow,
         } = options;
         let focus = create_signal(None::<K>);
@@ -151,6 +157,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             disabled,
             focus_disabled,
             sent_only,
+            hand_off,
             follow,
             window: use_viewport_size(),
         };
@@ -205,7 +212,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
 
     /// Hears an item's node take or lose the focus. One that loses it because it was taken
     /// away hands it to the enabled item now in its place (or the nearest before it), as a
-    /// list a row is deleted from keeps the keyboard.
+    /// list a row is deleted from keeps the keyboard (with `RovingOptions::hand_off`).
     pub(crate) fn track(&self, key: &K, has_focus: bool) {
         let keys = self.keys.get_untracked();
         if has_focus && self.sent_only {
@@ -221,7 +228,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         if self.focus.get_untracked().as_ref() != Some(key) {
             return;
         }
-        let taken = !keys.contains(key);
+        let taken = self.hand_off && !keys.contains(key);
         let next = match taken && !keys.is_empty() {
             true => {
                 let at = self.at.get().min(keys.len() - 1);

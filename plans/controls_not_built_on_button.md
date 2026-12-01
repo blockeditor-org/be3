@@ -85,7 +85,12 @@ hand-off), the calendar's days, months and years (`GridCell`), `TimeOption` (`Li
 its pages stay an hour or four rows) and `Choice` (`Tab`/`RadioButton`, `follow` selecting)
 are built on it. beui-demo's Selecting page shows a plain grid of items; beui-host's
 `a_roving_focus_keeps_one_tab_stop_that_follows_the_focus` tests `Roving` alone, and the
-`nested_paste` fixture has a field inside its text listener.
+`nested_paste` fixture has a field inside its text listener, which `nested_paste_field.drive`
+(in `src/drive_native/`, natively only) pastes into: the web run's paste is a synthetic paste
+event, which no browser types into a field, so the HTML core's stop at the field cannot be
+driven there. `RovingOptions::hand_off` (on by default) is off for `Choice`: a dock tab carried
+to another bar leaves the keyboard to its content rather than handing it to the tab left in its
+place.
 
 Differences from the original text: an item is disabled through its `Roving`'s `disabled`
 only, so `CompositeItem` has no `disabled` prop that could disagree with it. The calendar keys
