@@ -10,6 +10,9 @@ mod clipboard;
 mod file_picker;
 mod file_saver;
 mod preferences;
+mod presents;
+#[cfg(windows)]
+mod timer_resolution;
 #[cfg(test)]
 mod tests;
 mod touchpad;
@@ -96,6 +99,8 @@ impl Platform for Winit {
 }
 
 fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
+    #[cfg(windows)]
+    let _fine_timer = timer_resolution::FineTimer::hold();
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let size = launch.options.size;
@@ -119,6 +124,7 @@ fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
         error: None,
         next_update: None,
         prepared: false,
+        presents: presents::Presents::default(),
         clipboard: Clipboard::new(),
         preferences: SystemPreferences::default(),
         proxy: event_loop.create_proxy(),
@@ -155,6 +161,8 @@ struct Runner {
     error: Option<String>,
     next_update: Option<Instant>,
     prepared: bool,
+    /// Whether a frame run ahead still waits for its redraw, which holds the next back.
+    presents: presents::Presents,
     clipboard: Clipboard,
     preferences: SystemPreferences,
     proxy: EventLoopProxy,
@@ -337,6 +345,7 @@ impl Runner {
     }
 
     fn redraw(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.presents.redrawn();
         if !std::mem::take(&mut self.prepared) || self.runner.has_events() {
             self.update(event_loop);
         }
@@ -538,16 +547,22 @@ impl Runner {
 
 impl ApplicationHandler for Runner {
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
-        if (self.runner.has_events()
-            || self
-                .next_update
-                .is_some_and(|deadline| deadline <= Instant::now()))
-            && self.update(event_loop)
-        {
+        let now = Instant::now();
+        let due = self.runner.has_events()
+            || self.next_update.is_some_and(|deadline| deadline <= now);
+        // A frame run ahead whose redraw has not come holds this one back: the redraw runs it,
+        // with whatever arrives until then (`presents`).
+        let held = due && !self.presents.may_run(now);
+        if due && !held && self.update(event_loop) {
             self.prepared = true;
+            self.presents.ran_ahead(now);
             self.request_redraw();
         }
-        event_loop.set_control_flow(match self.next_update {
+        let deadline = match held {
+            true => self.presents.held_until(),
+            false => self.next_update,
+        };
+        event_loop.set_control_flow(match deadline {
             Some(deadline) => ControlFlow::WaitUntil(deadline),
             None => ControlFlow::Wait,
         });
