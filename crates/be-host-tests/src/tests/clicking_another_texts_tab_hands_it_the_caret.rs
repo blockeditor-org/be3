@@ -4,10 +4,7 @@ use super::*;
 /// and all, to the text that tab shows, both ways round.
 #[test]
 fn clicking_another_texts_tab_hands_it_the_caret() {
-    let mut host = HostTest::start(Options {
-        own_ui: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     for name in ["One", "Two"] {
         start_adding_to_my_files(&mut host, "Text");
         host.key("ctrl+a");

@@ -288,8 +288,20 @@ impl ModuleRunner {
             regions.iter().map(|region| region.id()).collect(),
         );
         let stale = std::mem::take(&mut self.unlisted);
+        let before = self.focused.clone();
         self.focused
             .retain(|id| shown(id) || (!listed.contains(id) && !stale.contains(id)));
+        // Its window hears it lost the keyboard, and keeps the focus for it: a dock tab hidden
+        // while its text had the caret gets it back when it is shown and given the keyboard
+        // again, though the host's `Focus(false)` came once it had no window to tell.
+        for id in before.difference(&self.focused) {
+            if let Some(window) = self.focus_told.remove(id) {
+                self.runner.push(Incoming::Window(WindowReport::Focused {
+                    window,
+                    focused: false,
+                }));
+            }
+        }
         // One still not listed by the next frame closed before it ever showed.
         self.unlisted = self
             .focused
