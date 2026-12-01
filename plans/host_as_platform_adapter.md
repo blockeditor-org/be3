@@ -3228,6 +3228,10 @@ Each step lands on its own.
            focus, presenting and the published interfaces) is `Serving::tell`, handed what only
            the screens know (`Telling`); `ServingHost` gains what the opening reads of the host
            (`picker`, `export_request`, `page_origin`, `host_draws_palette`, `hosting`).
+         - 5e2a4. Built: what an instance tells the shell that the host keeps of it apart from its
+           screens (its dialog's dismissal and answer, its card, its pick and its artifact's
+           description, failure and draft) is `Serving::shell_message`, which hands back the
+           rest to `Instances`.
        - 5e2b. `Forwarded` (the relayed `Wire` and that part) moves into be-host-blocks.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.

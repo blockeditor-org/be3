@@ -17,6 +17,7 @@ use crate::members::{Members, NamesRead};
 mod blocks;
 mod network;
 mod services;
+mod shell;
 mod state;
 mod telling;
 

@@ -3357,6 +3357,10 @@ impl Instances {
 
     /// Takes what one `tell` carried; whether it changed what the host shows.
     fn shell_message(&mut self, instance: EditorInstanceId, message: ShellMessage) -> bool {
+        let message = match self.serving.shell_message(instance, message) {
+            Ok(changed) => return changed,
+            Err(message) => message,
+        };
         let (Some(entry), Some(served)) = (
             self.entries.get_mut(&instance),
             self.serving.blocks.get_mut(&instance),
@@ -3478,17 +3482,6 @@ impl Instances {
                     InstanceEvent::Focused(focus),
                 );
             }
-            ShellMessage::HandlesDismiss(handles) => {
-                let changed = served.state.dialog.handles_dismiss != handles;
-                served.state.dialog.handles_dismiss = handles;
-                return changed;
-            }
-            ShellMessage::CloseDialog(answer) => {
-                if served.state.dialog.answer.is_some() {
-                    return false;
-                }
-                served.state.dialog.answer = Some(answer);
-            }
             ShellMessage::DismissChild(child) => {
                 super::events::emit(
                     &self.serving.app_id,
@@ -3505,18 +3498,6 @@ impl Instances {
             }
             // The runtime opens the palette before it hands the call here.
             ShellMessage::OpenPalette(_) => {}
-            ShellMessage::ShowCard(card) => {
-                if served.state.card == card {
-                    return false;
-                }
-                served.state.card = card;
-            }
-            ShellMessage::Picked(pick) => {
-                if served.state.picked.is_some() {
-                    return false;
-                }
-                served.state.picked = Some(pick);
-            }
             ShellMessage::CommitChild(ChildCreation {
                 child,
                 parent,
@@ -3533,17 +3514,14 @@ impl Instances {
                     InstanceEvent::ChildCommitted(commit),
                 );
             }
-            ShellMessage::ArtifactDescribed(description) => {
-                served.state.artifact.description = Some(description);
-            }
-            ShellMessage::ArtifactFailed(failure) => {
-                served.state.artifact.failure = failure;
-            }
-            ShellMessage::ArtifactEdited(data) => {
-                let changed = served.state.artifact.draft.as_ref() != Some(&data);
-                served.state.artifact.draft = Some(data);
-                return changed;
-            }
+            // What it keeps of the instance, `Serving` takes first (`Serving::shell_message`).
+            ShellMessage::HandlesDismiss(_)
+            | ShellMessage::CloseDialog(_)
+            | ShellMessage::ShowCard(_)
+            | ShellMessage::Picked(_)
+            | ShellMessage::ArtifactDescribed(_)
+            | ShellMessage::ArtifactFailed(_)
+            | ShellMessage::ArtifactEdited(_) => return false,
             ShellMessage::PlayAudio(command) => {
                 let changes = self.mail.audio_changes.1.clone();
                 let player = entry.audio.get_or_insert_with(|| {
