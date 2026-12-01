@@ -1613,20 +1613,29 @@ fn HostedChild(
     provide_context(super::app_view::ChildFit(create_memo(move || {
         child.with(|child| child.as_ref().and_then(|child| child.fit))
     })));
+    // Occluders order what a view holds: they hide the children placed before them, and the
+    // children those place in turn. A child placed in one of its placer's anchored views (a
+    // menu's or popover's) is in a layer over everything its placers hold, so none of their
+    // occluders hide it: the layer above takes the pointer over its whole area.
     let inherited = be_host_desktop::occlusion::occlusion();
     provide_context(be_host_desktop::occlusion::Occlusion(create_memo(
         move || {
-            let mut rects = inherited
-                .as_ref()
-                .map(|inherited| inherited.get())
-                .unwrap_or_default();
-            rects.extend(child.with(|child| {
-                child
-                    .as_ref()
-                    .map(|child| child.occluders.clone())
-                    .unwrap_or_default()
-            }));
-            rects
+            child.with(|child| match child {
+                Some(child) if child.anchored.is_some() => Vec::new(),
+                child => {
+                    let mut rects = inherited
+                        .as_ref()
+                        .map(|inherited| inherited.get())
+                        .unwrap_or_default();
+                    rects.extend(
+                        child
+                            .as_ref()
+                            .map(|child| child.occluders.clone())
+                            .unwrap_or_default(),
+                    );
+                    rects
+                }
+            })
         },
     )));
     provide_context(super::app_view::GivenKeyboard(create_memo(move || {

@@ -124,7 +124,13 @@ its content is asked for at most that room, drawn from its place's top left
 clipped to its place, and its placer hears the room its layout said it used
 (`layout-commit.sizes`) as its status's `intrinsic`. A view's occluders give the placer the presses over the children
 placed before them; they hide a child placed below its placer only because
-the placer draws over it there.
+the placer draws over it there. They order a view's content and nothing above
+it: a child placed in an anchored view (a menu's or popover's, such as the add
+menu's picker) is in a layer over everything its placers hold, so no placer's
+occluder hides it, and a splitter beneath an open menu sees no hover, cursor or
+press. Under be-host's own UI a child inherits its placers' occluders except
+in an anchored view (`HostedChild` in `compositor/editors.rs`); a root routes
+each layer on its own, so the menu's layer takes the pointer over its area.
 
 What an editor tells the shell reaches the root, which acts on it as be-host
 does: its menus go to the docks and to the status of a child whose frame it

@@ -173,6 +173,8 @@ APPS = {
     "reopening_a_block_keeps_the_view_the_person_moved": ["example-pan-zoom"],
     "resizing_the_window_draws_the_workspace_and_its_files_at_the_new_size_in_the_same_frame": [],
     "revision_history_previews_and_restores_a_text_file": ["text"],
+    "the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui": ["text"],
+    "the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_root": ["text"],
     "the_canvas_menu_ticks_its_grid_and_profile_in_submenus": ["infinite-canvas"],
     "the_canvas_zoom_bar_floats_at_any_corner_and_stays_there": ["infinite-canvas"],
     "the_desktop_shell_opens_and_closes_cleanly": ["desktop"],
