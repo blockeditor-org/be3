@@ -853,9 +853,9 @@ Each block's journal (guides/blocks/client.md, "The journal") is two tables,
 `journal_entries` (an id unique per block), written by `be_server::journal` and
 deleted with the block. It is kept whether or not anyone is in the session, so
 what nobody sealed waits for the next holder. A seal trims it: `publish` with a
-`journal-seal` whose base names the commit published (or a commit other than the head
-it goes on that the publish holds, among the objects it carries over or uploads, never
-what the block's other commits hold: for a merge, a seal that never won the head, the
+`journal-seal` whose base names the commit published (or, for a merge, a commit other
+than the head it goes on that the publish holds, among the objects it carries over or
+uploads, never what the block's other commits hold: a seal that never won the head, the
 parent it brings in or one below it under seals made offline, which the journal then
 rests on; a trim with no new commit rests on the head) trims the journal to the base only
 if the publish wins the head's compare-and-swap, in the same transaction

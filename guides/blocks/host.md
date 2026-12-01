@@ -276,7 +276,9 @@ the connection a stopping stack closed.
   further down the head's seals: every seal of the server's order made on the
   journal's base trims it as it, or a merge over it, wins the head
   (guides/blocks/client.md, "The journal"), so above the base are only seals
-  made offline, which count the device's own order and are merged in;
+  made offline, which count the device's own order and are merged in (a seal
+  whose rebase is stale, of an earlier run or another holder's tag, wins the
+  head untrimmed: `journal::rebase` leaves the journal as it was);
   offline, on this device's journal when
   it is on the head, entries included, `journal-kept` when this device numbered
   them. This device's journal keeps the server's as joining answered it. A

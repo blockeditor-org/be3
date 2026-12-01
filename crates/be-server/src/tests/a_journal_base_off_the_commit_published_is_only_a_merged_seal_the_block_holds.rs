@@ -6,8 +6,8 @@ use super::*;
 /// never won the head (`Write::trims_journal_to`), a seal it holds: the parent the merge brings
 /// in, or one below it with seals made offline above it, uploaded with the merge. Refused: a
 /// base the publish does not hold, the head the merge goes on, the parent of a commit that
-/// merges nothing, and a trim with no new commit resting on anything but the head. Taken: the
-/// merged seal below the parent, which the journal then rests on.
+/// merges nothing or content it holds, and a trim with no new commit resting on anything but
+/// the head. Taken: the merged seal below the parent, which the journal then rests on.
 #[tokio::test]
 async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block_holds() {
     let harness = Harness::start().await;
@@ -98,6 +98,23 @@ async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block
     refused(
         answered,
         "a base on the parent of a commit that merges nothing",
+    );
+    // A commit that merges nothing, naming content it holds: no commit, and only a merge holds
+    // another.
+    let answered = phone
+        .seal(
+            &author,
+            block,
+            merged.0,
+            merged.1.clone(),
+            Some(renamed.0),
+            3_000,
+            Some(base(CommitId::from_hash(merged.1[0]))),
+        )
+        .await;
+    refused(
+        answered,
+        "a base on content held by a commit that merges nothing",
     );
     // A trim with no new commit, resting on another commit.
     let answered = phone
