@@ -21,10 +21,14 @@ pub use bundle::use_assets;
 pub use bundle::{AssetsForTesting, assets_for_testing};
 #[cfg(not(target_arch = "wasm32"))]
 use bundle::{fetch, scan};
-#[cfg(target_arch = "wasm32")]
+#[cfg(be_guest)]
+pub use web::adopt;
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub use web::load;
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
+pub(crate) use web::adopt;
 #[cfg(target_arch = "wasm32")]
-pub(crate) use web::{adopt, fetched};
+pub(crate) use web::fetched;
 #[cfg(target_arch = "wasm32")]
 use web::{fetch, scan};
 
@@ -189,6 +193,7 @@ pub fn apps() -> Arc<Apps> {
 
 /// Whether `load` installed the apps in this memory.
 #[cfg(target_arch = "wasm32")]
+#[cfg_attr(be_guest, allow(dead_code))]
 pub(crate) fn loaded() -> bool {
     APPS.read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -265,7 +270,7 @@ pub fn counts_unread(content_type: Uuid) -> bool {
 /// and hands it to its host's worker as a stack starts there (`web::fetched`), since the two
 /// share no memory.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Read {
+pub struct Read {
     build_id: Option<String>,
     // Each manifest's name with its text or why it failed, or why the listing failed: as handed to
     // the worker.
@@ -273,6 +278,7 @@ pub(crate) struct Read {
     manifests: Result<Vec<(String, Result<String, String>)>, String>,
 }
 
+#[cfg_attr(be_guest, allow(dead_code))]
 async fn fetch_all<F>(read: impl Fn(String) -> F) -> Read
 where
     F: Future<Output = Result<Vec<u8>, String>>,

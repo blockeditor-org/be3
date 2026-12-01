@@ -110,6 +110,22 @@ write_package_value("be3.cargo", {
             "test_deps": [],
             "test_features": [],
         },
+        "wasi-guest": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-block-commit:be-block-commit",
+                "//crates/be-block-content:be-block-content",
+                "//crates/be-block-repository:be-block-repository",
+                "//crates/be-block-store:be-block-store",
+                "//crates/be-block:be-block",
+                "//third-party/rust:serde-1.0.228",
+                "//third-party/rust:uuid-1.29.1",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "windows-arm64": {
             "binaries": {},
             "deps": [

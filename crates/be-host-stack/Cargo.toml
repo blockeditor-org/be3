@@ -43,7 +43,12 @@ sha2 = "0.10"
 be-wasm-host = { path = "../be-wasm-host" }
 tokio = { version = "1", features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
+# A guest (the block stack's instance): its loop runs on its executor.
+[target.'cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))'.dependencies]
+be-wasm-ops = { path = "../be-wasm-ops" }
+
+# The browser's program (wasm32-wasip1-threads, whose target has atomics).
+[target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"

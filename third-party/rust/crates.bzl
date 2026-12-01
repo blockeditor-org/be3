@@ -2110,6 +2110,7 @@ third_party = {
             "macos-arm64": {},
             "macos-x86_64": {},
             "wasi": {},
+            "wasi-guest": {},
             "windows-arm64": {},
             "windows-x86_64": {},
         },
@@ -5454,6 +5455,12 @@ third_party = {
                 ],
             },
             "wasi": {
+                "features": [
+                    "default",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
                 "features": [
                     "default",
                     "std",
@@ -18809,6 +18816,11 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi-guest": {
+                "features": [
+                    "std",
+                ],
+            },
             "windows-arm64": {
                 "features": [
                     "std",
@@ -19310,8 +19322,10 @@ third_party = {
             "wasi-guest": {
                 "deps": [
                     ":futures-core-0.3.32",
+                    ":futures-io-0.3.33",
                     ":futures-macro-0.3.32",
                     ":futures-task-0.3.32",
+                    ":memchr-2.8.3",
                     ":pin-project-lite-0.2.17",
                     ":slab-0.4.12",
                 ],
@@ -19320,7 +19334,10 @@ third_party = {
                     "async-await",
                     "async-await-macro",
                     "default",
+                    "futures-io",
                     "futures-macro",
+                    "io",
+                    "memchr",
                     "slab",
                     "std",
                 ],
@@ -26160,6 +26177,19 @@ third_party = {
                     "serde",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":archery-1.2.3",
+                    ":bitmaps-3.2.1",
+                    ":imbl-sized-chunks-0.1.3",
+                    ":rand_core-0.9.5",
+                    ":rand_xoshiro-0.7.0",
+                    ":serde-1.0.228",
+                ],
+                "features": [
+                    "serde",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":archery-1.2.3",
@@ -26255,6 +26285,15 @@ third_party = {
                 ],
             },
             "wasi": {
+                "deps": [
+                    ":bitmaps-3.2.1",
+                ],
+                "features": [
+                    "default",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":bitmaps-3.2.1",
                 ],
@@ -43339,6 +43378,11 @@ third_party = {
                 ],
             },
             "wasi": {
+                "deps": [
+                    ":rand_core-0.9.5",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":rand_core-0.9.5",
                 ],
@@ -66098,6 +66142,8 @@ third_party = {
                     ":wasm-bindgen-0.2.130",
                 ],
                 "features": [
+                    "Blob",
+                    "BlobPropertyBag",
                     "CharacterData",
                     "Comment",
                     "Document",
@@ -66112,12 +66158,17 @@ third_party = {
                     "ImageBitmap",
                     "ImageData",
                     "KeyboardEvent",
+                    "MessageEvent",
                     "Node",
                     "OffscreenCanvas",
                     "Text",
                     "UiEvent",
+                    "Url",
                     "VideoFrame",
                     "Window",
+                    "Worker",
+                    "WorkerOptions",
+                    "WorkerType",
                     "console",
                     "default",
                     "std",
