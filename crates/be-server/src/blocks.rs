@@ -1983,6 +1983,29 @@ impl ServerStore {
         .await
     }
 
+    /// Whether the access log records `op` appends, each signed by the caller, are all held
+    /// already (`access::holds_records`): the op landed before, and was sent again because its
+    /// answer was lost.
+    pub(crate) async fn holds_records(
+        &self,
+        identity: Identity,
+        op: &be_block_protocol::Op,
+    ) -> Result<bool, ServerError> {
+        let records: Vec<Vec<u8>> = op.log_records().into_iter().cloned().collect();
+        if records.is_empty() {
+            return Ok(false);
+        }
+        self.with_reader(move |_, database| {
+            crate::access::holds_records(
+                database,
+                identity.organization,
+                identity.account,
+                &records.iter().collect::<Vec<_>>(),
+            )
+        })
+        .await
+    }
+
     pub async fn set_access(
         &self,
         identity: Identity,

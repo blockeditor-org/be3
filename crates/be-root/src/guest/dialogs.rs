@@ -103,7 +103,7 @@ pub(super) fn UnsentDialog(core: Signal<CoreView>, done: Callback<Closed>) -> No
                     >
                         <List spacing=Space::Md>
                             <Text style=TextStyle::CAPTION>
-                                "These edits were made on this device but could not be sent: you can no longer edit these blocks, or the server refused them. They stay here until you restore or discard them. Restore sends them again."
+                                "These edits were made on this device but could not be sent: you can no longer edit these blocks, the server refused them, or it did not show who may see them now. They stay here until you restore or discard them. Restore sends them again: an edit waiting on the server sends once the server shows who may see its block."
                             </Text>
                             <ForEach
                                 value={edits}

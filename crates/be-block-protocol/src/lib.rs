@@ -351,6 +351,34 @@ pub fn owner_only_key_id() -> Uuid {
     uuid::Builder::from_custom_bytes(*Uuid::new_v4().as_bytes()).into_uuid()
 }
 
+impl Op {
+    /// The signed access log records (`be_block_keys::Entry`) the op appends to the logs they
+    /// name. Every op that may append a lowering carries it here: a client marks each as
+    /// perhaps appended before it sends the op, and the server answers an op whose records it
+    /// holds already as done, so an op sent again after its answer was lost lands once.
+    pub fn log_records(&self) -> Vec<&Vec<u8>> {
+        match self {
+            Op::AppendLog(LogRecord::Grant { signed, .. })
+            | Op::AppendLog(LogRecord::Role { signed, .. })
+            | Op::DeleteLink { signed, .. } => signed.iter().collect(),
+            Op::AppendLog(LogRecord::Ban { signed, .. })
+            | Op::AppendLog(LogRecord::Owner { signed, .. })
+            | Op::RevokeShareLink { signed, .. } => vec![signed],
+            Op::AppendLog(LogRecord::Member {
+                signed,
+                revocations,
+            }) => std::iter::once(signed).chain(revocations).collect(),
+            Op::DeleteAgent {
+                signed,
+                revocations,
+                ..
+            } => signed.iter().chain(revocations).collect(),
+            Op::RemoveContact { revocations, .. } => revocations.iter().collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 impl BlockSummary {
     pub fn no_access(id: Uuid, content_type: Uuid, access: be_block_graph::Access) -> Self {
         Self {
