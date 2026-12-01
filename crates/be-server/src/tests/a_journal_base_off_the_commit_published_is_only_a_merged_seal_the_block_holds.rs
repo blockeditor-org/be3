@@ -93,7 +93,10 @@ async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block
             Some(base(renamed.0)),
         )
         .await;
-    refused(answered, "a base on the parent of a commit that merges nothing");
+    refused(
+        answered,
+        "a base on the parent of a commit that merges nothing",
+    );
     // A trim with no new commit, resting on another commit.
     let answered = phone
         .trim(&author, block, renamed.clone(), base(first.0))

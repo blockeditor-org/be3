@@ -29,6 +29,7 @@ mod a_held_rejoin_takes_no_entry_another_order_numbered_next;
 mod a_host_crash_with_a_held_drag_saves_nothing;
 mod a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the_seal;
 mod a_key_searched_for_in_vain_is_searched_for_again_after_reconnecting;
+mod a_large_paste_waiting_behind_an_edit_in_flight_over_a_restart_lands_after_a_crash;
 mod a_merge_over_parts_reads_only_the_parts_each_side_changed;
 mod a_module_restart_mid_drag_keeps_the_drag;
 mod a_module_that_keeps_stopping_stops_for_good_and_says_so;
@@ -55,12 +56,11 @@ mod a_server_journal_off_the_heads_seals_is_found_without_reading_the_history;
 mod a_stateless_request_reads_only_parts_of_the_commits_it_was_handed;
 mod a_stream_of_relays_under_keys_that_cannot_be_got_costs_one_search_per_key;
 mod a_submission_heard_after_its_replica_rejoined_lands_once;
-mod a_large_paste_waiting_behind_an_edit_in_flight_over_a_restart_lands_after_a_crash;
 mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
-mod an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_loaded;
 mod an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across_a_crash;
 mod an_edit_from_an_editor_that_left_before_its_block_joined_is_kept;
+mod an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_loaded;
 mod an_edit_made_offline_after_joining_a_session_another_device_numbered_is_taken;
 mod an_edit_made_on_the_content_from_before_a_replica_joins_lands_after;
 mod an_edit_made_while_a_restarted_replica_rejoins_is_given_it_once;
@@ -253,22 +253,19 @@ fn with_devices<F: Future<Output = ()>>(
         let email = format!("{}@example.com", Uuid::new_v4().simple());
         let phrase = be_block_keys::RecoveryPhrase::generate();
         let token = server.register(&email, "Owner").await;
-        let relay =
-            relayed.then(|| Arc::new(be_block_fault_relay::Relay::start(server.address)));
+        let relay = relayed.then(|| Arc::new(be_block_fault_relay::Relay::start(server.address)));
         // The first device goes through the relay; another reaches the server itself.
         let url = be_block_client::socket_url(&server.url);
-        let relayed_url = relay.as_ref().map(|relay| be_block_client::socket_url(&relay.url()));
+        let relayed_url = relay
+            .as_ref()
+            .map(|relay| be_block_client::socket_url(&relay.url()));
         let device = |organization: Option<Uuid>| {
             let url = match (organization, &relayed_url) {
                 (None, Some(relayed)) => relayed.clone(),
                 _ => url.clone(),
             };
-            let config = PeerConfig::new(
-                url,
-                phrase.secret(),
-                Credentials::Token(token.clone()),
-            )
-            .organization(organization);
+            let config = PeerConfig::new(url, phrase.secret(), Credentials::Token(token.clone()))
+                .organization(organization);
             let store = MemoryStore::new();
             // The first device's, which `lose_everywhere` reaches.
             if organization.is_none() {

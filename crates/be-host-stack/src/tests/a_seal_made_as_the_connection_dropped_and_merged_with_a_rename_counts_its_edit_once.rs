@@ -36,9 +36,10 @@ fn a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edi
 
     harness.relay().offline(false);
     retry_now();
-    wait_until("reconnected and merged the seal with the rename", |shared| {
-        shared.connected && shared.waiting == 0 && !shared.draining
-    });
+    wait_until(
+        "reconnected and merged the seal with the rename",
+        |shared| shared.connected && shared.waiting == 0 && !shared.draining,
+    );
     flush_and_send();
     assert_eq!(count_of(block), Some(2));
     // The merge the drain published over the seal and the rename.

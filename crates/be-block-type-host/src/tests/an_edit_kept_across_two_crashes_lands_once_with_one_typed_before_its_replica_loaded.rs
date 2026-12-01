@@ -37,11 +37,17 @@ fn an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_
         relay.hold_requests(true);
         let heard = relay.heard();
         operate(&mut replicas, block, editor, &mut mirror, TallyOp::Add(1));
-        pump_until(&peer, &shared, &mut replicas, "submitted add 1", |replicas| {
-            replicas
-                .submissions_of(block)
-                .is_some_and(|(submitting, _, kept)| submitting == 1 && kept.len() == 1)
-        })
+        pump_until(
+            &peer,
+            &shared,
+            &mut replicas,
+            "submitted add 1",
+            |replicas| {
+                replicas
+                    .submissions_of(block)
+                    .is_some_and(|(submitting, _, kept)| submitting == 1 && kept.len() == 1)
+            },
+        )
         .await;
         relay.heard_beyond(heard).await;
         let first = kept_of(&peer, block);
@@ -148,10 +154,7 @@ fn an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_
 }
 
 /// How many local edits the host keeps of `block`, and the submissions it keeps.
-fn kept_of(
-    peer: &Peer<MemoryStore>,
-    block: Uuid,
-) -> (usize, Vec<be_block_client::KeptSubmission>) {
+fn kept_of(peer: &Peer<MemoryStore>, block: Uuid) -> (usize, Vec<be_block_client::KeptSubmission>) {
     match peer.open_edits(block) {
         Some((_, Ok((edits, submissions)))) => (edits.len(), submissions),
         _ => (0, Vec::new()),
