@@ -22,7 +22,9 @@ fn a_window_from_last_time_on_a_host_that_picks_is_picked_into_its_placeholder()
     let mut resumed = Fixture::resumed(saved);
     resumed.test.set_watched::<PicksWindowsWatch>(&true);
     resumed.settle();
-    resumed.test.click(format!("desktop.windows.placeholder.{tab}"));
+    resumed
+        .test
+        .click(format!("desktop.windows.placeholder.{tab}"));
     resumed.settle();
     assert!(
         resumed.says("is not shown") && !resumed.says("is not running"),

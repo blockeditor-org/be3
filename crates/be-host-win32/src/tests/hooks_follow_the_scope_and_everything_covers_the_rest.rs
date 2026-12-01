@@ -11,7 +11,10 @@ fn hooks_follow_the_scope_and_everything_covers_the_rest() {
     };
     assert_eq!(
         crate::scope::changes(&none, &shown),
-        (vec![], vec![Hook::Process(7), Hook::Process(9), Hook::Cursor])
+        (
+            vec![],
+            vec![Hook::Process(7), Hook::Process(9), Hook::Cursor]
+        )
     );
     let picking = Scope {
         everything: true,

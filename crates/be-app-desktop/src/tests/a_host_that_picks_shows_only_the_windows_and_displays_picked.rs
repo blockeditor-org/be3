@@ -32,7 +32,9 @@ fn a_host_that_picks_shows_only_the_windows_and_displays_picked() {
         !fixture.test.watches::<PickableWindowsWatch>(),
         "and asks for nothing to be listed until the person opens it"
     );
-    fixture.test.snapshot("a_desktop_that_picks_with_nothing_shown");
+    fixture
+        .test
+        .snapshot("a_desktop_that_picks_with_nothing_shown");
 
     fixture.test.click("desktop.pick");
     fixture.settle();

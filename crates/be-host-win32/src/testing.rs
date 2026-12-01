@@ -234,7 +234,11 @@ pub fn desk(entries: Vec<crate::Entry>) -> crate::Snapshot {
 }
 
 /// Picks everything the desktop lists, as a person would one by one, then updates.
-pub fn update_all(model: &mut crate::Model, desktop: &FakeDesktop, events: &[crate::Event]) -> bool {
+pub fn update_all(
+    model: &mut crate::Model,
+    desktop: &FakeDesktop,
+    events: &[crate::Event],
+) -> bool {
     pick_all(model, desktop);
     model.update(desktop, events)
 }

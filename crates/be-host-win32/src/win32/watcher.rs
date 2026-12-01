@@ -25,8 +25,8 @@ use super::desktop::Win32Desktop;
 use super::focus::{self, HOTKEY_ID};
 use super::{Com, handle, hwnd};
 use crate::events::{
-    EVENT_OBJECT_CREATE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_DESKTOPSWITCH,
-    EVENT_SYSTEM_FOREGROUND, is_any_window_event, is_cursor_event,
+    EVENT_OBJECT_CREATE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_UNCLOAKED,
+    EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, is_any_window_event, is_cursor_event,
 };
 use crate::scope::{Hook, Scope, changes};
 use crate::{
@@ -317,7 +317,11 @@ impl State<'_> {
                 self.model.pick(id, launch);
             }
             Request::Unpick(id) => {
-                if self.mode.focused().is_some_and(|focused| focused.entry == id) {
+                if self
+                    .mode
+                    .focused()
+                    .is_some_and(|focused| focused.entry == id)
+                {
                     self.release(EndReason::Released);
                 }
                 self.model.unpick(id);

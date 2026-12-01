@@ -14,14 +14,26 @@ fn a_launched_programs_windows_show_as_they_open() {
         target: None,
     });
     assert!(model.watching());
-    assert_eq!(model.processes(), [101].into(), "its process is hooked before it opens a window");
+    assert_eq!(
+        model.processes(),
+        [101].into(),
+        "its process is hooked before it opens a window"
+    );
 
     desktop.add(window(1, "Paint"));
     model.update(&desktop, &[Event::Created(Handle(1))]);
     let snapshot = model.snapshot();
-    assert_eq!(titles(&snapshot), ["Paint"], "its window shows, and no other");
+    assert_eq!(
+        titles(&snapshot),
+        ["Paint"],
+        "its window shows, and no other"
+    );
     assert_eq!(snapshot.entries[0].origin.launch, Some(4));
-    assert_eq!(desktop.listings.get(), 0, "found from its own events, not by listing");
+    assert_eq!(
+        desktop.listings.get(),
+        0,
+        "found from its own events, not by listing"
+    );
 
     desktop.add(RawWindow {
         process_id: 101,

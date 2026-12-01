@@ -47,15 +47,26 @@ fn a_picker_lists_only_while_open_and_shows_only_what_is_picked() {
     let two = model.pickable()[2].id;
     assert!(model.pick(two, Some(7)));
     model.close_listing();
-    assert!(model.pickable().is_empty(), "closing the picker drops its list");
+    assert!(
+        model.pickable().is_empty(),
+        "closing the picker drops its list"
+    );
     assert!(!model.pick(two, None), "and what it numbered");
 
     let listings = desktop.listings.get();
     model.update(&desktop, &[Event::Tick]);
     let snapshot = model.snapshot();
     assert_eq!(titles(&snapshot), ["two"], "only the window picked shows");
-    assert_eq!(snapshot.entries[0].origin.launch, Some(7), "answering its launch");
-    assert_eq!(desktop.listings.get(), listings, "found by its thread, not by listing");
+    assert_eq!(
+        snapshot.entries[0].origin.launch,
+        Some(7),
+        "answering its launch"
+    );
+    assert_eq!(
+        desktop.listings.get(),
+        listings,
+        "found by its thread, not by listing"
+    );
     assert_eq!(model.processes(), [102].into());
     let scope = Scope {
         everything: model.listing(),
@@ -72,7 +83,10 @@ fn a_picker_lists_only_while_open_and_shows_only_what_is_picked() {
     model.open_listing();
     model.list(&desktop);
     assert!(
-        model.pickable().iter().all(|pickable| pickable.title != "two"),
+        model
+            .pickable()
+            .iter()
+            .all(|pickable| pickable.title != "two"),
         "what shows is not offered again"
     );
     model.close_listing();

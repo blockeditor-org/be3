@@ -242,7 +242,9 @@ impl Model {
             .map(|entry| (entry.handle, entry.process_id))
             .collect();
         let live: HashSet<Handle> = raw.iter().map(|window| window.handle).collect();
-        listing.program_ids.retain(|handle, _| live.contains(handle));
+        listing
+            .program_ids
+            .retain(|handle, _| live.contains(handle));
         listing.threads.clear();
         for window in &raw {
             listing
@@ -284,7 +286,9 @@ impl Model {
             ));
         }
         let current: HashSet<&Candidate> = found.iter().map(|(candidate, ..)| candidate).collect();
-        listing.ids.retain(|candidate, _| current.contains(candidate));
+        listing
+            .ids
+            .retain(|candidate, _| current.contains(candidate));
         let pickable: Vec<Pickable> = found
             .iter()
             .map(|(candidate, kind, title, program_id)| {

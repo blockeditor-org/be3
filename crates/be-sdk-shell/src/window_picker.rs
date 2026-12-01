@@ -2,11 +2,13 @@
 //! (`PicksWindowsWatch`, Windows). Mounting them is what makes the host list
 //! (`PickableWindowsWatch`, watched only while they are), so mount them only while shown.
 
+use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::{Editor, PickableWindow, PickableWindowsWatch, PicksWindowsWatch, WindowKind, desktop};
+use be_sdk_beui::{
+    Editor, PickableWindow, PickableWindowsWatch, PicksWindowsWatch, WindowKind, desktop,
+};
 
 const SECTION_SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Xs2;
@@ -68,8 +70,7 @@ pub fn PickableList(
             )
         }
     };
-    let none =
-        create_memo(move || first_ids.with(Vec::is_empty) && second_ids.with(Vec::is_empty));
+    let none = create_memo(move || first_ids.with(Vec::is_empty) && second_ids.with(Vec::is_empty));
     let held = prefix.clone();
     let row_prefix = create_memo(move || held.clone());
     let row = move |id: u64| {
@@ -83,10 +84,12 @@ pub fn PickableList(
             }
         });
         let label = create_memo(move || {
-            listed.with(|listed| match listed.as_ref().map(|listed| listed.title.trim()) {
-                Some(title) if !title.is_empty() => title.to_owned(),
-                _ => "Untitled window".to_owned(),
-            })
+            listed.with(
+                |listed| match listed.as_ref().map(|listed| listed.title.trim()) {
+                    Some(title) if !title.is_empty() => title.to_owned(),
+                    _ => "Untitled window".to_owned(),
+                },
+            )
         });
         view! {
             <Button
@@ -106,7 +109,7 @@ pub fn PickableList(
             <Show value={move || listed.with(|listed| !listed.is_empty())}>
                 <List spacing=ROW_SPACING>
                     <Text style=TextStyle::CAPTION color=TextColor::Muted>{heading}</Text>
-                    <ForEach value={listed}>|id: u64| {row(id)}</ForEach>
+                    <ForEach value={listed}>|id: u64| { row(id) }</ForEach>
                 </List>
             </Show>
         }

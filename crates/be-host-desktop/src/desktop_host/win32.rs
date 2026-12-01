@@ -197,7 +197,9 @@ impl DesktopHost for Win32 {
             (!Arc::ptr_eq(&host.pickable, &pickable))
                 .then(|| std::mem::replace(&mut host.pickable, pickable.clone()))
         });
-        if republish.is_some() && HOST.with_borrow(|host| host.as_ref().is_some_and(|host| host.listing)) {
+        if republish.is_some()
+            && HOST.with_borrow(|host| host.as_ref().is_some_and(|host| host.listing))
+        {
             be_host_base::watches::publish::<be_sdk_api::PickableWindowsWatch>(
                 &win32_map::pickable(&pickable),
             );

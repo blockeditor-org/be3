@@ -25,7 +25,10 @@ fn nothing_is_read_or_hooked_until_something_is_picked() {
     assert!(model.snapshot().entries.is_empty());
     assert_eq!(desktop.listings.get(), 0, "no window is listed");
     assert_eq!(desktop.monitor_listings.get(), 0, "no monitor is listed");
-    assert!(desktop.reads.borrow().is_empty(), "nothing of a window is read");
+    assert!(
+        desktop.reads.borrow().is_empty(),
+        "nothing of a window is read"
+    );
     assert_eq!(desktop.process_reads.get(), 0);
     assert!(!model.watching());
     let scope = Scope {

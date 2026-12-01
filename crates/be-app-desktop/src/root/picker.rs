@@ -2,10 +2,10 @@
 //! (`PicksWindowsWatch`, Windows): the Windows bar's Add button opens a panel listing what can
 //! be picked, which the host lists only while the panel is open (`PickableWindowsWatch`).
 
+use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_PLUS;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::{Editor, HostWindowId, desktop};
 use be_sdk_shell::{PickableList, picks_windows};
 
@@ -28,15 +28,15 @@ pub(crate) fn unpick(editor: Editor, window: HostWindowId) {
 #[component]
 pub(crate) fn PickButton(editor: Editor) -> NodeId {
     view! {
-            <BarPopup
-                label="Show a window or display"
-                glyph={Some(ICON_PLUS)}
-                icon_only=true
-                width=PANEL_WIDTH
-                @test_id={"desktop.pick"}
-            >|handle: PopoverHandle|
-                <PickPanel editor handle />
-            </BarPopup>
+        <BarPopup
+            label="Show a window or display"
+            glyph={Some(ICON_PLUS)}
+            icon_only=true
+            width=PANEL_WIDTH
+            @test_id={"desktop.pick"}
+        >|handle: PopoverHandle|
+            <PickPanel editor handle />
+        </BarPopup>
     }
 }
 

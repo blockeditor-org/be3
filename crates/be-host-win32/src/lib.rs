@@ -26,10 +26,10 @@ pub use hotkey::{Hotkey, HotkeyError, Modifiers};
 pub use integrity::{Control, InputDesktop, IntegrityLevel};
 pub use launches::{Launch, Launches, Origin};
 pub use model::{Entry, EntryId, EntryKind, Model, Pickable, Popup, Snapshot};
-pub use scope::{Hook, Scope};
 pub use monitors::Monitor;
 pub use power::{PowerAction, PowerAvailability};
 pub use programs::{Program, Shortcut};
+pub use scope::{Hook, Scope};
 #[cfg(windows)]
 pub use win32::{
     Watcher, Win32Desktop, bring_forward, close_window, exec, launch, power_availability,
