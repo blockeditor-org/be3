@@ -5,7 +5,7 @@ fn a_frozen_type_never_gives_a_retired_name_again() {
     let confirmed = Lock::parse(
         &frozen_person()
             .to_text()
-            .replace("1 name: String", "1 retired name: String"),
+            .replace("1 name\n", "1 retired name\n"),
     )
     .unwrap();
     one_error(

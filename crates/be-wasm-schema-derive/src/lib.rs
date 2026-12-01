@@ -1,15 +1,20 @@
 //! `#[derive(Schema)]`: be-wasm-schema's `Encode` and `Decode`, numbered by the crate's
 //! `schema.lock`.
 //!
-//! The lockfile is read at `CARGO_MANIFEST_DIR` (buck passes every crate's `schema.lock` to
-//! its compiles, buck/cargo/defs.bzl). The ids are the ones be-wasm-schema-lock's `numbered`
-//! gives, which are the ones ./scripts/verify writes into the next lockfile, so a change
-//! compiles before the lockfile is rewritten. A frozen type that changes incompatibly fails
-//! here as well as in verify, and two checks are the compiler's, as associated consts the
-//! encode and decode functions force: that a frozen type holds only frozen types
-//! (`Encode::FROZEN`), and that a field added to it after freezing decodes when missing.
+//! The lockfile is read at `CARGO_MANIFEST_DIR` (buck passes every crate's `schema.lock` and
+//! `schema.frozen` to its compiles, buck/cargo/defs.bzl). The ids are the ones
+//! be-wasm-schema-lock's `numbered` gives, which are the ones ./scripts/verify writes into the
+//! next lockfile, so a change compiles before the lockfile is rewritten. Two checks are the
+//! compiler's, as associated consts the encode and decode functions force: that a frozen type
+//! holds only frozen types (`Encode::FROZEN`), and that a field added to it after freezing
+//! decodes when missing. And each frozen type without type parameters gets a test, which checks
+//! its descriptor and golden bytes against its record in `schema.frozen` (be-wasm-schema's
+//! frozen.rs).
 
-use be_wasm_schema_lock::{Described, Entry, Lock, has_schema_word, numbered, schema_default};
+use be_wasm_schema_lock::{
+    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered,
+    schema_default, schema_value,
+};
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::{
@@ -31,15 +36,23 @@ pub fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     }
 }
 
-fn read_lock() -> Result<Lock, Vec<String>> {
+/// A file beside the crate's `Cargo.toml`, or `None` when there is none.
+fn read_beside(file: &str) -> Result<Option<String>, Vec<String>> {
     let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") else {
-        return Ok(Lock::default());
+        return Ok(None);
     };
-    let path = std::path::Path::new(&root).join(be_wasm_schema_lock::FILE);
+    let path = std::path::Path::new(&root).join(file);
     match std::fs::read_to_string(&path) {
-        Ok(text) => Lock::parse(&text).map_err(|error| vec![error]),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Lock::default()),
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(vec![format!("{}: {error}", path.display())]),
+    }
+}
+
+fn read_lock() -> Result<Lock, Vec<String>> {
+    match read_beside(be_wasm_schema_lock::FILE)? {
+        Some(text) => Lock::parse(&text).map_err(|error| vec![error]),
+        None => Ok(Lock::default()),
     }
 }
 
@@ -87,6 +100,17 @@ impl Generics {
     }
 }
 
+/// What the derive writes for each kind of type.
+struct Body {
+    wire: TokenStream,
+    encode: TokenStream,
+    extra_encode: TokenStream,
+    describe: TokenStream,
+    examples: TokenStream,
+    decode: TokenStream,
+    extra_decode: TokenStream,
+}
+
 fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
     let lock = read_lock()?;
     let entries = numbered(input, &lock)?;
@@ -100,59 +124,74 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
     let (decode_impl, _, decode_where) = generics.decode.split_for_impl();
     let (_, ty_generics, _) = input.generics.split_for_impl();
     let ty = quote!(#name #ty_generics);
+    let arguments = input.generics.type_params().map(|param| &param.ident);
+    // The path its descriptor names it by, with its type arguments' shapes.
+    let path = quote! {
+        let __arguments: &[#s::Shape] = &[#(<#arguments as #s::Encode>::describe(d)),*];
+        let __path = #s::Describer::path(::core::module_path!(), #type_name, __arguments);
+    };
 
     let mut checks = Checks::default();
-    let (wire, encode_body, extra_encode, decode_body, extra_decode) = match &input.data {
+    let body = match &input.data {
         Data::Struct(data) => match &data.fields {
             Fields::Named(fields) => {
-                let message = Message::new(
-                    fields,
-                    entry(&entries, &type_name),
-                    &type_name,
-                    de,
-                    frozen,
-                    &mut checks,
-                );
+                let entry = entry(&entries, &type_name);
+                let message = Message::new(fields, entry, &type_name, de, frozen, &mut checks);
                 let encode = message.encode(&quote!(self.));
                 let decode = message.decode(&quote!(Self));
                 let absent = message.absent(&quote!(Self));
                 let optional = message.optional();
-                (
-                    quote!(#s::Wire::Message),
-                    quote!(#encode Ok(())),
-                    quote!(),
-                    quote!(let mut reader = #s::Reader::of(value)?; #decode),
-                    quote! {
+                let definition = message.definition(entry);
+                let example = message.example(&quote!(Self));
+                Body {
+                    wire: quote!(#s::Wire::Message),
+                    encode: quote!(#encode Ok(())),
+                    extra_encode: quote!(),
+                    describe: quote!(#path d.define(__path, |d| #definition)),
+                    examples: quote!(#example.into_iter().collect()),
+                    decode: quote!(let mut reader = #s::Reader::of(value)?; #decode),
+                    extra_decode: quote! {
                         const OPTIONAL: bool = #optional;
                         fn absent() -> ::std::option::Option<Self> { #absent }
                     },
-                )
+                }
             }
-            Fields::Unit => (
-                quote!(#s::Wire::Message),
-                quote!(Ok(())),
-                quote!(),
-                quote! {
-                    let mut reader = #s::Reader::of(value)?;
-                    while !reader.is_empty() {
-                        #s::understood(reader.field()?.0)?;
-                    }
-                    Ok(Self)
-                },
-                quote! {
-                    const OPTIONAL: bool = true;
-                    fn absent() -> ::std::option::Option<Self> { Some(Self) }
-                },
-            ),
+            Fields::Unit => {
+                let retired = retired(entry(&entries, &type_name));
+                Body {
+                    wire: quote!(#s::Wire::Message),
+                    encode: quote!(Ok(())),
+                    extra_encode: quote!(),
+                    describe: quote! {
+                        #path
+                        d.define(__path, |_| #s::Definition::Struct {
+                            keeps_unknown: false,
+                            fields: ::std::vec![#(#retired),*],
+                        })
+                    },
+                    examples: quote!(::std::vec![Self]),
+                    decode: quote! {
+                        let mut reader = #s::Reader::of(value)?;
+                        while !reader.is_empty() {
+                            #s::understood(reader.field()?.0)?;
+                        }
+                        Ok(Self)
+                    },
+                    extra_decode: quote! {
+                        const OPTIONAL: bool = true;
+                        fn absent() -> ::std::option::Option<Self> { Some(Self) }
+                    },
+                }
+            }
             Fields::Unnamed(fields) => {
                 let inner = &fields.unnamed[0].ty;
                 if frozen {
                     checks.frozen(inner, &type_name);
                 }
-                (
-                    quote!(<#inner as #s::Encode>::WIRE),
-                    quote!(#s::Encode::encode(&self.0, w)),
-                    quote! {
+                Body {
+                    wire: quote!(<#inner as #s::Encode>::WIRE),
+                    encode: quote!(#s::Encode::encode(&self.0, w)),
+                    extra_encode: quote! {
                         fn is_absent(&self) -> bool { #s::Encode::is_absent(&self.0) }
                         fn encode_field(
                             &self,
@@ -162,8 +201,17 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                             #s::Encode::encode_field(&self.0, key, w)
                         }
                     },
-                    quote!(<#inner as #s::Decode<#de>>::decode(value).map(Self)),
-                    quote! {
+                    describe: quote! {
+                        #path
+                        d.define(__path, |d| {
+                            #s::Definition::Newtype(<#inner as #s::Encode>::describe(d))
+                        })
+                    },
+                    examples: quote! {
+                        <#inner as #s::Encode>::examples(depth).into_iter().map(Self).collect()
+                    },
+                    decode: quote!(<#inner as #s::Decode<#de>>::decode(value).map(Self)),
+                    extra_decode: quote! {
                         const OPTIONAL: bool = <#inner as #s::Decode<#de>>::OPTIONAL;
                         fn absent() -> ::std::option::Option<Self> {
                             <#inner as #s::Decode<#de>>::absent().map(Self)
@@ -174,40 +222,46 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                             <#inner as #s::Decode<#de>>::decode_field(value).map(Self)
                         }
                     },
-                )
+                }
             }
         },
         Data::Enum(data) => {
             let entry = entry(&entries, &type_name);
             let mut encode_arms = Vec::new();
             let mut decode_arms = Vec::new();
+            let mut variants = Vec::new();
+            let mut examples = Vec::new();
             let mut unknown_arm = quote! {
                 _ => {
                     #s::understood(key)?;
                     Err(#s::Error::new(#s::ErrorKind::UnknownVariant(key.id)))
                 }
             };
+            let mut open = false;
             let mut default = None;
             for variant in &data.variants {
                 let ident = &variant.ident;
+                let variant_name = ident.to_string();
                 if has_schema_word(&variant.attrs, "unknown") {
                     encode_arms.push(quote!(Self::#ident(kept) => kept.write(w),));
                     unknown_arm =
                         quote!(_ => Ok(Self::#ident(#s::UnknownVariant::new(key, value)?)),);
+                    open = true;
                     continue;
                 }
-                if has_schema_word(&variant.attrs, "default") {
+                let is_default = has_schema_word(&variant.attrs, "default");
+                if is_default {
                     default = Some(ident);
                 }
-                let id = entry
-                    .id(&ident.to_string())
-                    .expect("every variant is numbered");
-                let key = key(id, &variant.attrs);
+                let id = entry.id(&variant_name).expect("every variant is numbered");
+                let (key, critical, no_copy) = key(id, &variant.attrs);
                 let within = format!("{type_name}::{ident}");
-                match &variant.fields {
+                let shape = match &variant.fields {
                     Fields::Unit => {
                         encode_arms.push(quote!(Self::#ident => { w.empty(#key); Ok(()) }));
                         decode_arms.push(quote!(#id => Ok(Self::#ident),));
+                        examples.push(quote!(__all.push(Self::#ident);));
+                        quote!(#s::Shape::Unit)
                     }
                     Fields::Unnamed(fields) => {
                         let inner = &fields.unnamed[0].ty;
@@ -221,28 +275,45 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                                     .map_err(|error| error.within(#within))?,
                             )),
                         });
+                        examples.push(quote! {
+                            if let Some(held) = #s::example::<#inner>(depth) {
+                                __all.push(Self::#ident(held));
+                            }
+                        });
+                        quote!(<#inner as #s::Encode>::describe(d))
                     }
                     Fields::Named(fields) => {
-                        let message = Message::new(
-                            fields,
-                            entry_named(&entries, &within),
-                            &within,
-                            de,
-                            frozen,
-                            &mut checks,
-                        );
+                        let nested = entry_named(&entries, &within);
+                        let message = Message::new(fields, nested, &within, de, frozen, &mut checks);
                         let bindings = message.bindings();
                         let encode = message.encode(&quote!());
                         let decode = message.decode(&quote!(Self::#ident));
+                        let definition = message.definition(nested);
+                        let example = message.example(&quote!(Self::#ident));
                         encode_arms.push(quote! {
                             Self::#ident { #(#bindings),* } => w.message(#key, |w| { #encode Ok(()) }),
                         });
                         decode_arms.push(quote! {
                             #id => { let mut reader = #s::Reader::of(value)?; #decode }
                         });
+                        examples.push(quote!(__all.extend(#example);));
+                        quote! {
+                            d.define(::std::format!("{}::{}", __path, #variant_name), |d| #definition)
+                        }
                     }
-                }
+                };
+                let default_bytes = if is_default {
+                    quote!(Some(::std::vec::Vec::new()))
+                } else {
+                    quote!(None)
+                };
+                variants.push(quote! {
+                    #s::Member::new(#id, #variant_name, #shape)
+                        .flagged(#critical, #no_copy)
+                        .with_default(#default_bytes)
+                });
             }
+            variants.extend(retired(entry));
             let (optional, absent, is_absent) = match default {
                 Some(ident) => (
                     quote!(true),
@@ -251,40 +322,81 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 ),
                 None => (quote!(false), quote!(None), quote!(false)),
             };
-            (
-                quote!(#s::Wire::Message),
-                quote!(match self { #(#encode_arms)* }),
-                quote!(fn is_absent(&self) -> bool { #is_absent }),
-                quote! {
+            Body {
+                wire: quote!(#s::Wire::Message),
+                encode: quote!(match self { #(#encode_arms)* }),
+                extra_encode: quote!(fn is_absent(&self) -> bool { #is_absent }),
+                describe: quote! {
+                    #path
+                    d.define(__path.clone(), |d| {
+                        let mut variants: ::std::vec::Vec<#s::Member> = ::std::vec![#(#variants),*];
+                        variants.sort_by_key(|variant| variant.id);
+                        #s::Definition::Enum { open: #open, variants }
+                    })
+                },
+                examples: quote! {
+                    let mut __all = ::std::vec::Vec::new();
+                    #(#examples)*
+                    __all
+                },
+                decode: quote! {
                     let (key, value) = #s::variant(value)?;
                     match key.id {
                         #(#decode_arms)*
                         #unknown_arm
                     }
                 },
-                quote! {
+                extra_decode: quote! {
                     const OPTIONAL: bool = #optional;
                     fn absent() -> ::std::option::Option<Self> { #absent }
                 },
-            )
+            }
         }
         Data::Union(_) => unreachable!("describe refuses unions"),
     };
+    let Body {
+        wire,
+        encode: encode_body,
+        extra_encode,
+        describe,
+        examples,
+        decode: decode_body,
+        extra_decode,
+    } = body;
     let frozen_checks = &checks.frozen;
     let optional_checks = checks
         .optional
         .iter()
         .map(|(ty, message)| quote!(assert!(<#ty as #s::Decode<#de>>::OPTIONAL, #message);));
+    let lifetime = input.generics.lifetimes().next().map(|_| quote!(<'static>));
     // A type with no type parameters is checked wherever it is defined; a generic one where it
     // is used, as each use may hold different types.
     let forced = if generics.generic {
         quote!()
     } else {
-        let lifetime = input.generics.lifetimes().next().map(|_| quote!(<'static>));
         quote! {
             const _: () = <#name #lifetime as #s::Encode>::SCHEMA_CHECKS;
             const _: () = <#name #lifetime as #s::Decode<'static>>::SCHEMA_CHECKS;
         }
+    };
+    let frozen_test = if frozen && !generics.generic {
+        let recorded = match read_beside(FROZEN_FILE)?
+            .and_then(|text| frozen_record(&text, &type_name))
+        {
+            Some(record) => quote!(Some(#record)),
+            None => quote!(None),
+        };
+        let test = format_ident!("schema_frozen_{}", name);
+        quote! {
+            #[cfg(test)]
+            #[test]
+            #[allow(non_snake_case)]
+            fn #test() {
+                #s::frozen::check::<#name #lifetime>(#recorded);
+            }
+        }
+    } else {
+        quote!()
     };
     Ok(quote! {
         impl #encode_impl #s::Encode for #ty #encode_where {
@@ -294,6 +406,12 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
             fn encode(&self, w: &mut #s::Writer) -> ::std::result::Result<(), #s::Error> {
                 let () = <Self as #s::Encode>::SCHEMA_CHECKS;
                 #encode_body
+            }
+            fn describe(d: &mut #s::Describer) -> #s::Shape {
+                #describe
+            }
+            fn examples(depth: u32) -> ::std::vec::Vec<Self> {
+                #s::examples_within(|| { #examples })
             }
             #extra_encode
         }
@@ -306,6 +424,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
             #extra_decode
         }
         #forced
+        #frozen_test
     })
 }
 
@@ -321,11 +440,26 @@ fn entry_named<'a>(entries: &'a [(Described, Entry)], name: &str) -> &'a Entry {
     entry(entries, name)
 }
 
-/// The key a member is written with, flagged as its attributes say.
-fn key(id: u32, attributes: &[syn::Attribute]) -> TokenStream {
+/// The members `entry` retired, for the descriptor.
+fn retired(entry: &Entry) -> Vec<TokenStream> {
+    entry
+        .retired()
+        .map(|member| {
+            let (id, name) = (member.id, &member.name);
+            quote!(::be_wasm_schema::Member::retired(#id, #name))
+        })
+        .collect()
+}
+
+/// The key a member is written with, flagged as its attributes say, and the flags.
+fn key(id: u32, attributes: &[syn::Attribute]) -> (TokenStream, bool, bool) {
     let critical = has_schema_word(attributes, "critical");
     let no_copy = has_schema_word(attributes, "no_copy");
-    quote!(::be_wasm_schema::Key::flagged(#id, #critical, #no_copy))
+    (
+        quote!(::be_wasm_schema::Key::flagged(#id, #critical, #no_copy)),
+        critical,
+        no_copy,
+    )
 }
 
 /// The compile-time checks a type's impls force.
@@ -352,11 +486,35 @@ impl Checks {
 struct Field<'a> {
     ident: &'a Ident,
     ty: &'a syn::Type,
+    /// `#[schema(with = ...)]`: the type it is written as.
+    via: Option<syn::Type>,
     id: u32,
     key: TokenStream,
+    critical: bool,
+    no_copy: bool,
     default: Option<syn::Expr>,
     slot: Ident,
     name: String,
+}
+
+impl Field<'_> {
+    /// The type written: the field's, or the one it is written as.
+    fn wire_ty(&self) -> &syn::Type {
+        self.via.as_ref().unwrap_or(self.ty)
+    }
+
+    /// `value` (a `Value` or an `Option<Value>`) decoded as the field, by `decode`, then
+    /// converted when it is written as another type.
+    fn decoded(&self, decode: TokenStream) -> TokenStream {
+        let s = quote!(::be_wasm_schema);
+        match &self.via {
+            Some(via) => {
+                let ty = self.ty;
+                quote!((#decode).and_then(<#via as #s::Via<#ty>>::into_value))
+            }
+            None => decode,
+        }
+    }
 }
 
 /// The named fields of a struct or struct variant, by id.
@@ -387,22 +545,28 @@ impl<'a> Message<'a> {
                 .id(&ident.to_string())
                 .expect("every field is numbered");
             let default = schema_default(&field.attrs);
+            let via = schema_value(&field.attrs, "with").map(|path| parse_quote!(#path));
+            let wire_ty: &syn::Type = via.as_ref().unwrap_or(&field.ty);
             if frozen {
-                checks.frozen(&field.ty, &format!("{of}.{ident}"));
+                checks.frozen(wire_ty, &format!("{of}.{ident}"));
             }
             if default.is_none() && entry.frozen_from.is_some_and(|from| id >= from) {
                 checks.optional.push((
-                    field.ty.clone(),
+                    wire_ty.clone(),
                     format!(
                         "{of}.{ident} was added to a frozen type, so it must decode when missing: make it an Option, a collection, a number, a string or another type with a default, or give it #[schema(default = ...)]"
                     ),
                 ));
             }
+            let (key, critical, no_copy) = key(id, &field.attrs);
             fields.push(Field {
                 ident,
                 ty: &field.ty,
+                via,
                 id,
-                key: key(id, &field.attrs),
+                key,
+                critical,
+                no_copy,
                 default,
                 slot: format_ident!("__field_{}", id),
                 name: format!("{of}.{ident}"),
@@ -430,19 +594,22 @@ impl<'a> Message<'a> {
     fn encode(&self, access: &TokenStream) -> TokenStream {
         let s = quote!(::be_wasm_schema);
         let writes = self.fields.iter().map(|field| {
-            let (ident, id, key) = (field.ident, field.id, &field.key);
+            let (ident, id, key, ty) = (field.ident, field.id, &field.key, field.ty);
             let value = if access.is_empty() {
                 quote!(#ident)
             } else {
                 quote!(&#access #ident)
             };
-            let write = match &field.default {
-                Some(default) => quote! {
+            let write = match (&field.via, &field.default) {
+                (Some(via), _) => quote! {
+                    #s::Encode::encode_field(&<#via as #s::Via<#ty>>::to(#value)?, #key, w)?;
+                },
+                (None, Some(default)) => quote! {
                     if !::core::cmp::PartialEq::eq(#value, &(#default)) {
                         w.field(#key, #value)?;
                     }
                 },
-                None => quote!(#s::Encode::encode_field(#value, #key, w)?;),
+                (None, None) => quote!(#s::Encode::encode_field(#value, #key, w)?;),
             };
             match self.unknown {
                 Some(unknown) => quote! {
@@ -476,7 +643,8 @@ impl<'a> Message<'a> {
             None => quote!(_ => { #s::understood(key)?; }),
         };
         let values = self.fields.iter().map(|field| {
-            let (ident, ty, slot, name) = (field.ident, field.ty, &field.slot, &field.name);
+            let (ident, slot, name) = (field.ident, &field.slot, &field.name);
+            let ty = field.wire_ty();
             match &field.default {
                 Some(default) => quote! {
                     #ident: match #slot {
@@ -485,10 +653,11 @@ impl<'a> Message<'a> {
                         None => #default,
                     },
                 },
-                None => quote! {
-                    #ident: <#ty as #s::Decode<#de>>::decode_field(#slot)
-                        .map_err(|error| error.within(#name))?,
-                },
+                None => {
+                    let decoded =
+                        field.decoded(quote!(<#ty as #s::Decode<#de>>::decode_field(#slot)));
+                    quote!(#ident: #decoded.map_err(|error| error.within(#name))?,)
+                }
             }
         });
         let unknown = self.unknown.map(|ident| quote!(#ident: __unknown,));
@@ -513,10 +682,16 @@ impl<'a> Message<'a> {
         let s = quote!(::be_wasm_schema);
         let de = &self.de;
         let values = self.fields.iter().map(|field| {
-            let (ident, ty) = (field.ident, field.ty);
+            let ident = field.ident;
+            let ty = field.wire_ty();
             match &field.default {
                 Some(default) => quote!(#ident: #default,),
-                None => quote!(#ident: <#ty as #s::Decode<#de>>::absent()?,),
+                None => {
+                    let decoded = field.decoded(quote! {
+                        <#ty as #s::Decode<#de>>::absent().ok_or(#s::Error::new(#s::ErrorKind::Missing))
+                    });
+                    quote!(#ident: #decoded.ok()?,)
+                }
             }
         });
         let unknown = self
@@ -533,9 +708,67 @@ impl<'a> Message<'a> {
             .iter()
             .filter(|field| field.default.is_none())
             .map(|field| {
-                let ty = field.ty;
+                let ty = field.wire_ty();
                 quote!(<#ty as #s::Decode<#de>>::OPTIONAL)
             });
         quote!(true #(&& #each)*)
+    }
+
+    /// The `Definition` of its descriptor, its retired members among the fields.
+    fn definition(&self, entry: &Entry) -> TokenStream {
+        let s = quote!(::be_wasm_schema);
+        let keeps_unknown = self.unknown.is_some();
+        let mut members: Vec<TokenStream> = self
+            .fields
+            .iter()
+            .map(|field| {
+                let (id, name, critical, no_copy) =
+                    (field.id, field.ident.to_string(), field.critical, field.no_copy);
+                let wire_ty = field.wire_ty();
+                let default = match &field.default {
+                    Some(default) => {
+                        let ty = field.ty;
+                        quote! {
+                            Some(#s::encode::<#ty>(&(#default)).expect("a field's default encodes"))
+                        }
+                    }
+                    None => quote!(None),
+                };
+                quote! {
+                    #s::Member::new(#id, #name, <#wire_ty as #s::Encode>::describe(d))
+                        .flagged(#critical, #no_copy)
+                        .with_default(#default)
+                }
+            })
+            .collect();
+        members.extend(retired(entry));
+        quote! {{
+            let mut fields: ::std::vec::Vec<#s::Member> = ::std::vec![#(#members),*];
+            fields.sort_by_key(|field| field.id);
+            #s::Definition::Struct { keeps_unknown: #keeps_unknown, fields }
+        }}
+    }
+
+    /// An `Option` of a value of `path { fields }`, each field its type's first example.
+    fn example(&self, path: &TokenStream) -> TokenStream {
+        let s = quote!(::be_wasm_schema);
+        let values = self.fields.iter().map(|field| {
+            let ident = field.ident;
+            match &field.via {
+                Some(via) => {
+                    let ty = field.ty;
+                    quote! {
+                        #ident: <#via as #s::Encode>::examples(depth)
+                            .into_iter()
+                            .find_map(|held| <#via as #s::Via<#ty>>::into_value(held).ok())?,
+                    }
+                }
+                None => quote!(#ident: #s::example(depth)?,),
+            }
+        });
+        let unknown = self
+            .unknown
+            .map(|ident| quote!(#ident: ::std::default::Default::default(),));
+        quote!((|| Some(#path { #(#values)* #unknown }))())
     }
 }

@@ -5,25 +5,25 @@
 //! needs). The lockfile says which id each field and variant has, so the source may reorder
 //! them freely. ./scripts/verify rewrites the lockfile from the source and the lockfile before it
 //! (`update`), and the derive numbers a type from the lockfile checked in (`numbered`) the same
-//! way, so a build never waits for the lockfile to catch up. That a frozen type holds only frozen
-//! types is the compiler's to check (be-wasm-schema's `Encode::FROZEN`), across crates.
+//! way, so a build never waits for the lockfile to catch up.
 //!
 //! Every entry is updated incrementally, frozen or not: a member keeps its id while its name
-//! stays, a new one takes the next unused id, and a removed one stays as `retired`, with its
-//! type, so its id is never given again. An unfrozen entry accepts every change. A frozen one
-//! refuses what an older build could not read:
+//! stays, a new one takes the next unused id, and a removed one stays as `retired`, so its id is
+//! never given again. The lockfile holds ids and names only: what a type's bytes are is its
+//! compiled descriptor's to say (be-wasm-schema's `Descriptor`), which a frozen type's test
+//! checks against what was recorded when it froze (`schema.frozen`). So for a frozen entry the
+//! lockfile refuses only what concerns names and ids:
 //!
-//! - a member retyped, or given or relieved of `critical`, `no_copy` or a default (a member's
-//!   shape is its type and those, as written);
 //! - a frozen type marked unfrozen again, or removed;
-//! - a frozen enum that says neither whether it keeps unknown variants (a `#[schema(unknown)]`
-//!   case) nor that it never will (`#[schema(closed)]`); a variant added to a closed one; an
-//!   open one closed; a struct that kept unknown fields no longer keeping them;
+//! - a frozen member removed or renamed without a hand edit here, so neither happens by
+//!   accident: removing one means marking it `retired` (an API that forgot a field that meant
+//!   something would answer wrongly rather than fail), and renaming one means renaming it;
 //! - a retired name given again.
 //!
-//! A frozen member is removed or renamed only with a hand edit here, so neither happens by
-//! accident: removing one means marking it `retired` (an API that forgot a field that meant
-//! something would answer wrongly rather than fail), and renaming one means renaming it.
+//! What the format cannot carry is refused for every type, frozen or not (`describe`), and so is
+//! an enum that does not say whether it may grow: enums are open by default, since hosts, apps
+//! and servers ship separately, so each has a `#[schema(unknown)]` case that keeps variants it
+//! does not know, unless `#[schema(closed)]` marks it one that never grows.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -63,24 +63,12 @@ impl Kind {
 pub struct Member {
     pub id: u32,
     pub name: String,
-    /// `: Type` for a field, empty for a unit variant, `(Type)` for a newtype variant and `{}`
-    /// for a struct variant (whose fields are the entry `Enum::Variant`), then any of
-    /// ` [critical, no_copy, default = ...]`. A retired member keeps the shape it had.
-    pub shape: String,
     pub retired: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub kind: Kind,
-    /// A newtype's field type.
-    pub inner: String,
-    /// Whether an enum keeps variants it does not know (a `#[schema(unknown)]` case).
-    pub open: bool,
-    /// Whether an enum says it never will (`#[schema(closed)]`).
-    pub closed: bool,
-    /// Whether a struct keeps fields it does not know (a `#[schema(unknown)]` field).
-    pub keeps_unknown: bool,
     /// Set once frozen: the first id given after freezing. A member with this id or above was
     /// added to a frozen type, so it must decode when missing.
     pub frozen_from: Option<u32>,
@@ -94,6 +82,12 @@ impl Entry {
             .iter()
             .find(|member| !member.retired && member.name == name)
             .map(|member| member.id)
+    }
+
+    /// The ids of the members retired, which a type's descriptor names so a frozen record can
+    /// tell a retired member from one removed.
+    pub fn retired(&self) -> impl Iterator<Item = &Member> {
+        self.members.iter().filter(|member| member.retired)
     }
 
     pub fn is_frozen(&self) -> bool {
@@ -129,60 +123,41 @@ impl Lock {
                 let Some((_, entry)) = current.as_mut() else {
                     return Err(fail("a member outside a type"));
                 };
-                match member {
-                    "open" => entry.open = true,
-                    "closed" => entry.closed = true,
-                    "keeps unknown" => entry.keeps_unknown = true,
-                    _ => {
-                        if let Some(from) = member.strip_prefix("frozen from ") {
-                            entry.frozen_from = Some(from.parse().map_err(|_| fail("not an id"))?);
-                            continue;
-                        }
-                        let (id, rest) = member.split_once(' ').ok_or_else(|| fail("no id"))?;
-                        let id: u32 = id.parse().map_err(|_| fail("not an id"))?;
-                        let (retired, rest) = match rest.strip_prefix("retired ") {
-                            Some(rest) => (true, rest),
-                            None => (false, rest),
-                        };
-                        let end = rest
-                            .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '#'))
-                            .unwrap_or(rest.len());
-                        let (name, shape) = rest.split_at(end);
-                        if id == 0 || entry.members.iter().any(|member| member.id == id) {
-                            return Err(fail("an id given twice, or zero"));
-                        }
-                        entry.members.push(Member {
-                            id,
-                            name: name.to_owned(),
-                            shape: shape.to_owned(),
-                            retired,
-                        });
-                    }
+                if let Some(from) = member.strip_prefix("frozen from ") {
+                    entry.frozen_from = Some(from.parse().map_err(|_| fail("not an id"))?);
+                    continue;
                 }
+                let (id, rest) = member.split_once(' ').ok_or_else(|| fail("no id"))?;
+                let id: u32 = id.parse().map_err(|_| fail("not an id"))?;
+                let (retired, name) = match rest.strip_prefix("retired ") {
+                    Some(name) => (true, name),
+                    None => (false, rest),
+                };
+                if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '#') {
+                    return Err(fail("not a member's name"));
+                }
+                if id == 0 || entry.members.iter().any(|member| member.id == id) {
+                    return Err(fail("an id given twice, or zero"));
+                }
+                entry.members.push(Member {
+                    id,
+                    name: name.to_owned(),
+                    retired,
+                });
                 continue;
             }
             if let Some((name, entry)) = current.take() {
                 lock.insert(name, entry);
             }
-            let (word, rest) = line.split_once(' ').ok_or_else(|| fail("not a type"))?;
+            let (word, name) = line.split_once(' ').ok_or_else(|| fail("not a type"))?;
             let kind = match word {
                 "struct" => Kind::Struct,
                 "enum" => Kind::Enum,
                 "newtype" => Kind::Newtype,
                 _ => return Err(fail("not a type")),
             };
-            let (name, inner) = match kind {
-                Kind::Newtype => rest
-                    .split_once(": ")
-                    .ok_or_else(|| fail("a newtype's type"))?,
-                _ => (rest, ""),
-            };
             let entry = Entry {
                 kind,
-                inner: inner.to_owned(),
-                open: false,
-                closed: false,
-                keeps_unknown: false,
                 frozen_from: None,
                 members: Vec::new(),
             };
@@ -203,30 +178,13 @@ impl Lock {
         let mut text = HEADER.to_owned();
         for (name, entry) in &self.types {
             text.push('\n');
-            let _ = write!(text, "{} {name}", entry.kind.word());
-            if entry.kind == Kind::Newtype {
-                let _ = write!(text, ": {}", entry.inner);
-            }
-            text.push('\n');
-            for (flag, set) in [
-                ("open", entry.open),
-                ("closed", entry.closed),
-                ("keeps unknown", entry.keeps_unknown),
-            ] {
-                if set {
-                    let _ = writeln!(text, "  {flag}");
-                }
-            }
+            let _ = writeln!(text, "{} {name}", entry.kind.word());
             if let Some(from) = entry.frozen_from {
                 let _ = writeln!(text, "  frozen from {from}");
             }
             for member in &entry.members {
                 let retired = if member.retired { "retired " } else { "" };
-                let _ = writeln!(
-                    text,
-                    "  {} {retired}{}{}",
-                    member.id, member.name, member.shape
-                );
+                let _ = writeln!(text, "  {} {retired}{}", member.id, member.name);
             }
         }
         text
@@ -238,14 +196,10 @@ impl Lock {
 pub struct Described {
     pub name: String,
     pub kind: Kind,
-    pub inner: String,
     /// `#[schema(frozen)]`, or a struct variant of a frozen enum.
     pub frozen: bool,
-    pub open: bool,
-    pub closed: bool,
-    pub keeps_unknown: bool,
-    /// By name, with their shapes (`Member::shape`), in source order.
-    pub members: Vec<(String, String)>,
+    /// By name, in source order.
+    pub members: Vec<String>,
 }
 
 /// Whether `attributes` hold `#[schema(word)]`.
@@ -267,15 +221,15 @@ pub fn has_schema_word(attributes: &[syn::Attribute], word: &str) -> bool {
     found
 }
 
-/// The expression of `#[schema(default = ...)]`, if `attributes` hold one.
-pub fn schema_default(attributes: &[syn::Attribute]) -> Option<syn::Expr> {
+/// The expression of `#[schema(key = ...)]`, if `attributes` hold one.
+pub fn schema_value(attributes: &[syn::Attribute], key: &str) -> Option<syn::Expr> {
     let mut found = None;
     for attribute in attributes {
         if attribute.path().is_ident("schema") {
             let _ = attribute.parse_nested_meta(|meta| {
                 if meta.input.peek(syn::Token![=]) {
                     let value: syn::Expr = meta.value()?.parse()?;
-                    if meta.path.is_ident("default") {
+                    if meta.path.is_ident(key) {
                         found = Some(value);
                     }
                 }
@@ -284,6 +238,11 @@ pub fn schema_default(attributes: &[syn::Attribute]) -> Option<syn::Expr> {
         }
     }
     found
+}
+
+/// The expression of `#[schema(default = ...)]`, if `attributes` hold one.
+pub fn schema_default(attributes: &[syn::Attribute]) -> Option<syn::Expr> {
+    schema_value(attributes, "default")
 }
 
 /// Whether `attributes` derive `Schema` (by any path ending in it).
@@ -307,8 +266,8 @@ pub fn derives_schema(attributes: &[syn::Attribute]) -> bool {
     found
 }
 
-/// Tokens as the lockfile writes them: spaces only between words, after commas and
-/// semicolons, and before a bracket that follows a word.
+/// Tokens as messages show them: spaces only between words, after commas and semicolons, and
+/// before a bracket that follows a word.
 pub fn tokens_text(tokens: TokenStream) -> String {
     fn walk(tokens: TokenStream, out: &mut String, word: &mut bool) {
         for token in tokens {
@@ -358,38 +317,17 @@ pub fn tokens_text(tokens: TokenStream) -> String {
     out
 }
 
-/// A type as the lockfile writes it.
+/// A type as messages show it.
 pub fn shape_of(ty: &syn::Type) -> String {
     tokens_text(ty.to_token_stream())
-}
-
-/// A member's flags as the lockfile writes them after its shape.
-fn flags_of(attributes: &[syn::Attribute]) -> String {
-    let mut flags = Vec::new();
-    if has_schema_word(attributes, "critical") {
-        flags.push("critical".to_owned());
-    }
-    if has_schema_word(attributes, "no_copy") {
-        flags.push("no_copy".to_owned());
-    }
-    if let Some(default) = schema_default(attributes) {
-        flags.push(format!(
-            "default = {}",
-            tokens_text(default.to_token_stream())
-        ));
-    }
-    if flags.is_empty() {
-        String::new()
-    } else {
-        format!(" [{}]", flags.join(", "))
-    }
 }
 
 /// What `input` is, refused where the format cannot carry it: a type marked neither frozen nor
 /// unfrozen (or both), with const generics or more than one lifetime, a tuple struct or variant
 /// of more than one field, more than one unknown case or field, a default case that carries
-/// data, or a pointer-sized integer. A struct variant adds an entry of its own,
-/// `Enum::Variant`, after its enum.
+/// data, a pointer-sized integer, or an enum that says neither that it keeps unknown variants
+/// nor that it never grows. A struct variant adds an entry of its own, `Enum::Variant`, after
+/// its enum.
 pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
     let name = input.ident.to_string();
     let frozen = has_schema_word(&input.attrs, "frozen");
@@ -409,7 +347,7 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
             "{name}: a Schema type takes at most one lifetime, and no const parameters"
         ));
     }
-    let portable = |ty: &syn::Type, of: &str| -> Result<String, String> {
+    let portable = |ty: &syn::Type, of: &str| -> Result<(), String> {
         let shape = shape_of(ty);
         let mut words = shape.split(|c: char| !(c.is_alphanumeric() || c == '_'));
         if let Some(word) = words.find(|word| matches!(*word, "usize" | "isize")) {
@@ -417,52 +355,52 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
                 "{of}: {word} is as wide as a pointer, which differs between wasm32 and 64-bit hosts; use a fixed-size integer (u32, u64)"
             ));
         }
-        Ok(shape)
+        Ok(())
     };
-    let fields =
-        |fields: &syn::FieldsNamed, of: &str| -> Result<(Vec<(String, String)>, bool), String> {
-            let mut members = Vec::new();
-            let mut unknown = 0;
-            for field in &fields.named {
-                if has_schema_word(&field.attrs, "unknown") {
-                    unknown += 1;
-                    continue;
-                }
-                let ident = field
-                    .ident
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_default();
-                let shape = portable(&field.ty, &format!("{of}.{ident}"))?;
-                members.push((ident, format!(": {shape}{}", flags_of(&field.attrs))));
+    let fields = |fields: &syn::FieldsNamed, of: &str| -> Result<Vec<String>, String> {
+        let mut members = Vec::new();
+        let mut unknown = 0;
+        for field in &fields.named {
+            if has_schema_word(&field.attrs, "unknown") {
+                unknown += 1;
+                continue;
             }
-            if unknown > 1 {
-                return Err(format!("{of}: at most one field keeps unknown fields"));
+            let ident = field
+                .ident
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default();
+            // A field written through another type (`with`) is that type on the wire.
+            if schema_value(&field.attrs, "with").is_none() {
+                portable(&field.ty, &format!("{of}.{ident}"))?;
+            } else if schema_default(&field.attrs).is_some() {
+                return Err(format!(
+                    "{of}.{ident}: a field written #[schema(with = ...)] takes its default from that type, not #[schema(default = ...)]"
+                ));
             }
-            Ok((members, unknown == 1))
-        };
-    let plain = |name: String, kind, members, keeps_unknown| Described {
+            members.push(ident);
+        }
+        if unknown > 1 {
+            return Err(format!("{of}: at most one field keeps unknown fields"));
+        }
+        Ok(members)
+    };
+    let plain = |name: String, kind, members| Described {
         name,
         kind,
-        inner: String::new(),
         frozen,
-        open: false,
-        closed: false,
-        keeps_unknown,
         members,
     };
     match &input.data {
         syn::Data::Struct(data) => match &data.fields {
             syn::Fields::Named(named) => {
-                let (members, keeps_unknown) = fields(named, &name)?;
-                Ok(vec![plain(name, Kind::Struct, members, keeps_unknown)])
+                let members = fields(named, &name)?;
+                Ok(vec![plain(name, Kind::Struct, members)])
             }
-            syn::Fields::Unit => Ok(vec![plain(name, Kind::Struct, Vec::new(), false)]),
+            syn::Fields::Unit => Ok(vec![plain(name, Kind::Struct, Vec::new())]),
             syn::Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
-                let inner = portable(&unnamed.unnamed[0].ty, &name)?;
-                let mut described = plain(name, Kind::Newtype, Vec::new(), false);
-                described.inner = inner;
-                Ok(vec![described])
+                portable(&unnamed.unnamed[0].ty, &name)?;
+                Ok(vec![plain(name, Kind::Newtype, Vec::new())])
             }
             syn::Fields::Unnamed(_) => Err(format!(
                 "{name}: a tuple struct of more than one field has no names to number; name its fields"
@@ -475,45 +413,33 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
             let mut defaults = 0;
             for variant in &data.variants {
                 let variant_name = variant.ident.to_string();
+                let of = format!("{name}::{variant_name}");
                 if has_schema_word(&variant.attrs, "default") {
                     defaults += 1;
                     if !matches!(variant.fields, syn::Fields::Unit) {
-                        return Err(format!(
-                            "{name}::{variant_name}: only a unit variant can be the default"
-                        ));
+                        return Err(format!("{of}: only a unit variant can be the default"));
                     }
                 }
                 if has_schema_word(&variant.attrs, "unknown") {
                     unknown += 1;
                     continue;
                 }
-                let shape = match &variant.fields {
-                    syn::Fields::Unit => String::new(),
+                match &variant.fields {
+                    syn::Fields::Unit => {}
                     syn::Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
-                        let of = format!("{name}::{variant_name}");
-                        format!("({})", portable(&unnamed.unnamed[0].ty, &of)?)
+                        portable(&unnamed.unnamed[0].ty, &of)?;
                     }
                     syn::Fields::Unnamed(_) => {
                         return Err(format!(
-                            "{name}::{variant_name}: a variant of more than one unnamed field has no names to number; make it a struct variant"
+                            "{of}: a variant of more than one unnamed field has no names to number; make it a struct variant"
                         ));
                     }
                     syn::Fields::Named(named) => {
-                        let of = format!("{name}::{variant_name}");
-                        let (fields, keeps_unknown) = fields(named, &of)?;
-                        nested.push(plain(of, Kind::Struct, fields, keeps_unknown));
-                        "{}".to_owned()
+                        let fields = fields(named, &of)?;
+                        nested.push(plain(of, Kind::Struct, fields));
                     }
-                };
-                let mut flags = flags_of(&variant.attrs);
-                if has_schema_word(&variant.attrs, "default") {
-                    flags = if flags.is_empty() {
-                        " [default]".to_owned()
-                    } else {
-                        flags.replace(']', ", default]")
-                    };
                 }
-                members.push((variant_name, format!("{shape}{flags}")));
+                members.push(variant_name);
             }
             if unknown > 1 || defaults > 1 {
                 return Err(format!(
@@ -526,10 +452,12 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
                     "{name}: an enum with a #[schema(unknown)] case is not #[schema(closed)]"
                 ));
             }
-            let mut described = plain(name, Kind::Enum, members, false);
-            described.open = unknown == 1;
-            described.closed = closed;
-            let mut all = vec![described];
+            if !closed && unknown == 0 {
+                return Err(format!(
+                    "{name}: an enum says whether a later build may add variants, since hosts, apps and servers ship separately: give it a #[schema(unknown)] Other(UnknownVariant) case, which keeps those an older build does not know, or mark it #[schema(closed)] if it must never grow"
+                ));
+            }
+            let mut all = vec![plain(name, Kind::Enum, members)];
             all.extend(nested);
             Ok(all)
         }
@@ -547,60 +475,18 @@ pub fn update_entry(old: Option<&Entry>, now: &Described, errors: &mut Vec<Strin
             "{key} is frozen in {FILE}, but is marked #[schema(unfrozen)]: a frozen type stays frozen"
         ));
     }
-    if now.frozen && now.kind == Kind::Enum && !now.open && !now.closed {
-        errors.push(format!(
-            "{key} is a frozen enum, so it says whether a later build may add variants: a #[schema(unknown)] case keeps those an older build does not know, #[schema(closed)] says there will be none"
-        ));
-    }
-    let old = old.filter(|old| {
-        if old.kind == now.kind {
-            return true;
-        }
-        if was_frozen {
-            errors.push(format!(
-                "{key} is frozen as a {} and cannot become a {}",
-                old.kind.word(),
-                now.kind.word()
-            ));
-        }
-        false
-    });
-    if was_frozen && let Some(old) = old {
-        if old.inner != now.inner {
-            errors.push(format!(
-                "{key} is frozen holding `{}` and cannot hold `{}`",
-                old.inner, now.inner
-            ));
-        }
-        if old.open && !now.open {
-            errors.push(format!(
-                "{key} is frozen keeping unknown variants, so it keeps its #[schema(unknown)] case"
-            ));
-        }
-        if old.keeps_unknown && !now.keeps_unknown {
-            errors.push(format!(
-                "{key} is frozen keeping unknown fields, so it keeps its #[schema(unknown)] field"
-            ));
-        }
-    }
+    // A type that becomes another kind starts its ids again; for a frozen one its descriptor
+    // refuses that (its frozen record's check).
+    let old = old.filter(|old| old.kind == now.kind);
     let mut next = old.map_or(1, Entry::next);
     let mut members = Vec::new();
-    let mut added = Vec::new();
     let old_members = old.map_or(&[][..], |old| &old.members);
-    for (name, shape) in &now.members {
+    for name in &now.members {
         let kept = old_members
             .iter()
             .find(|member| !member.retired && &member.name == name);
         let id = match kept {
-            Some(kept) => {
-                if was_frozen && &kept.shape != shape {
-                    errors.push(format!(
-                        "{key}.{name} is frozen as `{name}{}` and cannot become `{name}{shape}`",
-                        kept.shape
-                    ));
-                }
-                kept.id
-            }
+            Some(kept) => kept.id,
             None => {
                 if was_frozen
                     && let Some(retired) = old_members.iter().find(|member| &member.name == name)
@@ -611,27 +497,24 @@ pub fn update_entry(old: Option<&Entry>, now: &Described, errors: &mut Vec<Strin
                     ));
                 }
                 next += 1;
-                added.push(name);
                 next - 1
             }
         };
         members.push(Member {
             id,
             name: name.clone(),
-            shape: shape.clone(),
             retired: false,
         });
     }
     for member in old_members {
         if member.retired {
             members.push(member.clone());
-        } else if !now.members.iter().any(|(name, _)| name == &member.name) {
+        } else if !now.members.contains(&member.name) {
             if was_frozen {
                 errors.push(format!(
-                    "{key}.{name} is frozen and no longer in the source: if it was renamed, rename it in {FILE} too; if it was removed, confirm it there by writing `{id} retired {name}{shape}` in place of `{id} {name}{shape}`",
+                    "{key}.{name} is frozen and no longer in the source: if it was renamed, rename it in {FILE} too; if it was removed, confirm it there by writing `{id} retired {name}` in place of `{id} {name}`",
                     name = member.name,
                     id = member.id,
-                    shape = member.shape,
                 ));
             }
             members.push(Member {
@@ -639,16 +522,6 @@ pub fn update_entry(old: Option<&Entry>, now: &Described, errors: &mut Vec<Strin
                 ..member.clone()
             });
         }
-    }
-    if was_frozen && now.kind == Kind::Enum && !now.open && !added.is_empty() {
-        errors.push(format!(
-            "{key} is a frozen enum with no #[schema(unknown)] case, so an older build could not read a new variant ({})",
-            added
-                .iter()
-                .map(|name| name.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
     }
     members.sort_by_key(|member| member.id);
     let frozen_from = match old.and_then(|old| old.frozen_from) {
@@ -658,13 +531,34 @@ pub fn update_entry(old: Option<&Entry>, now: &Described, errors: &mut Vec<Strin
     };
     Entry {
         kind: now.kind,
-        inner: now.inner.clone(),
-        open: now.open,
-        closed: now.closed,
-        keeps_unknown: now.keeps_unknown,
         frozen_from,
         members,
     }
+}
+
+/// The file of a crate's frozen types' records (be-wasm-schema's frozen.rs), beside its
+/// lockfile.
+pub const FROZEN_FILE: &str = "schema.frozen";
+
+/// The record of the type named `name` in `text`, a `schema.frozen`: the lines from its
+/// `frozen` line to the next record's.
+pub fn frozen_record(text: &str, name: &str) -> Option<String> {
+    let mut found: Option<String> = None;
+    for line in text.lines() {
+        if let Some(path) = line.strip_prefix("frozen ") {
+            if found.is_some() {
+                break;
+            }
+            if path.rsplit("::").next() == Some(name) {
+                found = Some(String::new());
+            }
+        }
+        if let Some(record) = &mut found {
+            record.push_str(line);
+            record.push('\n');
+        }
+    }
+    found
 }
 
 /// The entries the derive numbers `input` by: the lockfile's, updated as ./scripts/verify will

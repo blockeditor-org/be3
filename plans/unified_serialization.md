@@ -48,35 +48,44 @@ became permanent at the first freeze is done, the rest is below.
   values built from them.
 - **Types.** Generics, one lifetime, `Uuid`, `u128`, sets, tuples, `Arc` and `Rc`, `Duration`,
   `NonZero*`, `Cow`; `usize` and `isize` refused.
-- **Freezing.** Every type is `#[schema(frozen)]` or `#[schema(unfrozen)]`, and a frozen type
+- **Types.** Also `Box<str>`, `Box<[T]>` (and `Arc`, `Rc`), and a foreign type through another
+  (`#[schema(with = Via)]`, the `Via` trait), which also writes a `usize` as a `u32` or `u64`,
+  refusing what does not fit.
+- **Enums are open by default**, since hosts, apps and servers ship separately: the derive
+  refuses an enum with neither a `#[schema(unknown)]` case nor `#[schema(closed)]`.
+- **Ids.** Every type is `#[schema(frozen)]` or `#[schema(unfrozen)]`, and a frozen type
   holds only frozen types, which the compiler checks (`Encode::FROZEN`) across crates.
-  `schema.lock` holds the ids of every type, frozen or not, so members reorder freely, updated
-  incrementally; an unfrozen entry takes any change. A frozen one refuses a retype, a change of
-  `critical`, `no_copy`, a default or the default variant, unfreezing, an enum that does not say
-  whether it may grow (a `#[schema(unknown)]` case, or `#[schema(closed)]`), a variant added to
-  a closed one, an open one closed, a struct no longer keeping unknown fields, and a retired name
-  given again; removing or renaming a frozen member needs a hand edit of the lockfile (writing
-  `retired`, which keeps the member's type, or renaming it). A field added after freezing must
-  decode when missing, which the derive checks at compile time.
-- buck passes every crate's `schema.lock` to its compiles (buck/cargo/defs.bzl), the derive
-  numbers by it as verify will, and be-tool-fix-rust-source rewrites it as one of verify's
-  autofixes (`schema_locks.rs`), failing on what a frozen type refuses.
+  `schema.lock` holds the ids and names of every type's members, frozen or not, so members
+  reorder freely, updated incrementally. For a frozen entry it refuses only what concerns names:
+  unfreezing, removing the type, a retired name given again, and removing or renaming a member
+  without a hand edit of the lockfile (writing `retired`, or renaming it). A field added after
+  freezing must decode when missing, which the derive checks at compile time. buck passes every
+  crate's `schema.lock` and `schema.frozen` to its compiles (buck/cargo/defs.bzl), the derive
+  numbers by the lockfile as verify will, and be-tool-fix-rust-source rewrites it as one of
+  verify's autofixes (`schema_locks.rs`), failing on what a frozen entry refuses and on a record
+  in `schema.frozen` of no frozen type.
+- **Descriptors and golden bytes** (step 1, done). Every `Encode` gives a structural descriptor
+  (`describe`, `Descriptor`): numbers, text, lists, options, maps, ... as shapes, and structs,
+  enums and newtypes by module path (with their type arguments' shapes), defined once, so a type
+  alias, another crate's type, a macro's type and a hand-written impl are all seen through. A
+  frozen type's descriptor and golden bytes (its `examples`, encoded: one per variant, generated
+  from the members' examples) are recorded in its crate's `schema.frozen`, and the derive adds
+  a test per frozen type without type parameters (a generic one is checked through the frozen
+  types that hold it) that refuses, by rule (`compatible`), what older builds could not read or
+  would misread: a retype other than the safe ones (a number widened within its signedness
+  outside item lists, a newtype for its field, text as bytes, an array as a list, a unit variant
+  become a struct variant), a change of `critical`, `no_copy`, a default or the default variant,
+  an open enum closed or a closed one grown, a struct no longer keeping unknown fields, a member
+  added that does not decode when missing, and a member retired that does not decode when
+  missing in the older build; golden bytes that no longer decode, or, while the descriptor is
+  unchanged, encode again as other bytes (the only check of a hand-written impl). A compatible
+  change fails it too, printing the record to put in its place, with the golden bytes before
+  kept as `older`, so each change to a frozen type is seen and recorded. A retired member keeps
+  its type in the record. `dump_as` dumps bytes named by a type's descriptor.
 
 ## Steps
 
-1. **Freezing checked against compiled descriptors.** The lockfile records each member's type
-   as the source spells it, so a type alias, a change in another crate's type, a type a macro
-   makes and a hand-written impl all escape it. The derive (and each hand-written impl) gives a
-   structural descriptor of the type, built from its members' types' descriptors; a test the
-   derive adds per crate compares those with the lockfile, so a frozen type's bytes are checked,
-   not its spelling. The same descriptors key types by module path (two types of one name in a
-   crate are refused today), let safe retypes be allowed by rule (`u32` to `u64`, a unit
-   variant to a struct one), keep the type a retired member had, give the description of the
-   protocols for other languages (step 4), and make `dump` schema-aware. Freezing a type then
-   also needs golden bytes: a fixture of what it encodes to, which every later build must still
-   decode, the only check of a hand-written impl. Also: an adapter for foreign types
-   (`#[schema(with = ...)]`), and `Box<str>` and `Box<[T]>`, which decode only once the
-   descriptors replace the overlap with `Box<T>`.
+1. **Descriptors and golden bytes**: built, above.
 2. **Saved data.** Move registers, commits, manifests, metadata and be-server's rows onto
    `Schema`, and `be_block_model`'s stored form onto its encoding. Signed bytes keep their own
    encodings (decisions/signed_bytes_keep_their_own_encodings.md). What the model needs, which
@@ -87,22 +96,26 @@ became permanent at the first freeze is done, the rest is below.
      on the wire types, a spare one if a part reference needs its own, and splitting a list
      across parts reckons with fixed 4-byte lengths. The 16–64 KiB thresholds are measured in
      CBOR bytes today; measure them again.
-   - **What an unknown critical field locks**: in the model it locks one object, which can
-     still be moved or removed; here `NotUnderstood` fails the decode. Objects and registers are
-     held as `Kept<T>`, which also gives "an undecodable register keeps its bytes".
+   - **What an unknown critical field locks** (decided): in the model it locks one object, which
+     can still be moved or removed; here `NotUnderstood` fails the decode. So objects and
+     registers are held as `Kept<T>`, which fails only whoever asks for the value, and also
+     gives "an undecodable register keeps its bytes".
    - **Collaboration**: an older peer receiving an edit it does not know keeps it in the
      journal and relays it without applying it, and locks the document; relays forwarding
      payloads unopened (step 7) treat the key's flags as opaque.
-   - `marks.rs` holds a `serde_json::Value`, which the format has no equivalent for: design
-     the marks' value, or add a dynamic value.
-   - About 170 `usize` fields in serialized types, each chosen as `u32` or `u64`, and 18
-     hand-written serde impls (`Hash`, `BlockRef`, `Marks`, `Sequence`, `BlockMetadata`, ...),
-     each with a descriptor (step 1).
+   - **Marks' values** (decided): be-lib-sequence's marks.rs already holds a designed value,
+     `enum Value { Bool, Int, Text }`, not a `serde_json::Value`, so it becomes an open
+     `Schema` enum, and the format gets no dynamic value.
+   - About 170 `usize` fields in serialized types, each made `u32` or `u64`, or written as one
+     with `#[schema(with = u32)]` where the code indexes with it, and 18 hand-written serde
+     impls (`Hash`, `BlockRef`, `Marks`, `Sequence`, `BlockMetadata`, ...), each with a
+     descriptor and examples.
    - Retire `Kind::registers_accept_missing_fields` and `schema::freeze`/`check_frozen` for
-     the lockfile, and `read_stored` and other CBOR dumps for `dump`.
-   - JSON stays for files people edit, so a type both saved and edited as JSON would carry two
-     derives: give `Schema` a JSON text encoding of the same descriptor, so one derive covers
-     both, or keep such types apart.
+     the lockfile and frozen records, and `read_stored` and other CBOR dumps for `dump_as`.
+   - **JSON-edited types** (decided): JSON stays for files people edit, and a type both saved
+     and edited as JSON gets a JSON text encoding of its descriptor from `Schema`, so one derive
+     covers both (field names from the descriptor, variants by name, unknown fields kept), not
+     a second derive. Until that is built, such types stay on serde.
 3. **Migrations.** A breaking change to a frozen type, made with code: on the member,
    `#[schema(migrate(from = PersonV1, with = person_from_v1))]`. The lockfile retires the old id,
    keeping its type, and gives the new type a new id, which is must-understand; a frozen retype is
@@ -150,8 +163,7 @@ became permanent at the first freeze is done, the rest is below.
    decisions/server_protocol_is_unversioned.md (postcard over ops frames) and
    decisions/app_libraries_are_coarse.md (postcard and serde in the base library, where
    be-wasm-schema takes their place).
-   Enums are open by default, since hosts, apps and servers ship separately: the derive requires
-   an unknown case unless `#[schema(closed)]` marks the few that must never grow. Reading in place (aligned views, as rkyv or
+   Reading in place (aligned views, as rkyv or
    Cap'n Proto do) stays possible later, since the format is ours; compression wins size back
    (plans/deferred/compression.md). The GPU is not in this plan: it is wasi:webgpu in the
    canonical ABI (plans/be3_gpu_is_wasi_webgpu.md, plans/a_component_model_boundary.md).
@@ -180,8 +192,7 @@ became permanent at the first freeze is done, the rest is below.
 - Ids of a frozen type can collide across branches: two that each add a field take the same
   id. Harmless while only builds of main write data that outlives them; a preview deployment or
   dev server that keeps data written by another branch would read it wrongly.
-- A frozen member's removal is allowed once retired, but nothing checks that newer data
-  without it still decodes in an older build (its type must have a default there); the
-  descriptors (step 1) can.
+- The lockfile keys types by name, since the derive cannot know its type's module path, so two
+  `Schema` types of one name in a crate are still refused; descriptors and records key by path.
 - Small ids cost a byte of key each past id 1 (ids 2 to 127 take two); unfrozen types keep
   retired ids, so their ids only grow. Compression recovers most of it.

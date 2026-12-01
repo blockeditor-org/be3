@@ -3,204 +3,237 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct Blob
-  1 data: Vec<u8>
+  1 data
 
 struct Borrowed
-  1 name: &'a str
-  2 data: &'a [u8]
+  1 name
+  2 data
 
 enum ClosedShape
   1 Dot
-  2 Circle(f64)
+  2 Circle
 
 struct Config
-  1 enabled: bool [default = true]
-  2 retries: u32 [default = 7]
+  1 enabled
+  2 retries
+
+struct ConfigLater
+  1 enabled
+  2 retries
 
 struct Drawing
-  1 shape: ShapeV2
+  1 shape
 
 struct Everything
-  1 flag: bool
-  2 small: u8
-  3 negative: i64
-  4 huge: u128
-  5 letter: char
-  6 ratio: f32
-  7 id: Id
-  8 key: [u8; 4]
-  9 chunks: Vec<Vec<u8>>
-  10 names: BTreeMap<String, Vec<u8>>
-  11 counts: HashMap<String, u32>
-  12 seen: BTreeSet<u16>
-  13 tags: HashSet<String>
-  14 pair: (u8, String)
-  15 triple: (bool, i16, Option<u8>)
-  16 pairs: Pair<String>
-  17 shape: ShapeV2
-  18 boxed: Box<PersonV1>
-  19 shared: std::sync::Arc<String>
-  20 nothing: Nothing
-  21 unit: ()
-  22 nonzero: std::num::NonZeroU32
-  23 waited: Duration
-  24 uuid: Uuid
-  25 letters: Vec<char>
-  26 flags: Vec<bool>
-  27 wide: Vec<u128>
+  1 flag
+  2 small
+  3 negative
+  4 huge
+  5 letter
+  6 ratio
+  7 id
+  8 key
+  9 chunks
+  10 names
+  11 counts
+  12 seen
+  13 tags
+  14 pair
+  15 triple
+  16 pairs
+  17 shape
+  18 boxed
+  19 shared
+  20 nothing
+  21 unit
+  22 nonzero
+  23 waited
+  24 uuid
+  25 letters
+  26 flags
+  27 wide
 
 struct FrozenPoint
   frozen from 3
-  1 y: i32
-  2 x: i32
-  3 label: Option<String>
+  1 y
+  2 x
+  3 label
 
 struct FuzzBorrowed
-  1 name: &'a str
-  2 data: &'a [u8]
-  3 numbers: Vec<u16>
-  4 later: Kept<FuzzShape>
+  1 name
+  2 data
+  3 numbers
+  4 later
 
 struct FuzzKeeping
-  keeps unknown
-  1 flag: bool
+  1 flag
 
 enum FuzzOpen
-  open
   1 Dot
 
 struct FuzzRecord
-  1 flag: bool
-  2 small: u8
-  3 wide: u64
-  4 signed: i32
-  5 ratio: f64
-  6 letter: char
-  7 name: String
-  8 data: Vec<u8>
-  9 numbers: Vec<u16>
-  10 floats: Vec<f32>
-  11 maybe: Option<u32>
-  12 nested: Option<Option<String>>
-  13 map: BTreeMap<String, Vec<i64>>
-  14 set: BTreeSet<u32>
-  15 pair: (u8, String)
-  16 link: Option<Reference>
-  17 tries: u8 [default = 3]
-  18 shape: FuzzShape
-  19 children: Vec<FuzzRecord>
+  1 flag
+  2 small
+  3 wide
+  4 signed
+  5 ratio
+  6 letter
+  7 name
+  8 data
+  9 numbers
+  10 floats
+  11 maybe
+  12 nested
+  13 map
+  14 set
+  15 pair
+  16 link
+  17 tries
+  18 shape
+  19 children
 
 enum FuzzShape
-  1 Dot [default]
-  2 Circle(f64)
-  3 Label{}
-  4 Boxed(Box<FuzzShape>)
+  1 Dot
+  2 Circle
+  3 Label
+  4 Boxed
 
 struct FuzzShape::Label
-  1 text: String
-  2 size: u16
+  1 text
+  2 size
+
+enum Grown
+  1 Dot
+
+struct Grown::Dot
+  1 radius
 
 struct HasOldSetting
-  1 setting: SettingV1
+  1 setting
 
 struct HasSetting
-  1 setting: SettingV2
+  1 setting
 
 struct Holder
-  1 shape: ClosedShape
+  1 shape
 
 struct HolderOfHolder
-  1 holder: Holder
+  1 holder
 
-newtype Id: u64
+struct Host
+  1 address
+  2 index
+
+newtype Id
 
 struct KeepsAll
-  keeps unknown
 
 struct KeepsSetting
-  1 setting: Kept<SettingV1>
+  1 setting
 
 struct Linked
-  1 to: Reference
-  2 many: Vec<Reference>
-  3 child: Option<Box<Linked>>
+  1 to
+  2 many
+  3 child
+
+enum ModeGrown
+  1 Off
+  2 On
 
 enum ModeV1
-  open
   1 Off
 
 enum ModeV2
   1 Off
   2 On
-  3 Strict(u8) [critical]
+  3 Strict
 
 struct Narrow
-  1 count: u32
-  2 ratio: f32
-  3 offsets: Vec<i16>
+  1 count
+  2 ratio
+  3 offsets
 
 struct Nothing
 
+newtype OctetsWire
+
 struct Opt
-  1 count: Option<u32>
-  2 nested: Option<Option<u32>>
+  1 count
+  2 nested
 
 struct Pair
-  1 first: T
-  2 second: T
+  1 first
+  2 second
 
 struct PersonKeeping
-  keeps unknown
-  1 name: String
-  2 age: u32
+  1 name
+  2 age
 
 struct PersonV1
-  1 name: String
-  2 age: u32
+  1 name
+  2 age
 
 struct PersonV2
-  1 name: String
-  2 age: u32
-  3 email: Option<String>
-  4 tags: Vec<String>
+  1 name
+  2 age
+  3 email
+  4 tags
+
+struct SettingFlagged
+  1 name
+  2 checksum
 
 struct SettingKeeping
-  keeps unknown
-  1 name: String
+  1 name
+
+struct SettingLinked
+  1 name
+  2 to
 
 struct SettingV1
-  1 name: String
+  1 name
 
 struct SettingV2
-  1 name: String
-  2 unit: u32 [critical]
+  1 name
+  2 unit
 
 struct SettingV3
-  1 name: String
-  2 checksum: u32 [no_copy]
+  1 name
+  2 checksum
+
+enum ShapeOtherDefault
+  1 Dot
+  2 Circle
+  3 Square
+
+struct ShapeOtherDefault::Square
+  1 side
+  2 label
 
 enum ShapeV1
-  open
-  1 Dot [default]
-  2 Circle(f64)
+  1 Dot
+  2 Circle
 
 enum ShapeV2
-  1 Dot [default]
-  2 Circle(f64)
-  3 Square{}
+  1 Dot
+  2 Circle
+  3 Square
 
 struct ShapeV2::Square
-  1 side: f64
-  2 label: String
+  1 side
+  2 label
 
 struct Tree
-  1 value: i32
-  2 children: Vec<Tree>
+  1 value
+  2 children
+
+enum Unit
+  1 Dot
 
 struct Wide
-  1 count: u64
-  2 ratio: f64
-  3 offsets: Vec<i64>
+  1 count
+  2 ratio
+  3 offsets
 
 struct Wrapper
-  1 inner: PersonV1
+  1 inner

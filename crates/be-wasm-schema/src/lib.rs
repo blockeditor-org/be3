@@ -8,8 +8,20 @@
 //! may hold only frozen types, which the compiler checks through `Encode::FROZEN`. Each field and
 //! variant is written with an id from the crate's `schema.lock` (be-wasm-schema-lock), which
 //! ./scripts/verify keeps: the source may reorder members freely, and a removed member's id is
-//! never given again; for a frozen type, verify (and the derive) refuse what an older build could
-//! not read.
+//! never given again.
+//!
+//! Every type describes its bytes (`Encode::describe`, a `Descriptor`), built from its members'
+//! types' descriptors, so what is checked is the bytes, not how the source spells a type: a type
+//! alias, another crate's type and a hand-written impl are seen through. A frozen type's
+//! descriptor and golden bytes (its `examples`, encoded) are recorded in its crate's
+//! `schema.frozen`, and the test the derive adds for it refuses a build that could not read what
+//! older builds wrote or would write what they could not read (crate::frozen). `dump_as` dumps
+//! bytes named by a type's descriptor.
+//!
+//! Enums are open by default, since hosts, apps and servers ship separately: each has a
+//! `#[schema(unknown)] Other(UnknownVariant)` case, unless `#[schema(closed)]` marks it one that
+//! must never grow. A field of a type the format does not know is written as another that it
+//! does, `#[schema(with = Via)]` (`Via`).
 //!
 //! The encoding is tagged, as protobuf's is, and made to decode fast rather than to be small
 //! (compression, a layer of its own, wins size back: plans/deferred/compression.md). A message
@@ -54,6 +66,8 @@
 
 extern crate self as be_wasm_schema;
 
+mod describe;
+pub mod frozen;
 mod impls;
 mod kept;
 mod walk;
@@ -64,8 +78,9 @@ use std::cell::Cell;
 use std::fmt;
 
 pub use be_wasm_schema_derive::Schema;
+pub use describe::{Definition, Describer, Descriptor, Member, Shape, compatible};
 pub use kept::{Kept, Raw, Unknown, UnknownVariant};
-pub use walk::{dump, references};
+pub use walk::{dump, dump_as, references};
 pub use wire::{Items, ItemsReader, Key, Nested, Number, Packed, Reader, Reference, Value, Wire};
 pub use writer::Writer;
 
@@ -227,6 +242,22 @@ pub trait Encode {
     /// whoever holds it writes.
     fn encode(&self, w: &mut Writer) -> Result<(), Error>;
 
+    /// What its bytes are: a shape, with a named type's definition given to `d` (crate::describe).
+    /// A hand-written impl describes what it writes, as the derive does from the members.
+    fn describe(d: &mut Describer) -> Shape;
+
+    /// Values of the type whose encodings a frozen type's record keeps as golden bytes
+    /// (crate::frozen): one of each kind it can be (each variant of an enum), with lists,
+    /// options and maps holding examples `depth` levels down and empty below. A hand-written
+    /// impl a frozen type holds gives at least one.
+    fn examples(depth: u32) -> Vec<Self>
+    where
+        Self: Sized,
+    {
+        let _ = depth;
+        Vec::new()
+    }
+
     /// Whether this is what a missing field decodes as, so a field holding it is left out.
     fn is_absent(&self) -> bool {
         false
@@ -292,6 +323,61 @@ pub trait Decode<'de>: Encode + Sized {
         items.finish()?;
         Ok(decoded)
     }
+}
+
+/// How a type the format does not know travels: as `Self`, a type it does, made from the value
+/// and back. A field of that type marked `#[schema(with = Self)]` is written as `Self`.
+pub trait Via<T>: Sized {
+    fn to(value: &T) -> Result<Self, Error>;
+    fn into_value(self) -> Result<T, Error>;
+}
+
+/// A pointer-sized number, which is not encoded since its width differs between wasm32 and
+/// 64-bit hosts, as a fixed-width one: `#[schema(with = u32)] index: usize`. A value that does
+/// not fit is refused, either way, as `ErrorKind::OutOfRange`.
+macro_rules! via_number {
+    ($($wide:ty => $($fixed:ty),*;)*) => {$($(
+        impl Via<$wide> for $fixed {
+            fn to(value: &$wide) -> Result<Self, Error> {
+                <$fixed>::try_from(*value).map_err(|_| Error::new(ErrorKind::OutOfRange))
+            }
+            fn into_value(self) -> Result<$wide, Error> {
+                <$wide>::try_from(self).map_err(|_| Error::new(ErrorKind::OutOfRange))
+            }
+        }
+    )*)*};
+}
+
+via_number! {
+    usize => u32, u64;
+    isize => i32, i64;
+}
+
+/// The first of `T`'s examples, if it has one.
+pub fn example<T: Encode>(depth: u32) -> Option<T> {
+    T::examples(depth).into_iter().next()
+}
+
+/// How many derived types' `examples` may be inside each other on a thread before they give
+/// none, so a type that holds itself other than through a list or an option (an enum's boxed
+/// variant) still gives its examples.
+const EXAMPLES_NEST: u32 = 24;
+
+thread_local! {
+    static EXAMPLES_DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// `examples` run inside the derived `examples` of another type, or none past `EXAMPLES_NEST`.
+#[doc(hidden)]
+pub fn examples_within<T>(examples: impl FnOnce() -> Vec<T>) -> Vec<T> {
+    let depth = EXAMPLES_DEPTH.with(|cell| cell.replace(cell.get() + 1));
+    let found = if depth < EXAMPLES_NEST {
+        examples()
+    } else {
+        Vec::new()
+    };
+    EXAMPLES_DEPTH.with(|cell| cell.set(depth));
+    found
 }
 
 /// `value` encoded alone, as `decode` reads it.

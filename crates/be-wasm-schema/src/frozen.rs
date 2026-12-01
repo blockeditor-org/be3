@@ -1,0 +1,410 @@
+//! What a frozen type was: its descriptor and golden bytes, recorded in its crate's
+//! `schema.frozen`, which the test the derive adds for each frozen type checks the build
+//! against (`check`).
+//!
+//! A record is the type's path, its golden bytes (each of its examples encoded: `golden` for
+//! those of the descriptor recorded, `older` for those of descriptors before it), and the
+//! definitions its descriptor holds:
+//!
+//! ```text
+//! frozen crate::module::Point
+//!   golden 4302000000830101000000
+//! struct crate::module::Point
+//!   1 y: i32
+//!   2 x: i32
+//!   3 label: option<text>
+//! ```
+//!
+//! The check refuses a build whose descriptor older builds could not read (`compatible`), or
+//! that no longer decodes every golden bytes ever recorded; while the descriptor is the one
+//! recorded, each `golden` must also encode again as itself, which is the only check of a
+//! hand-written impl's encoding. A change older builds still read fails it too, printing the
+//! record to put in its place, so every change to a frozen type is seen and recorded.
+
+use std::fmt::Write as _;
+
+use crate::describe::{Definition, Descriptor, Member, Shape, compatible};
+use crate::{Decode, Encode, decode, encode};
+
+/// The file beside a crate's `Cargo.toml` that holds its frozen types' records.
+pub const FILE: &str = "schema.frozen";
+
+/// How deep examples nest: lists, options and maps hold examples this many levels down, and
+/// are empty below.
+pub const EXAMPLE_DEPTH: u32 = 2;
+
+const HEADER: &str = "\
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+";
+
+/// A frozen type's record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub path: String,
+    /// Its examples, encoded, when `descriptor` was recorded.
+    pub golden: Vec<Vec<u8>>,
+    /// Golden bytes of the descriptors before.
+    pub older: Vec<Vec<u8>>,
+    /// Rooted at `Shape::Named(path)`.
+    pub descriptor: Descriptor,
+}
+
+impl Record {
+    /// The records in `text`, a `schema.frozen`.
+    pub fn parse_all(text: &str) -> Result<Vec<Record>, String> {
+        let mut records = Vec::new();
+        let mut current: Option<Record> = None;
+        let mut definition: Option<(String, Definition)> = None;
+        let finish = |current: &mut Option<Record>, definition: &mut Option<(String, Definition)>| {
+            if let (Some(record), Some((path, done))) = (current.as_mut(), definition.take()) {
+                record.descriptor.definitions.insert(path, done);
+            }
+        };
+        for (number, line) in text.lines().enumerate() {
+            let fail = |what: &str| format!("{FILE}:{}: {what}: {line}", number + 1);
+            if line.trim().is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(path) = line.strip_prefix("frozen ") {
+                finish(&mut current, &mut definition);
+                records.extend(current.take());
+                current = Some(Record {
+                    path: path.to_owned(),
+                    golden: Vec::new(),
+                    older: Vec::new(),
+                    descriptor: Descriptor {
+                        root: Shape::Named(path.to_owned()),
+                        definitions: Default::default(),
+                    },
+                });
+                continue;
+            }
+            let Some(record) = current.as_mut() else {
+                return Err(fail("not inside a record"));
+            };
+            if let Some(member) = line.strip_prefix("  ") {
+                match (member.split_once(' '), definition.as_mut()) {
+                    (Some(("golden", bytes)), None) => {
+                        record.golden.push(unhex(bytes).ok_or_else(|| fail("not hex"))?)
+                    }
+                    (Some(("older", bytes)), None) => {
+                        record.older.push(unhex(bytes).ok_or_else(|| fail("not hex"))?)
+                    }
+                    (_, Some((_, Definition::Struct { keeps_unknown, .. })))
+                        if member == "keeps unknown" =>
+                    {
+                        *keeps_unknown = true
+                    }
+                    (_, Some((_, Definition::Enum { open, .. }))) if member == "open" => {
+                        *open = true
+                    }
+                    (_, Some((_, Definition::Enum { .. }))) if member == "closed" => {}
+                    (_, Some((_, Definition::Struct { fields: members, .. })))
+                    | (_, Some((_, Definition::Enum { variants: members, .. }))) => {
+                        members.push(parse_member(member).map_err(|error| fail(&error))?)
+                    }
+                    _ => return Err(fail("not a line of a record")),
+                }
+                continue;
+            }
+            finish(&mut current, &mut definition);
+            let (word, rest) = line.split_once(' ').ok_or_else(|| fail("not a definition"))?;
+            definition = Some(match word {
+                "struct" => (
+                    rest.to_owned(),
+                    Definition::Struct {
+                        keeps_unknown: false,
+                        fields: Vec::new(),
+                    },
+                ),
+                "enum" => (
+                    rest.to_owned(),
+                    Definition::Enum {
+                        open: false,
+                        variants: Vec::new(),
+                    },
+                ),
+                "newtype" => {
+                    let (path, inner) = rest
+                        .split_once(": ")
+                        .ok_or_else(|| fail("a newtype's field"))?;
+                    let inner = Shape::parse(inner).map_err(|error| fail(&error))?;
+                    (path.to_owned(), Definition::Newtype(inner))
+                }
+                _ => return Err(fail("not a definition")),
+            });
+        }
+        finish(&mut current, &mut definition);
+        records.extend(current);
+        Ok(records)
+    }
+
+    /// The one record in `text`.
+    pub fn parse(text: &str) -> Result<Record, String> {
+        let mut records = Record::parse_all(text)?;
+        match records.len() {
+            1 => Ok(records.remove(0)),
+            count => Err(format!("{count} records where one was expected")),
+        }
+    }
+
+    pub fn to_text(&self) -> String {
+        let mut text = String::new();
+        let _ = writeln!(text, "frozen {}", self.path);
+        for bytes in &self.golden {
+            let _ = writeln!(text, "  golden {}", hex(bytes));
+        }
+        for bytes in &self.older {
+            let _ = writeln!(text, "  older {}", hex(bytes));
+        }
+        for (path, definition) in &self.descriptor.definitions {
+            match definition {
+                Definition::Struct {
+                    keeps_unknown,
+                    fields,
+                } => {
+                    let _ = writeln!(text, "struct {path}");
+                    if *keeps_unknown {
+                        text.push_str("  keeps unknown\n");
+                    }
+                    for field in fields {
+                        member_text(field, &mut text);
+                    }
+                }
+                Definition::Enum { open, variants } => {
+                    let _ = writeln!(text, "enum {path}");
+                    text.push_str(if *open { "  open\n" } else { "  closed\n" });
+                    for variant in variants {
+                        member_text(variant, &mut text);
+                    }
+                }
+                Definition::Newtype(inner) => {
+                    let _ = writeln!(text, "newtype {path}: {inner}");
+                }
+            }
+        }
+        text
+    }
+}
+
+/// `schema.frozen`'s text for `records`.
+pub fn file_text(records: &[Record]) -> String {
+    let mut text = HEADER.to_owned();
+    for record in records {
+        text.push('\n');
+        text.push_str(&record.to_text());
+    }
+    text
+}
+
+fn member_text(member: &Member, text: &mut String) {
+    let retired = if member.retired { "retired " } else { "" };
+    let shape = member
+        .shape
+        .as_ref()
+        .map_or_else(|| "?".to_owned(), ToString::to_string);
+    let _ = write!(text, "  {} {retired}{}: {shape}", member.id, member.name);
+    let mut flags = Vec::new();
+    if member.critical {
+        flags.push("critical".to_owned());
+    }
+    if member.no_copy {
+        flags.push("no_copy".to_owned());
+    }
+    match &member.default {
+        Some(bytes) if bytes.is_empty() => flags.push("default".to_owned()),
+        Some(bytes) => flags.push(format!("default = {}", hex(bytes))),
+        None => {}
+    }
+    if !flags.is_empty() {
+        let _ = write!(text, " [{}]", flags.join(", "));
+    }
+    text.push('\n');
+}
+
+fn parse_member(line: &str) -> Result<Member, String> {
+    let (id, rest) = line.split_once(' ').ok_or("no id")?;
+    let id: u32 = id.parse().map_err(|_| "not an id")?;
+    let (retired, rest) = match rest.strip_prefix("retired ") {
+        Some(rest) => (true, rest),
+        None => (false, rest),
+    };
+    let (name, rest) = rest.split_once(": ").ok_or("no shape")?;
+    // Flags close the line in brackets, which a shape may end in too.
+    let is_flag = |flag: &str| {
+        matches!(flag, "critical" | "no_copy" | "default") || flag.starts_with("default = ")
+    };
+    let (shape, flags) = match rest.strip_suffix(']').and_then(|rest| rest.rsplit_once(" [")) {
+        Some((shape, flags)) if flags.split(", ").all(is_flag) => (shape, flags),
+        _ => (rest, ""),
+    };
+    let mut member = Member {
+        id,
+        name: name.to_owned(),
+        shape: if shape == "?" {
+            None
+        } else {
+            Some(Shape::parse(shape)?)
+        },
+        retired,
+        critical: false,
+        no_copy: false,
+        default: None,
+    };
+    for flag in flags.split(", ").filter(|flag| !flag.is_empty()) {
+        match flag {
+            "critical" => member.critical = true,
+            "no_copy" => member.no_copy = true,
+            "default" => member.default = Some(Vec::new()),
+            _ => {
+                let bytes = flag.strip_prefix("default = ").ok_or("not a flag")?;
+                member.default = Some(unhex(bytes).ok_or("not hex")?);
+            }
+        }
+    }
+    Ok(member)
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 2 != 0 {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
+        .collect()
+}
+
+/// `now` with each retired member's shape taken from `recorded`, which knew it.
+fn carry(recorded: &Descriptor, now: &Descriptor) -> Descriptor {
+    let mut carried = now.clone();
+    for (path, definition) in &mut carried.definitions {
+        let members = match definition {
+            Definition::Struct { fields, .. } => fields,
+            Definition::Enum { variants, .. } => variants,
+            Definition::Newtype(_) => continue,
+        };
+        let old = match recorded.definitions.get(path) {
+            Some(Definition::Struct { fields, .. }) => fields,
+            Some(Definition::Enum { variants, .. }) => variants,
+            _ => continue,
+        };
+        for member in members.iter_mut().filter(|member| member.shape.is_none()) {
+            if let Some(was) = old.iter().find(|was| was.id == member.id) {
+                member.shape.clone_from(&was.shape);
+                member.critical = was.critical;
+                member.no_copy = was.no_copy;
+                member.default.clone_from(&was.default);
+            }
+        }
+    }
+    carried
+}
+
+/// Bytes that live as long as a borrowing type's decode needs, in a test.
+fn leaked(bytes: &[u8]) -> &'static [u8] {
+    Box::leak(bytes.to_vec().into_boxed_slice())
+}
+
+/// The check the derive adds as a test for each frozen type, given its record in
+/// `schema.frozen`, if there is one: panics with what is wrong and what to do.
+pub fn check<T: Encode + Decode<'static>>(recorded: Option<&str>) {
+    if let Err(message) = verdict::<T>(recorded) {
+        panic!("{message}");
+    }
+}
+
+/// What `check` finds: `Err` says what is wrong and what to do.
+pub fn verdict<T: Encode + Decode<'static>>(recorded: Option<&str>) -> Result<(), String> {
+    let now = Descriptor::of::<T>();
+    let Shape::Named(path) = &now.root else {
+        return Err(format!("a frozen type is a struct, enum or newtype, not `{}`", now.root));
+    };
+    let mut golden: Vec<Vec<u8>> = Vec::new();
+    for example in T::examples(EXAMPLE_DEPTH) {
+        let bytes = encode(&example).map_err(|error| format!("{path}'s example: {error}"))?;
+        let back = decode::<T>(leaked(&bytes))
+            .and_then(|back| encode(&back))
+            .map_err(|error| format!("{path}'s example does not read back: {error}"))?;
+        if back != bytes {
+            return Err(format!(
+                "{path}'s example reads back as other bytes: {} for {}",
+                hex(&back),
+                hex(&bytes)
+            ));
+        }
+        if !golden.contains(&bytes) {
+            golden.push(bytes);
+        }
+    }
+    if golden.is_empty() {
+        return Err(format!(
+            "{path} is frozen, so its golden bytes are recorded, but it has no example: give each hand-written Encode it holds `examples`"
+        ));
+    }
+    let fresh = Record {
+        path: path.clone(),
+        golden,
+        older: Vec::new(),
+        descriptor: now.clone(),
+    };
+    let Some(text) = recorded else {
+        return Err(format!(
+            "{path} is frozen, and its crate's {FILE} has no record of it: add this record to it, which every later build is checked against\n\n{}",
+            fresh.to_text()
+        ));
+    };
+    let record = Record::parse(text)?;
+    let carried = carry(&record.descriptor, &now);
+    let mut errors = compatible(&record.descriptor, &carried);
+    for bytes in record.golden.iter().chain(&record.older) {
+        if let Err(error) = decode::<T>(leaked(bytes)) {
+            errors.push(format!("golden bytes {} no longer decode: {error}", hex(bytes)));
+        }
+    }
+    let unchanged = carried == record.descriptor;
+    if unchanged {
+        for bytes in &record.golden {
+            if let Ok(again) = decode::<T>(leaked(bytes)).and_then(|value| encode(&value))
+                && &again != bytes
+            {
+                errors.push(format!(
+                    "golden bytes {} encode again as {}: its encoding changed, which older builds would misread",
+                    hex(bytes),
+                    hex(&again)
+                ));
+            }
+        }
+    }
+    if !errors.is_empty() {
+        return Err(format!(
+            "{path} is frozen, and older builds could not read what this build writes, or this build what they wrote:\n- {}",
+            errors.join("\n- ")
+        ));
+    }
+    let same_examples = fresh.golden.iter().all(|bytes| record.golden.contains(bytes));
+    if unchanged && same_examples && record.path == *path {
+        return Ok(());
+    }
+    let mut older = Vec::new();
+    for bytes in record.golden.iter().chain(&record.older) {
+        if !fresh.golden.contains(bytes) && !older.contains(bytes) {
+            older.push(bytes.clone());
+        }
+    }
+    let updated = Record {
+        older,
+        descriptor: carried,
+        ..fresh
+    };
+    Err(format!(
+        "{path} changed in a way older builds still read: replace its record in its crate's {FILE} with this one, so later changes are checked against it\n\n{}",
+        updated.to_text()
+    ))
+}

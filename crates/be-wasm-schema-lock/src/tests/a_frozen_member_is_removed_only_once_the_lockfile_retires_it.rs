@@ -5,12 +5,12 @@ fn a_frozen_member_is_removed_only_once_the_lockfile_retires_it() {
     let removed = "#[derive(Schema)] #[schema(frozen)] struct Person { age: u32 }";
     one_error(
         lock_of(&[("a.rs", removed)], &frozen_person()),
-        "confirm it there by writing `1 retired name: String` in place of `1 name: String`",
+        "confirm it there by writing `1 retired name` in place of `1 name`",
     );
     let confirmed = Lock::parse(
         &frozen_person()
             .to_text()
-            .replace("1 name: String", "1 retired name: String"),
+            .replace("1 name\n", "1 retired name\n"),
     )
     .unwrap();
     let lock = lock_of(&[("a.rs", removed)], &confirmed).unwrap();
