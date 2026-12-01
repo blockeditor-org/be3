@@ -4291,6 +4291,7 @@ async fn apply(
                     held.graph.relist_around(block, parent);
                 }
             }
+            held.unsent_revision = peer.pending().unsent_revision;
             held.unsent = crate::Part::new(peer.unsent());
             crate::changes::stale();
             held.progressed += 1;

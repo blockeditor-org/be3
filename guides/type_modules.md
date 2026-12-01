@@ -259,11 +259,14 @@ host owes a replica (the WIT documents each call):
   offline, `failed` (it may go again once the replica reopens), or `refused`
   when this account may not edit the block, which the replica gives up as one
   the order passed over. A submission carries the opening that made it
-  (`epoch`): one an earlier opening made that the host hears only after it
-  opened the replica again (the module runs apart, so the two cross) goes
-  unanswered and is never sent, as the opening gave its edits again and the
-  new replica submits them under its own counters, which the server could not
-  tell from the first. Every replica hears what is numbered through
+  (`epoch`), as `publish` and `keep-carried` do: the module runs apart, so a
+  call an earlier opening made can reach the host after it opened the replica
+  again. Such an operation goes unanswered and is never sent, as the opening
+  gave its edits again and the new replica submits them under its own
+  counters, which the server could not tell from the first; its other entries
+  (a stash to keep, a reload) go, as no opening makes them again. Such a
+  `keep-carried` is let go, and such a `publish` goes but answers the earlier
+  opening alone. Every replica hears what is numbered through
   `replica.sequenced`, in order, its own too. The host keeps what it hears in
   this device's journal, and opens a replica again (rejoining) when it fell
   behind what the server sent.

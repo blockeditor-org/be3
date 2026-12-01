@@ -1455,6 +1455,13 @@ pub struct Replicas<H: Host> {
     /// let go: a test's window between a join and its answer.
     #[cfg(test)]
     holding_rejoins: bool,
+    /// How many submissions the modules make from here on are held (`hold_submissions`), and
+    /// those held, by module and replica, until let go (`release_submissions`): a test's
+    /// stand-in for a submission still on its way from a module that runs apart.
+    #[cfg(test)]
+    holding_submissions: usize,
+    #[cfg(test)]
+    held_submissions: Vec<(usize, ReplicaId, Call)>,
     /// Blocks opened here while their creation waited in the outbox: they join their session
     /// once it is sent (`created`).
     uncreated: HashSet<Uuid>,
@@ -1534,6 +1541,10 @@ impl<H: Host> Replicas<H> {
             rejoins: 0,
             #[cfg(test)]
             holding_rejoins: false,
+            #[cfg(test)]
+            holding_submissions: 0,
+            #[cfg(test)]
+            held_submissions: Vec::new(),
             uncreated: HashSet::new(),
             holding: HashSet::new(),
             publishes: HashMap::new(),
@@ -2542,6 +2553,27 @@ impl<H: Host> Replicas<H> {
     #[cfg(test)]
     pub(crate) fn hold_rejoins(&mut self, holding: bool) {
         self.holding_rejoins = holding;
+    }
+
+    /// Holds the next `count` submissions the modules make, until `release_submissions`.
+    #[cfg(test)]
+    pub(crate) fn hold_submissions(&mut self, count: usize) {
+        self.holding_submissions = count;
+    }
+
+    /// How many submissions are held (`hold_submissions`).
+    #[cfg(test)]
+    pub(crate) fn held_submissions(&self) -> usize {
+        self.held_submissions.len()
+    }
+
+    /// Hands on the submissions held (`hold_submissions`) as the host hears them now, after
+    /// whatever happened to their replicas meanwhile.
+    #[cfg(test)]
+    pub(crate) async fn release_submissions(&mut self, ctx: Ctx<'_, H>) {
+        for (module, replica, call) in std::mem::take(&mut self.held_submissions) {
+            Box::pin(self.act(ctx, module, replica, call)).await;
+        }
     }
 
     /// Whether a join's answer for `block`'s replica is held (`hold`).
@@ -6129,16 +6161,33 @@ impl<H: Host> Replicas<H> {
                     }
                 }
             }
+            #[cfg(test)]
+            call @ Call::Submit { .. } if self.holding_submissions > 0 => {
+                self.holding_submissions -= 1;
+                self.held_submissions.push((module, replica, call));
+                false
+            }
             Call::Submit {
                 reply,
                 epoch,
                 submission,
             } => {
-                // Made by the replica before this opening, and heard only after it: the opening
-                // gave its edits again (`reopen_joined`, `restart`), so this one submits them,
-                // under its own counters. Sent as well, the edit would land twice. Its dropped
-                // reply answers an earlier epoch, which the replica passes over.
-                if self.open.get(&replica).is_some_and(|open| open.epoch != epoch) {
+                // Operations made by the replica before this opening, and heard only after it:
+                // the opening gave its edits again (`reopen_joined`, `restart`), so this one
+                // submits them, under its own counters. Sent as well, they would land twice. Its
+                // dropped reply answers an earlier epoch, which the replica passes over. Its
+                // other entries go: no opening makes them again, as a stash kept in history
+                // (`Entry::Keep`) after a replacement from elsewhere dropped its edits.
+                if self.open.get(&replica).is_some_and(|open| open.epoch != epoch)
+                    && be_sdk_type_guest::wire::Submitted::decode(&submission.payload).is_some_and(
+                        |submitted| {
+                            matches!(
+                                submitted.entry,
+                                be_sdk_type_guest::wire::Entry::Operation(_)
+                            )
+                        },
+                    )
+                {
                     return false;
                 }
                 let submission = be_block_session::Submission {
@@ -6156,13 +6205,17 @@ impl<H: Host> Replicas<H> {
             }
             Call::KeepCarried {
                 reply,
+                epoch,
                 restarts,
                 submissions,
             } => {
                 // Kept as those submitted are, but not as sent: `submitted_through` stays. Kept
                 // under the restart they were carried over, as a status reporting it would
                 // (`report`), whatever reaches the disk between: those of an earlier one go.
+                // Carried by an earlier opening, they are let go with its submissions (`Submit`):
+                // the opening after it carries what it holds itself.
                 if let Some(open) = self.open.get_mut(&replica)
+                    && open.epoch == epoch
                     && restarts >= open.restarts
                 {
                     if restarts > open.restarts {
@@ -6415,6 +6468,7 @@ impl<H: Host> Replicas<H> {
             Call::PartWriterWrite { .. } | Call::PartWriterFinish { .. } => false,
             Call::Publish {
                 reply,
+                epoch,
                 expected,
                 merging,
                 content,
@@ -6431,8 +6485,12 @@ impl<H: Host> Replicas<H> {
                 let parts = listed.as_ref().map_or_else(|_| Vec::new(), Clone::clone);
                 let tag = be_block_store::Hash::from_bytes(self.modules.tag(module).0);
                 let shared = Arc::clone(shared);
-                open.publishing += 1;
-                let epoch = open.epoch;
+                // Asked by an earlier opening, and heard only after this one: still published,
+                // as it holds what that opening sealed, but answered as that opening's, which
+                // this one neither waits for nor reports (`answer_publish`).
+                if open.epoch == epoch {
+                    open.publishing += 1;
+                }
                 let local = made_up || self.keeping || !peer.pending_commits(block).is_empty();
                 // A made-up session numbers on from the server's order its device kept: a seal
                 // of only what the server numbered counts the server's order, and a journal the

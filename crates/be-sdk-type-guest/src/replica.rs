@@ -2951,6 +2951,7 @@ where
         let token = self.token();
         self.out.push(Effect::Publish {
             replica: self.id,
+            epoch: self.epoch,
             token,
             expected,
             merging,
@@ -5863,6 +5864,7 @@ where
         }
         self.out.push(Effect::KeepCarried {
             replica: self.id,
+            epoch: self.epoch,
             restarts: self.restarts,
             submissions: kept,
         });
