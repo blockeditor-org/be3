@@ -51,7 +51,7 @@ fn right_arrow_opens_a_submenu_and_left_arrow_closes_it_and_refocuses_the_parent
     assert!(
         !harness
             .document()
-            .api::<unstyled::ButtonApi>(share_button)
+            .api::<unstyled::CompositeItemApi>(share_button)
             .focused()
             .get()
     );
@@ -62,7 +62,7 @@ fn right_arrow_opens_a_submenu_and_left_arrow_closes_it_and_refocuses_the_parent
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(share_button)
+            .api::<unstyled::CompositeItemApi>(share_button)
             .focused()
             .get()
     );
@@ -82,7 +82,7 @@ fn right_arrow_opens_a_submenu_and_left_arrow_closes_it_and_refocuses_the_parent
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(email_button)
+            .api::<unstyled::CompositeItemApi>(email_button)
             .focused()
             .get()
     );
@@ -94,7 +94,7 @@ fn right_arrow_opens_a_submenu_and_left_arrow_closes_it_and_refocuses_the_parent
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(share_button)
+            .api::<unstyled::CompositeItemApi>(share_button)
             .focused()
             .get()
     );

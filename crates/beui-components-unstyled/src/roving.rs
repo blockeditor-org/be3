@@ -35,6 +35,8 @@ pub struct Roving<K: 'static> {
     typeahead: Stored<RefCell<Typeahead>>,
     nodes: Stored<RefCell<HashMap<K, NodeRef>>>,
     disabled: Option<Func<K, bool>>,
+    focus_disabled: bool,
+    sent_only: bool,
     follow: Callback<K>,
     /// The window's size, a page where no scroll is around the items.
     window: Memo<Vec2>,
@@ -53,6 +55,13 @@ pub struct RovingOptions<K: 'static> {
     /// Whether an item is disabled: never the Tab stop, and skipped by the arrow keys and
     /// typing. Its `CompositeItem` reads as disabled and ignores presses.
     pub disabled: Option<Func<K, bool>>,
+    /// Whether a disabled item still takes the focus, as a menu's does: the Tab stop, the
+    /// arrows and the hand-off reach it, though it still ignores presses and typing skips it.
+    pub focus_disabled: bool,
+    /// Whether the focus goes only where the composite sends it: an item that takes the
+    /// keyboard on its own (pressed, or handed the keyboard back as a submenu closes) does not
+    /// move it. A menu's, whose pointer and keys say which item has it.
+    pub sent_only: bool,
     /// Told the item the arrow keys or typing moved the focus to, for a composite whose
     /// selection follows the focus (tabs, a radio group).
     pub follow: Callback<K>,
@@ -62,6 +71,8 @@ impl<K> Default for RovingOptions<K> {
     fn default() -> Self {
         Self {
             disabled: None,
+            focus_disabled: false,
+            sent_only: false,
             follow: Callback::empty(),
         }
     }
@@ -111,9 +122,16 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
     /// The roving focus of the items `keys` names, in order. With no item focused, the Tab
     /// stop is `selected`, else the first item.
     pub fn new(keys: Memo<Vec<K>>, selected: Memo<Option<K>>, options: RovingOptions<K>) -> Self {
-        let RovingOptions { disabled, follow } = options;
+        let RovingOptions {
+            disabled,
+            focus_disabled,
+            sent_only,
+            follow,
+        } = options;
         let focus = create_signal(None::<K>);
-        let enabled = move |key: &K| disabled.is_none_or(|disabled| !disabled.call(key.clone()));
+        let enabled = move |key: &K| {
+            focus_disabled || disabled.is_none_or(|disabled| !disabled.call(key.clone()))
+        };
         let tab_stop = create_memo(move || {
             keys.with(|keys| {
                 let present = |key: Option<K>| key.filter(|key| keys.contains(key) && enabled(key));
@@ -131,6 +149,8 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             typeahead: store(RefCell::default()),
             nodes: store(RefCell::default()),
             disabled,
+            focus_disabled,
+            sent_only,
             follow,
             window: use_viewport_size(),
         };
@@ -172,8 +192,15 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             .is_some_and(|disabled| disabled.call(key.clone()))
     }
 
+    /// Whether the keyboard reaches the item of `key`: it is enabled, or disabled items take
+    /// the focus here.
     fn enabled(&self, key: &K) -> bool {
-        !untrack(|| self.is_disabled(key))
+        self.focus_disabled || !untrack(|| self.is_disabled(key))
+    }
+
+    /// Whether the item of `key` is focused, read tracked.
+    pub fn is_focused(&self, key: &K) -> Memo<bool> {
+        self.focused.memo(Some(key.clone()))
     }
 
     /// Hears an item's node take or lose the focus. One that loses it because it was taken
@@ -181,6 +208,9 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
     /// list a row is deleted from keeps the keyboard.
     pub(crate) fn track(&self, key: &K, has_focus: bool) {
         let keys = self.keys.get_untracked();
+        if has_focus && self.sent_only {
+            return;
+        }
         if has_focus {
             self.focus.set(Some(key.clone()));
             if let Some(at) = keys.iter().position(|held| held == key) {
@@ -381,7 +411,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             .typeahead
             .value()
             .borrow_mut()
-            .matched(text, index, keys.len(), |at| match self.enabled(&keys[at]) {
+            .matched(text, index, keys.len(), |at| match !untrack(|| self.is_disabled(&keys[at])) {
                 true => untrack(|| label(&keys[at])),
                 false => String::new(),
             });
@@ -445,6 +475,28 @@ pub struct CompositeItemHandle {
     pub label: Memo<String>,
 }
 
+/// A `CompositeItem`'s state, as `ButtonApi` gives a button's (`document.api` in tests).
+#[derive(Clone, Copy)]
+pub struct CompositeItemApi {
+    hovered: ReadSignal<bool>,
+    active: ReadSignal<bool>,
+    focused: ReadSignal<bool>,
+}
+
+impl CompositeItemApi {
+    pub fn hovered(&self) -> ReadSignal<bool> {
+        self.hovered
+    }
+
+    pub fn active(&self) -> ReadSignal<bool> {
+        self.active
+    }
+
+    pub fn focused(&self) -> ReadSignal<bool> {
+        self.focused
+    }
+}
+
 /// One focusable item of a composite (a grid cell, a list box option, a tab, a radio button,
 /// a tree item), whose Tab stop and focus its `Roving` sets: it takes no focus of its own.
 ///
@@ -456,6 +508,7 @@ pub struct CompositeItemHandle {
 /// reads as disabled and ignores presses.
 #[component]
 pub fn CompositeItem<K>(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<CompositeItemApi>,
     roving: Roving<K>,
     item_key: K,
     role: Role,
@@ -476,6 +529,8 @@ pub fn CompositeItem<K>(
     on_activate: Callback<()>,
     on_key: Callback<KeyPress, bool>,
     on_text: Callback<String>,
+    /// Hears the pointer move over the item, as a menu's submenu delay does.
+    on_hover_move: Callback<PointerPress>,
     #[prop(children)] content: Option<Render<CompositeItemHandle, NodeId>>,
 ) -> NodeId
 where
@@ -528,6 +583,11 @@ where
             disabled,
             label,
         })
+    });
+    api.fill(CompositeItemApi {
+        hovered: hovered.read_only(),
+        active: active.read_only(),
+        focused: has_focus.read_only(),
     });
     let built = NodeRef::new();
     roving.hold_node(item_key.clone(), built);
@@ -584,6 +644,7 @@ where
             on_key={keys}
             on_text={on_text}
             on_hover_change={hovered}
+            on_hover_move={on_hover_move}
             on_pointed_change={pointed}
             on_active_change={active}
             children={face}

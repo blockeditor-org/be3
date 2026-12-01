@@ -1,4 +1,4 @@
-use accesskit::{Node, Role, Toggled};
+use accesskit::{Node, Role};
 use beui_view::components::overlay::Overlay;
 use beui_view::reactive::NodeId;
 use beui_view::types::Dismiss;
@@ -8,8 +8,7 @@ use beui_view::types::Track;
 use beui_view::types::icons::Glyph;
 use beui_view::types::{Key, KeyPress, PointerPress, Pos2};
 
-use crate as unstyled;
-use crate::button::ButtonHandle;
+use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
 use crate::typeahead::Typeahead;
 use beui_view::measure::measure;
 use beui_view::primitives::*;
@@ -312,7 +311,9 @@ struct State {
     root: NodeRef,
     back: NodeRef,
     page_content: NodeRef,
-    focus: Signal<Focus>,
+    /// The keyboard among the list's own node (`Focus::Root`, first) and its items; `None`
+    /// is `Focus::Away`.
+    roving: Roving<Focus>,
     page: Signal<Option<usize>>,
     parent: MenuParent,
     titled: bool,
@@ -357,15 +358,47 @@ pub(crate) fn MenuList(
 ) -> NodeId {
     let row = row.expect("menu_list requires a `row` builder");
     let panel = panel.expect("menu_list requires a `panel` builder");
-    let focus = create_signal(Focus::Away);
     let page = create_signal(None::<usize>);
+    let rows: Stored<RefCell<Vec<Row>>> = store(RefCell::default());
+    let stops = {
+        let items = items.clone();
+        let titled = title.is_some();
+        create_memo(move || {
+            let items = items.items();
+            let mut stops = vec![Focus::Root];
+            if titled {
+                stops.push(Focus::Back);
+            }
+            for (index, item) in items.iter().enumerate() {
+                match item.kind {
+                    Kind::Row => stops.push(Focus::Row(index)),
+                    Kind::Caption => {}
+                    Kind::Grid(_) => {
+                        let count = item.children.items().len();
+                        stops.extend((0..count).map(|tile| Focus::Tile(index, tile)));
+                    }
+                }
+            }
+            stops
+        })
+    };
+    let roving = Roving::new(
+        stops,
+        create_memo(|| None),
+        RovingOptions {
+            disabled: Some(Func::new(move |at: Focus| stop_disabled(rows, at))),
+            focus_disabled: true,
+            sent_only: true,
+            ..RovingOptions::default()
+        },
+    );
     let state = State {
-        rows: store(RefCell::default()),
+        rows,
         items: store(items.clone()),
         root: NodeRef::new(),
         back: NodeRef::new(),
         page_content: NodeRef::new(),
-        focus,
+        roving,
         page,
         parent,
         titled: title.is_some(),
@@ -402,13 +435,10 @@ pub(crate) fn MenuList(
         if focus_now == Focus::Away {
             page.set(None);
         }
-        focus.set(focus_now);
+        set_focus(state, focus_now);
     });
-    let focused = create_selector(move || focus.get());
-    let root_tab_stop = create_memo(move || {
-        !matches!(focus.get(), Focus::Row(_) | Focus::Tile(..) | Focus::Back)
-            && page.with(Option::is_none)
-    });
+    let root_is_stop = roving.is_tab_stop(&Focus::Root);
+    let root_tab_stop = create_memo(move || root_is_stop.get() && page.with(Option::is_none));
 
     let lines = move || {
         items.build_each(
@@ -423,13 +453,13 @@ pub(crate) fn MenuList(
                 let kind = state.rows.value().borrow()[index].item.kind;
                 match kind {
                     Kind::Row => view! {
-                        <MenuRow state={state} index focused={focused} row={row} panel={panel} />
+                        <MenuRow state={state} index row={row} panel={panel} />
                     },
                     Kind::Caption => view! {
                         <MenuCaptionRow state={state} index row={row} />
                     },
                     Kind::Grid(columns) => view! {
-                        <MenuGridRow state={state} index columns focused={focused} row={row} />
+                        <MenuGridRow state={state} index columns row={row} />
                     },
                 }
             },
@@ -451,10 +481,12 @@ pub(crate) fn MenuList(
                 focusable=true
                 @node_ref={&state.root}
                 tab_stop={root_tab_stop}
-                focused={focused.memo(Focus::Root)}
+                focused={roving.is_focused(&Focus::Root)}
                 on_focus_change={move |has_focus: bool| {
-                    if !has_focus && focus.get_untracked() == Focus::Root {
-                        focus.set(Focus::Away);
+                    // The root taking the keyboard back (a submenu closing) leaves the
+                    // focus to whichever item the list has sent it to.
+                    if !has_focus {
+                        roving.track(&Focus::Root, false);
                     }
                 }}
                 on_key={move |press: KeyPress| key(state, Focus::Root, press)}
@@ -472,7 +504,6 @@ pub(crate) fn MenuList(
                                     state={state}
                                     title
                                     test_id={title_test_id.clone()}
-                                    focused={focused}
                                     row={row}
                                 />
                             })}
@@ -497,7 +528,7 @@ fn MenuPage(
     let item = state.rows.value().borrow()[index].item.clone();
     let leave = MenuParent(Some(Callback::new(move |()| {
         state.page.set(None);
-        state.focus.set(Focus::Row(index));
+        set_focus(state, Focus::Row(index));
     })));
     let title_test_id = match item.test_id.clone() {
         None => Prop::Static(String::new()),
@@ -532,12 +563,11 @@ fn MenuBackRow(
     state: State,
     title: Memo<String>,
     test_id: Prop<String>,
-    focused: Selector<Focus>,
     row: RenderFn<MenuRowHandle, NodeId>,
 ) -> NodeId {
     let pointed = Pointed::default();
     let watched = pointed.clone();
-    let content = move |handle: ButtonHandle| {
+    let content = move |handle: CompositeItemHandle| {
         watched.watch(state, Focus::Back, handle.pointed);
         row.call(MenuRowHandle {
             kind: MenuRowKind::Back,
@@ -548,13 +578,11 @@ fn MenuBackRow(
         })
     };
     let built = view! {
-        <unstyled::Button
+        <MenuEntry
             @node_ref={&state.back}
+            roving={state.roving}
+            item_key={Focus::Back}
             label={title}
-            role=Role::MenuItem
-            tab_stop={focused.memo(Focus::Back)}
-            focus_request={focused.memo(Focus::Back)}
-            on_focus_change={move |has_focus: bool| lose_focus(state, Focus::Back, has_focus)}
             content
             on_click={move || state.parent.leave()}
             on_hover_move={move |press: PointerPress| pointed.moved(state, Focus::Back, &press)}
@@ -593,7 +621,11 @@ fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
     }
 }
 
-fn item_handle(kind: MenuRowKind, item: &Rc<MenuItem>, handle: &ButtonHandle) -> MenuRowHandle {
+fn item_handle(
+    kind: MenuRowKind,
+    item: &Rc<MenuItem>,
+    handle: &CompositeItemHandle,
+) -> MenuRowHandle {
     let toggled = item.clone();
     MenuRowHandle {
         kind,
@@ -619,36 +651,6 @@ fn item_handle(kind: MenuRowKind, item: &Rc<MenuItem>, handle: &ButtonHandle) ->
     }
 }
 
-fn row_accessibility(item: &Rc<MenuItem>) -> Memo<Node> {
-    let (checked, depth, expanded) = (item.checked, item.depth, item.expanded);
-    let detail = item.detail;
-    let radio = item.radio;
-    create_memo(move || {
-        let mut node = match checked.get() {
-            Some(on) => {
-                let mut node = Node::new(match radio {
-                    true => Role::MenuItemRadio,
-                    false => Role::MenuItemCheckBox,
-                });
-                node.set_toggled(Toggled::from(on));
-                node
-            }
-            None => Node::new(Role::MenuItem),
-        };
-        if let Some(depth) = depth.get() {
-            node.set_level(depth + 1);
-        }
-        if let Some(expanded) = expanded.get() {
-            node.set_expanded(expanded);
-        }
-        let detail = detail.get();
-        if !detail.is_empty() {
-            node.set_description(detail);
-        }
-        node
-    })
-}
-
 #[component]
 fn MenuCaptionRow(state: State, index: usize, row: RenderFn<MenuRowHandle, NodeId>) -> NodeId {
     let item = state.rows.value().borrow()[index].item.clone();
@@ -663,7 +665,6 @@ fn MenuGridRow(
     state: State,
     index: usize,
     columns: usize,
-    focused: Selector<Focus>,
     row: RenderFn<MenuRowHandle, NodeId>,
 ) -> NodeId {
     let (item, tiles) = {
@@ -679,7 +680,7 @@ fn MenuGridRow(
         },
         move |tile| {
             view! {
-                <MenuTile state={state} index tile focused={focused} row={row} />
+                <MenuTile state={state} index tile row={row} />
             }
         },
     );
@@ -707,7 +708,6 @@ fn MenuTile(
     state: State,
     index: usize,
     tile: usize,
-    focused: Selector<Focus>,
     row: RenderFn<MenuRowHandle, NodeId>,
 ) -> NodeId {
     let (grid, button) = {
@@ -723,21 +723,22 @@ fn MenuTile(
     let face = item.clone();
     let pointed = Pointed::default();
     let watched = pointed.clone();
-    let content = move |handle: ButtonHandle| {
+    let content = move |handle: CompositeItemHandle| {
         watched.watch(state, at, handle.pointed);
         row.call(item_handle(MenuRowKind::Tile, &face, &handle))
     };
-    let accessibility = row_accessibility(&item);
     let chosen = item.clone();
     let built = view! {
-        <unstyled::Button
+        <MenuEntry
             @node_ref=&button
+            roving={state.roving}
+            item_key=at
             label={item.label}
-            accessibility
-            disabled={item.disabled}
-            tab_stop={focused.memo(at)}
-            focus_request={focused.memo(at)}
-            on_focus_change={move |has_focus: bool| lose_focus(state, at, has_focus)}
+            description={item.detail}
+            checked={item.checked}
+            radio={item.radio}
+            level={item.depth}
+            expanded={item.expanded}
             content
             on_click={move || choose(state, &chosen)}
             on_hover_move={move |press: PointerPress| pointed.moved(state, at, &press)}
@@ -755,7 +756,6 @@ fn MenuTile(
 fn MenuRow(
     state: State,
     index: usize,
-    focused: Selector<Focus>,
     row: RenderFn<MenuRowHandle, NodeId>,
     panel: RenderFn<NodeId, NodeId>,
 ) -> NodeId {
@@ -771,7 +771,7 @@ fn MenuRow(
         )
     };
     let at = Focus::Row(index);
-    let (spoken, unavailable) = (item.spoken(), item.disabled);
+    let spoken = item.spoken();
     let test_id = item.test_id.clone();
     let children = item.children.clone();
     let cascades = !(item.page || state.pages);
@@ -782,7 +782,7 @@ fn MenuRow(
     let face = item.clone();
     let pointed = Pointed::default();
     let watched = pointed.clone();
-    let content = move |handle: ButtonHandle| {
+    let content = move |handle: CompositeItemHandle| {
         watched.watch(state, at, handle.pointed);
         row.call(MenuRowHandle {
             has_submenu: has_children.into_prop(),
@@ -790,19 +790,20 @@ fn MenuRow(
             ..item_handle(MenuRowKind::Row, &face, &handle)
         })
     };
-    let accessibility = row_accessibility(&item);
     let chosen = item.clone();
 
     let built = view! {
         <List spacing=0.0>
-            <unstyled::Button
+            <MenuEntry
                 @node_ref=&button
+                roving={state.roving}
+                item_key=at
                 label={spoken}
-                accessibility
-                disabled={unavailable}
-                tab_stop={focused.memo(at)}
-                focus_request={focused.memo(at)}
-                on_focus_change={move |has_focus: bool| lose_focus(state, at, has_focus)}
+                description={item.detail}
+                checked={item.checked}
+                radio={item.radio}
+                level={item.depth}
+                expanded={item.expanded}
                 content
                 on_click={move || {
                     if chosen.disabled.get_untracked() {
@@ -824,7 +825,7 @@ fn MenuRow(
                 let children = children.clone();
                 let leave = MenuParent(Some(Callback::new(move |()| {
                     open.set(false);
-                    state.focus.set(Focus::Row(index));
+                    set_focus(state, Focus::Row(index));
                 })));
                 view! {
                     <Overlay
@@ -1030,12 +1031,6 @@ fn heading_into(state: State, open: usize, from: Pos2, press: &PointerPress) -> 
     sides.iter().all(|side| *side >= 0.0) || sides.iter().all(|side| *side <= 0.0)
 }
 
-fn lose_focus(state: State, at: Focus, has_focus: bool) {
-    if !has_focus && state.focus.get_untracked() == at {
-        state.focus.set(Focus::Away);
-    }
-}
-
 fn open_submenu(state: State, index: usize) -> bool {
     let rows = state.rows.value();
     let rows = rows.borrow();
@@ -1051,7 +1046,7 @@ fn open_submenu(state: State, index: usize) -> bool {
     match (enabled, page) {
         (false, _) => {}
         (true, true) => {
-            state.focus.set(Focus::Away);
+            set_focus(state, Focus::Away);
             state.page.set(Some(index));
         }
         (true, false) => submenu.set(true),
@@ -1107,8 +1102,8 @@ fn leave(state: State, at: Focus) {
             .is_some_and(|row| row.submenu.open.get_untracked()),
         _ => false,
     };
-    if !open && state.focus.get_untracked() == at {
-        state.focus.set(Focus::Root);
+    if !open && focus_of(state) == at {
+        set_focus(state, Focus::Root);
     }
 }
 
@@ -1118,7 +1113,86 @@ fn focus_on(state: State, at: Focus) {
         _ => None,
     };
     close_sibling_submenus(state, index);
-    state.focus.set(at);
+    set_focus(state, at);
+}
+
+/// Where the keyboard is in the list, read untracked.
+fn focus_of(state: State) -> Focus {
+    untrack(|| state.roving.focused()).unwrap_or(Focus::Away)
+}
+
+fn set_focus(state: State, at: Focus) {
+    state.roving.focus(match at {
+        Focus::Away => None,
+        at => Some(at),
+    });
+}
+
+/// Whether the item at `at` is disabled, read tracked: it still takes the focus, as a
+/// menu's disabled items do, but not presses or typing.
+fn stop_disabled(rows: Stored<RefCell<Vec<Row>>>, at: Focus) -> bool {
+    let item = rows.with(|rows| {
+        let rows = rows.borrow();
+        match at {
+            Focus::Row(index) => rows.get(index).map(|row| row.item.clone()),
+            Focus::Tile(index, tile) => rows
+                .get(index)
+                .and_then(|row| row.item.children.get_untracked().get(tile).cloned()),
+            _ => None,
+        }
+    });
+    item.is_some_and(|item| item.disabled.get())
+}
+
+/// One item of a menu (a row, a tile, a page's back row): a `CompositeItem` on its list's
+/// `Roving`, read as a menu item, a checkbox or a radio item by `checked` and `radio`. It
+/// hears the pointer move over it (`on_hover_move`), for the submenu delay and grace
+/// (`heading_into`), and what is typed (`on_text`), for the menu's typeahead.
+#[component]
+pub fn MenuEntry<K>(
+    roving: Roving<K>,
+    item_key: K,
+    #[prop(default = String::new())] label: Prop<String>,
+    #[prop(default = String::new())] description: Prop<String>,
+    #[prop(default = None)] checked: Prop<Option<bool>>,
+    #[prop(default = false)] radio: bool,
+    /// Its depth in an inline group, from 0.
+    #[prop(default = None)]
+    level: Prop<Option<usize>>,
+    #[prop(default = None)] expanded: Prop<Option<bool>>,
+    on_click: Callback<()>,
+    on_key: Callback<KeyPress, bool>,
+    on_text: Callback<String>,
+    on_hover_move: Callback<PointerPress>,
+    #[prop(children)] content: Option<Render<CompositeItemHandle, NodeId>>,
+) -> NodeId
+where
+    K: Clone + Eq + std::hash::Hash + 'static,
+{
+    let checked = create_memo(move || checked.get());
+    let role = match (untrack(|| checked.get()).is_some(), radio) {
+        (false, _) => Role::MenuItem,
+        (true, true) => Role::MenuItemRadio,
+        (true, false) => Role::MenuItemCheckBox,
+    };
+    view! {
+        <CompositeItem
+            roving
+            item_key
+            role
+            label
+            description
+            toggled={move || checked.get()}
+            expanded
+            level={move || level.get().map(|depth| depth + 1)}
+            cursor=beui_view::types::CursorIcon::PointingHand
+            on_click
+            on_key
+            on_text
+            on_hover_move
+            content
+        />
+    }
 }
 
 struct Stops {

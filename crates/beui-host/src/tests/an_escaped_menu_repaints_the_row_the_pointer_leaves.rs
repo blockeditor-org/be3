@@ -32,7 +32,7 @@ fn an_escaped_menu_repaints_the_row_the_pointer_leaves() {
         .document()
         .api::<unstyled::MenuListApi>(content)
         .row_button(1);
-    let button = harness.document().api::<unstyled::ButtonApi>(row);
+    let button = harness.document().api::<unstyled::CompositeItemApi>(row);
     let at = LAYER_SPACE.to_host.point(harness.center(row));
     harness
         .runner()

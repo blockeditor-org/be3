@@ -117,7 +117,8 @@ pub use form::Form;
 pub use glide::{Glide, GlideApi, GlideHold, drawn_child};
 pub use list_row::ListRow;
 pub use menu::{
-    MenuCaption, MenuGrid, MenuItem, MenuListApi, MenuNodes, MenuRowHandle, MenuRowKind, MenuThen,
+    MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuListApi, MenuNodes, MenuRowHandle, MenuRowKind,
+    MenuThen,
     SUBMENU_DELAY, SUBMENU_GRACE,
 };
 pub use menu_button::MenuButton;
@@ -148,7 +149,7 @@ pub use search_list::{
     SearchList, SearchListApi, SearchRowHandle, fuzzy_score, rank, substring_score,
 };
 pub use roving::{
-    CompositeItem, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus, Navigation, Roving,
+    CompositeItem, CompositeItemApi, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus, Navigation, Roving,
     RovingLayout, RovingOptions,
 };
 pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};

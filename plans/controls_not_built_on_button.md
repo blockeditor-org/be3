@@ -97,17 +97,22 @@ stays its own `on_key`. The page size comes from `TreeNode::enclosing_scroll` (t
 provided would not reach items passed to it as children. On the HTML core a browser scroll
 (one without stops) does not answer, so the window sizes the page there.
 
-### 3. MenuItem
+### 3. MenuEntry (done)
 
-`on_text`, `on_hover_move` and `role=MenuItem` are used only by menu.rs's `MenuRow`, `MenuTile`
-and `MenuBackRow`. Add `unstyled::MenuItem` on `CompositeItem`. It adds `on_hover_move` for
-the submenu delay and grace (`heading_into`), and the menu's typeahead. Move the three rows
-onto it, and change "Rows hear the pointer through `Button`'s `on_hover_move`" in
-guides/beui/components.md to name `MenuItem`.
-
-Tests: the menu tests (submenu delay, grace triangle, typeahead, back row) pass unchanged. No
-paintings change. Add MenuItem to beui-demo's menu page only if it is reachable on its own.
-Otherwise the menu already shows it.
+Done: `unstyled::MenuEntry` (named so because `menu::MenuItem` is the description of an item
+that callers build menus from, and stays that) is a `CompositeItem` read as a menu item, a
+checkbox item or a radio item by `checked` and `radio`, with `on_hover_move` (which
+`CompositeItem` now takes) for the submenu delay and grace (`heading_into`) and `on_text` for
+the menu's typeahead. `MenuRow`, `MenuTile` and `MenuBackRow` are built on it, and menu.rs's
+`Focus` is a `Roving<Focus>` whose first key is the list's own node (`Focus::Root`, the Tab
+stop while no item has the focus) and whose `None` is `Focus::Away`. Disabled menu items keep
+the focus, as the APG has them: `RovingOptions::focus_disabled` lets the Tab stop, the arrows
+and the hand-off reach a disabled item, which still ignores presses and which typing skips.
+`RovingOptions::sent_only` keeps the focus where the menu sends it: a row handed the keyboard
+back as a submenu closes does not take the focus from the row the pointer has moved to, as the
+old `focus_request` buttons did not. The menu keeps its own arrow keys (rows that wrap, grids of tiles among them, Left and Right
+into submenus and groups), as the treemap does. An entry's role is read once, when it is
+built: `checked` turning from `None` to `Some` does not make a plain item a checkbox item.
 
 ### 4. ListRow, list box options, the combobox trigger
 

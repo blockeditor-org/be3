@@ -50,7 +50,7 @@ fn hovering_a_context_menu_item_moves_keyboard_focus_to_it() {
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(paste)
+            .api::<unstyled::CompositeItemApi>(paste)
             .focused()
             .get()
     );
@@ -61,7 +61,7 @@ fn hovering_a_context_menu_item_moves_keyboard_focus_to_it() {
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(delete)
+            .api::<unstyled::CompositeItemApi>(delete)
             .focused()
             .get()
     );
