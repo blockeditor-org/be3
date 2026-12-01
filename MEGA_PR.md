@@ -202,6 +202,7 @@ Landed on 2026-11-24:
 - `flake-switch-edit`: an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled (18/1600): a drain's merge of a diverged block now moves the open replica to it (`moved_here`).
 - `fix-menu-pointer-and-hover-delay`: a child in an anchored view (menus, popovers) inherits none of its placers' occluders, so the pointer no longer reaches a splitter under the add menu; an app asks no frame of its own for input, so a hover leaves no empty frame after it (hover lag).
 - `windows-desktop-fixes` (1): be-host-win32-capture builds with wgpu 30 again (`create_texture_from_hal` takes `TextureUses::UNINITIALIZED`); checked with a Windows-target build, not run on Windows.
+- `host-adapter-5` (5a, 5c, 5d1): `be3:capabilities` a sandbox instance is granted (net socket/request, files, clock) natively; be-block-client runs over them in a guest; be-host-base builds for a guest; plugins are trusted for now (decisions/plugins_are_trusted_for_now.md: no guest-input filtering); a dropped guest's thread now ends.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
