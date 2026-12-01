@@ -248,11 +248,17 @@ impl Embedding {
     /// A child shown on `layer`, which showed `within` in the window's points, was promoted, to
     /// be drawn `size` pixels: the press that went down there is replayed in it, and one still
     /// held goes on to it, its placer hearing it cancelled (`handoff`).
-    /// A child handed a view of its world (`pans`) hears it once it laid out with the view its
-    /// new place hands it.
-    pub(crate) fn hand_down(&mut self, within: Rect, layer: LayerId, size: (f32, f32), pans: bool) {
+    /// A child handed a new view of its world as it is promoted (`new_view`: one taking its
+    /// placer's frame that pans and zooms) hears it once it laid out with that view.
+    pub(crate) fn hand_down(
+        &mut self,
+        within: Rect,
+        layer: LayerId,
+        size: (f32, f32),
+        new_view: bool,
+    ) {
         // One that never said what view it laid out with is not waited for.
-        let laid = pans
+        let laid = new_view
             .then(|| laid_view(&self.apps, &self.windows, layer))
             .filter(Option::is_some);
         let Some(held) = self.handoff.hand(within, layer, size, laid) else {
@@ -262,6 +268,7 @@ impl Embedding {
         let mut told = self.windows.focus(None, Some(layer));
         if let Some(pointer) = held {
             told.extend(self.windows.hand_down(None, pointer, layer));
+            self.cameras.forget_presses();
         }
         self.forward(told);
         let (apps, windows) = (&self.apps, &self.windows);
