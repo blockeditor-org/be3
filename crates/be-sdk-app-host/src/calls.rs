@@ -250,28 +250,42 @@ impl BlockIds for ShellCall {
         let Self::Tell { messages, .. } = self else {
             return;
         };
-        for message in messages {
-            match message {
-                ShellMessage::DragBlock(DragStart { block_id, .. }) => {
-                    visit(instance, BlockIdRole::Existing, block_id)
-                }
-                ShellMessage::Focused(focus) => focus_ids(instance, focus, visit),
-                ShellMessage::CommitChild(ChildCreation {
-                    parent: BlockLocation::Block(block_id),
-                    ..
-                })
-                | ShellMessage::Picked(Ok(Some(PickedBlock { block_id, .. }))) => {
-                    visit(instance, BlockIdRole::Existing, block_id)
-                }
-                ShellMessage::Copy(ClipOffer { items, .. }) => {
-                    for item in items {
-                        if let Some(body) = &mut item.body {
-                            visit_refs(instance, &mut body.refs, visit);
-                        }
+        visit_told(instance, messages, visit);
+    }
+}
+
+/// What the editor `instance` told the shell, as its root relays it (`be3:root`'s
+/// `host.tell-shell`): the block ids it names cross as a `Tell`'s do.
+impl BlockIds for (EditorInstanceId, Vec<ShellMessage>) {
+    fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
+        let (instance, messages) = self;
+        visit_told(*instance, messages, visit);
+    }
+}
+
+/// The block ids `messages`, told the shell by the editor `instance`, name.
+fn visit_told(instance: EditorInstanceId, messages: &mut [ShellMessage], visit: &mut Visit<'_>) {
+    for message in messages {
+        match message {
+            ShellMessage::DragBlock(DragStart { block_id, .. }) => {
+                visit(instance, BlockIdRole::Existing, block_id)
+            }
+            ShellMessage::Focused(focus) => focus_ids(instance, focus, visit),
+            ShellMessage::CommitChild(ChildCreation {
+                parent: BlockLocation::Block(block_id),
+                ..
+            })
+            | ShellMessage::Picked(Ok(Some(PickedBlock { block_id, .. }))) => {
+                visit(instance, BlockIdRole::Existing, block_id)
+            }
+            ShellMessage::Copy(ClipOffer { items, .. }) => {
+                for item in items {
+                    if let Some(body) = &mut item.body {
+                        visit_refs(instance, &mut body.refs, visit);
                     }
                 }
-                _ => {}
             }
+            _ => {}
         }
     }
 }

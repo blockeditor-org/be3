@@ -2835,7 +2835,9 @@ Each step lands on its own.
                  `unlinking_a_reference_in_a_text_puts_a_copy_in_its_place`. Left: a format an
                  editor the root embeds offers unrendered pastes as nothing, since
                  `be_host_runtime::render_clip` reaches only be-host's own apps, not a
-                 `Forwarded` one.
+                 `Forwarded` one. RootShell reads only `copied` and `close` of `host::finish()`'s
+                 output: what an app the root embeds asks there (fullscreen, file picks, unsent
+                 saves, a paste) is dropped.
                - `players_carry_on_with_the_next_host_once_the_first_closes_the_world` needs
                  `reach_policies` under the root, and then times out further on;
                  `keep_hosting_outlives_the_editor_until_stop`,
