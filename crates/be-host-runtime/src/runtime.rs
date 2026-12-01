@@ -2022,6 +2022,12 @@ pub fn flush() {
     });
 }
 
+/// The block the session's shell says has the focus (`set_focus`), which every editor's
+/// focused-block watch answers.
+pub(crate) fn focus() -> Focus {
+    HOST.with(|host| host.borrow().focus.clone())
+}
+
 pub fn set_focus(block: Option<(Uuid, Uuid)>, editor: Option<Uuid>, via: Vec<Uuid>) {
     HOST.with(|host| {
         let mut host = host.borrow_mut();

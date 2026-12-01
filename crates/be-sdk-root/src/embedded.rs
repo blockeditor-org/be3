@@ -1928,12 +1928,15 @@ impl State {
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it, and a close of a child, which its host acts on for a
                 // program window (`shown-child.window`).
+                // And the block an editor says has the focus, which the host takes from its
+                // shell, as every editor's focused block (`Forwarded::shell_told`).
                 ShellMessage::CloseChild(_)
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)
                 | ShellMessage::ShowCard(_)
-                | ShellMessage::ArtifactEdited(_) => {
+                | ShellMessage::ArtifactEdited(_)
+                | ShellMessage::Focused(_) => {
                     let told = host::tell_shell(
                         self.instance.op(),
                         instance.0,
