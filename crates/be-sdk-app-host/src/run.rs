@@ -146,10 +146,16 @@ impl<A> Run<A> {
         }
     }
 
-    /// Queues `messages` for the app. Answers what to send now: everything queued, once its
+    /// Queues `messages` for the app, asking it for a frame if any comes with one
+    /// (`Outbound::comes_with_frame`). Answers what to send now: everything queued, once its
     /// session runs (`deliverable`).
     pub fn queue(&mut self, messages: impl IntoIterator<Item = Outbound>) -> Vec<Outbound> {
+        let before = self.queued.len();
         self.queued.extend(messages);
+        // What comes with a frame asks for one however it is sent (`Outbound::comes_with_frame`),
+        // so the app, which asks none of its own for it, is drawn after it.
+        self.pacing
+            .need_if(self.queued[before..].iter().any(Outbound::comes_with_frame));
         self.deliverable()
     }
 

@@ -100,6 +100,19 @@ impl Outbound {
     pub fn closes(&self) -> bool {
         matches!(self, Self::Close(_))
     }
+
+    /// Whether the app answers it with a frame that the host asks for (`Run::queue`), so the
+    /// app asks none of its own: input, an action, and what happened around an editor. be-sdk's
+    /// `Delivery::comes_with_frame` is the app's side of the same rule.
+    pub fn comes_with_frame(&self) -> bool {
+        matches!(
+            self,
+            Self::Event(..)
+                | Self::App(
+                    AppCall::Input(_) | AppCall::RunAction { .. } | AppCall::NodeAction { .. }
+                )
+        )
+    }
 }
 
 #[derive(Debug)]
