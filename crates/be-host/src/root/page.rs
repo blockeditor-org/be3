@@ -217,12 +217,19 @@ impl Surfaces {
         // What rang before this frame, this frame takes in.
         self.rung.set(false);
         let answered = Rc::clone(&self.answered);
+        // A frame answered inline is shown by this host frame: only one answered after it wakes
+        // the host, or each frame the root answers at once would ask for another.
+        let asking = Rc::new(Cell::new(true));
+        let inline = Rc::clone(&asking);
         root.frame(request, deadline, move |done| {
             *answered.borrow_mut() = Some(done);
-            if let Some(waker) = waker {
+            if !inline.get()
+                && let Some(waker) = waker
+            {
                 waker.wake();
             }
         });
+        asking.set(false);
         self.answered.borrow_mut().take()
     }
 
