@@ -945,7 +945,7 @@ pub(crate) fn AppView(
                 .iter()
                 .filter(|child| child.mode == be_sdk_api::ChildMode::Active)
                 .filter_map(|child| {
-                    let lands_in = (child.frame_owner && !child.own_frame).then_some(view.rect);
+                    let lands_in = child.takes_frame.then_some(view.rect);
                     Some((child.block_id()?, (child.rect, lands_in)))
                 })
                 .collect::<Vec<_>>()

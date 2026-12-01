@@ -46,7 +46,7 @@ fn an_active_child_takes_the_frame_of_the_dock_view_holding_the_content() {
         Uuid::nil(),
         role,
         &catalog,
-        None,
+        Some(be_sdk_api::FrameSpec::default()),
         SIZE,
         Rect::from_min_size(Pos2::ZERO, SIZE),
         1.0,

@@ -478,11 +478,6 @@ Left from the review of the per-log set of awaited lowerings (crates/be-block-cl
 - No `Peer` test reaches the set through `answered` (a lowering a read shows landed in another log) while that log already awaits another and still has unsent ops, so `keep_awaited_held`'s wiring is tested only through `KeyBook`.
 - On a proof path, `note_log`'s retain counts a lowering that appears only as a reduced entry after the last whole entry as held, though the kept head stops at the last whole entry, so a later path could leave it out. Check it against a_lowering_shown_past_a_paths_last_whole_entry_is_not_forgotten.
 
-## 39. Layering follow-ups
-
-- be-host's `HostChild::takes_frame` applies none of `Instances::framing`'s conditions (the content view, the first child only, `revoked`, a positive rect): set it from `framing` where `HostChild` is built (crates/be-host-runtime/src/instances.rs), so be-host's layering and geometry agree, and drop the divergence paragraph in decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md. The root's `framing` also checks that the view has a frame; `Instances::framing` does not.
-- `a_tool_bar_carried_over_an_open_editor_is_drawn_above_it` runs only under be-host's own UI; run it under the root too, as the dragged tab's ghost test does.
-
 ## 40. Windows desktop picking
 
 Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/windows.md); none of it has run on real Windows yet:

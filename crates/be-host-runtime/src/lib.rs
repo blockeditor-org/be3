@@ -149,6 +149,11 @@ pub struct HostChild {
     pub child: ChildId,
     pub frame_owner: bool,
     pub own_frame: bool,
+    /// Whether it takes its placer's frame over, as `Instances::framing` says: the first active
+    /// or live block placed without a frame of its own in its placer's content view, which has a
+    /// frame, not taken back and with a positive rect (guides/apps/children.md, A child that
+    /// takes the frame).
+    pub takes_frame: bool,
     pub top_bar: be_sdk_api::TopBar,
     pub content: HostContent,
     pub rect: Rect,
@@ -285,18 +290,12 @@ impl HostChild {
         matches!(self.layer, ChildLayer::Below)
     }
 
-    /// Whether it takes its placer's frame over: an active or live block placed without a frame
-    /// of its own (guides/apps/children.md, A child that takes the frame).
-    pub fn takes_frame(&self) -> bool {
-        self.frame_owner && !self.own_frame && matches!(self.content, HostContent::Block { .. })
-    }
-
     /// Whether it composites over its placer's own pixels, which then cannot draw over it: placed
     /// `Above`, or taking its placer's frame. Every other child, active or live ones included,
     /// lies under them, so what its placer draws after it (a drag's ghost, a drop's highlight)
     /// covers it (guides/apps/children.md, Drawing order).
     pub fn is_over_placer(&self) -> bool {
-        !self.is_below() || self.takes_frame()
+        !self.is_below() || self.takes_frame
     }
 
     pub fn is_active(&self) -> bool {
