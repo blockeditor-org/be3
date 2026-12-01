@@ -57,18 +57,26 @@ the tests check which of its calls each step makes.
   (`EnumDisplayMonitors`) read, into `Model::pickable`, kept current by a system-wide hook. Closing
   the picker drops the list and that hook.
 - A picked window is read by its thread (`EnumThreadWindows`), with its dialogs and popups, and
-  hooked by its process. A picked display is the only display entry. Once anything is shown, the
+  hooked by its process. Its process's other threads are read too: those the picker's list saw it
+  had windows on, and any its hook reports a window on, so a dialog on another UI thread shows;
+  only windows owned by what was picked become entries. A picked display is the only display entry. Once anything is shown, the
   monitors are read, since clipping and a window's off-screen parts need them. A window gone
   (destroyed, or its handle reused by another process) or unpicked stops being watched, and its
   process's hooks go with the last of its windows (`Scope`, `scope::changes`).
 - A program launched from the Apps panel is hooked by its process as soon as the launch returns its
-  process id, and each of its windows shows as it opens. A launch with no process id (a document
+  process id, and each of its windows shows as it opens. The launch keeps its process's start time,
+  and is dropped once that process exits or its pid names a process started at another time
+  (`Desktop::process_started`), so a launcher that hands over and exits is let go. A launch with no process id (a document
   opened in a program already running) shows nothing. Neither does a launcher whose window belongs
   to another process. The person picks those.
 - While focus mode holds a window, foreground changes are hooked system-wide, so any window coming
-  to the front ends it.
-- Nothing picked is remembered across runs. The saved layout's tabs come back as placeholders, and
-  a window picked later of the same program fills its placeholder.
+  to the front ends it. While anything is shown, the cursor's moves are hooked system-wide
+  (`Hook::Cursor`, `on_cursor_event`), since Windows reports them from its own input processing;
+  that callback reads no window. With nothing shown, not even the foreground window is read.
+- Nothing picked is remembered across runs. The saved layout's tabs come back as placeholders that
+  say the program is not shown and offer Pick its window: its program's windows first, picked with
+  the tab's launch id so the window fills it. A window of the same program picked from the bar fills
+  it too.
 
 ## How entries show
 

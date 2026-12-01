@@ -19,6 +19,7 @@ use be_sdk_beui::{
 use beui::{Align, Direction, Justify};
 use serde::{Deserialize, Serialize};
 
+use super::window_picker::PickableList;
 use super::workspace::Workspace;
 
 const DIALOG_TABS: u64 = 1 << 41;
@@ -1074,7 +1075,23 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
             })
         })
     });
-    let heading = create_memo(move || format!("{} is not running", name.get()));
+    // Where the host shows only what is picked (Windows), the program is likely running, just
+    // not picked: the placeholder offers its windows to pick into this tab.
+    let editor = workspace.editor();
+    let picks = crate::window_picker::picks_windows(editor);
+    let heading = create_memo(move || match picks.get() {
+        true => format!("{} is not shown", name.get()),
+        false => format!("{} is not running", name.get()),
+    });
+    let program_id = untrack(|| {
+        record.with(|record| record.as_ref().map(|record| record.program_id.clone()))
+    })
+    .filter(|program_id| !program_id.is_empty());
+    let program_id = create_memo(move || program_id.clone());
+    let open_variant = create_memo(move || match picks.get() {
+        true => ButtonVariant::Secondary,
+        false => ButtonVariant::Primary,
+    });
     let title = create_memo(move || {
         record.with(|record| record.as_ref().map(window_title).unwrap_or_default())
     });
@@ -1102,16 +1119,38 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
                 <Text style=TextStyle::HEADING>{heading}</Text>
                 <Text style=TextStyle::CAPTION>{title}</Text>
                 <List direction=Direction::Horizontal align=Align::Center spacing=BUTTON_SPACING>
+                    <Show value={picks}>
+                        <Popover
+                            label="Pick its window"
+                            glyph={Some(ICON_APP_WINDOW)}
+                            variant=ButtonVariant::Primary
+                            @test_id={format!("workspace.placeholder.{}.pick", tab.value())}
+                        >|handle: PopoverHandle| {
+                            let close = handle.close;
+                            view! {
+                                <PickableList
+                                    editor
+                                    prefix={format!("workspace.placeholder.{}.pick", tab.value())}
+                                    program_id={program_id.get_untracked()}
+                                    launch={Some(tab.value())}
+                                    on_picked={Callback::new(move |()| close.call(()))}
+                                />
+                            }
+                        }</Popover>
+                    </Show>
                     <Button
                         label="Open"
                         glyph=ICON_EXTERNAL_LINK
-                        variant=ButtonVariant::Primary
+                        icon_only={picks}
+                        variant={open_variant}
                         disabled={move || !openable.get()}
                         @test_id={format!("workspace.placeholder.{}.open", tab.value())}
                         on_click={move || workspace.open_placeholder(tab)}
                     />
                     <Button
                         label="Dismiss"
+                        glyph={move || picks.get().then_some(ICON_X)}
+                        icon_only={picks}
                         variant=ButtonVariant::Secondary
                         @test_id={format!("workspace.placeholder.{}.dismiss", tab.value())}
                         on_click={move || workspace.dismiss(tab)}

@@ -43,9 +43,10 @@ pub fn program_icon(program: &Program, size: u32) -> Option<Image> {
 }
 
 pub fn launch(program: &Program, launch: Option<u64>) -> io::Result<Launch> {
-    let process_id = shell_execute(program.path.as_os_str(), None)?;
+    let (process_id, started) = shell_execute(program.path.as_os_str(), None)?;
     Ok(Launch {
         process_id,
+        started,
         program: Some(program.id.clone()),
         command: program.command(),
         launch,
@@ -58,9 +59,10 @@ pub fn exec(command: &[String], launch: Option<u64>) -> io::Result<Launch> {
         .split_first()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "an empty command"))?;
     let parameters = join_arguments(arguments);
-    let process_id = shell_execute(OsStr::new(program), Some(&parameters))?;
+    let (process_id, started) = shell_execute(OsStr::new(program), Some(&parameters))?;
     Ok(Launch {
         process_id,
+        started,
         program: None,
         command: command.to_vec(),
         launch,
@@ -69,7 +71,7 @@ pub fn exec(command: &[String], launch: Option<u64>) -> io::Result<Launch> {
 }
 
 // unsafe(ffi)
-fn shell_execute(file: &OsStr, parameters: Option<&str>) -> io::Result<Option<u32>> {
+fn shell_execute(file: &OsStr, parameters: Option<&str>) -> io::Result<(Option<u32>, Option<u64>)> {
     let _com = Com::init();
     let verb = wide("open");
     let file = wide(file);
@@ -89,11 +91,12 @@ fn shell_execute(file: &OsStr, parameters: Option<&str>) -> io::Result<Option<u3
     };
     unsafe { ShellExecuteExW(&mut info) }.map_err(other)?;
     if info.hProcess.0.is_null() {
-        return Ok(None);
+        return Ok((None, None));
     }
     let process_id = unsafe { GetProcessId(info.hProcess) };
+    let started = super::desktop::creation_time(info.hProcess);
     let _ = unsafe { CloseHandle(info.hProcess) };
-    Ok((process_id != 0).then_some(process_id))
+    Ok(((process_id != 0).then_some(process_id), started))
 }
 
 // unsafe(ffi)

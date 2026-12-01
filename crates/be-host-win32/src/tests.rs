@@ -6,6 +6,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod a_dialog_is_a_modal_child_of_its_disabled_owner;
+mod a_dialog_open_before_its_window_is_picked_shows_with_it;
+mod a_picked_windows_dialog_on_another_of_its_threads_shows_with_it;
+mod a_launch_whose_process_exits_or_whose_pid_is_reused_is_let_go;
 mod a_launched_programs_windows_show_as_they_open;
 mod a_picked_window_closing_stops_watching_it;
 mod a_picker_lists_only_while_open_and_shows_only_what_is_picked;

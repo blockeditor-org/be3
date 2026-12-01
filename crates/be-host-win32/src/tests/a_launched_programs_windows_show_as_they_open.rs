@@ -7,6 +7,7 @@ fn a_launched_programs_windows_show_as_they_open() {
     let mut model = Model::new();
     model.launched(Launch {
         process_id: Some(101),
+        started: None,
         program: Some("Paint".to_owned()),
         command: vec!["C:\\Windows\\mspaint.exe".to_owned()],
         launch: Some(4),

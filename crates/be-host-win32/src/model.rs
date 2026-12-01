@@ -90,6 +90,9 @@ enum Candidate {
 struct Listing {
     next: u64,
     ids: HashMap<Candidate, u64>,
+    /// The threads each process had windows on when last listed, so picking one of its windows
+    /// also watches its dialogs on other threads.
+    threads: HashMap<u32, HashSet<u32>>,
     program_ids: HashMap<Handle, String>,
     pickable: Arc<Vec<Pickable>>,
 }
@@ -129,7 +132,8 @@ pub struct Model {
     picked: HashMap<Handle, Picked>,
     /// The displays shown, by device.
     picked_displays: HashSet<String>,
-    /// Threads of launched programs found from their events, with their process.
+    /// Further threads of the watched processes, found from their events or the listing, with
+    /// their process.
     threads: HashMap<u32, u32>,
     /// Launched programs' windows the person stopped showing, which are not picked again.
     declined: HashSet<Handle>,
@@ -239,6 +243,14 @@ impl Model {
             .collect();
         let live: HashSet<Handle> = raw.iter().map(|window| window.handle).collect();
         listing.program_ids.retain(|handle, _| live.contains(handle));
+        listing.threads.clear();
+        for window in &raw {
+            listing
+                .threads
+                .entry(window.process_id)
+                .or_default()
+                .insert(window.thread_id);
+        }
         for window in raw.iter().filter(|window| alt_tab(window, &index)) {
             let picked = self
                 .picked
@@ -319,6 +331,17 @@ impl Model {
                 thread_id,
             } => {
                 self.declined.remove(&handle);
+                let threads = self
+                    .listing
+                    .as_ref()
+                    .and_then(|listing| listing.threads.get(&process_id))
+                    .cloned()
+                    .unwrap_or_default();
+                for thread in threads {
+                    if thread != thread_id {
+                        self.threads.insert(thread, process_id);
+                    }
+                }
                 self.picked.insert(
                     handle,
                     Picked {
@@ -393,6 +416,15 @@ impl Model {
         }
         let own_process = self.own_process(desktop);
         let own_integrity = self.own.and_then(|(_, integrity)| integrity);
+        // A launch that opened no window and exited (a program handing over to its running
+        // instance) is dropped, so its pid, which Windows may give another process, is let go.
+        if self.launches.processes().next().is_some() {
+            self.launches.retain_alive(|process, started| {
+                desktop
+                    .process_started(process)
+                    .is_some_and(|now| started.is_none_or(|started| started == now))
+            });
+        }
         if !self.watching() {
             // Nothing picked: read nothing, and forget what was read for the last picks.
             self.known.clear();
@@ -416,12 +448,15 @@ impl Model {
         }
 
         let launched: HashSet<u32> = self.launches.processes().collect();
+        let watched = self.processes();
         for handle in appeared {
             if self.picked.contains_key(&handle) {
                 continue;
             }
+            // A dialog on another of a watched process's threads: its owner chain decides
+            // whether it shows. Events from an open picker's hook come from every process.
             if let Some(window) = desktop.window(handle)
-                && launched.contains(&window.process_id)
+                && watched.contains(&window.process_id)
             {
                 self.threads.insert(window.thread_id, window.process_id);
             }
@@ -450,7 +485,7 @@ impl Model {
             .retain(|handle, picked| alive(handle, picked.process_id));
         let seen_threads: HashSet<u32> = raw.iter().map(|window| window.thread_id).collect();
         self.threads
-            .retain(|thread, process| seen_threads.contains(thread) && launched.contains(process));
+            .retain(|thread, process| seen_threads.contains(thread) && watched.contains(process));
         self.declined.retain(|handle| live.contains(handle));
         self.known.retain(|handle, _| live.contains(handle));
         self.icons.retain(|handle, _| live.contains(handle));

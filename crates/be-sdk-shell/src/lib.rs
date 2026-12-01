@@ -10,6 +10,7 @@ mod program;
 mod saved;
 mod share;
 mod tab;
+mod window_picker;
 mod workspace;
 
 pub use dialogs::WorkspaceDialogs;
@@ -21,4 +22,5 @@ pub use program::{
 };
 pub use saved::{ClosedViews, SavedLayout, SavedProgram, saved_programs};
 pub use tab::TabItem;
+pub use window_picker::{PickableList, picks_windows};
 pub use workspace::{BlockTab, Focus, PanelStatus, PanelWindow, SHELL_BARS, Workspace};

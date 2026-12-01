@@ -401,10 +401,13 @@ fn WindowChip(
     let focused = create_memo(move || windows.focused(chip));
     let openable = workspace.placeholder_openable(tab);
     let ringing = bell_flash(workspace.tab_rung(tab));
+    let editor = workspace.editor();
+    let picks = super::picker::picks(editor);
     let accessibility = create_memo(move || {
         let mut node = Node::new(Role::Button);
         node.set_toggled(Toggled::from(focused.get()));
         let state = match (waiting, shown.get()) {
+            (true, _) if picks.get() => Some("Not shown"),
             (true, _) => Some("Not running"),
             (false, false) => Some("Hidden"),
             (false, true) => None,
@@ -429,8 +432,6 @@ fn WindowChip(
     let dismiss_id = format!("{prefix}.dismiss");
     let targets = windows.targets(chip);
     let display_prefix = prefix.clone();
-    let editor = workspace.editor();
-    let picks = super::picker::picks(editor);
     let unpick_id = format!("{prefix}.unpick");
     view! {
         <ContextMenu
