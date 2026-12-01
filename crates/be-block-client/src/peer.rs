@@ -5223,9 +5223,12 @@ impl<S: ObjectStore> Peer<S> {
             self.forget_log_reads(mark.log);
             self.refs.set_unsure(mark.log, true)?;
         }
-        let written =
-            be_block_protocol::write_all::<(), _>(&self.connection(), Some(self.organization), ops.clone())
-                .await;
+        let written = be_block_protocol::write_all::<(), _>(
+            &self.connection(),
+            Some(self.organization),
+            ops.clone(),
+        )
+        .await;
         if let Ok(Ok(())) = &written {
             for op in &ops {
                 self.appended(op);

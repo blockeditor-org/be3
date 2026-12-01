@@ -41,7 +41,10 @@ async fn an_edit_whose_log_stays_withheld_after_a_lost_revocation_is_set_aside_a
 
     grant.serve(&lost.harness);
     revocation.serve(&lost.harness);
-    assert_eq!(lost.tablet.restore_unsent(lost.note).unwrap(), vec![lost.note]);
+    assert_eq!(
+        lost.tablet.restore_unsent(lost.note).unwrap(),
+        vec![lost.note]
+    );
     let drained = lost.tablet.drain(|_| false).await.unwrap();
     assert!(
         drained.contains(&Drained::Resealed { block: lost.note }),
