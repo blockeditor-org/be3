@@ -1,0 +1,8 @@
+load("@root//buck/cargo:defs.bzl", "cargo_package")
+load("@root//buck/wasm:defs.bzl", "pure_guest_crate")
+
+cargo_package()
+
+# A pure guest an app compiles from bytes and talks to over an interface of the
+# two's own, which no host knows: be-wasm-sandbox-host's tests run it as :module.
+pure_guest_crate()

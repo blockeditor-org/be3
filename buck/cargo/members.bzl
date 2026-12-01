@@ -187,6 +187,7 @@ members = [
     "crates/be-wasm-gpu-host",
     "crates/be-wasm-gpu-shim",
     "crates/be-wasm-guest-abi",
+    "crates/be-wasm-guest-asking",
     "crates/be-wasm-guest-echo",
     "crates/be-wasm-guest-host",
     "crates/be-wasm-guest-webgpu",

@@ -15,5 +15,6 @@ cargo_test(
         "ECHO_WORKER_WASM": "$(location //crates/be-sdk-worker-echo:module)",
         "GUEST_ECHO_APP_WASM": "$(location //crates/be-wasm-guest-echo:app)",
         "GUEST_ECHO_WASM": "$(location //crates/be-wasm-guest-echo:module)",
+        "GUEST_ASKING_WASM": "$(location //crates/be-wasm-guest-asking:module)",
     }
 )

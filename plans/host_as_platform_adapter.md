@@ -360,7 +360,7 @@ compile turns the memory a module defines into an import, so one compile serves 
 different memory limits. A staged app's module, its entry point or one of its workers, is found by
 a loader the host gives the `Server` (be-host-runtime's `staged_app`), and runs with its libraries
 and WASI but no display. Every app is served one already, for its workers, which spawns only its
-own app's modules and compiles none (guides/adding_an_app.md, Workers).
+own app's modules and, since 5d4, modules it compiled (guides/adding_an_app.md, Workers).
 `crates/be-wasm-root-host` serves the root one that may spawn any staged app (step 4a). On the web
 the same `Server` spawns an app's workers, each in a web worker of its own, and compiles a module from bytes on the page with
 `WebAssembly.compile`, once per page for the same bytes, with its memory imported as natively,
@@ -2964,13 +2964,18 @@ Each step lands on its own.
        compiled nothing, compiles any pure guest's module from bytes and spawns instances of
        it, which talk to the app over their channels in whatever protocol the two agree on,
        the host knowing nothing of it; natively and on the web, where the same `Server`
-       compiles in the page. Its workers and its modules share `WORKERS` and
-       `WORKER_MEMORY_LIMIT`; still no grants for an app's instances. An instance granted the
+       compiles in the page. Bounded: its instances (workers and modules) and compiles under
+       way together, at most `WORKERS`, and each instance's memory (`WORKER_MEMORY_LIMIT`,
+       natively). Not bounded: the modules it compiled, which stay until it stops, as all
+       plugins are trusted for now. Still no grants for an app's instances. An instance granted the
        sandbox (the stack) still compiles nothing (`TYPE_MODULES_ONLY`), nor does an editor
        test's sandbox. Tested by be-wasm-sandbox-host's
-       `an_app_spawns_a_module_it_compiled_but_not_another_apps` and
+       `an_app_spawns_a_module_it_compiled_but_not_another_apps`,
+       `an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled` (crates/be-wasm-guest-asking,
+       a pure guest that answers the app's `greet` by asking the app `name-of` back, be-wasm-ops
+       calls no host knows) and `an_app_s_workers_modules_and_compiles_share_its_bound`, and
        be-wasm-root-web-testing's `an_app_compiles_a_module_and_talks_to_an_instance_of_it` in
-       Chromium, each with the pure echo guest, whose frames the host never reads.
+       Chromium with the pure echo guest.
    - 5e. The editors served by the stack: `Forwarded`'s block serving and the parts of
      `Instances` it uses (block calls, graph queries, replicas, host services, network, block
      agents, sharing, local ids in checkouts, access) move out of be-host-runtime, which links

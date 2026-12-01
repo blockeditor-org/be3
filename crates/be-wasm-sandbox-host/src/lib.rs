@@ -4,8 +4,9 @@
 //! (plans/host_as_platform_adapter.md, The sandbox API). Staged apps come from a loader the host
 //! plugs in (be-host-runtime's `staged_app`), since finding them is the host's and lies above
 //! be-wasm. be-host-runtime serves one to every app (`Server::for_app`), which may spawn only its
-//! own app's modules, its workers (guides/adding_an_app.md, Workers); be-wasm-root-host serves the
-//! root guest one (`Server::new`, plans/host_as_platform_adapter.md, The root guest).
+//! own app's modules, its workers (guides/adding_an_app.md, Workers), and modules it compiled from
+//! bytes; be-wasm-root-host serves the root guest one (`Server::new`,
+//! plans/host_as_platform_adapter.md, The root guest).
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -43,7 +44,8 @@ pub type Loader = Box<dyn Fn(&str, &str) -> Result<Staged, String> + Send>;
 /// whatever the app asks for.
 pub const WORKER_MEMORY_LIMIT: u64 = 1 << 30;
 
-/// The most instances an app may run at once: its workers and the modules it compiled.
+/// The most instances an app may run at once, its workers and the modules it compiled, and
+/// compiles it has under way.
 pub const WORKERS: usize = 16;
 
 /// Why an app may not grant its workers capabilities: those are the root guest's to give
@@ -78,8 +80,8 @@ pub const TYPE_MODULES_ONLY: &str = "an instance granted the sandbox spawns only
 pub struct Server {
     wake: Wake,
     apps: Loader,
-    /// The app this server serves, which may spawn only its own modules and compiles none; `None`
-    /// for the root guest, which may spawn any.
+    /// The app this server serves, which may spawn only its own modules and the modules it
+    /// compiled; `None` for the root guest, which may spawn any.
     app: Option<String>,
     modules: HashMap<ModuleId, Module>,
     compiling: Vec<(Compiling, Answer<Result<ModuleId, String>>)>,
@@ -287,6 +289,8 @@ impl Server {
     }
 
     /// Whether the app this server serves, if it serves one, may run one more instance.
+    /// Its compiles under way count too, as each takes a thread of its own. The modules it
+    /// compiled are not bounded: they stay until it stops, as all plugins are trusted for now.
     fn room(&self) -> Result<(), String> {
         let Some(own) = &self.app else {
             return Ok(());
@@ -296,9 +300,11 @@ impl Server {
             .values()
             .filter(|served| served.instance.is_ok())
             .count();
-        match running < WORKERS {
+        match running + self.compiling.len() < WORKERS {
             true => Ok(()),
-            false => Err(format!("{own} may run at most {WORKERS} instances at once")),
+            false => Err(format!(
+                "{own} may run at most {WORKERS} instances and compiles at once"
+            )),
         }
     }
 
@@ -427,11 +433,17 @@ impl Server {
                 let refused: Result<ModuleId, String> = Err(TYPE_MODULES_ONLY.to_owned());
                 reply.send(connection, &refused);
             }
-            Call::Compile { reply, bytes } => {
-                let compiling = sandbox::compile(bytes, Arc::clone(&self.wake));
-                self.compiling
-                    .push((compiling, Box::new(move |value| reply.answer(value))));
-            }
+            Call::Compile { reply, bytes } => match self.room() {
+                Err(why) => {
+                    let refused: Result<ModuleId, String> = Err(why);
+                    reply.send(connection, &refused);
+                }
+                Ok(()) => {
+                    let compiling = sandbox::compile(bytes, Arc::clone(&self.wake));
+                    self.compiling
+                        .push((compiling, Box::new(move |value| reply.answer(value))));
+                }
+            },
             Call::InstanceNew {
                 resource,
                 source,

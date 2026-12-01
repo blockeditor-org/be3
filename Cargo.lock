@@ -3446,6 +3446,14 @@ name = "be-wasm-guest-abi"
 version = "0.1.0"
 
 [[package]]
+name = "be-wasm-guest-asking"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-guest-abi",
+ "be-wasm-ops",
+]
+
+[[package]]
 name = "be-wasm-guest-echo"
 version = "0.1.0"
 dependencies = [
@@ -3656,6 +3664,7 @@ dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-capabilities-testing",
  "be-wasm-dylink",
+ "be-wasm-guest-asking",
  "be-wasm-guest-echo",
  "be-wasm-guest-host",
  "be-wasm-host",
