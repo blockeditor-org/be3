@@ -23,7 +23,8 @@ use crate::{AccountRecords, ClientError, Connection, Peer, contacts};
 /// root of the organization's log, so a guest checks records an administrator signed; and the
 /// block's name as its maker saw it, which the opener is shown before opening it. The server
 /// stores it and never opens it.
-#[derive(Clone, Debug, serde::Deserialize, Eq, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Handed {
     pub scope: Option<HandedKey>,
     pub block_root: EntryHash,
@@ -32,20 +33,20 @@ pub struct Handed {
 }
 
 /// The block's scope key a share link carries: its id and the key as it travels.
-#[derive(Clone, Debug, serde::Deserialize, Eq, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct HandedKey {
     pub key: Uuid,
-    #[serde(with = "serde_bytes")]
     pub carried: Vec<u8>,
 }
 
 impl Handed {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("what a share link hands always encodes")
+        be_wasm_schema::encode(self).expect("what a share link hands always encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+        be_wasm_schema::decode(bytes).ok()
     }
 
     /// What `link` hands, opened with `code`: refused when it does not open, or carries a key of
@@ -77,7 +78,8 @@ impl Handed {
 /// A share link as the account's block keeps it: one this account made, until it is revoked,
 /// and one it opened, with the root of the block's log the link handed it, by which it checks
 /// that log while it holds no key that carries a root (a Join member, `Peer::joined_log`).
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct KeptShare {
     pub code: Vec<u8>,
     pub organization: Uuid,
@@ -89,11 +91,11 @@ pub struct KeptShare {
 
 impl KeptShare {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a kept share link always encodes")
+        be_wasm_schema::encode(self).expect("a kept share link always encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+        be_wasm_schema::decode(bytes).ok()
     }
 
     pub fn code(&self) -> Option<InviteCode> {
