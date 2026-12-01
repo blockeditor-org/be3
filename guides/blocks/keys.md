@@ -569,7 +569,10 @@ it `partial`. How each check reads one:
   server made up after the real head never leaves later logs withheld; the
   newest lowering a path ever showed is kept past that, so a later path that
   drops the tail outdates the same epochs. A lowering this device awaits
-  counts as held only up to that whole entry too (`Roots::holds_kept`).
+  counts as held only up to that whole entry too (`Roots::holds_kept`): one
+  this device appended that it is only ever served on a proof path inside the
+  reduced tail stays awaited, so its log stays behind, and every seal reads it
+  again.
 
 **Epochs name their heads**, so a server that withholds a revocation from a
 device cannot have that device seal the next epoch to the revoked member.

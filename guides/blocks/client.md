@@ -177,9 +177,9 @@ to name. The vault keeps track of these and a collection removes them.
   never one owner's while another's commit names its object: any other owner
   reaching it once it is noted claims it, in the ledger too. The ledger keeps an
   object's first note; a writer that finds there another owner's note the shared
-  notes do not hold forgets it rather than take it over. A claim forgets for good, which is a deliberate leak:
-  an object forgotten after a lookup saw it, or claimed by a put whose commit was
-  later withdrawn, is never collected.
+  notes do not hold forgets it rather than take it over. A claim forgets for
+  good, which is a deliberate leak: an object forgotten after a lookup saw it,
+  or claimed by a put whose commit was later withdrawn, is never collected.
 - **Scopes.** Every scope's peer on a device has its own refs but shares the one
   object store (`be-objects`), so what one scope's writer let go of another's
   commits may name: sealing is convergent under a block's key, and two accounts
@@ -301,7 +301,7 @@ offline edit on it merges with no base. A fetch that fails is not tried again;
   viewer that opened it).
 - **Conflicts.** A merge that conflicts first stashes the holder's unsaved side
   as a commit (`Command::Stash`, `Peer::stash`, held for the block until a commit
-  publishes; offline the hold waits in the outbox, which names its objects for
+  takes them or the upload grace passes; offline the hold waits in the outbox, which names its objects for
   `collect_unnamed` meanwhile), so the merge has both sides as parents, and
   reports a `be_block_type_host::Conflict`; be-host keeps it per block
   (`be_host_stack::conflicts`) and shows "See both versions".
