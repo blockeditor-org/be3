@@ -24,8 +24,6 @@ pub struct Telling {
     pub screen_statuses: Vec<ChildStatus>,
     /// Whether it is visible to others (`editor-event.presence`), read only as it opens.
     pub presence: bool,
-    /// Whether one of its views presents.
-    pub presenting: bool,
 }
 
 impl Serving {
@@ -47,7 +45,6 @@ impl Serving {
             contacts_moved,
             screen_statuses,
             presence,
-            presenting,
         } = telling;
         let scope = self.scope(instance);
         let focus = &self.focus;
@@ -278,6 +275,7 @@ impl Serving {
                 }),
             ));
         }
+        let presenting = blocks.state.presenting || blocks.state.presented;
         if presenting != blocks.state.reported_presenting {
             blocks.state.reported_presenting = presenting;
             out.push(Outbound::Event(

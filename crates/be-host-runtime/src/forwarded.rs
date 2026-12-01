@@ -18,15 +18,17 @@ use uuid::Uuid;
 use super::{
     HostChildStatus, InstanceRole,
     calls::{EditorCall, Heard, Outbound},
-    instances::Instances,
+    instances::Outside,
     wire::Wire,
 };
-use be_host_base::host;
+use be_host_blocks::serving::{ScreenTelling, Screens, Serving};
 
 /// One app a root guest embeds, as its host serves it.
 pub struct Forwarded {
     wire: Wire,
-    instances: Instances,
+    /// What it serves the editors of their blocks, with no screen of the host's.
+    serving: Serving,
+    outside: Outside,
     /// The shell among its editors, the session's own (`set_shell`).
     shell: Option<EditorInstanceId>,
     /// The revision of what the host publishes its editors last took (`step`).
@@ -37,18 +39,19 @@ impl Forwarded {
     /// Serves the app `app` with its manifest's grants: its extensions, its network, its block
     /// agents and sharing.
     pub fn new(app: &AppManifest) -> Self {
-        let mut instances = Instances::default();
-        instances.allow_network(app.network.clone());
-        instances.allow_block_agents(app.block_agents);
-        instances.allow_sharing(app.sharing);
-        instances.set_app_id(app.identity.id.clone());
+        let mut serving = Serving::default();
+        serving.network = app.network.clone();
+        serving.block_agents = app.block_agents;
+        serving.sharing = app.sharing;
+        serving.app_id = app.identity.id.clone();
         // Its editors hear what the host publishes each step: a change wakes the host for it.
         be_host_base::watches::serve_forwarded();
         Self {
             wire: Wire::granting(app.extensions.clone())
                 .offering(super::published::offered)
                 .relayed(),
-            instances,
+            serving,
+            outside: Outside,
             shell: None,
             published: None,
         }
@@ -63,8 +66,8 @@ impl Forwarded {
         client_id: Uuid,
         block_types: &Arc<crate::AppCatalog>,
     ) -> Vec<Vec<u8>> {
-        self.instances
-            .open_forwarded(instance, role, client_id, block_types);
+        self.serving.connect(client_id, block_types);
+        self.serving.take_in(instance, role);
         self.step()
     }
 
@@ -80,16 +83,16 @@ impl Forwarded {
         client_id: Uuid,
         block_types: &Arc<crate::AppCatalog>,
     ) -> Vec<Vec<u8>> {
-        self.instances
-            .open_forwarded(instance, role, client_id, block_types);
-        self.instances.seed_artifact(instance, exporter, data);
+        self.serving.connect(client_id, block_types);
+        self.serving.take_in(instance, role);
+        self.serving.seed_artifact(instance, exporter, data);
         self.step()
     }
 
     /// The settings the person changed in the artifact editor `instance`'s settings view, not
     /// applied yet.
     pub fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
-        self.instances.artifact_draft(instance)
+        self.serving.artifact_draft(instance)
     }
 
     /// Tells the editor `instance` the statuses of the children it placed in its view `view`, as
@@ -102,7 +105,7 @@ impl Forwarded {
         statuses: Vec<HostChildStatus>,
     ) {
         let told = self
-            .instances
+            .serving
             .set_forwarded_statuses(instance, view, statuses);
         self.wire.send(told);
     }
@@ -118,10 +121,10 @@ impl Forwarded {
             // That it shows within an editor that presents, which the root works out as be-host's
             // own UI does: the host words `presenting-changed` from it with its own presenting.
             EditorEvent::PresentingChanged(presented) => {
-                self.instances.set_presented(instance, presented);
+                self.serving.set_presented(instance, presented);
                 return;
             }
-            EditorEvent::MenuPick(_) => self.instances.note_menu_pick(instance),
+            EditorEvent::MenuPick(_) => self.serving.note_menu_pick(instance),
             EditorEvent::ChildFocused(_) | EditorEvent::ChildDetails(_) | EditorEvent::Drag(_) => {}
             _ => return,
         }
@@ -136,31 +139,32 @@ impl Forwarded {
     /// does.
     pub fn shell_told(&mut self, instance: EditorInstanceId, messages: Vec<ShellMessage>) {
         let mut told = (instance, messages);
-        self.instances.translate(&mut told, true);
-        self.instances.hear_relayed_shell(instance, told.1);
+        self.serving.translate(&mut told, true);
+        self.serving
+            .hear_relayed_shell(&self.outside, instance, told.1);
     }
 
     /// The block the dialog `instance` picked, once it did.
     pub fn picked(&self, instance: EditorInstanceId) -> Option<be_sdk_api::BlockPick> {
-        self.instances.picked(instance)
+        self.serving.picked(instance)
     }
 
     /// How the dialog `instance` is, as it last told the shell: its answer, and whether it takes
     /// Escape itself.
     pub fn dialog_status(&self, instance: EditorInstanceId) -> be_sdk_api::DialogStatus {
-        self.instances.dialog_status(instance).unwrap_or_default()
+        self.serving.dialog_status(instance).unwrap_or_default()
     }
 
     /// Whether the editor `instance` shows as a card, as it last told the shell.
     pub fn card(&self, instance: EditorInstanceId) -> bool {
-        self.instances.card(instance)
+        self.serving.card(instance)
     }
 
     /// Asks the editor `instance`, opened as a creation (`InstanceRole::Creation`), to make its
     /// block, as be-host commits a creation: the block, or why not, arrives as its
     /// `InstanceEvent::Created`.
     pub fn commit_creation(&mut self, instance: EditorInstanceId) {
-        let messages = self.instances.commit_creation(instance);
+        let messages = self.serving.commit_creation(instance);
         self.wire.send(messages);
     }
 
@@ -172,7 +176,7 @@ impl Forwarded {
             return;
         }
         self.shell = Some(instance);
-        self.instances.set_shell(Some(instance));
+        self.serving.set_shell(Some(instance));
     }
 
     /// Asks its shell (`set_shell`) to show the dialog `dialog` for `block`, as be-host asks its
@@ -182,7 +186,7 @@ impl Forwarded {
         let Some(shell) = self.shell else {
             return false;
         };
-        let messages = self.instances.show_dialog(shell, block, dialog);
+        let messages = self.serving.show_dialog(shell, block, dialog);
         self.wire.send(messages);
         true
     }
@@ -219,13 +223,13 @@ impl Forwarded {
     /// Whether its shell (`set_shell`) said it lays out as on a phone (`set-phone-layout`),
     /// which every app the root embeds is told with its frame, as be-host tells its own.
     pub fn phone_layout(&self) -> bool {
-        self.shell.is_some() && self.instances.phone_layout()
+        self.shell.is_some() && self.serving.phone_layout()
     }
 
     /// Asks the editor `instance` to show the host's panel `panel`, as be-host asks its shell
     /// (`show_panel`): it hears it with its shows.
     pub fn show_panel(&mut self, instance: EditorInstanceId, panel: be_sdk_api::HostPanel) {
-        self.instances.show_panel(instance, panel);
+        self.serving.show_panel(instance, panel);
     }
 
     /// Hands the editor `instance` the states of the artifacts it watches among `states`, as
@@ -235,12 +239,12 @@ impl Forwarded {
         instance: EditorInstanceId,
         states: Vec<be_sdk_api::ArtifactState>,
     ) {
-        self.instances.set_artifact_states(instance, states);
+        self.serving.set_artifact_states(instance, states);
     }
 
     /// Whether the editor `instance` opened in its app.
     pub fn is_open(&self, instance: EditorInstanceId) -> bool {
-        self.instances.is_open(instance)
+        self.serving.is_open(instance)
     }
 
     /// Closes the editor `instance`: it is served no more, and the app hears it closed with the
@@ -248,9 +252,9 @@ impl Forwarded {
     pub fn close(&mut self, instance: EditorInstanceId) {
         if self.shell == Some(instance) {
             self.shell = None;
-            self.instances.set_shell(None);
+            self.serving.set_shell(None);
         }
-        if self.instances.remove(instance) {
+        if self.serving.close(&self.outside, instance) {
             self.wire.send(vec![Outbound::Close(instance)]);
         }
     }
@@ -260,15 +264,18 @@ impl Forwarded {
     /// told nothing more.
     pub fn close_all(&mut self) {
         self.shell = None;
-        self.instances.set_shell(None);
-        self.instances.close_all();
+        self.serving.set_shell(None);
+        let instances: Vec<EditorInstanceId> = self.serving.blocks.keys().copied().collect();
+        for instance in instances {
+            self.serving.close(&self.outside, instance);
+        }
     }
 
     /// Tells the editor `instance` the size it is laid out at as a child placed with an
     /// intrinsic size (`editor-event.resized`), as be-host tells a child it lays out so, sent
     /// with the next `step` once it changed.
     pub fn resized(&mut self, instance: EditorInstanceId, size: beui::Vec2) {
-        let told = self.instances.resized(instance, size);
+        let told = self.serving.resized(instance, size);
         self.wire.send(told);
     }
 
@@ -280,7 +287,7 @@ impl Forwarded {
         if !self.is_open(instance) {
             return false;
         }
-        let told = self.instances.reveal(instance, at);
+        let told = self.serving.reveal(instance, at);
         let telling = !told.is_empty();
         self.wire.send(told);
         telling
@@ -289,7 +296,7 @@ impl Forwarded {
     /// Asks the editor `instance` to show the block `open` names, as be-host asks the editor
     /// that handles show requests (`show-request.block`), sent with the next `step`.
     pub fn show_block(&mut self, instance: EditorInstanceId, open: crate::BlockOpen) {
-        self.instances.show_block(instance, open);
+        self.serving.show_block(instance, open.into());
     }
 
     /// Hands the editor `instance` the dock updates its root's docks made for it
@@ -305,7 +312,7 @@ impl Forwarded {
 
     /// Whether one of its editors waits for a block's content: its own, or one it watches.
     pub fn awaiting_content(&self) -> bool {
-        self.instances.awaiting_forwarded_content()
+        self.serving.awaiting_forwarded_content()
     }
 
     /// Takes the frames the root forwarded, in order, and serves what they ask: the frames that
@@ -326,34 +333,38 @@ impl Forwarded {
     /// for the root to relay.
     pub fn step(&mut self) -> Vec<Vec<u8>> {
         // The focus the shell reported, which a root's editors hear as be-host's own do.
-        self.instances.set_focus(crate::runtime::focus());
+        self.serving.set_focus(crate::runtime::focus());
         // What the host publishes (be-host-base's watches: be3:desktop's windows, the desktop's
         // bar), as be-host's own runtimes hear it (`Watches::published`), taken once it changed.
         let revision = be_host_base::watches::revision();
         if self.published != Some(revision) {
             self.published = Some(revision);
             for (open, value) in be_host_base::watches::published() {
-                self.instances.publish(open, value);
+                self.serving.publish(open, value);
             }
         }
-        let next = self.instances.next_screens(host::pass());
-        let mut messages: Vec<Outbound> = next.opened;
-        messages.extend(self.instances.drive_web_views());
+        // be-host's frame takes the stack's updates before the pass; a test that runs passes
+        // with no host takes them here as that frame would.
+        #[cfg(test)]
+        be_host_stack::take_updates_in_frame();
+        let mut messages = self.serving.pass(&self.outside, &mut NoScreens);
+        messages.extend(self.serving.drive_web_views());
         for message in &mut messages {
-            self.instances.translate(message, false);
+            self.serving.translate(message, false);
         }
         self.wire.send(messages);
-        for (op, outcome) in self.instances.take_answers() {
+        self.serving.deliver();
+        for (op, outcome) in self.serving.take_answers() {
             self.wire.answer(op, outcome);
         }
         let waiting = self.wire.waiting();
-        let answers = self.instances.answers(&waiting);
-        let accepted = self.instances.take_accepted();
+        let answers = self.serving.answers(&mut self.outside, &waiting);
+        let accepted = self.serving.take_accepted();
         let wire = &mut self.wire;
-        self.instances
+        self.serving
             .relay(|replica, frame| wire.relay(replica, frame));
         for (op, outcome) in self
-            .instances
+            .serving
             .stream_fetches(|body, item| wire.stream_item(body, item))
         {
             wire.answer(op, outcome);
@@ -368,27 +379,28 @@ impl Forwarded {
     }
 
     fn heard(&mut self, heard: Heard) {
-        let instances = &mut self.instances;
+        let serving = &mut self.serving;
+        let outside = &mut self.outside;
         match heard {
             Heard::Blocks(instance, call) => {
-                instances.blocks_call(instance, call);
+                serving.blocks_call(outside, instance, call);
             }
             Heard::Watch(instance, open, _) => {
-                instances.watch_published(instance, open);
+                serving.watch_published(instance, open);
             }
-            Heard::Unwatch(instance, open) => instances.unwatch_published(instance, open),
+            Heard::Unwatch(instance, open) => serving.unwatch_published(instance, open),
             Heard::Published(instance, started) => {
-                instances.published_call(instance, started);
+                serving.published_call(instance, started);
             }
             Heard::Debug(instance, call) => {
                 let mut asked = (instance, call);
-                instances.translate(&mut asked, true);
-                instances.debug_call(asked.0, asked.1);
+                serving.translate(&mut asked, true);
+                serving.debug_call(outside, asked.0, asked.1);
             }
-            Heard::Ended(op) => instances.ended(op),
-            Heard::Service(service) => instances.serve(service),
-            Heard::Network(instance, call) => instances.network(instance, call),
-            Heard::Withdrawn(op) => instances.withdraw(op),
+            Heard::Ended(op) => serving.ended(outside, op),
+            Heard::Service(service) => serving.serve(outside, service),
+            Heard::Network(instance, call) => serving.network(outside, instance, call),
+            Heard::Withdrawn(op) => serving.withdraw(op),
             Heard::Shell(call) => self.shell(call),
             // The root runs the app: nothing else of it reaches here, since the root forwards only
             // the editors' ops and those under them.
@@ -406,8 +418,8 @@ impl Forwarded {
             // (`InstanceEvent::Created`), as `Runtime` answers it.
             Heard::Answer(instance, answer) => {
                 let mut answered = (instance, answer);
-                instances.translate(&mut answered, true);
-                instances.answered(answered.0, answered.1);
+                serving.translate(&mut answered, true);
+                serving.answered(outside, answered.0, answered.1);
             }
         }
     }
@@ -422,7 +434,7 @@ impl Forwarded {
     fn shell(&mut self, call: ShellCall) {
         // A web view fails as under be-host: its editor hears so (`drive_web_views`).
         if matches!(call, ShellCall::WebViewNew { .. }) {
-            self.instances.shell_call(call);
+            self.serving.web_view_new(call);
             return;
         }
         let ShellCall::Tell { reply, .. } = call else {
@@ -432,6 +444,41 @@ impl Forwarded {
         };
         let (op, outcome) = reply.answer(&());
         self.wire.answer(op, outcome);
+    }
+}
+
+/// The screens of a root's editors, which the root keeps: the host keeps none of them.
+struct NoScreens;
+
+impl Screens for NoScreens {
+    fn forget_run(&mut self, app_id: &str, instance: EditorInstanceId) {
+        // The new run's editor counts its asks afresh, and an ask the old one made stands no more.
+        crate::events::emit(
+            app_id,
+            instance,
+            crate::events::InstanceEvent::KeyboardAsked(None),
+        );
+    }
+
+    fn telling(
+        &mut self,
+        instance: EditorInstanceId,
+        _role: InstanceRole,
+        _opened: bool,
+    ) -> Option<ScreenTelling> {
+        Some(ScreenTelling {
+            screen_statuses: Vec::new(),
+            presence: crate::instances::presence_wanted(instance),
+        })
+    }
+
+    fn told(&mut self, _instance: EditorInstanceId) {}
+}
+
+impl Drop for Forwarded {
+    /// Answers the renders still asked of editors that go with the app, and says they closed.
+    fn drop(&mut self) {
+        self.serving.let_go_all(&self.outside);
     }
 }
 

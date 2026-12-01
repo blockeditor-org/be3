@@ -44,7 +44,7 @@ pub use be_wasm_host::memories as wasm_memories;
 pub use description::describe;
 pub use events::{Heard, InstanceEvent, listen};
 pub use input::{BlockDrag, read_dropped};
-pub use instances::{roles_revision, set_hosting};
+pub use instances::set_hosting;
 #[cfg(target_arch = "wasm32")]
 pub use layers::canvas_style;
 pub(crate) use palette::host_draws_palette;
@@ -118,6 +118,18 @@ pub struct BlockOpen {
     pub editor: Option<Uuid>,
     /// Where in the block to show, which the host hands its editor once it opens.
     pub at: Option<be_sdk_api::SearchLocation>,
+}
+
+impl From<BlockOpen> for be_sdk_api::blocks::OpenRequest {
+    fn from(open: BlockOpen) -> Self {
+        Self {
+            block_id: open.id.into_bytes(),
+            block_type: open.block_type.into_bytes(),
+            via: open.via.map(Uuid::into_bytes),
+            editor: open.editor.map(Uuid::into_bytes),
+            at: open.at,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

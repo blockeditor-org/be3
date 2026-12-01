@@ -31,7 +31,7 @@ mod serving;
 use be_host_blocks::serving::{
     AppCatalog, EditorView, Focus, InstanceBlocks, ScreenTelling, Screens, Serving, report_statuses,
 };
-use serving::Outside;
+pub(crate) use serving::Outside;
 
 thread_local! {
     static LAYERS_OPENED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -46,17 +46,8 @@ pub(super) fn want_presence(instance: EditorInstanceId, visible: bool) {
     });
 }
 
-fn presence_wanted(instance: EditorInstanceId) -> bool {
+pub(crate) fn presence_wanted(instance: EditorInstanceId) -> bool {
     PRESENCE_WANTED.with_borrow(|wanted| wanted.contains(&instance))
-}
-
-/// Counts every instance that came or went, in any app: what be-host looks at to know the
-/// blocks editors show may have changed (`roles_revision`).
-static ROLES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// How many instances ever came or went.
-pub fn roles_revision() -> u64 {
-    ROLES.load(std::sync::atomic::Ordering::Acquire)
 }
 
 thread_local! {
@@ -96,9 +87,6 @@ pub(super) struct Instances {
     outside: Outside,
     serial: u64,
     heard: beui::Heard,
-    /// Whether its editors are those a root guest embeds, whose screens the root draws and asks
-    /// of the app itself (`Forwarded`): each is served with no screen of the host's.
-    forwarded: bool,
     /// What the host serves the app's editors of their blocks (`Serving`).
     pub(super) serving: Serving,
 }
@@ -137,8 +125,6 @@ struct Instance {
     intrinsic: Option<Vec2>,
     audio: Option<Box<dyn super::audio::AudioPlayer>>,
     views: Sent<EditorView>,
-    presenting: bool,
-    presented: bool,
 }
 
 pub(super) type OpenRequest = crate::BlockOpen;
@@ -151,7 +137,6 @@ pub(super) struct Held {
 
 impl Instance {
     fn new() -> Self {
-        ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         Self {
             keyboard_ask: 0,
             asked_child: None,
@@ -163,8 +148,6 @@ impl Instance {
             intrinsic: None,
             audio: None,
             views: Sent::default(),
-            presenting: false,
-            presented: false,
         }
     }
 }
@@ -378,7 +361,6 @@ struct PassScreens<'a> {
     entries: &'a mut HashMap<EditorInstanceId, Instance>,
     announced: &'a mut HashSet<ScreenId>,
     heard: &'a beui::Heard,
-    forwarded: bool,
     pass: u64,
     /// The screens the instance the pass is at asks for, until it is told.
     pending: Vec<ScreenRequest>,
@@ -442,7 +424,7 @@ impl Screens for PassScreens<'_> {
                 || regions.iter().any(|request| request.view == *view)
                 || entry.anchored.iter().any(|held| held.view == *view)
         });
-        if regions.is_empty() && matches!(role, InstanceRole::Editor(..)) && !self.forwarded {
+        if regions.is_empty() && matches!(role, InstanceRole::Editor(..)) {
             return None;
         }
         regions.sort_by_key(|request| request.screen.0);
@@ -458,7 +440,6 @@ impl Screens for PassScreens<'_> {
         Some(ScreenTelling {
             screen_statuses,
             presence: presence_wanted(instance),
-            presenting: entry.presenting || entry.presented,
         })
     }
 
@@ -476,22 +457,7 @@ impl Drop for Instances {
     /// Answers the renders still asked of instances that go with their app, and says they
     /// closed.
     fn drop(&mut self) {
-        if !self.serving.blocks.is_empty() {
-            ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        }
-        for (instance, entry) in &mut self.serving.blocks {
-            for request in entry.state.renders.drain() {
-                super::events::emit(
-                    &self.serving.app_id,
-                    *instance,
-                    InstanceEvent::Rendered {
-                        request,
-                        body: None,
-                    },
-                );
-            }
-            super::events::emit(&self.serving.app_id, *instance, InstanceEvent::Closed);
-        }
+        self.serving.let_go_all(&self.outside);
     }
 }
 
@@ -505,34 +471,7 @@ impl Instances {
     }
 
     pub(super) fn translate(&self, message: &mut impl BlockIds, inward: bool) {
-        let mut carries = false;
-        message.visit_block_ids(&mut |_, _, _| carries = true);
-        if !carries {
-            return;
-        }
-        let mut scopes: HashMap<EditorInstanceId, Option<be_host_stack::Scope>> =
-            HashMap::default();
-        message.visit_block_ids(&mut |instance, _, _| {
-            scopes.entry(instance).or_insert_with(|| {
-                let block = self.serving.role(instance)?.block()?.id;
-                let source = be_host_stack::revisions::source(block).unwrap_or(block);
-                be_host_stack::with_graph(|graph| graph.scope_of(source)).flatten()
-            });
-        });
-        be_host_stack::with_graph(|graph| {
-            message.visit_block_ids(&mut |instance, role, id| {
-                let scope = scopes.get(&instance).copied().flatten();
-                let Some(scope) = scope else {
-                    return;
-                };
-                let block = Uuid::from_bytes(*id);
-                let translated = match inward {
-                    true => graph.to_real(scope, block, role),
-                    false => graph.to_local(scope, block),
-                };
-                *id = translated.into_bytes();
-            });
-        });
+        self.serving.translate(message, inward);
     }
 
     pub(super) fn hold_unreported(&mut self, messages: Vec<Outbound>) -> Vec<Outbound> {
@@ -581,73 +520,27 @@ impl Instances {
     /// no replica keeps an editor that is gone and no block stays open or wanted for it. Dropping
     /// them could not: a drop at the thread's end reaches the stack's thread locals as they go.
     pub(super) fn close_all(&mut self) {
-        let instances: Vec<EditorInstanceId> = self.entries.keys().copied().collect();
+        let instances: Vec<EditorInstanceId> = self.serving.blocks.keys().copied().collect();
         for instance in instances {
             self.remove(instance);
         }
     }
 
     pub(super) fn remove(&mut self, instance: EditorInstanceId) -> bool {
-        self.serving.withdraw_all(instance);
-        self.serving.forget_closed(instance);
-        self.serving.early_shows.remove(&instance);
-        let blocks = self.serving.blocks.remove(&instance);
-        let entry = self.entries.remove(&instance);
         debug_assert_eq!(
-            blocks.is_some(),
-            entry.is_some(),
+            self.serving.blocks.contains_key(&instance),
+            self.entries.contains_key(&instance),
             "an instance is in both maps or neither"
         );
-        let (Some(_entry), Some(mut blocks)) = (entry, blocks) else {
-            return false;
-        };
-        ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        self.serving.owners.retain(|_, owner| *owner != instance);
-        be_host_stack::want(be_host_stack::Owner::Editor(instance.0), Vec::new());
-        be_host_stack::want_searches(be_host_stack::Owner::Editor(instance.0), Vec::new());
-        be_host_stack::want_versions(be_host_stack::Owner::Editor(instance.0), Vec::new());
-        be_host_stack::want_channel(be_host_stack::Owner::Editor(instance.0), None);
-        for request in blocks.state.renders.drain() {
-            super::events::emit(
-                &self.serving.app_id,
-                instance,
-                InstanceEvent::Rendered {
-                    request,
-                    body: None,
-                },
-            );
-        }
-        super::events::emit(&self.serving.app_id, instance, InstanceEvent::Closed);
-        blocks.let_go(instance, &self.serving.app_id);
-        blocks.state.opened
-    }
-
-    /// Whether the instance `instance` opened in its app.
-    pub(super) fn is_open(&self, instance: EditorInstanceId) -> bool {
-        self.serving.is_open(instance)
-    }
-
-    /// Takes `instance` in as an editor of `role` a root guest embeds (`Forwarded`): it opens
-    /// at the next pass (`next_screens`), and is served with no screen of the host's.
-    pub(super) fn open_forwarded(
-        &mut self,
-        instance: EditorInstanceId,
-        role: InstanceRole,
-        client_id: Uuid,
-        block_types: &Arc<AppCatalog>,
-    ) {
-        self.forwarded = true;
-        self.serving.connect(client_id, block_types);
-        self.take_in(instance, role);
+        let opened = self.serving.close(&self.outside, instance);
+        self.entries.remove(&instance);
+        opened
     }
 
     /// Takes `instance` in as `role`, unless it is in already: what it shows (`Instance`) and
     /// what it is served of its blocks (`InstanceBlocks`).
     fn take_in(&mut self, instance: EditorInstanceId, role: InstanceRole) {
-        self.serving
-            .blocks
-            .entry(instance)
-            .or_insert_with(|| InstanceBlocks::new(role));
+        self.serving.take_in(instance, role);
         self.entries.entry(instance).or_insert_with(Instance::new);
     }
 
@@ -762,12 +655,6 @@ impl Instances {
                     .get(instance)
                     .is_some_and(InstanceBlocks::awaits_content)
         })
-    }
-
-    /// Whether an editor served for a root (`Forwarded`) waits for a block's content: the root
-    /// mounts its views, so it waits whether or not this side saw one mounted.
-    pub(super) fn awaiting_forwarded_content(&self) -> bool {
-        self.serving.awaiting_forwarded_content()
     }
 
     /// Whether a host component is open: it has no screen to mount, so it asks for no frame,
@@ -1440,27 +1327,15 @@ impl Instances {
     }
 
     pub(super) fn presenting(&self, instance: EditorInstanceId) -> bool {
-        self.entries
-            .get(&instance)
-            .is_some_and(|entry| entry.presenting)
+        self.serving.presenting(instance)
     }
 
     pub(super) fn set_presenting(&mut self, instance: EditorInstanceId, presenting: bool) -> bool {
-        let Some(entry) = self.entries.get_mut(&instance) else {
-            return false;
-        };
-        let changed = entry.presenting != presenting;
-        entry.presenting = presenting;
-        changed
+        self.serving.set_presenting(instance, presenting)
     }
 
     pub(super) fn set_presented(&mut self, instance: EditorInstanceId, presented: bool) -> bool {
-        let Some(entry) = self.entries.get_mut(&instance) else {
-            return false;
-        };
-        let changed = entry.presented != presented;
-        entry.presented = presented;
-        changed
+        self.serving.set_presented(instance, presented)
     }
 
     pub(super) fn resized(&mut self, instance: EditorInstanceId, size: Vec2) -> Vec<Outbound> {
@@ -1560,17 +1435,6 @@ impl Instances {
         self.serving.artifact_failure(instance)
     }
 
-    /// Gives the instance `instance`, opened as an artifact, the exporter that makes it and the
-    /// settings it was made with, which it opens with (`OpeningKind::Artifact`).
-    pub(super) fn seed_artifact(
-        &mut self,
-        instance: EditorInstanceId,
-        exporter: &str,
-        data: &[u8],
-    ) {
-        self.serving.seed_artifact(instance, exporter, data)
-    }
-
     pub(super) fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
         self.serving.artifact_draft(instance)
     }
@@ -1618,7 +1482,6 @@ impl Instances {
             entries: &mut self.entries,
             announced: &mut self.announced,
             heard: &self.heard,
-            forwarded: self.forwarded,
             pass: 0,
             pending: Vec::new(),
             told: Vec::new(),
@@ -1637,7 +1500,6 @@ impl Instances {
             entries: &mut self.entries,
             announced: &mut self.announced,
             heard: &self.heard,
-            forwarded: self.forwarded,
             pass: pass,
             pending: Vec::new(),
             told: Vec::new(),
@@ -2378,16 +2240,6 @@ impl Instances {
     /// Sets the statuses of the children an editor a root guest embeds placed in its view
     /// `region`, as the root shows them (`Forwarded::show_children`): what changed since the
     /// last, for the editor to hear.
-    pub(super) fn set_forwarded_statuses(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        statuses: Vec<HostChildStatus>,
-    ) -> Vec<Outbound> {
-        self.serving
-            .set_forwarded_statuses(instance, region, statuses)
-    }
-
     pub(super) fn picked(&self, instance: EditorInstanceId) -> Option<BlockPick> {
         self.serving.picked(instance)
     }
@@ -2900,8 +2752,7 @@ impl Instances {
     fn deliver(&mut self) {
         let desk = self.mail.desk;
         desk.deliver(self);
-        let desk = self.serving.mail.desk;
-        desk.deliver(&mut self.serving);
+        self.serving.deliver();
     }
 
     fn audio_changed(&mut self, instance: EditorInstanceId) {
@@ -2945,6 +2796,9 @@ impl Instances {
     }
 
     pub(super) fn shell_call(&mut self, call: ShellCall) -> bool {
+        if matches!(call, ShellCall::WebViewNew { .. }) {
+            return self.serving.web_view_new(call);
+        }
         let Some(instance) = calls::instance_of(&call) else {
             self.serving
                 .services
@@ -2982,53 +2836,12 @@ impl Instances {
                 }
                 changed
             }
-            ShellCall::WebViewNew { .. } if matches!(role, InstanceRole::Host(..)) => {
-                self.serving
-                    .services
-                    .answers
-                    .push(call.refuse(OpError::Unsupported));
-                false
-            }
-            ShellCall::WebViewNew { id, .. } => {
-                if let Some(served) = self.serving.blocks.get_mut(&instance) {
-                    served.state.unshown_web_views.push(id);
-                }
-                true
-            }
             call => {
                 self.serving
                     .services
                     .answers
                     .push(call.refuse(OpError::Unsupported));
                 false
-            }
-        }
-    }
-
-    /// Takes what a root relays of what its dialog `instance` told the shell
-    /// (`Forwarded::shell_told`): the block it picked, its answer, whether it takes Escape itself
-    /// and whether it shows as a card, which its placer's status says, the settings an
-    /// artifact's settings view edited, which its host applies once committed, and whether it
-    /// presents, which the root shows and the editor is told back
-    /// (`editor-event.presenting-changed`), and what it copied, which goes on the clipboard as a
-    /// copy from one of be-host's own apps does. Anything else is the root's to act on, and is dropped.
-    pub(super) fn hear_relayed_shell(
-        &mut self,
-        instance: EditorInstanceId,
-        messages: Vec<ShellMessage>,
-    ) {
-        for message in messages {
-            if matches!(
-                message,
-                ShellMessage::Picked(_)
-                    | ShellMessage::CloseDialog(_)
-                    | ShellMessage::HandlesDismiss(_)
-                    | ShellMessage::ShowCard(_)
-                    | ShellMessage::ArtifactEdited(_)
-                    | ShellMessage::Present(_)
-                    | ShellMessage::Copy(_)
-            ) {
-                self.shell_message(instance, message);
             }
         }
     }
@@ -3083,7 +2896,6 @@ impl Instances {
                 };
                 screen.stopped = Some(stopped);
             }
-            ShellMessage::Present(presenting) => return self.set_presenting(instance, presenting),
             // The runtime opens the palette before it hands the call here.
             ShellMessage::OpenPalette(_) => {}
             // What it keeps of the instance, `Serving` takes first (`Serving::shell_message`).
@@ -3099,6 +2911,7 @@ impl Instances {
             | ShellMessage::DismissChild(_)
             | ShellMessage::CloseChild(_)
             | ShellMessage::CommitChild(_)
+            | ShellMessage::Present(_)
             | ShellMessage::HandlesDismiss(_)
             | ShellMessage::CloseDialog(_)
             | ShellMessage::ShowCard(_)
@@ -3161,11 +2974,6 @@ impl Instances {
 
     pub(super) fn set_shell(&mut self, shell: Option<EditorInstanceId>) -> bool {
         self.serving.set_shell(shell)
-    }
-
-    /// Whether the shell said it lays out as on a phone.
-    pub(super) fn phone_layout(&self) -> bool {
-        self.serving.phone_layout()
     }
 
     pub(super) fn set_focus(&mut self, focus: Focus) -> bool {

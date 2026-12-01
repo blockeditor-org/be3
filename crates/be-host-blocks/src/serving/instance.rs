@@ -6,6 +6,7 @@ use be_lib_geometry::Vec2;
 use be_sdk_api::app::DialogRequest;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::embed::debug::debug::Call as DebugCall;
+use be_sdk_api::embed::shell::Call as ShellCall;
 use be_sdk_api::ops::{OpError, Outcome};
 use be_sdk_api::{
     ArtifactDescription, BlockPick, DialogStatus, EditorInstanceId, PerformanceMeasurement,
@@ -417,5 +418,67 @@ impl Serving {
                 y: size.y,
             }),
         )]
+    }
+
+    /// An instance asks for a web view (`shell.web-view-new`), which the host cannot show yet:
+    /// it hears so at the next pass (`drive_web_views`). A host component, which shows nothing,
+    /// is refused, as is any other shell call. Whether it changed what the host shows.
+    pub fn web_view_new(&mut self, call: ShellCall) -> bool {
+        let Some(instance) = be_sdk_app_host::calls::instance_of(&call) else {
+            self.services
+                .answers
+                .push(call.refuse(OpError::Unsupported));
+            return false;
+        };
+        let Some(served) = self.blocks.get_mut(&instance) else {
+            self.services.answers.push(call.refuse(OpError::Canceled));
+            return false;
+        };
+        match call {
+            ShellCall::WebViewNew { .. } if matches!(served.role, InstanceRole::Host(..)) => {
+                self.services
+                    .answers
+                    .push(call.refuse(OpError::Unsupported));
+                false
+            }
+            ShellCall::WebViewNew { id, .. } => {
+                served.state.unshown_web_views.push(id);
+                true
+            }
+            call => {
+                self.services
+                    .answers
+                    .push(call.refuse(OpError::Unsupported));
+                false
+            }
+        }
+    }
+
+    /// Whether `instance` said it presents (`shell-message.present`).
+    pub fn presenting(&self, instance: EditorInstanceId) -> bool {
+        self.blocks
+            .get(&instance)
+            .is_some_and(|entry| entry.state.presenting)
+    }
+
+    /// Whether `instance` presents, as it says or as the host has it; whether that changed.
+    pub fn set_presenting(&mut self, instance: EditorInstanceId, presenting: bool) -> bool {
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return false;
+        };
+        let changed = entry.state.presenting != presenting;
+        entry.state.presenting = presenting;
+        changed
+    }
+
+    /// Whether `instance` shows within an instance that presents, as its placer has it; whether
+    /// that changed.
+    pub fn set_presented(&mut self, instance: EditorInstanceId, presented: bool) -> bool {
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return false;
+        };
+        let changed = entry.state.presented != presented;
+        entry.state.presented = presented;
+        changed
     }
 }

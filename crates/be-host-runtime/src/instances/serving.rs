@@ -17,7 +17,7 @@ use crate::{EditorAction, events::InstanceEvent};
 
 /// What the serving code asks of be-host-runtime (`ServingHost`).
 #[derive(Default)]
-pub(super) struct Outside;
+pub(crate) struct Outside;
 
 impl ServingHost for Outside {
     fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent) {
@@ -59,6 +59,7 @@ impl ServingHost for Outside {
             ServedEvent::SimulateAccess { block, access } => {
                 InstanceEvent::Action(EditorAction::SimulateAccess { id: block, access })
             }
+            ServedEvent::Closed => InstanceEvent::Closed,
             ServedEvent::Created(created) => InstanceEvent::Created(created),
             ServedEvent::ArtifactOutcome(outcome) => InstanceEvent::ArtifactOutcome(outcome),
             ServedEvent::Rendered { request, body } => InstanceEvent::Rendered { request, body },
@@ -173,14 +174,7 @@ impl Instances {
     }
 
     pub fn show_block(&mut self, instance: EditorInstanceId, open: OpenRequest) {
-        let request = be_sdk_api::blocks::OpenRequest {
-            block_id: open.id.into_bytes(),
-            block_type: open.block_type.into_bytes(),
-            via: open.via.map(Uuid::into_bytes),
-            editor: open.editor.map(Uuid::into_bytes),
-            at: open.at,
-        };
-        self.serving.show_block(instance, request);
+        self.serving.show_block(instance, open.into());
     }
 
     pub fn set_artifact_states(

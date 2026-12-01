@@ -3286,6 +3286,13 @@ Each step lands on its own.
            `Serving::reopen`; `Serving` holds the device, the block types (`AppCatalog`), the
            waiting messages, the instances gone, the shell and its phone layout, so
            `ServingHost` keeps only `ask_phone_layout` of the last.
+         - 5e2b3. Built: `Forwarded` drives a `Serving` alone (no `Instances`), its screens
+           `NoScreens`: `Serving` takes an instance in and closes it (`take_in`, `close`,
+           `let_go_all`, raising `ServedEvent::Closed`), translates its block ids, hears what a
+           root relays of its dialogs and fails its web views; the count of instances that came
+           and went (`roles_revision`) is be-host-blocks'; whether an instance presents, as it
+           says and as its placer has it (`presenting`, `presented`), is its `InstanceState`, so
+           a root's `presenting-changed` and what it relays of a `present` reach it there.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.
        - 5e2d. be-host-stack's `instance::Entry` serves them through that `Forwarded`. Tested
