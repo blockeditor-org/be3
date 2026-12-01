@@ -2577,21 +2577,25 @@ Each step lands on its own.
                  transparent, which fixed `:grown-web-host-test`. The page runs be-root by default
                  (`?root=none` for be-host's own UI, and that alone where the bundle stages no
                  be-root, as `:web-dist`, whose apps ship beside it, does not yet), idles under it
-                 (the host asks the root for no frame while one it asked for is still drawing),
+                 (the host asks the root for no frame while one it asked for is still drawing, a
+                 frame the root answers inline wakes no other, and one the root rang for between
+                 frames is asked for: `Surfaces::rung`, which drive's `paint` waits on, since an
+                 app answers the root's `paintings` after its frame ended), with a text open too
+                 (the root and shown-again scripts measure an idle spell),
                  drive's `paint` reads the root's frame there (root/painting.rs, shared with the
                  native window; the page's `automate` answers a painting's bytes), and be-host's
                  `busy` there counts what waits between the root and its host
-                 (`Root::apps_unsettled`), not an app's step in flight, which in its worker
-                 outlasts the page's frames while it animates: a script waits for its target and
-                 settles before each press under a root, or a press on a view still moving into
-                 place (a picker opening, a dialog) lands beside it. With that the chat
+                 (`Root::apps_unsettled`). With that the chat
                  counterpart passes (`:root-own-memory-web-host-test`, 3 of 3 runs), and the
                  picker's presses no longer need pressing again. `web_host_test` signs in on
                  be-host's own UI and opens a root target's page again under the root; a target
                  with no `root` tests be-host's own UI (`?root=none`). Left: the root's canvases
-                 follow its frames, not the host's present; with a text open the page under a
-                 root still draws every frame over an idle spell (an empty workspace draws none),
-                 so the shown-again script skips its idle part under a root; the children a root
+                 follow its frames, not the host's present; on the page be-host's `busy` does not
+                 count an app's step in flight (natively `Server::unsettled` does), which in its
+                 worker outlasts the page's frames while it animates, so a settle under a root
+                 may answer before an app reacts: a script waits for its target and settles
+                 before each press under a root, or a press on a view still moving into place (a
+                 picker opening, a dialog) lands beside it; the children a root
                  places get no backdrop of their own (be-host fills each child's laid box with its
                  backdrop under it), only the session's view does; now and then, natively, a
                  field focused in a view an app anchored shows focused in the root's tree only
