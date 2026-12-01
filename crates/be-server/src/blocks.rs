@@ -1,7 +1,7 @@
 use be_block_commit::CommitId;
 use be_block_graph::{
     ANYONE_INSIDE, Access, BlockGraph, BlockNode, BlockParent, ObjectRefs, SEARCH_INDEX_TYPE,
-    SETTINGS_TYPE,
+    SETTINGS_TYPE, THUMBNAIL_TYPE,
 };
 use be_block_protocol::{
     AccessEntry, AccessList, AccountName, BlockSummary, ChangeCursor, ChangedPage, ErrorCode,
@@ -300,70 +300,89 @@ fn require_descends(expected: Option<CommitId>, parents: &[CommitId]) -> Result<
     }
 }
 
-/// A search index lies under the block whose tree it indexes, one held per block: the server cannot
-/// read the `SEARCH_INDEX` metadata that names it, so it holds to the type and parent
-/// (guides/blocks/host.md, "Search"). `index` is the index being placed, which may already be the
-/// one held.
-fn require_index_place(
+/// What a block of `content_type` that belongs to its parent is called, as a refusal names it:
+/// a search index or a thumbnail (`BlockNode::takes_parent_access`), else None.
+fn held_kind(content_type: Uuid) -> Option<&'static str> {
+    match content_type {
+        SEARCH_INDEX_TYPE => Some("search index"),
+        THUMBNAIL_TYPE => Some("thumbnail"),
+        _ => None,
+    }
+}
+
+/// A search index or a thumbnail lies under the block it belongs to, one of each held per block,
+/// and a search index under a top-level block, the root of the tree it indexes: the server cannot
+/// read the metadata that names it (`SEARCH_INDEX`, `THUMBNAIL`), so it holds to the type and
+/// parent (guides/blocks/host.md, "Search"; plans/file_tree_thumbnails.md). `held` is the block
+/// being placed, which may already be the one held.
+fn require_held_place(
     graph: &BlockGraph,
-    index: Uuid,
+    held: Uuid,
+    content_type: Uuid,
     parent: BlockParent,
 ) -> Result<(), ServerError> {
+    let Some(kind) = held_kind(content_type) else {
+        return Ok(());
+    };
     let BlockParent::Block(parent) = parent else {
         return Err(ServerError::Refused(
             ErrorCode::InvalidRequest,
-            "a search index lies under the block it indexes".into(),
+            format!("a {kind} lies under the block it belongs to"),
         ));
     };
-    if graph
-        .get(parent)
-        .is_none_or(|node| node.parent != BlockParent::Root)
+    if content_type == SEARCH_INDEX_TYPE
+        && graph
+            .get(parent)
+            .is_none_or(|node| node.parent != BlockParent::Root)
     {
         return Err(ServerError::Refused(
             ErrorCode::InvalidRequest,
             "a search index lies under a top-level block, the root of the tree it indexes".into(),
         ));
     }
-    let held = graph
+    let taken = graph
         .children(BlockParent::Block(parent))
         .into_iter()
         .any(|child| {
-            child != index
+            child != held
                 && graph.holds(child)
                 && graph
                     .get(child)
-                    .is_some_and(|node| node.content_type == SEARCH_INDEX_TYPE)
+                    .is_some_and(|node| node.content_type == content_type)
         });
-    match held {
+    match taken {
         true => Err(ServerError::Refused(
             ErrorCode::InvalidRequest,
-            format!("block {parent} already holds a search index"),
+            format!("block {parent} already holds a {kind}"),
         )),
         false => Ok(()),
     }
 }
 
-/// A block holds at most one search index among its children.
-fn require_one_index(
+/// A block holds at most one search index and one thumbnail among its children.
+fn require_one_held(
     graph: &BlockGraph,
     block: Uuid,
     references: &[Uuid],
 ) -> Result<(), ServerError> {
-    let indexes = references
-        .iter()
-        .filter(|reference| {
-            graph.get(**reference).is_some_and(|node| {
-                node.content_type == SEARCH_INDEX_TYPE && node.parent == BlockParent::Block(block)
+    for content_type in [SEARCH_INDEX_TYPE, THUMBNAIL_TYPE] {
+        let held = references
+            .iter()
+            .filter(|reference| {
+                graph.get(**reference).is_some_and(|node| {
+                    node.content_type == content_type && node.parent == BlockParent::Block(block)
+                })
             })
-        })
-        .count();
-    match indexes > 1 {
-        true => Err(ServerError::Refused(
-            ErrorCode::InvalidRequest,
-            format!("block {block} would hold more than one search index"),
-        )),
-        false => Ok(()),
+            .count();
+        if held > 1 {
+            let kind = held_kind(content_type).unwrap_or_default();
+            return Err(ServerError::Refused(
+                ErrorCode::InvalidRequest,
+                format!("block {block} would hold more than one {kind}"),
+            ));
+        }
     }
+    Ok(())
 }
 
 fn require_keeping_settings(
@@ -602,9 +621,7 @@ impl ServerStore {
             } else if owner_only {
                 require_own_settings(graph, identity, parent)?;
             }
-            if content_type == SEARCH_INDEX_TYPE {
-                require_index_place(graph, block, parent)?;
-            }
+            require_held_place(graph, block, content_type, parent)?;
             store.may_create(graph, database, identity, block, content_type, parent)?;
             let mut node = BlockNode::new(content_type, identity.account, parent);
             node.metadata.clone_from(&metadata);
@@ -775,7 +792,7 @@ impl ServerStore {
             })?;
             crate::limits::references(&references)?;
             require_keeping_settings(graph, &visibility(identity), block, &references)?;
-            require_one_index(graph, block, &references)?;
+            require_one_held(graph, block, &references)?;
             let relinked = relinked(graph, block, &references);
             let organization = identity.organization.to_string();
             let transaction = be_block_sqlite_schema::write_transaction(database)?;
@@ -1158,7 +1175,7 @@ impl ServerStore {
                 })?;
                 crate::limits::references(&references)?;
                 require_keeping_settings(graph, &visibility(identity), block, &references)?;
-                require_one_index(graph, block, &references)?;
+                require_one_held(graph, block, &references)?;
                 let relinked = relinked(graph, block, &references);
                 let existing: Option<i64> = database
                     .query_row(
@@ -1700,17 +1717,19 @@ impl ServerStore {
                 ));
             }
             let node = graph.get(block).ok_or(ServerError::Corrupt)?;
-            if node.content_type == SEARCH_INDEX_TYPE && parent != BlockParent::Detached {
-                // It indexes the tree of the block it was made under, and takes that block's
-                // access: moving it under another block would read that tree's text as the
-                // new parent's.
+            if let Some(kind) = held_kind(node.content_type)
+                && parent != BlockParent::Detached
+            {
+                // It belongs to the block it was made under, and takes that block's access:
+                // moving a search index under another block would read that tree's text as the
+                // new parent's, and a thumbnail would show the old block as the new one.
                 if node.parent != parent {
                     return Err(ServerError::Refused(
                         ErrorCode::InvalidRequest,
-                        "a search index stays under the block it indexes".into(),
+                        format!("a {kind} stays under the block it belongs to"),
                     ));
                 }
-                require_index_place(graph, block, parent)?;
+                require_held_place(graph, block, node.content_type, parent)?;
             }
             match parent {
                 BlockParent::Block(target) if graph.owner_only_root(target).is_some() => {
@@ -2093,13 +2112,13 @@ impl ServerStore {
                 false => require_manage(graph, &visibility(identity), block)?,
             }
             if !leaving {
-                if graph
+                if let Some(kind) = graph
                     .get(block)
-                    .is_some_and(|node| node.content_type == SEARCH_INDEX_TYPE)
+                    .and_then(|node| held_kind(node.content_type))
                 {
                     return Err(ServerError::Refused(
                         ErrorCode::InvalidRequest,
-                        "a search index takes its access from the block it indexes alone".into(),
+                        format!("a {kind} takes its access from the block it belongs to alone"),
                     ));
                 }
                 require_owner_of_owner_only(graph, identity, block, "shares")?;
@@ -2326,7 +2345,7 @@ impl ServerStore {
             require_manage(graph, &visibility(identity), block)?;
             let fixed = node.owner_only
                 || graph.owner_only_root(block).is_some()
-                || node.is_search_index()
+                || node.takes_parent_access()
                 || node.is_edit_kind()
                 || node.unfiled()
                 || be_block::holds_owner_only(node.content_type);

@@ -122,8 +122,10 @@ pub async fn collect<S: ObjectStore>(
         let mut next = Vec::new();
         for ((_, position), children) in level.into_iter().zip(below) {
             for child in children {
+                // A thumbnail is drawn again wherever the file is imported.
                 if child.access.can_view()
                     && !child.owner_only
+                    && child.content_type != be_block_graph::THUMBNAIL_TYPE
                     && found.iter().all(|(held, _)| held.id != child.id)
                 {
                     next.push((child.id, found.len()));

@@ -158,7 +158,7 @@ async fn a_search_index_takes_exactly_the_access_of_the_block_it_indexes() {
             .move_keyed(loose, BlockParent::Block(target), KeySet::default())
             .await;
         assert!(
-            refused_with(&moved, "stays under the block it indexes"),
+            refused_with(&moved, "stays under the block it belongs to"),
             "the owner moved an index under another block: {moved:?}"
         );
     }

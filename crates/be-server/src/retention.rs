@@ -7,7 +7,7 @@ use be_block::OrganizationPolicies;
 use be_block_commit::RetentionPolicy;
 use be_block_commit::retention::Bucket;
 use be_block_commit::{DAY, HOUR, MINUTE};
-use be_block_graph::SEARCH_INDEX_TYPE;
+use be_block_graph::{SEARCH_INDEX_TYPE, THUMBNAIL_TYPE};
 use uuid::Uuid;
 
 /// A type's own policy, where it has one.
@@ -27,6 +27,15 @@ fn of_type(content_type: Uuid) -> Option<RetentionPolicy> {
                 },
             ],
             drop_after: Some(be_block_search_index::SEARCH_INDEX_KEPT),
+        }),
+        // The newest picture is all a thumbnail is for: it is drawn again from its block.
+        THUMBNAIL_TYPE => Some(RetentionPolicy {
+            keep_all_within: 0,
+            buckets: vec![Bucket {
+                until_age: DAY,
+                interval: 6 * HOUR,
+            }],
+            drop_after: Some(DAY),
         }),
         _ => None,
     }

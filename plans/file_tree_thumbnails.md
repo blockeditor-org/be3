@@ -146,12 +146,15 @@ the block's size, as storage does.
    (be-wasm-sandbox-host's `Sandbox::offer_surface`, be-host's `offer_pictures`) and tells it
    `ChildPreview::Image`, and be-root's paintings put the preview's painting where the placer
    drew the image. `ChildPreview::Composited` is gone. The web's sandbox offers no pictures yet.
-2. **The thumbnail block.** `THUMBNAIL_TYPE`, `ThumbnailKind`, `THUMBNAIL`, registered with the
-   host's own types; the server's rules (`is_thumbnail` in be-block-graph's access, grants,
-   share links, moves, ownership, one per block, retention); `Node::content` in the mirror; the
-   hiding list above. Tests: be-block-graph access cases (owner-only source, block shared alone,
-   no grants), be-server refusals, a search and a `be sync` that skip one, a duplicate that
-   drops the reference, deleting a source deletes its thumbnail.
+2. Built: **the thumbnail block.** `be_block_graph::THUMBNAIL_TYPE`, `be_block::ThumbnailContent`
+   (registered with the host's own types), `be_block_content::THUMBNAIL`. The graph's
+   `BlockNode::takes_parent_access` (a search index or a thumbnail) gives exactly the parent's
+   access and counts for no one's access above; the server refuses its grants, share links,
+   moves to another block and ownership offers, keeps one held per block (`require_held_place`,
+   `require_one_held`: as for search indexes, only a thumbnail the block's references hold
+   counts) and a day of its old states. `be_block_graph::held_by_metadata` is what search skips.
+   Block files leave it out and drop the reference; duplicates and version snapshots drop it.
+   Left to step 4, where it is used: `Node::content` in the mirror.
 3. **Settled frames.** `frame-report.settled`, set by be-sdk-beui from the preview's `Loaded`
    boundary and its child previews. Tests: a be-sdk-beui test whose preview settles once its
    projection answers and its child preview has its picture.

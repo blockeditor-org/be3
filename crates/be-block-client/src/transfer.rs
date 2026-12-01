@@ -1,6 +1,6 @@
 use std::{collections::HashMap, hash::BuildHasherDefault};
 
-use be_block_content::{BlockMetadata, LOCAL_ID};
+use be_block_content::{BlockMetadata, LOCAL_ID, THUMBNAIL};
 use uuid::Uuid;
 
 pub const EXTENSION: &str = "block";
@@ -322,6 +322,8 @@ pub fn renumber(blocks: Vec<SavedBlock>) -> Vec<SavedBlock> {
         .map(|block| {
             let mut metadata = block.metadata;
             metadata.remove(&LOCAL_ID);
+            // A block file carries no thumbnail: the imported block draws its own.
+            metadata.remove(&THUMBNAIL);
             for value in metadata
                 .defined
                 .values_mut()
