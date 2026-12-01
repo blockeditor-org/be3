@@ -5,8 +5,9 @@ use be_block_graph::Access;
 /// authority, at their heads (`be_block_keys::Below`; guides/blocks/keys.md, "Commitments
 /// below"), which the server checks. Asking what to commit to reserves the revocation: the
 /// manager being revoked, racing to grant below on the folder's authority meanwhile, is
-/// refused, though they ask about a revocation of their own grant themselves, so the logs below hold still and the revocation lands at its first write, however
-/// the manager races it. What they granted before still checks for a reader below.
+/// refused, though they ask about a revocation of their own grant themselves, so the logs
+/// below hold still and the revocation lands at its first write, however the manager races
+/// it. What they granted before still checks for a reader below.
 #[tokio::test]
 async fn a_revocation_above_commits_to_the_logs_below_however_its_subject_races_it() {
     let harness = Harness::start().await;

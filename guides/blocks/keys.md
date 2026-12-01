@@ -1341,7 +1341,13 @@ who lost access. Cited from code by these names.
   account could do anyway. Two managers of a block whose Manage there comes
   from above can each ask about lowering the other on its log, and so hold off
   each other's records resting on it. Whoever asks, the account lowered is held
-  off, its own revocation's asking too, so it cannot take the hold over.
+  off, its own revocation's asking too, so it cannot take the hold over. A hold
+  lasts the whole `RESERVATION` when the lowering's write fails for another
+  reason than `BelowMoved`. And since `Peer::commit_below` asks for every
+  lowering of a write before it is sent, a write that both lowers its own
+  account on a log (revoking its own grant) and, ordered first, appends a
+  record of that account below on the log's authority is refused: the asking
+  held that record off. Such a write is split, or its lowering put last.
 - **Stale links between.** A record on `Authority::Inherited` names each block
   of its chain as of a head of its signer's choosing, and only the last link's
   log is covered by "Commitments below": a block moved out from under an
