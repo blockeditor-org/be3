@@ -130,6 +130,10 @@ impl be_block_type_host::Host for Shared {
         let locked = {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             let before = held.graph.get(block).and_then(|node| node.head);
+            match status.holder {
+                true => held.holding.insert(block),
+                false => held.holding.remove(&block),
+            };
             if before != status.head {
                 held.saves += 1;
                 if status.holder {

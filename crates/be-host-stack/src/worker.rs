@@ -977,6 +977,9 @@ pub struct Shared {
     /// Whether an editor watches the account's storage (`Command::Storage`).
     pub storage_watched: bool,
     pub owned: std::collections::HashSet<Uuid>,
+    /// Open blocks whose replica last said it holds its session's lease (`Status::holder`):
+    /// what a wait that never ends says of each open block.
+    pub holding: std::collections::HashSet<Uuid>,
     /// Blocks whose local edits were discarded with their unsent edits as the grace period
     /// passed (`expire_unsent`): their open replicas close at the next pass
     /// (`Replicas::stop_keeping`).

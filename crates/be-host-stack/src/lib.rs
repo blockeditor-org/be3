@@ -1957,7 +1957,8 @@ pub fn wait_until<T>(what: &str, read: impl Fn(&Shared) -> Option<T>) -> T {
                  commands not run: {}, edits owed: {} {:?} (sealed what was owed {} time(s)), asking the modules for {:?}, not yet durable: {}, draining the outbox: {}\n  \
                  listings loading: {}, listings failed: {}\n  \
                  progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
-                 versions that failed: {:?}\n",
+                 versions that failed: {:?}\n  \
+                 open blocks' heads (block: replica's head, holds the lease, server's head as last known, this device's head): {:?}\n",
                 held.connected,
                 held.reached,
                 held.error,
@@ -1987,6 +1988,16 @@ pub fn wait_until<T>(what: &str, read: impl Fn(&Shared) -> Option<T>) -> T {
                         block.to_string(),
                         state.status.error.as_ref()?
                     )))
+                    .collect::<Vec<_>>(),
+                held.blocks
+                    .keys()
+                    .map(|block| format!(
+                        "{block}: {:?}, {}, {:?}, {:?}",
+                        held.graph.get(*block).and_then(|node| node.head),
+                        held.holding.contains(block),
+                        held.peer.as_ref().and_then(|peer| peer.known_remote_head(*block)),
+                        held.peer.as_ref().and_then(|peer| peer.local_head(*block)),
+                    ))
                     .collect::<Vec<_>>()
             );
             drop(held);
