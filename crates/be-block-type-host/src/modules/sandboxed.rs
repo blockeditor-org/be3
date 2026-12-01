@@ -18,12 +18,12 @@ use std::{
 };
 
 use be_sdk_type_api::SessionTag;
-use futures_util::future::{Either, FutureExt, Shared};
 use be_wasm_guest_host::{Channel, Event, Produced, Received, StepTime, Wake};
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
     sandbox::{Config, Source as SandboxSource, TypeModule},
 };
+use futures_util::future::{Either, FutureExt, Shared};
 
 use super::{Boxed, Source, seed};
 
@@ -97,7 +97,10 @@ impl Sandboxed {
             let started = std::pin::pin!(instance.started());
             match futures_util::future::select(started, &mut stopped).await {
                 Either::Left((Ok(Ok(())), _)) => {
-                    tell(Event::Ready(Produced::sent(Vec::new(), StepTime::default())));
+                    tell(Event::Ready(Produced::sent(
+                        Vec::new(),
+                        StepTime::default(),
+                    )));
                 }
                 Either::Left((Ok(Err(why)), _)) => return tell(Event::Failed(why)),
                 Either::Left((Err(error), _)) => return tell(failed(error)),

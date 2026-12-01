@@ -24,11 +24,11 @@ use bundle::{fetch, scan};
 #[cfg(be_guest)]
 pub use web::adopt;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub use web::load;
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub(crate) use web::adopt;
 #[cfg(target_arch = "wasm32")]
 pub(crate) use web::fetched;
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
+pub use web::load;
 #[cfg(target_arch = "wasm32")]
 use web::{fetch, scan};
 

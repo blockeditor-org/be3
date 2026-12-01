@@ -25,10 +25,6 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use be_wasm_sandbox_api::{
-    guest::sandbox::{Instance, compile},
-    sandbox::{Config, Grant, Source, StagedModule, TypeModule},
-};
 use be_wasm_capabilities_api::{
     guest::{net, timers},
     net::{Header, Request},
@@ -37,6 +33,10 @@ use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::{
     OpError, Outcome,
     guest::{Executor, Serve},
+};
+use be_wasm_sandbox_api::{
+    guest::sandbox::{Instance, compile},
+    sandbox::{Config, Grant, Source, StagedModule, TypeModule},
 };
 
 /// The id its manifest gives it.
@@ -190,7 +190,10 @@ async fn run(command: &str) -> Result<String, String> {
                 .await
                 .map_err(|error| format!("{error:?}"))?;
             loop {
-                let frames = instance.next().await.map_err(|error| format!("{error:?}"))??;
+                let frames = instance
+                    .next()
+                    .await
+                    .map_err(|error| format!("{error:?}"))??;
                 if let Some(frame) = frames.iter().find(|frame| frame.as_slice() == b"hello") {
                     return Ok(format!("typed {}", String::from_utf8_lossy(frame)));
                 }

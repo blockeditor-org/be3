@@ -1575,10 +1575,16 @@ pub(crate) mod scope {
         fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
             let cell = Rc::clone(&self.cell);
             // Polled inside a task of its own scope: the mark is in `HERE` already.
-            if POLLED.with_borrow(|polled| polled.as_ref().is_some_and(|polled| Rc::ptr_eq(polled, &cell))) {
+            if POLLED.with_borrow(|polled| {
+                polled
+                    .as_ref()
+                    .is_some_and(|polled| Rc::ptr_eq(polled, &cell))
+            }) {
                 return self.task.as_mut().poll(context);
             }
-            let swap = || HERE.with(|here| std::mem::swap(&mut *here.borrow_mut(), &mut *cell.borrow_mut()));
+            let swap = || {
+                HERE.with(|here| std::mem::swap(&mut *here.borrow_mut(), &mut *cell.borrow_mut()))
+            };
             let outer = POLLED.with_borrow_mut(|polled| polled.replace(Rc::clone(&cell)));
             swap();
             let polled = self.task.as_mut().poll(context);

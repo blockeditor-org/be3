@@ -10,7 +10,10 @@ fn a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts
     let block = uuid::Uuid::new_v4();
 
     let (mut guest, woken) = spawn(directory.clone());
-    assert_eq!(report(&mut guest, &woken, &format!("apps {COUNTER_APP}")), "adopted");
+    assert_eq!(
+        report(&mut guest, &woken, &format!("apps {COUNTER_APP}")),
+        "adopted"
+    );
     assert_eq!(
         report(&mut guest, &woken, &format!("start {organization}")),
         "started"
@@ -25,7 +28,11 @@ fn a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts
         report(&mut guest, &woken, &format!("count {block} 3 5")),
         "counted 5"
     );
-    assert_eq!(guest.granted_holds(), 1, "the stack runs the counter's type module");
+    assert_eq!(
+        guest.granted_holds(),
+        1,
+        "the stack runs the counter's type module"
+    );
     assert_eq!(
         report(
             &mut guest,

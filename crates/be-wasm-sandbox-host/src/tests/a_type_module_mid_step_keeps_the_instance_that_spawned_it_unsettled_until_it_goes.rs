@@ -23,7 +23,11 @@ fn a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_
                 ..app_config()
             },
         );
-        let reports = reports(&instance, &[&format!("hang {}", be_wasm_guest_echo::APP_ID)]).await;
+        let reports = reports(
+            &instance,
+            &[&format!("hang {}", be_wasm_guest_echo::APP_ID)],
+        )
+        .await;
         (instance, reports)
     });
     assert_eq!(hanging, ["hanging"]);
@@ -50,7 +54,12 @@ fn a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_
 
 /// Why the instance the guest spawned is not settled, and what its granted sandbox holds.
 fn spawned(pump: &Pump) -> (Option<&'static str>, usize) {
-    let served = pump.server.instances.values().next().expect("the guest spawned one");
+    let served = pump
+        .server
+        .instances
+        .values()
+        .next()
+        .expect("the guest spawned one");
     let spawned = served.instance.as_ref().expect("it runs");
     (spawned.unsettled(), spawned.granted_holds())
 }

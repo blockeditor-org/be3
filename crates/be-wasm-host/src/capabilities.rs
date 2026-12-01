@@ -262,7 +262,10 @@ impl Serving {
                 };
                 NetCall::accepts(&started)
                     || TimersCall::accepts(&started)
-                    || self.interfaces.iter().any(|interface| interface.accepts(&started))
+                    || self
+                        .interfaces
+                        .iter()
+                        .any(|interface| interface.accepts(&started))
             }
             Peeked::Cancel { op } | Peeked::Credit { op } => {
                 self.serves(op) || self.interfaces.iter().any(|interface| interface.serves(op))
@@ -291,7 +294,10 @@ impl Serving {
         let ours = |parent: &OpId| {
             self.sockets.contains_key(parent)
                 || starting.contains(parent)
-                || self.interfaces.iter().any(|interface| interface.serves(*parent))
+                || self
+                    .interfaces
+                    .iter()
+                    .any(|interface| interface.serves(*parent))
         };
         if parent.is_none_or(|parent| ours(&parent)) {
             return (frame, Some(op));
@@ -614,7 +620,9 @@ impl<R> Capable<R> {
             let interfaces = &serving.interfaces;
             *self.granted.lock().unwrap_or_else(PoisonError::into_inner) = Interfaces {
                 unsettled: match serving.ready.is_empty() {
-                    true => interfaces.iter().find_map(|interface| interface.unsettled()),
+                    true => interfaces
+                        .iter()
+                        .find_map(|interface| interface.unsettled()),
                     false => Some("answers wait for the instance's next step"),
                 },
                 holds: interfaces.iter().map(|interface| interface.holds()).sum(),

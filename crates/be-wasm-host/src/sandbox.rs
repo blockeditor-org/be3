@@ -260,9 +260,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Source::Module { .. } | Source::Pure { .. } if !grants.is_empty() => {
             return Err(MODULES_ARE_GRANTED_NOTHING.to_owned());
         }
-        Source::Module { seed, .. } | Source::Pure { seed, .. } => {
-            Host::pure()?.with_seed(*seed)
-        }
+        Source::Module { seed, .. } | Source::Pure { seed, .. } => Host::pure()?.with_seed(*seed),
         Source::App(_) => match config.display {
             Some((device, queue)) => Host::new(device, queue)?,
             None => Host::on_demand(|| Err(NO_DISPLAY.to_owned()))?,

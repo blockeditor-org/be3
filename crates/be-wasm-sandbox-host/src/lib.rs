@@ -127,7 +127,9 @@ impl Served {
     /// Whether its `settled` is answered now: it stopped, or it has nothing left to do. Called
     /// once what it sent was taken into `received` and answered to a waiting `next`.
     fn settled(&self) -> bool {
-        self.instance.as_ref().map_or(true, |instance| instance.unsettled().is_none())
+        self.instance
+            .as_ref()
+            .map_or(true, |instance| instance.unsettled().is_none())
     }
 }
 
@@ -160,10 +162,7 @@ impl Server {
                 type_modules: Some(type_modules),
                 ..Capabilities::default()
             },
-            ..Self::new(
-                wake,
-                Box::new(|_, _| Err(TYPE_MODULES_ONLY.to_owned())),
-            )
+            ..Self::new(wake, Box::new(|_, _| Err(TYPE_MODULES_ONLY.to_owned())))
         }
     }
 
@@ -298,7 +297,9 @@ impl Server {
     #[cfg(not(target_arch = "wasm32"))]
     fn type_module(&self, app: &str, seed: [u8; 32]) -> Result<Source, String> {
         if self.app.is_some() {
-            return Err(format!("{app}'s type module is the block stack's to spawn, not an app's"));
+            return Err(format!(
+                "{app}'s type module is the block stack's to spawn, not an app's"
+            ));
         }
         let type_modules = self
             .capabilities
@@ -359,8 +360,14 @@ impl Server {
     pub fn serves(&self, op: OpId) -> bool {
         self.instances.contains_key(&op)
             || self.instances.values().any(|served| {
-                served.next.as_ref().is_some_and(|(waiting, _)| *waiting == op)
-                    || served.started.as_ref().is_some_and(|(waiting, _)| *waiting == op)
+                served
+                    .next
+                    .as_ref()
+                    .is_some_and(|(waiting, _)| *waiting == op)
+                    || served
+                        .started
+                        .as_ref()
+                        .is_some_and(|(waiting, _)| *waiting == op)
                     || served.settling.iter().any(|(waiting, _)| *waiting == op)
             })
     }
@@ -592,7 +599,11 @@ impl Server {
                 connection.complete(op, Outcome::Err(OpError::Canceled));
                 return true;
             }
-            if let Some(at) = served.settling.iter().position(|(waiting, _)| *waiting == op) {
+            if let Some(at) = served
+                .settling
+                .iter()
+                .position(|(waiting, _)| *waiting == op)
+            {
                 drop(served.settling.remove(at));
                 connection.complete(op, Outcome::Err(OpError::Canceled));
                 return true;

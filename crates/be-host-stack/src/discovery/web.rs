@@ -35,5 +35,7 @@ pub(super) fn fetch(path: String, deliver: impl FnOnce(Result<Vec<u8>, String>) 
 /// A guest fetches no app: its spawner hands it what it knows (`adopt`).
 #[cfg(be_guest)]
 pub(super) fn fetch(path: String, deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
-    deliver(Err(format!("a guest fetches no app, and {path} was asked for")));
+    deliver(Err(format!(
+        "a guest fetches no app, and {path} was asked for"
+    )));
 }

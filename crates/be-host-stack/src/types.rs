@@ -240,7 +240,11 @@ async fn staged(name: &str, module: &str) -> Source {
 #[cfg(all(not(test), be_guest))]
 async fn staged(name: &str, module: &str) -> Source {
     let tag = be_block_type_host::modules::tag_of(
-        format!("{module} {}", be_lib_build_id::current().unwrap_or_default()).as_bytes(),
+        format!(
+            "{module} {}",
+            be_lib_build_id::current().unwrap_or_default()
+        )
+        .as_bytes(),
     );
     be_block_type_host::modules::sandboxed(name, name.to_owned(), Ok(tag))
 }
