@@ -2893,7 +2893,17 @@ Each step lands on its own.
            `Channel` whose `step` sends and whose `next` task feeds `Event::Ran`), which
            `types::staged` uses in a guest.
      - 5d3. `crates/be-stack`, the entry, and `be3:stack`'s first calls (`saving`, `core` with
-       accounts), tested by a root that spawns it.
+       accounts), tested by a root that spawns it. In slices:
+       - 5d3a. `be3:stack` (`crates/be-wasm-stack-api`) with `start` (the stack's config, its
+         apps and their type modules' tags, the build's metadata, the UTC offset) and `saving`,
+         `saving-state` and `sync-state` defined there once and used by `be3:root` until 5g
+         drops its copy of the call; `crates/be-stack`, a standalone staged module (SQLite, as
+         the testing guests) exporting it over be-host-stack. Tested by spawning it with its
+         grants and a local account, making an edit, and watching `saving` go unsaved and back.
+       - 5d3b. `core` and `ask-core` for accounts (the `core-view`'s `accounts` and adding one),
+         moving what `root/block_stack.rs` builds for them into a crate the stack links.
+       - 5d3c. The manifest flag (`"stack": true`, as a root's `"root": true`) and be-sdk-root's
+         spawning of it with its grants, tested by be-sdk-root-testing's root.
      - 5d4. Apps compile and spawn modules from bytes (the user's requirement): an ordinary
        app's `be3:sandbox`, which today spawns only its own app's workers and compiles nothing
        (`APPS_COMPILE_NOTHING`), compiles any module from bytes and spawns instances of it,
