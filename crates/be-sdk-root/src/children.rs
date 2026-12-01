@@ -1186,18 +1186,9 @@ impl Children {
         let mut screens = parent.screens();
         screens.retain(|screen| ours(screen.instance));
         self.instance = parent.instance();
-        // The views its editors anchored count as theirs: a child an editor asks the keyboard
-        // into from its menu or popover (the desktop's Apps panel) takes it from there.
         self.placers = screens
             .iter()
             .map(|screen| (parent.layer_id(screen.screen), screen.instance, screen.view))
-            .chain(
-                parent
-                    .anchored()
-                    .into_iter()
-                    .filter(|view| ours(view.editor))
-                    .map(|view| (view.layer.id, view.editor, view.view)),
-            )
             .collect();
         let app = app_key(self.instance);
         let mut editors: Vec<EditorInstanceId> = Vec::new();
