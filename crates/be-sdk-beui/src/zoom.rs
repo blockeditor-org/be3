@@ -9,8 +9,8 @@ use beui::NodeId;
 use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::icons::{ICON_SCAN, ICON_ZOOM_IN, ICON_ZOOM_OUT};
 use beui::reactive::*;
-use beui::styled::*;
 use beui::styled::ZOOM_STEP;
+use beui::styled::*;
 
 use crate::Editor;
 

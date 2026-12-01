@@ -16,5 +16,8 @@ fn a_value_past_full_shows_how_far_past() {
         "past full the bar reaches to its most, the part past full apart"
     );
     assert!(close(2.0, 2.0, (0.5, 0.5, 0.0)));
-    assert!(close(0.4, 1.0, (0.4, 0.0, 0.6)), "at a most of 1 nothing is past full");
+    assert!(
+        close(0.4, 1.0, (0.4, 0.0, 0.6)),
+        "at a most of 1 nothing is past full"
+    );
 }

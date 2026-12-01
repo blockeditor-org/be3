@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use be_sdk_beui::beui::dock::{
     DockDialog, DockEntry, DockNode, DockPane, DockTab, DockWindow, TabId, use_dock_tab,
 };
-use be_sdk_beui::beui::dock_host::styled::WINDOW_CHROME;
 use be_sdk_beui::beui::dock_host::styled::DockSnap;
+use be_sdk_beui::beui::dock_host::styled::WINDOW_CHROME;
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_EYE_OFF, ICON_FULLSCREEN, ICON_MONITOR, ICON_X,
 };
