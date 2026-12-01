@@ -105,15 +105,6 @@ pub(super) struct Instances {
     block_types: Option<Arc<crate::AppCatalog>>,
     /// The programs' editors, due to the app with its block types when they change.
     program_editors: be_host_base::program_editors::Hearing,
-    network: Vec<String>,
-    /// Whether the app's manifest sets `block_agents`.
-    block_agents: bool,
-    /// Whether the app's manifest sets `sharing`.
-    sharing: bool,
-    app_id: String,
-    services: services::Services,
-    fetches: network::Fetches,
-    epoch: u64,
     /// What the host stack changed since the last screens.
     stack_changes: be_host_stack::ChangeWatch,
     mail: Mail,
@@ -126,14 +117,61 @@ pub(super) struct Instances {
     waiting: HashMap<EditorInstanceId, Vec<Outbound>>,
     gone: HashSet<EditorInstanceId>,
     serial: u64,
-    owners: HashMap<be_sdk_api::ops::OpId, EditorInstanceId>,
-    early_shows: HashMap<EditorInstanceId, Vec<be_sdk_api::blocks::ShowRequest>>,
-    accepted: Vec<be_sdk_api::ops::OpId>,
-    relaying: HashSet<EditorInstanceId>,
     heard: beui::Heard,
     /// Whether its editors are those a root guest embeds, whose screens the root draws and asks
     /// of the app itself (`Forwarded`): each is served with no screen of the host's.
     forwarded: bool,
+    /// What the host serves the app's editors of their blocks (`Serving`).
+    serving: Serving,
+}
+
+/// What the host serves an app's editors of their blocks, apart from their screens, so it moves
+/// to be-host-blocks (plans/host_as_platform_adapter.md, 5e1).
+#[derive(Default)]
+struct Serving {
+    network: Vec<String>,
+    /// Whether the app's manifest sets `block_agents`.
+    block_agents: bool,
+    /// Whether the app's manifest sets `sharing`.
+    sharing: bool,
+    app_id: String,
+    services: services::Services,
+    fetches: network::Fetches,
+    epoch: u64,
+    owners: HashMap<be_sdk_api::ops::OpId, EditorInstanceId>,
+    early_shows: HashMap<EditorInstanceId, Vec<be_sdk_api::blocks::ShowRequest>>,
+    accepted: Vec<be_sdk_api::ops::OpId>,
+    relaying: HashSet<EditorInstanceId>,
+}
+
+/// What the host serves an editor of its blocks, apart from its screens, so it moves to
+/// be-host-blocks (plans/host_as_platform_adapter.md, 5e1).
+struct InstanceBlocks {
+    /// Blocks it made in this run, the only ones an app whose manifest does not set `sharing`
+    /// may open to anyone inside (`services::refuses_sharing`).
+    made: HashSet<Uuid>,
+    /// An editor opened as a Join member of its block (`opening-kind.join`), given no content,
+    /// only the block's host channel: one whose access crosses between Join and View is closed
+    /// at the app and opened again as the other kind.
+    joined: bool,
+    heads: Heads,
+    members: Members,
+    revision_previews: HashMap<be_sdk_api::ops::OpId, services::RevisionPreview>,
+    content: Option<ContentLink>,
+    watched: HashMap<Uuid, ContentLink>,
+    shown: be_lib_stable_hash::HashSet<(Uuid, Uuid)>,
+    /// Its block watches and replicas, which the library's dispatcher keeps
+    /// (`be_sdk_app_host::blocks`).
+    held: be_sdk_app_host::blocks::EditorBlocks,
+    shows: Vec<be_sdk_api::blocks::ShowRequest>,
+    /// Whether the answers to its block queries may have changed since they were offered.
+    blocks_due: bool,
+    /// What each search watch asks (`Subject::Search`).
+    searches: std::collections::BTreeMap<be_sdk_api::ops::OpId, be_host_stack::SearchAsk>,
+    /// Whether the answers to its searches may have changed since they were offered.
+    searches_due: bool,
+    version_sent: Option<u64>,
+    stale: bool,
 }
 
 struct Mail {
@@ -173,19 +211,12 @@ struct Instance {
     /// The child its latest ask names, until the ask is withdrawn: when the child is no longer
     /// placed, the compositor hears the ask stands no more.
     asked_child: Option<ChildId>,
-    /// Blocks it made in this run, the only ones an app whose manifest does not set `sharing`
-    /// may open to anyone inside (`services::refuses_sharing`).
-    made: HashSet<Uuid>,
     screens: HashMap<ViewId, Screen>,
     /// The statuses last reported of the children it placed in each view, for an editor a root
     /// guest embeds (`Forwarded`), which has no screen of the host's to keep them.
     forwarded_statuses: HashMap<ViewId, HashMap<ChildId, ChildStatus>>,
     anchored: Vec<AnchoredScreen>,
     opened: bool,
-    /// An editor opened as a Join member of its block (`opening-kind.join`), given no content,
-    /// only the block's host channel: one whose access crosses between Join and View is closed
-    /// at the app and opened again as the other kind.
-    joined: bool,
     deferred: Vec<Outbound>,
     reported_focus: Option<Focus>,
     reported_editable: Option<bool>,
@@ -199,9 +230,6 @@ struct Instance {
     /// The backdrop its views last reported (`FrameReport::backdrop`), which a view it has not
     /// reported yet is filled with.
     backdrop: Option<be_sdk_api::accessibility::Color>,
-    heads: Heads,
-    members: Members,
-    revision_previews: HashMap<be_sdk_api::ops::OpId, services::RevisionPreview>,
     drag_accepted: bool,
     intrinsic: Option<Vec2>,
     audio: Option<Box<dyn super::audio::AudioPlayer>>,
@@ -222,21 +250,8 @@ struct Instance {
     /// `None` until it answers.
     renders: HashSet<u64>,
     next_render: u64,
-    content: Option<ContentLink>,
-    watched: HashMap<Uuid, ContentLink>,
-    shown: be_lib_stable_hash::HashSet<(Uuid, Uuid)>,
-    /// Its block watches and replicas, which the library's dispatcher keeps
-    /// (`be_sdk_app_host::blocks`).
-    held: be_sdk_app_host::blocks::EditorBlocks,
-    shows: Vec<be_sdk_api::blocks::ShowRequest>,
-    /// Whether the answers to its block queries may have changed since they were offered.
-    blocks_due: bool,
-    /// What each search watch asks (`Subject::Search`).
-    searches: std::collections::BTreeMap<be_sdk_api::ops::OpId, be_host_stack::SearchAsk>,
-    /// Whether the answers to its searches may have changed since they were offered.
-    searches_due: bool,
-    version_sent: Option<u64>,
-    stale: bool,
+    /// What the host serves it of its blocks (`InstanceBlocks`).
+    blocks: InstanceBlocks,
 }
 
 impl Instance {
@@ -246,10 +261,10 @@ impl Instance {
         let own = self
             .role
             .block()
-            .zip(self.content.as_ref())
+            .zip(self.blocks.content.as_ref())
             .map(|(block, link)| (block.id, link));
         own.into_iter()
-            .chain(self.watched.iter().map(|(block, link)| (*block, link)))
+            .chain(self.blocks.watched.iter().map(|(block, link)| (*block, link)))
             .any(|(block, link)| {
                 link.attached.is_some() && !link.delivered && be_host_stack::may_load(block)
             })
@@ -382,7 +397,6 @@ impl Instance {
             dialog: DialogStatus::default(),
             keyboard_ask: 0,
             asked_child: None,
-            made: HashSet::default(),
             screens: HashMap::default(),
             forwarded_statuses: HashMap::default(),
             anchored: Vec::new(),
@@ -391,13 +405,9 @@ impl Instance {
             reported_focus: None,
             reported_editable: None,
             reported_hosting: None,
-            joined: false,
             actions: HashMap::default(),
             menu_picked: None,
             backdrop: None,
-            heads: Heads::default(),
-            members: Members::default(),
-            revision_previews: HashMap::default(),
             drag_accepted: false,
             intrinsic: None,
             audio: None,
@@ -416,25 +426,32 @@ impl Instance {
             presence_visible: None,
             renders: HashSet::default(),
             next_render: 0,
-            watched: HashMap::default(),
-            shown: be_lib_stable_hash::HashSet::default(),
-            held: be_sdk_app_host::blocks::EditorBlocks::default(),
-            shows: Vec::new(),
-            blocks_due: true,
-            searches: std::collections::BTreeMap::new(),
-            searches_due: true,
-            version_sent: None,
-            stale: true,
-            content: match role {
-                // A host component is attached to its block's replica as an editor is.
-                InstanceRole::Editor(_, block) | InstanceRole::Host(_, block) => {
-                    own_content_type(block).map(ContentLink::new)
-                }
-                InstanceRole::Creation(..)
-                | InstanceRole::Artifact(..)
-                | InstanceRole::Picker(..)
-                | InstanceRole::Rename(..)
-                | InstanceRole::Export(..) => None,
+            blocks: InstanceBlocks {
+                made: HashSet::default(),
+                joined: false,
+                heads: Heads::default(),
+                members: Members::default(),
+                revision_previews: HashMap::default(),
+                watched: HashMap::default(),
+                shown: be_lib_stable_hash::HashSet::default(),
+                held: be_sdk_app_host::blocks::EditorBlocks::default(),
+                shows: Vec::new(),
+                blocks_due: true,
+                searches: std::collections::BTreeMap::new(),
+                searches_due: true,
+                version_sent: None,
+                stale: true,
+                content: match role {
+                    // A host component is attached to its block's replica as an editor is.
+                    InstanceRole::Editor(_, block) | InstanceRole::Host(_, block) => {
+                        own_content_type(block).map(ContentLink::new)
+                    }
+                    InstanceRole::Creation(..)
+                    | InstanceRole::Artifact(..)
+                    | InstanceRole::Picker(..)
+                    | InstanceRole::Rename(..)
+                    | InstanceRole::Export(..) => None,
+                },
             },
         }
     }
@@ -471,22 +488,22 @@ fn forget_opened(
     entry.reported_view = None;
     entry.reported_presenting = false;
     entry.published.forget_reported();
-    entry.heads = Heads::default();
-    entry.members = Members::default();
+    entry.blocks.heads = Heads::default();
+    entry.blocks.members = Members::default();
     // The old app's previews close with it: the new one numbers its ops afresh, so a
     // preview kept here could answer to an op of the new app's.
-    for (_, preview) in entry.revision_previews.drain() {
+    for (_, preview) in entry.blocks.revision_previews.drain() {
         if let Some(block) = preview.block() {
             be_host_stack::revisions::release(block);
         }
     }
     super::events::emit(app_id, instance, InstanceEvent::ArtifactWatch(Vec::new()));
-    entry.held.clear();
-    entry.shows.clear();
+    entry.blocks.held.clear();
+    entry.blocks.shows.clear();
     entry.reported_size = None;
-    entry.blocks_due = true;
-    entry.version_sent = None;
-    for link in entry.content.iter_mut().chain(entry.watched.values_mut()) {
+    entry.blocks.blocks_due = true;
+    entry.blocks.version_sent = None;
+    for link in entry.blocks.content.iter_mut().chain(entry.blocks.watched.values_mut()) {
         link.delivered = false;
     }
     for screen in entry.screens.values_mut() {
@@ -495,7 +512,7 @@ fn forget_opened(
         // that had it keeps it, and hears so once it is announced again (`Instances::announce`).
         screen.input = InputForwarder::new(heard.clone(), screen.input.focused());
     }
-    entry.stale = true;
+    entry.blocks.stale = true;
 }
 
 fn own_content_type(block: EditorBlock) -> Option<Uuid> {
@@ -504,11 +521,11 @@ fn own_content_type(block: EditorBlock) -> Option<Uuid> {
 
 impl Instance {
     fn offer_blocks(&mut self, scope: Option<be_host_stack::Scope>) {
-        if !std::mem::take(&mut self.blocks_due) {
+        if !std::mem::take(&mut self.blocks.blocks_due) {
             return;
         }
         let queries: Vec<_> = self
-            .held
+            .blocks.held
             .watching()
             .filter_map(|watched| match watched {
                 Subject::Blocks(query) => Some(query),
@@ -531,17 +548,17 @@ impl Instance {
                     }
                 });
             }
-            self.held
+            self.blocks.held
                 .offer(Subject::Blocks(query), &BlockValue::Blocks(answer));
         }
     }
 
     fn offer_searches(&mut self, scope: Option<be_host_stack::Scope>) {
-        if !std::mem::take(&mut self.searches_due) {
+        if !std::mem::take(&mut self.blocks.searches_due) {
             return;
         }
         let asked: Vec<_> = self
-            .searches
+            .blocks.searches
             .iter()
             .map(|(op, asked)| (*op, asked.clone()))
             .collect();
@@ -567,12 +584,12 @@ impl Instance {
                 complete: found.complete,
             };
             Instances::translated(scope, false, |visit| results.visit_block_ids(visit));
-            self.held.offer_search(op, &results);
+            self.blocks.held.offer_search(op, &results);
         }
     }
 
     fn search_asks(&self) -> Vec<be_host_stack::SearchAsk> {
-        let mut asks: Vec<_> = self.searches.values().cloned().collect();
+        let mut asks: Vec<_> = self.blocks.searches.values().cloned().collect();
         asks.sort();
         asks.dedup();
         asks
@@ -580,7 +597,7 @@ impl Instance {
 
     fn wants(&self) -> Vec<be_host_stack::Query> {
         let mut wants: Vec<be_host_stack::Query> = self
-            .held
+            .blocks.held
             .watching()
             .filter_map(|watched| match watched {
                 Subject::Blocks(query) => Some(be_host_stack::app_graph::query_of(query)),
@@ -591,7 +608,7 @@ impl Instance {
             wants.push(be_host_stack::Query::Parents(block.id));
         }
         wants.extend(
-            self.watched
+            self.blocks.watched
                 .keys()
                 .map(|block| be_host_stack::Query::Block(*block)),
         );
@@ -604,7 +621,7 @@ impl Instance {
             InstanceRole::Editor(_, block)
                 if be_host_stack::is_versioned(block.block_type)
                     && self
-                        .held
+                        .blocks.held
                         .watching()
                         .any(|watched| watched == Subject::Version) =>
             {
@@ -616,7 +633,7 @@ impl Instance {
 
     fn offer_version(&mut self) {
         if !self
-            .held
+            .blocks.held
             .watching()
             .any(|watched| watched == Subject::Version)
         {
@@ -625,16 +642,16 @@ impl Instance {
         if let InstanceRole::Editor(_, block) = self.role
             && be_host_stack::is_versioned(block.block_type)
             && let Some((revision, status)) =
-                be_host_stack::version_since(block.id, self.version_sent)
+                be_host_stack::version_since(block.id, self.blocks.version_sent)
         {
-            self.version_sent = Some(revision);
-            self.held
+            self.blocks.version_sent = Some(revision);
+            self.blocks.held
                 .offer(Subject::Version, &BlockValue::Version(status));
         }
     }
 
     fn watches_members(&self) -> bool {
-        self.held
+        self.blocks.held
             .watching()
             .any(|watched| watched == Subject::Members)
     }
@@ -651,27 +668,27 @@ impl Instance {
             return;
         }
         if let InstanceRole::Editor(_, block) = self.role {
-            self.members.request(instance, epoch, block.id, reads);
+            self.blocks.members.request(instance, epoch, block.id, reads);
         }
-        if let Some(value) = self.members.value() {
-            self.held.offer(Subject::Members, &value);
+        if let Some(value) = self.blocks.members.value() {
+            self.blocks.held.offer(Subject::Members, &value);
         }
     }
 
     fn link_mut(&mut self, block: Uuid) -> Option<&mut ContentLink> {
         if self.role.block().is_some_and(|own| own.id == block) {
-            return self.content.as_mut();
+            return self.blocks.content.as_mut();
         }
-        self.watched.get_mut(&block)
+        self.blocks.watched.get_mut(&block)
     }
 
     fn holds(&self, block: Uuid) -> bool {
-        (self.content.is_some() && self.role.block().is_some_and(|own| own.id == block))
-            || self.watched.contains_key(&block)
+        (self.blocks.content.is_some() && self.role.block().is_some_and(|own| own.id == block))
+            || self.blocks.watched.contains_key(&block)
     }
 
     fn shown_on(&self, block: Uuid) -> Vec<Uuid> {
-        self.shown
+        self.blocks.shown
             .iter()
             .filter(|(shown, _)| *shown == block)
             .map(|(_, kind)| *kind)
@@ -681,10 +698,10 @@ impl Instance {
     fn reattach(&mut self, instance: EditorInstanceId) {
         let own = self.role.block().map(|block| block.id);
         for (block, link) in self
-            .content
+            .blocks.content
             .iter_mut()
             .filter_map(|link| own.map(|own| (own, link)))
-            .chain(self.watched.iter_mut().map(|(block, link)| (*block, link)))
+            .chain(self.blocks.watched.iter_mut().map(|(block, link)| (*block, link)))
         {
             let Some(attached) = link.attached else {
                 continue;
@@ -720,10 +737,10 @@ impl Instance {
         be_host_stack::keep_editor_frames(instance.0, kept);
         let own = self.role.block().map(|block| block.id);
         let previews: Vec<Uuid> = self
-            .content
+            .blocks.content
             .iter()
             .filter_map(|link| own.map(|own| (own, link)))
-            .chain(self.watched.iter().map(|(block, link)| (*block, link)))
+            .chain(self.blocks.watched.iter().map(|(block, link)| (*block, link)))
             .filter(|(block, link)| link.awaiting_preview && !blocked.contains(block))
             .map(|(block, _)| block)
             .collect();
@@ -745,7 +762,7 @@ impl Instance {
         frame: &Vec<u8>,
         send: &mut impl FnMut(be_sdk_api::ops::OpId, &Vec<u8>) -> bool,
     ) -> bool {
-        let Some(replica) = self.held.replica(block) else {
+        let Some(replica) = self.blocks.held.replica(block) else {
             return true;
         };
         let Some(link) = self.link_mut(block) else {
@@ -778,19 +795,19 @@ impl Instance {
     fn follows(&self, block: Uuid) -> bool {
         self.role.block().is_some_and(|own| {
             own.id == block || be_host_stack::revisions::source(own.id) == Some(block)
-        }) || self.watched.contains_key(&block)
+        }) || self.blocks.watched.contains_key(&block)
             || self
-                .held
+                .blocks.held
                 .watching()
                 .any(|watched| watched == Subject::History(block))
-            || self.heads.follows(block)
+            || self.blocks.heads.follows(block)
     }
 }
 
 impl Instance {
     fn offer_histories(&mut self) {
         let blocks: Vec<Uuid> = self
-            .held
+            .blocks.held
             .watching()
             .filter_map(|watched| match watched {
                 Subject::History(block) => Some(block),
@@ -799,7 +816,7 @@ impl Instance {
             .collect();
         for block in blocks {
             let history = self.history(block);
-            self.held
+            self.blocks.held
                 .offer(Subject::History(block), &BlockValue::History(history));
         }
     }
@@ -812,10 +829,10 @@ impl Instance {
         {
             return;
         }
-        if let (Some(block), Some(link)) = (self.role.block(), self.content.as_mut()) {
+        if let (Some(block), Some(link)) = (self.role.block(), self.blocks.content.as_mut()) {
             link.describe(block.id);
         }
-        for (block, link) in &mut self.watched {
+        for (block, link) in &mut self.blocks.watched {
             link.describe(*block);
         }
     }
@@ -1040,7 +1057,7 @@ impl Drop for Instances {
         for (instance, entry) in &mut self.entries {
             for request in entry.renders.drain() {
                 super::events::emit(
-                    &self.app_id,
+                    &self.serving.app_id,
                     *instance,
                     InstanceEvent::Rendered {
                         request,
@@ -1048,7 +1065,7 @@ impl Drop for Instances {
                     },
                 );
             }
-            super::events::emit(&self.app_id, *instance, InstanceEvent::Closed);
+            super::events::emit(&self.serving.app_id, *instance, InstanceEvent::Closed);
         }
     }
 }
@@ -1171,12 +1188,12 @@ impl Instances {
         self.withdraw_all(instance);
         self.waiting.remove(&instance);
         self.gone.insert(instance);
-        self.early_shows.remove(&instance);
+        self.serving.early_shows.remove(&instance);
         let Some(entry) = self.entries.remove(&instance) else {
             return false;
         };
         ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        self.owners.retain(|_, owner| *owner != instance);
+        self.serving.owners.retain(|_, owner| *owner != instance);
         be_host_stack::want(be_host_stack::Owner::Editor(instance.0), Vec::new());
         be_host_stack::want_searches(be_host_stack::Owner::Editor(instance.0), Vec::new());
         be_host_stack::want_versions(be_host_stack::Owner::Editor(instance.0), Vec::new());
@@ -1184,7 +1201,7 @@ impl Instances {
         let mut entry = entry;
         for request in entry.renders.drain() {
             super::events::emit(
-                &self.app_id,
+                &self.serving.app_id,
                 instance,
                 InstanceEvent::Rendered {
                     request,
@@ -1192,8 +1209,8 @@ impl Instances {
                 },
             );
         }
-        super::events::emit(&self.app_id, instance, InstanceEvent::Closed);
-        let shown: Vec<(Uuid, Uuid)> = entry.shown.iter().copied().collect();
+        super::events::emit(&self.serving.app_id, instance, InstanceEvent::Closed);
+        let shown: Vec<(Uuid, Uuid)> = entry.blocks.shown.iter().copied().collect();
         let shown_on = |block: Uuid| -> Vec<Uuid> {
             shown
                 .iter()
@@ -1202,14 +1219,14 @@ impl Instances {
                 .collect()
         };
         if let Some(block) = entry.role.block()
-            && let Some(link) = entry.content.as_mut()
+            && let Some(link) = entry.blocks.content.as_mut()
         {
-            link.detach(instance, &self.app_id, block.id, &shown_on(block.id));
+            link.detach(instance, &self.serving.app_id, block.id, &shown_on(block.id));
         }
-        for (block, link) in &mut entry.watched {
-            link.detach(instance, &self.app_id, *block, &shown_on(*block));
+        for (block, link) in &mut entry.blocks.watched {
+            link.detach(instance, &self.serving.app_id, *block, &shown_on(*block));
         }
-        for preview in entry.revision_previews.values() {
+        for preview in entry.blocks.revision_previews.values() {
             if let Some(block) = preview.block() {
                 be_host_stack::revisions::release(block);
             }
@@ -1237,8 +1254,8 @@ impl Instances {
         let message = be_host_stack::unframe(&frame).and_then(|bytes| FromEditor::decode(&bytes));
         if let Some(FromEditor::ShowPresence { kind, value }) = &message {
             match value.is_some() {
-                true => entry.shown.insert((block, *kind)),
-                false => entry.shown.remove(&(block, *kind)),
+                true => entry.blocks.shown.insert((block, *kind)),
+                false => entry.blocks.shown.remove(&(block, *kind)),
             };
         }
         let Some(link) = entry.link_mut(block) else {
@@ -1282,7 +1299,7 @@ impl Instances {
             link.awaiting_preview = true;
         }
         if !(resend && attaching) {
-            be_host_stack::from_editor(block, instance.0, &self.app_id, &frame);
+            be_host_stack::from_editor(block, instance.0, &self.serving.app_id, &frame);
         }
         true
     }
@@ -1335,9 +1352,9 @@ impl Instances {
             .entries
             .entry(instance)
             .or_insert_with(|| Instance::new(role));
-        if let Some(shows) = self.early_shows.remove(&instance) {
+        if let Some(shows) = self.serving.early_shows.remove(&instance) {
             for show in shows {
-                be_sdk_api::blocks::ShowRequest::queue(&mut entry.shows, show);
+                be_sdk_api::blocks::ShowRequest::queue(&mut entry.blocks.shows, show);
             }
         }
         let next_screen = &mut self.next_screen;
@@ -2269,19 +2286,19 @@ impl Instances {
     }
 
     pub(super) fn allow_network(&mut self, hosts: Vec<String>) {
-        self.network = hosts;
+        self.serving.network = hosts;
     }
 
     pub(super) fn allow_sharing(&mut self, allowed: bool) {
-        self.sharing = allowed;
+        self.serving.sharing = allowed;
     }
 
     pub(super) fn allow_block_agents(&mut self, allowed: bool) {
-        self.block_agents = allowed;
+        self.serving.block_agents = allowed;
     }
 
     pub(super) fn set_app_id(&mut self, app_id: String) {
-        self.app_id = app_id;
+        self.serving.app_id = app_id;
     }
 
     /// Forgets what the old run had of its instances when the app restarts (`Runtime::restart`),
@@ -2300,7 +2317,7 @@ impl Instances {
             return Vec::new();
         };
         let joined = be_host_stack::access(block.id) == be_block_graph::Access::Join;
-        if joined == entry.joined {
+        if joined == entry.blocks.joined {
             return Vec::new();
         }
         let was_open = entry.opened;
@@ -2309,8 +2326,8 @@ impl Instances {
             closed.push(Outbound::Close(instance));
             self.withdraw_all(instance);
             self.waiting.remove(&instance);
-            self.early_shows.remove(&instance);
-            self.owners.retain(|_, owner| *owner != instance);
+            self.serving.early_shows.remove(&instance);
+            self.serving.owners.retain(|_, owner| *owner != instance);
         }
         let Some(entry) = self.entries.get_mut(&instance) else {
             return closed;
@@ -2319,15 +2336,15 @@ impl Instances {
             for screen in entry.screens.values() {
                 self.announced.remove(&screen.request.screen);
             }
-            forget_opened(&self.app_id, &self.heard, instance, entry);
+            forget_opened(&self.serving.app_id, &self.heard, instance, entry);
         }
         let shown = entry.shown_on(block.id);
-        if let Some(link) = entry.content.as_mut() {
-            link.detach(instance, &self.app_id, block.id, &shown);
+        if let Some(link) = entry.blocks.content.as_mut() {
+            link.detach(instance, &self.serving.app_id, block.id, &shown);
         }
-        entry.shown.retain(|(on, _)| *on != block.id);
-        entry.joined = joined;
-        entry.content = match joined {
+        entry.blocks.shown.retain(|(on, _)| *on != block.id);
+        entry.blocks.joined = joined;
+        entry.blocks.content = match joined {
             true => None,
             false => own_content_type(block).map(ContentLink::new),
         };
@@ -2339,12 +2356,12 @@ impl Instances {
         self.program_editors.again();
         self.announced.clear();
         for (instance, entry) in &mut self.entries {
-            forget_opened(&self.app_id, &self.heard, *instance, entry);
+            forget_opened(&self.serving.app_id, &self.heard, *instance, entry);
         }
         self.forget_services();
-        self.owners.clear();
-        self.accepted.clear();
-        self.epoch += 1;
+        self.serving.owners.clear();
+        self.serving.accepted.clear();
+        self.serving.epoch += 1;
     }
 
     pub(super) fn next_screens(&mut self, pass: u64) -> NextScreens {
@@ -2376,7 +2393,7 @@ impl Instances {
         let mut opened = Vec::new();
         let mut screens = Vec::new();
         let forwarded = self.forwarded;
-        self.relaying.clear();
+        self.serving.relaying.clear();
         if let Some(block_types) = &self.block_types
             && let Some(program_editors) = self.program_editors.take()
         {
@@ -2399,7 +2416,7 @@ impl Instances {
             if let InstanceRole::Editor(_, block) = entry.role {
                 be_host_stack::want_channel(
                     be_host_stack::Owner::Editor(instance.0),
-                    entry.joined.then_some(block.id),
+                    entry.blocks.joined.then_some(block.id),
                 );
             }
             be_host_stack::want(be_host_stack::Owner::Editor(instance.0), entry.wants());
@@ -2453,7 +2470,7 @@ impl Instances {
                 let account_id = account.into_bytes();
                 let organization_id = organization.into_bytes();
                 let (editor, kind) = match entry.role {
-                    InstanceRole::Editor(editor, block) if entry.joined => {
+                    InstanceRole::Editor(editor, block) if entry.blocks.joined => {
                         entry.reported_editable = Some(false);
                         (
                             editor,
@@ -2572,8 +2589,8 @@ impl Instances {
                 }
             }
             opened.append(&mut entry.deferred);
-            self.relaying.insert(instance);
-            let stale = std::mem::take(&mut entry.stale);
+            self.serving.relaying.insert(instance);
+            let stale = std::mem::take(&mut entry.blocks.stale);
             if stale || graph_moved {
                 entry.reattach(instance);
             }
@@ -2613,7 +2630,7 @@ impl Instances {
             // A Join member hears its block's host channel open, close and carry what the host
             // says; one just opened hears first who hosts now.
             if let InstanceRole::Editor(_, block) = entry.role
-                && entry.joined
+                && entry.blocks.joined
             {
                 if fresh && let Some(host) = be_host_stack::channel_host(block.id) {
                     opened.push(Outbound::Event(
@@ -2639,21 +2656,21 @@ impl Instances {
                 entry.offer_version();
             }
             if stale || graph_moved || contacts_moved {
-                entry.offer_members(instance, self.epoch, &self.mail.names_reads.1);
+                entry.offer_members(instance, self.serving.epoch, &self.mail.names_reads.1);
             }
             if stale || graph_moved {
                 entry.offer_histories();
                 let mut heads = Vec::new();
-                entry.heads.request(
+                entry.blocks.heads.request(
                     instance,
-                    self.epoch,
+                    self.serving.epoch,
                     &self.mail.head_reads.1,
                     |block, head| {
                         heads.push((block, head));
                     },
                 );
                 for (block, head) in heads {
-                    entry.held.offer(Subject::Head(block), &head_value(head));
+                    entry.blocks.held.offer(Subject::Head(block), &head_value(head));
                 }
             }
             if stale || graph_moved {
@@ -2956,7 +2973,7 @@ impl Instances {
                 entry.keyboard_ask = ask;
                 entry.asked_child = Some(child);
                 super::events::emit(
-                    &self.app_id,
+                    &self.serving.app_id,
                     instance,
                     InstanceEvent::KeyboardAsked(Some(child)),
                 );
@@ -2984,7 +3001,7 @@ impl Instances {
             if !placed {
                 entry.asked_child = None;
                 super::events::emit(
-                    &self.app_id,
+                    &self.serving.app_id,
                     placements.instance,
                     InstanceEvent::KeyboardAsked(None),
                 );
@@ -3000,7 +3017,7 @@ impl Instances {
             return false;
         }
         super::events::emit(
-            &self.app_id,
+            &self.serving.app_id,
             instance,
             InstanceEvent::KeyboardAsked(Some(child)),
         );
@@ -3780,7 +3797,7 @@ impl Instances {
             for (view, placed) in &entry.screens {
                 if placed.request.screen == screen {
                     super::events::emit(
-                        &self.app_id,
+                        &self.serving.app_id,
                         *instance,
                         InstanceEvent::FocusRequested(*view),
                     );
@@ -3986,16 +4003,16 @@ impl Instances {
 
     fn touch(&mut self, changes: &be_host_stack::Changes) {
         for entry in self.entries.values_mut() {
-            entry.blocks_due |= changes.graph;
-            entry.searches_due |= changes.search;
+            entry.blocks.blocks_due |= changes.graph;
+            entry.blocks.searches_due |= changes.search;
             if changes.every_block {
                 // The stack started anew, and its version statuses count from the start again.
-                entry.version_sent = None;
+                entry.blocks.version_sent = None;
             }
-            if !entry.stale
+            if !entry.blocks.stale
                 && (changes.every_block || changes.blocks.iter().any(|block| entry.follows(*block)))
             {
-                entry.stale = true;
+                entry.blocks.stale = true;
             }
         }
     }
@@ -4007,23 +4024,23 @@ impl Instances {
     }
 
     fn head_read(&mut self, read: HeadRead) {
-        if let Some((instance, block, commit, head)) = read.opened(self.epoch)
+        if let Some((instance, block, commit, head)) = read.opened(self.serving.epoch)
             && let Some(entry) = self.entries.get_mut(&instance)
-            && entry.heads.wants(block, commit)
+            && entry.blocks.heads.wants(block, commit)
         {
-            entry.held.offer(Subject::Head(block), &head_value(head));
+            entry.blocks.held.offer(Subject::Head(block), &head_value(head));
         }
     }
 
     fn names_read(&mut self, read: NamesRead) {
-        if let Some((instance, named)) = read.opened(self.epoch)
+        if let Some((instance, named)) = read.opened(self.serving.epoch)
             && let Some(entry) = self.entries.get_mut(&instance)
         {
-            entry.members.named(named);
+            entry.blocks.members.named(named);
             if entry.watches_members()
-                && let Some(value) = entry.members.value()
+                && let Some(value) = entry.blocks.members.value()
             {
-                entry.held.offer(Subject::Members, &value);
+                entry.blocks.held.offer(Subject::Members, &value);
             }
         }
     }
@@ -4085,19 +4102,19 @@ impl Instances {
             true => Outcome::returned(&()),
             false => Outcome::Err(OpError::Denied),
         };
-        self.services.answers.push((op, outcome));
+        self.serving.services.answers.push((op, outcome));
         queued
     }
 
     pub(super) fn shell_call(&mut self, call: ShellCall) -> bool {
         let Some(instance) = calls::instance_of(&call) else {
-            self.services
+            self.serving.services
                 .answers
                 .push(call.refuse(OpError::Unsupported));
             return false;
         };
         let Some(entry) = self.entries.get_mut(&instance) else {
-            self.services.answers.push(call.refuse(OpError::Canceled));
+            self.serving.services.answers.push(call.refuse(OpError::Canceled));
             return false;
         };
         match call {
@@ -4109,7 +4126,7 @@ impl Instances {
                     .block()
                     .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
                 let host = matches!(entry.role, InstanceRole::Host(..));
-                self.services.answers.push(reply.answer(&()));
+                self.serving.services.answers.push(reply.answer(&()));
                 let mut changed = false;
                 for message in messages {
                     if preview && !preview_may_tell(&message) {
@@ -4125,7 +4142,7 @@ impl Instances {
                 changed
             }
             ShellCall::WebViewNew { .. } if matches!(entry.role, InstanceRole::Host(..)) => {
-                self.services
+                self.serving.services
                     .answers
                     .push(call.refuse(OpError::Unsupported));
                 false
@@ -4135,7 +4152,7 @@ impl Instances {
                 true
             }
             call => {
-                self.services
+                self.serving.services
                     .answers
                     .push(call.refuse(OpError::Unsupported));
                 false
@@ -4175,7 +4192,7 @@ impl Instances {
         match message {
             ShellMessage::Details => {
                 if !super::docks::details(instance) {
-                    super::events::emit(&self.app_id, instance, InstanceEvent::Details);
+                    super::events::emit(&self.serving.app_id, instance, InstanceEvent::Details);
                 }
             }
             ShellMessage::Menu(MenuSet { view, items }) => match MenuEntry::nest(items.clone()) {
@@ -4198,7 +4215,7 @@ impl Instances {
                     .find(|placed| placed.child == child)
                     .and_then(|placed| shown_block(&placed.content));
                 super::events::emit(
-                    &self.app_id,
+                    &self.serving.app_id,
                     instance,
                     InstanceEvent::ChildMenuPick {
                         child,
@@ -4210,7 +4227,7 @@ impl Instances {
             }
             ShellMessage::Copy(ClipOffer { serial, items }) => {
                 host::copy(host::CopiedClip {
-                    app_id: self.app_id.clone(),
+                    app_id: self.serving.app_id.clone(),
                     instance,
                     serial,
                     items,
@@ -4229,7 +4246,7 @@ impl Instances {
                     block_id: Uuid::from_bytes(block_id),
                     block_type: Uuid::from_bytes(block_type),
                 };
-                super::events::emit(&self.app_id, instance, InstanceEvent::BlockDrag(drag));
+                super::events::emit(&self.serving.app_id, instance, InstanceEvent::BlockDrag(drag));
             }
             ShellMessage::DragAccepted(accepted) => {
                 let changed = entry.drag_accepted != accepted;
@@ -4246,7 +4263,7 @@ impl Instances {
                 return changed;
             }
             ShellMessage::LeaveFrame => {
-                super::events::emit(&self.app_id, instance, InstanceEvent::Leaving);
+                super::events::emit(&self.serving.app_id, instance, InstanceEvent::Leaving);
             }
             ShellMessage::ReportFailure(message) => {
                 be_host_base::notices::report(message);
@@ -4260,7 +4277,7 @@ impl Instances {
             }
             ShellMessage::Present(presenting) => return self.set_presenting(instance, presenting),
             ShellMessage::ChangeView(change) => {
-                super::events::emit(&self.app_id, instance, InstanceEvent::ViewChange(change));
+                super::events::emit(&self.serving.app_id, instance, InstanceEvent::ViewChange(change));
             }
             ShellMessage::Focused(focus) => {
                 let focus = Focus {
@@ -4273,7 +4290,7 @@ impl Instances {
                     editor: focus.editor.map(Uuid::from_bytes),
                     via: focus.via.into_iter().map(Uuid::from_bytes).collect(),
                 };
-                super::events::emit(&self.app_id, instance, InstanceEvent::Focused(focus));
+                super::events::emit(&self.serving.app_id, instance, InstanceEvent::Focused(focus));
             }
             ShellMessage::HandlesDismiss(handles) => {
                 let changed = entry.dialog.handles_dismiss != handles;
@@ -4287,10 +4304,10 @@ impl Instances {
                 entry.dialog.answer = Some(answer);
             }
             ShellMessage::DismissChild(child) => {
-                super::events::emit(&self.app_id, instance, InstanceEvent::ChildDismissed(child));
+                super::events::emit(&self.serving.app_id, instance, InstanceEvent::ChildDismissed(child));
             }
             ShellMessage::CloseChild(child) => {
-                super::events::emit(&self.app_id, instance, InstanceEvent::ChildClosed(child));
+                super::events::emit(&self.serving.app_id, instance, InstanceEvent::ChildClosed(child));
             }
             // The runtime opens the palette before it hands the call here.
             ShellMessage::OpenPalette(_) => {}
@@ -4317,7 +4334,7 @@ impl Instances {
                     name,
                 };
                 super::events::emit(
-                    &self.app_id,
+                    &self.serving.app_id,
                     instance,
                     InstanceEvent::ChildCommitted(commit),
                 );
@@ -4357,12 +4374,12 @@ impl Instances {
                 let created = created
                     .map(Uuid::from_bytes)
                     .map_err(|failure| failure.to_string());
-                super::events::emit(&self.app_id, instance, InstanceEvent::Created(created));
+                super::events::emit(&self.serving.app_id, instance, InstanceEvent::Created(created));
             }
             EditorAnswer::Regenerated(outcome) => {
                 let outcome = outcome.map_err(|failure| failure.to_string());
                 super::events::emit(
-                    &self.app_id,
+                    &self.serving.app_id,
                     instance,
                     InstanceEvent::ArtifactOutcome(outcome),
                 );
@@ -4370,7 +4387,7 @@ impl Instances {
             EditorAnswer::Rendered { request_id, body } => {
                 if entry.renders.remove(&request_id) {
                     super::events::emit(
-                        &self.app_id,
+                        &self.serving.app_id,
                         instance,
                         InstanceEvent::Rendered {
                             request: request_id,
@@ -4390,7 +4407,7 @@ impl Instances {
                 group,
                 measurements,
             } => {
-                self.services.answers.push(reply.answer(&()));
+                self.serving.services.answers.push(reply.answer(&()));
                 for measurement in measurements {
                     match measurement {
                         PerformanceMeasurement::Duration { name, nanoseconds } => {
@@ -4413,15 +4430,15 @@ impl Instances {
                 access,
             } => {
                 let Some(_) = self.entries.get(&instance) else {
-                    self.services
+                    self.serving.services
                         .answers
                         .push((reply.into_op(), Outcome::Err(OpError::Canceled)));
                     return false;
                 };
-                self.services.answers.push(reply.answer(&()));
+                self.serving.services.answers.push(reply.answer(&()));
                 let id = Uuid::from_bytes(block);
                 super::events::emit(
-                    &self.app_id,
+                    &self.serving.app_id,
                     instance,
                     InstanceEvent::Action(EditorAction::SimulateAccess { id, access }),
                 );
@@ -4429,7 +4446,7 @@ impl Instances {
             }
             call @ (DebugCall::DebugTemplatesWatchNew { .. }
             | DebugCall::DebugTemplatesWatchNext { .. }) => {
-                self.services
+                self.serving.services
                     .answers
                     .push(call.refuse(OpError::Unsupported));
                 false

@@ -117,14 +117,14 @@ impl Instances {
     pub fn network(&mut self, instance: EditorInstanceId, call: Call) {
         if !self.entries.contains_key(&instance) {
             let refused = call.refuse(OpError::Canceled);
-            self.services.answers.push(refused);
+            self.serving.services.answers.push(refused);
             return;
         }
         match call {
             Call::OpenUrl { reply, .. }
                 if self.previewing(instance) || self.hosting(instance).is_some() =>
             {
-                self.services
+                self.serving.services
                     .answers
                     .push(reply.answer(&Err(Failure::Denied)));
             }
@@ -135,13 +135,13 @@ impl Instances {
                     .iter()
                     .any(|method| request.method.eq_ignore_ascii_case(method));
                 let refused = self.previewing(instance) && !reads;
-                if refused || !allowed(&request.url, &self.network) {
+                if refused || !allowed(&request.url, &self.serving.network) {
                     fetching.fail(Failure::Denied);
-                    self.fetches.held.insert(op, fetching);
+                    self.serving.fetches.held.insert(op, fetching);
                     return;
                 }
                 let post = self.mail.fetched.1.clone();
-                let epoch = self.epoch;
+                let epoch = self.serving.epoch;
                 let request = http::Request {
                     method: request.method,
                     url: request.url,
@@ -159,51 +159,51 @@ impl Instances {
                         event,
                     })
                 });
-                self.fetches.held.insert(op, fetching);
+                self.serving.fetches.held.insert(op, fetching);
             }
             Call::FetchResponse { this, reply } => {
-                let Some(fetching) = self.fetches.held.get_mut(&this.op()) else {
-                    self.services
+                let Some(fetching) = self.serving.fetches.held.get_mut(&this.op()) else {
+                    self.serving.services
                         .answers
                         .push((reply.into_op(), Outcome::Err(OpError::Canceled)));
                     return;
                 };
                 if let Some(earlier) = fetching.asked.replace(reply) {
-                    self.services
+                    self.serving.services
                         .answers
                         .push((earlier.into_op(), Outcome::Err(OpError::Canceled)));
                 }
-                fetching.answer_head(&mut self.services.answers);
+                fetching.answer_head(&mut self.serving.services.answers);
             }
             Call::FetchBody { this, stream } => {
-                let Some(fetching) = self.fetches.held.get_mut(&this.op()) else {
-                    self.services
+                let Some(fetching) = self.serving.fetches.held.get_mut(&this.op()) else {
+                    self.serving.services
                         .answers
                         .push((stream.op(), Outcome::Err(OpError::Canceled)));
                     return;
                 };
                 if let Some(earlier) = fetching.body.replace(stream.op()) {
-                    self.services
+                    self.serving.services
                         .answers
                         .push((earlier, Outcome::Err(OpError::Canceled)));
                 }
             }
             Call::OpenUrl { reply, url } => {
                 let opened = platform::open_link(&url).map_err(Failure::Failed);
-                self.services.answers.push(reply.answer(&opened));
+                self.serving.services.answers.push(reply.answer(&opened));
             }
         }
     }
 
     pub(super) fn arrived(&mut self, arrived: Arrived) {
-        if arrived.epoch != self.epoch {
+        if arrived.epoch != self.serving.epoch {
             return;
         }
-        let Some(fetching) = self.fetches.held.get_mut(&arrived.fetch) else {
+        let Some(fetching) = self.serving.fetches.held.get_mut(&arrived.fetch) else {
             return;
         };
         match arrived.event {
-            Event::Head(head) if !allowed(&head.url, &self.network) => {
+            Event::Head(head) if !allowed(&head.url, &self.serving.network) => {
                 fetching.flow.abort();
                 fetching.fail(Failure::Denied);
             }
@@ -219,7 +219,7 @@ impl Instances {
             Event::Done => fetching.ended = true,
             Event::Failed(error) => fetching.fail(Failure::Failed(error)),
         }
-        fetching.answer_head(&mut self.services.answers);
+        fetching.answer_head(&mut self.serving.services.answers);
     }
 
     /// Yields what each fetch's body stream has credit for (`send` answers whether it had),
@@ -229,7 +229,7 @@ impl Instances {
         mut send: impl FnMut(OpId, &[u8]) -> bool,
     ) -> Vec<(OpId, Outcome)> {
         let mut finished = Vec::new();
-        for fetching in self.fetches.held.values_mut() {
+        for fetching in self.serving.fetches.held.values_mut() {
             let Some(body) = fetching.body else {
                 continue;
             };
@@ -251,28 +251,28 @@ impl Instances {
     /// The app dropped a fetch, or gave up on its response or body: the request stops.
     /// Answers whether `op` was one.
     pub(super) fn fetch_ended(&mut self, op: OpId) -> bool {
-        let fetch = self.fetches.held.iter().find_map(|(fetch, fetching)| {
+        let fetch = self.serving.fetches.held.iter().find_map(|(fetch, fetching)| {
             let asked = fetching.asked.as_ref().map(Reply::op);
             (*fetch == op || asked == Some(op) || fetching.body == Some(op)).then_some(*fetch)
         });
-        let Some(fetching) = fetch.and_then(|fetch| self.fetches.held.remove(&fetch)) else {
+        let Some(fetching) = fetch.and_then(|fetch| self.serving.fetches.held.remove(&fetch)) else {
             return false;
         };
-        fetching.cancel(&mut self.services.answers);
+        fetching.cancel(&mut self.serving.services.answers);
         true
     }
 
     pub fn forget_fetches(&mut self, instance: Option<EditorInstanceId>) {
         let ended: Vec<OpId> = self
-            .fetches
+            .serving.fetches
             .held
             .iter()
             .filter(|(_, fetching)| instance.is_none_or(|instance| fetching.instance == instance))
             .map(|(fetch, _)| *fetch)
             .collect();
         for fetch in ended {
-            if let Some(fetching) = self.fetches.held.remove(&fetch) {
-                fetching.cancel(&mut self.services.answers);
+            if let Some(fetching) = self.serving.fetches.held.remove(&fetch) {
+                fetching.cancel(&mut self.serving.services.answers);
             }
         }
     }

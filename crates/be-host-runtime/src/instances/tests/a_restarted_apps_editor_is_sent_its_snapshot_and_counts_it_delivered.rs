@@ -28,7 +28,7 @@ fn resend_and_take_snapshots(instances: &mut Instances, blocks: [Uuid; 2]) {
             instances
                 .entries
                 .get(&INSTANCE)
-                .and_then(|entry| entry.held.replica(block))
+                .and_then(|entry| entry.blocks.held.replica(block))
         });
         instances.relay(|op, frame| {
             let message = be_host_stack::unframe(frame).and_then(|bytes| ToEditor::decode(&bytes));
@@ -51,9 +51,9 @@ fn deliveries(instances: &Instances, [own, watched]: [Uuid; 2]) -> (u64, u64) {
         .get(&INSTANCE)
         .expect("the instance is open");
     assert_eq!(entry.role.block().map(|block| block.id), Some(own));
-    let own = entry.content.as_ref().expect("its block is linked");
+    let own = entry.blocks.content.as_ref().expect("its block is linked");
     let watched = entry
-        .watched
+        .blocks.watched
         .get(&watched)
         .expect("the block it holds is linked");
     (own.deliveries, watched.deliveries)

@@ -32,7 +32,7 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
         opened_and_closed(&next_screens(&mut instances)),
         ["open block"]
     );
-    assert!(instances.entries[&INSTANCE].content.is_some());
+    assert!(instances.entries[&INSTANCE].blocks.content.is_some());
 
     be_host_stack::set_access_seen(block, be_block_graph::Access::Join);
     assert_eq!(
@@ -42,7 +42,7 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
     );
     let entry = &instances.entries[&INSTANCE];
     assert!(
-        entry.joined && entry.content.is_none(),
+        entry.blocks.joined && entry.blocks.content.is_none(),
         "a Join member holds no content"
     );
     assert!(
@@ -58,7 +58,7 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
     );
     let entry = &instances.entries[&INSTANCE];
     assert!(
-        !entry.joined && entry.content.is_some(),
+        !entry.blocks.joined && entry.blocks.content.is_some(),
         "its content is attached again"
     );
 }

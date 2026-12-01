@@ -3123,11 +3123,13 @@ Each step lands on its own.
        V8), each mechanical so it rebases onto other work in instances.rs:
        - 5e1a. Built: the leaf modules, which hold no `Instances` (`heads`, `members`,
          `published`, `cuts`); be-host-runtime uses them from there.
-       - 5e1b. The serving state split out of the structs that also hold the screens: an
-         instance's blocks (its watches and replicas, content links, shows, searches, heads,
-         members, previews, what it made) into a struct of their own, and the app's (network,
-         block agents, sharing, its id, services, fetches, owners) into another, by renaming
-         field paths alone, still in be-host-runtime.
+       - 5e1b. Built: the serving state split out of the structs that also hold the screens,
+         by renaming field paths alone, still in be-host-runtime: an instance's blocks (its
+         watches and replicas, content links, shows, searches, heads, members, previews, what
+         it made, whether it joined, its version and staleness) into `InstanceBlocks`
+         (`Instance::blocks`), and the app's (network, block agents, sharing, its id, services,
+         fetches, the epoch, owners, early shows, accepted and relayed ops) into `Serving`
+         (`Instances::serving`).
        - 5e1c. `instances/blocks.rs`, `services.rs` and `network.rs` move onto those structs
          in be-host-blocks, reaching what they need of the rest (events, the file picker,
          editability) through a trait be-host-runtime implements.
