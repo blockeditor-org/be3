@@ -353,7 +353,9 @@ impl Pinned {
 
 /// A link this account made, as its block keeps it until the link is finished: its code, and
 /// what accepting it does.
-#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
+/// No `PartialEq`: its code is a bearer secret, which a derived comparison would compare in
+/// variable time.
+#[derive(Clone, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct KeptLink {
     pub code: Vec<u8>,

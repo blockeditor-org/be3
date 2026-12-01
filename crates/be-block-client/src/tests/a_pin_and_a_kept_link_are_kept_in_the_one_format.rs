@@ -43,7 +43,7 @@ fn a_pin_and_a_kept_link_are_kept_in_the_one_format() {
         };
         let bytes = kept.encode();
         let back = KeptLink::decode(&bytes).expect("reads back");
-        assert!(back == kept, "{back:?} for {kept:?}");
+        assert_eq!((back.made, back.public), (kept.made, kept.public));
         assert_eq!(back.encode(), bytes);
     }
     assert!(KeptLink::decode(&[0xff]).is_none());
