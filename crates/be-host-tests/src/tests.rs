@@ -32,6 +32,7 @@ mod a_dock_grip_menu_row_loses_its_highlight_when_the_pointer_leaves_the_menu;
 mod a_drag_across_an_empty_map_pans_it;
 mod a_files_row_menu_escapes_the_files_where_drive_finds_it;
 mod a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back;
+mod a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves;
 mod a_joined_blocks_tabs_carry_its_menu;
 mod a_joined_demos_tab_bodies_are_in_the_accessibility_tree;
 mod a_local_accounts_block_menus_offer_no_share;
@@ -397,4 +398,23 @@ fn the_add_menu_takes_the_pointer_over_the_splitter_beneath_it(host: &mut HostTe
         !state.contains("cursor ResizeHorizontal"),
         "over the menu the splitter beneath it takes no pointer:\n{state}"
     );
+}
+
+/// Opens the add menu with the pointer over one of its rows, stops the clock with `step on`
+/// (each command then runs one frame) and moves the pointer onto another row in one frame.
+/// Answers what `state` said after that frame.
+fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
+    open_add_to_my_files(host);
+    host.wait("#picker.more");
+    host.run(&["settle"]);
+    let middle = |(x, y, width, height): (f32, f32, f32, f32)| {
+        format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
+    };
+    let from = middle(host.place("#picker.link-existing"));
+    host.run(&["move", &from]);
+    let to = middle(host.place("#picker.import"));
+    host.run(&["clock", "stop"]);
+    host.run(&["step", "on"]);
+    host.run(&["--no-settle", "move", &to]);
+    host.run(&["state"])
 }
