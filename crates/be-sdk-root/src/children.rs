@@ -190,6 +190,9 @@ pub struct Children {
     /// Each editor's latest ask, by the child it names, until the child takes the keyboard or
     /// the ask ends (`keyboard`).
     asks: Vec<Ask>,
+    /// The bodies of joined docks' tabs its editors place that the docks do not show yet, by
+    /// placer and id: an ask naming one waits until they do.
+    unresolved_bodies: Vec<(EditorInstanceId, ChildId)>,
     /// The docks of every editor shown, the outermost `Children`' alone: the others hand theirs
     /// what their editors place.
     docks: Docks,
@@ -1228,6 +1231,7 @@ impl Children {
         let mut asking: HashMap<EditorInstanceId, (u64, ChildId)> = HashMap::default();
         let mut docked = docked_children(&placed);
         self.bodies.clear();
+        self.unresolved_bodies.clear();
         self.unshown.clear();
         self.panels.clear();
         self.windows.clear();
@@ -1257,6 +1261,8 @@ impl Children {
                             raster,
                             space,
                         });
+                    } else {
+                        self.unresolved_bodies.push((placements.instance, child));
                     }
                     continue;
                 }
@@ -1959,7 +1965,8 @@ impl Children {
     /// placer's frame over gives it back on such a press, or Escape in its placer's view, and
     /// so does every child of that view that could take it, as be-host's
     /// `revoke_frame_child` does, so the frame goes to none of its siblings. Their own
-    /// children's likewise.
+    /// children's likewise. A press also ends an ask still waiting for a body the docks do not
+    /// show yet.
     pub fn revoke(&mut self, pressed: &[Pressed]) {
         let mut frames_back = Vec::new();
         for child in &self.shown {
@@ -1993,6 +2000,13 @@ impl Children {
                         .insert((child.placer, child.view, child.child));
                 }
             }
+        }
+        // A press decides where the keyboard goes: an ask still waiting for its child (a tab's
+        // body the docks do not show yet) gives way to it.
+        if pressed.iter().any(|press| !press.escape) {
+            let unresolved = &self.unresolved_bodies;
+            self.asks
+                .retain(|ask| !unresolved.contains(&(ask.editor, ask.child)));
         }
         for child in &self.shown {
             child.editor.nested.borrow_mut().revoke(pressed);
@@ -2076,6 +2090,39 @@ impl Children {
                     Some(layer) => moved = moved.or(Some(KeyboardMove::Into(layer))),
                     None => self.asks.push(ask),
                 }
+                continue;
+            }
+            // The body of a joined dock's tab (a text's own tab in the workspace's dock) takes it
+            // in the layer of the view of the owning editor's that shows there, once drawn.
+            if let Some(body) = self
+                .bodies
+                .iter()
+                .find(|body| body.editor == ask.editor && body.body == ask.child)
+                .cloned()
+            {
+                let owner = self.owner(body.editor, &body.via);
+                // Already within the editor that owns it (its views, or a child it places, which
+                // a press on it gave the keyboard), the keyboard stays, as under be-host.
+                if let (Some(owner), Some(focused)) = (&owner, focused)
+                    && (owner.tab_layers().contains(&focused)
+                        || owner.nested.borrow().holds(focused))
+                {
+                    continue;
+                }
+                let layer = owner.and_then(|owner| {
+                    let (app, _) = owner.hosted()?;
+                    let tabs = owner.tabs.borrow();
+                    let tab = tabs.iter().find(|tab| tab.tab == body.tab)?;
+                    Some(app.layer_id(tab.screen))
+                });
+                match layer.filter(|layer| drawn(*layer)) {
+                    Some(layer) => moved = moved.or(Some(KeyboardMove::Into(layer))),
+                    None => self.asks.push(ask),
+                }
+                continue;
+            }
+            if self.unresolved_bodies.contains(&(ask.editor, ask.child)) {
+                self.asks.push(ask);
                 continue;
             }
             let Some(child) = self
@@ -2207,6 +2254,7 @@ impl Children {
         self.asks.clear();
         self.asked.clear();
         self.bodies.clear();
+        self.unresolved_bodies.clear();
     }
 
     /// The apps of every child shown, any number of levels deep, each with every screen it
