@@ -9,7 +9,7 @@ fn a_held_press_waits_for_the_child_to_take_its_new_size() {
     // Still held: it goes on to the child, which takes its placer's frame.
     assert_eq!(
         handoff.hand(card.bounds(), CHILD, (800.0, 600.0), None),
-        Some(Pointer::Mouse)
+        Some(Some(Pointer::Mouse))
     );
     assert!(handoff.replay(|_| Some(&card), |_| None).is_empty(), "not drawn at its new size yet");
     // What the router sends it meanwhile waits behind the replay, in the window's points.

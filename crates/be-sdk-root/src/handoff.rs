@@ -156,8 +156,8 @@ impl Handoff {
     }
 
     /// A child shown on `layer` was promoted where `within` shows it, in the window's points, to
-    /// be drawn `size` pixels: the press that went down there is replayed in it. Answers the
-    /// pointer still holding it, which goes on to the child.
+    /// be drawn `size` pixels: the press that went down there is replayed in it. Answers whether
+    /// it was, with the pointer still holding it, which goes on to the child.
     /// `laid` is, for a child handed a view of its world, the view it last laid out with.
     pub(crate) fn hand(
         &mut self,
@@ -165,7 +165,7 @@ impl Handoff {
         layer: LayerId,
         size: (f32, f32),
         laid: Option<Option<Rect>>,
-    ) -> Option<Pointer> {
+    ) -> Option<Option<Pointer>> {
         let held = self.held?;
         if !within.contains(held.down)
             || held
@@ -220,7 +220,7 @@ impl Handoff {
             modifiers: held.modifiers,
             since: self.now,
         });
-        held.ended.is_none().then_some(held.pointer)
+        Some(held.ended.is_none().then_some(held.pointer))
     }
 
     /// Keeps what the router sends the child a press is handed to until it is drawn at its new

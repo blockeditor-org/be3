@@ -249,10 +249,15 @@ impl Embedding {
         let laid = pans
             .then(|| laid_view(&self.apps, &self.windows, layer))
             .filter(Option::is_some);
-        if let Some(pointer) = self.handoff.hand(within, layer, size, laid) {
-            let told = self.windows.hand_down(None, pointer, layer);
-            self.forward(told);
+        let Some(held) = self.handoff.hand(within, layer, size, laid) else {
+            return;
+        };
+        // It takes the keyboard as a press on it would.
+        let mut told = self.windows.focus(None, Some(layer));
+        if let Some(pointer) = held {
+            told.extend(self.windows.hand_down(None, pointer, layer));
         }
+        self.forward(told);
         let (apps, windows) = (&self.apps, &self.windows);
         let replay = self.handoff.replay(
             |layer| windows.layer(None, layer),
