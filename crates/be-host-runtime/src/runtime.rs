@@ -2368,7 +2368,10 @@ pub fn resized(app_id: &str, instance: EditorInstanceId, size: Vec2) {
 }
 
 pub fn assigned_size(app_id: &str, instance: EditorInstanceId) -> Option<Vec2> {
-    with(app_id, |runtime| runtime.instances.assigned_size(instance)).flatten()
+    with(app_id, |runtime| {
+        runtime.instances.serving.assigned_size(instance)
+    })
+    .flatten()
 }
 
 pub fn intrinsic_size(app_id: &str, instance: EditorInstanceId) -> Option<Vec2> {
@@ -2811,7 +2814,7 @@ fn apply_offers(runtime: &mut Runtime, instance: EditorInstanceId, region: ViewI
         fit.is_some(),
     );
     if let Some(view) = view {
-        runtime.instances.set_view(instance, view);
+        runtime.instances.serving.set_view(instance, view);
     }
     runtime
         .instances

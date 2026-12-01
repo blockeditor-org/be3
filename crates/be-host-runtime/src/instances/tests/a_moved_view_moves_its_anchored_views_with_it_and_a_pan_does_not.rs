@@ -6,7 +6,7 @@ fn a_moved_view_moves_its_anchored_views_with_it_and_a_pan_does_not() {
     let menu = Rect::from_min_size(pos2(50.0, 50.0), vec2(60.0, 40.0));
     report_anchored(&mut instances, vec![layer(1, 0, menu)]);
 
-    instances.set_view(
+    instances.serving.set_view(
         INSTANCE,
         EditorView {
             rect: Rect::from_min_size(pos2(-30.0, 20.0), SIZE),

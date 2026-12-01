@@ -12,6 +12,7 @@ use be_sdk_app_host::calls::{EditorCall, Outbound};
 
 use super::Serving;
 
+/// What the host knows of a child an instance placed, which the instance hears as its status.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HostChildStatus {
     pub child: ChildId,

@@ -2,6 +2,7 @@
 //! (`InstanceState`'s dialog, card, pick, artifact, menu pick, renders, presence and published
 //! interfaces), and the answers an instance gives the host.
 
+use be_lib_geometry::Vec2;
 use be_sdk_api::app::DialogRequest;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::embed::debug::debug::Call as DebugCall;
@@ -13,8 +14,6 @@ use be_sdk_api::{
 use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
 use std::sync::Arc;
 use uuid::Uuid;
-
-use be_lib_geometry::Vec2;
 
 use super::{EditorView, Focus, InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost};
 

@@ -29,7 +29,7 @@ fn children_of_a_dock_view_holding_the_content_follow_its_camera() {
         rect: Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0)),
         scale: 1.0,
     };
-    instances.set_view(INSTANCE, laid);
+    instances.serving.set_view(INSTANCE, laid);
     configure(&mut instances);
     let mut placements = child(
         Rect::from_min_size(pos2(10.0, 10.0), vec2(20.0, 20.0)),
@@ -43,7 +43,7 @@ fn children_of_a_dock_view_holding_the_content_follow_its_camera() {
         rect: Rect::from_min_size(pos2(0.0, -40.0), vec2(100.0, 100.0)),
         scale: 1.0,
     };
-    instances.set_view(INSTANCE, panned);
+    instances.serving.set_view(INSTANCE, panned);
     configure(&mut instances);
     let (children, _) = instances.host_children(INSTANCE, TAB, rect, rect, Some(panned));
     assert_eq!(

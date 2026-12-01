@@ -100,7 +100,7 @@ pub(super) struct Instances {
     /// of the app itself (`Forwarded`): each is served with no screen of the host's.
     forwarded: bool,
     /// What the host serves the app's editors of their blocks (`Serving`).
-    serving: Serving,
+    pub(super) serving: Serving,
 }
 
 struct Mail {
@@ -1437,10 +1437,6 @@ impl Instances {
         None
     }
 
-    pub(super) fn set_view(&mut self, instance: EditorInstanceId, view: EditorView) {
-        self.serving.set_view(instance, view)
-    }
-
     pub(super) fn presenting(&self, instance: EditorInstanceId) -> bool {
         self.entries
             .get(&instance)
@@ -1463,10 +1459,6 @@ impl Instances {
         let changed = entry.presented != presented;
         entry.presented = presented;
         changed
-    }
-
-    pub(super) fn assigned_size(&self, instance: EditorInstanceId) -> Option<Vec2> {
-        self.serving.assigned_size(instance)
     }
 
     pub(super) fn resized(&mut self, instance: EditorInstanceId, size: Vec2) -> Vec<Outbound> {
@@ -3177,10 +3169,6 @@ fn through(rect: Rect, laid_view: EditorView, view: EditorView) -> Rect {
         rect.size() * scale,
     )
 }
-
-/// The statuses of the children an instance placed in its view `region` that changed since
-/// those `reported`, which it keeps for the next time: the message that tells the editor, if
-/// any did. A child left out of `statuses` is no longer reported.
 
 fn followed_clip(child: &ChildPlacement, laid_view: EditorView, view: EditorView) -> Rect {
     let clip = child.clip;
