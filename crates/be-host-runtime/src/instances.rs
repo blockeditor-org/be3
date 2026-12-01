@@ -1744,6 +1744,12 @@ impl Instances {
         self.heard.forget();
         self.program_editors.again();
         self.announced.clear();
+        debug_assert!(
+            self.entries
+                .keys()
+                .all(|instance| self.serving.blocks.contains_key(instance)),
+            "every instance is served"
+        );
         for (instance, entry) in &mut self.entries {
             if let Some(blocks) = self.serving.blocks.get_mut(instance) {
                 forget_opened(
