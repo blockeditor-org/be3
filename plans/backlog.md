@@ -360,22 +360,6 @@ Fixed items are removed as they land.
   invisible empty Text entity, as an undo step. Done: plans/deferred/canvas.md,
   step 4 (a draft written on its first keystroke), with its test.
 
-## 36. Deliveries that come with a frame
-
-An app asks no frame of its own for an `Input` delivery, since every host sends
-input through `send_for_frame` (be-sdk `Runtime::step`). Actions
-(`AppCall::RunAction`, `NodeAction`) always come the same way on both hosts
-(runtime.rs `send_for_frame` callers, be-sdk-root embedded.rs), yet the app
-still asks a frame for them, so each leaves an empty frame after it. Editor
-calls and events can't be excluded blanket-wise: several reach the app through
-plain `send` (menu_pick, show_dialog, dismiss, commit_creation, resized,
-set_presence_visible, report_child_details) and the app can't tell them apart.
-Route those through `send_for_frame` too, or mark the deliveries that come with
-a frame, then let the app ask nothing for any of them. Under `--own-ui`, a
-present that lands after layout also costs one spare host frame
-(`compositor::notify_after_layout`); that goes with be-host's own UI.
-
-
 ## 40. Windows desktop picking
 
 Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/windows.md); none of it has run on real Windows yet:

@@ -89,12 +89,10 @@ impl Runtime {
                 }
                 delivery => {
                     draw |= matches!(delivery, Delivery::Draw { .. });
-                    // Every host asks for a frame for the input it sends (`Run::send_for_frame`),
-                    // so input asks for none of its own: asked again, it would reach the host
-                    // while that frame is in flight and have it ask for one more after it, an
-                    // empty frame the next input then waits behind.
-                    let input = matches!(delivery, Delivery::Input(_));
-                    changed |= self.screens.deliver(delivery) && !input;
+                    // Every host asks for a frame for what comes with one, so it asks for none
+                    // of its own (`Delivery::comes_with_frame`).
+                    let framed = delivery.comes_with_frame();
+                    changed |= self.screens.deliver(delivery) && !framed;
                 }
             }
             if self.session.state() == State::Closed {
