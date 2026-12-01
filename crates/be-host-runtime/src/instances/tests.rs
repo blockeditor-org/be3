@@ -1,9 +1,9 @@
 use super::*;
 use crate::EditorBlock;
 use be_block_content::BlockContent as _;
-use be_sdk_api::{Input, OpeningKind};
 use be_sdk_api::embed::blocks::{self as wire, Call};
 use be_sdk_api::ops::OpId;
+use be_sdk_api::{Input, OpeningKind};
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use beui::Pos2;
 
