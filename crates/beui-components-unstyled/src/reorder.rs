@@ -279,12 +279,13 @@ fn slot_at<K: Clone + Eq + Hash, P>(state: &State<K, P>, keys: &[K], span: (f32,
 }
 
 /// Says where `key` went for a screen reader, in this list's live region: a row moved within
-/// it, or one from elsewhere that arrived (its source, and the live region the carry spoke in,
+/// it, or one that arrived from another list. A row moved between lists is said by the list it
+/// lands in; the list it left says nothing (its row, and the live region the carry spoke in,
 /// went with the move).
-fn announce<K: Clone, P>(state: &State<K, P>, key: Option<&K>, index: usize, count: usize) {
-    let name = match key {
-        Some(key) if !state.text.is_empty() => state.text.call(key.clone()),
-        _ => "Item".to_owned(),
+fn announce<K: Clone, P>(state: &State<K, P>, key: &K, index: usize, count: usize) {
+    let name = match state.text.is_empty() {
+        true => "Item".to_owned(),
+        false => state.text.call(key.clone()),
     };
     state
         .announcement
@@ -563,7 +564,7 @@ where
         state.visited.set(false);
         mark_move(state);
         if let Some(own) = &own {
-            announce(state, Some(own), index, keys.len());
+            announce(state, own, index, keys.len());
         }
         (from != Some(index)).then(|| ReorderMove {
             payload,
@@ -576,19 +577,18 @@ where
         return;
     };
     let arrived = moved.key.is_none().then(|| moved.payload.clone());
-    let index = moved.index;
     stored.with(|state| state.on_move.call(moved));
-    // A row from elsewhere is announced here, where it lands, once the app has taken it in:
-    // by its own name and place if it is shown now, else as an item at the place it was let go.
+    // A row from elsewhere is announced here, where it lands, by its own name and place once
+    // the app has taken it in. One the app did not take glides back and is said nowhere: it
+    // did not move. (Payloads are unique among a list's rows, so the first match is the row.)
     if let Some(payload) = arrived {
         stored.with(|state| {
             let keys = state.keys.get_untracked();
             let shown = keys
                 .iter()
                 .position(|key| state.payload.call(key.clone()).as_ref() == Some(&payload));
-            match shown {
-                Some(at) => announce(state, Some(&keys[at]), at, keys.len()),
-                None => announce(state, None, index, keys.len() + 1),
+            if let Some(at) = shown {
+                announce(state, &keys[at], at, keys.len());
             }
         });
     }
@@ -619,7 +619,7 @@ where
             .collect();
         mark_move(state);
         state.raised.set(Some(key.clone()));
-        announce(state, Some(&key), to, keys.len());
+        announce(state, &key, to, keys.len());
         Some(ReorderMove {
             payload: state.payload.call(key.clone())?,
             key: Some(key.clone()),
@@ -666,6 +666,8 @@ pub fn Reorder<K, P>(
     value: Prop<Vec<K>>,
     spring: Spring,
     #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
+    /// The payload a row's carry holds, which names it on the board: unique among the rows of
+    /// every list it can move between (a row arriving from another list is found by it).
     payload: Func<K, Option<P>>,
     accepts: Option<Func<P, bool>>,
     #[prop(default = false)] disabled: Prop<bool>,
