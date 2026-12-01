@@ -6381,6 +6381,12 @@ impl<H: Host> Replicas<H> {
                 open.publishing += 1;
                 let epoch = open.epoch;
                 let local = made_up || self.keeping || !peer.pending_commits(block).is_empty();
+                // A made-up session numbers on from the server's order its device kept: a seal
+                // of only what the server numbered counts the server's order, and a journal the
+                // server answers later is found to reach it (`journal_for`), rather than merged
+                // with it as a head holding none of its entries.
+                let offline = made_up
+                    && sealed_through.is_none_or(|through| !server_numbered(peer, block, through));
                 let bookmark = self.bookmarks.remove(&block);
                 let publishing = Arc::new(Publishing::default());
                 self.published += 1;
@@ -6419,7 +6425,7 @@ impl<H: Host> Replicas<H> {
                     .sealed_through(
                         sealed_through.map(|sequence| be_block_commit::SealedThrough {
                             sequence,
-                            offline: made_up,
+                            offline,
                             restarts,
                         }),
                     )
@@ -6711,6 +6717,37 @@ fn cannot_join<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -> b
 fn numbered_here<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -> bool {
     peer.sealed_journal(block)
         .is_some_and(|journal| journal.entries.iter().any(|entry| entry.received.is_none()))
+}
+
+/// Whether this device's journal of `block` holds every entry of its order past its base through
+/// `through` as the server numbered them, on a base the server holds: a seal through there
+/// counts the server's order, though made in a session the host made up.
+fn server_numbered<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    through: u64,
+) -> bool {
+    let Some(journal) = peer.sealed_journal(block) else {
+        return false;
+    };
+    if journal
+        .base
+        .commit
+        .is_some_and(|base| peer.pending_commits(block).contains(&base))
+    {
+        return false;
+    }
+    let mut next = journal.base.sequence + 1;
+    for entry in &journal.entries {
+        if entry.sequence > through {
+            break;
+        }
+        if entry.sequence != next || entry.received.is_none() {
+            return false;
+        }
+        next += 1;
+    }
+    next > through
 }
 
 /// Joins `block`'s session, for a replica that shows before it has (`Replicas::open`).
