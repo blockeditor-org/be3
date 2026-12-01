@@ -1,4 +1,4 @@
-use accesskit::{HasPopup, Node, Role};
+use accesskit::HasPopup;
 use beui_view::types::icons::Glyph;
 
 use crate as unstyled;
@@ -25,15 +25,9 @@ pub fn PopupTrigger(
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
     #[prop(default = false)] capture_presses: Prop<bool>,
-    #[prop(default = Node::new(Role::Button))] accessibility: Prop<Node>,
     on_click: Callback<()>,
     on_focus_change: Callback<bool>,
 ) -> NodeId {
-    let accessibility = create_memo(move || {
-        let mut node = accessibility.get();
-        node.set_has_popup(popup);
-        node
-    });
     view! {
         <unstyled::Button
             label
@@ -44,7 +38,7 @@ pub fn PopupTrigger(
             tab_stop
             capture_presses
             expanded={open}
-            accessibility={accessibility}
+            has_popup={popup}
             on_focus_change={on_focus_change}
             on_click={move || match click_opens.get_untracked() {
                 true => open.update(|open| *open = !*open),

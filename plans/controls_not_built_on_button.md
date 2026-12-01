@@ -164,7 +164,20 @@ double click and Enter on a `ListRow` report `on_activate` and Space does not, a
 node is a selected `ListBoxOption`. No paintings change unless a focus ring moves. If one
 does, accept it and say so in the PR.
 
-### 5. Link
+### 5. Link (done)
+
+Done: `unstyled::Link` (role `Link` with its URL, `label`, `glyph`, `href`, `disabled`,
+`on_click`, a `LinkHandle` and a `LinkApi`; an `<a>` the browser follows on the HTML core,
+with no `href` while disabled), which `styled::Link` sits on and beui-demo's Pressing page
+shows with a face of its own. Button has no `href` and no `<a>` branch, only `submit`'s, and no
+`accessibility`: its node comes from `role` (a debug assertion holds it to `Button`,
+`DisclosureTriangle`, `RadioButton` or `Switch`) and typed props, two of them new:
+`has_popup` (`PopupTrigger` passes it, and `PopupTrigger`, `Popover` and `MenuButton` lost
+their own raw node props, which nothing passed) and `status`, a state read out after the name
+that no tooltip shows (be-app-desktop's window chips: "Not running", "Hidden"). Tests:
+beui-host's `a_link_reads_as_a_link_with_its_url` and the HTML core's
+`a_disabled_link_has_no_href_on_the_html_core`.
+
 
 Add `unstyled::Link`: role `Link`, `href`, `disabled`, `on_click`. On the HTML core it is
 an `html::A`, which is the `href` branch now in button.rs. It has a handle with hover, active and
@@ -175,12 +188,11 @@ Tests: the HTML-core link test and paintings stay the same. Add a beui-host test
 is a `Link` node with its URL, and that a disabled Link has no `href` on the HTML core.
 Add unstyled Link to beui-demo next to the styled one.
 
-### 6. Guides
+### 6. Guides (done)
 
-guides/beui/components.md: state what Button is for (the second paragraph above, in one
-sentence), and name `MenuItem`, `ComboBoxTrigger` and `Link` (`CompositeItem`/`Roving` have a
-Composites bullet under Controls since step 2, and guides/beui_keyboard.md's Control
-conventions say composites use `Roving`).
+guides/beui/components.md's Buttons bullet says what Button is for and names `CompositeItem`,
+`MenuEntry`, `ListRow`, `Link` and `ComboBoxTrigger`; its Composites bullet covers `Roving`;
+guides/beui_keyboard.md's Control conventions say composites use `Roving`.
 
 ## Decisions to respect
 

@@ -1,4 +1,4 @@
-use accesskit::{HasPopup, Node, Role};
+use accesskit::HasPopup;
 use beui_view::types::icons::Glyph;
 
 use crate::menu::MenuItem;
@@ -29,7 +29,6 @@ pub fn MenuButton(
     #[prop(default = Placement::Menu)]
     placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
-    accessibility: Option<Prop<Node>>,
     on_click: Callback<()>,
     on_secondary_click: Callback<()>,
     on_middle_click: Callback<()>,
@@ -49,7 +48,6 @@ pub fn MenuButton(
             click_opens
             tab_stop
             capture_presses
-            accessibility={accessibility.unwrap_or_else(|| Prop::Static(Node::new(Role::Button)))}
             on_click={on_click}
             content={trigger}
         />

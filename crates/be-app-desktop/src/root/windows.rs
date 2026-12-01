@@ -1,5 +1,4 @@
 use be_sdk_beui::beui::Placement;
-use be_sdk_beui::beui::accesskit::{Node, Role, Toggled};
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::dock_host::unstyled::{DockArea, holding_area};
 use be_sdk_beui::beui::icons::{
@@ -403,19 +402,14 @@ fn WindowChip(
     let ringing = bell_flash(workspace.tab_rung(tab));
     let editor = workspace.editor();
     let picks = super::picker::picks(editor);
-    let accessibility = create_memo(move || {
-        let mut node = Node::new(Role::Button);
-        node.set_toggled(Toggled::from(focused.get()));
-        let state = match (waiting, shown.get()) {
-            (true, _) if picks.get() => Some("Not shown"),
-            (true, _) => Some("Not running"),
-            (false, false) => Some("Hidden"),
-            (false, true) => None,
-        };
-        if let Some(state) = state {
-            node.set_description(state);
+    let status = create_memo(move || {
+        match (waiting, shown.get()) {
+            (true, _) if picks.get() => "Not shown",
+            (true, _) => "Not running",
+            (false, false) => "Hidden",
+            (false, true) => "",
         }
-        node
+        .to_owned()
     });
     let face = NodeRef::new();
     create_effect(move || {
@@ -512,7 +506,8 @@ fn WindowChip(
                 glyph={move || tab_glyph.get().or(Some(ICON_APP_WINDOW))}
                 icon_only={icons}
                 press_focus=false
-                accessibility
+                toggled={focused}
+                status
                 @node_ref=&face
                 @test_id={prefix.clone()}
                 on_click={move || windows.choose(chip)}
