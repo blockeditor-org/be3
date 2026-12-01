@@ -1,11 +1,14 @@
 //! A keyed collection of tiles that wrap into rows, as icons in a file manager do: the tree's
 //! sibling, with the same props for the same things (`keys`, `item`, `selected`, `menu`,
-//! `pastes` and `on_paste`, `on_select`, `on_open`, `on_edit`).
+//! `pastes` and `on_paste`, `on_select`, `on_open`, `on_edit`), and its drags (`reorder`,
+//! `on_drag_start`, the api's `drag_over` and `drag_end`).
 
+use std::cell::RefCell;
 use std::hash::Hash;
 
 use accesskit::{Node, Role};
 
+use crate::reorder::{Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle};
 use crate::roving::{
     CompositeItem, CompositeItemHandle, ItemMenus, Navigation, Roving, RovingLayout, RovingOptions,
     WithMenu, menu_of,
@@ -13,13 +16,33 @@ use crate::roving::{
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{ClipItem, Direction, Key, KeyPress};
+use beui_view::types::{ClipItem, Direction, Key, KeyPress, PointerPress, Pos2};
+
+/// How far into a tile, from either side, a drop goes beside it rather than into it, where the
+/// tile takes a drop into it.
+const EDGE_BAND: f32 = 0.25;
 
 /// What a tile says of itself: its accessible name, which typing jumps by, and a description.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TileItem {
     pub label: String,
     pub description: String,
+}
+
+/// Where a tile carried over the grid would go: into a tile, or among the tiles after `after`
+/// (first with `None`). The tree's `TreeDrop`, without a parent: the grid shows one
+/// container's children.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TileDrop<K> {
+    Into(K),
+    Among { after: Option<K> },
+}
+
+/// The tile a drag is over, and where it would go there, if anywhere.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TileDragOver<K> {
+    pub tile: K,
+    pub drop: Option<TileDrop<K>>,
 }
 
 /// What a tile's face is drawn from.
@@ -40,6 +63,12 @@ struct State<K: 'static> {
     on_edit: Callback<K>,
     menu: Option<ItemMenus<K>>,
     grid: NodeRef,
+    keys: Memo<Vec<K>>,
+    spacing: f32,
+    on_drag_start: Callback<K>,
+    parting: StoredCell<Option<ReorderHandle<K, ()>>>,
+    over: Stored<RefCell<Option<TileDragOver<K>>>>,
+    settling: StoredCell<bool>,
 }
 
 impl<K> Clone for State<K> {
@@ -77,6 +106,129 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
     pub fn node(&self) -> NodeId {
         self.0.grid.get()
     }
+
+    /// A drag at `at` over the grid, or gone with `None`: the tile it is over and where it
+    /// would go there, the first of the places `allow` takes. Into a tile it takes, from its
+    /// middle (all of it but a quarter at each side); else beside it, after the tile before
+    /// on its left half and after it on its right. Given `reorder`, the tiles part where a
+    /// drop among them would go. Between tiles, it keeps the last answer.
+    pub fn drag_over(
+        &self,
+        at: Option<Pos2>,
+        allow: impl Fn(&TileDrop<K>) -> bool,
+    ) -> Option<TileDragOver<K>> {
+        let state = self.0;
+        state.settling.set(false);
+        let Some(at) = at else {
+            state.over.value().borrow_mut().take();
+            if let Some(parted) = state.parting.get() {
+                parted.hover(None);
+            }
+            return None;
+        };
+        let keys = state.keys.get_untracked();
+        let within = state
+            .grid
+            .try_get()
+            .and_then(|grid| measure(grid).get_untracked().map(|measured| measured.rect))
+            .is_some_and(|grid| grid.contains(at));
+        let parted = state.parting.get();
+        let found = keys.iter().enumerate().find_map(|(index, key)| {
+            let rect = match parted {
+                Some(parted) => parted.resting(key)?,
+                None => measure(state.keyed.node_of(key)?).get_untracked()?.rect,
+            };
+            rect.contains(at).then_some((index, rect))
+        });
+        let over = match (found, within) {
+            (Some((index, rect)), true) => {
+                let fraction = (at.x - rect.left()) / rect.width().max(1.0);
+                let drop = resolve(&keys, index, fraction, &allow);
+                if let Some(parted) = parted {
+                    part(&keys, parted, drop.as_ref(), rect.width() + state.spacing);
+                }
+                Some(TileDragOver {
+                    tile: keys[index].clone(),
+                    drop,
+                })
+            }
+            (None, true) => state.over.value().borrow().clone(),
+            (_, false) => {
+                if let Some(parted) = parted {
+                    parted.hover(None);
+                }
+                None
+            }
+        };
+        *state.over.value().borrow_mut() = over.clone();
+        over
+    }
+
+    /// The drag is over: the tiles close the gap they parted for it, or, given `settle` (the
+    /// drop moved a tile there), keep it open until the keys change.
+    pub fn drag_end(&self, settle: bool) {
+        let state = self.0;
+        state.over.value().borrow_mut().take();
+        let Some(parted) = state.parting.get() else {
+            return;
+        };
+        match settle && parted.gap.with_untracked(Option::is_some) {
+            true => state.settling.set(true),
+            false => parted.hover(None),
+        }
+    }
+}
+
+fn resolve<K: Clone>(
+    keys: &[K],
+    index: usize,
+    fraction: f32,
+    allow: &dyn Fn(&TileDrop<K>) -> bool,
+) -> Option<TileDrop<K>> {
+    let key = &keys[index];
+    let into = TileDrop::Into(key.clone());
+    let edge = match allow(&into) {
+        true => EDGE_BAND,
+        false => 0.5,
+    };
+    let before = TileDrop::Among {
+        after: index.checked_sub(1).map(|at| keys[at].clone()),
+    };
+    let after = TileDrop::Among {
+        after: Some(key.clone()),
+    };
+    let candidates = match fraction {
+        fraction if fraction < edge => vec![before, into],
+        fraction if fraction > 1.0 - edge => vec![after, into],
+        _ => vec![into],
+    };
+    candidates.into_iter().find(|drop| allow(drop))
+}
+
+fn part<K: Clone + Eq + Hash + 'static>(
+    keys: &[K],
+    parted: ReorderHandle<K, ()>,
+    drop: Option<&TileDrop<K>>,
+    size: f32,
+) {
+    let Some(TileDrop::Among { after }) = drop else {
+        parted.hover(None);
+        return;
+    };
+    let next = match after {
+        None => 0,
+        Some(after) => match keys.iter().position(|key| key == after) {
+            Some(at) => at + 1,
+            None => {
+                parted.hover(None);
+                return;
+            }
+        },
+    };
+    parted.part(Some(ReorderGap {
+        before: keys.get(next).cloned(),
+        size,
+    }));
 }
 
 /// Tiles in rows that wrap, each `tile` builds the face of, each a `CompositeItem` on the
@@ -89,6 +241,10 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
 /// F2 reports `on_edit`, and `menu` gives a tile its context menu. The grid takes the
 /// clipboard formats `pastes` names for the focused tile and reports a paste as `on_paste`
 /// with its key: one paste listener on the grid, which a paste reaches along the focus path.
+/// A press that travels the drag threshold reports `on_drag_start` and drops its click, so a
+/// tile can be carried out without being selected; whoever carries it asks the api's
+/// `drag_over` where it would go. Given `reorder`, the tiles part where a drop among them
+/// would go, and settle on that spring.
 #[component]
 pub fn TileGrid<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<TileGridApi<K>>,
@@ -98,11 +254,13 @@ pub fn TileGrid<K>(
     #[prop(default = 0.0)] spacing: f32,
     tile_test_id: Option<Func<K, String>>,
     menu: Option<ItemMenus<K>>,
+    reorder: Option<Spring>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_select: Callback<K>,
     on_open: Callback<K>,
     on_edit: Callback<K>,
+    on_drag_start: Callback<K>,
     #[prop(children)] tile: Option<RenderFn<TileHandle<K>, NodeId>>,
 ) -> NodeId
 where
@@ -123,26 +281,69 @@ where
         on_edit,
         menu,
         grid,
+        keys,
+        spacing,
+        on_drag_start,
+        parting: StoredCell::new(None),
+        over: store(RefCell::default()),
+        settling: StoredCell::new(false),
     };
     api.fill(TileGridApi(state));
     component_accessibility(Node::new(Role::ListBox));
     keyed.listen_pastes(grid, pastes, on_paste);
+    // A gap kept open for a drop closes once the keys change to show the tile in it.
+    create_effect(move || {
+        keys.track();
+        if state.settling.replace(false)
+            && let Some(parted) = state.parting.get()
+        {
+            parted.shut();
+        }
+    });
+    let tiles = move |parted: Option<ReorderHandle<K, ()>>| {
+        view! {
+            <List @node_ref=&grid direction=Direction::Horizontal wrap=true spacing>
+                <ForEach value={keys} handle={parted.map(|parted| parted.rows)}>|key: K| {
+                    let item = create_memo({ let key = key.clone(); move || item.call(key.clone()) });
+                    let shown = view! {
+                        <Tile
+                            tile_key={key.clone()}
+                            item
+                            selected={selection.memo(Some(key.clone()))}
+                            named={tile_test_id.call(key.clone())}
+                            state
+                            tile
+                        />
+                    };
+                    match parted {
+                        None => shown,
+                        Some(parted) => view! {
+                            <ReorderItem reorder={parted} item={key}>|_: ReorderItemHandle| {
+                                shown
+                            }</ReorderItem>
+                        },
+                    }
+                }</ForEach>
+            </List>
+        }
+    };
+    let Some(spring) = reorder else {
+        return tiles(None);
+    };
+    // The tiles carried are the host's drag, not the `Reorder`'s: it only parts them.
     view! {
-        <List @node_ref=&grid direction=Direction::Horizontal wrap=true spacing>
-            <ForEach value={keys}>|key: K| {
-                let item = create_memo({ let key = key.clone(); move || item.call(key.clone()) });
-                view! {
-                    <Tile
-                        tile_key={key.clone()}
-                        item
-                        selected={selection.memo(Some(key.clone()))}
-                        named={tile_test_id.call(key.clone())}
-                        state
-                        tile
-                    />
-                }
-            }</ForEach>
-        </List>
+        <Reorder
+            value={keys}
+            spring
+            direction=Direction::Horizontal
+            payload={Func::new(|_: K| None::<()>)}
+            preview={|_: ()| view! {
+                <Frame />
+            }}
+        >|parted: ReorderHandle<K, ()>| {
+            state.parting.set(Some(parted));
+            tiles(Some(parted))
+        }</Reorder>
     }
 }
 
@@ -159,13 +360,25 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let tile_menu = menu_of(state.menu, &tile_key);
-    let (press_key, typed_key, select_key, open_key, face_key) = (
+    let (press_key, typed_key, select_key, open_key, face_key, drag_key) = (
+        tile_key.clone(),
         tile_key.clone(),
         tile_key.clone(),
         tile_key.clone(),
         tile_key.clone(),
         tile_key.clone(),
     );
+    // Whether the press under way has dragged: its release is then no click.
+    let dragged = StoredCell::new(false);
+    let carried = move |_: PointerPress| {
+        if !dragged.replace(true) {
+            state.on_drag_start.call(drag_key.clone());
+        }
+    };
+    let drags = match state.on_drag_start.is_empty() {
+        true => Callback::empty(),
+        false => Callback::new(carried),
+    };
     view! {
         <CompositeItem
             @test_id={named}
@@ -175,7 +388,13 @@ where
             label={move || item.get().label}
             description={move || item.get().description}
             selected={move || Some(selected.get())}
-            on_click={move || choose(state, &select_key)}
+            on_click={move || {
+                if !dragged.replace(false) {
+                    choose(state, &select_key);
+                }
+            }}
+            on_press={move |_: PointerPress| dragged.set(false)}
+            on_drag={drags}
             on_activate={move || open(state, &open_key)}
             on_key={move |press: KeyPress| key_press(state, &press_key, press)}
             on_text={move |text: String| typeahead(state, &typed_key, &text)}

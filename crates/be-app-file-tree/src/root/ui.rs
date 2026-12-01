@@ -8,7 +8,7 @@ use be_sdk_beui::beui::clipboard::formats;
 use be_sdk_beui::beui::icons::{Glyph, ICON_MOVE, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{ClipItem, Color32, NodeId, Rect};
+use be_sdk_beui::beui::{ClipItem, Color32, NodeId, Pos2, Rect};
 use be_sdk_beui::{AccountRole, BlockFilter, Drag, Editor, Press, RoleWatch, phone_layout};
 use be_sdk_beui::{BlockParent, DropAction};
 use be_sdk_database::tags::{ShownTag, TagChip};
@@ -224,7 +224,14 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     editor.content(&content_node);
     let carrying = Carrying::default();
     create_effect(move || {
-        let landed = arrival(editor, held, rows, tree_ref, drag, &carrying);
+        let target = match display.get() {
+            Display::Tree => tree_ref.try_get().map(Landing::Tree),
+            Display::SmallIcons | Display::LargeIcons => {
+                let container = focus.with(|focus| focus.as_ref().map(|focus| focus.row.key.clone()));
+                tools.grid_api.try_get().zip(container).map(|(grid, container)| Landing::Icons(grid, container))
+            }
+        };
+        let landed = arrival(editor, held, rows, target, drag, &carrying);
         landing.set(landed);
     });
     view! {
@@ -261,7 +268,9 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                                     focus
                                                     shown={shown_keys}
                                                     selected={focused}
+                                                    outline={outline}
                                                     on_open={open}
+                                                    on_drag_start={start}
                                                 />
                                             };
                                         }
@@ -876,16 +885,57 @@ pub(crate) type Held = Stored<std::cell::RefCell<Option<Carried>>>;
 /// elsewhere starts.
 type Carrying = std::cell::Cell<bool>;
 
+/// What a drag over the files lands on: the tree's rows, or the icons' tiles, the children of
+/// the container zoomed into, which a drop among them goes among.
+#[derive(Clone)]
+enum Landing {
+    Tree(TreeApi<RowKey>),
+    Icons(TileGridApi<RowKey>, RowKey),
+}
+
+impl Landing {
+    fn drag_over(
+        &self,
+        at: Option<Pos2>,
+        allow: impl Fn(&TreeDrop<RowKey>) -> bool,
+    ) -> Option<TreeDragOver<RowKey>> {
+        match self {
+            Self::Tree(tree) => tree.drag_over(at, allow),
+            Self::Icons(grid, container) => {
+                let among = |drop: TileDrop<RowKey>| match drop {
+                    TileDrop::Into(key) => TreeDrop::Into(key),
+                    TileDrop::Among { after } => TreeDrop::Among {
+                        parent: Some(container.clone()),
+                        after,
+                    },
+                };
+                let over = grid.drag_over(at, |drop| allow(&among(drop.clone())))?;
+                Some(TreeDragOver {
+                    row: over.tile,
+                    drop: over.drop.map(among),
+                })
+            }
+        }
+    }
+
+    fn drag_end(&self, settle: bool) {
+        match self {
+            Self::Tree(tree) => tree.drag_end(settle),
+            Self::Icons(grid, _) => grid.drag_end(settle),
+        }
+    }
+}
+
 fn arrival(
     editor: Editor,
     held: Held,
     rows: Memo<Vec<Row>>,
-    tree: ComponentRef<TreeApi<RowKey>>,
+    tree: Option<Landing>,
     drag: ReadSignal<Option<Drag>>,
     carrying: &Carrying,
 ) -> Option<(RowKey, bool)> {
     let drag = drag.get();
-    let tree = tree.try_get()?;
+    let tree = tree?;
     let Some(drag) = drag else {
         if carrying.replace(false) {
             tree.drag_over(None, |_| false);

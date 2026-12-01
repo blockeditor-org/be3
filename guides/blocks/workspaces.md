@@ -51,7 +51,7 @@ folders, and a row's menu renames it in place.
 Every block with children lists them the same way there, a folder or a text block alike.
 Its View menu (in the row's menu, and in the tool bar zoomed into it) chooses a tree (the
 default), small icons or large icons (a grid of tiles, each the block's thumbhash or icon,
-shown zoomed into it), and an order: the block's own (the default, the only one rows are
+shown zoomed into it, whose tiles are dragged and dropped on as rows are), and an order: the block's own (the default, the only one rows are
 dragged among) or a sort by name, kind, newest or size, which leaves the stored order alone
 and marks the container's row. Each container's choice is the files' view state
 (decisions/file_tree_arrangements_live_in_the_view.md).
