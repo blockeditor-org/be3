@@ -191,6 +191,7 @@ Landed on 2026-11-24:
 - `peers-preview-held-edits`: peers see a held edit as a tentative layer (by client, then layer number) before it is released; an absorbed operation drops an earlier set only when nothing else reads the field; layers leave once the order passes their commit, and oversized layers (count or bytes) are not shown.
 - `unnamed-parts-ledger`: a collection passes over parts claimed or pinned while it walked; the ledger keeps an object's first note; presence walks count as one access; a store with no identity is never collected.
 - `owner-lowering-unkept`: unsure marks and their refs rows change under one lock; a log whose awaited row the refs refused stays unsure until it is kept; an edit whose log stays withheld is set aside as Withheld, to restore later.
+- `ci-old-prs`: CI no longer installs Python Playwright for checkouts from before the Node rasterizer; AGENTS.md says workflows serve the current tree only and may break old pull requests' CI.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
