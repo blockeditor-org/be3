@@ -4133,7 +4133,13 @@ impl<H: Host> Replicas<H> {
                     .named(reach::reused(&merged.content.parts));
             }
             match saved {
-                Saved::Published(head) | Saved::Unchanged(head) => remote = Some(head),
+                // The open replica is told of the merge as of a head this device wrote
+                // (`moved_here`): it holds the commits merged, kept here, which the server's
+                // head it was told before does not, and no one else tells it of this one.
+                Saved::Published(head) | Saved::Unchanged(head) => {
+                    self.moved_here(block, head);
+                    remote = Some(head);
+                }
                 // The merge waits in the outbox behind what goes first, and the server does not
                 // have it: the next drain sends them in order.
                 Saved::Kept(_) => {

@@ -444,7 +444,8 @@ the connection a stopping stack closed.
 - **Draining on connect.** The worker drains the outbox in a task
   (`Tasks::sync`), merges each `Diverged` block (`Replicas::merge_diverged`:
   `Peer::reconcile`, then the module's three-way merge, published with the
-  local commit as an extra parent), and only then rejoins open blocks. It
+  local commit as an extra parent, and an open replica moved to it as to any
+  head this device wrote, `moved_here`), and only then rejoins open blocks. It
   drains again after restoring unsent edits, after keeping, and every
   `OUTBOX_RETRY` while something waits. A drain that kept a change it failed
   to send, or that the server refused for now (`Drained::Failed`, `Refused`),
