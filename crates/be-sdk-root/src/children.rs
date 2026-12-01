@@ -587,13 +587,7 @@ impl Editor {
                 };
                 // The children it places, any number of levels deep: a gesture over one moves
                 // this camera, the outermost, as under be-host.
-                let covers = self
-                    .nested
-                    .borrow()
-                    .screens()
-                    .into_iter()
-                    .map(|(_, _, layer)| layer)
-                    .collect();
+                let covers = self.nested.borrow().covered_layers();
                 let placed = self.nested.borrow().placed_editors();
                 let floating = app.floating(request.screen);
                 let pan = self.pan_mode();
@@ -2398,6 +2392,31 @@ impl Children {
         placed
     }
 
+    /// The layers every child shown shows on, any number of levels deep, as the settle under
+    /// way shows them (`Child::shown_layer`, since `Child::layer` is caught up only once told):
+    /// the gestures over them move the camera of the editor placing them.
+    pub(crate) fn covered_layers(&self) -> Vec<LayerId> {
+        let mut layers = Vec::new();
+        for child in &self.shown {
+            let Some((app, editor)) = child.hosted() else {
+                continue;
+            };
+            if let (Some(_), Some(layer)) = (
+                app.layer(child.screen(editor), pos2(0.0, 0.0)),
+                child.shown_layer(),
+            ) {
+                layers.push(layer);
+            }
+            for tab in child.editor.tabs.borrow().iter() {
+                if app.layer(tab.screen, pos2(0.0, 0.0)).is_some() {
+                    layers.push(app.layer_id(tab.screen));
+                }
+            }
+            layers.extend(child.editor.nested.borrow().covered_layers());
+        }
+        layers
+    }
+
     /// The apps of every child shown, any number of levels deep, each with every screen it
     /// painted and the id of the layer showing it: what the root's paintings carry.
     pub fn screens(&self) -> Vec<(Embedded, ScreenId, LayerId)> {
@@ -2407,10 +2426,7 @@ impl Children {
                 continue;
             };
             let screen = child.screen(editor);
-            // The layer as this settle shows it, before `layer` is caught up, when a camera asks
-            // which layers its editor's children show on.
-            let layer = child.layer.or_else(|| child.shown_layer());
-            if let (Some(_), Some(layer)) = (app.layer(screen, pos2(0.0, 0.0)), layer) {
+            if let (Some(_), Some(layer)) = (app.layer(screen, pos2(0.0, 0.0)), child.layer) {
                 screens.push((app.clone(), screen, layer));
             }
             for tab in child.editor.tabs.borrow().iter() {
