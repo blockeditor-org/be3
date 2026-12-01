@@ -80,20 +80,16 @@ pub(crate) fn Stage(
     });
     let bar = create_signal(Rect::ZERO);
 
+    let canvas_rect = editor.canvas_rect();
     // The table's camera in the frame's points, which the pointer, the hand bar and the
-    // carries are in: the canvas is the content, so its corner is where the content was laid.
+    // carries are in: the canvas is the content, so its corner is where it was laid out.
     let view_now = move || {
-        let corner = editor.content_rect().min;
+        let corner = canvas_rect.get_untracked().min;
         canvas.get_untracked().map_or_else(
             || CanvasView::new(corner, 1.0),
             |view| CanvasView::new(view.origin + corner.to_vec2(), view.scale),
         )
     };
-    // Flights and the lifted piece are drawn at their places in the frame, over the stage:
-    // its canvas's view takes the stage's corner off them.
-    let stage_corner = create_signal(Vec2::ZERO);
-    let screen_view =
-        create_memo(move || Some(CanvasView::new(Pos2::ZERO - stage_corner.get(), 1.0)));
     let world = move |pos: Pos2| view_now().to_canvas(pos);
     let in_bar =
         move |pos: Pos2| !hand.with_untracked(Vec::is_empty) && bar.get_untracked().contains(pos);
@@ -375,8 +371,10 @@ pub(crate) fn Stage(
         }) as Draw
     };
     let lifted_rect = create_memo(move || {
+        // Drawn over the table's canvas, whose corner is taken off the frame's points.
+        let corner = canvas_rect.get().min.to_vec2();
         lifted
-            .with(|lifted| lifted.as_ref().map(|lifted| lifted.rect))
+            .with(|lifted| lifted.as_ref().map(|lifted| lifted.rect.translate(-corner)))
             .unwrap_or(Rect::from_min_size(Pos2::ZERO, Vec2::splat(1.0)))
     });
     let lifted_draw = move || {
@@ -431,9 +429,9 @@ pub(crate) fn Stage(
                     </ListItem>
                     <HandBar hand bar play={play} hidden />
                 </List>
-                <Canvas view={screen_view}>
+                <Canvas>
                     <ForEach value={motion.flying}>|id: ItemId|
-                        <FlightItem id motion={motion} />
+                        <FlightItem id motion={motion} canvas_rect />
                     </ForEach>
                     <CanvasItem
                         x={create_memo(move || lifted_rect.get().left())}
@@ -449,12 +447,6 @@ pub(crate) fn Stage(
             </Layers>
         </Interactive>
     };
-    let stage_measured = measure(stage.get());
-    create_effect(move || {
-        if let Some(measured) = stage_measured.get() {
-            stage_corner.set(measured.rect.min.to_vec2());
-        }
-    });
     built
 }
 
@@ -660,7 +652,7 @@ fn SpotItem(spot: Spot, layout: Memo<Layout>, play: Play) -> CanvasItem {
 }
 
 #[component]
-fn FlightItem(id: ItemId, motion: Motion) -> CanvasItem {
+fn FlightItem(id: ItemId, motion: Motion, canvas_rect: ReadSignal<Rect>) -> CanvasItem {
     let flight = create_memo(move || {
         motion
             .flights
@@ -668,8 +660,10 @@ fn FlightItem(id: ItemId, motion: Motion) -> CanvasItem {
     });
     let rect = create_memo(move || {
         let now = motion.clock.get();
+        // A flight is in the frame's points; the overlay canvas is the table canvas's.
+        let corner = canvas_rect.get().min.to_vec2();
         flight
-            .with(|flight| flight.as_ref().map(|flight| flight.rect(now)))
+            .with(|flight| flight.as_ref().map(|flight| flight.rect(now).translate(-corner)))
             .unwrap_or(Rect::ZERO)
     });
     let draw = move || {

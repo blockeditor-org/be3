@@ -542,6 +542,10 @@ impl EditorCore {
 
     /// Reports where the editor's canvas was laid out, in the frame's points: `canvas()` is
     /// the camera in its own points from then on. Whether it moved, which changes `canvas()`.
+    ///
+    /// A canvas-only move does not go through `begin_frame`'s `on_shown`: `shown.canvas` is
+    /// set here, in the layout that moved it, by the caller (`Editor::follow_canvas`, which
+    /// sets the signals itself), and `begin_frame` then finds nothing changed.
     pub fn report_canvas(&self, rect: Rect) -> bool {
         if self.0.canvas_rect.replace(Some(rect)) == Some(rect) {
             return false;

@@ -271,6 +271,7 @@ struct ShownSignals {
     drag: Signal<Option<Drag>>,
     placed: Signal<Rect>,
     canvas: Signal<Option<CanvasView>>,
+    canvas_rect: Signal<Rect>,
     world: Signal<Option<Vec2>>,
     scale: Signal<f32>,
     pixels_per_point: Signal<f32>,
@@ -291,6 +292,7 @@ impl ShownSignals {
             drag: create_signal(shown.drag),
             placed: create_signal(shown.placed),
             canvas: create_signal(shown.canvas),
+            canvas_rect: create_signal(Rect::ZERO),
             world: create_signal(shown.world),
             scale: create_signal(shown.scale),
             pixels_per_point: create_signal(shown.pixels_per_point),
@@ -847,6 +849,14 @@ impl Editor {
         self.state().shown.canvas.read_only()
     }
 
+    /// Where the named canvas is laid out, in the frame's points: the corner to take off a
+    /// point the pointer gives to have it in `canvas()`'s points. It changes in the layout
+    /// that moved the canvas, together with `canvas()`, so the two never disagree for a
+    /// frame. It is `Rect::ZERO` until the canvas is first laid out.
+    pub fn canvas_rect(&self) -> ReadSignal<Rect> {
+        self.state().shown.canvas_rect.read_only()
+    }
+
     pub fn world(&self) -> ReadSignal<Option<Vec2>> {
         self.state().shown.world.read_only()
     }
@@ -1201,7 +1211,10 @@ impl Editor {
         *self.state().canvas.borrow_mut() = Some((*node, document_zone()));
         NAMED_CANVASES.with_borrow_mut(|named| {
             named.retain(|editor| editor.0.is_alive());
-            named.push(*self);
+            // A component that mounts again names its canvas again: listed once.
+            if !named.iter().any(|editor| editor.0 == self.0) {
+                named.push(*self);
+            }
         });
     }
 
@@ -1216,11 +1229,18 @@ impl Editor {
             .as_ref()
             .filter(|(_, owner)| *owner == 0 || *owner == zone)
             .and_then(|(node, _)| node.try_get())
+            // A canvas in a popup or a floated window is not laid out where the editor's
+            // frame is: its rect is not the camera's corner.
+            .filter(|node| {
+                self.content_window()
+                    .is_none_or(|window| document.window_of(*node) == window)
+            })
             .and_then(|node| document.node_rect(node));
         if let Some(rect) = laid
             && state.core.report_canvas(rect)
         {
             state.shown.canvas.set(state.core.canvas());
+            state.shown.canvas_rect.set(rect);
         }
     }
 
