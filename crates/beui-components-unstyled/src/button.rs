@@ -45,7 +45,10 @@ pub fn Button(
     #[prop(default = true)] press_focus: Prop<bool>,
     /// Takes the focus when it becomes true (or starts true), and gives it up when it
     /// becomes false while the button holds it. Only a change acts: a `true` held
-    /// while the person moves the focus away does not take it back.
+    /// while the person moves the focus away does not take it back, provided the prop
+    /// notifies only on a change (a signal or memo does; a closure reading other signals
+    /// re-runs on theirs). On the HTML core, false gives nothing up and a re-run reading
+    /// true focuses again.
     #[prop(default = false)]
     focus_request: Prop<bool>,
     #[prop(default = false)] icon_only: Prop<bool>,

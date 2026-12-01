@@ -496,3 +496,7 @@ Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/w
 - The system-wide EVENT_OBJECT_LOCATIONCHANGE hook (for the cursor) hears every caret, progress bar and window move in the system: hold it only while the cursor is over a shown window, or read the cursor on a frame tick.
 - No test that the picker's rows are reachable by keyboard and what they announce.
 - Picks are not remembered across restarts; placeholders offer "Pick its window" instead.
+
+## 41. Styled-only imports outside beui
+
+decisions/beui_outside_crates_use_only_the_styled_layer.md says crates outside beui import nothing from `unstyled::`, but nothing checks it, and be-app-desktop, be-app-settings, be-app-file-tree and be-tool-launcher import `unstyled::Button` to make their own content pressable. Give the styled layer a supported way to make arbitrary content pressable (a styled re-export of the unstyled Button for faces, or a styled `Pressable` face), move those four crates to it, and add the check to be-tool-fix-rust-source's beui rules. Also: unstyled Button's `focus_request` gives the focus up on false only natively; make the HTML core match (beui-view/src/html/interactive.rs).
