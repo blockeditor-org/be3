@@ -385,7 +385,11 @@ rows, a file manager's icons, with the tree's props for the same things (`keys`,
 `item`, `selected`, `menu`, `pastes` and `on_paste`, `on_select`, `on_open`,
 `on_edit`): one Tab stop, Left and Right along the tiles, Up and Down to the
 nearest tile of the row above or below as they wrapped (measured, so tiles of any
-width), typing to jump, a list box with an option per tile for accessibility. The
+width), PageUp and PageDown a window's height of rows, typing to jump, a list box with an
+option per tile for accessibility. The two share their keyed focus
+(`beui-components-unstyled`'s `keyed`): the Tab stop, typing, each item's node and menu,
+the one paste listener, and, when the focused item is taken away, the keyboard handed to
+the item now in its place. The
 calendar and the treemap keep their own arrows: a calendar steps through dates
 (paging months), and a treemap moves to the nearest of the rectangles it lays out
 itself, neither of which is a list of keys that wraps.

@@ -76,7 +76,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let arriving = create_memo(move || landing.get());
 
     let item = move |key: RowKey| {
-        let row = rows.with(|rows| rows.iter().find(|row| row.key == key).cloned());
+        let row = tree.find(&key);
         TreeItem {
             label: row
                 .as_ref()

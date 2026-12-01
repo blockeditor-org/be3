@@ -70,6 +70,16 @@ fn a_tile_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
         "Down goes to the tile beneath, in the next row"
     );
     assert_eq!(open_after(&mut harness, &[Key::ArrowUp]), 1, "and Up comes back");
+    assert_eq!(
+        open_after(&mut harness, &[Key::PageDown]),
+        6,
+        "PageDown goes down as many rows as fit, here to the last row's one tile"
+    );
+    assert_eq!(
+        open_after(&mut harness, &[Key::PageUp]),
+        0,
+        "and PageUp back to the top row, beneath which it stood"
+    );
     assert_eq!(open_after(&mut harness, &[Key::End]), 6);
     assert_eq!(open_after(&mut harness, &[Key::Home]), 0);
 

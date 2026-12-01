@@ -28,6 +28,7 @@ pub mod floating;
 pub mod form;
 pub mod gestures;
 pub mod glide;
+mod keyed;
 pub mod list_row;
 pub mod menu;
 pub mod menu_button;

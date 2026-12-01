@@ -245,6 +245,8 @@ struct Watched {
 pub(crate) struct Tree {
     inner: Stored<Inner>,
     rows: Memo<Vec<Row>>,
+    /// The rows by their keys, which each row and tile finds its own in at once.
+    by_key: Memo<Rc<HashMap<RowKey, Row>>>,
     folded: Signal<Folded>,
     expanded: Signal<HashSet<Uuid>>,
     collapsed: Signal<HashSet<Uuid>>,
@@ -495,9 +497,18 @@ impl Tree {
             rows.set(built);
         });
 
+        let rows = create_memo(move || rows.get());
+        let by_key = create_memo(move || {
+            Rc::new(rows.with(|rows| {
+                rows.iter()
+                    .map(|row| (row.key.clone(), row.clone()))
+                    .collect::<HashMap<_, _>>()
+            }))
+        });
         Self {
             inner: store(Inner { watched }),
-            rows: create_memo(move || rows.get()),
+            rows,
+            by_key,
             folded,
             expanded,
             collapsed,
@@ -515,8 +526,13 @@ impl Tree {
     }
 
     pub(crate) fn row(&self, key: RowKey) -> Memo<Option<Row>> {
-        let rows = self.rows;
-        create_memo(move || rows.with(|rows| rows.iter().find(|row| row.key == key).cloned()))
+        let by_key = self.by_key;
+        create_memo(move || by_key.with(|rows| rows.get(&key).cloned()))
+    }
+
+    /// Row `key`, read where it tracks.
+    pub(crate) fn find(&self, key: &RowKey) -> Option<Row> {
+        self.by_key.with(|rows| rows.get(key).cloned())
     }
 
     pub(crate) fn remember(&self, id: Uuid, block_type: Uuid) {
