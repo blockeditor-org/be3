@@ -1471,6 +1471,8 @@ impl Instances {
 
     pub(super) fn reopen(&mut self) {
         self.heard.forget();
+        // The new run is told every screen afresh, anchored views' too, which `forget_run`
+        // leaves out.
         self.announced.clear();
         debug_assert!(
             self.entries
@@ -1482,6 +1484,7 @@ impl Instances {
             entries: &mut self.entries,
             announced: &mut self.announced,
             heard: &self.heard,
+            // A reopen tells no instance (`Screens::telling`), so no pass reads it.
             pass: 0,
             pending: Vec::new(),
             told: Vec::new(),
@@ -1500,7 +1503,7 @@ impl Instances {
             entries: &mut self.entries,
             announced: &mut self.announced,
             heard: &self.heard,
-            pass: pass,
+            pass,
             pending: Vec::new(),
             told: Vec::new(),
         };
