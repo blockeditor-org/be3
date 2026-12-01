@@ -296,7 +296,7 @@ path keeps every owner record whole, and a reduced entry says whether it is one
 and the owner unknown. The server moves the block's author with it (giving the
 new owner a Manage row, since authorship alone gives Manage only while they can
 view the parent) and refuses it for blocks that belong to what holds them
-(owner-only blocks, settings, edit kinds, search indexes, an Unfiled). The
+(owner-only blocks, settings, edit kinds, search indexes, thumbnails, an Unfiled). The
 new owner can leave the block only by giving ownership on, since no grant names
 or lowers an owner; holding Manage, they may also trash it. The server takes an
 offer only to a member who is a contact of the giver and may read the block, keeps the one standing

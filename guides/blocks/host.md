@@ -684,7 +684,8 @@ no format change.
 
 A value holding a `BlockRef` is a reference the peer publishes with the block,
 so backrefs and `KnowExists` see it and a parent holds what its metadata points
-to (its settings, an edit kind). Such blocks are not children: apps get only
+to (its settings, an edit kind, its search index, its thumbnail:
+`be_block_graph::held_by_metadata`). Such blocks are not children: apps get only
 what the content refers to (`BlockInfo::references`), so a folder never lists
 its settings or tags.
 
