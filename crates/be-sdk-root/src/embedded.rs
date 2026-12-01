@@ -413,6 +413,11 @@ impl Embedded {
     /// its other editors.
     pub fn close_editor(&self, editor: EditorInstanceId) {
         self.show_editor(editor, Vec::new());
+        // One that presented presents no more, which no host is told: it is gone.
+        self.state
+            .borrow_mut()
+            .presenting
+            .retain(|held| *held != editor);
         if self.state.borrow().failure.is_some() {
             return;
         }
@@ -1240,6 +1245,16 @@ impl Embedded {
     /// Its editors that present (`shell-message.present`), the one that began last last.
     pub fn presenting(&self) -> Vec<EditorInstanceId> {
         self.state.borrow().presenting.clone()
+    }
+
+    /// Whether any of its editors presents (`presenting`).
+    pub fn is_presenting(&self) -> bool {
+        !self.state.borrow().presenting.is_empty()
+    }
+
+    /// The editor of it that began presenting last, which is drawn over the others.
+    pub fn presenting_last(&self) -> Option<EditorInstanceId> {
+        self.state.borrow().presenting.last().copied()
     }
 
     /// Whether its editor `editor` presents.

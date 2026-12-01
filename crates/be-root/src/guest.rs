@@ -866,22 +866,26 @@ impl Root {
         self.heard(&told);
     }
 
-    /// Follows the editors that present: Escape or the system back over one asked it to stop,
-    /// which its host tells it; one that began, once drawn (`drawn`), takes the keyboard, and
-    /// the layer that had it gets it back once it stops. What the layers given or left hear.
+    /// Follows the editors that present: Escape or the system back over one asked the topmost
+    /// to stop, which its host tells it; one that began, once drawn (`drawn`), takes the
+    /// keyboard, and the layer that had it gets it back once it stops, or the session's
+    /// editor's if that layer is drawn no more. What the layers given or left hear.
     fn settle_presenting(&self, drawn: &[LayerId]) -> Vec<Delivery> {
         let mut embedding = self.embedding.borrow_mut();
-        if self.stop_presenting.take() {
-            for app in embedding.apps() {
-                for editor in app.presenting() {
-                    app.stop_presenting(editor);
-                }
-            }
+        // The topmost: the last to begin in the app opened last that presents.
+        let topmost = |embedding: &Embedding| {
+            embedding.apps().iter().rev().find_map(|app| {
+                let editor = app.presenting_last()?;
+                Some((app.clone(), editor))
+            })
+        };
+        if self.stop_presenting.take()
+            && let Some((app, editor)) = topmost(&embedding)
+        {
+            app.stop_presenting(editor);
         }
-        let presenting = embedding.apps().iter().find_map(|app| {
-            let editor = *app.presenting().last()?;
-            Some(app.layer_id(be_sdk_root::main_screen(editor)))
-        });
+        let presenting = topmost(&embedding)
+            .map(|(app, editor)| app.layer_id(be_sdk_root::main_screen(editor)));
         match (presenting, self.presented.get()) {
             (Some(layer), held) if drawn.contains(&layer) && held.map(|(at, _)| at) != Some(layer) => {
                 let had = held
@@ -892,7 +896,13 @@ impl Root {
             }
             (None, Some((_, had))) => {
                 self.presented.set(None);
-                match had.filter(|had| drawn.contains(had)) {
+                let session = self.session.borrow().as_ref().and_then(|session| match &session.state {
+                    session::Showing::Running(hosted) => {
+                        Some(hosted.app.layer_id(be_sdk_root::main_screen(hosted.editor)))
+                    }
+                    session::Showing::Loading | session::Showing::Failed(_) => None,
+                });
+                match had.filter(|had| drawn.contains(had)).or(session) {
                     Some(had) => embedding.focus(None, Some(had)),
                     None => Vec::new(),
                 }
@@ -1859,7 +1869,7 @@ impl frames::Guest for Root {
             let presenting = embedding
                 .apps()
                 .iter()
-                .any(|app| !app.presenting().is_empty());
+                .any(be_sdk_root::Embedded::is_presenting);
             embedding.intercept(match locked {
                 true => Vec::new(),
                 false => {
@@ -1942,7 +1952,7 @@ impl frames::Guest for Root {
                 fullscreen: embedding
                     .apps()
                     .iter()
-                    .any(|app| !app.presenting().is_empty()),
+                    .any(be_sdk_root::Embedded::is_presenting),
                 host_input: embedding.take_host_input(),
             }
         })
