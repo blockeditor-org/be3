@@ -16,7 +16,9 @@ fn a_later_build_may_not_change_what_older_builds_would_misread() {
     refused::<SettingV3, SettingFlagged>("changed whether it is critical or no_copy");
     refused::<PersonKeeping, PersonV1>("keeps its #[schema(unknown)] field");
     refused::<ShapeV1, ShapeV2>("keeps its #[schema(unknown)] case");
-    refused::<ClosedShape, ShapeV2>("is #[schema(closed)], so an older build could not read a new variant (Square)");
+    refused::<ClosedShape, ShapeV2>(
+        "is #[schema(closed)], so an older build could not read a new variant (Square)",
+    );
     refused::<Config, ConfigLater>("#[schema(default = ...)] is what an older build reads");
     refused::<ShapeV2, ShapeOtherDefault>("default variant");
     // Bytes are not packed numbers, and a list of items reads only items of its wire type.
@@ -24,7 +26,9 @@ fn a_later_build_may_not_change_what_older_builds_would_misread() {
     refused::<Vec<std::num::NonZeroU32>, Vec<std::num::NonZeroU64>>("cannot become");
     refused::<u32, i64>("was `u32` and cannot become `i64`");
     refused::<PersonV1, Holder>("cannot become");
-    refused::<SettingLinked, SettingUnlinked>("to was retired, but an older build cannot read data without it");
+    refused::<SettingLinked, SettingUnlinked>(
+        "to was retired, but an older build cannot read data without it",
+    );
     // A set's items are read by their wire type, unlike packed numbers.
     refused_unreadable::<BTreeSet<i8>, BTreeSet<i16>>("[] was `i8` and cannot become `i16`");
     // The outermost value has no key, so its wire type stays the same.

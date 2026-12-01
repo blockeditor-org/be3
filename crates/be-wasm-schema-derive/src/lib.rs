@@ -12,8 +12,8 @@
 //! frozen.rs).
 
 use be_wasm_schema_lock::{
-    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered,
-    schema_default, schema_value,
+    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered, schema_default,
+    schema_value,
 };
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
@@ -307,7 +307,8 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     }
                     Fields::Named(fields) => {
                         let nested = entry_named(&entries, &format!("{type_name}#{ident}"));
-                        let message = Message::new(fields, nested, &within, de, frozen, &mut checks);
+                        let message =
+                            Message::new(fields, nested, &within, de, frozen, &mut checks);
                         let bindings = message.bindings();
                         let encode = message.encode(&quote!());
                         let decode = message.decode(&quote!(Self::#ident));
@@ -416,12 +417,11 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
         }
     };
     let frozen_test = if frozen && !generics.generic {
-        let recorded = match read_beside(FROZEN_FILE)?
-            .and_then(|text| frozen_record(&text, &type_name))
-        {
-            Some(record) => quote!(Some(#record)),
-            None => quote!(None),
-        };
+        let recorded =
+            match read_beside(FROZEN_FILE)?.and_then(|text| frozen_record(&text, &type_name)) {
+                Some(record) => quote!(Some(#record)),
+                None => quote!(None),
+            };
         let test = format_ident!("schema_frozen_{}", name);
         quote! {
             #[cfg(test)]
@@ -770,8 +770,12 @@ impl<'a> Message<'a> {
             .fields
             .iter()
             .map(|field| {
-                let (id, name, critical, no_copy) =
-                    (field.id, field.ident.to_string(), field.critical, field.no_copy);
+                let (id, name, critical, no_copy) = (
+                    field.id,
+                    field.ident.to_string(),
+                    field.critical,
+                    field.no_copy,
+                );
                 let wire_ty = field.wire_ty();
                 let default = match &field.default {
                     Some(default) => {

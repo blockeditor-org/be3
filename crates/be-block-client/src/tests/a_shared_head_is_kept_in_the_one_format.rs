@@ -12,7 +12,10 @@ fn a_shared_head_is_kept_in_the_one_format() {
     };
     let bytes = head.encode();
     assert_eq!(SharedHead::decode(&bytes), Some(head.clone()));
-    assert_eq!(be_wasm_schema::decode_canonical::<SharedHead>(&bytes), Ok(head));
+    assert_eq!(
+        be_wasm_schema::decode_canonical::<SharedHead>(&bytes),
+        Ok(head)
+    );
     let dumped = be_wasm_schema::dump_as::<SharedHead>(&bytes).unwrap();
     assert_eq!(
         dumped,

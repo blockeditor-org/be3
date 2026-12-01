@@ -10,7 +10,10 @@ fn allowed<Old: Encode, New: for<'de> Decode<'de>>() {
     for example in examples {
         let bytes = bytes(&example);
         if let Err(error) = decode::<New>(&bytes) {
-            panic!("{old} to {new}: {} does not decode: {error}", frozen::hex(&bytes));
+            panic!(
+                "{old} to {new}: {} does not decode: {error}",
+                frozen::hex(&bytes)
+            );
         }
     }
 }

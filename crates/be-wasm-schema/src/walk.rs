@@ -165,7 +165,12 @@ struct Typed<'a> {
 
 impl Typed<'_> {
     /// Writes `value` after its key (or list dash), then a newline.
-    fn value(&mut self, value: Value<'_>, shape: Option<&Shape>, indent: usize) -> Result<(), Error> {
+    fn value(
+        &mut self,
+        value: Value<'_>,
+        shape: Option<&Shape>,
+        indent: usize,
+    ) -> Result<(), Error> {
         let Some(shape) = shape.map(|shape| self.descriptor.resolve(shape)) else {
             return dump_value(value, indent, self.out);
         };
@@ -220,14 +225,32 @@ impl Typed<'_> {
                 }
                 None => dump_value(value, indent, self.out),
             },
-            (shape, Value::Fixed8(_) | Value::Fixed16(_) | Value::Fixed32(_) | Value::Fixed64(_) | Value::Fixed128(_))
-                if matches!(shape, Shape::I8 | Shape::I16 | Shape::I32 | Shape::I64 | Shape::I128) =>
+            (
+                shape,
+                Value::Fixed8(_)
+                | Value::Fixed16(_)
+                | Value::Fixed32(_)
+                | Value::Fixed64(_)
+                | Value::Fixed128(_),
+            ) if matches!(
+                shape,
+                Shape::I8 | Shape::I16 | Shape::I32 | Shape::I64 | Shape::I128
+            ) =>
             {
                 let _ = writeln!(self.out, ": {}", value.signed()?);
                 Ok(())
             }
-            (shape, Value::Fixed8(_) | Value::Fixed16(_) | Value::Fixed32(_) | Value::Fixed64(_) | Value::Fixed128(_))
-                if matches!(shape, Shape::U8 | Shape::U16 | Shape::U32 | Shape::U64 | Shape::U128) =>
+            (
+                shape,
+                Value::Fixed8(_)
+                | Value::Fixed16(_)
+                | Value::Fixed32(_)
+                | Value::Fixed64(_)
+                | Value::Fixed128(_),
+            ) if matches!(
+                shape,
+                Shape::U8 | Shape::U16 | Shape::U32 | Shape::U64 | Shape::U128
+            ) =>
             {
                 let _ = writeln!(self.out, ": {}", value.unsigned()?);
                 Ok(())
@@ -284,7 +307,13 @@ impl Typed<'_> {
     }
 
     /// A message's fields, or an enum's one variant (`variant`), named by `members`.
-    fn fields(&mut self, message: Value<'_>, members: &[Member], indent: usize, variant: bool) -> Result<(), Error> {
+    fn fields(
+        &mut self,
+        message: Value<'_>,
+        members: &[Member],
+        indent: usize,
+        variant: bool,
+    ) -> Result<(), Error> {
         let mut reader = Reader::of(message)?;
         while !reader.is_empty() {
             let (key, value) = reader.field()?;

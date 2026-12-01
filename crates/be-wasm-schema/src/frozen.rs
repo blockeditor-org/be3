@@ -108,12 +108,12 @@ impl Record {
             };
             if let Some(member) = line.strip_prefix("  ") {
                 match (member.split_once(' '), definition.as_mut()) {
-                    (Some(("golden", bytes)), None) => {
-                        record.golden.push(unhex(bytes).ok_or_else(|| fail("not hex"))?)
-                    }
-                    (Some(("older", bytes)), None) => {
-                        record.older.push(unhex(bytes).ok_or_else(|| fail("not hex"))?)
-                    }
+                    (Some(("golden", bytes)), None) => record
+                        .golden
+                        .push(unhex(bytes).ok_or_else(|| fail("not hex"))?),
+                    (Some(("older", bytes)), None) => record
+                        .older
+                        .push(unhex(bytes).ok_or_else(|| fail("not hex"))?),
                     (_, Some((_, Definition::Struct { keeps_unknown, .. })))
                         if member == "keeps unknown" =>
                     {
@@ -123,10 +123,24 @@ impl Record {
                         *open = true
                     }
                     (_, Some((_, Definition::Enum { .. }))) if member == "closed" => {}
-                    (_, Some((_, Definition::Struct { fields: members, .. })))
-                    | (_, Some((_, Definition::Enum { variants: members, .. }))) => {
-                        members.push(parse_member(member).map_err(|error| fail(&error))?)
-                    }
+                    (
+                        _,
+                        Some((
+                            _,
+                            Definition::Struct {
+                                fields: members, ..
+                            },
+                        )),
+                    )
+                    | (
+                        _,
+                        Some((
+                            _,
+                            Definition::Enum {
+                                variants: members, ..
+                            },
+                        )),
+                    ) => members.push(parse_member(member).map_err(|error| fail(&error))?),
                     _ => return Err(fail("not a line of a record")),
                 }
                 continue;
@@ -147,7 +161,9 @@ impl Record {
                 None => (line, false),
             };
             of_first = first;
-            let (word, rest) = line.split_once(' ').ok_or_else(|| fail("not a definition"))?;
+            let (word, rest) = line
+                .split_once(' ')
+                .ok_or_else(|| fail("not a definition"))?;
             definition = Some(match word {
                 "struct" => (
                     rest.to_owned(),
@@ -208,30 +224,30 @@ impl Record {
 /// A descriptor's definitions, each line that starts one after `prefix`.
 fn definitions_text(descriptor: &Descriptor, prefix: &str, text: &mut String) {
     for (path, definition) in &descriptor.definitions {
-            match definition {
-                Definition::Struct {
-                    keeps_unknown,
-                    fields,
-                } => {
-                    let _ = writeln!(text, "{prefix}struct {path}");
-                    if *keeps_unknown {
-                        text.push_str("  keeps unknown\n");
-                    }
-                    for field in fields {
-                        member_text(field, text);
-                    }
+        match definition {
+            Definition::Struct {
+                keeps_unknown,
+                fields,
+            } => {
+                let _ = writeln!(text, "{prefix}struct {path}");
+                if *keeps_unknown {
+                    text.push_str("  keeps unknown\n");
                 }
-                Definition::Enum { open, variants } => {
-                    let _ = writeln!(text, "{prefix}enum {path}");
-                    text.push_str(if *open { "  open\n" } else { "  closed\n" });
-                    for variant in variants {
-                        member_text(variant, text);
-                    }
-                }
-                Definition::Newtype(inner) => {
-                    let _ = writeln!(text, "{prefix}newtype {path}: {inner}");
+                for field in fields {
+                    member_text(field, text);
                 }
             }
+            Definition::Enum { open, variants } => {
+                let _ = writeln!(text, "{prefix}enum {path}");
+                text.push_str(if *open { "  open\n" } else { "  closed\n" });
+                for variant in variants {
+                    member_text(variant, text);
+                }
+            }
+            Definition::Newtype(inner) => {
+                let _ = writeln!(text, "{prefix}newtype {path}: {inner}");
+            }
+        }
     }
 }
 
@@ -282,7 +298,10 @@ fn parse_member(line: &str) -> Result<Member, String> {
     let is_flag = |flag: &str| {
         matches!(flag, "critical" | "no_copy" | "default") || flag.starts_with("default = ")
     };
-    let (shape, flags) = match rest.strip_suffix(']').and_then(|rest| rest.rsplit_once(" [")) {
+    let (shape, flags) = match rest
+        .strip_suffix(']')
+        .and_then(|rest| rest.rsplit_once(" ["))
+    {
         Some((shape, flags)) if flags.split(", ").all(is_flag) => (shape, flags),
         _ => (rest, ""),
     };
@@ -370,7 +389,10 @@ pub fn check<T: Encode + Decode<'static>>(recorded: Option<&str>) {
 pub fn verdict<T: Encode + Decode<'static>>(recorded: Option<&str>) -> Result<(), String> {
     let now = Descriptor::of::<T>();
     let Shape::Named(path) = &now.root else {
-        return Err(format!("a frozen type is a struct, enum or newtype, not `{}`", now.root));
+        return Err(format!(
+            "a frozen type is a struct, enum or newtype, not `{}`",
+            now.root
+        ));
     };
     let mut golden: Vec<Vec<u8>> = Vec::new();
     for example in T::examples(EXAMPLE_DEPTH) {
@@ -419,7 +441,10 @@ pub fn verdict<T: Encode + Decode<'static>>(recorded: Option<&str>) -> Result<()
     }
     for bytes in record.golden.iter().chain(&record.older) {
         if let Err(error) = decode::<T>(leaked(bytes)) {
-            errors.push(format!("golden bytes {} no longer decode: {error}", hex(bytes)));
+            errors.push(format!(
+                "golden bytes {} no longer decode: {error}",
+                hex(bytes)
+            ));
         }
     }
     let unchanged = carried == record.descriptor;
@@ -442,7 +467,10 @@ pub fn verdict<T: Encode + Decode<'static>>(recorded: Option<&str>) -> Result<()
             errors.join("\n- ")
         ));
     }
-    let same_examples = fresh.golden.iter().all(|bytes| record.golden.contains(bytes));
+    let same_examples = fresh
+        .golden
+        .iter()
+        .all(|bytes| record.golden.contains(bytes));
     if unchanged && same_examples && record.path == *path {
         return Ok(());
     }

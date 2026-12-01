@@ -3,7 +3,8 @@ use super::*;
 #[test]
 fn an_unfrozen_type_takes_any_change() {
     let old = lock_of(&[("a.rs", PERSON)], &Lock::default()).unwrap();
-    let changed = "#[derive(Schema)] #[schema(unfrozen, closed)] enum Person { Name(String), Age(u64) }";
+    let changed =
+        "#[derive(Schema)] #[schema(unfrozen, closed)] enum Person { Name(String), Age(u64) }";
     assert_eq!(
         lock_of(&[("a.rs", changed)], &old).unwrap().types["Person"].kind,
         Kind::Enum

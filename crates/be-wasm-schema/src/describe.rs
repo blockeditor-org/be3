@@ -171,9 +171,7 @@ impl Descriptor {
                 _ => Wire::List,
             },
             Shape::Map(..) | Shape::Set(_) => Wire::List,
-            Shape::Option(_) | Shape::Tuple(_) | Shape::Duration | Shape::Named(_) => {
-                Wire::Message
-            }
+            Shape::Option(_) | Shape::Tuple(_) | Shape::Duration | Shape::Named(_) => Wire::Message,
         }
     }
 
@@ -323,7 +321,11 @@ impl Parser<'_> {
     }
 
     fn fail<T>(&self) -> Result<T, String> {
-        Err(format!("not a shape at `{}` in `{}`", self.rest(), self.text))
+        Err(format!(
+            "not a shape at `{}` in `{}`",
+            self.rest(),
+            self.text
+        ))
     }
 
     fn eat(&mut self, token: &str) -> bool {
@@ -579,9 +581,7 @@ impl Compare<'_> {
                 self.shape(a, b, &format!("{at}[]"), Items::List)
             }
             (Shape::Set(a), Shape::Set(b)) => self.shape(a, b, &format!("{at}[]"), Items::Set),
-            (Shape::Option(a), Shape::Option(b)) => {
-                self.shape(a, b, &format!("{at}?"), Items::No)
-            }
+            (Shape::Option(a), Shape::Option(b)) => self.shape(a, b, &format!("{at}?"), Items::No),
             (Shape::Map(k, v), Shape::Map(l, w)) => {
                 self.shape(k, l, &format!("{at} key"), Items::No);
                 self.shape(v, w, &format!("{at} value"), Items::No);
@@ -593,7 +593,10 @@ impl Compare<'_> {
             }
             (Shape::Unit, b @ (Shape::Named(_) | Shape::Option(_))) if self.new.optional(b) => {
                 if let Shape::Named(path) = b
-                    && !matches!(self.new.definitions.get(path), Some(Definition::Struct { .. }))
+                    && !matches!(
+                        self.new.definitions.get(path),
+                        Some(Definition::Struct { .. })
+                    )
                 {
                     return self.refuse(at, old, new);
                 }
@@ -609,10 +612,15 @@ impl Compare<'_> {
         if !self.seen.insert((a.to_owned(), b.to_owned())) {
             return;
         }
-        let at = if at.is_empty() { a.to_owned() } else { at.to_owned() };
+        let at = if at.is_empty() {
+            a.to_owned()
+        } else {
+            at.to_owned()
+        };
         let (Some(old), Some(new)) = (self.old.definitions.get(a), self.new.definitions.get(b))
         else {
-            self.errors.push(format!("{at}: no definition of {a} or {b}"));
+            self.errors
+                .push(format!("{at}: no definition of {a} or {b}"));
             return;
         };
         match (old, new) {
@@ -638,7 +646,10 @@ impl Compare<'_> {
                     open: was_open,
                     variants: old,
                 },
-                Definition::Enum { open, variants: new },
+                Definition::Enum {
+                    open,
+                    variants: new,
+                },
             ) => {
                 if *was_open && !open {
                     self.errors.push(format!(
@@ -693,7 +704,10 @@ impl Compare<'_> {
                 let missing = was.retired
                     || was.default.is_some()
                     || !fields
-                    || was.shape.as_ref().is_some_and(|shape| self.old.optional(shape));
+                    || was
+                        .shape
+                        .as_ref()
+                        .is_some_and(|shape| self.old.optional(shape));
                 if !missing {
                     self.errors.push(format!(
                         "{at} was retired, but an older build cannot read data without it: it does not decode when missing there"
@@ -722,7 +736,10 @@ impl Compare<'_> {
                 self.shape(a, b, &at, Items::No);
             }
         }
-        for now in new.iter().filter(|now| !old.iter().any(|was| was.id == now.id)) {
+        for now in new
+            .iter()
+            .filter(|now| !old.iter().any(|was| was.id == now.id))
+        {
             let decodes_missing = now.retired
                 || now.default.is_some()
                 || now

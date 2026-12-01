@@ -57,9 +57,13 @@ fn plan(root: &Path) -> Result<Vec<Planned>, Box<dyn Error>> {
             .map_err(|error| vec![error])
             .and_then(|old| update(&sources, &old));
         if let Ok(lock) = &result {
-            failures.extend(orphaned_records(&directory, lock)?.into_iter().map(|error| {
-                format!("{}: {error}", relative(root, &directory.join(FROZEN_FILE)))
-            }));
+            failures.extend(
+                orphaned_records(&directory, lock)?
+                    .into_iter()
+                    .map(|error| {
+                        format!("{}: {error}", relative(root, &directory.join(FROZEN_FILE)))
+                    }),
+            );
         }
         match result {
             Ok(lock) => planned.push(Planned {

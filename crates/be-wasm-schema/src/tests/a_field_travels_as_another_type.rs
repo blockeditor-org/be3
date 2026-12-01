@@ -34,12 +34,17 @@ fn a_field_travels_as_another_type() {
     let encoded = bytes(&host);
     assert_eq!(decode::<Host>(&encoded), Ok(host));
     let descriptor = Descriptor::of::<Host>();
-    let Definition::Struct { fields, .. } = &descriptor.definitions["be_wasm_schema::tests::a_field_travels_as_another_type::Host"] else {
+    let Definition::Struct { fields, .. } =
+        &descriptor.definitions["be_wasm_schema::tests::a_field_travels_as_another_type::Host"]
+    else {
         panic!("a struct");
     };
     assert_eq!(fields[1].shape, Some(Shape::U32));
     assert_eq!(<u32 as Via<usize>>::to(&7), Ok(7));
-    assert_eq!(<u32 as Via<usize>>::into_value(u32::MAX), Ok(u32::MAX as usize));
+    assert_eq!(
+        <u32 as Via<usize>>::into_value(u32::MAX),
+        Ok(u32::MAX as usize)
+    );
     if usize::BITS > 32 {
         let wide = Host {
             address: Ipv4Addr::LOCALHOST,

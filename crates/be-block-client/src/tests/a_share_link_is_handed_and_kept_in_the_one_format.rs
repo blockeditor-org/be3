@@ -15,7 +15,10 @@ fn a_share_link_is_handed_and_kept_in_the_one_format() {
     };
     let bytes = handed.encode();
     assert_eq!(Handed::decode(&bytes), Some(handed.clone()));
-    assert_eq!(be_wasm_schema::decode_canonical::<Handed>(&bytes), Ok(handed));
+    assert_eq!(
+        be_wasm_schema::decode_canonical::<Handed>(&bytes),
+        Ok(handed)
+    );
     assert_eq!(Handed::decode(&[0xff]), None);
 
     let kept = KeptShare {

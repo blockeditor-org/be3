@@ -12,7 +12,10 @@ fn golden_bytes_must_decode_and_encode_again_as_themselves() {
     // Bytes this build cannot read.
     parsed.older.push(vec![0xff]);
     let message = verdict::<PersonV1>(Some(&parsed.to_text())).unwrap_err();
-    assert!(message.contains("golden bytes ff no longer decode"), "{message}");
+    assert!(
+        message.contains("golden bytes ff no longer decode"),
+        "{message}"
+    );
     // Bytes it reads but writes otherwise: its encoding changed.
     parsed.older.clear();
     let mut fields = Vec::new();

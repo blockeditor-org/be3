@@ -20,7 +20,6 @@ use crate::{
     understood,
 };
 
-
 /// What a list, option or map holds as its example: one example a level down, or none at the
 /// last level.
 fn held<T: Encode>(depth: u32) -> Option<T> {
@@ -730,9 +729,7 @@ impl<T: Encode, const N: usize> Encode for [T; N] {
     }
 
     fn examples(depth: u32) -> Vec<Self> {
-        let items: Option<Vec<T>> = (0..N)
-            .map(|_| example(depth.saturating_sub(1)))
-            .collect();
+        let items: Option<Vec<T>> = (0..N).map(|_| example(depth.saturating_sub(1))).collect();
         items
             .and_then(|items| items.try_into().ok())
             .into_iter()

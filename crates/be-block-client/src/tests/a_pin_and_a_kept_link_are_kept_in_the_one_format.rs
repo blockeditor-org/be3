@@ -21,7 +21,10 @@ fn a_pin_and_a_kept_link_are_kept_in_the_one_format() {
     };
     let bytes = pinned.encode();
     assert_eq!(Pinned::decode(&bytes), Some(pinned.clone()));
-    assert_eq!(be_wasm_schema::decode_canonical::<Pinned>(&bytes), Ok(pinned));
+    assert_eq!(
+        be_wasm_schema::decode_canonical::<Pinned>(&bytes),
+        Ok(pinned)
+    );
     assert_eq!(Pinned::default().encode(), Vec::<u8>::new());
     assert_eq!(Pinned::decode(&[0xff]), None);
 

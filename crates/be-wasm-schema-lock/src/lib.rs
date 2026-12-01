@@ -133,7 +133,11 @@ impl Lock {
                     Some(name) => (true, name),
                     None => (false, rest),
                 };
-                if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '#') {
+                if name.is_empty()
+                    || !name
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || c == '_' || c == '#')
+                {
                     return Err(fail("not a member's name"));
                 }
                 if id == 0 || entry.members.iter().any(|member| member.id == id) {
@@ -436,7 +440,11 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
                     }
                     syn::Fields::Named(named) => {
                         let fields = fields(named, &of)?;
-                        nested.push(plain(format!("{name}#{variant_name}"), Kind::Struct, fields));
+                        nested.push(plain(
+                            format!("{name}#{variant_name}"),
+                            Kind::Struct,
+                            fields,
+                        ));
                     }
                 }
                 members.push(variant_name);

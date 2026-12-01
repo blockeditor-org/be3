@@ -7,7 +7,9 @@ fn an_enum_says_whether_it_may_grow() {
             lock_of(
                 &[(
                     "a.rs",
-                    &format!("#[derive(Schema)] #[schema({marker})] enum Shape {{ Dot, Circle(f64) }}"),
+                    &format!(
+                        "#[derive(Schema)] #[schema({marker})] enum Shape {{ Dot, Circle(f64) }}"
+                    ),
                 )],
                 &Lock::default(),
             ),

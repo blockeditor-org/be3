@@ -5,7 +5,11 @@ fn a_type_describes_its_bytes() {
     let descriptor = Descriptor::of::<Everything>();
     let path = "be_wasm_schema::tests::Everything";
     assert_eq!(descriptor.root, Shape::Named(path.into()));
-    let Definition::Struct { fields, keeps_unknown } = &descriptor.definitions[path] else {
+    let Definition::Struct {
+        fields,
+        keeps_unknown,
+    } = &descriptor.definitions[path]
+    else {
         panic!("a struct");
     };
     assert!(!keeps_unknown);

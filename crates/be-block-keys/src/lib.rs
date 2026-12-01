@@ -435,7 +435,9 @@ fn from_key(
     out
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct RecoveryPublic(pub [u8; 32]);
 

@@ -14,7 +14,11 @@ fn a_notification_is_sealed_in_the_one_format() {
         text: "é".repeat(MAX_NOTIFICATION_TEXT),
     };
     let bytes = notification.encode();
-    assert!(bytes.len() + 64 <= MAX_NOTIFICATION_BYTES, "{} bytes", bytes.len());
+    assert!(
+        bytes.len() + 64 <= MAX_NOTIFICATION_BYTES,
+        "{} bytes",
+        bytes.len()
+    );
     let opened = Notification::decode(&bytes).expect("opens");
     assert_eq!(opened.text, "é".repeat(MAX_NOTIFICATION_TEXT / 2));
     assert_eq!(
@@ -24,7 +28,12 @@ fn a_notification_is_sealed_in_the_one_format() {
         },
         opened
     );
-    let body = bytes.strip_prefix(b"be3 notification\0".as_slice()).expect("its domain first");
-    assert_eq!(be_wasm_schema::decode_canonical::<Notification>(body), Ok(opened));
+    let body = bytes
+        .strip_prefix(b"be3 notification\0".as_slice())
+        .expect("its domain first");
+    assert_eq!(
+        be_wasm_schema::decode_canonical::<Notification>(body),
+        Ok(opened)
+    );
     assert!(Notification::decode(b"be3 notification\0\xff").is_err());
 }
