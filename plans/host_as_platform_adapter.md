@@ -2820,9 +2820,12 @@ Each step lands on its own.
                  (`Program::painting_pending`), which under the root comes a frame later, so the
                  first frame recorded was blank. Under the root:
                  `moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app`,
-                 `on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`,
-                 `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`.
-                 Left: `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
+                 `on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`.
+                 Left: `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`
+                 records the same frames in the same order under the root, but the text opened
+                 never shows its caret, as it does on be-host's own UI (the keyboard group's
+                 `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back`), so it stays
+                 there until that is fixed. `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
                  holds the text app now, but its Ctrl+Shift+Tab to One never gives One's text the
                  caret once the app catches up: the keyboard group's Ctrl+Tab Left, a tab body
                  built again with new nodes whose remembered focus is lost.
