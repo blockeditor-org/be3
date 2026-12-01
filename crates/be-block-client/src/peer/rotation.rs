@@ -929,7 +929,23 @@ impl<S: ObjectStore> Peer<S> {
         if self.keys.organization_root().is_none() {
             return Ok(None);
         }
-        let unsure = self.keys.is_unsure(self.organization);
+        let (checked, resent) = Box::pin(self.checked_organization_once(true)).await?;
+        if !resent {
+            return Ok(Some(checked));
+        }
+        // Read once more, as a block's is (`Peer::checked_rooted`).
+        Ok(Some(Box::pin(self.checked_organization_once(false)).await?.0))
+    }
+
+    /// One read of `checked_organization`, as `Peer::checked_rooted_once` reads a block's.
+    async fn checked_organization_once(
+        &self,
+        resending: bool,
+    ) -> Result<(be_block_keys::Checked, bool), ClientError> {
+        let unsure = self
+            .keys
+            .is_unsure(self.organization)
+            .filter(|_| resending);
         // Checked on from what this device kept, as a block's is (`Peer::checked_access`).
         let (entries, checked) = self.organization_log_checked().await?;
         let checked = checked.ok_or(ClientError::Forged(self.organization))?;
@@ -963,10 +979,8 @@ impl<S: ObjectStore> Peer<S> {
                 )
                 .is_ok()
         });
-        if self.resend(self.organization, resend).await {
-            return Box::pin(self.checked_organization()).await;
-        }
-        Ok(Some(checked))
+        let resent = self.resend(resend).await;
+        Ok((checked, resent))
     }
 
     /// A member record signing `account` into the organization's log as it checks at its head,

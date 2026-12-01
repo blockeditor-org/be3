@@ -24,7 +24,7 @@ pub use peer::forks::{HeadVia, LogAgreement, Relayed, SignedLogHead};
 pub use peer::hosted::{Admitted, Admitting, Joining};
 pub use peer::log::{Appended, ExportedEntry, LOG_SALT_BYTES, LogRead, LoggedEntry, Said};
 pub use peer::{
-    BlockRead, Drained, Listed, MAX_NOTIFICATION_AGE_MILLISECONDS, MAX_NOTIFICATION_TEXT,
+    BlockRead, Drained, Listed, Lowering, MAX_NOTIFICATION_AGE_MILLISECONDS, MAX_NOTIFICATION_TEXT,
     NewContent, Notification, OpenedNotification, Peer, PeerConfig, PendingRotation, Reconciled,
     Resolver, Saved, Sealed, SealsJournal, UPDATE_ATTEMPTS, Write, by_app,
 };

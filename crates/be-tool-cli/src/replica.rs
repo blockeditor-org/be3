@@ -266,6 +266,9 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
                 self.replicas.heard_head(ctx, block, head);
             }
         }
+        for told in crate::session::lowerings(&self.peer) {
+            eprintln!("be: {told}");
+        }
     }
 
     fn say(&mut self, message: FromEditor) {
