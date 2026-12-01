@@ -376,6 +376,20 @@ struct Refused {
     submission: be_block_session::Submission,
 }
 
+/// A message a replica's module sent to its session, refused for a key this device does not
+/// hold yet (`ClientError::Locked`: a viewer whose epoch a lowering outdated, while an editor's
+/// rotation is under way): relayed again, in order, once keys arrive (`unlock`). Later messages
+/// of the replica wait behind it, so the session never hears an older one after a newer (a
+/// presence shown again). One whose replica opened again or closed is dropped: the opening
+/// shows what it holds afresh.
+struct HeldRelay {
+    replica: ReplicaId,
+    epoch: u64,
+    block: Uuid,
+    to: Option<ClientId>,
+    bytes: Vec<u8>,
+}
+
 pub enum Answered {
     Load(
         Reply<Result<be_sdk_type_api::Loaded, be_sdk_type_api::LoadError>>,
@@ -1420,6 +1434,8 @@ pub struct Replicas<H: Host> {
     retried: HashMap<Uuid, (CommitId, u32)>,
     /// Submissions refused for a missing key, submitted again once keys arrive (`unlock`).
     refused: Vec<Refused>,
+    /// Relays refused for a missing key, relayed again once keys arrive (`unlock`).
+    held_relays: Vec<HeldRelay>,
     /// How many searches for keys relayed messages started.
     #[cfg(test)]
     key_searches: usize,
@@ -1511,6 +1527,7 @@ impl<H: Host> Replicas<H> {
             not_yet: HashMap::new(),
             retried: HashMap::new(),
             refused: Vec::new(),
+            held_relays: Vec::new(),
             forwarded: HashMap::new(),
             #[cfg(test)]
             key_searches: 0,
@@ -1671,6 +1688,68 @@ impl<H: Host> Replicas<H> {
             let _ = io.send(Io::Relayed);
             H::wake();
         });
+    }
+
+    /// Relays `bytes`, a message of `replica`'s module, to its session (`to`, or all), unless
+    /// one of its messages already waits for a key (`HeldRelay`), behind which it waits. One
+    /// refused for a missing key waits for keys to arrive (`unlock`), or goes again at once if
+    /// they arrived as it was refused.
+    async fn relay_held(
+        &mut self,
+        (peer, shared): Ctx<'_, H>,
+        replica: ReplicaId,
+        block: Uuid,
+        to: Option<ClientId>,
+        bytes: Vec<u8>,
+    ) {
+        let Some(epoch) = self.open.get(&replica).map(|open| open.epoch) else {
+            return;
+        };
+        let held = HeldRelay {
+            replica,
+            epoch,
+            block,
+            to,
+            bytes,
+        };
+        if self.held_relays.iter().any(|waits| waits.replica == replica) {
+            self.held_relays.push(held);
+            return;
+        }
+        let arrivals = peer.arrivals();
+        match peer.relay(block, to, &held.bytes).await {
+            Err(ClientError::Locked(_)) => {
+                self.held_relays.push(held);
+                if peer.arrivals() != arrivals {
+                    // Keys arrived while it was refused, after `unlock` ran: it goes again.
+                    Box::pin(self.relay_again((peer, shared))).await;
+                }
+            }
+            sent => self.relay(shared, sent),
+        }
+    }
+
+    /// Relays again, in order, what was refused for a missing key (`HeldRelay`), once keys
+    /// arrived. A replica's messages stop at the first refused again, which with those after it
+    /// waits for the next keys; one whose replica opened again or closed is dropped.
+    async fn relay_again(&mut self, (peer, shared): Ctx<'_, H>) {
+        let mut stopped = HashSet::new();
+        for held in std::mem::take(&mut self.held_relays) {
+            if self.open.get(&held.replica).map(|open| open.epoch) != Some(held.epoch) {
+                continue;
+            }
+            if stopped.contains(&held.replica) {
+                self.held_relays.push(held);
+                continue;
+            }
+            match peer.relay(held.block, held.to, &held.bytes).await {
+                Err(ClientError::Locked(_)) => {
+                    stopped.insert(held.replica);
+                    self.held_relays.push(held);
+                }
+                sent => self.relay(shared, sent),
+            }
+        }
     }
 
     /// Tells the participants of `block`'s session (`to`, or all) the head of its signed log
@@ -3165,7 +3244,8 @@ impl<H: Host> Replicas<H> {
     /// Keys this account may open arrived (`Event::KeysChanged`, after `Peer::keys_changed`):
     /// every block found locked is no longer, an open one reads again (`read_again`), a
     /// submission refused for a missing key is submitted again (`resubmit`), and relayed
-    /// messages search for their keys again. Answers the locked blocks that are not open, for
+    /// messages search for their keys again, and a module's messages refused for a missing key
+    /// are relayed again (`relay_again`). Answers the locked blocks that are not open, for
     /// the host to open again if it still wants them.
     pub async fn unlock(&mut self, (peer, shared): Ctx<'_, H>) -> Vec<Uuid> {
         self.searched.clear();
@@ -3178,6 +3258,7 @@ impl<H: Host> Replicas<H> {
             }
         }
         self.resubmit((peer, shared)).await;
+        self.relay_again((peer, shared)).await;
         closed
     }
 
@@ -6120,11 +6201,13 @@ impl<H: Host> Replicas<H> {
                     Recipients::One(Endpoint::Host) => false,
                     _ if made_up => false,
                     Recipients::One(Endpoint::Peer(client)) => {
-                        self.relay(shared, peer.relay(block, Some(client), &bytes).await);
+                        self.relay_held((peer, shared), replica, block, Some(client), bytes)
+                            .await;
                         false
                     }
                     Recipients::Peers => {
-                        self.relay(shared, peer.relay(block, None, &bytes).await);
+                        self.relay_held((peer, shared), replica, block, None, bytes)
+                            .await;
                         false
                     }
                 }
