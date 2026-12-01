@@ -13,7 +13,7 @@ use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, Edge, PopupTriggerHandle, TextInputHandle, TreeItem, TreeMenu, TreeRevealHandle,
+    ButtonHandle, Edge, PopupTriggerHandle, TextInputHandle, TreeItem, ItemMenu, TreeRevealHandle,
     TreeRowEdit, TreeRowHandle, TreeToggleHandle,
 };
 use beui_view::primitives::{KeepAlive, Kept};
@@ -93,7 +93,7 @@ pub fn Tree<K>(
     row_test_id: Option<Func<K, String>>,
     #[prop(default = String::new())] reveal_test_id: String,
     outline: Option<Func<K, Option<ColorRole>>>,
-    menu: Option<Func<K, Option<TreeMenu>>>,
+    menu: Option<Func<K, Option<ItemMenu>>>,
     #[prop(default = None)] editing: Prop<Option<K>>,
     #[prop(default = false)] reorder: bool,
     pastes: Option<Func<K, Vec<String>>>,
@@ -138,7 +138,7 @@ where
                             reorder={reorder.then(|| Movement::Settle.spring())}
                             pastes
                             on_paste={on_paste}
-                            menu={menu.map(|menu| unstyled::TreeMenus::new(menu_style(), menu))}
+                            menu={menu.map(|menu| unstyled::ItemMenus::new(menu_style(), menu))}
                             on_select={on_select}
                             on_open={on_open}
                             on_expand={on_expand}

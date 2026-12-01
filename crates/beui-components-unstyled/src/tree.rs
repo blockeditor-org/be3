@@ -6,12 +6,13 @@ use accesskit::{Node, Role};
 
 use crate::button::{Button, ButtonHandle};
 use crate::floating::{Edge, Floating};
-use crate::menu::MenuItem;
 use crate::menu_button::MenuButton;
-use crate::menu_popup::MenuStyle;
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::reorder::{Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle};
-use crate::roving::{Roving, WithMenu, menu_of};
+use crate::roving::{
+    CompositeItem, CompositeItemHandle, ItemContextMenu, ItemMenus, Navigation, Roving,
+    RovingLayout, RovingOptions, WithMenu, menu_of,
+};
 use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
@@ -43,34 +44,6 @@ pub struct TreeDragOver<K> {
     pub drop: Option<TreeDrop<K>>,
 }
 
-pub struct TreeMenu {
-    pub items: Children<MenuItem>,
-}
-
-impl ChildValue for TreeMenu {}
-
-/// A keyed collection's menus, one per item (a tree's rows, a tile grid's tiles).
-pub struct TreeMenus<K> {
-    pub(crate) style: MenuStyle,
-    pub(crate) menu: Func<K, Option<TreeMenu>>,
-}
-
-impl<K> TreeMenus<K> {
-    pub fn new(style: MenuStyle, menu: Func<K, Option<TreeMenu>>) -> Self {
-        Self { style, menu }
-    }
-}
-
-impl<K> Clone for TreeMenus<K> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<K> Copy for TreeMenus<K> {}
-
-pub use crate::roving::TreeRowMenu;
-
 pub struct TreeRowHandle<K> {
     pub key: K,
     pub item: Memo<TreeItem>,
@@ -84,7 +57,7 @@ pub struct TreeRowHandle<K> {
     pub target: TreeRowTarget,
     pub editing: Memo<bool>,
     pub edit: TreeRowEdit,
-    pub menu: Option<TreeRowMenu>,
+    pub menu: Option<ItemContextMenu>,
 }
 
 #[derive(Clone, Copy)]
@@ -125,14 +98,13 @@ struct State<K: 'static> {
     selected: Memo<Option<K>>,
     shown: Memo<Option<K>>,
     buried: Memo<Option<K>>,
-    focus: Signal<Option<K>>,
     on_select: Callback<K>,
     on_open: Callback<K>,
     on_expand: Callback<(K, bool)>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
-    menu: Option<TreeMenus<K>>,
+    menu: Option<ItemMenus<K>>,
     spacing: f32,
     parting: StoredCell<Option<ReorderHandle<K, ()>>>,
     group: Signal<Vec<K>>,
@@ -158,9 +130,10 @@ impl<K> Copy for State<K> {}
 /// drops its click, so a row can be dragged out without being selected.
 /// Choosing a row never expands, collapses or scrolls anything.
 ///
-/// One Tab stop, at the focused row (the selected one, else the first).
-/// Up/Down move a visible row and Home/End to the first and last, stopping at
-/// the ends. Right expands a collapsed row, then moves into its first child;
+/// Each row is a `CompositeItem` on the tree's `Roving`: one Tab stop, at the
+/// focused row (the selected one, else the first). Up/Down move a visible row,
+/// Home/End to the first and last and PageUp/PageDown a scroll's height of rows,
+/// stopping at the ends. Right expands a collapsed row, then moves into its first child;
 /// Left collapses an expanded row, else moves to its parent. Only Left, Right
 /// and the toggle expand or collapse. Typing jumps to the next visible row whose
 /// label starts with what was typed in the last second, ignoring case; repeating
@@ -180,7 +153,7 @@ pub fn Tree<K>(
     ancestors: Option<Func<K, Vec<K>>>,
     #[prop(default = 0.0)] spacing: f32,
     #[prop(default = None)] editing: Prop<Option<K>>,
-    menu: Option<TreeMenus<K>>,
+    menu: Option<ItemMenus<K>>,
     reorder: Option<Spring>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
@@ -219,8 +192,7 @@ where
             .filter(|key| selected.get().as_ref() != Some(key))
     });
     let burial = create_selector(move || buried.get());
-    let keyed = Roving::new(keys, selected);
-    let (focus, focused, tab_stops) = (keyed.focus, keyed.focused, keyed.tab_stops);
+    let keyed = Roving::new(keys, selected, RovingOptions::default());
     let edited = create_selector(move || editing.get());
 
     component_accessibility(Node::new(Role::Tree));
@@ -234,7 +206,6 @@ where
         selected,
         shown,
         buried,
-        focus,
         on_select,
         on_open,
         on_expand,
@@ -274,8 +245,6 @@ where
                             selected
                             marked
                             editing
-                            tab_stop={tab_stops}
-                            focused={focused}
                             state={state}
                             row={row}
                             on_hover_change={on_hover_change}
@@ -322,8 +291,6 @@ fn TreeRow<K>(
     selected: Memo<bool>,
     marked: Memo<bool>,
     editing: Memo<bool>,
-    tab_stop: Selector<Option<K>>,
-    focused: Selector<Option<K>>,
     state: State<K>,
     row: RenderFn<TreeRowHandle<K>, NodeId>,
     on_hover_change: Callback<(K, bool)>,
@@ -334,25 +301,7 @@ fn TreeRow<K>(
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let accessibility = create_memo(move || {
-        let item = item.get();
-        let mut node = Node::new(Role::TreeItem);
-        node.set_label(item.label);
-        node.set_level(item.depth + 1);
-        if item.expandable {
-            node.set_expanded(item.expanded);
-        }
-        node.set_selected(selected.get());
-        node
-    });
-    component_accessibility(accessibility);
-    let (blur_key, press_key, typed_key, content_key) = (
-        row_key.clone(),
-        row_key.clone(),
-        row_key.clone(),
-        row_key.clone(),
-    );
-    let nodes_key = row_key.clone();
+    let (press_key, typed_key, content_key) = (row_key.clone(), row_key.clone(), row_key.clone());
     let (select_key, toggle_key, open_key) = (row_key.clone(), row_key.clone(), row_key.clone());
     let chosen = Callback::new(move |()| select(state, &select_key));
     let opened = Callback::new(move |()| state.on_open.call(open_key.clone()));
@@ -387,53 +336,50 @@ where
         }),
     };
     let menu = menu_of(state.menu, &row_key);
-    let has_focus = create_signal(false);
-    let built = NodeRef::new();
-    state.keyed.hold_node(nodes_key, built);
-    let face = row.call(TreeRowHandle {
-        key: content_key,
-        item,
-        selected,
-        marked,
-        focused: has_focus.read_only(),
-        hovered: hovered.read_only(),
-        active: active.read_only(),
-        select: chosen,
-        toggle: expand,
-        target,
-        editing,
-        edit,
-        menu: menu.clone(),
-    });
-    let content = view! {
-        <WithMenu face=face menu=menu />
-    };
     view! {
-        <Interactive
-            @node_ref=&built
-            focusable=true
-            tab_stop={tab_stop.memo(Some(row_key.clone()))}
-            focused={focused.memo(Some(row_key))}
-            on_focus_change={move |focused: bool| {
-                has_focus.set(focused);
-                track_focus(state, &blur_key, focused);
+        <CompositeItem
+            roving={state.keyed}
+            item_key={row_key}
+            role=Role::TreeItem
+            label={move || item.get().label}
+            selected={move || Some(selected.get())}
+            expanded={move || {
+                let item = item.get();
+                item.expandable.then_some(item.expanded)
             }}
-            on_activate={chosen}
+            level={move || Some(item.get().depth + 1)}
             on_key={move |event: KeyPress| key_press(state, &press_key, event)}
             on_text={move |text: String| typeahead(state, &typed_key, &text)}
-        >
-            {content}
-        </Interactive>
+        >|handle: CompositeItemHandle| {
+            let face = row.call(TreeRowHandle {
+                key: content_key.clone(),
+                item,
+                selected,
+                marked,
+                focused: handle.focused,
+                hovered: hovered.read_only(),
+                active: active.read_only(),
+                select: chosen,
+                toggle: expand,
+                target,
+                editing,
+                edit,
+                menu: menu.clone(),
+            });
+            view! {
+                <WithMenu face=face menu={menu.clone()} />
+            }
+        }</CompositeItem>
     }
 }
 
 #[component]
 pub fn TreeRowMenuButton(
-    menu: TreeRowMenu,
+    menu: ItemContextMenu,
     #[prop(default = String::from("More actions"))] label: Prop<String>,
     #[prop(children)] trigger: Render<PopupTriggerHandle, NodeId>,
 ) -> NodeId {
-    let TreeRowMenu { items, style } = menu;
+    let ItemContextMenu { items, style } = menu;
     view! {
         <MenuButton
             items={Children::from(items)}
@@ -717,13 +663,6 @@ fn stray_edge(row: Rect, viewport: Rect, buried: bool) -> Option<Edge> {
     None
 }
 
-fn track_focus<K>(state: State<K>, key: &K, has_focus: bool)
-where
-    K: Clone + Eq + Hash + 'static,
-{
-    state.keyed.track(key, has_focus);
-}
-
 fn finish_edit<K>(state: State<K>, key: &K, item: Memo<TreeItem>, finish: Finish)
 where
     K: Clone + Eq + Hash + 'static,
@@ -742,7 +681,7 @@ where
         None => state.on_cancel_edit.call(key.clone()),
     }
     if refocus {
-        state.focus.set(Some(key.clone()));
+        state.keyed.focus(Some(key.clone()));
     }
 }
 
@@ -750,7 +689,7 @@ fn toggle<K>(state: State<K>, key: &K)
 where
     K: Clone + Eq + Hash + 'static,
 {
-    state.focus.set(Some(key.clone()));
+    state.keyed.focus(Some(key.clone()));
     let item = untrack(|| state.item.call(key.clone()));
     if item.expandable {
         state.on_expand.call((key.clone(), !item.expanded));
@@ -770,10 +709,6 @@ where
     };
     let item = untrack(|| state.item.call(key.clone()));
     let moved = match press.key {
-        Key::ArrowUp => index.saturating_sub(1),
-        Key::ArrowDown => (index + 1).min(keys.len() - 1),
-        Key::Home => 0,
-        Key::End => keys.len() - 1,
         Key::ArrowRight if item.expandable && !item.expanded => {
             if press.pressed {
                 state.on_expand.call((key.clone(), true));
@@ -792,10 +727,12 @@ where
             Some(parent) => parent,
             None => return true,
         },
-        Key::Enter if !state.on_open.is_empty() => {
+        Key::Enter | Key::Space => {
             if press.pressed {
                 select(state, key);
-                state.on_open.call(key.clone());
+                if press.key == Key::Enter {
+                    state.on_open.call(key.clone());
+                }
             }
             return true;
         }
@@ -805,10 +742,14 @@ where
             }
             return true;
         }
-        _ => return false,
+        _ => {
+            return state
+                .keyed
+                .navigate(key, &press, Navigation::new(RovingLayout::Column));
+        }
     };
     if press.pressed {
-        state.focus.set(Some(keys[moved].clone()));
+        state.keyed.focus(Some(keys[moved].clone()));
     }
     true
 }
@@ -835,7 +776,7 @@ fn select<K>(state: State<K>, key: &K)
 where
     K: Clone + Eq + Hash + 'static,
 {
-    state.focus.set(Some(key.clone()));
+    state.keyed.focus(Some(key.clone()));
     state.on_select.call(key.clone());
 }
 
@@ -855,12 +796,12 @@ impl<K: Clone + Eq + Hash + 'static> TreeApi<K> {
     }
 
     pub fn focused(&self) -> Option<K> {
-        self.0.focus.get()
+        self.0.keyed.focused()
     }
 
     /// Moves the keyboard focus to the row of `key`.
     pub fn focus(&self, key: K) {
-        self.0.focus.set(Some(key));
+        self.0.keyed.focus(Some(key));
     }
 
     pub fn node(&self) -> NodeId {

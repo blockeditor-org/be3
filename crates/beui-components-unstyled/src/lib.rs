@@ -42,7 +42,7 @@ pub mod popover;
 pub mod popup_trigger;
 pub mod progress;
 pub mod reorder;
-mod roving;
+pub mod roving;
 pub mod rubber_band;
 pub mod scroll;
 pub mod scrollbar;
@@ -147,6 +147,10 @@ pub use scrollbar::{
 pub use search_list::{
     SearchList, SearchListApi, SearchRowHandle, fuzzy_score, rank, substring_score,
 };
+pub use roving::{
+    CompositeItem, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus, Navigation, Roving,
+    RovingLayout, RovingOptions,
+};
 pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
 pub use sheet::{ModalSheet, Sheet, SheetGripHandle};
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
@@ -168,9 +172,9 @@ pub use toast::{TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, To
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use tree::{
-    Tree, TreeApi, TreeDragOver, TreeDrop, TreeItem, TreeMenu, TreeMenus, TreeReveal,
-    TreeRevealHandle, TreeRowArea, TreeRowEdit, TreeRowEditor, TreeRowHandle, TreeRowMenu,
-    TreeRowMenuButton, TreeRowTarget, TreeToggle, TreeToggleHandle,
+    Tree, TreeApi, TreeDragOver, TreeDrop, TreeItem, TreeReveal, TreeRevealHandle, TreeRowArea,
+    TreeRowEdit, TreeRowEditor, TreeRowHandle, TreeRowMenuButton, TreeRowTarget, TreeToggle,
+    TreeToggleHandle,
 };
 pub use treemap::{
     TREEMAP_MOST_TILES, Treemap, TreemapHandle, TreemapItem, TreemapTile, TreemapTileHandle,

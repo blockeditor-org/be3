@@ -6,12 +6,14 @@ use std::hash::Hash;
 
 use accesskit::{Node, Role};
 
-use crate::roving::{Roving, WithMenu, menu_of};
-use crate::tree::TreeMenus;
+use crate::roving::{
+    CompositeItem, CompositeItemHandle, ItemMenus, Navigation, Roving, RovingLayout, RovingOptions,
+    WithMenu, menu_of,
+};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{ClipItem, Direction, Key, KeyPress, PointerPress, Rect};
+use beui_view::types::{ClipItem, Direction, Key, KeyPress};
 
 /// What a tile says of itself: its accessible name, which typing jumps by, and a description.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -32,15 +34,12 @@ pub struct TileHandle<K> {
 
 struct State<K: 'static> {
     keyed: Roving<K>,
-    keys: Memo<Vec<K>>,
     item: Func<K, TileItem>,
     on_select: Callback<K>,
     on_open: Callback<K>,
     on_edit: Callback<K>,
-    menu: Option<TreeMenus<K>>,
+    menu: Option<ItemMenus<K>>,
     grid: NodeRef,
-    /// The window's height, which a page of rows (PageUp, PageDown) fills.
-    viewport: Memo<beui_view::types::Vec2>,
 }
 
 impl<K> Clone for State<K> {
@@ -67,12 +66,12 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
     }
 
     pub fn focused(&self) -> Option<K> {
-        self.0.keyed.focus.get()
+        self.0.keyed.focused()
     }
 
     /// Moves the keyboard focus to the tile of `key`, so a menu can aim a paste at it.
     pub fn focus(&self, key: K) {
-        self.0.keyed.focus.set(Some(key));
+        self.0.keyed.focus(Some(key));
     }
 
     pub fn node(&self) -> NodeId {
@@ -80,10 +79,10 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
     }
 }
 
-/// Tiles in rows that wrap, each `tile` builds the face of. One Tab stop, at the focused
-/// tile (else the selected, else the first): the arrows move to the next tile along a row
-/// and to the nearest one in the row above or below, Home and End to the first and last;
-/// PageUp and PageDown a window's height of rows; typing jumps to the next tile whose label
+/// Tiles in rows that wrap, each `tile` builds the face of, each a `CompositeItem` on the
+/// grid's `Roving`. One Tab stop, at the focused tile (else the selected, else the first): the
+/// arrows move to the next tile along a row and to the nearest one in the row above or below,
+/// Home and End to the first and last; PageUp and PageDown a scroll's height of rows; typing jumps to the next tile whose label
 /// starts with it, as in a tree. When the focused tile is taken away, the focus goes to the one
 /// now in its place. A press or Space
 /// selects (`on_select`), Enter or a double press opens (`on_open`, or selects without it),
@@ -98,7 +97,7 @@ pub fn TileGrid<K>(
     selected: Prop<Option<K>>,
     #[prop(default = 0.0)] spacing: f32,
     tile_test_id: Option<Func<K, String>>,
-    menu: Option<TreeMenus<K>>,
+    menu: Option<ItemMenus<K>>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_select: Callback<K>,
@@ -114,19 +113,16 @@ where
     let keys = create_memo(move || keys.get());
     let selected = create_memo(move || selected.get());
     let selection = create_selector(move || selected.get());
-    let keyed = Roving::new(keys, selected);
-    let (focused, tab_stops) = (keyed.focused, keyed.tab_stops);
+    let keyed = Roving::new(keys, selected, RovingOptions::default());
     let grid = NodeRef::new();
     let state = State {
         keyed,
-        keys,
         item,
         on_select,
         on_open,
         on_edit,
         menu,
         grid,
-        viewport: use_viewport_size(),
     };
     api.fill(TileGridApi(state));
     component_accessibility(Node::new(Role::ListBox));
@@ -140,8 +136,6 @@ where
                         tile_key={key.clone()}
                         item
                         selected={selection.memo(Some(key.clone()))}
-                        tab_stop={tab_stops.memo(Some(key.clone()))}
-                        focused={focused.memo(Some(key.clone()))}
                         named={tile_test_id.call(key.clone())}
                         state
                         tile
@@ -157,8 +151,6 @@ fn Tile<K>(
     tile_key: K,
     item: Memo<TileItem>,
     selected: Memo<bool>,
-    tab_stop: Memo<bool>,
-    focused: Memo<bool>,
     named: String,
     state: State<K>,
     tile: RenderFn<TileHandle<K>, NodeId>,
@@ -166,35 +158,8 @@ fn Tile<K>(
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let accessibility = create_memo(move || {
-        let item = item.get();
-        let mut node = Node::new(Role::ListBoxOption);
-        node.set_label(item.label);
-        if !item.description.is_empty() {
-            node.set_description(item.description);
-        }
-        node.set_selected(selected.get());
-        node
-    });
-    component_accessibility(accessibility);
-    let built = NodeRef::new();
-    state.keyed.hold_node(tile_key.clone(), built);
-    let has_focus = create_signal(false);
-    let hovered = create_signal(false);
-    let active = create_signal(false);
-    let face = tile.call(TileHandle {
-        key: tile_key.clone(),
-        item,
-        selected,
-        focused: has_focus.read_only(),
-        hovered: hovered.read_only(),
-        active: active.read_only(),
-    });
     let tile_menu = menu_of(state.menu, &tile_key);
-    let content = view! {
-        <WithMenu face=face menu=tile_menu />
-    };
-    let (blur_key, press_key, typed_key, select_key, open_key) = (
+    let (press_key, typed_key, select_key, open_key, face_key) = (
         tile_key.clone(),
         tile_key.clone(),
         tile_key.clone(),
@@ -202,38 +167,41 @@ where
         tile_key.clone(),
     );
     view! {
-        <Interactive
-            @node_ref=&built
+        <CompositeItem
             @test_id={named}
-            focusable=true
-            tab_stop
-            focused
-            on_focus_change={move |focused: bool| {
-                has_focus.set(focused);
-                state.keyed.track(&blur_key, focused);
-            }}
-            on_activate={move || choose(state, &select_key)}
-            on_click_at={move |press: PointerPress| match press.clicks >= 2 {
-                true => open(state, &open_key),
-                false => choose(state, &open_key),
-            }}
-            on_hover_change={hovered}
-            on_active_change={active}
+            roving={state.keyed}
+            item_key={tile_key}
+            role=Role::ListBoxOption
+            label={move || item.get().label}
+            description={move || item.get().description}
+            selected={move || Some(selected.get())}
+            on_click={move || choose(state, &select_key)}
+            on_activate={move || open(state, &open_key)}
             on_key={move |press: KeyPress| key_press(state, &press_key, press)}
             on_text={move |text: String| typeahead(state, &typed_key, &text)}
-        >
-            {content}
-        </Interactive>
+        >|handle: CompositeItemHandle| {
+            let face = tile.call(TileHandle {
+                key: face_key.clone(),
+                item,
+                selected,
+                focused: handle.focused,
+                hovered: handle.hovered,
+                active: handle.active,
+            });
+            view! {
+                <WithMenu face=face menu={tile_menu.clone()} />
+            }
+        }</CompositeItem>
     }
 }
 
 fn choose<K: Clone + Eq + Hash + 'static>(state: State<K>, key: &K) {
-    state.keyed.focus.set(Some(key.clone()));
+    state.keyed.focus(Some(key.clone()));
     state.on_select.call(key.clone());
 }
 
 fn open<K: Clone + Eq + Hash + 'static>(state: State<K>, key: &K) {
-    state.keyed.focus.set(Some(key.clone()));
+    state.keyed.focus(Some(key.clone()));
     match state.on_open.is_empty() {
         true => state.on_select.call(key.clone()),
         false => state.on_open.call(key.clone()),
@@ -241,106 +209,15 @@ fn open<K: Clone + Eq + Hash + 'static>(state: State<K>, key: &K) {
 }
 
 fn key_press<K: Clone + Eq + Hash + 'static>(state: State<K>, key: &K, press: KeyPress) -> bool {
-    if press.modifiers.ctrl || press.modifiers.alt {
-        return false;
-    }
-    let keys = state.keys.get_untracked();
-    let Some(index) = keys.iter().position(|candidate| candidate == key) else {
-        return false;
-    };
-    let last = keys.len() - 1;
-    let moved = match press.key {
-        Key::ArrowLeft => index.saturating_sub(1),
-        Key::ArrowRight => (index + 1).min(last),
-        Key::ArrowUp => beside(state, &keys, index, -1).unwrap_or(index),
-        Key::ArrowDown => beside(state, &keys, index, 1).unwrap_or(index),
-        Key::PageUp => page(state, &keys, index, -1),
-        Key::PageDown => page(state, &keys, index, 1),
-        Key::Home => 0,
-        Key::End => last,
-        Key::Enter => {
-            if press.pressed {
-                open(state, key);
-            }
-            return true;
+    if press.key == Key::F2 && !state.on_edit.is_empty() && !press.modifiers.ctrl && !press.modifiers.alt {
+        if press.pressed {
+            state.on_edit.call(key.clone());
         }
-        Key::F2 if !state.on_edit.is_empty() => {
-            if press.pressed {
-                state.on_edit.call(key.clone());
-            }
-            return true;
-        }
-        _ => return false,
-    };
-    if press.pressed {
-        state.keyed.focus.set(Some(keys[moved].clone()));
+        return true;
     }
-    true
-}
-
-/// The tile a page of rows up (`toward` -1) or down (1) from the tile at `index`: as many rows
-/// as the window's height holds, at least one, stopping at the first or last row.
-fn page<K: Clone + Eq + Hash + 'static>(
-    state: State<K>,
-    keys: &[K],
-    index: usize,
-    toward: i32,
-) -> usize {
-    let height = state
+    state
         .keyed
-        .node_of(&keys[index])
-        .and_then(|node| measure(node).get_untracked())
-        .map_or(0.0, |measured| measured.rect.height());
-    let rows = match height > 0.0 {
-        true => ((state.viewport.get_untracked().y / height).floor() as usize).max(1),
-        false => 1,
-    };
-    let mut at = index;
-    for _ in 0..rows {
-        match beside(state, keys, at, toward) {
-            Some(next) => at = next,
-            None => break,
-        }
-    }
-    at
-}
-
-/// The tile in the row above (`toward` -1) or below (1) the tile at `index` whose middle is
-/// nearest its own, as laid out: tiles wrap at whatever width the grid has.
-fn beside<K: Clone + Eq + Hash + 'static>(
-    state: State<K>,
-    keys: &[K],
-    index: usize,
-    toward: i32,
-) -> Option<usize> {
-    let rect = |key: &K| -> Option<Rect> {
-        let node = state.keyed.node_of(key)?;
-        Some(measure(node).get_untracked()?.rect)
-    };
-    let from = rect(&keys[index])?;
-    let rows = |other: Rect| match toward {
-        -1 => other.bottom() <= from.top() + 0.5,
-        _ => other.top() >= from.bottom() - 0.5,
-    };
-    let candidates: Vec<(usize, Rect)> = keys
-        .iter()
-        .enumerate()
-        .filter_map(|(at, key)| Some((at, rect(key)?)))
-        .filter(|(_, other)| rows(*other))
-        .collect();
-    // The nearest row that way, then the tile in it nearest across.
-    let row = candidates
-        .iter()
-        .map(|(_, other)| (other.center().y - from.center().y).abs())
-        .fold(f32::INFINITY, f32::min);
-    candidates
-        .into_iter()
-        .filter(|(_, other)| ((other.center().y - from.center().y).abs() - row).abs() < 0.5)
-        .min_by(|(_, left), (_, right)| {
-            let across = |other: &Rect| (other.center().x - from.center().x).abs();
-            across(left).total_cmp(&across(right))
-        })
-        .map(|(at, _)| at)
+        .navigate(key, &press, Navigation::new(RovingLayout::Wrapped))
 }
 
 fn typeahead<K: Clone + Eq + Hash + 'static>(state: State<K>, key: &K, text: &str) {

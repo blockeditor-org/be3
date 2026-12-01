@@ -1,15 +1,16 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use accesskit::{Node, Role, Toggled};
+use accesskit::Role;
 
-use crate as unstyled;
-use crate::ButtonHandle;
+use crate::roving::{
+    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
-use beui_view::types::{CursorIcon, Key, KeyPress};
+use beui_view::types::{CursorIcon, KeyPress};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ChoiceKind {
@@ -145,11 +146,9 @@ pub struct ChoiceItem<T> {
 
 struct State<T: 'static> {
     options: Stored<Run<ChoiceOption<T>>>,
-    focus: Signal<Option<u64>>,
+    roving: Roving<u64>,
     selected: Binding<Option<T>>,
     shown: Memo<Option<usize>>,
-    kind: ChoiceKind,
-    direction: Direction,
 }
 
 impl<T> Clone for State<T> {
@@ -162,7 +161,8 @@ impl<T> Copy for State<T> {}
 
 /// Tabs or a radio group, by `kind`.
 ///
-/// One Tab stop, at the selected option or the first. Moving selects. Radio
+/// Each option is a `CompositeItem` on the choice's `Roving`, whose selection
+/// follows the focus. One Tab stop, at the selected option or the first. Moving selects. Radio
 /// arrows go either way and wrap. Tabs wrap along their `direction` and ignore
 /// the other arrows. Home/End select the first and last option.
 ///
@@ -202,9 +202,39 @@ where
         selected.with(|selected| selected.as_ref().and_then(|value| position(&among, value)))
     });
     let selection = create_selector(move || shown.get());
-    let tab_stop_owner = create_selector(move || shown.get().unwrap_or(0));
-    let focus = create_signal(None);
-    let focused = create_selector(move || focus.get());
+    let keys = {
+        let among = options.clone();
+        create_memo(move || among.items().iter().map(|option| option_key(option)).collect())
+    };
+    let stored = store(options.clone());
+    let selected_key = create_memo(move || {
+        let index = shown.get()?;
+        stored.with(|options| options.items().get(index).map(|option| option_key(option)))
+    });
+    let follow = Callback::new(move |key: u64| {
+        let index = stored.with(|options| {
+            options
+                .get_untracked()
+                .iter()
+                .position(|option| option_key(option) == key)
+        });
+        if let Some(index) = index {
+            select_value(selected, shown, stored, index);
+        }
+    });
+    let roving = Roving::new(
+        keys,
+        selected_key,
+        RovingOptions {
+            follow,
+            ..RovingOptions::default()
+        },
+    );
+    let navigation = match (kind, direction) {
+        (ChoiceKind::Tabs, Direction::Horizontal) => Navigation::wrapping(RovingLayout::Row),
+        (ChoiceKind::Tabs, Direction::Vertical) => Navigation::wrapping(RovingLayout::Column),
+        (ChoiceKind::Radio, _) => Navigation::wrapping(RovingLayout::Line),
+    };
 
     component_accessibility(crate::labelled_node(
         match kind {
@@ -216,12 +246,10 @@ where
     ));
 
     let state = State {
-        options: store(options.clone()),
-        focus,
+        options: stored,
+        roving,
         selected,
         shown,
-        kind,
-        direction,
     };
     api.fill(ChoiceApi(state));
     // Each option's value, place and the node its `item` built, for `handle`.
@@ -258,41 +286,33 @@ where
             let value = built.value.clone();
             let is_selected = create_memo(move || selection.is_selected(&Some(index.get())));
             let id = option_key(&built);
-            let tab_stop = create_memo(move || tab_stop_owner.is_selected(&index.get()));
-            let focus_here = focused.memo(Some(id));
             let button = view! {
-                <unstyled::Button
-                    cursor
-                    tab_stop={tab_stop}
-                    focus_request={focus_here}
-                    accessibility={move || {
-                        let mut node = Node::new(match kind {
-                            ChoiceKind::Tabs => Role::Tab,
-                            ChoiceKind::Radio => Role::RadioButton,
-                        });
-                        if label.is_alive() {
-                            node.set_label(label.get());
-                        }
-                        if kind == ChoiceKind::Radio {
-                            node.set_toggled(Toggled::from(is_selected.get()));
-                        } else {
-                            node.set_selected(is_selected.get());
-                        }
-                        node
+                <CompositeItem
+                    roving
+                    item_key=id
+                    role={match kind {
+                        ChoiceKind::Tabs => Role::Tab,
+                        ChoiceKind::Radio => Role::RadioButton,
                     }}
-                    on_focus_change={move |has_focus: bool| track_focus(state, id, has_focus)}
+                    label={move || match label.is_alive() {
+                        true => label.get(),
+                        false => String::new(),
+                    }}
+                    selected={move || (kind == ChoiceKind::Tabs).then(|| is_selected.get())}
+                    toggled={move || (kind == ChoiceKind::Radio).then(|| is_selected.get())}
+                    cursor
                     on_click={move || select(state, index.get_untracked())}
-                    on_key={move |press: KeyPress| key(state, index.get_untracked(), press)}
-                >|button: ButtonHandle| {
+                    on_key={move |press: KeyPress| roving.navigate(&id, &press, navigation)}
+                >|item: CompositeItemHandle| {
                     option.call(ChoiceOptionHandle {
                         value: value.clone(),
                         label: label.into_prop(),
                         selected: is_selected,
-                        hovered: button.hovered,
-                        active: button.active,
-                        focused: button.focused,
+                        hovered: item.hovered,
+                        active: item.active,
+                        focused: item.focused,
                     })
-                }</unstyled::Button>
+                }</CompositeItem>
             };
             if let Some(test_id) = built.test_id() {
                 bind_test_id(button, test_id);
@@ -342,57 +362,29 @@ fn id_at<T: 'static>(state: State<T>, index: usize) -> Option<u64> {
         .map(|option| option_key(option))
 }
 
-fn track_focus<T>(state: State<T>, id: u64, has_focus: bool) {
-    if has_focus {
-        state.focus.set(Some(id));
-    } else if state.focus.get_untracked() == Some(id) {
-        state.focus.set(None);
-    }
-}
-
-fn option_count<T>(state: State<T>) -> usize {
-    state.options.value().get_untracked().len()
-}
-
 fn select<T: Clone + PartialEq + 'static>(state: State<T>, index: usize) {
-    let Some(value) = value_at(&state.options.value(), index) else {
-        return;
-    };
-    if state.shown.get_untracked() == Some(index) {
+    if !select_value(state.selected, state.shown, state.options, index) {
         return;
     }
-    let focused = state.focus.get_untracked().is_some();
-    state.selected.set(Some(value));
-    if focused {
-        state.focus.set(id_at(state, index));
+    if untrack(|| state.roving.focused()).is_some() {
+        state.roving.focus(id_at(state, index));
     }
 }
 
-fn key<T: Clone + PartialEq + 'static>(state: State<T>, index: usize, press: KeyPress) -> bool {
-    if press.modifiers.ctrl || press.modifiers.alt {
+/// Selects the option at `index`, answering whether that changed anything.
+fn select_value<T: Clone + PartialEq + 'static>(
+    selected: Binding<Option<T>>,
+    shown: Memo<Option<usize>>,
+    options: Stored<Run<ChoiceOption<T>>>,
+    index: usize,
+) -> bool {
+    let Some(value) = value_at(&options.value(), index) else {
+        return false;
+    };
+    if shown.get_untracked() == Some(index) {
         return false;
     }
-    let count = option_count(state);
-    let wraps = match state.kind {
-        ChoiceKind::Tabs => state.direction == Direction::Horizontal,
-        ChoiceKind::Radio => true,
-    };
-    let vertical_tabs = state.kind == ChoiceKind::Tabs && state.direction == Direction::Vertical;
-    let next = match press.key {
-        Key::ArrowLeft if wraps => (index + count - 1) % count,
-        Key::ArrowRight if wraps => (index + 1) % count,
-        Key::ArrowUp if state.kind == ChoiceKind::Radio || vertical_tabs => {
-            (index + count - 1) % count
-        }
-        Key::ArrowDown if state.kind == ChoiceKind::Radio || vertical_tabs => (index + 1) % count,
-        Key::Home => 0,
-        Key::End => count - 1,
-        _ => return false,
-    };
-    if press.pressed {
-        state.focus.set(id_at(state, next));
-        select(state, next);
-    }
+    selected.set(Some(value));
     true
 }
 

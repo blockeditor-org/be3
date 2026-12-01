@@ -3945,7 +3945,7 @@ fn ProjectTree() -> NodeId {
                     ancestors={move |row: usize| nodes.with(|nodes| tree_ancestors(nodes, row))}
                     row_test_id={|row: usize| format!("demo.tree.{row}")}
                     outline={move |row: usize| (landing.get() == Some(row)).then_some(ColorRole::Accent)}
-                    menu={move |row: usize| Some(TreeMenu {
+                    menu={move |row: usize| Some(ItemMenu {
                         items: view! {
                             <MenuItem
                                 label="Rename"

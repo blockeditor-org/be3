@@ -17,9 +17,11 @@ control's exact keys are in its code and tests. The patterns that span them:
 
 - Buttons and everything pressable activate on the release of Space or Enter;
   Escape or losing focus cancels, and key repeats do not activate again.
-- A group (tabs, radio group, segmented control, tree, calendar
-  grid, time list, dock tab bar) is one Tab stop, at the selected item, with
-  arrows inside it. Selecting programmatically moves the stop, and moves the
+- A group (tabs, radio group, segmented control, tree, tile grid, treemap,
+  calendar grid, time list, dock tab bar) is one Tab stop, at the selected item,
+  with arrows inside it; the composites among them build their items as
+  `CompositeItem`s on one `unstyled::Roving` (guides/beui/components.md,
+  Controls), whose `navigate` takes their arrows, Home, End and pages. Selecting programmatically moves the stop, and moves the
   focus only if the group already has it. Tabs and segmented controls without
   room become a `Select`.
 - A toolbar or dock bar keeps every control a Tab stop and adds arrow focus
@@ -64,9 +66,9 @@ control's exact keys are in its code and tests. The patterns that span them:
   (`lifts_by_keys=false`): its own keys step it.
 - The context menu opens on Shift+F10 or the Menu key with the focus in its
   `ContextMenu` or on the control it is part of; Escape closes one level.
-- Typing letters in a tree or a menu (each submenu on its own) moves to the
-  next enabled item whose label starts with them, through the one
-  `unstyled::typeahead::Typeahead`: letters typed within a second add to the
+- Typing letters in a tree, a tile grid or a menu (each submenu on its own)
+  moves to the next enabled item whose label starts with them, through the one
+  `unstyled::typeahead::Typeahead` (`Roving::typeahead` for a composite): letters typed within a second add to the
   search, and one letter typed again steps through the items it starts.
 - The inspector is a document of its own; Ctrl+Shift+F moves the focus into
   it and back.

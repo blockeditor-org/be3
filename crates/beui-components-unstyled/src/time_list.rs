@@ -1,14 +1,16 @@
 use accesskit::{Node, Role};
 
 use crate as unstyled;
-use crate::ButtonHandle;
 use crate::datetime::{HourCycle, MINUTES_PER_DAY, Time};
+use crate::roving::{
+    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+};
 use crate::scroll::ScrollStyle;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
-use beui_view::types::{Key, KeyPress};
+use beui_view::types::{CursorIcon, Key, KeyPress};
 
 const PAGE_MINUTES: u32 = 60;
 const MORNING: u32 = 9 * 60;
@@ -28,15 +30,15 @@ pub struct TimeOptionHandle {
 struct State {
     times: Memo<Vec<u32>>,
     selected: Binding<Option<Time>>,
-    focus: Signal<Option<u32>>,
+    roving: Roving<u32>,
     anchor: Memo<u32>,
     columns: usize,
 }
 
 /// A list of times every `step_minutes`, laid out in up to `max_columns`
-/// columns.
+/// columns, each a `CompositeItem` on the list's `Roving`.
 ///
-/// One Tab stop, at the selected time. In one column, Up/Down move a time and
+/// One Tab stop, at the focused time, else the selected one. In one column, Up/Down move a time and
 /// Page Up/Down an hour. As a grid, Left/Right move a time, Up/Down a row and
 /// Page Up/Down four rows. Home/End reach the first and last time; moves stop
 /// at the ends.
@@ -69,11 +71,8 @@ pub fn TimeList(
         }
         times
     });
-    let focus = create_signal(None);
-    let anchor = create_memo(move || {
-        if let Some(focused) = focus.get() {
-            return focused;
-        }
+    // The time at or before the selected one (else nine in the morning).
+    let resting = create_memo(move || {
         let wanted = selected.get().map_or(MORNING, Time::minutes);
         times.with(|times| {
             times
@@ -85,6 +84,12 @@ pub fn TimeList(
                 .unwrap_or(0)
         })
     });
+    let roving = Roving::new(
+        times,
+        create_memo(move || Some(resting.get())),
+        RovingOptions::default(),
+    );
+    let anchor = create_memo(move || roving.focused().unwrap_or_else(|| resting.get()));
     let shown = create_memo(move || {
         let wanted = selected.get().map_or(MORNING, Time::minutes);
         let index = times.with(|times| times.iter().filter(|minutes| **minutes < wanted).count());
@@ -93,14 +98,14 @@ pub fn TimeList(
     let state = State {
         times,
         selected,
-        focus,
+        roving,
         anchor,
         columns,
     };
     api.fill(TimeListApi(state));
     create_effect(move || {
         if focused.get() {
-            state.focus.set(Some(state.anchor.get_untracked()));
+            state.roving.focus(Some(state.anchor.get_untracked()));
         }
     });
     let rows =
@@ -176,41 +181,26 @@ fn TimeOption(
     let time = Time::from_minutes(minutes);
     let label = time.format(hour_cycle);
     let selected = create_memo(move || state.selected.get() == Some(time));
-    let tab_stop = create_memo(move || state.anchor.get() == minutes);
-    let focused = create_memo(move || state.focus.get() == Some(minutes));
-    let accessibility = create_memo({
-        let label = label.clone();
-        move || {
-            let mut node = Node::new(Role::ListBoxOption);
-            node.set_label(label.clone());
-            node.set_selected(selected.get());
-            node
-        }
-    });
     view! {
-        <unstyled::Button
-            tab_stop
-            focus_request={focused}
-            accessibility
-            on_focus_change={move |has_focus: bool| {
-                if has_focus {
-                    state.focus.set(Some(minutes));
-                } else if state.focus.get_untracked() == Some(minutes) {
-                    state.focus.set(None);
-                }
-            }}
+        <CompositeItem
+            roving={state.roving}
+            item_key=minutes
+            role=Role::ListBoxOption
+            label={label.clone()}
+            selected={move || Some(selected.get())}
+            cursor=CursorIcon::PointingHand
             on_click={move || choose(state, time)}
             on_key={move |press: KeyPress| option_key(state, minutes, press)}
-        >|button: ButtonHandle| {
+        >|item: CompositeItemHandle| {
             face.call(TimeOptionHandle {
                 time,
                 label,
                 selected,
-                hovered: button.hovered,
-                active: button.active,
-                focused: button.focused,
+                hovered: item.hovered,
+                active: item.active,
+                focused: item.focused,
             })
-        }</unstyled::Button>
+        }</CompositeItem>
     }
 }
 
@@ -222,34 +212,34 @@ fn option_key(state: State, minutes: u32, press: KeyPress) -> bool {
     if press.modifiers.ctrl || press.modifiers.alt {
         return false;
     }
+    let columns = state.columns;
+    // Pages are the list's own: an hour in one column, four rows in a grid.
+    if !matches!(press.key, Key::PageUp | Key::PageDown) {
+        let layout = match columns {
+            1 => RovingLayout::Column,
+            _ => RovingLayout::Columns(columns),
+        };
+        return state.roving.navigate(&minutes, &press, Navigation::new(layout));
+    }
     let times = state.times.get_untracked();
     let Some(index) = times.iter().position(|each| *each == minutes) else {
         return false;
     };
     let last = times.len() - 1;
-    let page = times
-        .iter()
-        .position(|each| *each >= minutes + PAGE_MINUTES)
-        .map_or(last, |later| later - index)
-        .max(1);
-    let columns = state.columns;
     let page = match columns {
-        1 => page,
+        1 => times
+            .iter()
+            .position(|each| *each >= minutes + PAGE_MINUTES)
+            .map_or(last, |later| later - index)
+            .max(1),
         _ => columns * PAGE_ROWS,
     };
     let next = match press.key {
-        Key::ArrowLeft if columns > 1 => index.saturating_sub(1),
-        Key::ArrowRight if columns > 1 => (index + 1).min(last),
-        Key::ArrowUp => index.saturating_sub(columns),
-        Key::ArrowDown => (index + columns).min(last),
         Key::PageUp => index.saturating_sub(page),
-        Key::PageDown => (index + page).min(last),
-        Key::Home => 0,
-        Key::End => last,
-        _ => return false,
+        _ => (index + page).min(last),
     };
     if press.pressed {
-        state.focus.set(Some(times[next]));
+        state.roving.go(times[next]);
     }
     true
 }

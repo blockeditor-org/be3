@@ -642,6 +642,15 @@ impl Document {
         })
     }
 
+    /// The position of the nearest `Offset` around `node` (not `node` itself), stopping at an
+    /// overlay as `reveal_node` does: how much of what a scroll holds shows at once.
+    pub fn enclosing_scroll(&self, node: NodeId) -> Option<ScrollPosition> {
+        self.enclosing_viewers(node).into_iter().find_map(|viewer| {
+            let offset = self.arena.made_as::<OffsetNode>(viewer)?;
+            self.offset_position(offset)
+        })
+    }
+
     /// Leaves a request on each enclosing `Offset`, which resolves it inside its own layout.
     /// A `Canvas` cannot move its own view, so it answers through its `on_reveal` callback
     /// with the pan to make.

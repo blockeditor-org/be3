@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::styled::{Text, Tree, TreeMenu, TreeRowFace};
+use crate::styled::{Text, Tree, ItemMenu, TreeRowFace};
 use crate::unstyled::TreeItem;
 
 #[test]
@@ -17,7 +17,7 @@ fn a_tree_rows_more_button_opens_its_menu_below_itself_and_a_right_click_opens_i
                 }}
                 selected=None
                 row_test_id={|row: usize| format!("tree.{row}")}
-                menu={move |row: usize| Some(TreeMenu {
+                menu={move |row: usize| Some(ItemMenu {
                     items: view! {
                         <unstyled::MenuItem
                             label="Rename"

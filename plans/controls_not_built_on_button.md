@@ -70,41 +70,32 @@ beui-host test that reads the accesskit node of a `TileButton` radio tile and of
 `Disclosure` (role, toggled, expanded). Add one that shows `focus_request` focusing a Button
 when it turns true and not again while it stays true.
 
-### 2. A roving composite item
+### 2. A roving composite item (done)
 
-`Roving<K>` already exists (`beui-components-unstyled/src/roving.rs`, from the file tree's
-icon views): the focus signal, the focused and Tab-stop selectors, `track` (which hands the
-focus to the item now in a removed one's place), typeahead, the item nodes, `menu_of`/
-`with_menu` and `listen_pastes`. Tree and TileGrid use it. Calendar, time list, choice and menu
-still build the same roving focus by hand on Button with `usize` or date keys, and Treemap on
-`Interactive`. Add an `unstyled::CompositeItem` component on `Roving`: focusable, with its Tab
-stop and focus set by `Roving`. It takes `role` (`GridCell`, `ListBoxOption`, `Tab`,
-`RadioButton`, `MenuItem`, `TreeItem`, ...), `selected`/`toggled`, `disabled`, `label`,
-`on_click`, `on_activate` (double click and Enter, for items that open), and `on_key` for the
-composite's own arrow keys. Its handle has the same state fields as `ButtonHandle`.
+Done: `Roving<K>` (`roving.rs`) is public, with `RovingOptions` (`disabled`, which the Tab stop,
+the arrows, typing and the hand-off skip, and `follow`, for a selection that follows the
+focus), `navigate` by a `Navigation` (`RovingLayout::Column`, `Row`, `Line`, `Columns(n)`,
+`Wrapped`, optionally wrapping; Home and End; PageUp and PageDown in a column or wrapped items
+by the nearest scroll's viewport, else the window), `at` kept current as items are put in or
+taken out, and the menu types renamed `ItemMenus`, `ItemMenu` and `ItemContextMenu` and moved
+there. `unstyled::CompositeItem` sits on it (`role`, `label`, `description`, `selected`,
+`toggled`, `expanded`, `level`, `cursor`, `on_click`, `on_activate`, `on_key`, `on_text`, a
+`CompositeItemHandle`). Tree, TileGrid, Treemap (its own spatial arrows, `Roving`'s focus and
+hand-off), the calendar's days, months and years (`GridCell`), `TimeOption` (`ListBoxOption`;
+its pages stay an hour or four rows) and `Choice` (`Tab`/`RadioButton`, `follow` selecting)
+are built on it. beui-demo's Selecting page shows a plain grid of items; beui-host's
+`a_roving_focus_keeps_one_tab_stop_that_follows_the_focus` tests `Roving` alone, and the
+`nested_paste` fixture has a field inside its text listener.
 
-Move Tree and TileGrid's items onto it, and Treemap (whose roving is spatial over the rects it lays out, so it takes `CompositeItem` but not `Roving`'s index-based `track`). Then move calendar Year/Day/Month (`GridCell`),
-`time_list.rs` `TimeOption` (`ListBoxOption`) and choice.rs's options (`Tab`/`RadioButton`).
-What `Roving` lacks for those composites, to add here: disabled items that the Tab stop,
-typeahead and navigation skip; shared navigation (next, previous, first, last, optional wrap,
-and the grid's `beside`) instead of each collection's own arrow keys; focus following the
-selection as an option; its menu types (`TreeMenus`, `TreeMenu`, `TreeRowMenu`, in tree.rs)
-renamed collection-neutral and moved to roving.rs; `at` kept current when items before the
-focused one are inserted or removed (it is recorded only when an item takes the focus);
-PageUp/PageDown sized by the enclosing Scroll's viewport (a context the unstyled Scroll
-provides from its `position.viewport`, falling back to the window) rather than the window,
-for TileGrid and Tree alike (Tree has none yet). The beui-tests `nested_paste` fixture should
-gain a typing field inside the text listener, so the HTML core's stop of a text paste at a
-typing element is covered on both cores.
-
-Typeahead stays the composite's job (`typeahead.rs`). `CompositeItem` passes `on_text` through
-for it.
-
-Tests: the existing tree, treemap, tile grid, calendar, time list and choice tests keep
-passing, with keyboard walking, Tab in and out, and focus after an item is removed. No
-paintings change. Add a beui-host test for `Roving` on its own: the Tab stop follows the
-focus, and it falls back to the selected or first item when the focused one is removed. Add
-`CompositeItem` to beui-demo as a plain grid of items.
+Differences from the original text: an item is disabled through its `Roving`'s `disabled`
+only, so `CompositeItem` has no `disabled` prop that could disagree with it. The calendar keys
+its cells by their place in the grid (a day's offset from the first shown, a month's number, a
+year's offset in the page), so paging a month keeps its cells as before; its date arithmetic
+stays its own `on_key`. The page size comes from `TreeNode::enclosing_scroll` (the nearest
+`Offset`'s position natively, a beui-moved scroll on the HTML core), not a context from
+`unstyled::Scroll`: `view!` builds a tag's children before its body, so a context the Scroll
+provided would not reach items passed to it as children. On the HTML core a browser scroll
+(one without stops) does not answer, so the window sizes the page there.
 
 ### 3. MenuItem
 
@@ -153,8 +144,9 @@ Add unstyled Link to beui-demo next to the styled one.
 ### 6. Guides
 
 guides/beui/components.md: state what Button is for (the second paragraph above, in one
-sentence), and name `CompositeItem`/`Roving`, `MenuItem`, `ComboBoxTrigger` and `Link`.
-guides/beui_keyboard.md, Control conventions: composites use `Roving`.
+sentence), and name `MenuItem`, `ComboBoxTrigger` and `Link` (`CompositeItem`/`Roving` have a
+Composites bullet under Controls since step 2, and guides/beui_keyboard.md's Control
+conventions say composites use `Roving`).
 
 ## Decisions to respect
 

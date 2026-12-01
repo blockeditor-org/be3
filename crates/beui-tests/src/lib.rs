@@ -683,6 +683,8 @@ fn NestedPasteFixture() -> NodeId {
     on_paste(outer, vec!["text/plain".to_owned()], hear("outer"));
     on_paste(far, vec!["text/html".to_owned()], hear("far"));
     let kept = create_signal(true);
+    let typed = create_signal(String::new());
+    let field = create_memo(move || format!("Typed {}", typed.get()));
     view! {
         <Frame @node_ref=&outer>
             <List spacing=12.0>
@@ -690,9 +692,18 @@ fn NestedPasteFixture() -> NodeId {
                     <NearListener at={near} on_paste={hear("near")} />
                 </Show>
                 <Frame @node_ref=&near>
-                    <Interactive @test_id="paste.nested.near" focusable=true ime=true>
-                        <Frame width=160.0 height=30.0 fill={BLUE} />
-                    </Interactive>
+                    <List spacing=12.0>
+                        <Interactive @test_id="paste.nested.near" focusable=true ime=true>
+                            <Frame width=160.0 height=30.0 fill={BLUE} />
+                        </Interactive>
+                        <Frame width=240.0>
+                            <beui::styled::TextInput
+                                @test_id="paste.nested.field"
+                                value={typed}
+                                label="Field"
+                            />
+                        </Frame>
+                    </List>
                 </Frame>
                 <Frame @node_ref=&far>
                     <Interactive @test_id="paste.nested.far" focusable=true ime=true>
@@ -708,6 +719,7 @@ fn NestedPasteFixture() -> NodeId {
                     })}
                 />
                 <Text color={INK}>{report}</Text>
+                <Text color={INK}>{field}</Text>
             </List>
         </Frame>
     }
