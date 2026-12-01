@@ -528,6 +528,14 @@ impl Document {
         if self.windows.placed.get_untracked() {
             match focused {
                 true => {
+                    // Still inside it, nothing left it: what was kept for it is not the focus to
+                    // give back later, once the person moves the focus or blurs it on purpose.
+                    if self
+                        .focused
+                        .is_some_and(|node| self.window_of(node) == window)
+                    {
+                        self.windows.kept_focus.remove(&window);
+                    }
                     self.move_focus_into(window);
                     return window.is_main()
                         || self
