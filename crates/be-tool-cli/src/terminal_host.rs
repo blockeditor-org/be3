@@ -107,6 +107,9 @@ pub struct Host {
     emulator: Emulator,
     writing: bool,
     dirty: bool,
+    /// What viewers sent it (`TerminalMessage`s) that it holds the lease for but has yet to
+    /// write the terminal for: answered once it takes over (`pass_held`).
+    held: Vec<Vec<u8>>,
     sender: mpsc::UnboundedSender<Event>,
     events: mpsc::UnboundedReceiver<Event>,
     /// What claiming the lease is timed on.
@@ -134,6 +137,7 @@ impl Host {
             emulator: Emulator::new(DEFAULT_SIZE)?,
             writing: false,
             dirty: false,
+            held: Vec::new(),
             sender,
             events,
             clock: Clock::real(),
@@ -378,6 +382,7 @@ impl Host {
         if !self.writing || !named_host(session) {
             self.take_over(session)?;
         }
+        self.pass_held(session)?;
         if self.dirty {
             self.write(session);
         }
@@ -395,8 +400,10 @@ impl Host {
             return Ok(());
         };
         let recorded = document.field(ObjectId::ROOT, Terminal::SHELL);
+        // One still writing takes over again only to name itself the host once more, which
+        // another wrote over: its shell runs on, so nothing is restored (`step`).
         let ours = self.shell.is_some()
-            && recorded.map(|shell| shell.id) == self.record.map(|shell| shell.id);
+            && (self.writing || recorded.map(|shell| shell.id) == self.record.map(|shell| shell.id));
         let mut changes = Vec::new();
         if !ours {
             let empty = document.ids(ObjectId::ROOT, Terminal::HISTORY).is_empty()
@@ -439,14 +446,44 @@ impl Host {
     }
 
     fn answer<S: ObjectStore + 'static>(&mut self, session: &mut Hosted<S>) -> Result<(), String> {
-        for message in session.take_messages() {
-            if message.channel != TerminalMessage::ID || !self.writing {
-                continue;
+        self.held.extend(
+            session
+                .take_messages()
+                .into_iter()
+                .filter(|message| message.channel == TerminalMessage::ID)
+                .map(|message| message.payload),
+        );
+        self.pass_held(session)
+    }
+
+    /// Answers what viewers sent while it writes the terminal. Viewers send to the host the
+    /// terminal names, which may have just lost the lease, or not have taken over yet though
+    /// it holds it, around a handover: so one that does not write passes what it was sent on
+    /// to the terminal host that holds the lease, keeps it while it holds the lease itself
+    /// (answered once it takes over), and drops it only while no host holds it.
+    fn pass_held<S: ObjectStore + 'static>(
+        &mut self,
+        session: &mut Hosted<S>,
+    ) -> Result<(), String> {
+        if self.held.is_empty() {
+            return Ok(());
+        }
+        if self.writing {
+            for payload in std::mem::take(&mut self.held) {
+                if let Some(decoded) = TerminalMessage::decode(&payload) {
+                    self.receive(session, decoded)?;
+                }
             }
-            let Some(decoded) = TerminalMessage::decode(&message.payload) else {
-                continue;
-            };
-            self.receive(session, decoded)?;
+            return Ok(());
+        }
+        if session.is_holder() {
+            return Ok(());
+        }
+        let held = std::mem::take(&mut self.held);
+        if let Some(holder) = session.holder().filter(|_| standing_by(session)) {
+            for payload in held {
+                session.send(Some(holder), TerminalMessage::ID, payload);
+            }
         }
         Ok(())
     }
