@@ -355,7 +355,8 @@ arrives.
   (`server_numbered`), counts the server's order and is not marked so: a journal
   the server answers on that base reaches it, as a replica that sealed after a
   crash and joins finds, rather than merging it in on top of the entries it
-  holds.
+  holds. Other devices' replicas take such a seal as their session's seal
+  (`sealed_here`) rather than merging it.
 - **A seal on its way.** The holder goes on applying the order while its seal
   waits on the server. The seal's commit records the last sequence it holds
   (`Commit::sealed_through`), and the server trims the journal to it as the
