@@ -26,14 +26,17 @@ Fixed items are removed as they land.
 
 ## 12. Large folders
 
-- **A listing read again is applied whole in memory.** A listing now writes only the
-  blocks that joined or left it (`Table::ListingEntry`), but each `Refs::listed` call
-  still lays the outbox over every summary and compares the whole id set, so a watcher
-  that reads a folder again as each of N children joins spends O(N²) CPU (be-block-client's
-  `a_watched_folder_gaining_thousands_of_children_writes_in_proportion_to_them` spends
-  seconds on 2000). Done: when measured to hurt, a listing read again applies only what
-  changed since the last (a page of the tree's changes, say), with a test bounding the
-  work per child.
+- **A folder listed again as each block made in it drains.** The host asks for a shown
+  folder's `Children` listing again after the drain sends each creation in it
+  (`Graph::relist_around` on `Drained::Created`), and each answer is the whole folder: the
+  server's pages, `Refs::listed` and `Graph::listed` are each linear in it, so making N
+  blocks in a shown folder reads O(N²) in all, bounded only by the relists coalescing while
+  one is under way. Measured on debug builds, a re-read of 1000 children took about 17 ms,
+  of which `Refs::listed` was 1.4 ms: the answer, not applying it, is the cost. Done: when
+  measured to hurt (an import of thousands of files into a shown folder, say), the folder is
+  brought up to date from what changed (the tree pages the graph already follows, or the
+  block's own summary) rather than listed whole, with a test bounding the listings read per
+  block made.
 
 ## 15. Flaky host tests
 

@@ -606,7 +606,10 @@ is kept as a row of its own (that it is known, and the sequence it was read
 at) and a row per block it holds (`Table::ListingEntry`), in the order of block
 ids as the server answers, so a listing read again, a block added offline or
 one moved writes only the blocks that joined or left it, and a watcher of a
-folder gaining children one at a time writes in proportion to them. Offline, a
+folder gaining children one at a time writes in proportion to them. The outbox is
+indexed by block too (`Outbox::of`), so laying what waits over a listing's
+summaries reads only each block's own operations, and a folder read again while
+thousands of operations wait costs in proportion to the folder. Offline, a
 listing answers as the summaries place its blocks now:
 
 - a block's `References` are what the content it kept references
