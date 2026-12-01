@@ -12,33 +12,21 @@ const HIDDEN_AT_MOST = 4;
 
 export default async function (test) {
     const { drive, page } = test;
-    // A click settles before what the root's apps show for it does (be-host's `busy` does not
-    // yet say whether they settled), so each press waits for its target first.
+    // What the root's apps show for a click settles after the click does (be-host's `busy`
+    // under a root counts only what waits between the root and its host), so each press waits
+    // for its target and for the page to settle first: a press on a view still moving into place
+    // (a picker opening) lands beside it.
     const press = async (target, ...rest) => {
         await drive("wait", target);
+        await drive("settle");
         await drive("click", target, ...rest);
-    };
-    // Pressed as soon as the picker shows it, its Text now and then makes no creation under a
-    // root (plans/host_as_platform_adapter.md, 4g7g2c4b): pressed again while it still shows,
-    // until the name field shows.
-    // The page's drive takes no timeout of its own, so the tree is read for a few seconds.
-    const pick = async (item, field) => {
-        for (let tries = 1; tries <= 3; tries++) {
-            await press(item);
-            for (let read = 0; read < 20; read++) {
-                const tree = await drive("--no-settle", "tree");
-                if (tree.includes(field)) return;
-                if (!tree.includes(item)) break;
-                await drive("pause", "500");
-            }
-        }
-        await drive("wait", field);
     };
     for (const name of ["One", "Two"]) {
         await press("#file-tree.new");
         await press('MenuItem "New in My files…"');
         await drive("wait", "#picker.more");
-        await pick('MenuItem "Text"', 'TextInput "Name" value="Text"');
+        await press('MenuItem "Text"');
+        await drive("wait", 'TextInput "Name" value="Text"');
         await press('TextInput "Name" value="Text"');
         await drive("key", "ctrl+a");
         await drive("type", name);
@@ -51,7 +39,6 @@ export default async function (test) {
         await drive("wait", `Tab "${name}" selected`);
         await drive("wait", "#text.surface");
         await drive("settle");
-        await drive("pause", "500");
     }
     const held = await page.evaluate(() => {
         const screens = [...document.querySelectorAll("#layers canvas[data-kind=screen]")];

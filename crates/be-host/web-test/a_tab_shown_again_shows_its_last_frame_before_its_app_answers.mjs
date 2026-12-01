@@ -3,10 +3,10 @@
 // commits): the page keeps a hidden view's canvas, with what the app's worker last drew into it,
 // and shows that canvas again, rather than a fresh one that stays empty until the app answers.
 //
-// Then, with nothing left to do, the page runs no frames (not yet under a root, `test.root`) (guides/apps/runtime.md, Late answers
-// and idle editors): over an idle spell it asks the browser for no animation frames and the
-// runner runs none but the few the drive commands that measure it take. A page that drew
-// nothing every frame would run hundreds.
+// Then, with nothing left to do, the page runs no frames (not yet under a root, `test.root`;
+// guides/apps/runtime.md, Late answers and idle editors): over an idle spell it asks the
+// browser for no animation frames and the runner runs none but the few the drive commands that
+// measure it take. A page that drew nothing every frame would run hundreds.
 //
 // The idle part keeps the program's clock running and waits in real time on purpose: with the
 // clock stopped, each step a `pause` takes is itself a frame, so the count would measure the
@@ -18,38 +18,23 @@ const MEASURING_FRAMES = 8;
 
 export default async function (test) {
     const { drive, page } = test;
-    // Under a root on the page, a click settles before what the root's apps show for it does
-    // (be-host's `busy` does not yet say whether they settled there), so each press waits for
-    // its target first, as the popover script's do.
+    // Under a root on the page, what the root's apps show for a click settles after the click
+    // does (be-host's `busy` there counts only what waits between the root and its host), so each
+    // press waits for its target and for the page to settle first: a press on a view still
+    // moving into place (a picker opening) lands beside it.
     const press = async (target, ...rest) => {
-        if (test.root) await drive("wait", target);
-        await drive("click", target, ...rest);
-    };
-    // Pressed as soon as the picker shows it, its Text now and then makes no creation under a
-    // root (plans/host_as_platform_adapter.md, 4g7g2c4b): pressed again while it still shows,
-    // until the name field shows. The page's drive takes no timeout of its own, so the tree is
-    // read for a few seconds.
-    const pick = async (item, field) => {
         if (test.root) {
-            for (let tries = 1; tries <= 3; tries++) {
-                await press(item);
-                for (let read = 0; read < 20; read++) {
-                    const tree = await drive("--no-settle", "tree");
-                    if (tree.includes(field)) return;
-                    if (!tree.includes(item)) break;
-                    await drive("pause", "500");
-                }
-            }
-        } else {
-            await press(item);
+            await drive("wait", target);
+            await drive("settle");
         }
-        await drive("wait", field);
+        await drive("click", target, ...rest);
     };
     for (const name of ["One", "Two"]) {
         await press("#file-tree.new");
         await press('MenuItem "New in My files…"');
         await drive("wait", "#picker.more");
-        await pick('MenuItem "Text"', 'TextInput "Name" value="Text"');
+        await press('MenuItem "Text"');
+        await drive("wait", 'TextInput "Name" value="Text"');
         await press('TextInput "Name" value="Text"');
         await drive("key", "ctrl+a");
         await drive("type", name);
@@ -61,7 +46,6 @@ export default async function (test) {
     await drive("wait", 'Tab "One" selected');
     await drive("wait", "#text.surface");
     await drive("settle");
-    await drive("pause", "500");
 
     // The screens shown while One's tab is, marked; then every screen canvas that shows from the
     // switch back to One on, noted as it shows.
@@ -78,7 +62,6 @@ export default async function (test) {
     await press('Tab "Two"');
     await drive("wait", 'Tab "Two" selected');
     await drive("settle");
-    await drive("pause", "500");
 
     await page.evaluate(`(() => {
         const shown = ${shown};
@@ -104,7 +87,6 @@ export default async function (test) {
     await drive("wait", 'Tab "One" selected');
     await drive("wait", "#text.surface");
     await drive("settle");
-    await drive("pause", "500");
 
     const fresh = await page.evaluate("window.freshScreens");
     if (fresh.length > 0) {
@@ -121,9 +103,9 @@ export default async function (test) {
         throw new Error(`One's tab showed ${marked} screen(s) before the switch and ${back} of them after it`);
     }
 
-    // Under a root the page draws every frame while idle, an empty workspace's too: the root
-    // wants its next frame at once each frame (plans/host_as_platform_adapter.md, 4g7g2c4b), so
-    // the idle part waits for that.
+    // Under a root the page still draws every frame over the spell with a text open, though an
+    // empty workspace draws none (plans/host_as_platform_adapter.md, 4g7g2c4b): the idle part
+    // waits for that.
     if (test.root) return;
 
     // A focused caret blinks for ten seconds after it last moved, asking for frames as it should
