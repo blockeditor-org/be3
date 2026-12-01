@@ -203,6 +203,7 @@ where
     let parting = reorder.map(|spring| {
         Parting::new(
             create_memo(move || group.get()),
+            None,
             spring,
             Prop::Static(Direction::Vertical),
         )

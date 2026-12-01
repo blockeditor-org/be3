@@ -5240,15 +5240,22 @@ fn PartingTasks() -> NodeId {
             .map(ReorderTask)
             .collect::<Vec<_>>()
     });
-    let parting = Parting::new(tasks, Movement::Settle.spring(), Prop::Static(Direction::Vertical));
+    let parting = Parting::new(
+        tasks,
+        None,
+        Movement::Settle.spring(),
+        Prop::Static(Direction::Vertical),
+    );
     // The row the gap opens before: one past the last opens it at the end.
     let before = create_signal(None::<usize>);
     let move_gap = move || {
         let next = before.get_untracked().map_or(0, |at| (at + 1) % (REORDER_TASKS.len() + 1));
         before.set(Some(next));
+        // As wide as a row, with the spacing between rows.
+        let row = parting.resting(&ReorderTask(0)).unwrap_or(Rect::ZERO);
         parting.part(Some(PartingGap {
             before: tasks.with_untracked(|tasks| tasks.get(next).copied()),
-            size: 48.0,
+            size: parting.gap_for(row),
         }));
     };
     let close = move || {

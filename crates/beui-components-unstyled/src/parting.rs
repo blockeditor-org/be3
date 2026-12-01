@@ -41,12 +41,11 @@ pub(crate) struct PartingState<K: 'static> {
     /// Each shown row's glide, by the row's node: its inner glide's node and its outer
     /// glide's api.
     glides: RefCell<HashMap<NodeId, (NodeId, GlideApi)>>,
-    /// The rows shown, as the `ForEach` or `VirtualList` that shows them reports them.
-    rows: ForEachRef<K, NodeId>,
-    /// Counts the moves made through the parting (a gap moved, a row moved by its owner):
-    /// rows glide only for an order or gap changed by one, so an order changed for any other
-    /// reason snaps, as any list does.
+    /// Counts the gap's moves made through the parting: rows glide only for an order or gap
+    /// changed by one, so an order changed for any other reason snaps, as any list does.
     moves: Signal<u64>,
+    /// Counts the moves of rows the parting's owner makes (`Parting::new`'s `moved`).
+    moved: Option<Memo<u64>>,
 }
 
 /// The handle of rows that part. Make one with `Parting::new` over the order the rows are
@@ -86,8 +85,15 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     /// Rows shown in `order`, along `direction`, whose gap settles on `spring`. Only rows
-    /// among `order` part: a gap passes no other.
-    pub fn new(order: Memo<Vec<K>>, spring: Spring, direction: Prop<Direction>) -> Self {
+    /// among `order` part: a gap passes no other. An owner that moves rows itself (`Reorder`)
+    /// gives `moved`, a count that changes with each move it makes, derived from what it
+    /// derives `order` from: a row glides when its place changes with it.
+    pub fn new(
+        order: Memo<Vec<K>>,
+        moved: Option<Memo<u64>>,
+        spring: Spring,
+        direction: Prop<Direction>,
+    ) -> Self {
         let gap = create_signal(None::<PartingGap<K>>);
         let rows = ForEachRef::new();
         let state = store(PartingState {
@@ -99,8 +105,8 @@ where
             folded: create_signal(None),
             returning: Cell::new(false),
             glides: RefCell::new(HashMap::default()),
-            rows,
             moves: create_signal(0),
+            moved,
         });
         let frames = create_animation(
             move |frame| step_gap(state, frame.delta.as_secs_f32()),
@@ -171,12 +177,6 @@ where
         resting(glide, inner)
     }
 
-    /// Marks a move made through the parting, so the rows it moves glide.
-    pub(crate) fn mark_move(&self) {
-        self.state
-            .with(|state| state.moves.update(|moves| *moves += 1));
-    }
-
     /// The row folded out of the order, if any.
     pub(crate) fn folded(&self) -> Signal<Option<(K, bool)>> {
         self.state.with(|state| state.folded)
@@ -188,7 +188,7 @@ where
         self.state.with(|state| {
             let glides = state.glides.borrow();
             let mut shown = Vec::new();
-            state.rows.for_each_row(|row| {
+            self.rows.for_each_row(|row| {
                 for node in &row.nodes {
                     if let Some((inner, glide)) = glides.get(node) {
                         shown.push((row.key.clone(), *node, *inner, *glide));
@@ -202,7 +202,7 @@ where
     pub(crate) fn glide_of(&self, key: &K) -> Option<(K, NodeId, NodeId, GlideApi)> {
         self.state.with(|state| {
             let glides = state.glides.borrow();
-            state.rows.nodes_of(key).into_iter().find_map(|node| {
+            self.rows.nodes_of(key).into_iter().find_map(|node| {
                 let (inner, glide) = glides.get(&node)?;
                 Some((key.clone(), node, *inner, *glide))
             })
@@ -235,31 +235,10 @@ where
             .unwrap_or(0.0)
     }
 
-    /// How far the rows part for an item of `item`'s size: its length and the spacing.
-    pub(crate) fn gap_for(&self, item: Rect) -> f32 {
+    /// How far the rows part for an item of `item`'s size: its length along the rows and
+    /// the spacing between them.
+    pub fn gap_for(&self, item: Rect) -> f32 {
         self.direction.get_untracked().main(item.size()) + self.spacing()
-    }
-
-    /// The index among `keys` an item spanning `span` along the rows lands at: before the
-    /// first row whose middle it has not passed.
-    pub(crate) fn slot_at(&self, keys: &[K], span: (f32, f32)) -> usize {
-        let direction = self.direction.get_untracked();
-        let places: HashMap<&K, usize> =
-            keys.iter().enumerate().map(|(at, key)| (key, at)).collect();
-        let mut middles: Vec<(f32, usize)> = self
-            .shown_glides()
-            .iter()
-            .filter_map(|(key, _, inner, glide)| {
-                let index = *places.get(key)?;
-                let rect = resting(*glide, *inner)?;
-                Some((along(direction, rect.center()), index))
-            })
-            .collect();
-        middles.sort_by(|left, right| left.0.total_cmp(&right.0));
-        match middles.iter().find(|(middle, _)| span.0 < *middle) {
-            Some((_, index)) => *index,
-            None => middles.last().map_or(keys.len(), |(_, index)| index + 1),
-        }
     }
 
     /// The row `key` is folded out (`away`) or comes back: it collapses (or, `spaced`, shrinks
@@ -361,7 +340,8 @@ where
     });
 }
 
-/// One row of a `Parting`: hand it to the list as the row itself. It opens the gap before
+/// One row of a `Parting`: hand it to the list as its row (or a `ReorderItem`, which is one),
+/// the node the list reports for its key. It opens the gap before
 /// itself (or after itself, the last row shown) and glides when a move through the parting
 /// moves it. `api` holds it where a drag draws it; `from` glides it in from a window point;
 /// `raised` paints it above its siblings.
@@ -380,8 +360,15 @@ where
     let state = parting.state;
     let direction = parting.direction;
     let key = create_memo(move || item.get());
-    let (gap, folded, moves, spring) =
-        state.with(|state| (state.gap, state.folded, state.moves, state.spring));
+    let (gap, folded, moves, moved, spring) = state.with(|state| {
+        (
+            state.gap,
+            state.folded,
+            state.moves,
+            state.moved,
+            state.spring,
+        )
+    });
     let lead = create_memo(move || {
         gap.with(|gap| match gap {
             Some(PartingGap {
@@ -409,11 +396,14 @@ where
             _ => false,
         })
     });
-    // The count of moves rides with the place, so a row arms only for a place changed in the
-    // same flush as a move made through the parting.
+    // The counts of moves ride with the place, pulled through the memos they derive from, so
+    // a row arms only for a place changed together with a move, whichever is heard first.
     let shifted = create_trigger();
     create_effect_on_change(
-        move || (key.get(), place.get(), below_gap.get(), moves.get()),
+        move || {
+            let moves = (moves.get(), moved.map(|moved| moved.get()));
+            (key.get(), place.get(), below_gap.get(), moves)
+        },
         move |(key, place, gap, moved), (was_key, was_place, was_gap, was_moved)| {
             if moved != was_moved && key == was_key && (place != was_place || gap != was_gap) {
                 shifted.notify();
@@ -505,8 +495,8 @@ where
             let nodes = rows.nodes_of(&key);
             debug_assert!(
                 nodes.is_empty() || nodes.contains(&row),
-                "a PartingItem is not among the nodes its list reports for its key; hand the \
-                 list the PartingItem (or the ReorderItem) as its row"
+                "a PartingItem is not the node its list reports for its key; hand the list the \
+                 PartingItem (or the ReorderItem) as its row"
             );
         });
     }

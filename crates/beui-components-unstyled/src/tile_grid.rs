@@ -317,7 +317,7 @@ where
     let keyed = Roving::new(keys, selected, RovingOptions::default());
     let grid = NodeRef::new();
     let parting = reorder
-        .map(|spring| Parting::new(keys, spring, Prop::Static(Direction::Horizontal)));
+        .map(|spring| Parting::new(keys, None, spring, Prop::Static(Direction::Horizontal)));
     let state = State {
         keyed,
         item,

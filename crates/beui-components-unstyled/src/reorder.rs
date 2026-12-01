@@ -71,6 +71,9 @@ struct State<K: 'static, P: 'static> {
     /// The folded row's slot as it was laid out before it collapsed: its length and spacing.
     folded_length: Cell<f32>,
     visited: Signal<bool>,
+    /// Counts the moves the list makes by a drop or a step; with the carry's place, it is the
+    /// parting's `moved`.
+    marks: Signal<u64>,
     raised: Signal<Option<K>>,
     announcement: Signal<String>,
     arrival: RefCell<Option<Arrival<K>>>,
@@ -107,18 +110,8 @@ where
         step(self.state, key, by)
     }
 
-    /// Opens a gap where an item at `point` would land, or closes it with `None`: for a
-    /// caller that tracks a drag of its own over the list.
-    pub fn hover(&self, point: Option<DragPoint>) {
-        visit(self.state, point);
-    }
-
     pub fn draggable(&self, key: K) -> bool {
         self.state.with(|state| can_drag(state, &key))
-    }
-
-    pub fn resting(&self, key: &K) -> Option<Rect> {
-        self.state.with(|state| state.parting.resting(key))
     }
 }
 
@@ -175,30 +168,6 @@ where
         state.parting
     });
     parting.part(gap);
-}
-
-/// A drag the `Reorder` does not carry, at `point` over the list or gone with `None`: the
-/// rows part where it would land.
-fn visit<K, P>(stored: Stored<State<K, P>>, point: Option<DragPoint>)
-where
-    K: Clone + Eq + Hash + 'static,
-    P: Clone + PartialEq + 'static,
-{
-    let gap = stored.with(|state| {
-        let point = point?;
-        let keys = state.keys.get_untracked();
-        let item = point.item.translate(point.pos.to_vec2());
-        let direction = state.direction.get_untracked();
-        let index = state.parting.slot_at(
-            &keys,
-            (along(direction, item.min), along(direction, item.max)),
-        );
-        Some(PartingGap {
-            before: keys.get(index).cloned(),
-            size: state.parting.gap_for(point.item),
-        })
-    });
-    open_gap(stored, gap);
 }
 
 /// This list's row `key` is carried off it (`away`) or comes back: it folds out of the rows
@@ -332,7 +301,7 @@ where
         }
         state.parting.shut();
         state.visited.set(false);
-        state.parting.mark_move();
+        state.marks.update(|marks| *marks += 1);
         if let Some(own) = &own {
             announce(state, own, index, keys.len());
         }
@@ -387,7 +356,7 @@ where
             .filter(|shown| **shown != key)
             .cloned()
             .collect();
-        state.parting.mark_move();
+        state.marks.update(|marks| *marks += 1);
         state.raised.set(Some(key.clone()));
         announce(state, &key, to, keys.len());
         Some(ReorderMove {
@@ -469,11 +438,10 @@ where
     let visited = create_signal(false);
     let announcement = create_signal(String::new());
     let area = NodeRef::new();
-    // The list's state, once built: the site's places and drops, and the effects on its carry,
-    // read it, which only a carry asks for, after the list is built. The effects come before
-    // the order, so a move they mark arms the rows in the same flush as the order it changes.
+    // The list's state, once built: the site's places and drops read it, which only a carry
+    // asks for, after the list is built.
     let built = StoredCell::new(None::<Stored<State<K, P>>>);
-    let state = move || built.get().expect("a Reorder is carried over only once it is built");
+    let built_state = move || built.get().expect("a Reorder is carried over only once it is built");
     let site = use_drop_site(
         Func::new(move |payload: P| {
             carried.with_untracked(Option::is_some)
@@ -482,12 +450,57 @@ where
         }),
         Func::new(move |payload: P| {
             serving.set(Some(payload.clone()));
-            spec(state(), payload)
+            spec(built_state(), payload)
         }),
         Callback::new(move |(payload, After(after)): (P, After<K>)| {
-            commit(state(), payload, after);
+            commit(built_state(), payload, after);
         }),
     );
+    let order = create_memo(move || {
+        let mut order = keys.get();
+        if let (Some(own), Some(After(after))) = (carried.get(), site.over.get())
+            && order.contains(&own)
+        {
+            move_after(&mut order, own, after);
+        }
+        order
+    });
+    // Each move the list makes: its row carried to another place, carried or let go, or
+    // dropped or stepped (`marks`). Derived from what `order` is, so a row pulls it with its
+    // place and glides for a place changed by one, whatever runs first.
+    let marks = create_signal(0_u64);
+    let moved = create_memo(move |was: Option<&u64>| {
+        site.over.track();
+        carried.track();
+        marks.track();
+        was.map_or(0, |was| was + 1)
+    });
+    let parting = Parting::new(order, Some(moved), spring, direction);
+    let state = store(State {
+        parting,
+        keys,
+        direction,
+        payload,
+        disabled,
+        fixed,
+        slot,
+        lifts_on_long_press,
+        text,
+        on_move,
+        on_drag_change,
+        on_outside,
+        carried,
+        own,
+        over_here,
+        folded_length: Cell::new(0.0),
+        visited,
+        marks,
+        raised: create_signal(None),
+        announcement,
+        arrival: RefCell::new(None),
+        area,
+    });
+    built.set(Some(state));
     // This list's row's carry ends when the board no longer carries its payload: whatever
     // it was dropped on has heard.
     create_effect(move || {
@@ -496,7 +509,6 @@ where
             own.set(None);
             if carried.with_untracked(Option::is_some) {
                 carried.set(None);
-                state().with(|state| state.parting.mark_move());
                 on_drag_change.call(None);
             }
         }
@@ -517,12 +529,8 @@ where
     create_effect_on_change(
         move || site.over.get(),
         move |over, _| {
-            let own = carried.with_untracked(Option::is_some);
             over_here.set(over.is_some());
-            let state = state();
-            let parting = state.with(|state| state.parting);
-            parting.mark_move();
-            if own {
+            if carried.with_untracked(Option::is_some) {
                 return;
             }
             let gap = over.clone().map(|After(after)| {
@@ -539,40 +547,6 @@ where
             open_gap(state, gap);
         },
     );
-    let order = create_memo(move || {
-        let mut order = keys.get();
-        if let (Some(own), Some(After(after))) = (carried.get(), site.over.get())
-            && order.contains(&own)
-        {
-            move_after(&mut order, own, after);
-        }
-        order
-    });
-    let parting = Parting::new(order, spring, direction);
-    let state = store(State {
-        parting,
-        keys,
-        direction,
-        payload,
-        disabled,
-        fixed,
-        slot,
-        lifts_on_long_press,
-        text,
-        on_move,
-        on_drag_change,
-        on_outside,
-        carried,
-        own,
-        over_here,
-        folded_length: Cell::new(0.0),
-        visited,
-        raised: create_signal(None),
-        announcement,
-        arrival: RefCell::new(None),
-        area,
-    });
-    built.set(Some(state));
     let handle = ReorderHandle {
         state,
         order,

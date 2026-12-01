@@ -13,10 +13,9 @@ within an app is built this way; what is left is drags that cross apps.
 ## Done means
 
 The PR makes the host's block drag the cross-app handoff (`Editor::drag`, `accept_drag`), moves
-the files pane's tree and tile grid onto the board and deletes what only their host-carried drags
-use: `Parting::part`'s callers in `Tree` and `TileGrid`, and `ReorderHandle::hover` with the
-`visit` and `slot_at` only it uses. Every drag within one app is already a carry on the board
-(decisions/beui_drags_are_reachable_places.md). `Reorder` stays, built on the primitives and on
+the files pane's tree and tile grid onto the board: their `Parting::part` calls move from the
+host's drag into board sites' effects on `over`, as `Reorder`'s are. Every drag within one app is
+already a carry on the board (decisions/beui_drags_are_reachable_places.md). `Reorder` stays, built on the primitives and on
 `Parting`, its gap spring and `PartingGap` (decisions/beui_reorder_stays_over_drop_sites.md). The PR reports the lines each site had before
 and has after. A drag that ends up longer than it was is a sign the spec language is missing
 something; fix the language, not the site.
