@@ -1,7 +1,7 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use be_wasm_sandbox_api::{
-    guest::sandbox::{self, Instance},
+    guest::sandbox::Instance,
     sandbox::{Config, Source, StagedModule},
 };
 
@@ -68,8 +68,7 @@ pub(super) fn spawned(guest: &be_sdk_api::ops::guest::Executor, app: &str) -> Ne
     next
 }
 
-/// The host serves each app the sandbox with a loader asked only for its own app's modules, and
-/// refuses it a module from bytes, which stay the root guest's.
+/// The host serves each app the sandbox with a loader asked only for its own app's modules.
 #[test]
 fn an_app_may_start_only_its_own_apps_modules() {
     let mut wire = Wire::default().with_sandbox(Served(be_wasm_sandbox_host::Server::for_app(
@@ -81,14 +80,6 @@ fn an_app_may_start_only_its_own_apps_modules() {
 
     let own = spawned(&guest, "");
     let other = spawned(&guest, "be3.notes");
-    let compiled = Rc::new(RefCell::new(None));
-    let told = Rc::clone(&compiled);
-    guest.enter(|| {
-        let compiling = sandbox::compile(b"\0asm\x01\0\0\0".to_vec());
-        be_sdk_api::ops::guest::spawn(async move {
-            *told.borrow_mut() = Some(compiling.await.expect("the host answers"));
-        });
-    });
     exchange(&mut wire, &guest, &mut heard);
 
     assert_eq!(
@@ -102,9 +93,5 @@ fn an_app_may_start_only_its_own_apps_modules() {
             "be3.echo may spawn only its own modules, not be3.notes's".to_owned()
         )),
         "another app's module is refused before the loader hears of it"
-    );
-    assert_eq!(
-        compiled.borrow_mut().take(),
-        Some(Err(be_wasm_sandbox_host::APPS_COMPILE_NOTHING.to_owned()))
     );
 }

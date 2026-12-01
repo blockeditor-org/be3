@@ -64,6 +64,7 @@ pub async fn run() -> Result<String, JsValue> {
     passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
     passed.push(a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks().await?);
     passed.push(a_guest_compiles_a_module_and_talks_to_an_instance_of_it().await?);
+    passed.push(an_app_compiles_a_module_and_talks_to_an_instance_of_it().await?);
     passed.push(a_module_that_imports_more_than_a_pure_guest_may_does_not_compile().await?);
     passed.push(an_instance_of_a_module_from_bytes_is_held_to_its_memory_limit().await?);
     passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
@@ -536,8 +537,27 @@ async fn an_instance_of_a_module_from_bytes_is_held_to_its_memory_limit() -> Res
 }
 
 async fn a_guest_compiles_a_module_and_talks_to_an_instance_of_it() -> Result<String, JsValue> {
+    let received = echoed(Pump::new()).await?;
+    check(received.contains(&b"hello".to_vec()), || {
+        format!("the echo guest answered {received:?}")
+    })?;
+    Ok("a module compiled from bytes echoed from a worker of its own".to_owned())
+}
+
+/// An app, served the sandbox as be-host-runtime serves one (`Server::for_app`), compiles a
+/// module from bytes too, and talks to it in a protocol of their own (the echo guest's frames).
+async fn an_app_compiles_a_module_and_talks_to_an_instance_of_it() -> Result<String, JsValue> {
+    let received = echoed(Pump::for_app(CHILD)).await?;
+    check(received.contains(&b"hello".to_vec()), || {
+        format!("the echo guest answered the app {received:?}")
+    })?;
+    Ok("a module an app compiled from bytes echoed from a worker of its own".to_owned())
+}
+
+/// What the pure echo guest, compiled from its bytes by the guest `pump` serves and spawned,
+/// sent once it echoed `hello`.
+async fn echoed(mut pump: Pump) -> Result<Vec<Vec<u8>>, JsValue> {
     let bytes = fetch(ECHO).await?;
-    let mut pump = Pump::new();
     let received = pump
         .run(async move {
             let module = guest::sandbox::compile(bytes)
@@ -565,10 +585,7 @@ async fn a_guest_compiles_a_module_and_talks_to_an_instance_of_it() -> Result<St
             Ok::<_, String>(received)
         })
         .await?;
-    check(received.contains(&b"hello".to_vec()), || {
-        format!("the echo guest answered {received:?}")
-    })?;
-    Ok("a module compiled from bytes echoed from a worker of its own".to_owned())
+    Ok(received)
 }
 
 async fn a_module_that_imports_more_than_a_pure_guest_may_does_not_compile()
@@ -701,12 +718,23 @@ async fn rung() {
 }
 
 impl Pump {
+    /// A guest served as the root guest is.
     fn new() -> Self {
         let wake: Wake = Arc::new(ring);
+        Self::serving(Server::new(wake, Box::new(staged)))
+    }
+
+    /// A guest served as the app `app` is.
+    fn for_app(app: &str) -> Self {
+        let wake: Wake = Arc::new(ring);
+        Self::serving(Server::for_app(wake, app.to_owned(), Box::new(staged)))
+    }
+
+    fn serving(server: Server) -> Self {
         Self {
             executor: guest::executor(()),
             host: Connection::new(Side::Host),
-            server: Server::new(wake, Box::new(staged)),
+            server,
             to_guest: Vec::new(),
         }
     }

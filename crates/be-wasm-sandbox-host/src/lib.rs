@@ -39,14 +39,11 @@ type Frames = Result<Vec<Vec<u8>>, String>;
 /// is none to spawn. It is `Send`, so a `Server` may move to the thread of the guest it serves.
 pub type Loader = Box<dyn Fn(&str, &str) -> Result<Staged, String> + Send>;
 
-/// Why an app may not compile a module from bytes: those stay the root guest's until a plan gives
-/// apps a reason for them (the Games app's game modules would be one).
-pub const APPS_COMPILE_NOTHING: &str = "an app may not compile a module from bytes";
-
-/// The most bytes the memory of an app's worker may hold, whatever the app asks for.
+/// The most bytes the memory of an app's instance (a worker, or a module it compiled) may hold,
+/// whatever the app asks for.
 pub const WORKER_MEMORY_LIMIT: u64 = 1 << 30;
 
-/// The most workers an app may run at once.
+/// The most instances an app may run at once: its workers and the modules it compiled.
 pub const WORKERS: usize = 16;
 
 /// Why an app may not grant its workers capabilities: those are the root guest's to give
@@ -264,10 +261,12 @@ impl Server {
         served.app.as_deref()
     }
 
-    /// Serves the app with the id `app`: it may spawn only modules its own app stages, which
-    /// `apps` is asked for only with its id (the host's loader answers only its workers), each
-    /// with a memory of at most `WORKER_MEMORY_LIMIT` and at most `WORKERS` at once, and compiles
-    /// nothing. An empty app id names its own.
+    /// Serves the app with the id `app`: it may spawn the modules its own app stages, which
+    /// `apps` is asked for only with its id (the host's loader answers only its workers), and
+    /// modules it compiled from bytes, which talk to it in whatever protocol the two agree on
+    /// (plans/host_as_platform_adapter.md, 5d4); each with a memory of at most
+    /// `WORKER_MEMORY_LIMIT`, at most `WORKERS` at once, and granted nothing. An empty app id
+    /// names its own.
     pub fn for_app(wake: Wake, app: String, apps: Loader) -> Self {
         Self {
             app: Some(app),
@@ -283,15 +282,24 @@ impl Server {
         if !app.is_empty() && app != own {
             return Err(format!("{own} may spawn only its own modules, not {app}'s"));
         }
+        self.room()?;
+        (self.apps)(own, module)
+    }
+
+    /// Whether the app this server serves, if it serves one, may run one more instance.
+    fn room(&self) -> Result<(), String> {
+        let Some(own) = &self.app else {
+            return Ok(());
+        };
         let running = self
             .instances
             .values()
             .filter(|served| served.instance.is_ok())
             .count();
-        if running >= WORKERS {
-            return Err(format!("{own} may run at most {WORKERS} workers at once"));
+        match running < WORKERS {
+            true => Ok(()),
+            false => Err(format!("{own} may run at most {WORKERS} instances at once")),
         }
-        (self.apps)(own, module)
     }
 
     /// A staged app's type module, if this guest may spawn one: the root and an instance it
@@ -415,12 +423,8 @@ impl Server {
     /// answered here, not by a later `poll`.
     pub fn call(&mut self, call: Call, connection: &mut Connection) -> bool {
         match call {
-            Call::Compile { reply, .. } if self.app.is_some() || self.type_modules_only => {
-                let why = match self.type_modules_only {
-                    true => TYPE_MODULES_ONLY,
-                    false => APPS_COMPILE_NOTHING,
-                };
-                let refused: Result<ModuleId, String> = Err(why.to_owned());
+            Call::Compile { reply, .. } if self.type_modules_only => {
+                let refused: Result<ModuleId, String> = Err(TYPE_MODULES_ONLY.to_owned());
                 reply.send(connection, &refused);
             }
             Call::Compile { reply, bytes } => {
@@ -442,11 +446,14 @@ impl Server {
                         self.type_module(&app, seed)
                     }
                     api::Source::Module(api::FromBytes { module, seed }) => self
-                        .modules
-                        .get(&module)
-                        .cloned()
-                        .map(|module| Source::Module { module, seed })
-                        .ok_or_else(|| "this guest compiled no module with that id".to_owned()),
+                        .room()
+                        .and_then(|()| {
+                            self.modules
+                                .get(&module)
+                                .cloned()
+                                .ok_or_else(|| "this guest compiled no module with that id".to_owned())
+                        })
+                        .map(|module| Source::Module { module, seed }),
                     api::Source::App(staged) => {
                         self.staged(&staged.app, &staged.module).map(Source::App)
                     }

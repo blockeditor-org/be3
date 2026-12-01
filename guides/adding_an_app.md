@@ -348,10 +348,12 @@ crates/be-sdk-worker; decisions/guests_are_single_threaded.md). The map's
 - A worker has WASI and its libraries but no gpu and no host services: it
   computes and sends back answers, which the app uploads or shows. It may block
   its own thread as long as a job needs.
-- An app may spawn only its own workers, named, never by a path, at most 16 at
-  once with at most 1 GiB of memory each (natively: the browser cannot cap a
-  worker's memory), and compiles no module from bytes (guides/apps/runtime.md,
-  Backends). Its workers stop when it stops or fails.
+- An app may spawn only its own workers, named, never by a path, and modules it
+  compiled from bytes (`be_wasm_sandbox_api::guest::sandbox::compile`, a pure
+  guest's module, which speaks whatever the app and it agree on): at most 16
+  instances at once with at most 1 GiB of memory each (natively: the browser
+  cannot cap a worker's memory), granted nothing (guides/apps/runtime.md,
+  Backends). They stop when it stops or fails.
 - The app's tests run its workers in their own instance: the app
   dev-depends on the worker crate and the test calls
   `BeuiTest::serve_worker::<Tiles>("tiles.wasm")`, after which each job the
