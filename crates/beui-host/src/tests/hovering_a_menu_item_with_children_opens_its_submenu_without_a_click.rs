@@ -74,7 +74,7 @@ fn hovering_a_menu_item_with_children_opens_its_submenu_without_a_click() {
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(email_button)
+            .api::<unstyled::CompositeItemApi>(email_button)
             .focused()
             .get()
     );

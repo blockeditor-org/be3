@@ -47,7 +47,7 @@ fn walking_a_long_menu_with_keys_under_a_resting_pointer_leaves_the_focus_to_the
     let focused = |harness: &Harness, index: usize| {
         harness
             .document()
-            .api::<unstyled::ButtonApi>(row(harness, index))
+            .api::<unstyled::CompositeItemApi>(row(harness, index))
             .focused()
             .get()
     };

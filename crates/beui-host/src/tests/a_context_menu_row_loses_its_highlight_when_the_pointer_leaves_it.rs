@@ -43,7 +43,7 @@ fn a_context_menu_row_loses_its_highlight_when_the_pointer_leaves_it() {
         .document()
         .api::<unstyled::MenuListApi>(content)
         .row_button(1);
-    let button = harness.document().api::<unstyled::ButtonApi>(row);
+    let button = harness.document().api::<unstyled::CompositeItemApi>(row);
     harness.frame(vec![Input::PointerMoved(harness.center(row))]);
     harness.frame(Vec::new());
     assert!(
