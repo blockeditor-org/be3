@@ -1726,6 +1726,21 @@ impl KeyBook {
     /// it, so this device's next seal reads the log again and rotates rather than seal under an
     /// epoch whom it lowered may hold, whatever key work lists. Answers the log, when it lowered.
     pub fn appended(&self, signed: &[u8]) -> Option<Uuid> {
+        self.await_lowering(signed, true)
+    }
+
+    /// Notes `signed`, an access log entry this device signed and sent earlier, whose answer
+    /// was lost, as landed: a read of another log it carried records to showed it there
+    /// (`Peer::answered`). Awaited like `appended`, but never in place of a lowering already
+    /// awaited on its log: that one was answered after this entry was sent (a mark older than
+    /// the send was cleared by the read this entry was signed on), so it is the newer, and a
+    /// log that holds it holds this entry too, while one that holds only this entry may still
+    /// withhold it. Answers the log, when it lowered.
+    pub fn landed(&self, signed: &[u8]) -> Option<Uuid> {
+        self.await_lowering(signed, false)
+    }
+
+    fn await_lowering(&self, signed: &[u8], replace: bool) -> Option<Uuid> {
         let entry = be_block_keys::Entry::decode(signed).ok()?;
         if !entry.lowers {
             return None;
@@ -1737,7 +1752,14 @@ impl KeyBook {
             .get(&log)
             .is_some_and(|held| held.holds(&entry.hash()))
         {
-            roots.awaited.insert(log, entry.hash());
+            match replace {
+                true => {
+                    roots.awaited.insert(log, entry.hash());
+                }
+                false => {
+                    roots.awaited.entry(log).or_insert(entry.hash());
+                }
+            }
         }
         Some(log)
     }

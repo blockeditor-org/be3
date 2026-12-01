@@ -620,12 +620,17 @@ names the organization's head in its signed record (`EscrowKey::head`).
   as served, as it is once a read finds every lowering held. One that does not
   follow and cites an authority that could not be read this time (the server out
   of reach, `Around::unread`) is not settled: it stays, with its mark, for the
-  next read. An op lands whole
+  next read. A log the server refuses to serve counts as read, without it, so
+  an op citing it settles as did not go through. An op lands whole
   or not at all, so once one is settled (held, landed sent again, refused, or no
   longer following) it leaves the unsure row of every log it lowers; one a read
   shows landed is awaited in each of those other logs first, as when a write's
   answer arrives (`Peer::appended`), with `unsure_rows` held, so a read of one
-  of them answered next is still withheld if served without it. The person,
+  of them answered next is still withheld if served without it. It never takes
+  the place of a lowering awaited there already (`KeyBook::landed`), which was
+  answered after it was sent and so is the newer: a log holding the older one
+  need not hold the newer. Nor does noting it clear another log's unsure row,
+  which may keep lowerings of its own for that log's read to settle. The person,
   told the change failed when its answer was lost, is told how it
   ended, for each of those logs, and for the organization when it changes who
   is in it: it went through after all, or did not and needs
