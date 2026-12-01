@@ -20,6 +20,10 @@ pub struct Headless {
     pub open_device: OpenDevice,
     pub render: bool,
     pub pinned_clock: bool,
+    /// Whether a frame for a wake alone waits until a refresh after the last frame started, as
+    /// beui-platform-winit paces one, rather than running at once: a display's pacing, to measure
+    /// how many frames work spread over threads costs.
+    pub vsync: bool,
 }
 
 impl Platform for Headless {
@@ -84,6 +88,15 @@ fn run(headless: Headless, launch: Launch) -> Result<(), Box<dyn Error>> {
         };
         if !woken {
             break;
+        }
+        // Paced, wakes that land within a refresh of the last frame's start share the next.
+        if headless.vsync && !runner.context().clock_stopped() {
+            let paced = started + FRAME_INTERVAL;
+            while let Some(left) = paced.checked_duration_since(Instant::now()) {
+                if let Err(RecvTimeoutError::Disconnected) = receiver.recv_timeout(left) {
+                    break;
+                }
+            }
         }
         while receiver.try_recv().is_ok() {}
     }

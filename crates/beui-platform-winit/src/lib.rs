@@ -125,6 +125,7 @@ fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
         next_update: None,
         prepared: false,
         presents: presents::Presents::default(),
+        woken: None,
         clipboard: Clipboard::new(),
         preferences: SystemPreferences::default(),
         proxy: event_loop.create_proxy(),
@@ -163,6 +164,8 @@ struct Runner {
     prepared: bool,
     /// Whether a frame run ahead still waits for its redraw, which holds the next back.
     presents: presents::Presents,
+    /// When a frame for a wake runs, while one waits (`Presents::wake_at`).
+    woken: Option<Instant>,
     clipboard: Clipboard,
     preferences: SystemPreferences,
     proxy: EventLoopProxy,
@@ -331,6 +334,10 @@ impl Runner {
             clipboard: &mut self.clipboard,
             event_loop,
         };
+        let started = Instant::now();
+        self.presents.started(started);
+        // This frame takes in whatever a wake had waiting.
+        self.woken = None;
         let Some(frame) = self.runner.frame(&mut platform, SafeArea::default()) else {
             self.next_update = None;
             if self.runner.exited() {
@@ -549,7 +556,8 @@ impl ApplicationHandler for Runner {
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
         let now = Instant::now();
         let due = self.runner.has_events()
-            || self.next_update.is_some_and(|deadline| deadline <= now);
+            || self.next_update.is_some_and(|deadline| deadline <= now)
+            || self.woken.is_some_and(|at| at <= now);
         // A frame run ahead whose redraw has not come holds this one back: the redraw runs it,
         // with whatever arrives until then (`presents`).
         let held = due && !self.presents.may_run(now);
@@ -560,7 +568,10 @@ impl ApplicationHandler for Runner {
         }
         let deadline = match held {
             true => self.presents.held_until(),
-            false => self.next_update,
+            false => match (self.next_update, self.woken) {
+                (Some(update), Some(woken)) => Some(update.min(woken)),
+                (update, woken) => update.or(woken),
+            },
         };
         event_loop.set_control_flow(match deadline {
             Some(deadline) => ControlFlow::WaitUntil(deadline),
@@ -667,8 +678,19 @@ impl ApplicationHandler for Runner {
         self.runner
             .reports()
             .system_preferences(self.preferences.layer());
-        self.prepared = false;
-        self.request_redraw();
+        let now = Instant::now();
+        let at = self
+            .presents
+            .wake_at(now, self.runner.context().refresh_interval());
+        match at <= now {
+            true => {
+                self.prepared = false;
+                self.request_redraw();
+            }
+            // A frame ran less than a refresh ago: this wake's frame waits for the next, with
+            // any other wake meanwhile (`presents`).
+            false => self.woken = Some(self.woken.map_or(at, |woken| woken.min(at))),
+        }
         let Some(surface) = &self.surface else {
             return;
         };

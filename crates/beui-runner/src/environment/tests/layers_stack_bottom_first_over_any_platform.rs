@@ -27,6 +27,7 @@ fn layers_stack_bottom_first_over_any_platform() {
                 window: WindowSize::parse(HEADLESS_WINDOW_SIZE).unwrap(),
                 screen: None,
                 pinned_clock: false,
+                vsync: false,
             },
             layers: vec![Stacked::Space],
             render: true,

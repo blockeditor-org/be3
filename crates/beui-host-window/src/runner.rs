@@ -128,12 +128,14 @@ fn choose_platform(
             window,
             screen,
             pinned_clock,
+            vsync,
         } => Box::new(beui_platform_headless::Headless {
             window,
             screen,
             open_device,
             render: choice.render,
             pinned_clock,
+            vsync,
         }),
         #[cfg(target_os = "android")]
         Base::Headless { .. } => {

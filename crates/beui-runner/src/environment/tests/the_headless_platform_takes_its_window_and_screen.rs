@@ -19,6 +19,7 @@ fn the_headless_platform_takes_its_window_and_screen() {
                 },
                 screen: Some(Vec2::new(1440.0, 900.0)),
                 pinned_clock: false,
+                vsync: false,
             },
             ..NATIVE
         })
@@ -40,6 +41,7 @@ fn the_headless_platform_takes_its_window_and_screen() {
                 window: WindowSize::parse(HEADLESS_WINDOW_SIZE).unwrap(),
                 screen: Some(Vec2::new(8000.0, 8000.0)),
                 pinned_clock: false,
+                vsync: false,
             },
             ..NATIVE
         })

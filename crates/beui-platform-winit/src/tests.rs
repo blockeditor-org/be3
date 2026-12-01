@@ -6,3 +6,4 @@ mod input_waits_for_the_redraw_of_a_frame_run_ahead;
 mod a_key_is_named_by_its_layout_and_placed_by_its_evdev_code;
 mod the_context_menu_key_is_named_and_placed;
 mod the_mic_mute_keysym_is_the_mic_mute_key;
+mod wakes_within_a_refresh_of_the_last_frame_share_the_next;

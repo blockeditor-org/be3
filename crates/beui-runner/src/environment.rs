@@ -7,6 +7,7 @@ pub const RENDERER: &str = "BEUI_RENDERER";
 pub const HEADLESS_WINDOW: &str = "BEUI_HEADLESS_WINDOW";
 pub const HEADLESS_SCREEN: &str = "BEUI_HEADLESS_SCREEN";
 pub const HEADLESS_CLOCK: &str = "BEUI_HEADLESS_CLOCK";
+pub const HEADLESS_VSYNC: &str = "BEUI_HEADLESS_VSYNC";
 pub const DRIVE_SOCKET: &str = "BEUI_DRIVE_SOCKET";
 pub const DRIVE_LISTENER: &str = "BEUI_DRIVE_LISTENER";
 
@@ -17,6 +18,7 @@ pub const VARIABLES: &[&str] = &[
     HEADLESS_WINDOW,
     HEADLESS_SCREEN,
     HEADLESS_CLOCK,
+    HEADLESS_VSYNC,
     DRIVE_SOCKET,
     DRIVE_LISTENER,
 ];
@@ -37,6 +39,8 @@ pub enum Base {
         window: WindowSize,
         screen: Option<Vec2>,
         pinned_clock: bool,
+        /// Frames for a wake alone wait for the next simulated refresh (`BEUI_HEADLESS_VSYNC=on`).
+        vsync: bool,
     },
 }
 
@@ -175,13 +179,21 @@ pub fn choose(natives: &[&str], var: impl Fn(&str) -> Option<String>) -> Result<
                 ));
             }
         };
+        let vsync = match var(HEADLESS_VSYNC).as_deref() {
+            None | Some("off") => false,
+            Some("on") => true,
+            Some(other) => {
+                return Err(format!("{HEADLESS_VSYNC} takes on or off, not {other}"));
+            }
+        };
         Base::Headless {
             window,
             screen,
             pinned_clock,
+            vsync,
         }
     } else {
-        for variable in [HEADLESS_WINDOW, HEADLESS_SCREEN] {
+        for variable in [HEADLESS_WINDOW, HEADLESS_SCREEN, HEADLESS_VSYNC] {
             if var(variable).is_some() {
                 return Err(format!("{variable} is for the headless platform only"));
             }
