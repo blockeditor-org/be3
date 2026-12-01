@@ -1,0 +1,218 @@
+//! What the host keeps of each instance apart from its screens, read and changed for the host
+//! (`InstanceState`'s dialog, card, pick, artifact, menu pick, renders, presence and published
+//! interfaces), and the answers an instance gives the host.
+
+use be_sdk_api::app::EditorEvent;
+use be_sdk_api::ops::{OpError, Outcome};
+use be_sdk_api::{ArtifactDescription, BlockPick, DialogStatus, EditorInstanceId};
+use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
+use uuid::Uuid;
+
+use super::{InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost};
+use crate::published::Published;
+
+/// How many of the app's layout commits a frame menu pick lets it open the host's palette
+/// for: the pick runs in the app's next frame, which asks in that frame's answers.
+pub const MENU_PICK_COMMITS: u32 = 2;
+
+impl Serving {
+    pub fn card(&self, instance: EditorInstanceId) -> bool {
+        self.blocks
+            .get(&instance)
+            .is_some_and(|entry| entry.state.card)
+    }
+    pub fn picked(&self, instance: EditorInstanceId) -> Option<BlockPick> {
+        self.blocks.get(&instance)?.state.picked.clone()
+    }
+    pub fn dialog_status(&self, instance: EditorInstanceId) -> Option<DialogStatus> {
+        self.blocks.get(&instance).map(|entry| entry.state.dialog)
+    }
+    pub fn forget_dialog_answer(&mut self, instance: EditorInstanceId) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.state.dialog.answer = None;
+        }
+    }
+    pub fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
+        self.blocks.get(&instance)?.state.artifact.draft.clone()
+    }
+    /// Gives the instance `instance`, opened as an artifact, the exporter that makes it and the
+    /// settings it was made with, which it opens with (`OpeningKind::Artifact`).
+    pub fn seed_artifact(&mut self, instance: EditorInstanceId, exporter: &str, data: &[u8]) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.state.artifact.exporter = exporter.to_owned();
+            entry.state.artifact.data = data.to_vec();
+        }
+    }
+    pub fn artifact_description(&self, instance: EditorInstanceId) -> Option<ArtifactDescription> {
+        self.blocks
+            .get(&instance)?
+            .state
+            .artifact
+            .description
+            .clone()
+    }
+    pub fn artifact_failure(&self, instance: EditorInstanceId) -> Option<String> {
+        self.blocks.get(&instance)?.state.artifact.failure.clone()
+    }
+    /// The person picked from the instance's frame menu (`editor.menu-pick`).
+    pub fn note_menu_pick(&mut self, instance: EditorInstanceId) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.state.menu_picked = Some(MENU_PICK_COMMITS);
+        }
+    }
+    /// Whether the instance `instance` opened in its app.
+    pub fn is_open(&self, instance: EditorInstanceId) -> bool {
+        self.blocks
+            .get(&instance)
+            .is_some_and(|entry| entry.state.opened)
+    }
+    pub fn set_presence_visible(
+        &mut self,
+        instance: EditorInstanceId,
+        visible: bool,
+    ) -> Vec<Outbound> {
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return Vec::new();
+        };
+        if entry.state.presence_visible == Some(visible) {
+            return Vec::new();
+        }
+        entry.state.presence_visible = Some(visible);
+        vec![Outbound::Event(instance, EditorEvent::Presence(visible))]
+    }
+    /// Asks the instance to render representation `format` of its copy
+    /// `serial`; a `ServedEvent::Rendered` with the request answers.
+    pub fn render_clip(
+        &mut self,
+        instance: EditorInstanceId,
+        serial: u64,
+        format: String,
+    ) -> (Vec<Outbound>, Option<u64>) {
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return (Vec::new(), None);
+        };
+        entry.state.next_render += 1;
+        let request_id = entry.state.next_render;
+        entry.state.renders.insert(request_id);
+        (
+            vec![Outbound::Editor(
+                instance,
+                EditorCall::RenderClip {
+                    request_id,
+                    serial,
+                    format,
+                },
+            )],
+            Some(request_id),
+        )
+    }
+    pub fn take_calls(&mut self, accept: &mut dyn FnMut(&be_sdk_api::ops::Started) -> bool) {
+        let mut instances: Vec<_> = self.blocks.keys().copied().collect();
+        instances.sort_by_key(|instance| instance.0);
+        for instance in instances {
+            if let Some(entry) = self.blocks.get_mut(&instance) {
+                entry.state.published.take_calls(accept);
+            }
+        }
+    }
+    pub fn watch_published(
+        &mut self,
+        published: &Published,
+        instance: EditorInstanceId,
+        open: be_sdk_api::ops::MethodId,
+    ) -> bool {
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return false;
+        };
+        be_host_base::watches::opened(open);
+        entry.state.published.watch(open, published.get(&open));
+        true
+    }
+    pub fn unwatch_published(
+        &mut self,
+        instance: EditorInstanceId,
+        open: be_sdk_api::ops::MethodId,
+    ) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.state.published.unwatch(open);
+        }
+    }
+    pub fn published_call(
+        &mut self,
+        host: &impl ServingHost,
+        instance: EditorInstanceId,
+        started: be_sdk_api::ops::Started,
+    ) -> bool {
+        let op = started.op;
+        let shell = host.is_shell(instance);
+        let role = self.role(instance);
+        let queued = self.blocks.get_mut(&instance).is_some_and(|entry| {
+            let preview = role
+                .and_then(InstanceRole::block)
+                .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
+            !preview && entry.state.published.call(started, shell)
+        });
+        let outcome = match queued {
+            true => Outcome::returned(&()),
+            false => Outcome::Err(OpError::Denied),
+        };
+        self.services.answers.push((op, outcome));
+        queued
+    }
+    pub fn watches_published(
+        &self,
+        host: &impl ServingHost,
+        open: be_sdk_api::ops::MethodId,
+    ) -> bool {
+        self.blocks.iter().any(|(instance, entry)| {
+            entry
+                .state
+                .published
+                .watches(open, host.is_shell(*instance))
+        })
+    }
+    /// Whether an editor served for a root (`Forwarded`) waits for a block's content: the root
+    /// mounts its views, so it waits whether or not this side saw one mounted.
+    pub fn awaiting_forwarded_content(&self) -> bool {
+        self.blocks.values().any(InstanceBlocks::awaits_content)
+    }
+    pub fn answered(
+        &mut self,
+        host: &impl ServingHost,
+        instance: EditorInstanceId,
+        answer: EditorAnswer,
+    ) -> bool {
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return false;
+        };
+        match answer {
+            EditorAnswer::Created(created) => {
+                let created = created
+                    .map(Uuid::from_bytes)
+                    .map_err(|failure| failure.to_string());
+                host.emit(&self.app_id, instance, ServedEvent::Created(created));
+            }
+            EditorAnswer::Regenerated(outcome) => {
+                let outcome = outcome.map_err(|failure| failure.to_string());
+                host.emit(
+                    &self.app_id,
+                    instance,
+                    ServedEvent::ArtifactOutcome(outcome),
+                );
+            }
+            EditorAnswer::Rendered { request_id, body } => {
+                if entry.state.renders.remove(&request_id) {
+                    host.emit(
+                        &self.app_id,
+                        instance,
+                        ServedEvent::Rendered {
+                            request: request_id,
+                            body,
+                        },
+                    );
+                }
+            }
+        }
+        true
+    }
+}

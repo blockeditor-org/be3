@@ -53,10 +53,6 @@ fn presence_wanted(instance: EditorInstanceId) -> bool {
     PRESENCE_WANTED.with_borrow(|wanted| wanted.contains(&instance))
 }
 
-/// How many of the app's layout commits a frame menu pick lets it open the host's palette
-/// for: the pick runs in the app's next frame, which asks in that frame's answers.
-const MENU_PICK_COMMITS: u32 = 2;
-
 /// Counts every instance that came or went, in any app: what be-host looks at to know the
 /// blocks editors show may have changed (`roles_revision`).
 static ROLES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -631,10 +627,7 @@ impl Instances {
 
     /// Whether the instance `instance` opened in its app.
     pub(super) fn is_open(&self, instance: EditorInstanceId) -> bool {
-        self.serving
-            .blocks
-            .get(&instance)
-            .is_some_and(|entry| entry.state.opened)
+        self.serving.is_open(instance)
     }
 
     fn connect(&mut self, client_id: Uuid) {
@@ -786,10 +779,7 @@ impl Instances {
     /// Whether an editor served for a root (`Forwarded`) waits for a block's content: the root
     /// mounts its views, so it waits whether or not this side saw one mounted.
     pub(super) fn awaiting_forwarded_content(&self) -> bool {
-        self.serving
-            .blocks
-            .values()
-            .any(InstanceBlocks::awaits_content)
+        self.serving.awaiting_forwarded_content()
     }
 
     /// Whether a host component is open: it has no screen to mount, so it asks for no frame,
@@ -1605,23 +1595,11 @@ impl Instances {
         &self,
         instance: EditorInstanceId,
     ) -> Option<ArtifactDescription> {
-        self.serving
-            .blocks
-            .get(&instance)?
-            .state
-            .artifact
-            .description
-            .clone()
+        self.serving.artifact_description(instance)
     }
 
     pub(super) fn artifact_failure(&self, instance: EditorInstanceId) -> Option<String> {
-        self.serving
-            .blocks
-            .get(&instance)?
-            .state
-            .artifact
-            .failure
-            .clone()
+        self.serving.artifact_failure(instance)
     }
 
     /// Gives the instance `instance`, opened as an artifact, the exporter that makes it and the
@@ -1632,20 +1610,11 @@ impl Instances {
         exporter: &str,
         data: &[u8],
     ) {
-        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
-            entry.state.artifact.exporter = exporter.to_owned();
-            entry.state.artifact.data = data.to_vec();
-        }
+        self.serving.seed_artifact(instance, exporter, data)
     }
 
     pub(super) fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
-        self.serving
-            .blocks
-            .get(&instance)?
-            .state
-            .artifact
-            .draft
-            .clone()
+        self.serving.artifact_draft(instance)
     }
 
     pub(super) fn regenerate_artifact(
@@ -2645,14 +2614,11 @@ impl Instances {
     }
 
     pub(super) fn picked(&self, instance: EditorInstanceId) -> Option<BlockPick> {
-        self.serving.blocks.get(&instance)?.state.picked.clone()
+        self.serving.picked(instance)
     }
 
     pub(super) fn card(&self, instance: EditorInstanceId) -> bool {
-        self.serving
-            .blocks
-            .get(&instance)
-            .is_some_and(|entry| entry.state.card)
+        self.serving.card(instance)
     }
 
     pub(super) fn statuses(&self, layout: &ScreenLayout, pass: u64) -> Vec<super::InstanceStatus> {
@@ -2728,16 +2694,11 @@ impl Instances {
     }
 
     pub(super) fn dialog_status(&self, instance: EditorInstanceId) -> Option<DialogStatus> {
-        self.serving
-            .blocks
-            .get(&instance)
-            .map(|entry| entry.state.dialog)
+        self.serving.dialog_status(instance)
     }
 
     pub(super) fn forget_dialog_answer(&mut self, instance: EditorInstanceId) {
-        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
-            entry.state.dialog.answer = None;
-        }
+        self.serving.forget_dialog_answer(instance)
     }
 
     pub(super) fn dismiss(&self, instance: EditorInstanceId) -> Vec<Outbound> {
@@ -2955,9 +2916,7 @@ impl Instances {
 
     /// The person picked from the instance's frame menu (`editor.menu-pick`).
     pub(super) fn note_menu_pick(&mut self, instance: EditorInstanceId) {
-        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
-            entry.state.menu_picked = Some(MENU_PICK_COMMITS);
-        }
+        self.serving.note_menu_pick(instance)
     }
 
     /// The screen that runs the view's action `id`, while the view still describes it.
@@ -3020,14 +2979,7 @@ impl Instances {
         instance: EditorInstanceId,
         visible: bool,
     ) -> Vec<Outbound> {
-        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
-            return Vec::new();
-        };
-        if entry.state.presence_visible == Some(visible) {
-            return Vec::new();
-        }
-        entry.state.presence_visible = Some(visible);
-        vec![Outbound::Event(instance, EditorEvent::Presence(visible))]
+        self.serving.set_presence_visible(instance, visible)
     }
 
     /// Asks the instance to render representation `format` of its copy
@@ -3038,23 +2990,7 @@ impl Instances {
         serial: u64,
         format: String,
     ) -> (Vec<Outbound>, Option<u64>) {
-        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
-            return (Vec::new(), None);
-        };
-        entry.state.next_render += 1;
-        let request_id = entry.state.next_render;
-        entry.state.renders.insert(request_id);
-        (
-            vec![Outbound::Editor(
-                instance,
-                EditorCall::RenderClip {
-                    request_id,
-                    serial,
-                    format,
-                },
-            )],
-            Some(request_id),
-        )
+        self.serving.render_clip(instance, serial, format)
     }
 
     pub(super) fn grabbing(&self) -> bool {
@@ -3228,12 +3164,8 @@ impl Instances {
         instance: EditorInstanceId,
         open: be_sdk_api::ops::MethodId,
     ) -> bool {
-        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
-            return false;
-        };
-        be_host_base::watches::opened(open);
-        entry.state.published.watch(open, self.published.get(&open));
-        true
+        self.serving
+            .watch_published(&self.published, instance, open)
     }
 
     pub(super) fn unwatch_published(
@@ -3241,9 +3173,7 @@ impl Instances {
         instance: EditorInstanceId,
         open: be_sdk_api::ops::MethodId,
     ) {
-        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
-            entry.state.published.unwatch(open);
-        }
+        self.serving.unwatch_published(instance, open)
     }
 
     pub(super) fn published_call(
@@ -3251,21 +3181,8 @@ impl Instances {
         instance: EditorInstanceId,
         started: be_sdk_api::ops::Started,
     ) -> bool {
-        let op = started.op;
-        let shell = self.outside.shell == Some(instance);
-        let role = self.serving.role(instance);
-        let queued = self.serving.blocks.get_mut(&instance).is_some_and(|entry| {
-            let preview = role
-                .and_then(InstanceRole::block)
-                .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
-            !preview && entry.state.published.call(started, shell)
-        });
-        let outcome = match queued {
-            true => Outcome::returned(&()),
-            false => Outcome::Err(OpError::Denied),
-        };
-        self.serving.services.answers.push((op, outcome));
-        queued
+        self.serving
+            .published_call(&self.outside, instance, started)
     }
 
     pub(super) fn shell_call(&mut self, call: ShellCall) -> bool {
@@ -3445,42 +3362,7 @@ impl Instances {
     }
 
     pub(super) fn answered(&mut self, instance: EditorInstanceId, answer: EditorAnswer) -> bool {
-        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
-            return false;
-        };
-        match answer {
-            EditorAnswer::Created(created) => {
-                let created = created
-                    .map(Uuid::from_bytes)
-                    .map_err(|failure| failure.to_string());
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::Created(created),
-                );
-            }
-            EditorAnswer::Regenerated(outcome) => {
-                let outcome = outcome.map_err(|failure| failure.to_string());
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::ArtifactOutcome(outcome),
-                );
-            }
-            EditorAnswer::Rendered { request_id, body } => {
-                if entry.state.renders.remove(&request_id) {
-                    super::events::emit(
-                        &self.serving.app_id,
-                        instance,
-                        InstanceEvent::Rendered {
-                            request: request_id,
-                            body,
-                        },
-                    );
-                }
-            }
-        }
-        true
+        self.serving.answered(&self.outside, instance, answer)
     }
 
     pub(super) fn debug_call(&mut self, instance: EditorInstanceId, call: DebugCall) -> bool {
@@ -3573,22 +3455,11 @@ impl Instances {
     }
 
     pub(super) fn watches_published(&self, open: be_sdk_api::ops::MethodId) -> bool {
-        self.serving.blocks.iter().any(|(instance, entry)| {
-            entry
-                .state
-                .published
-                .watches(open, self.outside.shell == Some(*instance))
-        })
+        self.serving.watches_published(&self.outside, open)
     }
 
     pub(super) fn take_calls(&mut self, accept: &mut dyn FnMut(&be_sdk_api::ops::Started) -> bool) {
-        let mut instances: Vec<_> = self.serving.blocks.keys().copied().collect();
-        instances.sort_by_key(|instance| instance.0);
-        for instance in instances {
-            if let Some(entry) = self.serving.blocks.get_mut(&instance) {
-                entry.state.published.take_calls(accept);
-            }
-        }
+        self.serving.take_calls(accept)
     }
 
     pub(super) fn set_shell(&mut self, shell: Option<EditorInstanceId>) -> bool {

@@ -15,6 +15,7 @@ use crate::heads::{HeadRead, Heads};
 use crate::members::{Members, NamesRead};
 
 mod blocks;
+mod instance;
 mod network;
 mod services;
 mod shell;
@@ -22,6 +23,7 @@ mod state;
 mod telling;
 
 pub use blocks::Translate;
+pub use instance::MENU_PICK_COMMITS;
 pub use state::{ArtifactState, Focus, InstanceState};
 pub use telling::Telling;
 
@@ -168,6 +170,15 @@ pub enum ServedEvent {
     ChildCommitted(be_sdk_api::shell_types::ChildCreation),
     /// It started dragging a block out of itself.
     BlockDrag { block_id: Uuid, block_type: Uuid },
+    /// The block its creation dialog made, or why it could not.
+    Created(Result<Uuid, String>),
+    /// How regenerating its artifact went.
+    ArtifactOutcome(Result<(), String>),
+    /// It answered a render of a copied representation asked of it (`Serving::render_clip`).
+    Rendered {
+        request: u64,
+        body: Option<be_sdk_api::clipboard::ClipBody>,
+    },
 }
 
 /// Saves a file the person names (`ServingHost::file_saver`), and hands on how that went.

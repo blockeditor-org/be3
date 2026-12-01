@@ -3251,6 +3251,12 @@ Each step lands on its own.
            which `Outside` maps to `InstanceEvent` and docks; copying, pasting and reporting a
            failure are `ServingHost` calls; `Serving::shell_message` takes all but the screens'
            messages.
+         - 5e2a6. Built in part: what reads and changes an instance's `InstanceState` alone (its
+           dialog, card, pick, artifact, menu pick, renders and presence, the published
+           interfaces it watches and calls, whether it opened or awaits content) and the answers
+           it gives the host (`answered`, raising `ServedEvent::Created`, `ArtifactOutcome` and
+           `Rendered`) are `Serving`'s; `Instances` hands each on. Left: the children's statuses
+           a root reports, `show_dialog`, `debug_call`, the focus, `publish` and creations.
        - 5e2b. `Forwarded` (the relayed `Wire` and that part) moves into be-host-blocks.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.
