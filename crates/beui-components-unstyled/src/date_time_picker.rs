@@ -4,9 +4,9 @@ use crate::anchored::AnchoredStyle;
 use crate::date_time_field::{
     DateDraft, DateSegment, DateSegmentHandle, DateTimeField, DateTimeParts,
 };
-use be_lib_datetime::{Date, DateTime, HourCycle, Time};
 use crate::popover::{Popover, PopoverHandle};
 use crate::popup_trigger::PopupTriggerHandle;
+use be_lib_datetime::{Date, DateTime, HourCycle, Time};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;

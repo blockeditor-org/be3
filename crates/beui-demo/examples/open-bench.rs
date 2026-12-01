@@ -42,7 +42,6 @@ mod bench {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use beui::datetime::Date;
     use beui::native::Document;
     use beui::reactive::view;
     use beui::{
