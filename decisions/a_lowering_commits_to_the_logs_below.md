@@ -14,8 +14,9 @@ the record or after it (`be_block_keys::answer`, `Asked::after`). The server ref
 or retirement that leaves out a log it must commit to, or commits to one before the lowered
 account's last record there (`ErrorCode::BelowMoved`); a device asks what to commit to
 (`query.below`, `recovery-key`'s `SignedLog::below` for retirements) and signs it. Asking
-reserves the lowering for the asker: until it lands, or for `RESERVATION`, the server refuses a
-record an account it lowers signs below on that log's authority, so the account being lowered
+reserves the lowering: until it lands, or for `RESERVATION`, the server refuses a record an
+account it lowers signs below on that log's authority, whoever asked (an account asking about
+its own revocation must not take the hold over), so the account being lowered
 cannot starve its own lowering by appending below between the asking and the write. A device
 whose lowering is refused as `BelowMoved` all the same (the reservation lapsed) asks and signs
 again, at most `BELOW_TRIES` times (guides/blocks/keys.md, "Commitments below").

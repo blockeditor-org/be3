@@ -65,7 +65,7 @@ pub(crate) fn checked(
 const RESERVATION: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The accounts a lowering asked about lowers or retires, by organization, the log above (a
-/// block, or the organization for its own log) and account, with who asked and until when:
+/// block, or the organization for its own log) and account, with until when:
 /// while one holds, a record they sign below on that log's authority is refused
 /// (`reserved_below`), so a lowered account appending below cannot keep moving the logs its
 /// lowering must commit to, and an honest lowerer always lands (decisions/
@@ -73,13 +73,13 @@ const RESERVATION: std::time::Duration = std::time::Duration::from_secs(30);
 /// `RESERVATION`.
 #[allow(clippy::type_complexity)]
 static RESERVED: std::sync::LazyLock<
-    std::sync::Mutex<
-        std::collections::HashMap<(Uuid, Uuid, [u8; 16]), (Uuid, tokio::time::Instant)>,
-    >,
+    std::sync::Mutex<std::collections::HashMap<(Uuid, Uuid, [u8; 16]), tokio::time::Instant>>,
 > = std::sync::LazyLock::new(Default::default);
 
 /// Refuses `entry`, appended below, while a lowering of its signer on the log its authority
-/// rests on is reserved by someone else (`RESERVED`).
+/// rests on is reserved (`RESERVED`), whoever asked: an account lowering itself (revoking its
+/// own grant) asks too, and an exemption for the asker would let the account being lowered
+/// take the reservation over by asking about its own revocation, and race the lowering again.
 fn reserved_below(organization: Uuid, entry: &Entry) -> Result<(), ServerError> {
     let above = match entry.record.authority() {
         Some(Authority::Organization(_)) => organization,
@@ -90,15 +90,13 @@ fn reserved_below(organization: Uuid, entry: &Entry) -> Result<(), ServerError> 
     };
     let mut reserved = RESERVED.lock().unwrap();
     let now = tokio::time::Instant::now();
-    reserved.retain(|_, (_, until)| *until > now);
-    match reserved.get(&(organization, above, entry.signer)) {
-        Some((reserver, _)) if reserver.into_bytes() != entry.signer => {
-            Err(ServerError::Refused(
-                ErrorCode::PermissionDenied,
-                "a lowering of the signer's right above is being made".into(),
-            ))
-        }
-        _ => Ok(()),
+    reserved.retain(|_, until| *until > now);
+    match reserved.contains_key(&(organization, above, entry.signer)) {
+        true => Err(ServerError::Refused(
+            ErrorCode::PermissionDenied,
+            "a lowering of the signer's right above is being made".into(),
+        )),
+        false => Ok(()),
     }
 }
 
@@ -1092,13 +1090,13 @@ pub(crate) fn below(
     }
     .map_err(|_| refusal())?;
     let lowered = appended.lowered_at(place);
-    // Reserved for the caller, who may make this lowering: until it lands or lapses, those it
-    // lowers sign nothing more below on this log's authority, so what it commits to holds.
+    // Reserved: until it lands or lapses, those it lowers sign nothing more below on this log's
+    // authority, so what it commits to holds. Another asking only moves the deadline on.
     {
         let until = tokio::time::Instant::now() + RESERVATION;
         let mut reserved = RESERVED.lock().unwrap();
         for account in &lowered {
-            reserved.insert((organization, log, *account), (signer, until));
+            reserved.insert((organization, log, *account), until);
         }
     }
     let mut below = Vec::new();
