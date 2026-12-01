@@ -1407,7 +1407,8 @@ impl Runtime {
         changed
     }
 
-    /// Sends the app `messages` without asking it for a frame for them (`send_for_frame` does).
+    /// Sends the app `messages`, asking it for a frame only for those that come with one
+    /// (`Run::queue`, `Outbound::comes_with_frame`); `send_for_frame` asks for one for any.
     fn send<T: Into<Outbound>>(&mut self, messages: Vec<T>) {
         if messages.is_empty() || self.error.is_some() {
             return;

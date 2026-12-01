@@ -86,7 +86,8 @@ interface app {
         constructor(opening: opening);
 
         /// What happened around the editor, in the order it happened. Nothing
-        /// answers: the editor takes each in turn.
+        /// answers: the editor takes each in turn. The host follows it with a
+        /// `draw`, so the app need not call `frame-needed` for it.
         hear: async func(events: list<editor-event>);
 
         /// Creates the block of the creation dialog the editor shows.
@@ -104,10 +105,13 @@ interface app {
     /// Whether the host wants screens described to assistive technology.
     describe: async func(on: bool);
 
-    /// Runs an action a screen described.
+    /// Runs an action a screen described. The host follows it with a `draw`, so
+    /// the app need not call `frame-needed` for it.
     run-action: async func(screen: screen-id, id: string);
 
     /// Runs an action assistive technology asks of a node a screen described.
+    /// The host follows it with a `draw`, so the app need not call
+    /// `frame-needed` for it.
     node-action: async func(screen: screen-id, request: action-request);
 
     /// The screens the host shows, replacing the ones it showed before.

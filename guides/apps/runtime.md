@@ -565,26 +565,27 @@ left untimed since the clock costs more than they do and count in the step;
 ### When the host asks
 
 The request leaves as soon as the frame's input is delivered when the host has
-nothing to lay out (so the editor draws while the host finishes), and
-otherwise after the host's layout, at `settle`. A runtime is asked at most
-once per host frame (`Pacing::ask`). A child whose placer draws in this
-frame is held until the placer's layout commit lands (`request_frames` in
-be-host-runtime's `runtime.rs`), so it is asked once, at its new place;
-`pacing::held_behind` breaks a cycle of two apps placing each other. Input the
-host routes always brings a request: whatever the app answers with a frame
-(input, an action, a change it shows) goes through `Run::send_for_frame`, which
-asks for one if it sends anything, and the rest through `Run::queue`; both hold
-it until the session runs. Input, an action (`run-action`, `node-action`) and
-an editor's event (`editor.hear`) come with a frame however a host sends them:
-`Run::queue` asks for one for them too (`Outbound::comes_with_frame`), and a
-root asks for one for whatever its host relays an app. So an app asks for no
-frame of its own for them (be-sdk's `Delivery::comes_with_frame`, in
-`Runtime::step`): its `frame-needed` would often reach the host after the host
-had sent the frame's `Draw`, while that frame is in flight, and the host would
-ask for another after it (`Pacing::need`), an empty frame what comes next then
-waits behind. Its other calls (a watch's answer, `commit-creation`,
-`render-clip`) still ask for their own. A hover is drawn in the frame the pointer moved in and
-nothing follows it (be-host-tests'
+nothing to lay out (so the editor draws while the host finishes), and otherwise
+after the host's layout, at `settle`. A runtime is asked at most once per host
+frame (`Pacing::ask`). A child whose placer draws in this frame is held until
+the placer's layout commit lands (`request_frames` in be-host-runtime's
+`runtime.rs`), so it is asked once, at its new place; `pacing::held_behind`
+breaks a cycle of two apps placing each other. Input the host routes always
+brings a request: whatever the app answers with a frame (input, an action, a
+change it shows) goes through `Run::send_for_frame`, which asks for one if it
+sends anything, and the rest through `Run::queue`; both hold it until the
+session runs. Input, an action (`run-action`, `node-action`) and an editor's
+event (`editor.hear`) come with a frame however a host sends them: `Run::queue`
+asks for one for them too (`Outbound::comes_with_frame`), and a root asks for
+one for whatever its host relays an app. So an app asks for no frame of its own
+for them (be-sdk's `Delivery::comes_with_frame`, in `Runtime::step`): its
+`frame-needed` would often reach the host after the host had sent the frame's
+`Draw`, while that frame is in flight, and the host would ask for another after
+it (`Pacing::need`), an empty frame what comes next then waits behind. Its
+other calls (a watch's answer, `commit-creation`, `render-clip`) still ask for
+their own. So every event costs a draw request, even one that changes nothing
+the app shows, whose frame then presents nothing new. A hover is drawn in the
+frame the pointer moved in and nothing follows it (be-host-tests'
 `a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves`).
 
 The pacing is be-sdk-app-host's (`be_sdk_app_host::pacing`), so any host of the
