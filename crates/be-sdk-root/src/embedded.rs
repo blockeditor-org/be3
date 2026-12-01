@@ -1633,6 +1633,7 @@ impl State {
                 self.painted.retain(|screen, _| laid_out(screen));
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
+                self.bars.retain(laid_out);
                 self.actions.retain(|screen, _| laid_out(screen));
                 self.described.retain(|screen, _| laid_out(screen));
                 self.used.retain(|screen, _| laid_out(screen));
