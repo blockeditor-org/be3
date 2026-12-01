@@ -1,5 +1,3 @@
-extern crate self as beui;
-
 pub mod actions;
 pub mod animation;
 pub mod colors;

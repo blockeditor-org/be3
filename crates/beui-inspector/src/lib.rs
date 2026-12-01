@@ -1,5 +1,3 @@
-extern crate beui_view as beui;
-
 pub mod mouse_simulation;
 pub mod overlay;
 pub mod panel;

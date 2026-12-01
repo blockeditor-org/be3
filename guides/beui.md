@@ -83,9 +83,9 @@ components, the app runtime, depends on `beui-documents` under the name `beui`,
 so it spells every item as other crates do and an edit to a component does not
 rebuild it; `buck/cargo/layers.bzl` holds that spelling.
 
-Inside the family crates name each other directly, and the component crates
-declare `extern crate beui_view as beui;` so the `::beui::reactive` paths the
-macros expand to resolve. From the bottom up:
+Inside the family crates name each other directly; the macros expand to the
+first beui crate the caller depends on (`resolve_tree` in beui-macros), so no
+crate needs an alias. From the bottom up:
 
 | Crate | Owns |
 | --- | --- |

@@ -1,5 +1,3 @@
-extern crate beui_view as beui;
-
 pub mod accordion;
 pub mod action_bar;
 pub mod action_row;

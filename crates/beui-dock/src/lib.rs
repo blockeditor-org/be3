@@ -1,5 +1,3 @@
-extern crate beui_view as beui;
-
 mod controls;
 mod declare;
 mod docking;

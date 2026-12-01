@@ -1,5 +1,3 @@
-extern crate self as beui;
-
 pub mod binding;
 pub mod callback;
 pub mod child_list;

@@ -100,9 +100,10 @@ the end.
 **Other trees.** `beui-tree` knows nothing of documents, so its components and
 control flow build any tree (`beui-html`'s DOM, a chat message): the tree's
 child type implements `ChildValue` and `SlotChild`, what keeps children
-`SlotHost` and `IntoSlotHost`, and the crate re-exports `beui_tree::reactive`
-from a crate it calls `beui`, since the macros expand to `::beui::reactive`.
-It supplies its own modifiers.
+`SlotHost` and `IntoSlotHost`. The macros name the first of `beui`,
+`beui-documents`, `beui-view`, `beui-html` and `beui-tree` the calling crate
+depends on (`resolve_tree` in beui-macros), so a crate depending on beui-tree
+alone writes `view!` with no alias. It supplies its own modifiers.
 
 **Value components** return a value instead of a node (`unstyled::MenuItem`,
 `ChoiceOption`); they get a scope as long as their builder's, so data items can
