@@ -2783,6 +2783,30 @@ Each step lands on its own.
                  `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`: not looked
                  into yet. Accessibility actions (drive's `a11y ... focus`) still do not reach the
                  root.
+             - On a phone (the fourth group). Built: the system back (drive's `back`, Android's
+               back gesture), which the root's router gave only the root's own layer, goes to the
+               topmost screen whose window asks for it (`window-requests.handles-back`), unless a
+               surface of the root's own that captures presses is over it
+               (`Embedding::hand_back`). Under the root:
+               `on_a_phone_back_leaves_each_document_opened_from_the_files`,
+               `on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops`.
+               Left: `on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`
+               ("no frame held an app's present for the next one": drive's `present late` does
+               not reach the root's apps, as 4g7g2d's step-on Left).
+             - Presenting (the fifth group), not built: `editor.present(true)` asks the host for
+               the whole window with no chrome, and the root drops the `shell-message.present`.
+               Relaying it to the host so the editor hears `presenting-changed` is not enough: the
+               presentation then stops drawing its docked tabs and shows its main view, which the
+               root does not show. The root has to show a presenting editor's main view over the
+               whole window, with the keyboard, until it stops or Escape ends it (be-host's
+               `presented`), and tell the host so (`presenting-changed`). The four presenting
+               tests wait for that.
+             - The desktop's windows (the sixth group), looked at: Super+drag on a window's
+               content does not move it (`a_desktop_window_moves_by_super_drag_and_keeps_its_bar_on_the_screen`);
+               a docked tab dragged out to a window never shows as one, a frame waiting on the
+               stopped clock (`a_window_over_a_tab_docked_on_the_desktop_draws_above_it`); a
+               session's tab's editors menu lacks the canvas's own actions once its painting
+               matches (`a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions`).
              - The canvas's own input (the first group of 4g7g2d's list). Built:
                - What a card placed on a canvas asks of a camera (a pan, a zoom about a point
                  of its view, its press on `pan-drag`) moves the nearest camera above it, as
