@@ -749,9 +749,10 @@ impl Root {
 
     /// Why the apps the root spawned have something in flight, if they do, as natively
     /// (`Core::apps_unsettled`): frames wait between the root and the host, the root has yet to
-    /// be stepped with what they sent, or an instance has frames to step through or a step
-    /// under way. Its host is woken as each of these ends (`on_wake`), so a driver waiting on it
-    /// hears of the change rather than asking again.
+    /// be stepped with what they sent, or an instance has frames to step through, but not a step
+    /// under way, which in an app's worker outlasts the page's frames while it animates. Its host
+    /// is woken as each of these ends (`on_wake`), so a driver waiting on it hears of the change
+    /// rather than asking again.
     pub fn apps_unsettled(&self) -> Option<&'static str> {
         self.shared.core.borrow().apps_unsettled()
     }
