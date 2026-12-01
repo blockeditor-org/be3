@@ -65,10 +65,12 @@ pub struct RovingOptions<K: 'static> {
     /// Whether the focused item taken away hands the focus to the enabled item now in its place
     /// (on by default), as a list a row is deleted from keeps the keyboard. Off for tabs, which
     /// carry the keyboard with them to another bar: the focus is then left to wherever the
-    /// keyboard goes. It governs an item losing the keyboard, whoever writes the focus.
+    /// keyboard goes. It governs an item losing the keyboard, whoever writes the focus;
+    /// ignored under `RovingFocus::ActiveDescendant`, whose items never hold the keyboard.
     pub hand_off: bool,
     /// Told the item the arrow keys or typing moved the focus to, for a composite whose
-    /// selection follows the focus (tabs, a radio group).
+    /// selection follows the focus (tabs, a radio group). Ignored under
+    /// `RovingFocus::ActiveDescendant`, whose owner moves the highlight through `target`.
     pub follow: Callback<K>,
 }
 
@@ -273,7 +275,9 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
     /// its options ask.
     pub fn go(&self, key: K) {
         self.focus.set(Some(key.clone()));
-        self.follow.call(key);
+        if !self.active_descendant {
+            self.follow.call(key);
+        }
     }
 
     /// Takes the arrow keys, Home and End (and PageUp and PageDown where `navigation`'s
