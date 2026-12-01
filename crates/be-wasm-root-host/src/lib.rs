@@ -902,6 +902,11 @@ impl<G: Inline> Core<G> {
         if self.unstepped {
             return Some("the root has yet to be stepped with what its apps or the host sent it");
         }
+        // On the page a step runs in an app's worker across the page's frames, so an animating
+        // app would always have one in flight: there, only frames waiting on it count.
+        #[cfg(target_arch = "wasm32")]
+        return self.sandbox.frames_unsettled();
+        #[cfg(not(target_arch = "wasm32"))]
         self.sandbox.unsettled()
     }
 
