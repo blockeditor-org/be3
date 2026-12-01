@@ -22,7 +22,8 @@ pub enum Appended {
     /// The server took it: its place in the log and when it arrived.
     Logged { id: Uuid, seq: u64, arrival: i64 },
     /// It waits in the outbox, sent by the next drain: this device is offline, or something of
-    /// the block (its creation, an earlier entry) waits ahead of it.
+    /// the block (its creation, an earlier entry) waits ahead of it. A held log's
+    /// (`Peer::log_held`) waits for good.
     Kept { id: Uuid },
     /// The server refused it, saying `why`: it is kept until let go (`refused_entries`).
     Refused {
@@ -168,7 +169,8 @@ impl<S: ObjectStore> Peer<S> {
     /// over `Said::hash`), and kept in the outbox, with what goes `along` with it, until the
     /// server takes it. Online with nothing of the block waiting ahead of it, it is sent at
     /// once, with any entries of the block that wait. A local account has no server to push
-    /// through or to redact on, so `along` is not kept for it.
+    /// through or to redact on, so `along` is not kept for it. A held log's entries wait
+    /// unsent (`Peer::log_held`).
     pub async fn append(
         &self,
         block: Uuid,
@@ -265,8 +267,12 @@ impl<S: ObjectStore> Peer<S> {
     /// Sends the entries of `block` that wait in the outbox, in order, a batch per write: each
     /// one taken leaves the outbox, and one refused does too, told as `NotAppended` and kept
     /// until let go (`refused_entries`). Stops at
-    /// the first failure to reach the server, leaving the rest.
+    /// the first failure to reach the server, leaving the rest. Sends nothing of a held log
+    /// (`Peer::log_held`): its entries stay in the outbox.
     pub(super) async fn send_appends(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
+        if self.log_held(block) {
+            return Ok(Vec::new());
+        }
         let mut outcomes = Vec::new();
         // The server refuses an append whole, so the entries of a batch of several refused for
         // one of them go again one at a time: only an entry refused alone is kept as refused.
@@ -433,8 +439,8 @@ impl<S: ObjectStore> Peer<S> {
     /// what is appended later arrives as `Event::Appended`. The server's page is taken only as
     /// its proof ties it to the head it names and that head extends the one this device kept;
     /// then the head and the entries are kept, and opened, the block's keys asked for once if
-    /// one is missing. Offline, and for a local account, what this device kept, from `from` up
-    /// to the first entry it does not hold.
+    /// one is missing. Offline, for a local account, and for a held log (`Peer::log_held`), what
+    /// this device kept, from `from` up to the first entry it does not hold.
     pub async fn read_log(
         &self,
         block: Uuid,
@@ -442,7 +448,7 @@ impl<S: ObjectStore> Peer<S> {
         limit: u32,
     ) -> Result<LogRead, ClientError> {
         let kept = self.refs.log_head(block);
-        if self.local || !self.is_attached() {
+        if self.local || !self.is_attached() || self.log_held(block) {
             let head = kept.map_or_else(
                 || LogHead {
                     size: 0,
@@ -524,12 +530,15 @@ impl<S: ObjectStore> Peer<S> {
     /// reading the log from the kept head. Answers the entries it took, in order: those this
     /// device did not have, and when told late, after a read moved the kept head past them,
     /// those the push names too, as read again against the kept head, which a follower may have
-    /// heard already.
+    /// heard already. Nothing of a held log (`Peer::log_held`), as if offline.
     pub async fn logged(
         &self,
         appended: be_block_protocol::Appended,
     ) -> Result<Vec<LoggedEntry>, ClientError> {
         let block = appended.block;
+        if self.log_held(block) {
+            return Ok(Vec::new());
+        }
         let kept = self.refs.log_head(block);
         let size = kept.as_ref().map_or(0, |kept| kept.size);
         if appended.head.size <= size {
@@ -996,12 +1005,18 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Drops the payload of the entry at `seq` of `block`'s log on the server, for everyone: its
-    /// author's, or a manager's. Needs the server.
+    /// author's, or a manager's. Needs the server, which a held log (`Peer::log_held`) does
+    /// not reach.
     pub async fn redact(&self, block: Uuid, seq: u64) -> Result<(), ClientError> {
         if self.local {
             return Err(ClientError::Refused(
                 ErrorCode::InvalidRequest,
                 "a local account's log keeps what it holds".into(),
+            ));
+        }
+        if self.log_held(block) {
+            return Err(ClientError::Disconnected(
+                "this device holds the block's log: the server rewrote it or misbehaved".into(),
             ));
         }
         crate::ask(be_block_protocol::write::<(), _>(

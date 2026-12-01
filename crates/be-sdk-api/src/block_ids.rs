@@ -245,8 +245,7 @@ impl BlockCommand {
             | Self::Define { .. }
             | Self::TellMember(_)
             | Self::TellHost(_)
-            | Self::KeepHosting(_)
-            | Self::DismissLogDoubt => {}
+            | Self::KeepHosting(_) => {}
         }
     }
 }
@@ -278,8 +277,7 @@ impl BlockCommand {
             | Self::CloseEditor
             | Self::Artifact { .. }
             | Self::TellHost(_)
-            | Self::KeepHosting(_)
-            | Self::DismissLogDoubt => false,
+            | Self::KeepHosting(_) => false,
         }
     }
 }

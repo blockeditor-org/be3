@@ -592,6 +592,10 @@ pub enum Io {
     },
     Left(Uuid),
     Sealed,
+    /// A comparison of a head a participant told with the one this device kept ended
+    /// (`Replicas::compare_log_head`): how, a fork kept as the block's verdict, which holds its
+    /// log (`Peer::log_held`).
+    Compared(Result<be_block_client::LogAgreement, ClientError>),
     /// A search for `key`, which relayed messages waited on, answered: how many keys it opened.
     Keyed {
         key: Uuid,
@@ -1689,20 +1693,14 @@ impl<H: Host> Replicas<H> {
 
     /// Compares a head of `block`'s signed log a participant told this device, signed, with
     /// the head it kept (`Peer::compare_log_head`), which keeps a fork it finds as the block's
-    /// verdict.
-    fn compare_log_head(
-        (peer, shared): Ctx<'_, H>,
-        block: Uuid,
-        signed: be_block_client::SignedLogHead,
-    ) {
-        let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
+    /// verdict, answered as `Io::Compared`.
+    fn compare_log_head(&self, peer: &Arc<Peer<H::Store>>, block: Uuid, signed: be_block_client::SignedLogHead) {
+        let (peer, io) = (Arc::clone(peer), self.io.clone());
         H::spawn(async move {
             let via = be_block_client::HeadVia::Session;
-            if let Err(error) = peer.compare_log_head(block, signed, via).await
-                && !unreachable(&error)
-            {
-                H::record(&shared, error);
-            }
+            let compared = peer.compare_log_head(block, signed, via).await;
+            let _ = io.send(Io::Compared(compared));
+            H::wake();
         });
     }
 
@@ -4511,7 +4509,7 @@ impl<H: Host> Replicas<H> {
                 let bytes = match peer.unseal(*block, payload) {
                     Ok(be_block_client::Relayed::Module(bytes)) => bytes,
                     Ok(be_block_client::Relayed::LogHead(signed)) => {
-                        return Self::compare_log_head((peer, shared), *block, signed);
+                        return self.compare_log_head(peer, *block, signed);
                     }
                     Ok(be_block_client::Relayed::Unreadable) => return,
                     Err(ClientError::Locked(key)) if !self.searched.contains(&key) => {
@@ -4955,6 +4953,9 @@ impl<H: Host> Replicas<H> {
                 H::leaving(shared, self.left > 0);
             }
             Io::Sealed => self.release(),
+            Io::Compared(Ok(_)) => {}
+            Io::Compared(Err(error)) if unreachable(&error) => {}
+            Io::Compared(Err(error)) => H::record(shared, error),
             Io::Keyed { key, fetched } => {
                 self.searching.remove(&key);
                 match fetched {
