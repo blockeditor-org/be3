@@ -1060,7 +1060,10 @@ impl Embedding {
         if kept.is_empty() {
             return list.encode();
         }
-        let named_main = list.windows.iter().position(|window| window.window.is_none());
+        let named_main = list
+            .windows
+            .iter()
+            .position(|window| window.window.is_none());
         let main = named_main.unwrap_or_else(|| {
             list.windows.push(WindowLayers {
                 window: None,

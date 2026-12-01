@@ -289,4 +289,3 @@ impl Surfaces {
         self.canvases.clear(root.map(Drawer).as_ref());
     }
 }
-

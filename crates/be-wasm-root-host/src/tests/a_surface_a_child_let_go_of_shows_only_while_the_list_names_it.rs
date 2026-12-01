@@ -56,7 +56,10 @@ fn a_surface_a_child_let_go_of_shows_only_while_the_list_names_it() {
     // A frame that shows no painter names its surface no longer.
     let list = drawn(&mut root, 0);
     assert!(
-        list.windows[0].layers.iter().all(|layer| layer.id != PAINTER_LAYER),
+        list.windows[0]
+            .layers
+            .iter()
+            .all(|layer| layer.id != PAINTER_LAYER),
         "the root shows the painter only in a `PAINTS` frame"
     );
     assert!(

@@ -5,7 +5,6 @@ use be_lib_layers::{LayerId, Surface, WindowLayers};
 use beui::Color32;
 use wasm_bindgen::JsCast;
 
-
 const LAYER: &str = "apps";
 /// Where a screen goes that lies above the host's canvas in the frame's layers: a screen over an
 /// anchored view painted before it, in the anchored views' layer (overlay.rs), so a child placed
@@ -38,7 +37,12 @@ pub trait DrawsCanvases {
     /// Has the canvas `id`, which showed `from`, show `to` instead, keeping what it shows until
     /// `to` is drawn into it: None where it cannot (`to` is drawn by someone else), so `to` shows
     /// in another canvas.
-    fn retarget(&self, id: u32, from: Self::Surface, to: Self::Surface) -> Option<Result<(), String>>;
+    fn retarget(
+        &self,
+        id: u32,
+        from: Self::Surface,
+        to: Self::Surface,
+    ) -> Option<Result<(), String>>;
 
     /// Stops drawing into the canvas `id`, which showed `surface`.
     fn forget(&self, id: u32, surface: Self::Surface);
@@ -147,20 +151,22 @@ impl<S: Copy + PartialEq> Canvases<S> {
                     let key = placement.layer;
                     placed.insert(key, update(shown, placement, &mut failed));
                 }
-                Some(mut shown) => match drawer.retarget(shown.id, shown.surface, placement.surface) {
-                    Some(retargeted) => {
-                        if let Err(error) = retargeted {
-                            failed.push((placement.surface, error));
+                Some(mut shown) => {
+                    match drawer.retarget(shown.id, shown.surface, placement.surface) {
+                        Some(retargeted) => {
+                            if let Err(error) = retargeted {
+                                failed.push((placement.surface, error));
+                            }
+                            shown.surface = placement.surface;
+                            let key = placement.layer;
+                            placed.insert(key, update(shown, placement, &mut failed));
                         }
-                        shown.surface = placement.surface;
-                        let key = placement.layer;
-                        placed.insert(key, update(shown, placement, &mut failed));
+                        None => {
+                            self.hidden.push(shown);
+                            unplaced.push(placement);
+                        }
                     }
-                    None => {
-                        self.hidden.push(shown);
-                        unplaced.push(placement);
-                    }
-                },
+                }
                 None => unplaced.push(placement),
             }
         }
@@ -240,7 +246,11 @@ fn update<S: Copy>(
     shown
 }
 
-fn create<D: DrawsCanvases>(drawer: &D, surface: D::Surface, above: bool) -> Result<Shown<D::Surface>, String> {
+fn create<D: DrawsCanvases>(
+    drawer: &D,
+    surface: D::Surface,
+    above: bool,
+) -> Result<Shown<D::Surface>, String> {
     thread_local! {
         static NEXT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     }

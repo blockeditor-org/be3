@@ -89,7 +89,10 @@ impl WorkerChannel {
         let mut canvases = std::mem::take(&mut self.canvases);
         let failed = canvases.place(self, placements, |surface| retained.contains(&surface));
         self.canvases = canvases;
-        let placed = failed.into_iter().next().map_or(Ok(()), |(_, error)| Err(error));
+        let placed = failed
+            .into_iter()
+            .next()
+            .map_or(Ok(()), |(_, error)| Err(error));
         let mut shown = self.overlay.take();
         let layered = overlay::show(self, &mut shown, layers);
         self.overlay = shown;

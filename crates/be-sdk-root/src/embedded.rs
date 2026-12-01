@@ -1745,7 +1745,8 @@ impl State {
                 let mut rekept = false;
                 for report in &commit.reports {
                     self.contents.insert(report.screen, report.content);
-                    self.backdrops.insert(report.screen, report.backdrop.clone());
+                    self.backdrops
+                        .insert(report.screen, report.backdrop.clone());
                     if report.anchored.is_none() && report.backdrop.is_some() {
                         self.last_backdrop.clone_from(&report.backdrop);
                     }
@@ -1812,7 +1813,10 @@ impl State {
                 // The root shows a present once it is taken in, so a kept frame whose view's
                 // new frame it brings goes now (`Run::new`'s `draws_presents`).
                 let release = self.run.shown.presented(
-                    commit.presented.as_ref().map(|presented| presented.sequence),
+                    commit
+                        .presented
+                        .as_ref()
+                        .map(|presented| presented.sequence),
                     0,
                 );
                 if let Some(presented) = commit.presented {

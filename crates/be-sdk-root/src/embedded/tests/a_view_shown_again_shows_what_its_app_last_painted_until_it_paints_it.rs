@@ -121,7 +121,15 @@ fn a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it() {
         "and its surface is held for it"
     );
     root.laid_out(vec![on(ScreenId(1), 1), on(BAR, 12)]);
-    assert_eq!(root.shown(), Some(8), "shown again, it shows that frame at once");
+    assert_eq!(
+        root.shown(),
+        Some(8),
+        "shown again, it shows that frame at once"
+    );
     root.presented(&[on(ScreenId(1), 1), on(BAR, 12)]);
-    assert_eq!(root.shown(), Some(12), "once its app paints it, the bar shows that");
+    assert_eq!(
+        root.shown(),
+        Some(12),
+        "once its app paints it, the bar shows that"
+    );
 }

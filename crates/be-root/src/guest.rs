@@ -1608,7 +1608,8 @@ impl frames::Guest for Root {
                 .borrow_mut()
                 .as_mut()
                 .map(|own| {
-                    own.frame().expect("the root draws its own surface with beui");
+                    own.frame()
+                        .expect("the root draws its own surface with beui");
                     own.layer(ROOT_LAYER, pos2(0.0, 0.0))
                 })
                 .expect("the root made its own surface");
