@@ -241,6 +241,46 @@ impl Server {
             .surface(surface)
     }
 
+    /// Offers the instance with the op `to` a copy of what the surface `surface` of the instance
+    /// with the op `from` shows now, as the image `image`, which `to`'s gpu imports by that id
+    /// until it is withdrawn (`withdraw`): a picture of a preview the guest shows its placer
+    /// (guides/apps/children.md, Under a root). Answers the picture's size in pixels, or None
+    /// when there is nothing to copy: no display, no such surface, or no such instance to take it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn offer_surface(&self, from: OpId, surface: u32, to: OpId, image: u64) -> Option<[u32; 2]> {
+        let (device, queue) = self.display.as_ref()?;
+        let shown = &self.surface(from, surface)?.texture;
+        let target = self.instances.get(&to)?.instance.as_ref().ok()?;
+        let size = shown.size();
+        let copy = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("preview picture"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: shown.format(),
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("preview picture"),
+        });
+        encoder.copy_texture_to_texture(shown.as_image_copy(), copy.as_image_copy(), size);
+        queue.submit([encoder.finish()]);
+        target.offer(image, copy);
+        Some([size.width, size.height])
+    }
+
+    /// Withdraws the image `image` offered to the instance with the op `to` (`offer_surface`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn withdraw(&self, to: OpId, image: u64) {
+        if let Some(Ok(target)) = self.instances.get(&to).map(|served| &served.instance) {
+            target.withdraw(image);
+        }
+    }
+
     /// Keeps the textures of the surfaces the instances the guest spawned let go of that
     /// `keeps` holds (by the instance's op and the surface), and lets go of the rest
     /// (be-wasm-host's `Instance::retain`).

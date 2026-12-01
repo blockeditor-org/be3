@@ -27,7 +27,7 @@ use be_wasm_guest_host::{Deadline, Wake, Worker, thread::Threaded};
 
 pub use crate::capabilities::Grants;
 use crate::{
-    App, Code, Host, PresentedTexture, Presenting, Stored,
+    App, Code, Host, Imports, PresentedTexture, Presenting, Stored,
     capabilities::{Capable, Granted},
     engine,
 };
@@ -249,6 +249,8 @@ pub struct Instance {
     /// Whether its host keeps what surfaces it let go of showed (`retain`): until it says so,
     /// they go as it lets go of them.
     holding: bool,
+    /// The textures offered to it (`offer`), which its gpu imports by id (`import-texture`).
+    imports: Imports,
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped. A
@@ -272,6 +274,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     };
     let granted = Granted::default();
     let interfaces = Arc::clone(&granted);
+    let imports = host.imports();
     let channel = host.with_memory_limit(config.memory_limit).spawn(
         config.name,
         move |host| {
@@ -293,6 +296,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         presented: BTreeMap::new(),
         released: BTreeSet::new(),
         holding: false,
+        imports,
     })
 }
 
@@ -409,6 +413,24 @@ impl Instance {
     /// host no longer keeps it (`retain`).
     pub fn surface(&self, surface: u32) -> Option<&PresentedTexture> {
         self.presented.get(&surface)
+    }
+
+    /// Offers it `texture` as the image `image`, which its gpu imports by that id
+    /// (`import-texture`) until it is withdrawn: a picture of another instance's surface its
+    /// spawner shows it (a preview, guides/apps/children.md).
+    pub fn offer(&self, image: u64, texture: wgpu::Texture) {
+        self.imports
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(image, texture);
+    }
+
+    /// Withdraws the image `image` offered to it: a texture it imported already stays its own.
+    pub fn withdraw(&self, image: u64) {
+        self.imports
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&image);
     }
 
     /// Waits until the instance sends a frame or `deadline` passes, and answers what it sent:

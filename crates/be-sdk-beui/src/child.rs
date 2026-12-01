@@ -262,10 +262,9 @@ fn SubregionView(
         crate::docked::bridge_child_dock(editor, link, state, docked_tab);
     }
     let preview = create_memo(move || state.with(|state| state.preview));
-    // A preview the host composites in place (a root's, `ChildPreview::Composited`) takes a
-    // hole as any child does; one it hands over as a picture, or not yet, is drawn here.
+    // A preview is a picture drawn here, as is its label or nothing while it waits; any other
+    // child takes a hole.
     let pictured = create_memo(move || match preview.get() {
-        ChildPreview::Composited => false,
         ChildPreview::Hosted => mode.get() == ChildMode::Preview,
         ChildPreview::Waiting | ChildPreview::Label | ChildPreview::Image(_) => true,
     });
@@ -380,7 +379,6 @@ fn PreviewPicture(
     let drawing = create_memo(move || match preview.get() {
         ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
         ChildPreview::Hosted
-        | ChildPreview::Composited
         | ChildPreview::Waiting
         | ChildPreview::Label => None,
     });

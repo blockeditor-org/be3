@@ -45,6 +45,7 @@ pub use host::{
     PairingApproval, PairingRequest, PanMode, PlacedContent, PowerAction, ProfileRow,
     Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SecretCommand, SessionKind,
     SessionRow, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
-    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, StagedApp, StatisticRow,
+    PreviewPicture, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, StagedApp,
+    StatisticRow,
     UnlockArea, UnsentEdit, ViewRect, ViewSize,
 };

@@ -164,6 +164,15 @@ fn ring(id: u64) {
 }
 
 impl Root {
+    /// Offers no picture: the page's sandbox draws each app in a worker of its own and hands no
+    /// surface to another yet, so a preview under a root on the web shows as waiting.
+    pub fn offer_surface(&self, _from: u64, _surface: u32, _to: u64, _image: u64) -> Option<[u32; 2]> {
+        None
+    }
+
+    /// Withdraws nothing, since nothing was offered (`offer_surface`).
+    pub fn withdraw(&self, _to: u64, _image: u64) {}
+
     /// Fetches the root guest from `url`, compiles it with `WebAssembly.compile` and starts it on
     /// the page. The staged apps it spawns by id are found by `apps`. A root that imports more
     /// than a pure guest (the app libraries, be3:gpu: the real root) is linked as an app is

@@ -99,11 +99,18 @@ bodies of a joined dock's tabs and bars the outermost dock places
 screen of its app placed `Dock`, framed where it holds the editor's content.
 
 A child placed as a preview runs its editor too, asked for its preview view the
-size of its place (`preview_screen`, capped as be-host caps a preview), hit
-nowhere and shown under its placer. The host tells the placer it composites
-it (`ChildPreview::Composited`), so be-sdk-beui leaves a hole for it as for
-any child rather than drawing a picture; one whose editor draws no preview runs no
-app, and its placer draws the block's label (`ChildPreview::Label`). Promoted,
+size of its place (`preview_screen`, capped as be-host caps a preview), but it
+is a picture, not a layer: the root names one for each frame the editor presents
+that view (`shown-child.picture`: the surface and an image id), and the host
+offers the placer's app a copy of that surface under the id
+(`Sandbox::offer_surface`, `offer_pictures` in be-host's `root/serving.rs`) and
+tells it `ChildPreview::Image`, which be-sdk-beui draws as it does under
+be-host, withdrawing each image the root no longer names. The root's paintings
+put the preview's own painting where the placer drew the image
+(`Children::pictures`, `with_pictures` in be-root). The web's sandbox offers no
+pictures yet, so there a root's preview stays waiting. One whose editor draws no
+preview runs no app, and its placer draws the block's label
+(`ChildPreview::Label`). Promoted,
 it keeps its editor, asked for its main view instead. A child placed in a
 preview view is a preview too, and an editor shown only as a preview has no
 dock, as under be-host.

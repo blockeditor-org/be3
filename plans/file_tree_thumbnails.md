@@ -139,13 +139,13 @@ the block's size, as storage does.
 
 ## Steps
 
-1. **Previews are pictures under a root.** be-sdk-root's `Children` keeps opening one editor
-   for a previewed block's preview view, but shows it as a picture: the root asks the host to
-   offer that screen's texture to the placer's app (a new `be3:root` call, served by the host's
-   existing `backend.offer`), and the placer hears `ChildPreview::Image` as under be-host, with
-   no hole. A block previewed in several places is run once, at the largest. Tests: be-sdk-root's
-   preview tests, and the presentation's filmstrip and a canvas's preview card painted under a
-   root (host test).
+1. Built: **previews are pictures under a root.** be-sdk-root's `Children` keeps opening one
+   editor for a previewed block's preview view but lists no layer for it: it names a picture
+   per frame the editor presents that view (`shown-child.picture`: the surface and an image id
+   within 48 bits), the host offers the placer's app a copy of that surface under the id
+   (be-wasm-sandbox-host's `Sandbox::offer_surface`, be-host's `offer_pictures`) and tells it
+   `ChildPreview::Image`, and be-root's paintings put the preview's painting where the placer
+   drew the image. `ChildPreview::Composited` is gone. The web's sandbox offers no pictures yet.
 2. **The thumbnail block.** `THUMBNAIL_TYPE`, `ThumbnailKind`, `THUMBNAIL`, registered with the
    host's own types; the server's rules (`is_thumbnail` in be-block-graph's access, grants,
    share links, moves, ownership, one per block, retention); `Node::content` in the mirror; the
@@ -162,7 +162,8 @@ the block's size, as storage does.
    after an edit and current after a rename; a viewer's render stays local and is gone once its
    access is; a host test that counts renders (a folder of six previewable blocks shown twice
    renders six once, never more than two at a time).
-5. **The file tree's grid.** Large icons tiles place a `ChildBlock` preview for a block whose
+5. **The file tree's grid.** Large icons tiles, then Small icons tiles (the same thumbnail,
+   smaller), place a `ChildBlock` preview for a block whose
    editor draws one, at the thumbnail's aspect inside the tile's square, over today's thumbhash
    or icon, which shows until the picture arrives. Tests: a file-tree painting of the grid with
    preview images (BeuiTest answering `ChildPreview::Image`), and a host test painting a folder
@@ -191,6 +192,5 @@ the block's size, as storage does.
   asks draws, so cost follows what is looked at.
 - **Viewers writing shared thumbnails.** Above: it lets someone who cannot change a block change
   what everyone sees of it.
-- **Making artifacts children of their source held by a metadata reference.** An artifact is a
-  file a person keeps and moves (it lands in Unfiled); it already names its source with a
-  metadata reference, which is what makes it follow the source without being its child.
+- Artifacts are left out until the user says what "dynamic artifacts" should become: an
+  artifact already names its source with a metadata reference (`ARTIFACT.source`).
