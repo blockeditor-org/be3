@@ -169,6 +169,8 @@ mod revision_history_previews_and_restores_a_text_file;
 mod the_add_menu_fits_a_short_window_and_scrolls_inside_itself;
 mod the_add_menu_opens_at_the_files_button_that_asked;
 mod the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside;
+mod the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui;
+mod the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_root;
 mod the_add_picker_settles_at_a_fractional_scale;
 mod the_canvas_dock_opens_the_add_menu_at_its_block_button;
 mod the_canvas_menu_ticks_its_grid_and_profile_in_submenus;
@@ -364,4 +366,35 @@ fn open_contact_link(host: &mut HostTest, maker: &HostTest, link: &str) {
     host.type_text(&link);
     host.click("#host.contacts.open");
     host.wait("#host.contacts.offer");
+}
+
+/// Opens the add menu from My files zoomed in the Files, which hangs it over the workspace's
+/// splitter, and checks the menu takes the pointer over the splitter: no hover, no resize
+/// cursor from beneath it. Below the menu the splitter is live again.
+fn the_add_menu_takes_the_pointer_over_the_splitter_beneath_it(host: &mut HostTest) {
+    const SPLITTER: &str = "#dock.splitter.workspace";
+    host.wait(SPLITTER);
+    host.click("#file-tree.6d792d66-696c-6573-2d6f-662d61636374.row");
+    host.click(NEW);
+    host.wait("#picker.more");
+    host.run(&["settle"]);
+    let splitter = host.place(SPLITTER);
+    let menu = host.place("#picker.child");
+    let x = splitter.0 + splitter.2 / 2.0;
+    assert!(
+        menu.0 < x && x < menu.0 + menu.2,
+        "the menu hangs over the splitter: menu {menu:?}, splitter {splitter:?}"
+    );
+    host.run(&["move", &format!("{x:.0},{:.0}", menu.1 + menu.3 + 40.0)]);
+    let state = host.run(&["state"]);
+    assert!(
+        state.contains("cursor ResizeHorizontal"),
+        "below the menu the splitter takes the pointer:\n{state}"
+    );
+    host.run(&["move", &format!("{x:.0},{:.0}", menu.1 + menu.3 / 2.0)]);
+    let state = host.run(&["state"]);
+    assert!(
+        !state.contains("cursor ResizeHorizontal"),
+        "over the menu the splitter beneath it takes no pointer:\n{state}"
+    );
 }
