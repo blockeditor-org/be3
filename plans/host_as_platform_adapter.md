@@ -3191,33 +3191,28 @@ Each step lands on its own.
          (`Instance::blocks`), and the app's (network, block agents, sharing, its id, services,
          fetches, the epoch, owners, early shows, accepted and relayed ops) into `Serving`
          (`Instances::serving`).
-       - 5e1c. The impls in `instances/blocks.rs`, `services.rs` and `network.rs` cannot move
-         as they stand: beside `Serving` and `InstanceBlocks` they reach
-         - `self.entries`, the per-instance map whose `Instance` holds the screens too, for each
-           instance's `blocks` and its `role`;
-         - `self.mail`, a `host::Desk<Instances>` whose mailboxes (head reads, names reads,
-           service answers, fetches arrived) call back `Instances` methods (`head_read`,
-           `names_read`, `service_answered`, `arrived`);
-         - `gone`, `shell` and `phone_layout` on `Instances`;
-         - the `Instances` helpers instances.rs defines: `editable`, `scope`, `hosting`,
-           `created_by`, `can_view`, `local`, `refuse` and the answering helpers,
-           `preview_ended`, `fetch_ended`, `forget_fetches`, `act_on` and the like;
-         - `crate::events::emit` (`InstanceEvent`), `beui::FileFilter` (the file picker in
-           services.rs) and `crate::runtime::ask_phone_layout`.
-         So 5e1c restructures, still in be-host-runtime, each step reviewable alone:
-         - (a) `Serving` owns each instance's blocks, `HashMap<EditorInstanceId,
-           InstanceBlocks>`, each with the instance's role, in place of `Instance::blocks`; an
-           instance's opening and closing adds and removes its entry. This changes borrows at
-           each `entry.blocks.X` site, so it is not a rename alone.
-         - (b) The mail the serving code hears is `Serving`'s: a `Desk<Serving>`, or
-           `Instances`' mailboxes hand their letters on to `Serving`.
-         - (c) A trait be-host-runtime implements covers what stays outside: emitting an
-           instance's events, picking a file, the phone layout, whether an instance is
-           editable and its scope, and which instances are gone and which is the shell.
-         Its rebase onto other work in instances.rs is harder than 5e1b's; land the work there
-         first.
+       - 5e1c. Built: what the impls in `instances/blocks.rs`, `services.rs` and `network.rs`
+         reach besides the block stack is `Serving`'s or asked through a trait, still in
+         be-host-runtime:
+         - (a) `Serving::blocks` holds each instance's `InstanceBlocks`, with its role, beside
+           `Instances::entries` (which keeps the screens): an instance taken in adds both and
+           `Instances::remove` removes both. What reads an instance's blocks alone is an
+           `InstanceBlocks` method (`offer_blocks`, `relay_frames`, `awaits_content` and the
+           like).
+         - (b) `Serving::mail` is a `host::Desk<Serving>` with the head reads, names reads,
+           service answers and fetches arrived, heard by `Serving` (`head_read`, `names_read`,
+           `service_answered`, `arrived`, with `local` and `scoped`); `Instances::mail` keeps
+           the audio changes, and `pending` and `take_answers` deliver both desks.
+         - (c) `ServingHost`, which `Outside` (the shell, its phone layout and the instances
+           gone) implements, covers what stays outside: the events (`open_block`, `command`,
+           `artifact_watch`), `pick_file`, `is_shell` and `set_phone_layout`, and `gone`.
+           Whether a block is editable and an instance's scope need nothing outside (the
+           stack and `Serving::blocks`), so they are not in it.
        - 5e1d. (d) The impls move onto `Serving` in be-host-blocks, reaching the rest through
-         5e1c's trait; be-host-runtime's `Instances` calls them.
+         5e1c's trait; be-host-runtime's `Instances` calls them. Still on `Instances` and moving
+         with them: `editable`, `scope`, `translated`, `hosting`, `previewing`, `created_by`,
+         `can_view`, `refuse` and the answering helpers, `preview_ended`, `fetch_ended`,
+         `forget_fetches`, `act_on` and `replica_frame`.
      - 5e2 on: `be3:stack`'s editor calls, served from be-host-blocks in the stack's instance.
    - 5f. The core in the stack: what `HostCore` keeps of the block stack (accounts and sign-in,
      the keys and recovery, organizations, sessions, invitations, contacts, share links, the
