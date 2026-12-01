@@ -1,5 +1,3 @@
-extern crate beui_view as beui;
-
 pub mod accessibility;
 pub mod action_bar;
 pub mod anchored;

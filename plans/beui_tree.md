@@ -10,16 +10,16 @@ that any tree written with these tags (the HTML core's DOM, beui's retained node
 a chat message's action rows, a 3D scene, a game's own GUI) gets the same basics and is as easy
 to write.
 
+The macros already name whichever of `beui`, `beui-documents`, `beui-view`, `beui-html` and
+`beui-tree` the calling crate depends on (`resolve_tree` in beui-macros), so no crate needs an
+`extern crate … as beui` alias.
+
 ## Done means
 
 - **`KeepAlive` and `Kept` are beui-tree's.** Today they live in
   `beui-view/src/components/keep_alive.rs`, keyed by the native core's `NodeId`. A `SlotHost`
   gains detaching and reattaching a stored child, and a kept subtree is a paused scope plus a
   detached run, written once for every tree.
-- **The macros name beui-tree, not `beui`.** `view!` and `#[component]` expand to
-  `::beui::reactive` paths, so seven crates declare `extern crate beui_view as beui` (and
-  beui-tree `extern crate self as beui`); a tree outside beui would have to call itself beui. The
-  macros name `::beui_tree` (re-exported where needed), or take a `crate = path` argument.
 - **A smaller type layer.**
   - The five `Count` types and their 20-case `Or` table collapse if they can, to exactly one
     child versus a run, with an absent fallback turning one into the other.

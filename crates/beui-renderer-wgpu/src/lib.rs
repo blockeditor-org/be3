@@ -1,6 +1,3 @@
-#[cfg(test)]
-extern crate beui_view as beui;
-
 use be_lib_stable_hash::HashMap;
 use std::rc::Rc;
 
