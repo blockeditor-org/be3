@@ -6,6 +6,11 @@
 //! session's screen as intercepted keys (`input.intercepted-key`), with the modifiers held until
 //! each is let go; or, while the focus is on the session's screen itself or a surface of the
 //! root's own (its palette, a dialog), to the focus, as if no one had intercepted them.
+//!
+//! A tap it intercepts (`key-chord.tap`: a modifier pressed and let go alone, the desktop's
+//! Super) reaches it as `input.intercepted-tap` beside the key's own press and release, which go
+//! where they would, as be-host's `intercept_keys` hears beui's taps; it is a tap as beui counts
+//! one (beui-core's `taps`): no other key, press, scroll, touch or pen between.
 
 use be_lib_layers::{LayerId, Surface};
 use be_lib_ui_types::KeyChord;
@@ -24,6 +29,10 @@ pub(crate) struct Intercepting {
     /// The chords it intercepts, as its last layout said: those with a command modifier (Ctrl,
     /// Alt or Super), and media keys, as be-host takes them.
     pub(crate) chords: Vec<KeyChord>,
+    /// The keys it intercepts the taps of, as its last layout said.
+    pub(crate) taps: Vec<Key>,
+    /// The modifier pressed alone in each window that a release would make a tap of.
+    tapping: Vec<(Option<u64>, Key)>,
     /// The keys the root's layer handed on, in each window, and where: their repeats and
     /// releases go there too.
     handed: Vec<(Option<u64>, Key, Handed)>,
@@ -68,11 +77,18 @@ impl Embedding {
         if seen.is_some() && seen == self.intercepting.seen {
             return;
         }
-        let chords: Vec<KeyChord> = app
+        let asked: Vec<KeyChord> = app
             .and_then(|(app, screen)| Some(app.screen_window(screen)?.1.intercepted_keys))
-            .unwrap_or_default()
-            .into_iter()
+            .unwrap_or_default();
+        let chords: Vec<KeyChord> = asked
+            .iter()
             .filter(|chord| !chord.tap && (chord.modifiers.command() || chord.key.is_media()))
+            .copied()
+            .collect();
+        self.intercepting.taps = asked
+            .iter()
+            .filter(|chord| chord.tap && chord.key.is_modifier())
+            .map(|chord| chord.key)
             .collect();
         self.intercepting.seen = seen;
         if chords != self.intercepting.chords {
@@ -155,6 +171,16 @@ impl Intercepting {
     ) -> Vec<Delivery> {
         let mut out = Vec::with_capacity(routed.len());
         for delivery in routed {
+            if let Some(tap) = self.tap(window, &delivery)
+                && let Some(Handed::Screen(target, surface)) = to
+            {
+                out.push(Delivery {
+                    target,
+                    surface,
+                    input: Input::InterceptedTap(tap),
+                    ..delivery.clone()
+                });
+            }
             let Input::Key(stroke) = &delivery.input else {
                 out.push(delivery);
                 continue;
@@ -252,6 +278,54 @@ impl Intercepting {
         }
         out
     }
+}
+
+impl Intercepting {
+    /// The key whose tap `delivery` ends in `window`, if it does and the screen intercepts its
+    /// taps: its release after it was pressed alone, with nothing pressed, scrolled or touched
+    /// since, as beui-core counts a tap.
+    fn tap(&mut self, window: Option<u64>, delivery: &Delivery) -> Option<Key> {
+        let tapping = self.tapping.iter().position(|(at, _)| *at == window);
+        match &delivery.input {
+            Input::Key(stroke) if stroke.pressed && !stroke.repeat => {
+                if let Some(at) = tapping {
+                    self.tapping.remove(at);
+                }
+                let key = stroke.key?;
+                if key.is_modifier() && alone(key, delivery.modifiers) {
+                    self.tapping.push((window, key));
+                }
+                None
+            }
+            Input::Key(stroke) if !stroke.pressed => {
+                let at = tapping?;
+                if Some(self.tapping[at].1) != stroke.key {
+                    return None;
+                }
+                let (_, key) = self.tapping.remove(at);
+                self.taps.contains(&key).then_some(key)
+            }
+            Input::PointerButton { pressed: true, .. }
+            | Input::Scroll(_)
+            | Input::Focus(false)
+            | Input::Touch { .. }
+            | Input::Pen { .. } => {
+                self.tapping.retain(|(at, _)| *at != window);
+                None
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Whether `key` is pressed with no other modifier than itself held, `held`.
+fn alone(key: Key, held: Modifiers) -> bool {
+    Modifiers {
+        alt: held.alt && key != Key::Alt,
+        ctrl: held.ctrl && key != Key::Ctrl,
+        shift: held.shift && key != Key::Shift,
+        logo: held.logo && key != Key::Logo,
+    } == Modifiers::NONE
 }
 
 #[cfg(test)]
