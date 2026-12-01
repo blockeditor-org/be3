@@ -2588,7 +2588,10 @@ Each step lands on its own.
                    between, so the root does not dismiss it for an unfocused window). Under a
                    stopped clock, natively, a field focused in a view an app anchored now and
                    then shows focused in the root's tree only after a later frame (the share
-                   test checks it once it typed there).
+                   test checks it once it typed there). The picker's Text, pressed as soon as it
+                   shows, now and then makes no creation; pressed again a moment later it does,
+                   so the scripts that create texts under the root (the tab-switch and
+                   shown-again ones) press it again while it shows.
            With counterparts whose paintings match be-host's: the desktop shell, F6 between
            views, the lock screen on Super+L (4g7g1), the groups 4g7g2a and 4g7g2b built, and the
            palette. The test

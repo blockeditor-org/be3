@@ -18,12 +18,27 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target, ...rest);
     };
+    // Pressed as soon as the picker shows it, its Text now and then makes no creation under a
+    // root (plans/host_as_platform_adapter.md, 4g7g2c4b): pressed again while it still shows,
+    // until the name field shows.
+    // The page's drive takes no timeout of its own, so the tree is read for a few seconds.
+    const pick = async (item, field) => {
+        for (let tries = 1; tries <= 3; tries++) {
+            await press(item);
+            for (let read = 0; read < 20; read++) {
+                const tree = await drive("--no-settle", "tree");
+                if (tree.includes(field)) return;
+                if (!tree.includes(item)) break;
+                await drive("pause", "500");
+            }
+        }
+        await drive("wait", field);
+    };
     for (const name of ["One", "Two"]) {
         await press("#file-tree.new");
         await press('MenuItem "New in My files…"');
         await drive("wait", "#picker.more");
-        await press('MenuItem "Text"');
-        await drive("wait", 'TextInput "Name" value="Text"');
+        await pick('MenuItem "Text"', 'TextInput "Name" value="Text"');
         await press('TextInput "Name" value="Text"');
         await drive("key", "ctrl+a");
         await drive("type", name);
