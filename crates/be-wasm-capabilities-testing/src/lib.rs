@@ -1,0 +1,167 @@
+//! A guest that uses the capabilities its spawner grants it (be3:capabilities,
+//! plans/host_as_platform_adapter.md step 5a), for be-wasm-sandbox-host's tests. Its spawner
+//! sends it commands as frames of their own (`RUN` and a command's words), which no be-wasm-ops
+//! frame begins with; it runs each as a task and sends back one report frame for it, `failed` and
+//! why if it failed. Every other frame is its executor's, which carries its capability calls; the
+//! host answers those at the instance's end, so its spawner sees only the commands and reports.
+//!
+//! - `socket URL`: opens a WebSocket to URL with the header `be3-test: granted`, sends `hello`
+//!   and reports what it heard back, `heard TEXT`;
+//! - `fetch URL`: GETs URL with the same header and reports `fetched STATUS BODY`;
+//! - `sleep MILLISECONDS`: sleeps that long on the host's monotonic clock and reports `slept` once
+//!   the clock WASI reads has passed it;
+//! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`.
+
+use std::{cell::RefCell, rc::Rc};
+
+use be_wasm_capabilities_api::{
+    guest::{net, timers},
+    net::{Header, Request},
+};
+use be_wasm_guest_abi::{Flow, Guest, Waker};
+use be_wasm_ops::{
+    OpError, Outcome,
+    guest::{Executor, Serve},
+};
+
+/// The id its manifest gives it.
+pub const APP_ID: &str = "be3.capabilities-testing";
+
+/// Its entry point's name among the staged files.
+pub const ENTRY: &str = "capabilities.wasm";
+
+/// What a command frame begins with.
+pub const RUN: &[u8] = b"run ";
+
+/// The header it sends with its socket and its request, which a test's server echoes.
+pub const HEADER: (&str, &str) = ("be3-test", "granted");
+
+/// A command frame: `RUN` and `command`.
+pub fn command(command: &str) -> Vec<u8> {
+    [RUN, command.as_bytes()].concat()
+}
+
+type Reports = Rc<RefCell<Vec<Vec<u8>>>>;
+
+pub struct Capable {
+    executor: Executor,
+    reports: Reports,
+    _waker: Waker,
+}
+
+impl Guest for Capable {
+    fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
+        Ok(Self {
+            executor: Executor::new(Box::new(|_, _| {
+                Serve::Done(Outcome::Err(OpError::Unsupported))
+            })),
+            reports: Reports::default(),
+            _waker: waker,
+        })
+    }
+
+    fn step(
+        &mut self,
+        inbound: Vec<Vec<u8>>,
+        _: bool,
+        outbound: &mut Vec<Vec<u8>>,
+    ) -> Result<Flow, String> {
+        let (commands, frames): (Vec<_>, Vec<_>) =
+            inbound.into_iter().partition(|frame| frame.starts_with(RUN));
+        for command in commands {
+            let command = String::from_utf8_lossy(&command[RUN.len()..]).into_owned();
+            let reports = Rc::clone(&self.reports);
+            self.executor.enter(|| {
+                be_wasm_ops::guest::spawn(async move {
+                    let report = run(&command).await.unwrap_or_else(|why| format!("failed {why}"));
+                    reports.borrow_mut().push(report.into_bytes());
+                });
+            });
+        }
+        self.executor.step(frames, outbound)?;
+        outbound.append(&mut self.reports.borrow_mut());
+        Ok(Flow::Running)
+    }
+}
+
+fn header() -> Vec<Header> {
+    vec![Header {
+        name: HEADER.0.to_owned(),
+        value: HEADER.1.to_owned(),
+    }]
+}
+
+async fn run(command: &str) -> Result<String, String> {
+    let words: Vec<&str> = command.splitn(3, ' ').collect();
+    match words.as_slice() {
+        ["socket", url] => {
+            let socket = net::Socket::new(url.to_string(), header());
+            socket.opened().await.map_err(|error| format!("{error:?}"))??;
+            socket
+                .send(b"hello".to_vec())
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            let heard = socket.next().await.map_err(|error| format!("{error:?}"))??;
+            let heard = heard.ok_or_else(|| "the socket closed".to_owned())?;
+            Ok(format!("heard {}", String::from_utf8_lossy(&heard)))
+        }
+        ["fetch", url] => {
+            let response = net::fetch(Request {
+                method: "GET".to_owned(),
+                url: url.to_string(),
+                headers: header(),
+                body: Vec::new(),
+                limit: 1024,
+                cookies: false,
+            })
+            .await
+            .map_err(|error| format!("{error:?}"))?
+            .map_err(|failure| format!("{failure:?}"))?;
+            Ok(format!(
+                "fetched {} {}",
+                response.status,
+                String::from_utf8_lossy(&response.body)
+            ))
+        }
+        ["sleep", milliseconds] => {
+            let milliseconds: u64 = milliseconds.parse().map_err(|_| "not a number")?;
+            let until = monotonic() + milliseconds * 1_000_000;
+            timers::sleep_until(until)
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            match monotonic() >= until {
+                true => Ok("slept".to_owned()),
+                false => Err("woke early".to_owned()),
+            }
+        }
+        ["file", name, text] => {
+            let path = format!("/data/{name}");
+            std::fs::write(&path, text).map_err(|error| error.to_string())?;
+            let read = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+            Ok(format!("wrote {read}"))
+        }
+        _ => Err(format!("no command {command:?}")),
+    }
+}
+
+/// The monotonic clock in nanoseconds, as WASI reads it, which `sleep-until` counts on.
+#[cfg(target_os = "wasi")]
+fn monotonic() -> u64 {
+    #[link(wasm_import_module = "wasi_snapshot_preview1")]
+    unsafe extern "C" {
+        fn clock_time_get(clock: u32, precision: u64, time: *mut u64) -> u16;
+    }
+    const MONOTONIC: u32 = 1;
+    let mut time = 0;
+    // Writes the time into `time`, which outlives the call.
+    // unsafe(ffi)
+    unsafe { clock_time_get(MONOTONIC, 1, &mut time) };
+    time
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn monotonic() -> u64 {
+    0
+}
+
+be_wasm_guest_abi::guest!(Capable);

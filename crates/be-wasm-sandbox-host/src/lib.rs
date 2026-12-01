@@ -17,6 +17,7 @@ use be_wasm_guest_host::Wake;
 pub use be_wasm_host::sandbox::Staged;
 #[cfg(not(target_arch = "wasm32"))]
 use be_wasm_host::sandbox::{self, Compiling, Instance, Module, ModuleId, Source};
+
 use be_wasm_ops::{Connection, OpError, OpId, Outcome};
 use be_wasm_sandbox_api::{embed::sandbox::Call, sandbox as api};
 
@@ -48,6 +49,21 @@ pub const WORKER_MEMORY_LIMIT: u64 = 1 << 30;
 /// The most workers an app may run at once.
 pub const WORKERS: usize = 16;
 
+/// Why an app may not grant its workers capabilities: those are the root guest's to give
+/// (plans/host_as_platform_adapter.md, step 5a).
+pub const APPS_GRANT_NOTHING: &str = "an app may not grant its workers capabilities";
+
+/// What a host lets the root guest grant the instances it spawns (`Server::with_capabilities`).
+#[derive(Clone, Default)]
+pub struct Capabilities {
+    /// The network, natively as the host reaches it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub net: Option<std::sync::Arc<dyn be_wasm_host::capabilities::Net>>,
+    /// Where the directories granted as files are kept, one per name: under the host's data
+    /// directory.
+    pub files: Option<std::path::PathBuf>,
+}
+
 /// Serves one guest the sandbox. Every module it compiled stays compiled, and every instance it
 /// spawned runs, while the server is held. be-sdk-test's `Workers` serves an editor test's
 /// workers with the same bookkeeping, in the test's own instance: change both together.
@@ -67,6 +83,8 @@ pub struct Server {
     /// canvases the page hands it (`show`): the root guest's alone.
     #[cfg(target_arch = "wasm32")]
     display: bool,
+    /// What the guest may grant the instances it spawns: nothing unless the host says.
+    capabilities: Capabilities,
 }
 
 struct Served {
@@ -106,7 +124,15 @@ impl Server {
             display: None,
             #[cfg(target_arch = "wasm32")]
             display: false,
+            capabilities: Capabilities::default(),
         }
+    }
+
+    /// Lets the guest grant the instances it spawns `capabilities`: the root guest's alone, since
+    /// an app's server refuses every grant.
+    pub fn with_capabilities(mut self, capabilities: Capabilities) -> Self {
+        self.capabilities = capabilities;
+        self
     }
 
     /// Gives the staged apps the guest spawns the host's device to draw on, as the root guest's
@@ -205,6 +231,59 @@ impl Server {
         (self.apps)(own, module)
     }
 
+    /// What `asked` grants an instance, if this guest may grant it: an app may grant nothing, and
+    /// the root only what its host lets it (`with_capabilities`).
+    fn grants(&self, asked: Vec<api::Grant>) -> Result<sandbox::Grants, String> {
+        if asked.is_empty() {
+            return Ok(sandbox::Grants::default());
+        }
+        if self.app.is_some() {
+            return Err(APPS_GRANT_NOTHING.to_owned());
+        }
+        let mut grants = sandbox::Grants::default();
+        for grant in asked {
+            match grant {
+                api::Grant::Net => grants.net = Some(self.net()?),
+                api::Grant::Timers => grants.timers = true,
+                api::Grant::Files(name) => grants.files = Some(self.files(&name)?),
+            }
+        }
+        Ok(grants)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn net(&self) -> Result<std::sync::Arc<dyn be_wasm_host::capabilities::Net>, String> {
+        self.capabilities
+            .net
+            .clone()
+            .ok_or_else(|| "this host lets its guest grant no network".to_owned())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn net(&self) -> Result<(), String> {
+        Err(web::NO_GRANTS_YET.to_owned())
+    }
+
+    /// The directory kept for the files grant `name`, made if need be.
+    fn files(&self, name: &str) -> Result<std::path::PathBuf, String> {
+        let root = self
+            .capabilities
+            .files
+            .as_ref()
+            .ok_or_else(|| "this host lets its guest grant no files".to_owned())?;
+        let plain = !name.is_empty()
+            && name != "."
+            && name != ".."
+            && !name.contains(['/', '\\', '\0']);
+        if !plain {
+            return Err(format!("{name:?} is not a plain directory name"));
+        }
+        let directory = root.join(name);
+        std::fs::create_dir_all(&directory)
+            .map_err(|error| format!("could not make {}: {error}", directory.display()))?;
+        Ok(directory)
+    }
+
     /// Takes one of the guest's calls, then answers whatever finished since as `poll` does,
     /// answering whether it answered anything so, which the guest takes in only once stepped:
     /// a `next` asked of an instance that sent frames while the guest was not waiting is
@@ -244,7 +323,9 @@ impl Server {
                     Some(_) => config.memory_limit.min(WORKER_MEMORY_LIMIT),
                     None => config.memory_limit,
                 };
+                let grants = self.grants(config.grants);
                 let instance = source.and_then(|source| {
+                    let grants = grants?;
                     sandbox::spawn(
                         source,
                         sandbox::Config {
@@ -254,6 +335,7 @@ impl Server {
                             display: self.display.clone(),
                             #[cfg(target_arch = "wasm32")]
                             display: self.display,
+                            grants,
                         },
                         Arc::clone(&self.wake),
                     )

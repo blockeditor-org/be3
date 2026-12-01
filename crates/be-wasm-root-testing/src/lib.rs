@@ -157,6 +157,7 @@ impl Frames {
                     // An app links its libraries into one memory, which the base
                     // library alone fills much of.
                     memory_limit: 1 << 30,
+                    grants: Vec::new(),
                 },
             ))
         });
@@ -336,6 +337,7 @@ impl Frames {
                 Config {
                     name: "painter".to_owned(),
                     memory_limit: 16 << 20,
+                    grants: Vec::new(),
                 },
             ))
         }));

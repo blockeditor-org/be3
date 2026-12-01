@@ -195,6 +195,27 @@ pub struct Config {
     /// Whether a staged app draws, on a device of its worker's own into the canvases the page
     /// hands it (`Instance::show`). A module from bytes never draws.
     pub display: bool,
+    /// What it may do beside its frames: nothing yet on the web.
+    pub grants: Grants,
+}
+
+/// Why an instance on the web may not be granted capabilities yet: the web's half is step 5b of
+/// plans/host_as_platform_adapter.md.
+pub const NO_GRANTS_YET: &str = "instances on the web may not be granted capabilities yet";
+
+/// What an instance may do beside its frames (be_wasm_host::capabilities natively), of which the
+/// web grants nothing yet: an instance asking for any does not start.
+#[derive(Default)]
+pub struct Grants {
+    pub net: Option<()>,
+    pub timers: bool,
+    pub files: Option<std::path::PathBuf>,
+}
+
+impl Grants {
+    fn is_empty(&self) -> bool {
+        self.net.is_none() && !self.timers && self.files.is_none()
+    }
 }
 
 /// What an instance runs: a module compiled from bytes, its randomness drawn from `seed`, which
@@ -231,6 +252,9 @@ pub struct Instance {
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped.
 pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, String> {
+    if !config.grants.is_empty() {
+        return Err(NO_GRANTS_YET.to_owned());
+    }
     let waiting = Arc::new(AtomicBool::new(false));
     let guest = match source {
         Source::Module { module, seed } => module

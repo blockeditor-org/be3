@@ -1,0 +1,585 @@
+//! What a spawner grants a sandbox instance beside its frames (plans/host_as_platform_adapter.md,
+//! step 5a): `be3:capabilities` (crates/be-wasm-capabilities-api), answered at the instance's own
+//! end of its channel, on its thread, never through the spawner. `Capable` wraps the guest a
+//! thread runs: of what the guest sends, the frames of its capability calls go to a host
+//! connection of its own and the rest on to the spawner; what those calls answer arrives from
+//! other threads (a socket's, a request's, the timer's) into its inbox, which asks the guest's
+//! thread for a step of its own (`HostSteps`), so a socket's message wakes the instance at once.
+//!
+//! Files and randomness are WASI's: a granted directory is preopened as `/data`
+//! (`Wasi::app_with_files`), and a staged app's `random_get` already reads the OS.
+
+use std::{
+    collections::{BTreeMap, BinaryHeap, HashMap, VecDeque},
+    path::PathBuf,
+    sync::{
+        Arc, Condvar, LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+pub use be_wasm_capabilities_api::host::{Net, Socket, SocketEvent, SocketEvents};
+use be_wasm_capabilities_api::{
+    embed::{net::Call as NetCall, timers::Call as TimersCall},
+    net::{Failure, Response},
+};
+use be_wasm_guest_host::{
+    Produced, Wake,
+    thread::{HostSteps, Runnable},
+};
+use be_wasm_ops::{Connection, Frame, Incoming, OpError, OpId, Outcome, Side, Started};
+
+/// Why a call to a capability the instance was not granted fails.
+pub const NOT_GRANTED: &str = "the instance was not granted this capability";
+
+/// What an instance may do beside its frames. Only a staged app's module may be granted any.
+#[derive(Clone, Default)]
+pub struct Grants {
+    /// The network, as the host reaches it (`Net`).
+    pub net: Option<Arc<dyn Net>>,
+    /// Sleeping on the host's monotonic clock.
+    pub timers: bool,
+    /// A directory preopened to it as `/data`, which must exist.
+    pub files: Option<PathBuf>,
+}
+
+impl Grants {
+    /// Whether it grants nothing.
+    pub fn is_empty(&self) -> bool {
+        self.net.is_none() && !self.timers && self.files.is_none()
+    }
+
+    /// Whether it grants any capability answered over the instance's frames (all but files).
+    fn answers_calls(&self) -> bool {
+        self.net.is_some() || self.timers
+    }
+}
+
+/// An answer that came back from another thread, waiting for the guest's next step.
+enum Arrived {
+    Socket(OpId, SocketEvent),
+    Sent(OpId, Result<(), String>),
+    Fetched(OpId, Result<Response, Failure>),
+    Slept(OpId),
+}
+
+/// Where answers arrive, and how they ask for the step that hands them over.
+#[derive(Clone, Default)]
+struct Inbox {
+    arrived: Arc<Mutex<Vec<Arrived>>>,
+    steps: Arc<OnceLock<HostSteps>>,
+}
+
+impl Inbox {
+    fn put(&self, arrived: Arrived) {
+        self.arrived
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(arrived);
+        self.step();
+    }
+
+    fn step(&self) {
+        if let Some(steps) = self.steps.get() {
+            steps.step();
+        }
+    }
+
+    fn take(&self) -> Vec<Arrived> {
+        std::mem::take(&mut *self.arrived.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
+
+/// A socket as its instance holds it.
+struct Held {
+    socket: Box<dyn Socket>,
+    /// Whether it opened, once it said.
+    opened: Option<Result<(), String>>,
+    messages: VecDeque<Vec<u8>>,
+    /// How it ended, once it did.
+    ended: Option<Result<(), String>>,
+    opening: Option<(OpId, Answer<Result<(), String>>)>,
+    next: Option<(OpId, Answer<Result<Option<Vec<u8>>, String>>)>,
+}
+
+impl Held {
+    /// A socket that has said nothing yet, or one that `failed` to open and ended so.
+    fn new(socket: Box<dyn Socket>, failed: Option<Result<(), String>>) -> Self {
+        Self {
+            socket,
+            opened: failed.clone(),
+            messages: VecDeque::new(),
+            ended: failed,
+            opening: None,
+            next: None,
+        }
+    }
+
+    /// Answers what it can of what waits, onto `connection`.
+    fn answer(&mut self, connection: &mut Connection) {
+        if let Some(opened) = &self.opened
+            && let Some((_, answer)) = self.opening.take()
+        {
+            let (op, outcome) = answer(opened);
+            connection.complete(op, outcome);
+        }
+        let next = match (self.messages.pop_front(), &self.ended) {
+            (Some(message), _) => Some(Ok(Some(message))),
+            (None, Some(Ok(()))) => Some(Ok(None)),
+            (None, Some(Err(failure))) => Some(Err(failure.clone())),
+            (None, None) => None,
+        };
+        match (next, self.next.take()) {
+            (Some(next), Some((_, answer))) => {
+                let (op, outcome) = answer(&next);
+                connection.complete(op, outcome);
+            }
+            (Some(Ok(Some(message))), None) => self.messages.push_front(message),
+            (_, waiting) => self.next = waiting,
+        }
+    }
+}
+
+/// The socket of an instance not granted the network, which sends nothing.
+struct Refused;
+
+impl Socket for Refused {
+    fn send(&mut self, _: Vec<u8>, done: Box<dyn FnOnce(Result<(), String>) + Send>) {
+        done(Err(NOT_GRANTED.to_owned()));
+    }
+}
+
+/// The calls answered on the guest's thread: its host connection and what each call waits on.
+struct Serving {
+    grants: Grants,
+    inbox: Inbox,
+    connection: Connection,
+    sockets: BTreeMap<OpId, Held>,
+    sending: HashMap<OpId, Answer<Result<(), String>>>,
+    fetching: HashMap<OpId, Answer<Result<Response, Failure>>>,
+    sleeping: HashMap<OpId, (Answer<()>, Arc<AtomicBool>)>,
+    /// What the host connection answered, for the guest's next step.
+    ready: Vec<Vec<u8>>,
+}
+
+impl Serving {
+    fn new(grants: Grants, inbox: Inbox) -> Self {
+        Self {
+            grants,
+            inbox,
+            connection: Connection::new(Side::Host),
+            sockets: BTreeMap::new(),
+            sending: HashMap::new(),
+            fetching: HashMap::new(),
+            sleeping: HashMap::new(),
+            ready: Vec::new(),
+        }
+    }
+
+    /// Whether `frame`, which the guest sent, is one of its capability calls or about one.
+    fn ours(&self, frame: &[u8]) -> bool {
+        match be_wasm_ops::decode_frame::<Frame>(frame) {
+            Ok(Frame::Start {
+                op,
+                parent,
+                method,
+                ..
+            }) => {
+                let started = Started {
+                    op,
+                    parent,
+                    method,
+                    args: Vec::new(),
+                };
+                NetCall::accepts(&started) || TimersCall::accepts(&started)
+            }
+            Ok(Frame::Cancel { op } | Frame::Credit { op, .. }) => self.serves(op),
+            _ => false,
+        }
+    }
+
+    fn serves(&self, op: OpId) -> bool {
+        self.sockets.contains_key(&op)
+            || self.sending.contains_key(&op)
+            || self.fetching.contains_key(&op)
+            || self.sleeping.contains_key(&op)
+            || self
+                .sockets
+                .values()
+                .any(|held| held.opening.as_ref().is_some_and(|(waiting, _)| *waiting == op))
+            || self
+                .sockets
+                .values()
+                .any(|held| held.next.as_ref().is_some_and(|(waiting, _)| *waiting == op))
+    }
+
+    /// Splits what the guest sent: its capability frames are taken here, the rest returned for the
+    /// spawner.
+    fn route(&mut self, outbound: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+        let mut onward = Vec::with_capacity(outbound.len());
+        for frame in outbound {
+            if self.ours(&frame) {
+                // A frame that does not decode was not taken for ours.
+                let _ = self.connection.receive(&frame);
+            } else {
+                onward.push(frame);
+            }
+        }
+        self.serve();
+        onward
+    }
+
+    /// Takes in what arrived from other threads.
+    fn take_arrived(&mut self) {
+        for arrived in self.inbox.take() {
+            match arrived {
+                Arrived::Socket(socket, event) => {
+                    let Some(held) = self.sockets.get_mut(&socket) else {
+                        continue;
+                    };
+                    match event {
+                        SocketEvent::Opened(opened) => held.opened = Some(opened),
+                        SocketEvent::Message(message) => held.messages.push_back(message),
+                        SocketEvent::Ended(ended) => held.ended = Some(ended),
+                    }
+                    held.answer(&mut self.connection);
+                }
+                Arrived::Sent(op, sent) => {
+                    if let Some(answer) = self.sending.remove(&op) {
+                        let (op, outcome) = answer(&sent);
+                        self.connection.complete(op, outcome);
+                    }
+                }
+                Arrived::Fetched(op, fetched) => {
+                    if let Some(answer) = self.fetching.remove(&op) {
+                        let (op, outcome) = answer(&fetched);
+                        self.connection.complete(op, outcome);
+                    }
+                }
+                Arrived::Slept(op) => {
+                    if let Some((answer, _)) = self.sleeping.remove(&op) {
+                        let (op, outcome) = answer(&());
+                        self.connection.complete(op, outcome);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Answers the calls the host connection heard.
+    fn serve(&mut self) {
+        while let Some(incoming) = self.connection.next_event() {
+            match incoming {
+                Incoming::Started(started) if NetCall::accepts(&started) => {
+                    if let Some(call) = NetCall::accept(&mut self.connection, started) {
+                        self.net(call);
+                    }
+                }
+                Incoming::Started(started) if TimersCall::accepts(&started) => {
+                    if let Some(call) = TimersCall::accept(&mut self.connection, started) {
+                        self.timers(call);
+                    }
+                }
+                Incoming::Started(started) => {
+                    self.connection
+                        .complete(started.op, Outcome::Err(OpError::Unsupported));
+                }
+                Incoming::Canceled { op } => self.canceled(op),
+                Incoming::Yielded { .. } | Incoming::Completed { .. } | Incoming::Credited { .. } => {}
+            }
+        }
+        self.ready.extend(self.connection.take_outbound());
+    }
+
+    fn net(&mut self, call: NetCall) {
+        let net = self.grants.net.clone();
+        match call {
+            NetCall::SocketNew {
+                resource,
+                url,
+                headers,
+            } => {
+                let op = resource.op();
+                let held = match net {
+                    Some(net) => {
+                        let inbox = self.inbox.clone();
+                        let socket = net.connect(
+                            url,
+                            headers,
+                            Box::new(move |event| inbox.put(Arrived::Socket(op, event))),
+                        );
+                        Held::new(socket, None)
+                    }
+                    // Held as a socket that could not open, so its calls say why.
+                    None => Held::new(Box::new(Refused), Some(Err(NOT_GRANTED.to_owned()))),
+                };
+                self.sockets.insert(op, held);
+            }
+            NetCall::SocketOpened { this, reply } => match self.sockets.get_mut(&this.op()) {
+                Some(held) => {
+                    held.opening = Some((reply.op(), Box::new(move |value| reply.answer(value))));
+                    held.answer(&mut self.connection);
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            NetCall::SocketNext { this, reply } => match self.sockets.get_mut(&this.op()) {
+                Some(held) => {
+                    held.next = Some((reply.op(), Box::new(move |value| reply.answer(value))));
+                    held.answer(&mut self.connection);
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            NetCall::SocketSend {
+                this,
+                reply,
+                message,
+            } => match self.sockets.get_mut(&this.op()) {
+                Some(held) => {
+                    let op = reply.op();
+                    self.sending
+                        .insert(op, Box::new(move |value| reply.answer(value)));
+                    let inbox = self.inbox.clone();
+                    held.socket.send(
+                        message,
+                        Box::new(move |sent| inbox.put(Arrived::Sent(op, sent))),
+                    );
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            NetCall::Fetch { reply, request } => {
+                let Some(net) = net else {
+                    reply.fail(&mut self.connection, OpError::Denied);
+                    return;
+                };
+                let op = reply.op();
+                self.fetching
+                    .insert(op, Box::new(move |value| reply.answer(value)));
+                let inbox = self.inbox.clone();
+                net.fetch(
+                    request,
+                    Box::new(move |fetched| inbox.put(Arrived::Fetched(op, fetched))),
+                );
+            }
+        }
+    }
+
+    fn timers(&mut self, call: TimersCall) {
+        let TimersCall::SleepUntil { reply, at } = call;
+        if !self.grants.timers {
+            reply.fail(&mut self.connection, OpError::Denied);
+            return;
+        }
+        let op = reply.op();
+        let inbox = self.inbox.clone();
+        let canceled = timer::at(at, Box::new(move || inbox.put(Arrived::Slept(op))));
+        self.sleeping
+            .insert(op, (Box::new(move |value| reply.answer(value)), canceled));
+    }
+
+    fn canceled(&mut self, op: OpId) {
+        if let Some(held) = self.sockets.remove(&op) {
+            for waiting in [held.opening.map(|(op, _)| op), held.next.map(|(op, _)| op)]
+                .into_iter()
+                .flatten()
+            {
+                self.connection
+                    .complete(waiting, Outcome::Err(OpError::Canceled));
+            }
+            drop(held.socket);
+            self.connection.complete(op, Outcome::returned(&()));
+            return;
+        }
+        if let Some((_, canceled)) = self.sleeping.remove(&op) {
+            canceled.store(true, Ordering::Release);
+        } else if self.sending.remove(&op).is_none() && self.fetching.remove(&op).is_none() {
+            let Some(held) = self.sockets.values_mut().find(|held| {
+                held.opening.as_ref().is_some_and(|(waiting, _)| *waiting == op)
+                    || held.next.as_ref().is_some_and(|(waiting, _)| *waiting == op)
+            }) else {
+                return;
+            };
+            if held.opening.as_ref().is_some_and(|(waiting, _)| *waiting == op) {
+                held.opening = None;
+            } else {
+                held.next = None;
+            }
+        }
+        self.connection.complete(op, Outcome::Err(OpError::Canceled));
+    }
+}
+
+/// A guest run with what its spawner granted it: its capability calls are answered here, on its
+/// own thread, and only its other frames reach the spawner. With nothing to answer over frames it
+/// passes everything through.
+pub(crate) struct Capable<R> {
+    guest: R,
+    serving: Option<Serving>,
+}
+
+impl<R> Capable<R> {
+    pub(crate) fn new(guest: R, grants: Grants) -> Self {
+        let serving = grants
+            .answers_calls()
+            .then(|| Serving::new(grants, Inbox::default()));
+        Self { guest, serving }
+    }
+
+    fn produced<P>(&mut self, mut produced: Produced<P>) -> Produced<P> {
+        if let Some(serving) = &mut self.serving {
+            produced.outbound = serving.route(std::mem::take(&mut produced.outbound));
+            if !serving.ready.is_empty() {
+                serving.inbox.step();
+            }
+        }
+        produced
+    }
+}
+
+impl<R: Runnable> Runnable for Capable<R> {
+    type Presented = R::Presented;
+
+    fn start(&mut self) -> Result<Produced<R::Presented>, String> {
+        let produced = self.guest.start()?;
+        Ok(self.produced(produced))
+    }
+
+    fn step(&mut self, frames: Vec<Vec<u8>>) -> Result<Produced<R::Presented>, String> {
+        let frames = match &mut self.serving {
+            Some(serving) => {
+                serving.take_arrived();
+                serving.ready.extend(serving.connection.take_outbound());
+                let mut answered = std::mem::take(&mut serving.ready);
+                answered.extend(frames);
+                answered
+            }
+            None => frames,
+        };
+        let produced = self.guest.step(frames)?;
+        Ok(self.produced(produced))
+    }
+
+    fn take_wake(&mut self) -> bool {
+        self.guest.take_wake()
+    }
+
+    fn on_wake(&self, wake: Wake) {
+        self.guest.on_wake(wake);
+    }
+
+    fn on_host_steps(&mut self, steps: HostSteps) {
+        if let Some(serving) = &self.serving {
+            let _ = serving.inbox.steps.set(steps.clone());
+        }
+        self.guest.on_host_steps(steps);
+    }
+
+    fn stop(&mut self) {
+        // Dropping the sockets closes them, and a sleep that fires later finds no step to ask.
+        self.serving = None;
+        self.guest.stop();
+    }
+}
+
+/// One thread for every sleep in the process, firing each at its time on the monotonic clock
+/// WASI reads to guests.
+mod timer {
+    use super::*;
+
+    struct Due {
+        at: u64,
+        order: u64,
+        fire: Box<dyn FnOnce() + Send>,
+        canceled: Arc<AtomicBool>,
+    }
+
+    impl PartialEq for Due {
+        fn eq(&self, other: &Self) -> bool {
+            (self.at, self.order) == (other.at, other.order)
+        }
+    }
+
+    impl Eq for Due {}
+
+    impl PartialOrd for Due {
+        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+
+    impl Ord for Due {
+        // Soonest first in a max-heap.
+        fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+            (other.at, other.order).cmp(&(self.at, self.order))
+        }
+    }
+
+    #[derive(Default)]
+    struct Timers {
+        due: BinaryHeap<Due>,
+        order: u64,
+        running: bool,
+    }
+
+    static TIMERS: LazyLock<(Mutex<Timers>, Condvar)> = LazyLock::new(Default::default);
+
+    /// Calls `fire` once the monotonic clock reaches `at` nanoseconds, unless the flag it answers
+    /// is set first.
+    pub(super) fn at(at: u64, fire: Box<dyn FnOnce() + Send>) -> Arc<AtomicBool> {
+        let canceled = Arc::new(AtomicBool::new(false));
+        let (timers, changed) = &*TIMERS;
+        let mut held = timers.lock().unwrap_or_else(PoisonError::into_inner);
+        held.order += 1;
+        let order = held.order;
+        held.due.push(Due {
+            at,
+            order,
+            fire,
+            canceled: Arc::clone(&canceled),
+        });
+        if !held.running {
+            held.running = std::thread::Builder::new()
+                .name("wasm timers".to_owned())
+                .spawn(run)
+                .is_ok();
+        }
+        changed.notify_all();
+        canceled
+    }
+
+    fn run() {
+        let (timers, changed) = &*TIMERS;
+        let mut held = timers.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            let now = crate::wasi::monotonic();
+            let mut fired = Vec::new();
+            while held.due.peek().is_some_and(|due| due.at <= now) {
+                if let Some(due) = held.due.pop()
+                    && !due.canceled.load(Ordering::Acquire)
+                {
+                    fired.push(due.fire);
+                }
+            }
+            if !fired.is_empty() {
+                drop(held);
+                for fire in fired {
+                    fire();
+                }
+                held = timers.lock().unwrap_or_else(PoisonError::into_inner);
+                continue;
+            }
+            held = match held.due.peek() {
+                Some(due) => {
+                    let wait = Duration::from_nanos(due.at.saturating_sub(now));
+                    changed
+                        .wait_timeout(held, wait)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0
+                }
+                None => changed.wait(held).unwrap_or_else(PoisonError::into_inner),
+            };
+        }
+    }
+}

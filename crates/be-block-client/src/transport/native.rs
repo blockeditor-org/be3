@@ -22,7 +22,7 @@ use super::Frame;
 
 mod http;
 
-pub(crate) use http::{post_once, request};
+pub(crate) use http::{exchange, post_once, request};
 
 type Stream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -114,6 +114,15 @@ async fn open(url: &str) -> Result<(Writer, Reader), String> {
         let (writer, reader) = http::connect(url).await?;
         return Ok((Writer::Channel(writer), Reader::Channel(reader)));
     }
+    socket(url, &[]).await
+}
+
+/// Opens a WebSocket to `url`, sending `headers` with its handshake beside the gateway's
+/// authorization, through `HTTPS_PROXY` for a `wss:` URL.
+pub(crate) async fn socket(
+    url: &str,
+    headers: &[(String, String)],
+) -> Result<(Writer, Reader), String> {
     let config = WebSocketConfig {
         max_frame_size: Some(MAX_FRAME_BYTES),
         max_message_size: Some(MAX_FRAME_BYTES),
@@ -129,6 +138,14 @@ async fn open(url: &str) -> Result<(Writer, Reader), String> {
                 .parse()
                 .map_err(|_| "the Authorization header is not valid".to_owned())?,
         );
+    }
+    for (name, value) in headers {
+        let name = tokio_tungstenite::tungstenite::http::HeaderName::from_bytes(name.as_bytes())
+            .map_err(|_| format!("the header {name:?} is not valid"))?;
+        let value = value
+            .parse()
+            .map_err(|_| format!("the value of the header {name} is not valid"))?;
+        request.headers_mut().insert(name, value);
     }
     let target = request.uri().clone();
     let host = target.host().unwrap_or_default().to_owned();

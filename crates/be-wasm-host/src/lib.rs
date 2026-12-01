@@ -5,6 +5,7 @@
 //! are fast-API calls where memories stay put (gpu.rs).
 
 mod cache;
+pub mod capabilities;
 mod dylink;
 pub(crate) mod engine;
 mod gauge;
@@ -76,6 +77,8 @@ pub struct Host {
     /// What the pure guests it loads draw their randomness from (`with_seed`).
     seed: [u8; 32],
     name: Option<String>,
+    /// A directory an app it loads gets preopened as `/data` (`with_files`).
+    files: Option<PathBuf>,
 }
 
 #[derive(Clone)]
@@ -137,7 +140,15 @@ impl Host {
             memory_limit: (flavor == Flavor::Pure).then_some(MEMORY_LIMIT),
             seed: [0; 32],
             name: None,
+            files: None,
         })
+    }
+
+    /// Preopens `directory` as `/data` to the apps this host loads: an instance its spawner
+    /// granted files (`capabilities::Grants::files`). A pure guest gets none.
+    pub fn with_files(mut self, directory: PathBuf) -> Self {
+        self.files = Some(directory);
+        self
     }
 
     /// Gives the pure guests this host loads the host's `device` to draw on, as an app draws:
@@ -725,7 +736,10 @@ impl App {
                         .unwrap_or_else(|| "a pure guest".to_owned()),
                     host.seed,
                 ),
-                Flavor::App => Wasi::app(),
+                Flavor::App => match &host.files {
+                    Some(directory) => Wasi::app_with_files(directory.clone()),
+                    None => Wasi::app(),
+                },
             },
             initialize: true,
         };

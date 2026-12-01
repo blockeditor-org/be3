@@ -30,6 +30,8 @@ members = [
     "crates/be-wasm-ops-bindgen",
     "crates/be-wasm-ops-local-test",
     "crates/be-wasm-sandbox-api",
+    "crates/be-wasm-capabilities-api",
+    "crates/be-wasm-capabilities-testing",
     "crates/be-sdk-worker",
     "crates/be-sdk-worker-echo",
     "crates/be-wasm-sandbox-host",

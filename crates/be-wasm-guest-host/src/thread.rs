@@ -22,7 +22,31 @@ pub trait Runnable {
 
     fn on_wake(&self, wake: Wake);
 
+    /// Hands the guest's own host a way to step it on its thread with nothing from the spawner,
+    /// for answers that host gives it itself (a capability its spawner granted it, which the
+    /// spawner never sees). Such a step's frames reach the spawner as `Event::Ran`.
+    fn on_host_steps(&mut self, _steps: HostSteps) {}
+
     fn stop(&mut self);
+}
+
+/// Steps a guest on its own thread for its host's answers (`Runnable::on_host_steps`), with no
+/// frames from the spawner: the guest's host puts its answers where the guest takes them in at its
+/// next step, then asks for one.
+#[derive(Clone)]
+pub struct HostSteps(Sender<Order>);
+
+impl HostSteps {
+    /// Asks for a step, which runs as soon as the guest is free. False once the guest stopped.
+    pub fn step(&self) -> bool {
+        self.0.send(Order::Host).is_ok()
+    }
+}
+
+/// What the guest's thread runs next: a step on the spawner's frames, or one its host asked for.
+enum Order {
+    Spawner(Vec<Vec<u8>>),
+    Host,
 }
 
 pub struct Spawn {
@@ -58,7 +82,7 @@ pub fn wait_for_workers(within: Duration) {
 }
 
 pub struct Threaded<P> {
-    steps: Sender<Vec<Vec<u8>>>,
+    steps: Sender<Order>,
     woken: Arc<AtomicBool>,
     events: Receiver<Event<P>>,
     interrupt: Box<dyn Fn() + Send>,
@@ -83,7 +107,7 @@ impl<P: Presented> Channel for Threaded<P> {
     type Presented = P;
 
     fn step(&mut self, frames: Vec<Vec<u8>>) -> bool {
-        self.steps.send(frames).is_ok()
+        self.steps.send(Order::Spawner(frames)).is_ok()
     }
 
     fn receive(&mut self) -> Received<P> {
@@ -118,6 +142,7 @@ pub fn spawn<R: Runnable + 'static>(
         interrupt,
     } = options;
     let (steps, orders) = mpsc::channel();
+    let host_steps = HostSteps(steps.clone());
     let (reports, events) = mpsc::channel();
     let (ending, ended) = mpsc::channel();
     let woken = Arc::new(AtomicBool::new(false));
@@ -138,7 +163,7 @@ pub fn spawn<R: Runnable + 'static>(
             // Contained, so a host's panic hook hears it as the guest's failure, which it is
             // reported as, rather than a crash of the whole host.
             let ran = be_wasm_panic::contain(move || {
-                run(load, guest_wake, orders, reports, wake, waiting);
+                run(load, guest_wake, host_steps, orders, reports, wake, waiting);
             });
             if let Err(panic) = ran {
                 let _ = failed.send(Event::Failed(format!(
@@ -161,7 +186,8 @@ pub fn spawn<R: Runnable + 'static>(
 fn run<R: Runnable>(
     load: impl FnOnce() -> Result<R, String>,
     guest_wake: Wake,
-    orders: Receiver<Vec<Vec<u8>>>,
+    host_steps: HostSteps,
+    orders: Receiver<Order>,
     reports: Sender<Event<R::Presented>>,
     wake: Wake,
     waiting: Arc<AtomicBool>,
@@ -176,8 +202,9 @@ fn run<R: Runnable>(
         sent
     };
     let mut guest = match load() {
-        Ok(guest) => {
+        Ok(mut guest) => {
             guest.on_wake(guest_wake);
+            guest.on_host_steps(host_steps);
             guest
         }
         Err(error) => {
@@ -196,11 +223,12 @@ fn run<R: Runnable>(
             return;
         }
     }
-    for frames in orders {
-        let event = match guest.step(frames) {
-            Ok(produced) => Event::Stepped(produced),
-            Err(error) => Event::Failed(error),
-        };
+    for order in orders {
+        let event = match order {
+            Order::Spawner(frames) => guest.step(frames).map(Event::Stepped),
+            Order::Host => guest.step(Vec::new()).map(Event::Ran),
+        }
+        .unwrap_or_else(Event::Failed);
         let woken = guest.take_wake();
         let failed = matches!(event, Event::Failed(_));
         if !report(event, woken) || failed {

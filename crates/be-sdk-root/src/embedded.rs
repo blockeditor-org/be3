@@ -1334,6 +1334,7 @@ fn instance(app: String, module: String) -> Rc<Instance> {
         Config {
             name: app,
             memory_limit: APP_MEMORY,
+            grants: Vec::new(),
         },
     ))
 }

@@ -29,6 +29,8 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-sdk-worker-echo:be-sdk-worker-echo",
                 "//crates/be-sdk-worker:be-sdk-worker",
+                "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
+                "//crates/be-wasm-capabilities-testing:be-wasm-capabilities-testing",
                 "//crates/be-wasm-guest-echo:be-wasm-guest-echo",
             ],
             "test_features": [],
@@ -48,6 +50,8 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-sdk-worker-echo:be-sdk-worker-echo",
                 "//crates/be-sdk-worker:be-sdk-worker",
+                "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
+                "//crates/be-wasm-capabilities-testing:be-wasm-capabilities-testing",
                 "//crates/be-wasm-guest-echo:be-wasm-guest-echo",
             ],
             "test_features": [],
@@ -67,6 +71,8 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-sdk-worker-echo:be-sdk-worker-echo",
                 "//crates/be-sdk-worker:be-sdk-worker",
+                "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
+                "//crates/be-wasm-capabilities-testing:be-wasm-capabilities-testing",
                 "//crates/be-wasm-guest-echo:be-wasm-guest-echo",
             ],
             "test_features": [],
@@ -86,6 +92,8 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-sdk-worker-echo:be-sdk-worker-echo",
                 "//crates/be-sdk-worker:be-sdk-worker",
+                "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
+                "//crates/be-wasm-capabilities-testing:be-wasm-capabilities-testing",
                 "//crates/be-wasm-guest-echo:be-wasm-guest-echo",
             ],
             "test_features": [],
@@ -105,6 +113,8 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-sdk-worker-echo:be-sdk-worker-echo",
                 "//crates/be-sdk-worker:be-sdk-worker",
+                "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
+                "//crates/be-wasm-capabilities-testing:be-wasm-capabilities-testing",
                 "//crates/be-wasm-guest-echo:be-wasm-guest-echo",
             ],
             "test_features": [],
@@ -142,6 +152,8 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-sdk-worker-echo:be-sdk-worker-echo",
                 "//crates/be-sdk-worker:be-sdk-worker",
+                "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
+                "//crates/be-wasm-capabilities-testing:be-wasm-capabilities-testing",
                 "//crates/be-wasm-guest-echo:be-wasm-guest-echo",
             ],
             "test_features": [],
@@ -161,6 +173,8 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-sdk-worker-echo:be-sdk-worker-echo",
                 "//crates/be-sdk-worker:be-sdk-worker",
+                "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
+                "//crates/be-wasm-capabilities-testing:be-wasm-capabilities-testing",
                 "//crates/be-wasm-guest-echo:be-wasm-guest-echo",
             ],
             "test_features": [],

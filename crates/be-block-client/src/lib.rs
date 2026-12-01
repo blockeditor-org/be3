@@ -9,6 +9,8 @@ pub mod connection;
 pub mod contacts;
 pub mod http;
 pub mod keys;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod net;
 pub mod peer;
 pub mod refs;
 pub mod share_links;

@@ -140,6 +140,7 @@ impl Raw {
         let config = Config {
             name: format!("worker {module}"),
             memory_limit: MEMORY_LIMIT,
+            grants: Vec::new(),
         };
         Self {
             sender: RawSender(Rc::new(Instance::new(source, config))),

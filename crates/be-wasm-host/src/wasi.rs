@@ -149,6 +149,22 @@ impl Wasi {
         })
     }
 
+    /// An app's with `directory` preopened to it as `/data`: an instance its spawner granted
+    /// files (capabilities.rs). Like a test run's, it confines `..` but not symbolic links, which
+    /// suits only guests as trusted as the host (plans/host_as_platform_adapter.md: every guest
+    /// is).
+    pub(crate) fn app_with_files(directory: PathBuf) -> Arc<Self> {
+        let mut open = HashMap::new();
+        open.insert(3, Open::Directory(directory));
+        Arc::new(Self {
+            stderr: Output::Inherited,
+            preopened: vec![(3, "/data".to_owned())],
+            open: Mutex::new(open),
+            next: Mutex::new(4),
+            ..Self::default()
+        })
+    }
+
     /// A pure guest's: be-wasm-pure-wasi's answers, its randomness drawn from `seed`, each line
     /// it writes to the host's standard error after its `name`.
     pub(crate) fn pure(name: String, seed: [u8; 32]) -> Arc<Self> {
@@ -796,7 +812,7 @@ fn environ_get(call: &Call) -> Answer {
 }
 
 /// The monotonic clock in nanoseconds, from when the process first asked.
-fn monotonic() -> u64 {
+pub(crate) fn monotonic() -> u64 {
     static ORIGIN: OnceLock<Instant> = OnceLock::new();
     ORIGIN.get_or_init(Instant::now).elapsed().as_nanos() as u64
 }

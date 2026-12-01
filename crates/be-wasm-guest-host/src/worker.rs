@@ -76,13 +76,18 @@ impl<P> Produced<P> {
 
 pub enum Event<P> {
     Ready(Produced<P>),
+    /// A step on the frames the host sent, or one the guest woke itself for.
     Stepped(Produced<P>),
+    /// A step the guest's own host ran on its thread for answers it gave it itself
+    /// (`thread::HostSteps`), which the host never asked for and does not count as in flight.
+    Ran(Produced<P>),
     Failed(String),
 }
 
 impl<P> Event<P> {
     pub fn quiet(&self, woken: bool) -> bool {
-        !woken && matches!(self, Self::Stepped(produced) if produced.is_empty())
+        !woken
+            && matches!(self, Self::Stepped(produced) | Self::Ran(produced) if produced.is_empty())
     }
 }
 
@@ -324,6 +329,7 @@ impl<C: Channel> Worker<C> {
                 self.stepped.1 = self.stepped.1.max(produced.took.step);
                 self.absorb(produced);
             }
+            Event::Ran(produced) => self.absorb(produced),
             Event::Failed(error) => return Some(error),
         }
         None

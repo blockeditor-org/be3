@@ -6,6 +6,10 @@ use std::{
     time::Duration,
 };
 
+use be_wasm_capabilities_api::{
+    host::{Net, Socket, SocketEvent, SocketEvents},
+    net::{Failure, Header, Request, Response},
+};
 use be_wasm_host::{Stored, library_file_name};
 use be_wasm_ops::{Incoming, Side};
 use be_wasm_sandbox_api::{
@@ -16,6 +20,10 @@ use be_wasm_sandbox_api::{
 use super::*;
 
 mod a_compile_under_way_is_work_in_flight;
+mod a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner;
+mod a_module_from_bytes_is_granted_nothing;
+mod an_app_may_not_grant_its_workers_capabilities;
+mod an_instance_is_refused_what_it_was_not_granted;
 mod a_guest_compiles_a_module_and_talks_to_an_instance_of_it;
 mod a_guest_spawns_a_staged_app_by_its_id_and_talks_to_it;
 mod a_next_asked_of_frames_already_sent_is_answered_in_the_call;
@@ -46,12 +54,27 @@ const ECHO_WORKER: &[u8] = include_bytes!(env!("ECHO_WORKER_WASM"));
 
 const ECHO_ENTRY: &str = "echo.wasm";
 
+/// The capabilities testing guest as a staged app, linked against the base library.
+const CAPABILITIES_APP: &[u8] = include_bytes!(env!("CAPABILITIES_APP_WASM"));
+
 /// Where the echo app's worker is staged, as be-tool-buck stages it.
 const ECHO_WORKER_PATH: &str = "workers/be3.echo/echo-worker.wasm";
 
 /// Finds the one staged app, the echo app, with its module, its worker and the base library staged
 /// as be-tool-buck stages them: the library named by its identity.
 fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
+    let library = library_file_name(&be_wasm_dylink::identity(BASE_LIBRARY));
+    if app_id == be_wasm_capabilities_testing::APP_ID && module == be_wasm_capabilities_testing::ENTRY
+    {
+        return Ok(Staged::new(
+            module.to_owned(),
+            Arc::new(move |name| match name {
+                be_wasm_capabilities_testing::ENTRY => Ok(Stored::Bytes(CAPABILITIES_APP.to_vec())),
+                _ if name == library => Ok(Stored::Bytes(BASE_LIBRARY.to_vec())),
+                _ => Err(format!("{name} is not staged")),
+            }),
+        ));
+    }
     if app_id != be_wasm_guest_echo::APP_ID {
         return Err(format!("no staged app has the id {app_id}"));
     }
@@ -60,7 +83,6 @@ fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
         be_sdk_worker_echo::MODULE => ECHO_WORKER_PATH,
         _ => return Err(format!("{app_id} stages no module named {module:?}")),
     };
-    let library = library_file_name(&be_wasm_dylink::identity(BASE_LIBRARY));
     Ok(Staged::new(
         entry.to_owned(),
         Arc::new(move |name| match name {
@@ -84,6 +106,7 @@ fn config() -> Config {
     Config {
         name: "echo".to_owned(),
         memory_limit: 16 << 20,
+        grants: Vec::new(),
     }
 }
 
@@ -93,7 +116,83 @@ fn app_config() -> Config {
     Config {
         name: "echo app".to_owned(),
         memory_limit: 1 << 30,
+        grants: Vec::new(),
     }
+}
+
+/// The capabilities testing guest's own module, its entry point.
+fn capabilities_app() -> Source {
+    Source::App(StagedModule {
+        app: be_wasm_capabilities_testing::APP_ID.to_owned(),
+        module: be_wasm_capabilities_testing::ENTRY.to_owned(),
+    })
+}
+
+/// A network that answers on the host's side: a socket echoes each message after the value of
+/// the header its handshake sent, and a request answers 200 with the header's value.
+struct Loopback;
+
+fn sent_header(headers: &[Header]) -> String {
+    headers
+        .iter()
+        .find(|header| header.name == be_wasm_capabilities_testing::HEADER.0)
+        .map_or_else(String::new, |header| header.value.clone())
+}
+
+struct Echoing {
+    events: SocketEvents,
+    header: String,
+}
+
+impl Socket for Echoing {
+    fn send(&mut self, message: Vec<u8>, done: Box<dyn FnOnce(Result<(), String>) + Send>) {
+        done(Ok(()));
+        let echoed = [self.header.as_bytes(), b" ", &message].concat();
+        (self.events)(SocketEvent::Message(echoed));
+    }
+}
+
+impl Net for Loopback {
+    fn connect(&self, _: String, headers: Vec<Header>, mut events: SocketEvents) -> Box<dyn Socket> {
+        events(SocketEvent::Opened(Ok(())));
+        Box::new(Echoing {
+            events,
+            header: sent_header(&headers),
+        })
+    }
+
+    fn fetch(&self, request: Request, done: Box<dyn FnOnce(Result<Response, Failure>) + Send>) {
+        // From another thread, as a real request answers.
+        std::thread::spawn(move || {
+            done(Ok(Response {
+                status: 200,
+                headers: Vec::new(),
+                body: sent_header(&request.headers).into_bytes(),
+            }))
+        });
+    }
+}
+
+/// A directory of its own for a test's files grants, emptied first.
+fn files_root(test: &str) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!("be-wasm-sandbox-host-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("the test's directory is made");
+    root
+}
+
+/// What the capabilities testing guest reports to each of `commands`, run one at a time.
+async fn reports(instance: &guest::sandbox::Instance, commands: &[&str]) -> Vec<String> {
+    let mut reports = Vec::new();
+    for command in commands {
+        instance
+            .send(vec![be_wasm_capabilities_testing::command(command)])
+            .await
+            .unwrap();
+        let frames = instance.next().await.unwrap().expect("the guest runs");
+        reports.extend(frames.iter().map(|frame| String::from_utf8_lossy(frame).into_owned()));
+    }
+    reports
 }
 
 /// A guest run in process against a `Server`, as a host serves one.
@@ -111,6 +210,11 @@ impl Pump {
     /// A guest served as the root guest is, which may spawn any staged app's modules.
     fn new() -> Self {
         Self::serving(|wake| Server::new(wake, Box::new(staged)))
+    }
+
+    /// A guest served as the root guest is, which may grant `capabilities`.
+    fn granting(capabilities: Capabilities) -> Self {
+        Self::serving(|wake| Server::new(wake, Box::new(staged)).with_capabilities(capabilities))
     }
 
     /// A guest served as the echo app is: it may spawn only the echo app's modules.
