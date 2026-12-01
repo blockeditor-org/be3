@@ -6,16 +6,16 @@ fn entries_keep_their_ids_and_the_revision_counts_changes() {
     desktop.add(window(1, "one"));
     desktop.add(window(2, "two"));
     let mut model = Model::new();
-    assert!(model.update(&desktop, &[]));
+    assert!(update_all(&mut model, &desktop, &[]));
     let first = model.snapshot();
     assert_eq!(first.revision, 1);
     assert_eq!(titles(&first), ["one", "two"]);
 
-    assert!(!model.update(&desktop, &[Event::Moved(Handle(1))]));
+    assert!(!update_all(&mut model, &desktop, &[Event::Moved(Handle(1))]));
     assert_eq!(model.snapshot().revision, 1);
 
     rename(Handle(1), "one, renamed");
-    assert!(model.update(&desktop, &[Event::NameChanged(Handle(1))]));
+    assert!(update_all(&mut model, &desktop, &[Event::NameChanged(Handle(1))]));
     let renamed = model.snapshot();
     assert_eq!(renamed.revision, 2);
     assert_eq!(renamed.entries[0].id, first.entries[0].id);
@@ -23,7 +23,8 @@ fn entries_keep_their_ids_and_the_revision_counts_changes() {
 
     desktop.remove(Handle(1));
     desktop.add(window(3, "three"));
-    assert!(model.update(
+    assert!(update_all(
+        &mut model,
         &desktop,
         &[Event::Destroyed(Handle(1)), Event::Created(Handle(3))]
     ));
@@ -38,7 +39,7 @@ fn entries_keep_their_ids_and_the_revision_counts_changes() {
     };
     desktop.remove(Handle(2));
     desktop.add(reused);
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let after = model.snapshot();
     let entry = after
         .entries

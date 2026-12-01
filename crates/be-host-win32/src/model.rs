@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::filter::{Windows, alt_tab, on_screen};
@@ -65,6 +65,43 @@ impl Snapshot {
     }
 }
 
+/// A window or display the person may pick (`Model::pickable`), numbered while the listing is
+/// open.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pickable {
+    pub id: u64,
+    pub kind: EntryKind,
+    pub title: String,
+    pub program_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Candidate {
+    Window {
+        handle: Handle,
+        process_id: u32,
+        thread_id: u32,
+    },
+    Display(String),
+}
+
+/// What can be picked, kept only while a picker is open (`Model::open_listing`).
+#[derive(Default)]
+struct Listing {
+    next: u64,
+    ids: HashMap<Candidate, u64>,
+    program_ids: HashMap<Handle, String>,
+    pickable: Arc<Vec<Pickable>>,
+}
+
+/// A window the person picked, or one of a program launched from be-host.
+#[derive(Clone, Copy, Debug)]
+struct Picked {
+    process_id: u32,
+    thread_id: u32,
+    launch: Option<u64>,
+}
+
 #[derive(Clone, Debug)]
 struct Known {
     id: EntryId,
@@ -88,6 +125,15 @@ pub struct Model {
     monitors_stale: bool,
     input_desktop_stale: bool,
     started: bool,
+    /// The windows shown: each picked by the person, or a launched program's.
+    picked: HashMap<Handle, Picked>,
+    /// The displays shown, by device.
+    picked_displays: HashSet<String>,
+    /// Threads of launched programs found from their events, with their process.
+    threads: HashMap<u32, u32>,
+    /// Launched programs' windows the person stopped showing, which are not picked again.
+    declined: HashSet<Handle>,
+    listing: Option<Listing>,
     snapshot: Arc<Snapshot>,
 }
 
@@ -118,31 +164,247 @@ impl Model {
         }
     }
 
+    /// Whether anything is shown, or a launched program's windows are awaited: until then
+    /// nothing about Windows' windows or monitors is read.
+    pub fn watching(&self) -> bool {
+        !self.picked.is_empty()
+            || !self.picked_displays.is_empty()
+            || self.launches.processes().next().is_some()
+    }
+
+    /// The processes whose windows are watched: those of the windows shown, and launched programs.
+    pub fn processes(&self) -> BTreeSet<u32> {
+        self.picked
+            .values()
+            .map(|picked| picked.process_id)
+            .chain(self.launches.processes())
+            .collect()
+    }
+
+    /// Starts listing what can be picked, for a picker: only while it is open does `list` read
+    /// every window and monitor.
+    pub fn open_listing(&mut self) {
+        self.listing.get_or_insert_with(Listing::default);
+    }
+
+    /// Drops the listing and everything it read.
+    pub fn close_listing(&mut self) {
+        self.listing = None;
+    }
+
+    pub fn listing(&self) -> bool {
+        self.listing.is_some()
+    }
+
+    /// What can be picked, as last listed: empty while no listing is open.
+    pub fn pickable(&self) -> Arc<Vec<Pickable>> {
+        self.listing
+            .as_ref()
+            .map(|listing| listing.pickable.clone())
+            .unwrap_or_default()
+    }
+
+    /// Reads every window and monitor into the open listing, less what is shown already, and
+    /// says whether it changed; does nothing without one.
+    pub fn list(&mut self, desktop: &dyn Desktop) -> bool {
+        let Some(mut listing) = self.listing.take() else {
+            return false;
+        };
+        let own_process = self.own_process(desktop);
+        let mut found: Vec<(Candidate, EntryKind, String, String)> = Vec::new();
+        let mut monitors = desktop.monitors();
+        monitors::sort(&mut monitors);
+        for monitor in monitors {
+            if !self.picked_displays.contains(&monitor.device) {
+                found.push((
+                    Candidate::Display(monitor.device.clone()),
+                    EntryKind::Display,
+                    monitor.name.clone(),
+                    String::new(),
+                ));
+            }
+        }
+        let raw: Vec<RawWindow> = desktop
+            .windows()
+            .into_iter()
+            .filter(|window| window.process_id != own_process)
+            .collect();
+        let index = Windows::new(&raw);
+        let shown: HashSet<(Handle, u32)> = self
+            .snapshot
+            .entries
+            .iter()
+            .filter(|entry| entry.kind == EntryKind::Window)
+            .map(|entry| (entry.handle, entry.process_id))
+            .collect();
+        let live: HashSet<Handle> = raw.iter().map(|window| window.handle).collect();
+        listing.program_ids.retain(|handle, _| live.contains(handle));
+        for window in raw.iter().filter(|window| alt_tab(window, &index)) {
+            let picked = self
+                .picked
+                .get(&window.handle)
+                .is_some_and(|picked| picked.process_id == window.process_id);
+            if picked || shown.contains(&(window.handle, window.process_id)) {
+                continue;
+            }
+            let program_id = listing
+                .program_ids
+                .entry(window.handle)
+                .or_insert_with(|| {
+                    desktop.app_user_model_id(window.handle).unwrap_or_else(|| {
+                        desktop
+                            .process(window.process_id)
+                            .exe
+                            .map(|exe| exe.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    })
+                })
+                .clone();
+            found.push((
+                Candidate::Window {
+                    handle: window.handle,
+                    process_id: window.process_id,
+                    thread_id: window.thread_id,
+                },
+                EntryKind::Window,
+                desktop.title(window.handle),
+                program_id,
+            ));
+        }
+        let current: HashSet<&Candidate> = found.iter().map(|(candidate, ..)| candidate).collect();
+        listing.ids.retain(|candidate, _| current.contains(candidate));
+        let pickable: Vec<Pickable> = found
+            .iter()
+            .map(|(candidate, kind, title, program_id)| {
+                let id = match listing.ids.get(candidate) {
+                    Some(id) => *id,
+                    None => {
+                        listing.next += 1;
+                        listing.ids.insert(candidate.clone(), listing.next);
+                        listing.next
+                    }
+                };
+                Pickable {
+                    id,
+                    kind: *kind,
+                    title: title.clone(),
+                    program_id: program_id.clone(),
+                }
+            })
+            .collect();
+        let changed = *listing.pickable != pickable;
+        if changed {
+            listing.pickable = Arc::new(pickable);
+        }
+        self.listing = Some(listing);
+        changed
+    }
+
+    /// Shows what the open listing numbered `id`; a window answers `launch` (its origin's), so
+    /// it fills the tab that launch names. False when the listing holds no such id.
+    pub fn pick(&mut self, id: u64, launch: Option<u64>) -> bool {
+        let Some(candidate) = self.listing.as_ref().and_then(|listing| {
+            listing
+                .ids
+                .iter()
+                .find(|(_, held)| **held == id)
+                .map(|(candidate, _)| candidate.clone())
+        }) else {
+            return false;
+        };
+        match candidate {
+            Candidate::Window {
+                handle,
+                process_id,
+                thread_id,
+            } => {
+                self.declined.remove(&handle);
+                self.picked.insert(
+                    handle,
+                    Picked {
+                        process_id,
+                        thread_id,
+                        launch,
+                    },
+                );
+            }
+            Candidate::Display(device) => {
+                self.picked_displays.insert(device);
+                self.monitors_stale = true;
+            }
+        }
+        true
+    }
+
+    /// Stops showing `id`, a window or display; its dialogs and popups go with a window.
+    pub fn unpick(&mut self, id: EntryId) {
+        if let Some(device) = self
+            .displays
+            .iter()
+            .find(|(_, held)| **held == id)
+            .map(|(device, _)| device.clone())
+        {
+            self.picked_displays.remove(&device);
+            return;
+        }
+        let handle = self
+            .known
+            .iter()
+            .find(|(_, known)| known.id == id)
+            .map(|(handle, _)| *handle);
+        if let Some(handle) = handle
+            && self.picked.remove(&handle).is_some()
+        {
+            self.declined.insert(handle);
+        }
+    }
+
+    fn own_process(&mut self, desktop: &dyn Desktop) -> u32 {
+        self.own
+            .get_or_insert_with(|| (desktop.own_process_id(), desktop.own_integrity()))
+            .0
+    }
+
     pub fn update(&mut self, desktop: &dyn Desktop, events: &[Event]) -> bool {
         if !self.started {
             self.started = true;
             self.monitors_stale = true;
             self.input_desktop_stale = true;
         }
+        let mut appeared: Vec<Handle> = Vec::new();
         for event in events {
             match *event {
                 Event::Created(handle) | Event::Shown(handle) => {
                     self.icons.remove(&handle);
                     self.program_ids.remove(&handle);
+                    appeared.push(handle);
                 }
                 Event::Destroyed(handle) => {
                     self.known.remove(&handle);
                     self.icons.remove(&handle);
                     self.program_ids.remove(&handle);
+                    self.picked.remove(&handle);
+                    self.declined.remove(&handle);
                 }
                 Event::DisplaysChanged => self.monitors_stale = true,
-                Event::DesktopSwitched => self.input_desktop_stale = true,
+                Event::DesktopSwitched | Event::Tick => self.input_desktop_stale = true,
                 _ => {}
             }
         }
-        let (own_process, own_integrity) = *self
-            .own
-            .get_or_insert_with(|| (desktop.own_process_id(), desktop.own_integrity()));
+        let own_process = self.own_process(desktop);
+        let own_integrity = self.own.and_then(|(_, integrity)| integrity);
+        if !self.watching() {
+            // Nothing picked: read nothing, and forget what was read for the last picks.
+            self.known.clear();
+            self.icons.clear();
+            self.program_ids.clear();
+            self.processes.clear();
+            self.threads.clear();
+            self.displays.clear();
+            self.monitors_stale = true;
+            self.input_desktop_stale = true;
+            return self.publish(Vec::new(), Vec::new(), InputDesktop::default());
+        }
         let mut monitors = self.snapshot.monitors.clone();
         if std::mem::take(&mut self.monitors_stale) {
             monitors = desktop.monitors();
@@ -153,23 +415,76 @@ impl Model {
             input_desktop = desktop.input_desktop();
         }
 
+        let launched: HashSet<u32> = self.launches.processes().collect();
+        for handle in appeared {
+            if self.picked.contains_key(&handle) {
+                continue;
+            }
+            if let Some(window) = desktop.window(handle)
+                && launched.contains(&window.process_id)
+            {
+                self.threads.insert(window.thread_id, window.process_id);
+            }
+        }
+        let threads: BTreeSet<u32> = self
+            .picked
+            .values()
+            .map(|picked| picked.thread_id)
+            .chain(self.threads.keys().copied())
+            .collect();
+        let threads: Vec<u32> = threads.into_iter().collect();
         let raw: Vec<RawWindow> = desktop
-            .windows()
+            .thread_windows(&threads)
             .into_iter()
             .filter(|window| window.process_id != own_process)
             .collect();
         let index = Windows::new(&raw);
         let live: HashSet<Handle> = raw.iter().map(|window| window.handle).collect();
         let processes: HashSet<u32> = raw.iter().map(|window| window.process_id).collect();
+        let alive = |handle: &Handle, process_id: u32| {
+            index
+                .get(*handle)
+                .is_some_and(|window| window.process_id == process_id)
+        };
+        self.picked
+            .retain(|handle, picked| alive(handle, picked.process_id));
+        let seen_threads: HashSet<u32> = raw.iter().map(|window| window.thread_id).collect();
+        self.threads
+            .retain(|thread, process| seen_threads.contains(thread) && launched.contains(process));
+        self.declined.retain(|handle| live.contains(handle));
         self.known.retain(|handle, _| live.contains(handle));
         self.icons.retain(|handle, _| live.contains(handle));
         self.program_ids.retain(|handle, _| live.contains(handle));
         self.processes
             .retain(|process, _| processes.contains(process));
 
+        for window in &raw {
+            if launched.contains(&window.process_id)
+                && !self.picked.contains_key(&window.handle)
+                && !self.declined.contains(&window.handle)
+                && index.visible_owner(window).is_none()
+                && alt_tab(window, &index)
+            {
+                self.picked.insert(
+                    window.handle,
+                    Picked {
+                        process_id: window.process_id,
+                        thread_id: window.thread_id,
+                        launch: None,
+                    },
+                );
+            }
+        }
+        let shown = |window: &RawWindow| {
+            self.picked.contains_key(&window.handle)
+                || index
+                    .owners(window)
+                    .iter()
+                    .any(|owner| self.picked.contains_key(&owner.handle))
+        };
         let selected: Vec<&RawWindow> = raw
             .iter()
-            .filter(|window| alt_tab(window, &index))
+            .filter(|window| alt_tab(window, &index) && shown(window))
             .collect();
         let mut ids: HashMap<Handle, EntryId> = HashMap::new();
         for window in &selected {
@@ -249,7 +564,10 @@ impl Model {
             .collect();
         self.displays
             .retain(|device, _| devices.contains(device.as_str()));
-        for monitor in &monitors {
+        for monitor in monitors
+            .iter()
+            .filter(|monitor| self.picked_displays.contains(&monitor.device))
+        {
             let id = match self.displays.get(&monitor.device) {
                 Some(id) => *id,
                 None => {
@@ -299,11 +617,23 @@ impl Model {
                 .known
                 .get_mut(&window.handle)
                 .expect("every entry is known");
+            let launch = self
+                .picked
+                .get(&window.handle)
+                .and_then(|picked| picked.launch);
             let origin = known
                 .origin
                 .get_or_insert_with(|| {
-                    self.launches
-                        .origin(window.process_id, process.exe.as_deref())
+                    let origin = self
+                        .launches
+                        .origin(window.process_id, process.exe.as_deref());
+                    match launch {
+                        Some(launch) => Origin {
+                            launch: Some(launch),
+                            ..origin
+                        },
+                        None => origin,
+                    }
                 })
                 .clone();
             let minimized_now = window.minimized
@@ -350,6 +680,15 @@ impl Model {
         self.raised.retain(|id, _| present.contains(id));
         self.minimizes.retain(|id, _| present.contains(id));
 
+        self.publish(entries, monitors, input_desktop)
+    }
+
+    fn publish(
+        &mut self,
+        entries: Vec<Entry>,
+        monitors: Vec<Monitor>,
+        input_desktop: InputDesktop,
+    ) -> bool {
         let current = &self.snapshot;
         if current.entries == entries
             && current.monitors == monitors

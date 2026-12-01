@@ -50,7 +50,7 @@ fn popups_belong_to_their_owner_or_to_their_threads_window() {
         desktop.add(window);
     }
     let mut model = Model::new();
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let snapshot = model.snapshot();
     assert_eq!(titles(&snapshot), ["main", "second"]);
     let popups: Vec<Handle> = snapshot.entries[0]
@@ -63,7 +63,7 @@ fn popups_belong_to_their_owner_or_to_their_threads_window() {
     assert!(snapshot.entries[1].popups.is_empty());
 
     desktop.foreground.set(Some(Handle(2)));
-    model.update(&desktop, &[Event::Foreground(Handle(2))]);
+    update_all(&mut model, &desktop, &[Event::Foreground(Handle(2))]);
     let snapshot = model.snapshot();
     let popups: Vec<Handle> = snapshot.entries[1]
         .popups

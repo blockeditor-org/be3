@@ -15,15 +15,16 @@ fn the_secure_desktop_is_any_input_desktop_but_default() {
     assert!(InputDesktop::Unavailable.secure());
 
     let desktop = FakeDesktop::new();
+    desktop.add(window(1, "one"));
     let mut model = Model::new();
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     assert!(!model.snapshot().secure_desktop());
 
     *desktop.input_desktop.borrow_mut() = InputDesktop::Unavailable;
-    assert!(model.update(&desktop, &[Event::DesktopSwitched]));
+    assert!(update_all(&mut model, &desktop, &[Event::DesktopSwitched]));
     assert!(model.snapshot().secure_desktop());
 
     *desktop.input_desktop.borrow_mut() = InputDesktop::Default;
-    assert!(model.update(&desktop, &[Event::DesktopSwitched]));
+    assert!(update_all(&mut model, &desktop, &[Event::DesktopSwitched]));
     assert!(!model.snapshot().secure_desktop());
 }

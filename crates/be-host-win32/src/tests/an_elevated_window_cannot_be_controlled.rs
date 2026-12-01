@@ -41,7 +41,7 @@ fn an_elevated_window_cannot_be_controlled() {
         .unwrap()
         .integrity = None;
     let mut model = Model::new();
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let controls: Vec<Control> = model
         .snapshot()
         .entries
