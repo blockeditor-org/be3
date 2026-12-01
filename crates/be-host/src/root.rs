@@ -60,6 +60,7 @@
 mod block_stack;
 #[cfg(target_arch = "wasm32")]
 mod page;
+mod painting;
 mod platform;
 mod serving;
 #[cfg(not(target_arch = "wasm32"))]
@@ -102,6 +103,17 @@ use window::Surfaces;
 
 /// The id what the root shows has in the accessibility tree, `#root` to drive.
 pub(crate) const SHOWN: &str = "root";
+
+/// The root a host runs when it names no other: be-root, by its manifest's id
+/// (crates/be-root/manifest.json).
+pub(crate) const BE_ROOT: &str = "be3.root";
+
+/// Whether the staged apps hold `app` as a root (`root_manifest`): a bundle that stages none
+/// shows the host's own UI in place of the default.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn staged(app: &str) -> bool {
+    root_manifest(app).is_ok()
+}
 
 /// Runs `app`'s entry point as the root in a window opened with `options`, until the window
 /// closes or the root stops, which is an error.
@@ -407,6 +419,10 @@ impl RootShell {
             // The window's tree holds the root's as its last frame described it meanwhile: beui
             // drops a document no frame publishes, and the next answer would resend the whole tree.
             publish_tree(&mut self.tree, context, area, None);
+            // The frame its last answer wanted is this one, still being drawn: its answer wakes
+            // the host, so the host asks for no other meanwhile, or it would draw every frame
+            // while the root waits on its children.
+            self.next = None;
             return;
         };
         let done = match done {
@@ -495,7 +511,7 @@ impl RootShell {
         self.surfaces
             .show(self.core.desktop, root, list, &mut self.document);
         #[cfg(target_arch = "wasm32")]
-        if let Err(why) = self.surfaces.show(root, list, context) {
+        if let Err(why) = self.surfaces.show(root, list, context, &mut self.document) {
             self.stopped(&why);
         }
     }
@@ -661,7 +677,6 @@ impl beui::native::Program for RootShell {
         if self.core.root_session_pending {
             busy.push("the session's block is not listed yet".to_owned());
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(why) = self.root.as_ref().and_then(Root::apps_unsettled) {
             busy.push(format!("the root's apps are not settled: {why}"));
         }

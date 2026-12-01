@@ -881,7 +881,6 @@ impl<G: Inline> Core<G> {
     /// the root and the host, either way (`relay`, `take_forwarded`), the root has yet to be
     /// stepped with what its sandbox's `poll` or a relay answered it, or an instance has frames
     /// to step through or a step under way (`Server::unsettled`).
-    #[cfg(not(target_arch = "wasm32"))]
     fn apps_unsettled(&self) -> Option<&'static str> {
         if !self.relaying.is_empty() {
             return Some("frames the host relayed wait for the root to take them");

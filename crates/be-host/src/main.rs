@@ -331,8 +331,14 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         page.set_hash("");
         location.replace(&page.href()).map_err(thrown)?;
     }
-    // `?root=APP`: the staged root `APP` in place of the host's own UI, as `--root` natively.
-    if let Some(app) = page.search_params().get("root") {
+    // A root in place of the host's own UI: `?root=APP` names one, as `--root` natively, and
+    // without it be-root runs, if the bundle stages it; `?root=none` shows the host's own UI.
+    let root = match page.search_params().get("root") {
+        Some(none) if none == "none" => None,
+        Some(app) => Some(app),
+        None => root::staged(root::BE_ROOT).then(|| root::BE_ROOT.to_owned()),
+    };
+    if let Some(app) = root {
         core.under_root = true;
         return root::run(app, core, options).await;
     }
