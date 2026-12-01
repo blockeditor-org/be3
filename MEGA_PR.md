@@ -213,6 +213,7 @@ Landed on 2026-11-24:
 - `host-adapter-5d2`: a local account's block stack runs in a guest (be-host-stack guest.rs, `seen::scope`); type modules start through a be3:sandbox grant (type-module source, `settled`, granted modules unsettled while they hold work).
 - `flake-demotion-discarded`: a type host drops an earlier opening's operation submissions (the reopen replays them) and answers its keep-carried and publish calls as that opening's (epochs in the wit), so an edit heard after its replica rejoined lands once; the unsent list's revision moves on every change it shows.
 - `flake-demotion-discarded` follow-up: an earlier opening's publish keeps its error and bookmark to itself.
+- `backlog-7-sessions`: a carried edit too large to go inline is kept across a crash (`kept_payload`); a seal made as the connection dropped carries its journal seal, and a drain's merge over it carries it in its place (the server takes a merge's held parent as the journal base, nothing else); relay harness (`with_relayed_test_types`) and a test of kept edits across two crashes.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
