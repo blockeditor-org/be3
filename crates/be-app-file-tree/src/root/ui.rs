@@ -46,6 +46,14 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let held: Held = store(std::cell::RefCell::new(None));
     let inspecting = create_signal(None::<Inspection>);
     let inspected_from = NodeRef::new();
+    let focus = zoom.focus();
+    // The block zoomed into lists its children as it is arranged; the files above every
+    // workspace are always a tree.
+    let display = create_memo(move || {
+        focus
+            .with(|focus| focus.as_ref().and_then(|focus| focus.row.id))
+            .map_or(Display::Tree, |id| arrangements.of(id).display)
+    });
     let tools = RowTools {
         editor,
         tree,
@@ -57,7 +65,8 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         renaming,
         tree_api: tree_ref,
         arrangements,
-        tile_focus: create_signal(None),
+        grid_api: ComponentRef::new(),
+        icons_shown: create_memo(move || display.get() != Display::Tree),
     };
     let rows = tree.rows();
     let focused_block = editor.focused_block();
@@ -186,14 +195,6 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
 
     let narrow = phone_layout();
     let chrome = editor.chrome_shown();
-    let focus = zoom.focus();
-    // The block zoomed into lists its children as it is arranged; the files above every
-    // workspace are always a tree.
-    let display = create_memo(move || {
-        focus
-            .with(|focus| focus.as_ref().and_then(|focus| focus.row.id))
-            .map_or(Display::Tree, |id| arrangements.of(id).display)
-    });
     let query = create_signal(String::new());
     let filter = create_memo(move || query.get().trim().to_lowercase());
     let filtering = create_memo(move || !filter.with(String::is_empty));
