@@ -92,7 +92,8 @@ pub(crate) fn Stage(
     // Flights and the lifted piece are drawn at their places in the frame, over the stage:
     // its canvas's view takes the stage's corner off them.
     let stage_corner = create_signal(Vec2::ZERO);
-    let screen_view = create_memo(move || Some(CanvasView::new(Pos2::ZERO - stage_corner.get(), 1.0)));
+    let screen_view =
+        create_memo(move || Some(CanvasView::new(Pos2::ZERO - stage_corner.get(), 1.0)));
     let world = move |pos: Pos2| view_now().to_canvas(pos);
     let in_bar =
         move |pos: Pos2| !hand.with_untracked(Vec::is_empty) && bar.get_untracked().contains(pos);

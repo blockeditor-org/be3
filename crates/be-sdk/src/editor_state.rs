@@ -573,9 +573,8 @@ impl EditorCore {
     /// frame's corner.
     pub fn canvas(&self) -> Option<CanvasView> {
         let corner = self.0.canvas_rect.get().map_or(Pos2::ZERO, |rect| rect.min);
-        self.frame_view().map(|view| {
-            CanvasView::new(view.origin - corner.to_vec2(), view.scale)
-        })
+        self.frame_view()
+            .map(|view| CanvasView::new(view.origin - corner.to_vec2(), view.scale))
     }
 
     pub fn pan(&self, delta: Vec2) {
