@@ -2848,11 +2848,25 @@ Each step lands on its own.
        guest's `open_link` fails until 5f; `platform::http` has no `send` in a guest, since its
        stack fetches nothing that way. Tested by be-host-base's `in_a_guest::tests` with
        `be-host-stack-guest-testing` (standalone, as SQLite needs).
-     - 5d2. be-host-stack's worker as a guest: a `guest.rs` platform beside `native.rs` and
-       `web.rs` that runs `worker::serve` on the guest's executor with its objects and refs in
-       `/data`, its type modules spawned through `be3:sandbox` (the `types` staged source) and
-       its apps handed in `Start`. Tested by a guest stack that signs in to a harness server
-       and opens a counter block through the counter's type module.
+     - 5d2. be-host-stack's worker as a guest, in two parts:
+       - 5d2a. Built: a `guest.rs` platform beside `native.rs` and `web.rs` runs
+         `worker::serve` on the guest's executor with its objects and refs in `/data`, beside
+         the reader, which takes each update in a task as the worker hands it over. Of the
+         stack's `wasm32` halves only the browser's were narrowed (`not(be_guest)`): the page's
+         side of the handover, fetching the apps and staged modules by URL. The apps are handed
+         in (`discovery::adopt`), and a guest's types run in its own memory for now
+         (`types::run_in_process`, as a native test's do). The worker's mark (`seen::HERE`) is
+         held by its tasks while they are polled (`seen::scope`), not by the thread it shares
+         with the reader, so the reader stays the reader: its edits are numbered and sent as
+         natively. The host reads a block's content only through a reader's replica, which
+         `hold` opens (`open` alone opens one for editors). Tested by be-host-stack's
+         `in_a_guest::tests`: a local account's stack in `be-host-stack-guest-testing` counts on
+         a counter block, and another instance on the same directory reads the count; with
+         be-host-base's `spawn_request` and `set_utc_offset` exercised there too.
+       - 5d2b. Its type modules spawned through `be3:sandbox` (a `types` staged source the
+         loader maps to `NAME.wasm` and its `NAME.sha256` tag), replacing `run_in_process`.
+         Tested by a guest stack that signs in to a harness server and opens a counter block
+         through the counter's type module.
      - 5d3. `crates/be-stack`, the entry, and `be3:stack`'s first calls (`saving`, `core` with
        accounts), tested by a root that spawns it.
      - 5d4. Apps compile and spawn modules from bytes (the user's requirement): an ordinary

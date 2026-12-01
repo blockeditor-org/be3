@@ -12,6 +12,11 @@ use uuid::Uuid;
 
 const HOST_STATE: &str = "/data/host.sqlite3";
 
+thread_local! {
+    /// What the requests spawned (`request`) reported, for the next step to send.
+    static REQUESTED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 pub struct HostStack {
     executor: Executor,
     /// A count asked for and not yet reached.
@@ -68,6 +73,7 @@ impl Guest for HostStack {
                 self.counting = None;
             }
         }
+        reports.extend(REQUESTED.with_borrow_mut(std::mem::take));
         outbound.extend(reports.into_iter().map(String::into_bytes));
         Ok(Flow::Running)
     }
@@ -126,24 +132,20 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                 });
                 Ok(None)
             }
-            ["peek", block] => {
-                let block = uuid(block)?;
-                let status = be_host_stack::status();
+            ["offset", seconds] => {
+                be_host_base::platform::set_utc_offset(
+                    seconds.parse().map_err(|_| "not a number")?,
+                );
                 Ok(Some(format!(
-                    "peek counted={:?} unsaved={} known={} error={:?} running={} wakes={} blocks={} local={} kind={} provided={} is_known={} node={}",
-                    counted(block),
-                    status.unsaved,
-                    be_host_stack::content(block).is_some(),
-                    status.error,
-                    status.running,
-                    status.wakes,
-                    status.blocks,
-                    status.local,
-                    be_host_stack::kind_of(CounterContent::CONTENT_TYPE).is_some(),
-                    be_host_stack::types::provided(CounterContent::CONTENT_TYPE),
-                    be_host_stack::is_known(CounterContent::CONTENT_TYPE),
-                    be_host_stack::node(block).is_some(),
+                    "offset {}",
+                    be_host_base::platform::utc_offset()
                 )))
+            }
+            ["request"] => {
+                be_host_base::platform::spawn_request(async {
+                    REQUESTED.with_borrow_mut(|requested| requested.push("requested".to_owned()));
+                });
+                Ok(None)
             }
             _ => Err(format!("no command {command:?}")),
         }
@@ -180,7 +182,9 @@ fn count(block: Uuid, by: i64) {
             false,
         );
     }
-    be_host_stack::open(block, CounterContent::CONTENT_TYPE);
+    // Held, as the host holds a block it reads itself: only a reader's replica hands its content
+    // over (`open` alone opens one for editors).
+    be_host_stack::hold(block, CounterContent::CONTENT_TYPE);
     if by != 0 {
         be_host_stack::operate(block, CounterContent::encode_operation(&Counter::add(by)));
     }

@@ -1887,6 +1887,7 @@ dependencies = [
  "be-block-vcs",
  "be-host-base",
  "be-host-server",
+ "be-host-stack-guest-testing",
  "be-lib-build-id",
  "be-lib-search",
  "be-lib-stable-hash",
