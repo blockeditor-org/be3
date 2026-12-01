@@ -28,6 +28,7 @@ uuid = { version = "1", features = ["v4"] }
 be-wasm-host = { path = "../be-wasm-host" }
 
 [dev-dependencies]
+be-block-fault-relay = { path = "../be-block-fault-relay" }
 be-block-keys = { path = "../be-block-keys" }
 be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }
 be-server = { path = "../be-server" }

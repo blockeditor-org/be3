@@ -26,33 +26,23 @@ Fixed items are removed as they land.
 
 ## 7. Sessions
 
-- **Kept edits across two crashes, end to end.** The tests of kept submissions
-  across a restart of the order (be-block-type-host's
-  `an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across_a_crash`
-  and `a_replica_opened_again_after_a_restart_is_told_it_and_its_edit_lands_once`)
-  check what the host keeps and tells the replica, not a second copy landing
-  late: that harness has no relay to hold a crashed process's submission, and
-  cannot type into a reopened replica before it loads, so the sequence type,
-  keep, crash, reopen, crash again is untested end to end. Done: a harness that
-  holds a submission and controls when a replica loads, and a test of that
-  sequence counting exactly what was made.
-
-- **A lost seal's rebase with a merge above it.** Before leases came from
-  the session order, the server could lose a seal's
-  `rebase-journal` while the outbox published the seal and seals made on it
-  since; `journal_for` finds the seal on the server journal's base by walking
-  down the head's single-parent seals. A merge commit between them, or more
-  than `SEAL_WALK` offline seals above it, stops the walk, so the replica opens
-  on the journal's base and merges the head in on top of entries the head
-  already holds, counting them twice. Leases from the order closed the cause: a seal the outbox
-  publishes carries its journal seal and trims the server's journal as it wins
-  the head (be-host-stack's
-  `a_seal_whose_publish_was_lost_trims_the_journal_when_the_outbox_drains_it`).
-  The walk stays until no path is shown to reach it: a seal that wins the head
-  untrimmed (a stale seal, one the host made in a made-up session) with entries
-  past the journal's base it holds. Done: either such a path and a test that
-  counts exactly what was made through it, or the walk removed with a test that
-  shows every seal on the journal's base trims it.
+- **Seals made offline above a seal the drain merged.** A seal a made-up session
+  made of entries the server numbered (the connection dropped before the holder
+  sealed them) now carries its journal seal, and a merge the drain makes over it
+  carries that seal in its place (`Write::trims_journal_to`, the base a parent of
+  the merge), so the server's journal is trimmed as either wins the head
+  (be-host-stack's
+  `a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once`,
+  which counted 4 before). Left: when seals made offline sit above that seal and
+  the drain merges the newest of them, the merge's parent carries no journal
+  seal and the one below it is not a parent the server accepts as a base, so
+  the journal stays on the first seal's base under a merge, which stops
+  `journal_for`'s `SEAL_WALK` walk, and the entries count twice. Done: the merge
+  trims to the newest waiting seal that carries a journal seal (the server
+  accepting any commit the publish holds as its base, and the merge uploading
+  it), with a test of two offline edits after the dropped connection, merged
+  with another device's rename, counting exactly what was made; then the walk
+  removed, with a test that every seal on the journal's base trims it.
 
 ## 12. Large folders
 

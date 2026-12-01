@@ -1427,6 +1427,10 @@ pub struct Replicas<H: Host> {
     /// submission and keeping its edits, as a crash there would.
     #[cfg(test)]
     pub(crate) hold_kept_edits: bool,
+    /// While true, a replica's load of its head waits to be answered, so a test can give a
+    /// reopened replica edits before it loads, or stop the host then, as a crash would.
+    #[cfg(test)]
+    pub(crate) loads_held: Arc<tokio::sync::watch::Sender<bool>>,
     /// How many seals to come fail as a store write refused for a missing key would
     /// (`ClientError::Locked` from `Peer::seal`), so a test can make a seal really fail.
     #[cfg(test)]
@@ -1516,6 +1520,8 @@ impl<H: Host> Replicas<H> {
             key_searches: 0,
             #[cfg(test)]
             hold_kept_edits: false,
+            #[cfg(test)]
+            loads_held: Arc::new(tokio::sync::watch::Sender::new(false)),
             flush_waits: false,
             #[cfg(test)]
             failing_seals: 0,
@@ -4152,7 +4158,8 @@ impl<H: Host> Replicas<H> {
                             merged.content.references.clone(),
                             merged.content.derived.clone(),
                         )
-                        .merging(base, ours),
+                        .merging(base, ours)
+                        .trims_journal_to(peer.waiting_journal_seal(block, ours)),
                 )
                 .await?;
             if conflicts > 0 && !matches!(saved, Saved::Rejected { .. }) {
@@ -6226,7 +6233,11 @@ impl<H: Host> Replicas<H> {
                 let tried = tried.is_some();
                 let peer = Arc::clone(peer);
                 let io = self.io.clone();
+                #[cfg(test)]
+                let mut loads_held = self.loads_held.subscribe();
                 self.answer_later(replica, module, async move {
+                    #[cfg(test)]
+                    let _ = loads_held.wait_for(|held| !*held).await;
                     let arrivals = peer.arrivals();
                     let read = async {
                         let loaded = peer.load_head(block, commit).await?;
@@ -6472,11 +6483,14 @@ impl<H: Host> Replicas<H> {
                         }),
                     )
                     // The server's journal starts from a seal of its session as the seal wins
-                    // the head; one made in a session the host made up is this device's alone.
+                    // the head. One made in a session the host made up is this device's alone,
+                    // unless every entry it holds is one the server numbered (the connection
+                    // dropped before the holder sealed them): left in the journal, they would
+                    // be applied again under the head that holds them.
                     .seals_journal(
                         sealed_through
                             .zip(journal_state.clone())
-                            .filter(|_| !made_up)
+                            .filter(|_| !offline)
                             .map(|(through, state)| be_block_client::SealsJournal {
                                 tag,
                                 run: restarts,
@@ -6960,8 +6974,10 @@ pub type Loads = (
 /// - For the server's journal, such a seal is an ancestor of `head` along seals (the server lost
 ///   the seal's rebase, and the outbox published the seal and those made on it since): the same,
 ///   with that seal as the sealed head; the replica hears of `head` after. Leases from the
-///   order closed the cause; the case stays until no path is shown to reach it
-///   (plans/backlog.md, "A lost seal's rebase with a merge above it").
+///   order closed that cause, and a seal made in a made-up session of entries the server
+///   numbered trims the journal as it, or a merge over it, wins the head; the case stays for
+///   seals made offline above such a seal (plans/backlog.md, "Seals made offline above a seal
+///   the drain merged").
 /// - The server's journal otherwise: that journal on its own base, which the replica opens on
 ///   because the order goes on from there (it hears of `head` after, and its holder merges it
 ///   in).

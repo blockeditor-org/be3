@@ -190,6 +190,9 @@ pub struct Write<'a> {
     bookmark: Option<String>,
     sealed_through: Option<be_block_commit::SealedThrough>,
     journal: Option<SealsJournal>,
+    /// A seal of the session this write merges in, made on a commit it goes over
+    /// (`Write::trims_journal_to`).
+    trims: Option<JournalSeal>,
 }
 
 /// A seal of a block's live session, as a write carries it (`Write::seals_journal`): the build
@@ -231,6 +234,7 @@ impl<'a> Write<'a> {
             bookmark: None,
             sealed_through: None,
             journal: None,
+            trims: None,
         }
     }
 
@@ -267,6 +271,15 @@ impl<'a> Write<'a> {
     /// session.
     pub fn seals_journal(mut self, journal: Option<SealsJournal>) -> Self {
         self.journal = journal;
+        self
+    }
+
+    /// The commit merges in `seal`'s commit, a seal of the block's live session that never won
+    /// the head (the drain found it diverged): as this commit wins the head, the server's
+    /// journal starts from that seal, its parent, so the entries the seal holds, which this
+    /// commit holds too, are not left in the journal to be applied again under it.
+    pub fn trims_journal_to(mut self, seal: Option<JournalSeal>) -> Self {
+        self.trims = seal;
         self
     }
 }
@@ -4380,6 +4393,7 @@ impl<S: ObjectStore> Peer<S> {
             bookmark,
             sealed_through,
             journal,
+            trims,
             ..
         } = write;
         // The commit it goes on, to tell a write that changes nothing: unknown offline when only
@@ -4460,7 +4474,8 @@ impl<S: ObjectStore> Peer<S> {
                         },
                     })
                 })
-                .transpose()?;
+                .transpose()?
+                .or_else(|| trims.clone());
             self.commits.vault().store().sync()?;
             #[cfg(test)]
             if tries == 0 {

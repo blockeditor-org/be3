@@ -992,10 +992,15 @@ impl ServerStore {
     ) -> Result<PublishOutcome, ServerError> {
         crate::limits::at_most("metadata", metadata.len(), MAX_METADATA_BYTES)?;
         if let Some(crate::journal::Asked { base, .. }) = &trim {
-            if base.commit != Some(commit) {
+            // The commit published, or for a merge of a seal that never won the head, that seal,
+            // one of its parents (`Write::trims_journal_to`).
+            if !base
+                .commit
+                .is_some_and(|base| base == commit || parents.contains(&base))
+            {
                 return Err(ServerError::Refused(
                     ErrorCode::InvalidRequest,
-                    "a journal base names the commit published".into(),
+                    "a journal base names the commit published or one of its parents".into(),
                 ));
             }
             crate::limits::at_most(

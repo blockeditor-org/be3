@@ -56,6 +56,7 @@ mod a_stream_of_relays_under_keys_that_cannot_be_got_costs_one_search_per_key;
 mod a_large_paste_waiting_behind_an_edit_in_flight_over_a_restart_lands_after_a_crash;
 mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
+mod an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_loaded;
 mod an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across_a_crash;
 mod an_edit_from_an_editor_that_left_before_its_block_joined_is_kept;
 mod an_edit_made_offline_after_joining_a_session_another_device_numbered_is_taken;
@@ -171,9 +172,35 @@ fn with_test_types_on<F: Future<Output = ()>>(
     clock: be_block_client::Clock,
     test: impl FnOnce(Arc<Peer<MemoryStore>>, Arc<Mutex<Quiet>>, Replicas<Quiet>) -> F,
 ) {
-    with_devices(false, clock, |peer, _, shared, replicas| {
+    with_devices(false, false, clock, |peer, _, _, shared, replicas| {
         test(peer, shared, replicas)
     });
+}
+
+/// As `with_test_types`, the peer reaching the server through a relay the test can hold
+/// requests on (`Relay::hold_requests`): what a process that crashed sent reaches the server
+/// late, as its connection lingers, after a process opened since sent the same.
+fn with_relayed_test_types<F: Future<Output = ()>>(
+    test: impl FnOnce(
+        Arc<Peer<MemoryStore>>,
+        Arc<be_block_fault_relay::Relay>,
+        Arc<Mutex<Quiet>>,
+        Replicas<Quiet>,
+    ) -> F,
+) {
+    with_devices(
+        false,
+        true,
+        be_block_client::Clock::real(),
+        |peer, _, relay, shared, replicas| {
+            test(
+                peer,
+                relay.expect("the peer reaches the server through a relay"),
+                shared,
+                replicas,
+            )
+        },
+    );
 }
 
 /// As `with_test_types`, with another device of the same account, signed in on a store of its
@@ -188,8 +215,9 @@ fn with_another_device<F: Future<Output = ()>>(
 ) {
     with_devices(
         true,
+        false,
         be_block_client::Clock::real(),
-        |peer, another, shared, replicas| {
+        |peer, another, _, shared, replicas| {
             test(
                 peer,
                 another.expect("another device signed in"),
@@ -202,10 +230,12 @@ fn with_another_device<F: Future<Output = ()>>(
 
 fn with_devices<F: Future<Output = ()>>(
     another: bool,
+    relayed: bool,
     clock: be_block_client::Clock,
     test: impl FnOnce(
         Arc<Peer<MemoryStore>>,
         Option<Peer<MemoryStore>>,
+        Option<Arc<be_block_fault_relay::Relay>>,
         Arc<Mutex<Quiet>>,
         Replicas<Quiet>,
     ) -> F,
@@ -221,10 +251,18 @@ fn with_devices<F: Future<Output = ()>>(
         let email = format!("{}@example.com", Uuid::new_v4().simple());
         let phrase = be_block_keys::RecoveryPhrase::generate();
         let token = server.register(&email, "Owner").await;
+        let relay =
+            relayed.then(|| Arc::new(be_block_fault_relay::Relay::start(server.address)));
+        // The first device goes through the relay; another reaches the server itself.
         let url = be_block_client::socket_url(&server.url);
-        let device = |organization| {
+        let relayed_url = relay.as_ref().map(|relay| be_block_client::socket_url(&relay.url()));
+        let device = |organization: Option<Uuid>| {
+            let url = match (organization, &relayed_url) {
+                (None, Some(relayed)) => relayed.clone(),
+                _ => url.clone(),
+            };
             let config = PeerConfig::new(
-                url.clone(),
+                url,
                 phrase.secret(),
                 Credentials::Token(token.clone()),
             )
@@ -250,6 +288,7 @@ fn with_devices<F: Future<Output = ()>>(
         test(
             Arc::new(peer),
             another,
+            relay,
             Arc::new(Mutex::new(Quiet::default())),
             Replicas::new(modules),
         )
