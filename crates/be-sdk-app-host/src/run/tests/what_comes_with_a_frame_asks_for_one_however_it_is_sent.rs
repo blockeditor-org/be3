@@ -12,7 +12,10 @@ fn what_comes_with_a_frame_asks_for_one_however_it_is_sent() {
     let due = |run: &Run<()>| run.pacing.will_draw(false, Duration::ZERO, 1);
     let mut run = running();
     run.queue([Outbound::App(AppCall::Describe(true))]);
-    assert!(!due(&run), "what does not come with a frame, queued, asks for none");
+    assert!(
+        !due(&run),
+        "what does not come with a frame, queued, asks for none"
+    );
 
     let framed = [
         Outbound::Event(EditorInstanceId(1), EditorEvent::Dismiss),
@@ -30,7 +33,10 @@ fn what_comes_with_a_frame_asks_for_one_however_it_is_sent() {
             }
             .into(),
         }),
-        Outbound::App(AppCall::Input(be_sdk_api::InputBatch::new(ScreenId(1), false))),
+        Outbound::App(AppCall::Input(be_sdk_api::InputBatch::new(
+            ScreenId(1),
+            false,
+        ))),
     ];
     for message in framed {
         let mut run = running();

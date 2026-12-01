@@ -41,8 +41,10 @@ pub(crate) enum Delivery {
     Open(Opening),
     Close(EditorInstanceId),
     /// A call on an editor's session, and whether it comes with a frame (`comes_with_frame`).
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "read by the wasm runtime"))]
     Editor(EditorInstanceId, EditorCall, bool),
     /// A call on the screens, and whether it comes with a frame (`comes_with_frame`).
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "read by the wasm runtime"))]
     Call(Box<dyn FnOnce(&mut crate::screens::Screens)>, bool),
     Paintings(Sender<Vec<u8>>),
 }
@@ -53,6 +55,7 @@ impl Delivery {
     /// be-sdk-app-host's `Outbound::comes_with_frame` says for every host. Asked again, its
     /// `frame-needed` would reach the host while that frame is in flight and have it ask for
     /// one more after it, an empty frame what comes next then waits behind.
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "read by the wasm runtime"))]
     pub(crate) fn comes_with_frame(&self) -> bool {
         matches!(
             self,
