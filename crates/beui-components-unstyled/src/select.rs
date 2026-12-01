@@ -1,7 +1,6 @@
-use crate as unstyled;
 use crate::ChoiceOption;
 use crate::anchored::{Anchored, AnchoredHandle, AnchoredStyle};
-use crate::button::ButtonHandle;
+use crate::combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerHandle};
 use crate::choice::{keyed, option_key};
 use crate::form::Posted;
 use crate::scroll::ScrollStyle;
@@ -10,7 +9,7 @@ use crate::text_input::{TextInputHandle, TextInputStyle};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Key, KeyPress, Placement, Pos2, Rect};
+use beui_view::types::{Key, Placement, Pos2, Rect};
 
 use accesskit::{Node, Role};
 
@@ -91,7 +90,6 @@ pub fn Select<T>(
     #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
-    accessibility: Option<Prop<Node>>,
 ) -> NodeId
 where
     T: Clone + PartialEq + 'static,
@@ -143,10 +141,10 @@ where
         was_open = now;
     });
 
-    let accessibility = crate::labelled_node(Role::ComboBox, accessibility, label);
     let labelled = options.clone();
+    let title = label;
     let label = create_memo(move || Some(keyed(&labelled, chosen.get()?)?.label().get()));
-    let trigger_content = move |handle: ButtonHandle| {
+    let trigger_content = move |handle: ComboBoxTriggerHandle| {
         trigger.call(SelectTriggerHandle {
             label,
             hovered: handle.hovered,
@@ -195,20 +193,15 @@ where
     let posted = create_memo(move || Some(keyed(&valued, chosen.get()?)?.posted().get()));
     let select = view! {
         <List spacing=0.0>
-            <unstyled::Button
+            <ComboBoxTrigger
                 @node_ref={&state.trigger}
-                accessibility={move || {
-                    let mut node = accessibility.get();
-                    if let Some(label) = label.get() {
-                        node.set_value(label);
-                    }
-                    node.set_expanded(state.open.get());
-                    node
-                }}
+                label={title}
+                value={label}
+                expanded={move || state.open.get()}
                 disabled={disabled}
                 content={trigger_content}
                 on_click={move || toggle(state)}
-                on_key={move |press: KeyPress| trigger_key(state, press)}
+                on_step={move |key: Key| step(state, key)}
             />
             <Anchored
                 style={surface}
@@ -260,38 +253,24 @@ fn blur<T>(state: State<T>, has_focus: bool) {
     }
 }
 
-fn trigger_key<T: Clone + PartialEq + 'static>(state: State<T>, press: KeyPress) -> bool {
-    if press.modifiers.ctrl || press.modifiers.alt {
-        return false;
-    }
-    if !matches!(
-        press.key,
-        Key::ArrowDown | Key::ArrowUp | Key::Home | Key::End
-    ) {
-        return false;
-    }
-    if state.open.get_untracked() {
-        return false;
-    }
-    if press.pressed {
-        open(state);
-        let options = state.options.value().get_untracked();
-        let count = options.len();
-        let current = state
-            .highlighted
-            .get_untracked()
-            .and_then(|key| options.iter().position(|option| option_key(option) == key));
-        let next = match press.key {
-            Key::ArrowDown => current.map_or(0, |at| (at + 1).min(count.saturating_sub(1))),
-            Key::ArrowUp => current.map_or(0, |at| at.saturating_sub(1)),
-            Key::Home => 0,
-            _ => count.saturating_sub(1),
-        };
-        state
-            .highlighted
-            .set(options.get(next).map(|option| option_key(option)));
-    }
-    true
+/// Opens the list from the closed trigger with the highlight moved by `key`.
+fn step<T: Clone + PartialEq + 'static>(state: State<T>, key: Key) {
+    open(state);
+    let options = state.options.value().get_untracked();
+    let count = options.len();
+    let current = state
+        .highlighted
+        .get_untracked()
+        .and_then(|key| options.iter().position(|option| option_key(option) == key));
+    let next = match key {
+        Key::ArrowDown => current.map_or(0, |at| (at + 1).min(count.saturating_sub(1))),
+        Key::ArrowUp => current.map_or(0, |at| at.saturating_sub(1)),
+        Key::Home => 0,
+        _ => count.saturating_sub(1),
+    };
+    state
+        .highlighted
+        .set(options.get(next).map(|option| option_key(option)));
 }
 
 fn toggle<T: Clone + PartialEq + 'static>(state: State<T>) {

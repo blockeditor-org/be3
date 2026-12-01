@@ -48,7 +48,7 @@ fn escape_closes_an_open_select_popup_and_returns_focus_to_the_trigger() {
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(trigger)
+            .api::<unstyled::ComboBoxTriggerApi>(trigger)
             .focused()
             .get()
     );
