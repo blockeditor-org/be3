@@ -6,7 +6,7 @@ use super::*;
 const LINE: &str = "afdjnafndjsk fadsnjknjafkdsl nfjakdjnklafds njafdnjlkafds njkafdsnjlkafds njkafdnjlkfads jnkafldsnlj a";
 const HEIGHT: f32 = 600.0;
 
-fn state(editor: &BeuiTest<TextRoot>) -> beui::unstyled::TextAreaState {
+fn state(editor: &BeuiTest<TextRoot>) -> beui::styled::TextAreaState {
     let document = editor.document();
     let area = document
         .find_test_id("text.surface")

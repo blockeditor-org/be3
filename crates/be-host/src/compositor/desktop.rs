@@ -8,7 +8,7 @@ use be_sdk_api::{
 use beui::animation::{Animation, create_animation, motion};
 use beui::reactive::*;
 use beui::styled::Movement;
-use beui::unstyled::rubber_band::Band;
+use beui::styled::rubber_band::Band;
 use beui::{
     Forwarded, ForwardedInput, NodeId, PointerId, PointerPhase, Pos2, Rect, Vec2, pos2, vec2,
 };

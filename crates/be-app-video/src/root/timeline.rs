@@ -233,7 +233,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
             );
             if next != offset.get() {
                 offset.set(next);
-                beui::unstyled::drag_board().retrack();
+                beui::styled::drag_board().retrack();
             }
         });
     });
@@ -276,7 +276,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
             @node_ref=&area
             cursor=CursorIcon::Default
             on_press={on_press}
-            on_wheel={beui::unstyled::gestures::scroll_wheel(None, on_scroll)}
+            on_wheel={beui::styled::gestures::scroll_wheel(None, on_scroll)}
             @test_id={"video.timeline"}
         >
             <Canvas view={camera}>

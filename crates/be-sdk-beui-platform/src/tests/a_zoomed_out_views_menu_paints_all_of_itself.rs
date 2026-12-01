@@ -14,7 +14,7 @@ fn a_zoomed_out_views_menu_paints_all_of_itself() {
                 <ForEach value={(0..2).collect::<Vec<usize>>()}>|index: usize| {
                     let label = format!("Item {index}");
                     view! {
-                        <beui::unstyled::MenuItem label on_click={|| {}} />
+                        <beui::styled::MenuItem label on_click={|| {}} />
                     }
                 }</ForEach>
             };

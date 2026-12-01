@@ -102,7 +102,7 @@ pub(crate) fn FrameChrome(
     // document.
     let items = menu_scope();
     let anchor = editor.frame_anchor();
-    beui::unstyled::provide_frame_anchor(create_memo(move || anchor.get()));
+    beui::styled::provide_frame_anchor(create_memo(move || anchor.get()));
     let placed = editor.placed_content();
     beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
     provide_density(create_memo(move || match phone.get() {

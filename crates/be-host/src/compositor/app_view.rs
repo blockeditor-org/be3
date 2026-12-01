@@ -1617,7 +1617,7 @@ pub(super) fn carry(drag: BlockDrag) {
     let point = DragPoint::at(pressing.pos, Modifiers::NONE)
         .in_window(pressing.window)
         .by(pointer);
-    beui::unstyled::drag_board().lift(drag::Carry::new(drag).drawn_by_site(), point);
+    beui::styled::drag_board().lift(drag::Carry::new(drag).drawn_by_site(), point);
 }
 
 fn focus_when_asked(

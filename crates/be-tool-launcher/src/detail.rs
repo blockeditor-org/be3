@@ -499,7 +499,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
             <Show value={failed}>
                 <Link label={missing.clone()} on_click={open.clone()} />
             </Show>
-            <beui::unstyled::Button label={enlarge_label} on_click={enlarge}>
+            <Pressable label={enlarge_label} on_click={enlarge}>
                 <Picture
                     image={move || match image.get() {
                         Loaded::Ready(image) => Some(image),
@@ -507,7 +507,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
                     }}
                     radius=Radius::Md
                 />
-            </beui::unstyled::Button>
+            </Pressable>
         </List>
     }
 }

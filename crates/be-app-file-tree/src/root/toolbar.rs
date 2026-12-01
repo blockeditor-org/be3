@@ -6,7 +6,6 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::unstyled;
 use be_sdk_beui::beui::{Key, KeyPhase, NodeId, TextAlign};
 use be_sdk_beui::{Editor, Toolbar};
 use beui::Overflow;
@@ -273,15 +272,20 @@ fn Location(zoom: Zoom, focus: ReadSignal<Focus>, arrangements: Arrangements) ->
 #[component]
 fn Crumb(label: Memo<String>, named: String, on_click: Callback<()>) -> NodeId {
     view! {
-        <unstyled::Button label={label} on_click={on_click} @test_id={named}>|handle|
+        <Pressable
+            label={label}
+            radius=Radius::Xs
+            on_click={on_click}
+            @test_id={named}
+        >|handle: ButtonHandle|
             <CrumbFace handle />
-        </unstyled::Button>
+        </Pressable>
     }
 }
 
 #[component]
-fn CrumbFace(handle: unstyled::ButtonHandle) -> NodeId {
-    let unstyled::ButtonHandle {
+fn CrumbFace(handle: ButtonHandle) -> NodeId {
+    let ButtonHandle {
         hovered,
         focused,
         label,
@@ -289,11 +293,9 @@ fn CrumbFace(handle: unstyled::ButtonHandle) -> NodeId {
     } = handle;
     let underlined = create_memo(move || hovered.get() || focused.get());
     view! {
-        <FocusRing focused radius=Radius::Xs offset=Stroke::Focus>
-            <Text color=TextColor::Muted underline={underlined} overflow=Overflow::Ellipsis>
-                {label}
-            </Text>
-        </FocusRing>
+        <Text color=TextColor::Muted underline={underlined} overflow=Overflow::Ellipsis>
+            {label}
+        </Text>
     }
 }
 

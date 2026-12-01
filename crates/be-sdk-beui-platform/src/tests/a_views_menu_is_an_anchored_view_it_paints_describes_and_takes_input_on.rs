@@ -66,7 +66,7 @@ fn a_views_menu_is_an_anchored_view_it_paints_describes_and_takes_input_on() {
                 <ForEach value={(0..4).collect::<Vec<usize>>()}>|index: usize| {
                     let label = format!("Item {index}");
                     view! {
-                        <beui::unstyled::MenuItem
+                        <beui::styled::MenuItem
                             label
                             on_click={move || chosen.update(|chosen| chosen.push(index))}
                         />

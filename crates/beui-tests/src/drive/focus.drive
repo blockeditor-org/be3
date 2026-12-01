@@ -9,3 +9,21 @@ wait 'value="Focused second"'
 wait 'focused #focus.second'
 key shift+Tab
 wait 'value="Focused first"'
+# A focus request takes the focus when it turns true, and gives it up when it turns false while
+# what asked holds it.
+click '#focus.ask'
+wait 'value="Asked on"'
+wait 'value="Focused asked"'
+wait 'focused #focus.asked'
+key Escape
+wait 'value="Asked off"'
+wait 'value="Focused none"'
+# Turned false while something else holds the focus, it leaves that focus alone.
+click '#focus.ask'
+wait 'value="Focused asked"'
+key shift+Tab
+wait 'value="Focused second"'
+key Escape
+wait 'value="Asked off"'
+wait 'value="Focused second"'
+wait 'focused #focus.second'

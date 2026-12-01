@@ -195,7 +195,7 @@ pub fn TerminalView(
                                 }}
                             >
                                 <Interactive
-                                    on_wheel={beui::unstyled::gestures::scroll_wheel(None, wheeled.clone())}
+                                    on_wheel={beui::styled::gestures::scroll_wheel(None, wheeled.clone())}
                                 >
                                     <VirtualList
                                         value={screen_keys}

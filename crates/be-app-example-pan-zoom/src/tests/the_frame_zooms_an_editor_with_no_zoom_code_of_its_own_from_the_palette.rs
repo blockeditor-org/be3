@@ -11,7 +11,7 @@ fn the_frame_zooms_an_editor_with_no_zoom_code_of_its_own_from_the_palette() {
     test.run_action("editor.zoom-in");
     assert!(matches!(
         test.take_view_changes().as_slice(),
-        [ViewChange::Zoom { factor, .. }] if (*factor - be_sdk_beui::beui::unstyled::ZOOM_STEP).abs() < 1e-6
+        [ViewChange::Zoom { factor, .. }] if (*factor - be_sdk_beui::beui::styled::ZOOM_STEP).abs() < 1e-6
     ));
     test.run_action("editor.zoom-out");
     assert!(matches!(

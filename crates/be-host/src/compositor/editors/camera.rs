@@ -436,7 +436,7 @@ pub(super) fn Camera(
         }
         beui::Area::Within(area)
     });
-    let recognised = beui::unstyled::gestures::pan_zoom(pan, zoom);
+    let recognised = beui::styled::gestures::pan_zoom(pan, zoom);
     let shown = region.call(CameraView {
         view: shown,
         pan_drag,
@@ -444,9 +444,9 @@ pub(super) fn Camera(
     });
     let built = view! {
         <Interactive
-            on_wheel={beui::unstyled::gestures::first_of([
+            on_wheel={beui::styled::gestures::first_of([
                 recognised.wheel,
-                beui::unstyled::gestures::scroll_wheel(None, scroll),
+                beui::styled::gestures::scroll_wheel(None, scroll),
             ])}
             on_pointer={recognised.pointer}
             gesture_area={gesture_area}

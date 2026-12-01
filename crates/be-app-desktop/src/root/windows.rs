@@ -1,14 +1,12 @@
 use be_sdk_beui::beui::Placement;
 use be_sdk_beui::beui::dock::TabId;
-use be_sdk_beui::beui::dock_host::unstyled::{DockArea, holding_area};
+use be_sdk_beui::beui::dock_host::styled::{DockArea, holding_area};
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_ARCHIVE_RESTORE, ICON_CIRCLE_MINUS, ICON_EXTERNAL_LINK, ICON_EYE,
     ICON_EYE_OFF, ICON_MONITOR, ICON_X,
 };
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::button::ButtonFace;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::unstyled;
 use be_sdk_beui::beui::{Align, Direction, Extent, NodeId, Pos2, Rect};
 use be_sdk_beui::{DisplaysWatch, HostWindowId};
 use be_sdk_shell::Workspace;
@@ -501,30 +499,25 @@ fn WindowChip(
                 })}
             }}
         >
-            <unstyled::Button
+            <Button
                 label={title}
                 glyph={move || tab_glyph.get().or(Some(ICON_APP_WINDOW))}
                 icon_only={icons}
                 press_focus=false
                 toggled={focused}
                 status
+                variant={move || match (ringing.get(), shown.get()) {
+                    (true, _) => ButtonVariant::Primary,
+                    (false, true) => ButtonVariant::Secondary,
+                    (false, false) => ButtonVariant::Ghost,
+                }}
+                size=ButtonSize::Compact
+                image
+                placeholder={move || waiting || !shown.get()}
                 @node_ref=&face
                 @test_id={prefix.clone()}
                 on_click={move || windows.choose(chip)}
-            >|handle|
-                <ButtonFace
-                    handle
-                    variant={move || match (ringing.get(), shown.get()) {
-                        (true, _) => ButtonVariant::Primary,
-                        (false, true) => ButtonVariant::Secondary,
-                        (false, false) => ButtonVariant::Ghost,
-                    }}
-                    size=ButtonSize::Compact
-                    image
-                    pressed={focused}
-                    placeholder={move || waiting || !shown.get()}
-                />
-            </unstyled::Button>
+            />
         </ContextMenu>
     }
 }

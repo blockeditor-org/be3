@@ -17,7 +17,7 @@ use super::state::MapState;
 use super::tiles::{self, Tile};
 use beui::ClipItem;
 use beui::clipboard::formats;
-use beui::unstyled::gestures;
+use beui::styled::gestures;
 
 pub(crate) const REGION_COLOR: Color32 = Color32::from_rgb(245, 180, 60);
 const ATTRIBUTION: &str = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";

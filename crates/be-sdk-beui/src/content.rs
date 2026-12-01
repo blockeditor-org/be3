@@ -564,8 +564,8 @@ impl<C: LiveEdit + Clone + Default + 'static> DragHold<C> {
     /// Follows the control's drag: opens the gesture as it starts, commits it when it is kept
     /// and cancels it when it is called off. A gesture the replica ended meanwhile takes no
     /// more edits, and ending it sends nothing.
-    pub fn drag(&self, change: beui::unstyled::ValueDrag) {
-        use beui::unstyled::ValueDrag;
+    pub fn drag(&self, change: beui::styled::ValueDrag) {
+        use beui::styled::ValueDrag;
         match change {
             ValueDrag::Started => {
                 if self.gesture.get().is_none() {
