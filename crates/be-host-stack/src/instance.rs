@@ -31,6 +31,8 @@ struct Served {
     core: Watch<CoreView>,
     /// The accounts this device keeps, once a call needed them.
     accounts: RefCell<Option<Accounts>>,
+    /// Why they could not be read, while they cannot, which `core` shows.
+    unread: RefCell<Option<String>>,
     /// The account the stack was started for, which the accounts show as open.
     current: RefCell<Option<SavedAccount>>,
     /// What the sign-in in flight said, for the next step to take in.
@@ -141,32 +143,59 @@ impl Stack {
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<(), String> {
         executor.step(inbound, outbound)?;
-        // What a sign-in said, which its request posted this step.
-        be_host_base::host::deliver();
-        self.take_heard();
-        let saved = self.0.saving.count(saving_now());
-        let shown = match self.0.accounts.borrow().as_ref() {
-            Some(accounts) => self.0.core.count(self.core_now(accounts)),
-            None => false,
-        };
-        if saved || shown {
+        // Each step that answered a watch may change what they watch, which the next counts.
+        while self.count() {
             executor.step(Vec::new(), outbound)?;
         }
         Ok(())
     }
 
-    /// The accounts this device keeps, read the first time a call needs them.
-    fn accounts<R>(&self, with: impl FnOnce(&mut Accounts) -> R) -> Result<R, String> {
+    /// Takes in what the step changed and counts it in the watches, answering those waiting on
+    /// them. Whether it answered any.
+    fn count(&self) -> bool {
+        // What a sign-in said, which its request posted in the step.
+        be_host_base::host::deliver();
+        self.take_heard();
+        let saved = self.0.saving.count(saving_now());
+        let core = match (&*self.0.accounts.borrow(), &*self.0.unread.borrow()) {
+            (Some(accounts), _) => Some(self.core_now(accounts)),
+            // A device whose accounts cannot be read shows why, as adding one failing does.
+            (None, Some(why)) => Some(CoreView {
+                generation: 0,
+                accounts: Vec::new(),
+                signing_in: None,
+                account_error: Some(why.clone()),
+            }),
+            (None, None) => None,
+        };
+        let shown = core.is_some_and(|core| self.0.core.count(core));
+        saved || shown
+    }
+
+    /// The accounts this device keeps, read the first time a call needs them, or why they
+    /// could not be (`unread`, which `core` shows).
+    fn accounts<R>(&self, with: impl FnOnce(&mut Accounts) -> R) -> Option<R> {
         let mut accounts = self.0.accounts.borrow_mut();
         if accounts.is_none() {
-            let store = HostStateStore::open(HOST_STATE).map_err(|error| error.to_string())?;
-            let saved = store.accounts().map_err(|error| error.to_string())?;
-            *accounts = Some(Accounts {
-                store,
-                book: Book::new(saved),
+            let read = HostStateStore::open(HOST_STATE).and_then(|store| {
+                let saved = store.accounts()?;
+                Ok(Accounts {
+                    store,
+                    book: Book::new(saved),
+                })
             });
+            match read {
+                Ok(read) => {
+                    *accounts = Some(read);
+                    *self.0.unread.borrow_mut() = None;
+                }
+                Err(error) => {
+                    *self.0.unread.borrow_mut() = Some(error.to_string());
+                    return None;
+                }
+            }
         }
-        Ok(with(accounts.as_mut().expect("read above")))
+        accounts.as_mut().map(with)
     }
 
     /// What the stack shows the person now, its generation for `Watch::count` to set.
@@ -188,7 +217,7 @@ impl Stack {
         let heard: Vec<_> = self.0.heard.borrow_mut().drain(..).collect();
         for event in heard {
             // Heard only once a call read the accounts.
-            let _ = self.accounts(|accounts| {
+            self.accounts(|accounts| {
                 if let Some(Answered::Finished(result, request)) = accounts.book.answered(event) {
                     match result {
                         Ok(session) => {
@@ -201,8 +230,8 @@ impl Stack {
         }
     }
 
-    /// Does `command`.
-    fn ask(&self, command: CoreCommand) -> Result<(), String> {
+    /// Does `command`, which `core` then shows.
+    fn ask(&self, command: CoreCommand) {
         let heard = Rc::clone(&self.0.heard);
         self.accounts(|accounts| match command {
             CoreCommand::AddAccount(NewAccount::Local(name)) => {
@@ -210,9 +239,14 @@ impl Stack {
                 accounts.book.add_local(&accounts.store, name);
             }
             CoreCommand::AddAccount(NewAccount::Server(server)) => {
-                let gateway = server
-                    .gateway
-                    .and_then(|gateway| gateway.as_str().map(str::to_owned));
+                let gateway = match server.gateway.map(|gateway| gateway.as_str().map(str::to_owned)) {
+                    Some(None) => {
+                        accounts.book.error = Some("the gateway token is not text".to_owned());
+                        return;
+                    }
+                    Some(Some(gateway)) => Some(gateway),
+                    None => None,
+                };
                 let answers = be_host_base::host::mailbox(move |event| {
                     heard.borrow_mut().push_back(event);
                 });
@@ -220,7 +254,7 @@ impl Stack {
             }
             CoreCommand::CheckSignIn => accounts.book.check_sign_in(),
             CoreCommand::CancelSignIn => accounts.book.cancel_sign_in(),
-        })
+        });
     }
 }
 
@@ -252,25 +286,13 @@ impl stack::Guest for Stack {
     }
 
     fn core(&self, seen: u64) -> LocalFuture<CoreView> {
-        if let Err(why) = self.accounts(|_| ()) {
-            // A device whose accounts cannot be read shows why, as adding one failed.
-            let failed = CoreView {
-                generation: seen + 1,
-                accounts: Vec::new(),
-                signing_in: None,
-                account_error: Some(why),
-            };
-            return Box::pin(async move { failed });
-        }
+        // Read now, so the step that took the call counts it, or why it could not be read.
+        self.accounts(|_| ());
         self.0.core.get(seen, Rc::clone(&self.0))
     }
 
     fn ask_core(&self, command: CoreCommand) -> LocalFuture<()> {
-        if let Err(why) = self.ask(command) {
-            if let Some(accounts) = &mut *self.0.accounts.borrow_mut() {
-                accounts.book.error = Some(why);
-            }
-        }
+        self.ask(command);
         Box::pin(async {})
     }
 }
@@ -310,7 +332,7 @@ fn start(config: StartConfig) {
     });
 }
 
-/// Whether the person's changes are saved now, with generation 0 (`Stack::stepped` counts it).
+/// Whether the person's changes are saved now, with generation 0 (`Stack::count` counts it).
 fn saving_now() -> SavingState {
     let status = crate::status();
     SavingState {

@@ -240,17 +240,16 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-/// The session tag of each app's type module, by the app's id: the module's hash
-/// (guides/type_modules.md, staged beside it as `NAME.sha256`), which a guest cannot read, so its
-/// host hands them in with the apps (`be3:stack`'s `start`).
+/// The session tag of each app's type module, by the app's id, in place of those handed before:
+/// the module's hash (guides/type_modules.md, staged beside it as `NAME.sha256`), which a guest
+/// cannot read, so its host hands them in with the apps (`be3:stack`'s `start`).
 #[cfg(be_guest)]
 pub fn hand_tags(tags: impl IntoIterator<Item = (String, [u8; 32])>) {
-    TAGS.with_borrow_mut(|held| {
-        held.extend(
-            tags.into_iter()
-                .map(|(app, tag)| (app, be_sdk_type_api::SessionTag(tag))),
-        );
-    });
+    let tags = tags
+        .into_iter()
+        .map(|(app, tag)| (app, be_sdk_type_api::SessionTag(tag)))
+        .collect();
+    TAGS.set(tags);
 }
 
 /// A guest's staged type module, which starts through the sandbox its spawner granted it

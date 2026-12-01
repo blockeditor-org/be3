@@ -88,4 +88,5 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
             .recv_timeout(Duration::from_secs(60))
             .expect("the stack starts, keeping its objects in the directory granted it");
     }
+    let _ = std::fs::remove_dir_all(&files);
 }

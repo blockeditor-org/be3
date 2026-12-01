@@ -78,7 +78,7 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
     again.answer(stopped);
     drop(again);
 
-    let mut last = Served::new(directory);
+    let mut last = Served::new(directory.clone());
     let started = stack::start(&mut last.connection, config);
     last.answer(started);
     assert_eq!(
@@ -86,4 +86,5 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
         "counted 9",
         "what each stop found unsaved was kept on the device"
     );
+    let _ = std::fs::remove_dir_all(&directory);
 }
