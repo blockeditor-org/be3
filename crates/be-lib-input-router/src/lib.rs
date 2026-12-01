@@ -689,6 +689,26 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out
     }
 
+    /// The presses `from` holds go to `to` from now on: a child its placer promoted during the
+    /// press, which hears it replayed from where it went down (guides/apps/children.md, Modes).
+    /// `from` hears them cancelled.
+    pub fn hand_down(&mut self, from: T, to: T) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        if from == to || !self.presses.iter().any(|press| press.target == Some(from)) {
+            return out;
+        }
+        out.push(Routed::Input {
+            target: from,
+            input: Input::PointersCancelled,
+        });
+        for press in &mut self.presses {
+            if press.target == Some(from) {
+                press.target = Some(to);
+            }
+        }
+        out
+    }
+
     /// `from`, holding a press, starts carrying something between surfaces: its press ends
     /// cancelled, and until every button lifts the surface under the pointer hears the carry
     /// over it, and the one under the release hears the drop.

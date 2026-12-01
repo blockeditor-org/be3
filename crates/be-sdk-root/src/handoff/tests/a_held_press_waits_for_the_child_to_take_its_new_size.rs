@@ -1,0 +1,38 @@
+use super::*;
+
+#[test]
+fn a_held_press_waits_for_the_child_to_take_its_new_size() {
+    let card = child(pos2(100.0, 100.0), (200, 100));
+    let mut handoff = Handoff::default();
+    handoff.heard(&button(pos2(150.0, 120.0), true), Modifiers::NONE);
+    handoff.heard(&Input::PointerMoved(pos2(160.0, 120.0)), Modifiers::NONE);
+    // Still held: it goes on to the child, which takes its placer's frame.
+    assert_eq!(
+        handoff.hand(card.bounds(), CHILD, (800.0, 600.0)),
+        Some(Pointer::Mouse)
+    );
+    assert!(handoff.replay(|_| Some(&card)).is_empty(), "not drawn at its new size yet");
+    // What the router sends it meanwhile waits behind the replay, in the window's points.
+    let moved = Delivery {
+        target: CHILD,
+        surface: card.surface,
+        input: Input::PointerMoved(pos2(70.0, 20.0)),
+        time: None,
+        modifiers: Modifiers::NONE,
+    };
+    assert_eq!(handoff.hold(moved, |_| Some(&card)), None);
+    let frame = child(pos2(0.0, 0.0), (800, 600));
+    let heard: Vec<Input> = handoff
+        .replay(|_| Some(&frame))
+        .into_iter()
+        .map(|delivery| delivery.input)
+        .collect();
+    assert_eq!(
+        heard,
+        vec![
+            button(pos2(150.0, 120.0), true),
+            Input::PointerMoved(pos2(160.0, 120.0)),
+            Input::PointerMoved(pos2(170.0, 120.0)),
+        ]
+    );
+}

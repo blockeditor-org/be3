@@ -164,6 +164,27 @@ impl Windows {
         deliveries
     }
 
+    /// Hands the press `pointer` holds in `window` to the layer `to` (`Router::hand_down`): a child its
+    /// placer promoted during it. Answers what the layer that held it hears: it cancelled.
+    pub fn hand_down(
+        &mut self,
+        window: Option<u64>,
+        pointer: be_lib_input_router::Pointer,
+        to: LayerId,
+    ) -> Vec<Delivery> {
+        let Some(routing) = self.windows.iter_mut().find(|routing| routing.window == window) else {
+            return Vec::new();
+        };
+        let Some(from) = routing.router.held(pointer) else {
+            return Vec::new();
+        };
+        let routed = routing.router.hand_down(from, to);
+        let modifiers = routing.router.modifiers();
+        let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
+        self.dragged.extend(dragged);
+        deliveries
+    }
+
     /// Whether a window carries something between surfaces (`start_drag`), until it is dropped
     /// or put down.
     pub fn carrying(&self) -> bool {
