@@ -96,6 +96,24 @@ pub(crate) fn on_key(
     beui_core_html::keys::listen(at, phase, handler);
 }
 
+pub(crate) fn on_paste(
+    at: crate::types::NodeRef,
+    formats: Prop<Vec<String>>,
+    handler: impl Fn(crate::types::ClipItem) + 'static,
+) {
+    let listener = Rc::new(beui_core_html::paste::PasteListener {
+        node: at,
+        formats: std::cell::RefCell::new(Vec::new()),
+        on_paste: Callback::new(handler),
+    });
+    let held = Rc::clone(&listener);
+    create_binding(move || {
+        let formats = formats.get();
+        *held.formats.borrow_mut() = formats;
+    });
+    beui_core_html::paste::listen(listener);
+}
+
 pub(crate) fn bind(node: NodeId, effect: impl FnMut() + 'static) {
     match beui_core_html::document::owner(node).filter(ScopeContext::is_alive) {
         Some(owner) => owner.run(|| create_effect(effect)),

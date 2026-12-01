@@ -7,7 +7,6 @@ use crate::reactive::Prop;
 use crate::reactive::create_binding;
 use crate::types::CursorIcon;
 
-use crate::types::ClipItem;
 use crate::types::Pos2;
 use crate::types::SoftKeyboard;
 use crate::types::TouchDrags;
@@ -40,8 +39,6 @@ pub(crate) fn interactive(
     on_activate: Callback<()>,
     on_step: Callback<f32>,
     on_text: Callback<String>,
-    pastes: Prop<Vec<String>>,
-    on_paste: Callback<ClipItem>,
     on_ime: Callback<ImeEvent>,
     on_key: Callback<KeyPress, bool>,
     on_motion: Callback<Vec2>,
@@ -113,8 +110,6 @@ pub(crate) fn interactive(
     let held = switches.clone();
     bind(ime, move |ime| held.ime.set(ime));
     let held = switches.clone();
-    bind(pastes, move |pastes| *held.pastes.borrow_mut() = pastes);
-    let held = switches.clone();
     bind(hit_area, move |area| *held.hit_area.borrow_mut() = area);
     let held = switches.clone();
     bind(capture_presses, move |area| {
@@ -154,7 +149,6 @@ pub(crate) fn interactive(
             on_key,
             on_text,
             on_ime,
-            on_paste,
             on_click,
             on_click_at,
             on_hover_change,

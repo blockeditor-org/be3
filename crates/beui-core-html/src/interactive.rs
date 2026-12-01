@@ -4,7 +4,7 @@ use std::rc::Rc;
 use beui_tree::reactive::Callback;
 use beui_types::input::{ImeEvent, KeyPress, PointerInput, PointerPress, WheelInput};
 use beui_types::region::{Area, Claim};
-use beui_types::{ClipItem, Pos2, SoftKeyboard, Vec2};
+use beui_types::{Pos2, SoftKeyboard, Vec2};
 
 use crate::node::NodeId;
 
@@ -17,7 +17,6 @@ pub struct Handlers {
     pub on_key: Callback<KeyPress, bool>,
     pub on_text: Callback<String>,
     pub on_ime: Callback<ImeEvent>,
-    pub on_paste: Callback<ClipItem>,
     pub on_click: Callback<()>,
     pub on_click_at: Callback<PointerPress>,
     pub on_hover_change: Callback<bool>,
@@ -51,9 +50,6 @@ pub struct Switches {
     pub grabs_pointer: Cell<bool>,
     pub repeat_drag: Cell<bool>,
     pub keyboard: Cell<SoftKeyboard>,
-    /// The clip formats `on_paste` takes, preferred first; plain text for a node
-    /// that only takes typed text, as natively.
-    pub pastes: RefCell<Vec<String>>,
 }
 
 pub fn covers(area: &Area, local: Pos2) -> bool {
@@ -83,12 +79,11 @@ mod web {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
-    use beui_types::clipboard::formats;
     use beui_types::input::{
         ImeEvent, Input, KeyPress, PointerButton, PointerInput, PointerPhase, PointerPress,
         PointerStage, ScrollGesture, WheelInput, ZoomGesture, scrolled,
     };
-    use beui_types::{ClipItem, Pos2, Rect, Vec2, WindowId, pos2, vec2};
+    use beui_types::{Pos2, Rect, Vec2, WindowId, pos2, vec2};
     use wasm_bindgen::JsCast;
 
     use super::{Handlers, Switches};
@@ -632,64 +627,6 @@ mod web {
         false
     }
 
-    enum Pasted {
-        Now(ClipItem),
-        File(String, web_sys::File),
-    }
-
-    /// The first of `taken` that a paste's `data` holds: a file of that type, or text
-    /// under it. be3's own formats are skipped: a paste event's `DataTransfer` never
-    /// carries the browser's custom `web ` formats, which only the async clipboard reads;
-    /// a clip this page copied answers them from `page::held` before this is asked.
-    fn pasted(data: &web_sys::DataTransfer, taken: &[String]) -> Option<Pasted> {
-        taken
-            .iter()
-            .filter(|format| !formats::is_be3(format))
-            .find_map(|format| {
-                let files = data.files()?;
-                let file = (0..files.length())
-                    .filter_map(|index| files.get(index))
-                    .find(|file| file.type_() == *format);
-                if let Some(file) = file {
-                    return Some(Pasted::File(format.clone(), file));
-                }
-                let text = data.get_data(format).ok().filter(|text| !text.is_empty())?;
-                let text = match format.as_str() {
-                    formats::TEXT => beui_types::clip::text_from_system(text),
-                    _ => text,
-                };
-                Some(Pasted::Now(ClipItem::new(
-                    format.clone(),
-                    text.into_bytes(),
-                )))
-            })
-    }
-
-    fn deliver(on_paste: beui_tree::reactive::Callback<ClipItem>, pasted: Pasted) {
-        match pasted {
-            Pasted::Now(item) => on_paste.call(item),
-            Pasted::File(format, file) => read_file(file, move |data| {
-                on_paste.call(ClipItem::new(format, data));
-                beui_reactive::flush();
-            }),
-        }
-        beui_reactive::flush();
-    }
-
-    fn read_file(file: web_sys::File, done: impl FnOnce(Vec<u8>) + 'static) {
-        let Ok(reader) = web_sys::FileReader::new() else {
-            return;
-        };
-        let read = reader.clone();
-        let on_load = wasm_bindgen::closure::Closure::once_into_js(move || {
-            if let Ok(result) = read.result() {
-                done(js_sys::Uint8Array::new(&result).to_vec());
-            }
-        });
-        reader.set_onloadend(Some(on_load.unchecked_ref()));
-        let _ = reader.read_as_array_buffer(&file);
-    }
-
     fn handled(event: &web_sys::Event, handled: bool) {
         if handled {
             event.prevent_default();
@@ -1113,58 +1050,6 @@ mod web {
                 }),
             ));
         }
-        let held = state.clone();
-        listeners.push(on(
-            "paste",
-            Box::new(move |event| {
-                if held.handlers.on_paste.is_empty() {
-                    return;
-                }
-                let Some(data) = event
-                    .dyn_ref::<web_sys::ClipboardEvent>()
-                    .and_then(web_sys::ClipboardEvent::clipboard_data)
-                else {
-                    return;
-                };
-                let taken = held.switches.pastes.borrow().clone();
-                let taken = match (taken.is_empty(), held.handlers.on_text.is_empty()) {
-                    (false, _) => taken,
-                    (true, false) => vec![formats::TEXT.to_owned()],
-                    (true, true) => return,
-                };
-                let text = data
-                    .get_data("text")
-                    .ok()
-                    .map(beui_types::clip::text_from_system);
-                let ours = crate::page::held(text.as_deref()).filter(|clip| {
-                    clip.formats()
-                        .any(|format| taken.iter().any(|t| t == format))
-                });
-                // Read while the event lasts: a held clip whose every
-                // representation fails to render falls back to it.
-                let transferred = pasted(&data, &taken);
-                let on_paste = held.handlers.on_paste;
-                if let Some(clip) = ours {
-                    handled(&event, true);
-                    return clip.resolve(&taken, move |item| match item {
-                        Some(item) => {
-                            on_paste.call(item);
-                            beui_reactive::flush();
-                        }
-                        None => {
-                            if let Some(transferred) = transferred {
-                                deliver(on_paste, transferred);
-                            }
-                        }
-                    });
-                }
-                let Some(transferred) = transferred else {
-                    return;
-                };
-                handled(&event, true);
-                deliver(on_paste, transferred);
-            }),
-        ));
         listeners
     }
 

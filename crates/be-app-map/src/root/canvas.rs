@@ -200,11 +200,14 @@ fn Attribution() -> NodeId {
 #[component]
 fn MapSurface(state: MapState, children: Option<Child>) -> NodeId {
     let pan = gestures::pan_zoom(move |delta: Vec2| state.pan(delta), Callback::empty());
+    let surface = NodeRef::new();
+    on_paste(surface, vec![formats::PNG.to_owned()], move |pasted: ClipItem| {
+        state.take_paste(pasted)
+    });
     view! {
         <Interactive
+            @node_ref=&surface
             focusable=true
-            pastes={vec![formats::PNG.to_owned()]}
-            on_paste={move |pasted: ClipItem| state.take_paste(pasted)}
             on_key={move |press: KeyPress| {
                 if (press.key == Key::Delete || press.key == Key::Backspace)
                     && let Some(id) = state.selected.get_untracked() {
