@@ -298,11 +298,19 @@ impl FrameClock {
     pub fn settle(&mut self, apps: &mut impl Settling, deadline: Duration) -> bool {
         let started = apps.now();
         let settled = settle(apps, deadline);
-        let ended = apps.now();
-        self.waited += ended.saturating_sub(started);
-        self.over_budget += u64::from(settled == Settled::OutOfTime);
-        self.settled_at = Some(ended);
+        self.settled(started, apps.now(), settled == Settled::OutOfTime);
         settled == Settled::Relaid
+    }
+
+    /// Settling that the host waited on itself ran from `started` to `ended`, and ran out of
+    /// time or not: what follows until the frame is prepared is the host's own work, which the
+    /// next deadlines leave room for. A root's frame is such a wait (be-host's `RootShell`):
+    /// without it the clock never measures that work and assumes `UNMEASURED_COMPOSITE`, more
+    /// than a whole refresh at 240 Hz.
+    pub fn settled(&mut self, started: Duration, ended: Duration, out_of_time: bool) {
+        self.waited += ended.saturating_sub(started);
+        self.over_budget += u64::from(out_of_time);
+        self.settled_at = Some(ended);
     }
 
     /// The time spent waiting on apps since last taken, and the frames that ran out of time.

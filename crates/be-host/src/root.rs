@@ -419,7 +419,16 @@ impl RootShell {
             presents_late: context.presents_late(),
         };
         #[cfg(not(target_arch = "wasm32"))]
-        let done = root.frame(request, deadline);
+        let done = {
+            let started = since(Instant::now());
+            let done = root.frame(request, deadline);
+            // The root's frame is the wait on its apps; what follows until the window's frame is
+            // prepared is the host's own, which the clock measures to place the next deadline.
+            let ended = since(Instant::now());
+            self.clock
+                .settled(started, ended, ended > deadline.saturating_duration_since(origin));
+            done
+        };
         // On the page the root is stepped as far as it goes and answers once its children did,
         // which may be after this frame: what it answered then is shown from the next, which
         // its answer wakes the host for. A frame it is still drawing is left to finish.
