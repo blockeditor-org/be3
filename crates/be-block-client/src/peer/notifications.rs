@@ -6,7 +6,6 @@ use be_block_commit::now_milliseconds;
 use be_block_content::Announcement;
 use be_block_protocol::{BlockMute, MAX_NOTIFICATION_BYTES, NotifyMode, PushEndpoint, PushMessage};
 use be_block_store::ObjectStore;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{Peer, locked};
@@ -21,7 +20,8 @@ use crate::{
 /// is found out (`Peer::open_notification`). The
 /// server vouches for the sender too (`PushMessage::sender`), so a member cannot claim to be
 /// another, nor the server without a member's help. The device names both itself.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Notification {
     pub organization: Uuid,
     pub block: Uuid,
@@ -68,15 +68,15 @@ impl Notification {
             ..self.clone()
         };
         let mut bytes = DOMAIN.to_vec();
-        bytes.extend(postcard::to_stdvec(&cut).expect("a notification encodes"));
+        bytes.extend(be_wasm_schema::encode(&cut).expect("a notification encodes"));
         bytes
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self, ClientError> {
+    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, ClientError> {
         let body = bytes
             .strip_prefix(DOMAIN)
             .ok_or_else(|| ClientError::Encoding("the bytes are not a notification".into()))?;
-        postcard::from_bytes(body).map_err(|error| ClientError::Encoding(error.to_string()))
+        be_wasm_schema::decode(body).map_err(|error| ClientError::Encoding(error.to_string()))
     }
 }
 

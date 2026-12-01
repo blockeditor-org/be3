@@ -428,7 +428,11 @@ impl BlockSummary {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// Saved in be-wasm-schema's format where an account keeps one (be-block-client's `Pinned`),
+/// and carried in the protocol's postcard until the protocol moves too
+/// (plans/unified_serialization.md).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct EscrowKey {
     pub id: Uuid,
     pub epoch: u64,

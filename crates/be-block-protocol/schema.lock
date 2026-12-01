@@ -1,0 +1,11 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct EscrowKey
+  1 id
+  2 epoch
+  3 public
+  4 head
+  5 maker
+  6 signature

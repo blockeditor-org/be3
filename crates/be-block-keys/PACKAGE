@@ -17,6 +17,7 @@ write_package_value("be3.cargo", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",
@@ -38,6 +39,7 @@ write_package_value("be3.cargo", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",
@@ -59,6 +61,7 @@ write_package_value("be3.cargo", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",
@@ -80,6 +83,7 @@ write_package_value("be3.cargo", {
         "linux-x86_64-html": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",
@@ -101,6 +105,7 @@ write_package_value("be3.cargo", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",
@@ -122,6 +127,7 @@ write_package_value("be3.cargo", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",
@@ -143,6 +149,7 @@ write_package_value("be3.cargo", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",
@@ -164,6 +171,7 @@ write_package_value("be3.cargo", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",
@@ -185,6 +193,7 @@ write_package_value("be3.cargo", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",
@@ -206,6 +215,7 @@ write_package_value("be3.cargo", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:bip39-2.2.2",
                 "//third-party/rust:chacha20poly1305-0.10.1",
                 "//third-party/rust:ed25519-dalek-2.2.0",

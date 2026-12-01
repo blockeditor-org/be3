@@ -316,7 +316,8 @@ pub fn card(
 /// organization's access log root and its escrow key, and when it was pinned (`made`), a
 /// sequence that only grows: the server keeps every pin a letter brought and can send an old one
 /// again, so a device takes a pin only over an older one.
-#[derive(Clone, Debug, Default, serde::Deserialize, Eq, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Pinned {
     pub root: Option<be_block_keys::EntryHash>,
     pub escrow: Option<EscrowKey>,
@@ -334,11 +335,11 @@ impl Pinned {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a pin always encodes")
+        be_wasm_schema::encode(self).expect("a pin always encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+        be_wasm_schema::decode(bytes).ok()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -348,9 +349,11 @@ impl Pinned {
 
 /// A link this account made, as its block keeps it until the link is finished: its code, and
 /// what accepting it does.
-#[derive(Clone, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct KeptLink {
     pub code: Vec<u8>,
+    #[schema(with = KeptKind)]
     pub kind: LinkKind,
     /// When it was made, in milliseconds since the epoch.
     pub made: u64,
@@ -387,13 +390,59 @@ fn now_milliseconds() -> u64 {
     })
 }
 
+/// What accepting a kept link does, as the account's block keeps it: the protocol's `LinkKind`,
+/// which its WIT defines, in be-wasm-schema's format until the protocol moves too
+/// (plans/unified_serialization.md).
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub enum KeptKind {
+    Contact,
+    Invitation {
+        organization: Uuid,
+        escrow: Vec<u8>,
+    },
+    #[schema(unknown)]
+    Other(be_wasm_schema::UnknownVariant),
+}
+
+impl be_wasm_schema::Via<LinkKind> for KeptKind {
+    fn to(kind: &LinkKind) -> Result<Self, be_wasm_schema::Error> {
+        Ok(match kind {
+            LinkKind::Contact => KeptKind::Contact,
+            LinkKind::Invitation(invitation) => KeptKind::Invitation {
+                organization: invitation.organization,
+                escrow: invitation.escrow.clone(),
+            },
+        })
+    }
+
+    /// A kind a later build added is refused, so the link is not kept.
+    fn into_value(self) -> Result<LinkKind, be_wasm_schema::Error> {
+        Ok(match self {
+            KeptKind::Contact => LinkKind::Contact,
+            KeptKind::Invitation {
+                organization,
+                escrow,
+            } => LinkKind::Invitation(Invitation {
+                organization,
+                escrow,
+            }),
+            KeptKind::Other(variant) => {
+                return Err(be_wasm_schema::Error::new(
+                    be_wasm_schema::ErrorKind::UnknownVariant(variant.id),
+                ));
+            }
+        })
+    }
+}
+
 impl KeptLink {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a kept link always encodes")
+        be_wasm_schema::encode(self).expect("a kept link always encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+        be_wasm_schema::decode(bytes).ok()
     }
 
     pub fn code(&self) -> Option<InviteCode> {

@@ -104,7 +104,13 @@ became permanent at the first freeze is done, the rest is below.
    `Schema`, and `be_block_model`'s stored form onto its encoding. Signed bytes keep their own
    encodings (decisions/signed_bytes_keep_their_own_encodings.md). Moved so far: the heads the
    account's block keeps (be-block-client's `SharedHead`), and share links: what one hands, sealed
-   for its opener, and what the account's block keeps of one (`Handed`, `KeptShare`). What the model needs, which
+   for its opener, and what the account's block keeps of one (`Handed`, `KeptShare`); what an
+   account pins for an organization (`Pinned`, with be-block-protocol's `EscrowKey`), the
+   contact links its block keeps (`KeptLink`, writing the protocol's WIT-defined `LinkKind` as
+   `KeptKind` until the protocol moves), and what a notification seals (`Notification`). A
+   moved type inside a row still on serde travels as its bytes (be-block-client's refs.rs
+   `schema_bytes`). An imported log entry (`ExportedEntry::sealed`) stays postcard: its hash is
+   what its importer signs. What the model needs, which
    is more than a move:
    - **Block references** as `Reference`, so `references` finds them in data a newer build
      wrote, for the graph and reclamation.
