@@ -222,6 +222,7 @@ Landed on 2026-11-24:
 - `backlog-26-lowering-commits`: a lowering (a demotion, revocation or retirement) commits to the logs below it, so a record below naming a head from before it is checked only where the lowering commits to it; a write that lowers its own account reserves the lowering for its asker; held relays are bounded per opening and go with each new epoch.
 - `backlog-42-journal-base`: retention keeps the commit a block's journal rests on (and a merge naming it) for as long as the journal names it; a merged seal's base is checked before the write transaction.
 - `host-adapter-5d3b-5d4`: the accounts logic moves into be-host-stack's `accounts::Book`, which be-host and the stack's instance both use (the instance keeps its own accounts until 5f); be3:stack's `core`/`ask-core` serve them. Apps compile modules from bytes and spawn them in a protocol of their own (be-wasm-guest-asking shows one the host doesn't know); an app's instances and compiles under way share its bound.
+- `flake-relay-owes-a-frame`: a root owes the frame that shows what its host forwarded an app, so a host waiting for its root to settle no longer ends between the relay and the app's own frame request (the checklist-on-canvas flake).
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
