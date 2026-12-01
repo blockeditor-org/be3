@@ -76,7 +76,10 @@ interface host {
     /// replica hears `replica.sealed`. The host keeps this device's journal likewise.
     /// `journal-parts` are the parts this replica put (`part-writer`) that the state names: the
     /// server keeps them while the journal's base names them.
+    /// `epoch` is the opening that asked it (`opening.epoch`): one an earlier
+    /// opening asked is still published, but answers that opening alone.
     publish: async func(
+        epoch: u64,
         expected: option<commit-id>,
         merging: option<merging>,
         content: written,
@@ -171,8 +174,10 @@ interface host {
     /// submitted (`opening.kept-submissions`), not as sent, and drops those
     /// kept under fewer restarts. Opened again after a stop, a replica sends
     /// each carried edit as it holds it, since the edits given again as
-    /// typed were made on content the restart replaced.
-    keep-carried: async func(restarts: u64, submissions: list<kept-submission>);
+    /// typed were made on content the restart replaced. `epoch` is the opening
+    /// that carried them (`opening.epoch`): one an earlier opening sent is let go,
+    /// as the opening after it carries what it holds itself.
+    keep-carried: async func(epoch: u64, restarts: u64, submissions: list<kept-submission>);
 
     /// The journal starts from `base` with no new commit: the last one out
     /// restarting it, or a new build starting it over. `restarts` is the run

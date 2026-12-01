@@ -813,6 +813,7 @@ impl Module {
             }
             Effect::Publish {
                 replica,
+                epoch,
                 token,
                 expected,
                 merging,
@@ -825,6 +826,7 @@ impl Module {
                 let journal_parts = journal_parts.into_iter().collect();
                 let pending = ops::with_parent(replica, || {
                     host::publish(
+                        epoch,
                         expected,
                         merging,
                         content,
@@ -1002,9 +1004,11 @@ impl Module {
             }
             Effect::KeepCarried {
                 replica,
+                epoch,
                 restarts,
                 submissions,
-            } => ops::with_parent(replica, || host::keep_carried(restarts, submissions)).detach(),
+            } => ops::with_parent(replica, || host::keep_carried(epoch, restarts, submissions))
+                .detach(),
             Effect::Rebase {
                 replica,
                 base,

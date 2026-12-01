@@ -15,6 +15,8 @@ pub(crate) enum Effect {
     },
     Publish {
         replica: ReplicaId,
+        /// The opening that asked it (`Opened::epoch`).
+        epoch: u64,
         token: Token,
         expected: Option<CommitId>,
         merging: Option<Merging>,
@@ -85,6 +87,8 @@ pub(crate) enum Effect {
     /// Keeps the submissions of edits carried over a restart, not sent yet (`host.keep-carried`).
     KeepCarried {
         replica: ReplicaId,
+        /// The opening that carried them (`Opened::epoch`).
+        epoch: u64,
         restarts: u64,
         submissions: Vec<be_sdk_type_api::KeptSubmission>,
     },

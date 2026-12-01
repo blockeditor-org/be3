@@ -928,14 +928,29 @@ impl State {
         state
     }
 
+    /// Bumps `unsent_revision` when `block` is set aside: what `Peer::unsent` lists of it (its
+    /// kept edits, whether it may be edited, its name) may have changed.
+    fn unsent_changed(&mut self, block: Uuid) {
+        if self.unsent.contains_key(&block) {
+            self.unsent_revision += 1;
+        }
+    }
+
     /// Keeps `summary` as its block's, moving it in `placed` from its old parent to its new one.
     fn keep(&mut self, summary: BlockSummary) {
         let id = summary.id;
         let parent = summary.parent;
-        if let Some(old) = self
-            .summaries
-            .insert(id, summary)
-            .and_then(|old| old.parent)
+        let (access, metadata) = (summary.access, summary.metadata.clone());
+        let old = self.summaries.insert(id, summary);
+        // What the unsent list says of it, whether it may be edited again and its name, is read
+        // from its summary.
+        if old
+            .as_ref()
+            .is_none_or(|old| old.access != access || old.metadata != metadata)
+        {
+            self.unsent_changed(id);
+        }
+        if let Some(old) = old.and_then(|old| old.parent)
             && Some(old) != parent
         {
             self.unplace(old, id);
@@ -949,6 +964,7 @@ impl State {
         let Some(old) = self.summaries.remove(&block) else {
             return false;
         };
+        self.unsent_changed(block);
         if let Some(parent) = old.parent {
             self.unplace(parent, block);
         }
@@ -2417,9 +2433,7 @@ impl Refs {
             return Ok(false);
         }
         if state.open_edits.get(&block) != Some(&edits) {
-            if state.unsent.contains_key(&block) {
-                state.unsent_revision += 1;
-            }
+            state.unsent_changed(block);
             state.open_edits.insert(block, edits.clone());
             rows.push(row(Table::OpenEdits, block.as_bytes().to_vec(), &edits));
         }
@@ -2434,6 +2448,7 @@ impl Refs {
         let Some(kept) = state.open_edits.remove(&block) else {
             return Ok(());
         };
+        state.unsent_changed(block);
         let aside = state.set_aside.entry(block).or_default();
         aside.push(SetAside {
             id: Uuid::new_v4(),
@@ -3101,7 +3116,10 @@ impl Refs {
                     });
                 }
                 for (table, gone_too) in [
-                    (Table::OpenEdits, state.open_edits.remove(block).is_some()),
+                    (Table::OpenEdits, {
+                        state.unsent_changed(*block);
+                        state.open_edits.remove(block).is_some()
+                    }),
                     (Table::SetAside, state.set_aside.remove(block).is_some()),
                 ] {
                     if gone_too {
@@ -3344,6 +3362,7 @@ impl Refs {
             }
         }
         if state.open_edits.remove(&block).is_some() {
+            state.unsent_changed(block);
             rows.push(Row {
                 table: Table::OpenEdits,
                 key: block.as_bytes().to_vec(),

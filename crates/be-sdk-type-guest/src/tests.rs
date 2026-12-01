@@ -1538,6 +1538,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 journal_state,
                 journal_parts,
                 restarts,
+                ..
             } if !self.stalled => {
                 if journal_state
                     .as_ref()
