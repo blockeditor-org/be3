@@ -2863,10 +2863,26 @@ Each step lands on its own.
          `in_a_guest::tests`: a local account's stack in `be-host-stack-guest-testing` counts on
          a counter block, and another instance on the same directory reads the count; with
          be-host-base's `spawn_request` and `set_utc_offset` exercised there too.
-       - 5d2b. Its type modules spawned through `be3:sandbox` (a `types` staged source the
-         loader maps to `NAME.wasm` and its `NAME.sha256` tag), replacing `run_in_process`.
+       - 5d2b. Its type modules spawned through `be3:sandbox`, replacing `run_in_process`.
          Tested by a guest stack that signs in to a harness server and opens a counter block
-         through the counter's type module.
+         through the counter's type module. The design:
+         - The sandbox is a grant like `net` (`grant.sandbox`), answered at the instance's end
+           as 5a's capabilities are, so the stack's modules start without its spawner's steps:
+           be-wasm-host's `Capable` takes a list of granted interfaces beside its own
+           (`capabilities::Interface`: `accepts` a start, `call`, `canceled`, `poll`), and
+           be-wasm-sandbox-host's `Server` is one, made per instance by the root's server
+           (`Capabilities::sandbox`), waking the instance through its inbox.
+         - A type module is a pure guest staged beside its app: `source` gains
+           `type-module({app, seed})`, which the loader maps to the manifest's `block_types`
+           module (`NAME.wasm`) and the sandbox spawns as be-block-type-host's `wasm` does,
+           `Host::pure` with the seed, not as an app. An instance granted the sandbox may spawn
+           only type modules (as an app's spawns only its workers) and compiles nothing until
+           5d4.
+         - Its session tag (`NAME.sha256`) comes in the apps the stack is handed: what the root
+           hands `discovery::adopt` carries each type module's tag, read where the module is.
+         - be-block-type-host gains a guest `Source` over `guest::sandbox::Instance` (a
+           `Channel` whose `step` sends and whose `next` task feeds `Event::Ran`), which
+           `types::staged` uses in a guest.
      - 5d3. `crates/be-stack`, the entry, and `be3:stack`'s first calls (`saving`, `core` with
        accounts), tested by a root that spawns it.
      - 5d4. Apps compile and spawn modules from bytes (the user's requirement): an ordinary
