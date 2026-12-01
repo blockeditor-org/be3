@@ -380,12 +380,12 @@ fn accounts(members: Vec<be_sdk_api::BlockMember>) -> Vec<Uuid> {
 
 fn replica_of(instances: &mut Instances, block: Uuid) -> Option<OpId> {
     let entry = instances.entries.get(&INSTANCE)?;
-    if let Some(op) = entry.held.replica(block) {
+    if let Some(op) = entry.blocks.held.replica(block) {
         return Some(op);
     }
     let own = entry.role.block().filter(|own| own.id == block)?;
     let content_type = entry
-        .content
+        .blocks.content
         .as_ref()
         .map_or(own.block_type, |link| link.content_type);
     Some(hold(instances, block, content_type))
@@ -409,7 +409,7 @@ fn from_replica(instances: &mut Instances, block: Uuid) -> Vec<ToEditor> {
     let replica = instances
         .entries
         .get(&INSTANCE)
-        .and_then(|entry| entry.held.replica(block));
+        .and_then(|entry| entry.blocks.held.replica(block));
     let mut frames = Vec::new();
     instances.relay(|op, frame| {
         if Some(op) == replica {

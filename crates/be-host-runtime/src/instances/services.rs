@@ -152,17 +152,17 @@ impl Instances {
     /// closes, and one still opening closes once it opens. Answers whether `op` was either.
     pub(super) fn preview_ended(&mut self, op: OpId) -> bool {
         for entry in self.entries.values_mut() {
-            if let Some(preview) = entry.revision_previews.remove(&op) {
+            if let Some(preview) = entry.blocks.revision_previews.remove(&op) {
                 if let Some(block) = preview.block() {
                     revisions::release(block);
                 }
-                if let Some(work) = self.services.serving.remove(&op) {
+                if let Some(work) = self.serving.services.serving.remove(&op) {
                     work.aborted.abort();
                 }
                 return true;
             }
             let asked = entry
-                .revision_previews
+                .blocks.revision_previews
                 .values_mut()
                 .find(|preview| preview.asked.as_ref().map(Reply::op) == Some(op));
             if let Some(preview) = asked {
@@ -179,7 +179,7 @@ impl Instances {
             instance,
             aborted: aborted.clone(),
         };
-        self.services.serving.insert(op, work);
+        self.serving.services.serving.insert(op, work);
         aborted
     }
 
@@ -191,7 +191,7 @@ impl Instances {
         let aborted = self.work(instance, reply.op()).flag();
         Answering {
             sender: self.mail.answers.1.clone(),
-            epoch: self.epoch,
+            epoch: self.serving.epoch,
             instance,
             reply,
             aborted,
@@ -199,11 +199,11 @@ impl Instances {
     }
 
     fn answer_now<T, E: wire::Encode<T>>(&mut self, reply: Reply<T, E>, answer: T) {
-        self.services.answers.push(reply.answer(&answer));
+        self.serving.services.answers.push(reply.answer(&answer));
     }
 
     fn refuse(&mut self, call: Call, error: OpError) {
-        self.services.answers.push(call.refuse(error));
+        self.serving.services.answers.push(call.refuse(error));
     }
 
     fn scoped(
@@ -246,9 +246,9 @@ impl Instances {
                     .and_then(|entry| entry.role.block())
                     .map(|own| own.id);
                 let block = Uuid::from_bytes(*block);
-                let made_here = !self.app_id.is_empty()
-                    && be_host_stack::made_by_app_in_unfiled(block, &self.app_id);
-                !self.block_agents
+                let made_here = !self.serving.app_id.is_empty()
+                    && be_host_stack::made_by_app_in_unfiled(block, &self.serving.app_id);
+                !self.serving.block_agents
                     || (!made_here
                         && own.is_none_or(|own| {
                             !be_host_stack::with_graph(|graph| graph.is_within(block, own))
@@ -258,7 +258,7 @@ impl Instances {
             Call::RotateAgentToken { .. }
             | Call::RemoveAgent { .. }
             | Call::TerminalHostBinary { .. }
-            | Call::TerminalHostBuild { .. } => !self.block_agents,
+            | Call::TerminalHostBuild { .. } => !self.serving.block_agents,
             _ => false,
         }
     }
@@ -269,7 +269,7 @@ impl Instances {
     /// at View or below, on a block it made in this run), as the editor framework does for a
     /// settings kind every member reads: that names no one, though the app can copy what it reads into such a block.
     fn refuses_sharing(&self, instance: EditorInstanceId, call: &Call) -> bool {
-        if self.sharing {
+        if self.serving.sharing {
             return false;
         }
         match call {
@@ -288,7 +288,7 @@ impl Instances {
                 let made = self
                     .entries
                     .get(&instance)
-                    .is_some_and(|entry| entry.made.contains(&block));
+                    .is_some_and(|entry| entry.blocks.made.contains(&block));
                 !(opening && made)
             }
             Call::ListAccess { .. }
@@ -306,12 +306,12 @@ impl Instances {
     /// made once the server took the create and the block is still the app's, refused once it
     /// is not, held while the create is this device's alone.
     pub(super) fn settle_openings(&mut self) {
-        for opening in std::mem::take(&mut self.services.openings) {
+        for opening in std::mem::take(&mut self.serving.services.openings) {
             if opening.answering.withdrawn() {
                 continue;
             }
             match made_state(opening.block, &opening.created_by) {
-                Made::Waiting => self.services.openings.push(opening),
+                Made::Waiting => self.serving.services.openings.push(opening),
                 Made::Lost => opening.answering.send(Err(Failure::Denied)),
                 Made::Taken => {
                     let answering = opening.answering;
@@ -394,11 +394,11 @@ impl Instances {
                     return;
                 };
                 entry
-                    .revision_previews
+                    .blocks.revision_previews
                     .insert(op, RevisionPreview::default());
-                self.owners.insert(op, instance);
+                self.serving.owners.insert(op, instance);
                 self.work(instance, op);
-                let (sender, epoch) = (self.mail.answers.1.clone(), self.epoch);
+                let (sender, epoch) = (self.mail.answers.1.clone(), self.serving.epoch);
                 let asked = revisions::Asked::Preview(commit);
                 revisions::request(Uuid::from_bytes(block), asked, move |previewed| {
                     if let revisions::Answered::Previewed(previewed) = previewed {
@@ -415,10 +415,10 @@ impl Instances {
                 let Some(preview) = self
                     .entries
                     .get_mut(&instance)
-                    .and_then(|entry| entry.revision_previews.get_mut(&this.op()))
+                    .and_then(|entry| entry.blocks.revision_previews.get_mut(&this.op()))
                 else {
                     let canceled = (reply.into_op(), Outcome::Err(OpError::Canceled));
-                    return self.services.answers.push(canceled);
+                    return self.serving.services.answers.push(canceled);
                 };
                 match preview.opened.clone() {
                     Some(opened) => {
@@ -429,7 +429,7 @@ impl Instances {
                     None => {
                         if let Some(earlier) = preview.asked.replace(reply) {
                             let canceled = (earlier.into_op(), Outcome::Err(OpError::Canceled));
-                            self.services.answers.push(canceled);
+                            self.serving.services.answers.push(canceled);
                         }
                     }
                 }
@@ -565,7 +565,7 @@ impl Instances {
                 blocks,
                 holder,
             } => {
-                self.services.answers.push(reply.answer(&()));
+                self.serving.services.answers.push(reply.answer(&()));
                 let holder = Uuid::from_bytes(holder);
                 if blocks.is_empty() {
                     super::cuts::record([]);
@@ -690,12 +690,12 @@ impl Instances {
                 // An app without `sharing` gets here only to open a block it made: that waits
                 // for the server to take the create, so a block it named that the server
                 // already holds, unseen here, is never opened.
-                if !self.sharing {
+                if !self.serving.sharing {
                     let created_by = self.created_by();
                     match made_state(block, &created_by) {
                         Made::Taken => {}
                         Made::Waiting => {
-                            self.services.openings.push(Opening {
+                            self.serving.services.openings.push(Opening {
                                 block,
                                 access,
                                 created_by,
@@ -740,7 +740,7 @@ impl Instances {
                 let answering = self.answering(instance, reply);
                 match self.shell == Some(instance) {
                     true => {
-                        crate::runtime::ask_phone_layout(&self.app_id, instance, on);
+                        crate::runtime::ask_phone_layout(&self.serving.app_id, instance, on);
                         self.phone_layout = on;
                         answering.send(Ok(()));
                     }
@@ -846,7 +846,7 @@ impl Instances {
             }
             Call::ListData { reply } => {
                 let answering = self.answering(instance, reply);
-                discovery::data_listing(&self.app_id, move |index| {
+                discovery::data_listing(&self.serving.app_id, move |index| {
                     answering.send_or_fail(index.and_then(|index| {
                         serde_json::from_slice(&index)
                             .map_err(|error| format!("the data index is {error}"))
@@ -855,7 +855,7 @@ impl Instances {
             }
             Call::ReadData { reply, path } => {
                 let answering = self.answering(instance, reply);
-                discovery::data(&self.app_id, &path, move |body| {
+                discovery::data(&self.serving.app_id, &path, move |body| {
                     answering.send_or_fail(body)
                 });
             }
@@ -866,7 +866,7 @@ impl Instances {
         if self.fetch_ended(op) || self.preview_ended(op) {
             return;
         }
-        let Some(work) = self.services.serving.remove(&op) else {
+        let Some(work) = self.serving.services.serving.remove(&op) else {
             return;
         };
         work.aborted.abort();
@@ -874,7 +874,7 @@ impl Instances {
 
     pub(super) fn withdraw_all(&mut self, instance: EditorInstanceId) {
         let ops: Vec<OpId> = self
-            .services
+            .serving.services
             .serving
             .iter()
             .filter(|(_, work)| work.instance == instance)
@@ -884,31 +884,31 @@ impl Instances {
             self.withdraw(op);
         }
         // An instance that stops waits on no opening.
-        self.services
+        self.serving.services
             .openings
             .retain(|opening| opening.answering.instance != instance);
         self.forget_fetches(Some(instance));
     }
 
     pub(super) fn forget_services(&mut self) {
-        self.services.openings.clear();
+        self.serving.services.openings.clear();
         self.forget_fetches(None);
-        for (_, work) in self.services.serving.drain() {
+        for (_, work) in self.serving.services.serving.drain() {
             work.aborted.abort();
         }
-        self.services.answers.clear();
+        self.serving.services.answers.clear();
     }
 
     pub(super) fn service_answered(&mut self, delivered: Delivered) {
-        let live = delivered.epoch == self.epoch
+        let live = delivered.epoch == self.serving.epoch
             && self.entries.contains_key(&delivered.instance)
             && self
-                .services
+                .serving.services
                 .serving
                 .get(&delivered.op)
                 .is_some_and(|work| work.instance == delivered.instance);
         if live {
-            self.services.serving.remove(&delivered.op);
+            self.serving.services.serving.remove(&delivered.op);
         }
         let instance = delivered.instance;
         let outcome = match delivered.answer {
@@ -917,7 +917,7 @@ impl Instances {
                 let held = self
                     .entries
                     .get_mut(&instance)
-                    .and_then(|entry| entry.revision_previews.get_mut(&delivered.op))
+                    .and_then(|entry| entry.blocks.revision_previews.get_mut(&delivered.op))
                     .filter(|_| live);
                 let Some(held) = held else {
                     if let Ok(preview) = previewed {
@@ -930,7 +930,7 @@ impl Instances {
                     return;
                 };
                 let previewed = previewed.map(|preview| self.local(instance, preview.into_bytes()));
-                self.services.answers.push(asked.answer(&previewed));
+                self.serving.services.answers.push(asked.answer(&previewed));
                 return;
             }
             Answer::Imported(imported) => {
@@ -951,13 +951,13 @@ impl Instances {
             }
         };
         if live {
-            self.services.answers.push((delivered.op, outcome));
+            self.serving.services.answers.push((delivered.op, outcome));
         }
     }
 
     pub fn take_answers(&mut self) -> Vec<(OpId, Outcome)> {
         let desk = self.mail.desk;
         desk.deliver(self);
-        std::mem::take(&mut self.services.answers)
+        std::mem::take(&mut self.serving.services.answers)
     }
 }
