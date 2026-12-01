@@ -466,6 +466,7 @@ mod a_resting_pointer_stays_on_the_same_pixel_when_the_zoom_changes;
 mod a_reused_or_resumed_rich_layout_breaks_lines_as_a_fresh_one_would;
 mod a_roving_focus_keeps_one_tab_stop_that_follows_the_focus;
 mod a_row_added_to_a_for_each_keeps_the_sizes_the_rows_beside_it_chose;
+mod a_row_another_list_declines_glides_back_and_is_said_nowhere;
 mod a_row_carried_into_another_list_opens_a_gap_and_drops_into_it;
 mod a_row_flicked_out_of_its_list_leaves_at_once_and_drops_where_it_is_let_go;
 mod a_row_let_go_away_from_every_list_glides_home_without_the_list_jumping;
@@ -3146,6 +3147,8 @@ pub(crate) struct ReorderLists {
     pub(crate) moves: crate::reactive::Signal<Vec<(usize, unstyled::ReorderMove<u32, u32>)>>,
     pub(crate) disabled: crate::reactive::Signal<bool>,
     pub(crate) refuses: Option<usize>,
+    /// A list whose app hears a drop and leaves its rows as they were.
+    pub(crate) declines: Option<usize>,
 }
 
 impl ReorderLists {
@@ -3156,6 +3159,7 @@ impl ReorderLists {
             moves: create_signal(Vec::new()),
             disabled: create_signal(false),
             refuses: None,
+            declines: None,
         }
     }
 
@@ -3176,6 +3180,7 @@ pub(crate) fn reorder_lists(state: ReorderLists) -> Document {
         moves,
         disabled,
         refuses,
+        declines,
     } = state;
     build_node(move || {
         let column = move |column: usize| {
@@ -3198,6 +3203,10 @@ pub(crate) fn reorder_lists(state: ReorderLists) -> Document {
                             />
                         }}
                         on_move={move |moved: ReorderMove<u32, u32>| {
+                            moves.update(|moves| moves.push((column, moved.clone())));
+                            if declines == Some(column) {
+                                return;
+                            }
                             lists.update(|lists| {
                                 for list in lists.iter_mut() {
                                     list.retain(|key| *key != moved.payload);
@@ -3209,7 +3218,6 @@ pub(crate) fn reorder_lists(state: ReorderLists) -> Document {
                                     .map_or(0, |at| at + 1);
                                 list.insert(at, moved.payload);
                             });
-                            moves.update(|moves| moves.push((column, moved)));
                         }}
                     >|reorder: ReorderHandle<u32, u32>|
                         <List spacing=0.0>
