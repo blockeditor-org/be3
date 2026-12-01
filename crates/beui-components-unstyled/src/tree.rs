@@ -12,7 +12,7 @@ use crate::menu_popup::MenuStyle;
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::reorder::{Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle};
 use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
-use crate::keyed::{KeyedFocus, menu_of, with_menu};
+use crate::roving::{Roving, menu_of, with_menu};
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -69,7 +69,7 @@ impl<K> Clone for TreeMenus<K> {
 
 impl<K> Copy for TreeMenus<K> {}
 
-pub use crate::keyed::TreeRowMenu;
+pub use crate::roving::TreeRowMenu;
 
 pub struct TreeRowHandle<K> {
     pub key: K,
@@ -119,7 +119,7 @@ pub struct TreeRevealHandle {
 
 struct State<K: 'static> {
     list: NodeRef,
-    keyed: KeyedFocus<K>,
+    keyed: Roving<K>,
     keys: Memo<Vec<K>>,
     item: Func<K, TreeItem>,
     selected: Memo<Option<K>>,
@@ -220,7 +220,7 @@ where
             .filter(|key| selected.get().as_ref() != Some(key))
     });
     let burial = create_selector(move || buried.get());
-    let keyed = KeyedFocus::new(keys, selected);
+    let keyed = Roving::new(keys, selected);
     let (focus, focused, tab_stops) = (keyed.focus, keyed.focused, keyed.tab_stops);
     let edited = create_selector(move || editing.get());
 

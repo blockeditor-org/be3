@@ -6,7 +6,7 @@ use std::hash::Hash;
 
 use accesskit::{Node, Role};
 
-use crate::keyed::{KeyedFocus, menu_of, with_menu};
+use crate::roving::{Roving, menu_of, with_menu};
 use crate::tree::TreeMenus;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -31,7 +31,7 @@ pub struct TileHandle<K> {
 }
 
 struct State<K: 'static> {
-    keyed: KeyedFocus<K>,
+    keyed: Roving<K>,
     keys: Memo<Vec<K>>,
     item: Func<K, TileItem>,
     on_select: Callback<K>,
@@ -114,7 +114,7 @@ where
     let keys = create_memo(move || keys.get());
     let selected = create_memo(move || selected.get());
     let selection = create_selector(move || selected.get());
-    let keyed = KeyedFocus::new(keys, selected);
+    let keyed = Roving::new(keys, selected);
     let (focused, tab_stops) = (keyed.focused, keyed.tab_stops);
     let grid = NodeRef::new();
     let state = State {
