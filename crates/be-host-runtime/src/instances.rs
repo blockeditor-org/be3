@@ -3059,6 +3059,10 @@ impl Instances {
         let mut live = 0;
         let mut shown_tabs = HashSet::default();
         let layers = host_anchored(screen, &entry.anchored, region);
+        let framing = self
+            .framing(instance)
+            .filter(|(view, ..)| *view == region)
+            .map(|(_, child, _)| child);
         if let Some(report) = &screen.report {
             let painted: Vec<Rect> = report
                 .painted
@@ -3235,6 +3239,7 @@ impl Instances {
                 frame_owner: matches!(mode, ChildMode::Active | ChildMode::Live)
                     && !screen.frame_revoked.contains(&child.child),
                 own_frame: child.own_frame,
+                takes_frame: layer.is_none() && framing == Some(child.child),
                 top_bar: child.top_bar,
                 content,
                 rect: child_rect,
@@ -3326,9 +3331,13 @@ impl Instances {
         self.framing(instance)
     }
 
+    /// The child that takes the frame of `instance`'s content view over, if any: the first
+    /// active or live block placed without a frame of its own, not taken back and with a
+    /// positive rect, in a content view with a frame. By its view, its id and its block.
     fn framing(&self, instance: EditorInstanceId) -> Option<(ViewId, ChildId, Uuid)> {
         let view = self.content_view(instance);
         let screen = self.entries.get(&instance)?.screens.get(&view)?;
+        screen.request.frame?;
         screen
             .children
             .children

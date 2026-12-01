@@ -7,9 +7,8 @@ child goes over its placer only when it has to: it takes the placer's frame over
 live block placed without a frame of its own, in a view with a frame), or its placement asks for
 `ChildLayer::Above`. Active, live and in-place children are no exception. One placed with a frame
 of its own (every workspace tab's editor) lies under its placer too. be-sdk-root
-(`Children::layers`) and be-host's compositor (`HostChild::is_over_placer`) apply the rule.
-be-host does not check that the placer's view has a frame, so it also puts over its placer an
-active or live block without a frame of its own placed in a view without one.
+(`Children::layers`) and be-host's compositor (`HostChild::is_over_placer`) apply the rule, each
+taking the child that takes the frame from the same rule (`framing` in each) that sizes it.
 
 ## Why
 

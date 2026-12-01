@@ -19,6 +19,7 @@ pub(super) fn child(clip: Rect) -> HostChild {
         child: ChildId(7),
         frame_owner: false,
         own_frame: false,
+        takes_frame: false,
         top_bar: TopBar::Hidden,
         content: HostContent::Window(HostWindowId(1)),
         rect: clip,
