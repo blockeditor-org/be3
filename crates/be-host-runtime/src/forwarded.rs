@@ -183,6 +183,27 @@ impl Forwarded {
         true
     }
 
+    /// Takes the focus the shell reports (`ShellMessage::Focused`: the tab shown, or a
+    /// container revealed in its files) as the host's, which every editor's focused block
+    /// answers, as be-host's own UI takes it from its shell. What another editor reports is
+    /// not the host's.
+    pub fn shell_focus(&self, instance: EditorInstanceId, messages: &[ShellMessage]) {
+        if !self.is_shell(instance) {
+            return;
+        }
+        for message in messages {
+            if let ShellMessage::Focused(focus) = message {
+                crate::set_focus(
+                    focus.block_id.map(|block_id| {
+                        (Uuid::from_bytes(block_id), Uuid::from_bytes(focus.block_type))
+                    }),
+                    focus.editor.map(Uuid::from_bytes),
+                    focus.via.iter().copied().map(Uuid::from_bytes).collect(),
+                );
+            }
+        }
+    }
+
     /// Whether the editor `instance` is the shell (`set_shell`).
     pub fn is_shell(&self, instance: EditorInstanceId) -> bool {
         self.shell == Some(instance)
@@ -297,6 +318,8 @@ impl Forwarded {
     /// what the services it asked for answered, and what it watches. The frames that say it,
     /// for the root to relay.
     pub fn step(&mut self) -> Vec<Vec<u8>> {
+        // The focus the shell reported, which a root's editors hear as be-host's own do.
+        self.instances.set_focus(crate::runtime::focus());
         // What the host publishes (be-host-base's watches: be3:desktop's windows, the desktop's
         // bar), as be-host's own runtimes hear it (`Watches::published`), taken once it changed.
         let revision = be_host_base::watches::revision();

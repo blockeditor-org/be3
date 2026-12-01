@@ -287,6 +287,10 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
                 close_window(core, &editors.shown, served, (instance, editor), child);
             }
         }
+        // The block the shell says has the focus is the host's.
+        if let Some(forwarded) = served.get_mut(&instance) {
+            forwarded.shell_focus(EditorInstanceId(editor), &messages);
+        }
         // Only a dialog's placer's status says what it told: a block's editor's are dropped.
         let dialog = editors
             .opened
