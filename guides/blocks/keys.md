@@ -360,14 +360,20 @@ organization's id) and refuses an append, retirements included, that leaves
 one out or commits to one before the lowered account's last record there
 (`access::commits_below`, `ErrorCode::BelowMoved`). A device asks what an
 entry must commit to (`query.below`, answered only for the caller's own entry
-that follows the log at its head; a retirement's comes with `recovery-key`,
-`SignedLog::below`) and signs it again (`Entry::committing`) before each write
-that carries a lowering (`Peer::commit_below`); a write refused as
-`BelowMoved` (a lowered account's record landed below meanwhile) is asked for
-and signed again, at most `BELOW_TRIES` times, after which it fails as
+that follows the log at its head, of a block the caller knows of; a
+retirement's comes with `recovery-key`, `SignedLog::below`) and signs it again
+(`Entry::committing`) before each write that carries a lowering
+(`Peer::commit_below`). Asking reserves the lowering for the asker
+(`access::RESERVED`): until it lands, or for `RESERVATION` (30 s), a record an
+account it lowers signs below on that log's authority is refused, so the
+account being lowered cannot keep moving the logs below to starve it, and an
+honest lowerer lands at its first write. A write refused as `BelowMoved` all
+the same (the reservation lapsed before it was written) is asked for and
+signed again, at most `BELOW_TRIES` times, after which it fails as
 `BelowMoved` with nothing of it landed, and the person is told the lowering was
-not made. A lowering sent again after its answer was lost goes first as it was,
-so the server still finds it if it landed. A server that answers too little has
+not made. A retirement refused so is not tried again: taking the new phrase
+fails, to be tried afresh. A lowering sent again after its answer was lost
+goes first as it was, so the server still finds it if it landed. A server that answers too little has
 only honest records refused, failing closed
 (decisions/a_lowering_commits_to_the_logs_below.md). The kept log keeps both
 by place (`KeptPlace`).
@@ -1313,6 +1319,22 @@ who lost access. Cited from code by these names.
   entry's sequence, floor and arrival as the server assigned them, its OpId,
   base and payload as its author sent them), so a participant that applied a
   different order reports the fork.
+- **Commitments below, as served.** `answer` reads the log above as served
+  now: a server serving it cut off at the head a record names shows no
+  lowering after it, and the record checks. Only what a device kept of that log
+  (a shorter one is withheld) or a head compared with another device ("Forks")
+  catches it, as for any withheld lowering.
+- **A key named anew without a retirement.** A grant, administrator or member
+  record naming other keys for an account changes the key its later records
+  are checked with, but lowers no one and retires nothing, so it commits to
+  nothing below: whoever holds the account's earlier key, with the server, can
+  still sign a record below naming a head before it.
+- **What `below` tells.** A device allowed to lower an account learns the ids
+  and heads of every block where that account signed on the log's authority,
+  blocks it no longer views among them (moved out from under the log); the
+  lowering then carries them, kept whole on the paths of readers below. Asking
+  also holds off that account's records below for `RESERVATION` though the
+  asker never lowers it, which a manager who may lower it could do anyway.
 - **Stale links between.** A record on `Authority::Inherited` names each block
   of its chain as of a head of its signer's choosing, and only the last link's
   log is covered by "Commitments below": a block moved out from under an

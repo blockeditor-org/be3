@@ -3,12 +3,12 @@ use be_block_graph::Access;
 
 /// Revoking a manager of a folder commits to the logs below where they granted on its
 /// authority, at their heads (`be_block_keys::Below`; guides/blocks/keys.md, "Commitments
-/// below"), which the server checks. A revocation whose commitments a log below moved past
-/// before it was written (the revoked manager granted there meanwhile) is refused as
-/// `BelowMoved`, and signed again with what the server says now, so it lands; what the manager
-/// granted before still checks for a reader below.
+/// below"), which the server checks. Asking what to commit to reserves the revocation: the
+/// manager being revoked, racing to grant below on the folder's authority meanwhile, is
+/// refused, so the logs below hold still and the revocation lands at its first write, however
+/// the manager races it. What they granted before still checks for a reader below.
 #[tokio::test]
-async fn a_revocation_above_commits_to_the_logs_below_and_is_signed_again_when_one_moves() {
+async fn a_revocation_above_commits_to_the_logs_below_however_its_subject_races_it() {
     let harness = Harness::start().await;
     let admin = harness.owner("admin@example.com").await;
     let bob = harness.member(&admin, "bob@example.com").await;
@@ -31,20 +31,6 @@ async fn a_revocation_above_commits_to_the_logs_below_and_is_signed_again_when_o
     bob.share(note, carol.account(), Access::View, &carol_identity)
         .await
         .unwrap();
-
-    // The admin signs Bob's revocation and asks what it commits to, as a write does.
-    let mut revocation = vec![
-        admin
-            .grant_op(team, bob.account(), Access::None, None)
-            .await
-            .unwrap(),
-    ];
-    admin.commit_below(&mut revocation).await.unwrap();
-    let committed = |op: &be_block_protocol::Op| {
-        be_block_keys::Entry::decode(op.log_records()[0])
-            .unwrap()
-            .below
-    };
     let note_head = || async {
         admin
             .access_log(note)
@@ -54,24 +40,41 @@ async fn a_revocation_above_commits_to_the_logs_below_and_is_signed_again_when_o
             .unwrap()
             .hash()
     };
+    let committed = vec![be_block_keys::Below {
+        block: note.into_bytes(),
+        head: note_head().await,
+    }];
+
+    // The admin signs Bob's revocation and asks what it commits to, as a write does.
+    let mut revocation = vec![
+        admin
+            .grant_op(team, bob.account(), Access::None, None)
+            .await
+            .unwrap(),
+    ];
+    admin.commit_below(&mut revocation).await.unwrap();
     assert_eq!(
-        committed(&revocation[0]),
-        vec![be_block_keys::Below {
-            block: note.into_bytes(),
-            head: note_head().await,
-        }],
+        be_block_keys::Entry::decode(revocation[0].log_records()[0])
+            .unwrap()
+            .below,
+        committed,
         "the revocation commits to the note's log, where Bob granted on the folder's authority"
     );
 
-    // Meanwhile Bob grants Dave the note: its log moves past what the revocation commits to.
+    // Bob races to grant Dave the note on the folder's authority: refused while the revocation
+    // is reserved, so the note's log holds still.
     let dave_identity = bob.verified_identity(dave.account()).unwrap();
-    bob.share(note, dave.account(), Access::View, &dave_identity)
-        .await
-        .unwrap();
     assert!(
-        admin.resend(revocation).await,
-        "the revocation is signed again with what the server says now, and lands"
+        bob.share(note, dave.account(), Access::View, &dave_identity)
+            .await
+            .is_err(),
+        "a record below by the account being revoked waits on the revocation"
     );
+    assert_eq!(note_head().await, committed[0].head);
+    admin
+        .write_appending(revocation)
+        .await
+        .expect("the revocation lands at its first write");
     let revoked = admin.access_log(team).await.unwrap().pop().unwrap();
     assert!(
         matches!(
@@ -82,16 +85,16 @@ async fn a_revocation_above_commits_to_the_logs_below_and_is_signed_again_when_o
         ),
         "the folder's log ends in Bob's revocation"
     );
-    assert_eq!(
-        revoked.below,
-        vec![be_block_keys::Below {
-            block: note.into_bytes(),
-            head: note_head().await,
-        }]
+    assert_eq!(revoked.below, committed);
+    assert!(
+        bob.share(note, dave.account(), Access::View, &dave_identity)
+            .await
+            .is_err(),
+        "and once revoked, Bob grants nothing below"
     );
 
-    // Bob's grants, both made before the revocation, still check for a device of the admin's
-    // that reads the note's log from its root, against the folder's log with the revocation.
+    // Bob's grant, made before the revocation, still checks for a device of the admin's that
+    // reads the note's log from its root, against the folder's log with the revocation.
     let laptop = harness
         .device(&admin, &refs::RefsDb::memory(), &MemoryStore::new())
         .await;
@@ -100,6 +103,9 @@ async fn a_revocation_above_commits_to_the_logs_below_and_is_signed_again_when_o
         .access_log(note)
         .await
         .expect("the note's log checks past the revocation, which commits to all of it");
-    assert_eq!(read.last().map(be_block_keys::Entry::hash), Some(note_head().await));
+    assert_eq!(
+        read.last().map(be_block_keys::Entry::hash),
+        Some(committed[0].head)
+    );
     harness.stop().await;
 }

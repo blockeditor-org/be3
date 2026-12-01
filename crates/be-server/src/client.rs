@@ -249,9 +249,12 @@ pub(crate) fn bound_may_read(query: &Query) -> bool {
         | Query::RecoveryKey
         | Query::Organizations
         | Query::Mailbox
-        // Only of an entry it signs that follows the log at its head: one revoking a grant of
-        // its blocks, or retiring its key.
-        | Query::Below { .. }
+        // Only of an entry it signs that follows a block's log at its head: one revoking a grant
+        // of its blocks. Not the organization's log, which is past its block.
+        | Query::Below {
+            kind: be_block_protocol::LogKind::Block,
+            ..
+        }
         // Its topic tells a block's agent only of its own blocks' keys (`put_keys`), so one
         // connected hears of a key sealed to it after it connected.
         | Query::Keys { .. }
@@ -264,6 +267,7 @@ pub(crate) fn bound_may_read(query: &Query) -> bool {
         | Query::Names(_)
         | Query::OwnerOffers
         | Query::Revocations { .. }
+        | Query::Below { .. }
         | Query::SigningKeys(_)
         | Query::Members
         | Query::Invitations

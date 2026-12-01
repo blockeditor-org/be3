@@ -2375,10 +2375,8 @@ impl ServerStore {
         .await
     }
 
-    /// The blocks offered to the caller in its organization (`query.owner-offers`), not yet
-    /// accepted or withdrawn, with who offered each.
     /// What the caller's next entry of a log must commit to below it (`query.below`,
-    /// `access::below`): of a block's log, only for a caller who views the block.
+    /// `access::below`): of a block's log, only for a caller who knows of the block.
     pub async fn below(
         &self,
         identity: Identity,
@@ -2391,10 +2389,12 @@ impl ServerStore {
             be_block_protocol::LogKind::Organization => be_block_keys::LogKind::Organization,
         };
         self.with_graph(identity.organization, move |_, graph, database| {
-            // A block's log only of a block the caller views: the entry must follow it besides.
+            // A block's log only of a block the caller knows of: the entry must follow it
+            // besides, which only someone who may sign there makes. Not View: one taken below it
+            // still revokes what is left of their own grant.
             let seen = visibility(identity);
             if kind == be_block_keys::LogKind::Block
-                && !(graph.contains(log) && seen.can_view(graph, log))
+                && !(graph.contains(log) && seen.access(graph, log).can_know_exists())
             {
                 return Err(refusal(graph, &seen, log, "visible"));
             }
@@ -2416,6 +2416,8 @@ impl ServerStore {
         .await
     }
 
+    /// The blocks offered to the caller in its organization (`query.owner-offers`), not yet
+    /// accepted or withdrawn, with who offered each.
     pub async fn owner_offers(
         &self,
         identity: Identity,
