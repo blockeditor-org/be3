@@ -2765,37 +2765,63 @@ Each step lands on its own.
                The quick open's selection and the caret kept across a restart go through the
                text's saved position (`keep_position`, `select_where_opened`), not checked yet
                under the root.
-             - The canvas's own input (the first group of 4g7g2d's list). Built: what a
-               child placed by a parent asks of a camera (a pan, a zoom about a point of its
-               view, its press on `pan-drag`) moves the nearest camera above it, as be-host's
-               `CameraOwner` routes it (`PlacedPanner`, `Children::placed_editors`); a child
-               taking its placer's frame is placed there even when its dock joined its
-               placer's, so it keeps no camera of its own and the host is told its placed
-               content; the layers a camera covers and the editors it places are read as the
-               settle shows them (`Child::shown_layer`), since `Child::layer` catches up only
-               once told, which left a child that just took the frame out; and two fingers on
-               a camera's content pinch it, the layer that heard the first hearing it
-               cancelled. `fit_on_an_active_child_fits_its_content_in_its_view` and
-               `a_second_finger_turns_a_pen_stroke_into_a_pinch` run under the root now.
+             - The canvas's own input (the first group of 4g7g2d's list). Built:
+               - What a card placed on a canvas asks of a camera (a pan, a zoom about a point
+                 of its view, its press on `pan-drag`) moves the nearest camera above it, as
+                 be-host's `CameraOwner` routes it (`PlacedPanner`, `Children::placed_editors`),
+                 one move at a time until the card laid out with it (`Cameras::awaiting`). A
+                 camera's covered layers are read as the settle shows them
+                 (`Children::covered_layers`, `Child::shown_layer`), since `Child::layer` catches
+                 up only once told; `Children::screens`, which the paintings and hits read,
+                 keeps `Child::layer` (reading it there lost a re-entered inner canvas its
+                 double-click).
+               - Two fingers on a camera's content pinch it, the layer that heard the first
+                 hearing it cancelled.
+               - The press that promotes a child is replayed in it (be-sdk-root's `handoff`, as
+                 be-host's `app_view/handoff.rs`): a press held, or a click ended within half a
+                 second, over the child as it is promoted is replayed from where it went down,
+                 the mouse moved there first since beui lands a button where the pointer last
+                 moved; one still held goes on to it (`Router::hand_down`), its placer hearing it
+                 cancelled; the child takes the keyboard as the press would give it. A child
+                 that takes the frame hears it once drawn at its new size and, for one handed a
+                 view of its world, laid out with another view than it had
+                 (`frame-report.laid-view`, new, the view a layout was laid out with). A new
+                 press abandons a hand-off still waiting (the tests stop the clock that would
+                 end it).
+               - be-host's camera and hand-off cancel a mouse press they take over as they did a
+                 finger's, rather than sending `pointer-left`, which left it held.
+               - A camera keeps the children taking its editor's frame that follow its view
+                 (`camera::Follower`) and tells each its place mapped through each move from the
+                 view its editor last laid it out with (`frame-report.laid-view`), as be-host's
+                 `view_rect` maps it.
+               Now under the root: `a_second_finger_turns_a_pen_stroke_into_a_pinch`,
+               `a_pan_and_zoom_editor_on_a_canvas_takes_the_frame_in_place_and_pans_with_it`.
                Left, these still running be-host's own UI:
-               - A child that follows its placer's view (`child-placement.follows-view`) moves
-                 a frame after the canvas under it: be-host maps its last rect from the view it
-                 was laid out at to the one it is about to send (`view_rect`); the root would
-                 need the view each placement was laid out against, and to tell the child's
-                 `place-content` through it as its placer's camera moves:
-                 `an_active_child_pans_in_the_frame_its_canvas_pans` (the wheel pans it under
-                 `drive`, not in the frame that took it).
-               - The press that promotes a child is not replayed in it (children.rs's Left,
-                 4g7b3; be-host's `app_view/handoff.rs`), so the click that activates a
-                 pan-and-zoom card does not select in it and the game's first drag is not a
-                 move: `a_pan_and_zoom_editor_on_a_canvas_takes_the_frame_in_place_and_pans_with_it`,
-                 `a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back`
-                 (whose board painting also differs by a shape), and likely
-                 `a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside`, whose
-                 inner canvas does not take the frame on its click.
+               - A child taking its placer's frame keeps its own moves, so `fit` on it does not
+                 fit it: the root hands it its place as its view, where be-host hands it the
+                 frame, so a reveal an inner canvas asks for its new text could never be met by
+                 moving the canvas under it, and routing it moved the canvas on and on. Handing
+                 such a child the frame as its view, as be-host does, is the fix at the source:
+                 `fit_on_an_active_child_fits_its_content_in_its_view`.
+               - The frame-taking child still moves a frame after the canvas under it, though
+                 it is told its mapped place with the camera's move: the view the root's camera
+                 hands reaches it through the host a frame later, where be-host's camera sets it
+                 before the app lays out: `an_active_child_pans_in_the_frame_its_canvas_pans`.
+               - A drag that starts outside an inner canvas that took the frame does not give
+                 the frame back: `a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside`
+                 (it now counts the focused pane too). Not found yet why; a click outside does.
+               - The game, entered again by a click on a square after Escape, does not take the
+                 frame back, or a click away does not hand the canvas its bars back (it varied):
+                 `a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back`,
+                 whose first drag is a move under the root now and whose paintings differ from
+                 be-host's only in the files' row of the open block.
+               - The canvas's selection bar shows under a pan-and-zoom editor that took its
+                 frame, which be-host hides (seen in that test's painting under the root).
                - A zoomed-out checklist's context menu is full size but stays within its card:
                  `a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size`.
                  Not looked into yet.
+               - `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it` failed once (its
+                 zoom-in moved nothing) and passed run alone.
              - The other groups of 4g7g2d's list (from the canvas tool bars on) are not
                looked at yet.
            With counterparts (whose paintings need not match be-host's since 4g7g2d): the
