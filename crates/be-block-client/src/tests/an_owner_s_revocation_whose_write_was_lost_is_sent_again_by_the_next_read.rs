@@ -24,7 +24,11 @@ async fn an_owner_s_revocation_whose_write_was_lost_is_sent_again_by_the_next_re
         "the revocation was not sent again"
     );
     assert!(lost.tablet.keys().is_unsure(lost.team).is_none());
-    assert!(lost.tablet.take_unlowered().is_empty());
+    assert_eq!(
+        lost.tablet.take_lowerings(),
+        [crate::Lowering::WentThrough(lost.team)],
+        "the revocation sent again was not told to have gone through"
+    );
     assert_eq!(
         lost.tablet.keys().keys_of(lost.team, KeyKind::Scope).len(),
         epochs + 1,

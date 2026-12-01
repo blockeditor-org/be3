@@ -322,6 +322,10 @@ mod an_owner_s_offline_save_after_its_revocation_s_answer_was_lost_is_never_sent
 mod an_owner_s_offline_save_after_its_revocation_was_dropped_unanswered_stays_unsent_across_a_restart;
 mod an_owner_s_offline_save_while_the_server_withholds_its_revocation_is_kept_and_sent_once_served;
 mod an_owner_s_revocation_whose_write_was_lost_is_sent_again_by_the_next_read;
+mod an_administrators_revocation_on_the_organizations_authority_whose_write_was_lost_is_sent_again;
+mod an_administrators_removal_whose_write_was_lost_is_sent_again_by_a_read_of_the_organization;
+mod an_administrators_removal_whose_write_was_lost_while_the_organization_moved_on_is_told_for_every_log;
+mod a_read_while_a_lowering_to_the_log_is_in_flight_sends_nothing_again;
 mod an_owner_s_revocation_whose_write_was_lost_is_sent_again_after_a_restart;
 mod an_owner_s_revocation_whose_write_was_lost_while_the_log_moved_on_is_told_to_have_not_gone_through;
 mod an_owner_whose_refs_refuse_a_cleared_awaited_row_keeps_the_log_unsure_though_a_read_answers;
@@ -1274,6 +1278,75 @@ impl LostRevocation {
         drop(self.relay);
         self.harness.stop().await;
     }
+}
+
+/// A second device of `like`, connected through a fault relay in front of the server, with its
+/// keys refreshed, and the relay.
+async fn relayed_device(
+    harness: &Harness,
+    like: &Peer<MemoryStore>,
+) -> (std::sync::Arc<be_block_fault_relay::Relay>, Peer<MemoryStore>) {
+    let server = harness
+        .url
+        .trim_start_matches("ws://")
+        .parse()
+        .expect("the server listens on an address");
+    let relay = std::sync::Arc::new(be_block_fault_relay::Relay::start(server));
+    let device = Peer::connect(
+        PeerConfig::new(
+            &relay.url(),
+            like.keys().identity().clone(),
+            Credentials::Token(like.token()),
+        )
+        .organization(Some(like.organization()))
+        .chunker(ChunkerConfig::SMALL),
+        MemoryStore::new(),
+    )
+    .await
+    .unwrap();
+    device.refresh_keys(None).await.unwrap();
+    (relay, device)
+}
+
+/// Runs `sending`, on a device connected through `relay`, holding back the first write it sends
+/// and every request after, then cutting the connection: the server never takes the write, and
+/// the device never learns whether it landed. Answers what `sending` answered.
+async fn lose_first_write<T>(
+    relay: &std::sync::Arc<be_block_fault_relay::Relay>,
+    sending: impl std::future::Future<Output = T>,
+) -> T {
+    let watching = std::sync::Arc::downgrade(relay);
+    let fired = std::sync::atomic::AtomicBool::new(false);
+    let mut writes = relay.count(move |method, _| {
+        let write = method == be_block_protocol::__args::SERVER_WRITE
+            && !fired.swap(true, std::sync::atomic::Ordering::Relaxed);
+        if write && let Some(relay) = watching.upgrade() {
+            relay.hold_requests(true);
+        }
+        write
+    });
+    let (sent, ()) = tokio::join!(sending, async {
+        let _ = writes.wait_for(|writes| *writes > 0).await;
+        relay.cut();
+    });
+    relay.hold_requests(false);
+    sent
+}
+
+/// `device` connected again through `relay`, signed in as `like`.
+async fn reconnect_through(
+    relay: &be_block_fault_relay::Relay,
+    device: &Peer<MemoryStore>,
+    like: &Peer<MemoryStore>,
+) {
+    let (connection, signed_in) = Connection::connect(
+        &relay.url(),
+        &Clock::real(),
+        &Credentials::Token(like.token()),
+    )
+    .await
+    .expect("the server signs the device in");
+    device.attach(connection, signed_in.token).await.unwrap();
 }
 
 /// Makes `accepter` and `maker` each other's verified contacts, by a contact link `maker` makes.

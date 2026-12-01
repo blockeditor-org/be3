@@ -4,7 +4,7 @@ use super::*;
 /// Meanwhile another device of the owner changes the team's log, so the revocation no longer
 /// follows it. The device's next read finds it missing and sends nothing, not even to have the
 /// server refuse it: it is told as a
-/// lowering that did not go through (`Peer::take_unlowered`), for the host to tell the person,
+/// lowering that did not go through (`Peer::take_lowerings`), for the host to tell the person,
 /// and the log is judged as served from then on.
 #[tokio::test]
 async fn an_owner_s_revocation_whose_write_was_lost_while_the_log_moved_on_is_told_to_have_not_gone_through()
@@ -45,8 +45,8 @@ async fn an_owner_s_revocation_whose_write_was_lost_while_the_log_moved_on_is_to
         "a revocation that no longer follows the log was sent again"
     );
     assert_eq!(
-        lost.tablet.take_unlowered(),
-        [lost.team],
+        lost.tablet.take_lowerings(),
+        [crate::Lowering::DidNotGoThrough(lost.team)],
         "a revocation that can no longer land was not told"
     );
     assert!(lost.tablet.keys().is_unsure(lost.team).is_none());

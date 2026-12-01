@@ -51,7 +51,19 @@ async fn run() -> Result<String, String> {
         return host_block(&settings, target).await;
     }
     let tracker = Tracker::new(connect(&settings).await?, sources());
-    let (block, label, base) = match cli::run(&tracker, &invocation).await? {
+    let ran = run_signed_in(&tracker, &invocation).await;
+    // A lowering whose write's answer was lost, settled by a read this command made.
+    for told in be_tool_cli::session::lowerings(tracker.peer()) {
+        eprintln!("be: {told}");
+    }
+    ran
+}
+
+async fn run_signed_in(
+    tracker: &Tracker<be_block_store::FileStore>,
+    invocation: &cli::Invocation,
+) -> Result<String, String> {
+    let (block, label, base) = match cli::run(tracker, invocation).await? {
         Outcome::Print(text) => return Ok(text),
         Outcome::Edit { block, label, base } => (block, label, base),
         Outcome::Watch {
