@@ -1,0 +1,32 @@
+# beui: a smaller beui-core
+
+Depends on: plans/beui_input_in_unstyled.md and plans/beui_layers_in_unstyled.md, so code that
+leaves the core is not moved twice.
+
+`beui-core` is about 34k lines. `Document` (`document.rs`, 3240 lines, about 100 fields, `impl
+Document` blocks in 26 files) bundles the tree and layout with timers, clipboard and file queues,
+actions, test ids, inspector requests, theme and preferences, focus and the software keyboard.
+`Context` (`context.rs`, 2233 lines, about 90 fields) bundles the frame loop with windows,
+accessibility publishing, drive queries and mouse, touch and keyboard simulation. The tree stays
+reactive (decisions/beui_native_tree_is_reactive.md); this is about size and what belongs where.
+
+## Done means
+
+- `Document` keeps the arena, the root, layout, paint, damage and `Element`; services (timers,
+  clipboard, paste, share, files, actions, test ids, component records), preferences (theme,
+  motion, colours) and input state (focus, keyboard, modifiers) are their own structs.
+  `Context` is the frame loop; windows, platform services and simulation are their own. Neither
+  file is over about 1000 lines.
+- Development tools leave the core for a `beui-devtools` crate (or beui-inspector): screen, touch
+  and cursor simulation (`screen_simulation.rs`, `touch_cursor.rs`, `drawn_cursor.rs`), the
+  software keyboard host, `program/accessibility_dump.rs`, `paint/verify.rs`, damage flashes
+  (`flash.rs`, `fade.rs`) and inspector requests. About 2k lines.
+- beui-view holds bindings only: `actions.rs` (994 lines) moves to unstyled, `KeepAlive` to
+  beui-tree (plans/beui_tree.md), `window.rs`'s `Window` to unstyled (after
+  plans/beui_layers_in_unstyled.md).
+- The windowing maths of virtual lists, in `beui-core/src/base/virtual_list.rs`,
+  `beui-view/src/native/virtual_list.rs` and `beui-view/src/html/virtual_list.rs`, is one pure
+  function (range, anchor, overscan).
+- `rich.rs` (line breaking over shaped runs) is its own crate, independent of `Document`; the
+  canonical rich layout API it gives settles the deferred item in `plans/deferred/html_core.md`.
+- `guides/beui/core.md` describes the split.

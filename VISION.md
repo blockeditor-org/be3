@@ -178,6 +178,32 @@ stays drawn when it moves into the root guest
 (`plans/host_as_platform_adapter.md`); moving it to the HTML core is left to a
 later plan.
 
+**beui's layers.** beui is used only inside BE3 today, so its layers can be made clean and
+simple whatever that costs in application code. Each layer has a picture of what it is for:
+
+- **The tree** (beui-tree) gives `view!`, components, `Show`, `ForEach`, `Keyed`, `KeepAlive`
+  and the rest for free over any tree, and makes a new tree easy to write: the HTML core's DOM,
+  rendered on a server or live in a page; beui's retained nodes; and anything else worth
+  writing as tags, such as rich text spans, a chat message's action rows, a 3D scene or a game's
+  own GUI (`plans/beui_tree.md`).
+- **The cores** are mechanism and little else: layout, paint, hit testing, raw input, who owns a
+  finger, focus, stacking and accessibility. The DOM core and the drawn core are both small;
+  everything interesting is in unstyled. The drawn core's retained tree is built for beui's
+  reactive layer and is not a product of its own
+  (`decisions/beui_behaviour_lives_in_unstyled_components.md`,
+  `decisions/beui_touch_claims_are_core_arbitration.md`, `plans/beui_core_contract.md`,
+  `plans/beui_input_in_unstyled.md`, `plans/beui_layers_in_unstyled.md`,
+  `plans/beui_core_split.md`).
+- **Unstyled** has all the fiddly behaviour and no look at all. Its components are parts a caller
+  places and styles by composing, as with headless libraries on the web, so an app that wants
+  its own brand composes its own styled layer and inherits behaviour without inheriting style.
+  Where a browser element serves better, unstyled is where it picks one
+  (`decisions/beui_unstyled_is_styled_by_composing_parts.md`, `plans/beui_unstyled_parts.md`).
+- **Styled** says what, not how it looks. The bar: the same styled API could be reimplemented
+  with terminal widgets, or with Cocoa and Android views, and apps would not change. We don't
+  plan to; it is the measure of the API. Custom-drawn content is the one explicit exception
+  (`decisions/beui_styled_api_is_semantic.md`, `plans/beui_styled_semantic.md`).
+
 **Why one server order instead of a CRDT.** A single order makes merging, undo
 and the wire protocol simple, and lets an editor use plain data. Offline edits
 merge three ways over the stored bytes, so a wholesale rewrite conflicts

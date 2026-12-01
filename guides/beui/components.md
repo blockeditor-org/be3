@@ -116,7 +116,7 @@ A viewport no arrangement of nodes can make (a 3D scene, a map) is a `Drawing` p
 
 ## Writing an unstyled component
 
-An unstyled component has no appearance defaults: colours, sizes, spacing, fonts and renderers for anything it must draw are required props the styled layer fills ([decision](../../decisions/beui_unstyled_layer_has_no_appearance_defaults.md)). Defaults that draw nothing and behaviour defaults (thresholds, zoom limits, delays) stay.
+An unstyled component has no appearance defaults: today colours, sizes, spacing, fonts and renderers for anything it must draw are required props the styled layer fills. That is being replaced by parts the caller places and styles by composing ([decision](../../decisions/beui_unstyled_is_styled_by_composing_parts.md), plans/beui_unstyled_parts.md); a new component is written that way. Behaviour defaults (thresholds, zoom limits, delays) stay.
 
 Put it in `crates/beui-components-unstyled/src/<name>.rs`, re-export it from `lib.rs`, and usually: user-changed state as a `Binding<T>` prop with no copy kept in sync (see `Toggle`); one focusable `Interactive`; the role and state through `component_accessibility`; a `Render<Handle, NodeId>` or `RenderFn<Handle, NodeId>` of reactive state for the face; and return the root base node directly.
 

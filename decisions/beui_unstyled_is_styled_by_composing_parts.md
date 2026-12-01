@@ -1,0 +1,61 @@
+# Unstyled components are styled by composing their parts
+
+An unstyled component takes no appearance at all: no colours, paddings, sizes, radii, fonts,
+easings, springs or look structs. A component with several pieces is a set of parts the caller
+places, each a behaviour wrapper whose children are the face, the way headless UI libraries for
+the web work (Headless UI, Radix). A face is styled by composing: the styled layer wraps a part's
+children in `Frame` and `Text` with its tokens, and reads the part's state (active, open, checked,
+disabled) from the handle the part gives its children.
+
+```rust
+<Menu>
+  <MenuTrigger>{|trigger| <Frame fill={fill(trigger)} radius=Radius::Md><Text>"File"</Text></Frame>}</MenuTrigger>
+  <MenuItems>
+    <Frame fill=ColorRole::Surface radius=Radius::Lg padding=Space::Xs>
+      <MenuItem on_select={open}>{|item| <Frame fill={row_fill(item)}><Text>"Open…"</Text></Frame>}</MenuItem>
+      <MenuSeparator><Separator /></MenuSeparator>
+    </Frame>
+  </MenuItems>
+</Menu>
+```
+
+- Parts find their root through context; the root keeps the state and the parts register with it.
+- What is not placed is not there: a `Scroll` without a `ScrollThumb` has no thumb. There is
+  nothing to default.
+- What the behaviour must place inside its own layout (a caret, a selection's rectangles, a text
+  area's chips and widgets, a tree row's depth) is a part that hands over its geometry, or a value
+  on the handle, and the caller draws it.
+- Motion is split: where something should be is behaviour (unstyled exposes presence, a target,
+  whether a finger holds it, whether it is settling); how it gets there is style (the face, or a
+  transition component it wraps the part in, picks the curve or spring).
+- A composite (a `Select` with a search field, a scroll and a popup) composes other components'
+  parts in the styled layer, so no component takes another's look.
+- Behaviour defaults stay, because they are what someone uses unstyled for instead of writing
+  their own: drag and row-drag thresholds, edge-scroll bands, durations, zoom limits, a slider's
+  0..1 range, tooltip and toast delays, the dock's starting and minimum sizes. Proportions a
+  behaviour lays out by (a text area's list and quote indents as fractions of its font size) are
+  fields with documented values, not constants.
+
+`plans/beui_unstyled_parts.md` carries this out.
+
+## Why
+
+An app that wants its own identity composes its own styled layer out of unstyled parts and gets
+the fiddly behaviour for free without inheriting any style. Required appearance props did not get
+there: a composite needed every look of everything inside it (`ScrollStyle` was required on 8
+components, `MenuStyle` on 6, `TextInputStyle` on 5, `AnchoredStyle` on 5), a plain text field
+needed a whole text area geometry, and the structure (a menu is rows in a panel) was fixed by the
+component, so a brand could tune numbers but not arrange pieces.
+
+## Rejected
+
+- Required appearance props and look structs (`MenuStyle`, `TextInputStyle`, `ScrollStyle`,
+  `TextAreaLook`, `SheetCurves`, `scrim: Color`): what this replaces. They kept unstyled free of
+  our defaults, but it still drew, only with someone else's numbers.
+- A context that provides all looks at once: it removes the prop drilling but keeps unstyled
+  drawing from parameters.
+- Named render slots at fixed places as the general form (`Dialog`'s `card`/`sheet`/`body`): the
+  component still decides the structure. A slot stays where there is exactly one place for it.
+- A separate layer of view-free state machines under every component (Zag style): in a run-once
+  reactive tree a part with a handle already is one. Navigation models for menus, list boxes and
+  trees are public where a face needs to lay items out its own way.
