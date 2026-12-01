@@ -21,7 +21,7 @@ impl ViewStateKind for Zoomed {
 #[derive(Clone, PartialEq)]
 pub(crate) struct Focus {
     at: usize,
-    depth: usize,
+    pub(crate) depth: usize,
     pub(crate) row: Row,
     pub(crate) trail: Vec<(RowKey, String)>,
 }
