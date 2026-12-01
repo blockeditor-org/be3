@@ -552,7 +552,7 @@ impl Editor {
         // where its placer's camera puts it, as under be-host.
         let owns_camera = self.pans()
             && match main_place {
-                Some(ask) => ask.placement.own_frame || (docked && ask.framing.is_none()),
+                Some(ask) => ask.placement.own_frame || docked,
                 None => docked,
             };
         if owns_camera {
@@ -623,7 +623,7 @@ impl Editor {
         // own, or whose dock joined its placer's while not taking its frame, keeps its own
         // camera, as under be-host.
         match main_place {
-            Some(ask) if !ask.placement.own_frame && (!docked || ask.framing.is_some()) => {
+            Some(ask) if !ask.placement.own_frame && !docked => {
                 self.place_content(&app, editor, ask);
             }
             // Told afresh once placed so again.
