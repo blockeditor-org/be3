@@ -59,3 +59,9 @@ Set aside by the owner.
   platform without keeping a build script's dependencies apart, so the native host's naga carries
   `wgsl-out` and regex-automata carries `dfa` because vello_gpu_shaders' build script asks for
   them.
+
+## Local accounts
+
+- **A server for a local account.** Done: a local account can be given a
+  server, sending everything it holds there as a push to a new remote, and goes
+  on as that server's account.

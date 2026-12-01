@@ -312,12 +312,6 @@ Fixed items are removed as they land.
   board's `said` read by a region outside every source, or the receiving site
   announcing an arrival), which beui has no place for yet.
 
-## 19. Local accounts
-
-- **A server for a local account.** Done: a local account can be given a
-  server, sending everything it holds there as a push to a new remote, and goes
-  on as that server's account.
-
 ## 21. Component macro
 
 - **Internal trait names left in a slot's error notes.** A children slot asks its
