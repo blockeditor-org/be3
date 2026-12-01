@@ -5,6 +5,7 @@ members = [
     "crates/be-lib-qr",
     "crates/be-lib-git",
     "crates/be-lib-sha256",
+    "crates/be-lib-paint-accept",
     "crates/be-tool-storage",
     "crates/be-block-repository",
     "crates/be-block-input",

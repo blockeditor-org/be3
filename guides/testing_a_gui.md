@@ -193,6 +193,9 @@ in a padded surface `bleed` so a ring at its edge has room. beui-demo's
   only the paintings of tests whose compare ran in it, by the event log, and names the rest it
   left as they are, to accept once a build succeeds (crates/be-tool-verify's failures.rs). A test that did not run fails the
   build, so verify fails too.
+- verify and `./scripts/test --update` accept a painting the same way (crates/be-lib-paint-accept):
+  only while `snapshots/` still holds the painting its test compared with. One edited or accepted
+  since is stale: it is left as it is, named, and the command fails, so run it again.
 - Under verify and `./scripts/test --update` a test never reads its accepted painting: it writes
   what it painted (`MADE_PAINTINGS`), and an action after it compares that with `snapshots/`
   (guides/buck2.md, Tests). So the test's result is cached on its code alone, and a test that

@@ -1,8 +1,5 @@
-use std::io::Read as _;
 use std::path::Path;
 use std::process::Command;
-
-use sha2::{Digest as _, Sha256};
 
 use crate::Result;
 
@@ -43,24 +40,10 @@ pub fn fetch_https(destination: &Path, source: &str) -> Result<bool> {
 }
 
 pub fn sha256_file(path: &Path) -> Result<String> {
-    let mut file = std::fs::File::open(path)
-        .map_err(|error| format!("could not read {}: {error}", path.display()))?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0; 1 << 16];
-    loop {
-        let read = file
-            .read(&mut buffer)
-            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-    Ok(hex(&hasher.finalize()))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    std::fs::File::open(path)
+        .and_then(be_lib_sha256::sha256_read)
+        .map(|(sha256, _)| sha256)
+        .map_err(|error| format!("could not read {}: {error}", path.display()))
 }
 
 pub fn download_verified(

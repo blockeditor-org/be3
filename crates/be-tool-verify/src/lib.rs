@@ -576,23 +576,14 @@ impl Run {
         let mut earlier = Vec::new();
         for (package, directory) in &directories {
             if !this_builds(ran.as_ref(), package, directory) {
-                earlier.extend(paint_files(&directory.join("changed")).iter().filter_map(
+                earlier.extend(be_lib_paint_accept::paintings(&directory.join("changed")).iter().filter_map(
                     |painting| Some(package.join("snapshots").join(painting.file_name()?)),
                 ));
                 continue;
             }
-            for painting in paint_files(&directory.join("changed")) {
-                let name = painting.file_name().unwrap_or_default();
-                let compared =
-                    fs::read_to_string(directory.join("used").join(name)).unwrap_or_default();
-                let to = package.join("snapshots").join(name);
-                let accepted = fs::read(&to).unwrap_or_default();
-                if compared.trim() == be_lib_sha256::sha256(&accepted) {
-                    changed.push((painting, to));
-                } else {
-                    stale.push(to);
-                }
-            }
+            let accepted = be_lib_paint_accept::accept(package, directory);
+            changed.extend(accepted.changed);
+            stale.extend(accepted.stale);
         }
         if !earlier.is_empty() {
             println!(
@@ -619,15 +610,10 @@ impl Run {
             } else {
                 println!("Accepting the paintings that changed:");
             }
-            for (painting, to) in &changed {
-                let mut why = painting.as_os_str().to_owned();
-                why.push(".why");
-                let why = fs::read_to_string(PathBuf::from(why)).unwrap_or_default();
-                println!("  {}: {}", slashed(to), why.trim_end_matches('\n'));
-                if !self.options.check
-                    && (create_parent(to).is_err() || fs::copy(painting, to).is_err())
-                {
-                    println!("  {} could not be written", slashed(to));
+            for painting in &changed {
+                println!("  {}: {}", slashed(&painting.to), painting.why);
+                if !self.options.check && painting.write().is_err() {
+                    println!("  {} could not be written", slashed(&painting.to));
                     self.failed = true;
                 }
             }
@@ -639,7 +625,7 @@ impl Run {
         let used: BTreeSet<PathBuf> = directories
             .iter()
             .flat_map(|(package, directory)| {
-                paint_files(&directory.join("used"))
+                be_lib_paint_accept::paintings(&directory.join("used"))
                     .into_iter()
                     .filter_map(|painting| {
                         Some(package.join("snapshots").join(painting.file_name()?))
@@ -807,7 +793,7 @@ fn accepted_paintings(crates: &Path) -> Vec<PathBuf> {
     directories_under(crates)
         .into_iter()
         .filter(|directory| directory.join("Cargo.toml").exists())
-        .flat_map(|directory| paint_files(&directory.join("snapshots")))
+        .flat_map(|directory| be_lib_paint_accept::paintings(&directory.join("snapshots")))
         .collect()
 }
 
@@ -873,22 +859,6 @@ fn files_under(root: &Path) -> Vec<String> {
             }
         }
     }
-    found.sort();
-    found
-}
-
-fn paint_files(directory: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(directory) else {
-        return Vec::new();
-    };
-    let mut found: Vec<PathBuf> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension()
-                .is_some_and(|extension| extension == "paint")
-        })
-        .collect();
     found.sort();
     found
 }

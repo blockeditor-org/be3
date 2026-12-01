@@ -85,6 +85,7 @@ members = [
     "crates/be-lib-graphemes",
     "crates/be-lib-input-router",
     "crates/be-lib-layers",
+    "crates/be-lib-paint-accept",
     "crates/be-lib-prompt",
     "crates/be-lib-qr",
     "crates/be-lib-quoted-name",

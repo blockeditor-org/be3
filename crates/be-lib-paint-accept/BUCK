@@ -1,0 +1,5 @@
+load("@root//buck/cargo:defs.bzl", "cargo_crate")
+
+# Which of a test's changed paintings to accept, by ./scripts/verify
+# (be-tool-verify) and ./scripts/test --update (be-tool-bootstrap) alike.
+cargo_crate()

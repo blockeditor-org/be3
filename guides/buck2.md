@@ -207,7 +207,8 @@ the test itself, as be-tool-local's `stress` does. `./scripts/test` runs `buck2 
 whose `TestResult` events hold every test's whole output, a passing one's too, which the console
 leaves out; it prints each from there. Under `--update` it runs each `:test` as an action
 instead, through `buck/dev/test.bxl` with the launcher's `--record`, and copies the paintings that
-changed from that action's output, which `buck2 test` brings back none of.
+changed from that action's output, which `buck2 test` brings back none of, as `./scripts/verify`
+does (crates/be-lib-paint-accept).
 
 Both actions are `run_test` (buck/dev/test.bzl), one definition with a mode: `passed` and
 `paintings` for `[run]`, which fail when the test does and so are never cached failing, and

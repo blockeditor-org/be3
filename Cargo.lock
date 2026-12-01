@@ -2140,6 +2140,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-paint-accept"
+version = "0.1.0"
+dependencies = [
+ "be-lib-sha256",
+]
+
+[[package]]
 name = "be-lib-prompt"
 version = "0.1.0"
 dependencies = [
@@ -2792,10 +2799,12 @@ version = "0.1.0"
 dependencies = [
  "be-lib-build-record",
  "be-lib-crate-pins",
+ "be-lib-git",
+ "be-lib-paint-accept",
  "be-lib-prompt",
+ "be-lib-sha256",
  "flate2",
  "serde_json",
- "sha2 0.10.9",
  "zstd",
 ]
 
@@ -3044,6 +3053,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-build-record",
  "be-lib-git",
+ "be-lib-paint-accept",
  "be-lib-sha256",
  "serde_json",
 ]

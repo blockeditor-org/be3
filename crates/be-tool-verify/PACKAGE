@@ -24,6 +24,7 @@ write_package_value("be3.cargo", {
                 "verify": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-git:be-lib-git",
+                    "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                 ],
@@ -31,6 +32,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-git:be-lib-git",
+                "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
             ],
@@ -44,6 +46,7 @@ write_package_value("be3.cargo", {
                 "verify": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-git:be-lib-git",
+                    "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                 ],
@@ -51,6 +54,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-git:be-lib-git",
+                "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
             ],
@@ -64,6 +68,7 @@ write_package_value("be3.cargo", {
                 "verify": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-git:be-lib-git",
+                    "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                 ],
@@ -71,6 +76,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-git:be-lib-git",
+                "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
             ],
@@ -84,6 +90,7 @@ write_package_value("be3.cargo", {
                 "verify": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-git:be-lib-git",
+                    "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                 ],
@@ -91,6 +98,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-git:be-lib-git",
+                "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
             ],
@@ -104,6 +112,7 @@ write_package_value("be3.cargo", {
                 "verify": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-git:be-lib-git",
+                    "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                 ],
@@ -111,6 +120,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-git:be-lib-git",
+                "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
             ],
@@ -124,6 +134,7 @@ write_package_value("be3.cargo", {
                 "verify": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-git:be-lib-git",
+                    "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                 ],
@@ -131,6 +142,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-git:be-lib-git",
+                "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
             ],
@@ -144,6 +156,7 @@ write_package_value("be3.cargo", {
                 "verify": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-git:be-lib-git",
+                    "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                 ],
@@ -151,6 +164,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-git:be-lib-git",
+                "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
             ],

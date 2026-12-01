@@ -38,7 +38,8 @@ library is `//crates/NAME:NAME`, abbreviated `//crates/NAME`, with its other tar
 - `be-lib-*`: libraries that know nothing of blocks, apps or beui. `be-lib-stable-hash` is the
   hash map to use where iteration order reaches output: be-tool-fix-rust-source
   (`hash_order.rs`) reports randomly seeded ones in the crates it lists. `be-lib-sha256` is
-  how a tool writes a SHA-256 (lowercase hex), and `be-lib-git` how it runs git for its output.
+  how a tool writes a SHA-256 (lowercase hex), `be-lib-git` how it runs git for its output, and
+  `be-lib-paint-accept` how `./scripts/verify` and `./scripts/test --update` accept paintings.
   `be-lib-test-pause` holds code a crate's own tests name between two awaits
   (guides/blocks/server.md, "Tests").
 - `beui-*`: beui and what only beui uses.

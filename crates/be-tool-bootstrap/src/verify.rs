@@ -143,17 +143,8 @@ fn run(arguments: Vec<String>) -> Result<ExitCode> {
 /// a crate's snapshots/ that differ from where the branch left it and are
 /// still there; none when git cannot say.
 fn changed_paintings(base: &str) -> Vec<String> {
-    let git = |arguments: &[&str]| {
-        Command::new("git")
-            .arg("-C")
-            .arg(repository())
-            .args(arguments)
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()
-            .filter(|output| output.status.success())
-            .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-    };
+    let checkout = repository().to_string_lossy().into_owned();
+    let git = |arguments: &[&str]| be_lib_git::git(&[&["-C", &checkout], arguments].concat());
     let Some(from) = git(&["merge-base", base, "HEAD"]) else {
         return Vec::new();
     };
