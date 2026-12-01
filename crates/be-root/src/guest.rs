@@ -884,10 +884,12 @@ impl Root {
         {
             app.stop_presenting(editor);
         }
-        let presenting = topmost(&embedding)
-            .map(|(app, editor)| app.layer_id(be_sdk_root::main_screen(editor)));
+        let presenting =
+            topmost(&embedding).map(|(app, editor)| app.layer_id(be_sdk_root::main_screen(editor)));
         match (presenting, self.presented.get()) {
-            (Some(layer), held) if drawn.contains(&layer) && held.map(|(at, _)| at) != Some(layer) => {
+            (Some(layer), held)
+                if drawn.contains(&layer) && held.map(|(at, _)| at) != Some(layer) =>
+            {
                 let had = held
                     .and_then(|(_, had)| had)
                     .or_else(|| embedding.focused(None).map(|focused| focused.id));
@@ -896,12 +898,16 @@ impl Root {
             }
             (None, Some((_, had))) => {
                 self.presented.set(None);
-                let session = self.session.borrow().as_ref().and_then(|session| match &session.state {
-                    session::Showing::Running(hosted) => {
-                        Some(hosted.app.layer_id(be_sdk_root::main_screen(hosted.editor)))
-                    }
-                    session::Showing::Loading | session::Showing::Failed(_) => None,
-                });
+                let session =
+                    self.session
+                        .borrow()
+                        .as_ref()
+                        .and_then(|session| match &session.state {
+                            session::Showing::Running(hosted) => {
+                                Some(hosted.app.layer_id(be_sdk_root::main_screen(hosted.editor)))
+                            }
+                            session::Showing::Loading | session::Showing::Failed(_) => None,
+                        });
                 match had.filter(|had| drawn.contains(had)).or(session) {
                     Some(had) => embedding.focus(None, Some(had)),
                     None => Vec::new(),

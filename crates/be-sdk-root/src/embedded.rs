@@ -36,11 +36,11 @@ use be_sdk_app_host::{
 use be_wasm_root_api::{Shown, ShownBlock, guest::host};
 
 use crate::floating::{self, Floating};
-use presenting::Presenting;
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
     sandbox::{Config, Source, StagedModule},
 };
+use presenting::Presenting;
 
 /// The host's name an embedded app hears with its hello.
 const HOST_NAME: &str = "be3 root";
@@ -1847,7 +1847,10 @@ impl State {
                 "has what it sent while held for the next frame to take in",
             ),
             (!self.docks.is_empty(), "has dock messages for the root"),
-            (!self.told.is_empty(), "told the shell what the root has yet to act on"),
+            (
+                !self.told.is_empty(),
+                "told the shell what the root has yet to act on",
+            ),
             (self.drag.is_some(), "began a drag the root has yet to lift"),
             (self.restyled, "changed the cursor"),
         ]

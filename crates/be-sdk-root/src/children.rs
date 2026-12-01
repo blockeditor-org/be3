@@ -78,8 +78,8 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
     DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, MenuItem,
-    ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar,
-    Vec2 as ViewVec2, ViewId, ViewPlacement, ViewportMetrics,
+    ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2,
+    ViewId, ViewPlacement, ViewportMetrics,
     app::{EditorEvent, MenuChoice},
     shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
 };
@@ -1329,7 +1329,11 @@ impl Children {
                 continue;
             };
             if child.editor.presented.replace(within) != within {
-                tell_editor(app.instance(), editor, &EditorEvent::PresentingChanged(within));
+                tell_editor(
+                    app.instance(),
+                    editor,
+                    &EditorEvent::PresentingChanged(within),
+                );
             }
             child.editor.nested.borrow().tell_presented(&app, within);
         }
