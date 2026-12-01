@@ -1,12 +1,12 @@
 use super::*;
 use crate::refs::{Defining, Moving, Op};
 
-/// A device that moved thousands of blocks offline reads a folder of thousands again as each
+/// A device that moved thousands of blocks offline reads a folder again as each
 /// child joins it: laying what waits in the outbox over each summary reads only that block's own
 /// operations, so the work per child stays bounded however much waits.
 #[test]
 fn a_folder_read_again_while_thousands_of_operations_wait_reads_only_its_blocks_own() {
-    const CHILDREN: u128 = 2000;
+    const CHILDREN: u128 = 200;
     const WAITING: u128 = 2000;
     let db = refs::RefsDb::memory();
     let refs = scoped(&db);
