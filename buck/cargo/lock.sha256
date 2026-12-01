@@ -2,3 +2,4 @@
 # the cargo that last brought them into step (crates/be-tool-bootstrap/src/lock.rs).
 # ./scripts/verify brings them up to date again when it differs.
 705797d08c5f501b6c2568261dec89e4bdd991d790b3cdcc99836dd14fed249d
+337d5bbfdfd539b0f33ce50de0d97d2dbec33d11143c2f9c9d509638880163cf

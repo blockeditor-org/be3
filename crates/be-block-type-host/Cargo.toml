@@ -33,6 +33,7 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 
 [dev-dependencies]
+be-block-fault-relay = { path = "../be-block-fault-relay" }
 be-block-keys = { path = "../be-block-keys" }
 be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }
 be-server = { path = "../be-server" }

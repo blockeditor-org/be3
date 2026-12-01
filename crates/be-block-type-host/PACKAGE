@@ -39,6 +39,7 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-fault-relay:be-block-fault-relay",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//crates/be-sdk-type-testing:be-sdk-type-testing",
@@ -75,6 +76,7 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-fault-relay:be-block-fault-relay",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//crates/be-sdk-type-testing:be-sdk-type-testing",
@@ -111,6 +113,7 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-fault-relay:be-block-fault-relay",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//crates/be-sdk-type-testing:be-sdk-type-testing",
@@ -147,6 +150,7 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-fault-relay:be-block-fault-relay",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//crates/be-sdk-type-testing:be-sdk-type-testing",
@@ -183,6 +187,7 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-fault-relay:be-block-fault-relay",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//crates/be-sdk-type-testing:be-sdk-type-testing",
@@ -273,6 +278,7 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-fault-relay:be-block-fault-relay",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//crates/be-sdk-type-testing:be-sdk-type-testing",
@@ -309,6 +315,7 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-fault-relay:be-block-fault-relay",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//crates/be-sdk-type-testing:be-sdk-type-testing",

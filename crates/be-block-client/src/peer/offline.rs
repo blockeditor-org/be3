@@ -721,6 +721,22 @@ impl<S: ObjectStore> Peer<S> {
         Ok(outcomes)
     }
 
+    /// The journal seal the publish of `commit`, waiting in `block`'s outbox, carries: what a
+    /// merge of it goes over carries in its place (`Write::trims_journal_to`).
+    pub fn waiting_journal_seal(
+        &self,
+        block: Uuid,
+        commit: CommitId,
+    ) -> Option<be_block_protocol::JournalSeal> {
+        self.refs
+            .pending_for(block)
+            .into_iter()
+            .find_map(|(_, op)| match op {
+                Op::Publish(pending) if pending.commit == commit => pending.journal,
+                _ => None,
+            })
+    }
+
     pub async fn reconcile(
         &self,
         block: Uuid,

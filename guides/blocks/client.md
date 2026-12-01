@@ -360,7 +360,15 @@ arrives.
   the server answers on that base reaches it, as a replica that sealed after a
   crash and joins finds, rather than merging it in on top of the entries it
   holds. Other devices' replicas take such a seal as their session's seal
-  (`sealed_here`) rather than merging it.
+  (`sealed_here`) rather than merging it. Such a seal carries its journal seal
+  too, so the drain's publish trims the server's journal; and when the drain
+  finds it diverged (another device wrote the block meanwhile), the merge that
+  goes over it carries that seal's journal seal in its place
+  (`Write::trims_journal_to`, `Peer::waiting_journal_seal`), its base the seal,
+  a parent of the merge. Left untrimmed under a head that holds its entries, the
+  journal would be replayed on its base and the head merged in on top, counting
+  them twice (be-host-stack's
+  `a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once`).
 - **A seal on its way.** The holder goes on applying the order while its seal
   waits on the server. The seal's commit records the last sequence it holds
   (`Commit::sealed_through`), and the server trims the journal to it as the

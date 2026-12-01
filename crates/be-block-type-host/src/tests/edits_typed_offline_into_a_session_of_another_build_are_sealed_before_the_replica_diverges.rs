@@ -10,8 +10,9 @@ use super::*;
 fn edits_typed_offline_into_a_session_of_another_build_are_sealed_before_the_replica_diverges() {
     with_devices(
         true,
+        false,
         be_block_client::Clock::manual(),
-        |peer, another, shared, mut replicas| async move {
+        |peer, another, _, shared, mut replicas| async move {
             let another = another.expect("another device signed in");
             let (block, _, connection, token, _) =
                 text_typed_offline(&peer, &shared, &mut replicas, "base").await;

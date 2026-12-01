@@ -277,7 +277,8 @@ the connection a stopping stack closed.
   rebase and the outbox published it and those sealed offline on it since,
   whose entries the head holds and merging it into the base would count again
   (the walk stops at a merge, and is bounded by run, by the base's number, and
-  by depth; plans/backlog.md, "A lost seal's rebase with a merge above it", says when it can go);
+  by depth; plans/backlog.md, "Seals made offline above a seal the drain merged",
+  says when it can go);
   offline, on this device's journal when
   it is on the head, entries included, `journal-kept` when this device numbered
   them. This device's journal keeps the server's as joining answered it. A
@@ -313,7 +314,10 @@ the connection a stopping stack closed.
   `kept_submissions`): the same id and payload, so if the first copy reaches the
   server too, late, from a connection of the process that crashed, the server's
   id check (`journal::submit`) answers it held rather than number the edit
-  twice. It waits until every edit the kept submission holds is given again,
+  twice (be-block-type-host's
+  `an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_loaded`
+  holds the first copy at a relay, `with_relayed_test_types`, and types into a
+  reopened replica before it loads, `Replicas::loads_held`). It waits until every edit the kept submission holds is given again,
   and goes under its id when its payload holds those edits inline under the
   same `through`, shown from then on as the operation it holds: one carried
   over a restart (`carry_pending`, each carried edit keeping the `through` it
