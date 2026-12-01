@@ -1026,6 +1026,7 @@ impl Host for Gpu {
             .map(|parts| Job::Compute(Box::new(parts)));
         self.compile(
             this.0,
+            Kind::ComputePipeline,
             descriptor.label,
             job,
             (
@@ -1046,6 +1047,7 @@ impl Host for Gpu {
             .map(|parts| Job::Render(Box::new(parts)));
         self.compile(
             this.0,
+            Kind::RenderPipeline,
             descriptor.label,
             job,
             (

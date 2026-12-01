@@ -236,6 +236,7 @@ pub(crate) type Settle = Box<dyn FnOnce(Result<u32, web::CreatePipelineError>) -
 pub(crate) struct Making {
     pub(super) ticket: u32,
     id: u64,
+    kind: Kind,
     device: u32,
     label: Option<String>,
     settle: Settle,
@@ -388,20 +389,20 @@ fn refused(reason: web::GpuPipelineErrorReason, message: String) -> web::CreateP
 impl Gpu {
     /// Makes `job`'s pipeline for `device`'s promise: natively on one of the app's pipeline
     /// threads, settled by the poll once made (the thread wakes the app); at once in a browser.
+    /// `kind` is the kind of pipeline `job` makes.
     pub(super) fn compile(
         &mut self,
         device: u32,
+        kind: Kind,
         label: Option<String>,
         job: Result<Job, Failure>,
         (ticket, settle): (u32, Settle),
     ) {
         let job = match job {
+            // As in WebGPU, a lost device's pipeline is invalid rather than refused.
             _ if self.device_lost(device) => {
-                let lost = refused(
-                    web::GpuPipelineErrorReason::Internal,
-                    "the device is lost".to_owned(),
-                );
-                self.web.settled.push(settle(Err(lost)));
+                let invalid = self.invalid_pipeline(kind, device, label.as_deref());
+                self.web.settled.push(settle(Ok(invalid)));
                 return self.settling.wake();
             }
             Ok(job) => job,
@@ -445,6 +446,7 @@ impl Gpu {
         self.web.pipelines.making.push(Making {
             ticket,
             id,
+            kind,
             device,
             label,
             settle,
@@ -473,16 +475,17 @@ impl Gpu {
 
     fn settle_pipeline(&mut self, making: Making, answer: Answer) {
         let Making {
+            kind,
             device,
             label,
             settle,
             ..
         } = making;
         let answer = match answer {
-            _ if self.device_lost(device) => Err(refused(
-                web::GpuPipelineErrorReason::Internal,
-                "the device is lost".to_owned(),
-            )),
+            // Lost while it was made: invalid, whatever making it met.
+            _ if self.device_lost(device) => {
+                Ok(self.invalid_pipeline(kind, device, label.as_deref()))
+            }
             Err((reason, message)) => Err(refused(reason, message)),
             Ok(Made::Render(pipeline)) => {
                 let handle = self.pipelines.insert(pipeline);
@@ -501,5 +504,16 @@ impl Gpu {
             }
         };
         self.web.settled.push(settle(answer));
+    }
+
+    /// An invalid pipeline of `kind` (a handle with nothing behind it) on `device`, as WebGPU
+    /// resolves a lost device's async pipeline with.
+    fn invalid_pipeline(&mut self, kind: Kind, device: u32, label: Option<&str>) -> u32 {
+        let handle = match kind {
+            Kind::RenderPipeline => self.pipelines.skip(),
+            _ => self.compute_pipelines.skip(),
+        };
+        self.own(kind, handle, Some(device), label);
+        handle
     }
 }

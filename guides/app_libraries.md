@@ -330,7 +330,9 @@ Traps when changing it:
   its `Gpu`, inside error scopes that wgpu keeps per thread, so nothing it
   gets wrong reaches the device's uncaptured errors, and a panic in making it
   is contained and answered as an internal error. It settles at the first
-  poll after it is made; the shim makes it at once.
+  poll after it is made; the shim makes it at once. One asked for on a lost
+  device, or made as its device is lost, resolves, as in WebGPU, with an
+  invalid pipeline rather than an error.
 - Device loss is per app: `Device::destroy` drops only the app's view of the
   host's shared device until it requests a device again. Natively be-host
   restarts every app on a replaced device (`replace_gpu`).

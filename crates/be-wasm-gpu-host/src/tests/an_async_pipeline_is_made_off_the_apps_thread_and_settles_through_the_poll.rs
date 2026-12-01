@@ -82,21 +82,4 @@ fn an_async_pipeline_is_made_off_the_apps_thread_and_settles_through_the_poll() 
         "the made pipelines are the app's, and a refused one raises nothing"
     );
 
-    // One being made as its device is destroyed is refused as internal.
-    gpu.gpu_device_create_compute_pipeline_async(
-        device,
-        compute(module, "main"),
-        be_wasm_ops::local::Promise::new(7),
-    );
-    gpu.gpu_device_destroy(device);
-    let lost: Made = settled(&mut gpu, 7);
-    assert!(
-        matches!(
-            lost.map_err(|error| error.kind),
-            Err(CreatePipelineErrorKind::GpuPipelineError(
-                GpuPipelineErrorReason::Internal
-            ))
-        ),
-        "a pipeline whose device was lost is refused as internal"
-    );
 }
