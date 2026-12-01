@@ -2,12 +2,12 @@ use be_block_protocol::JournalBase;
 
 use super::*;
 
-/// A sealing publish's journal base names the commit published, or, for a merge of a seal that
-/// never won the head (`Write::trims_journal_to`), that seal: a parent the merge brings in,
-/// which the block holds once the merge is written. Refused: a base the block does not hold, the
-/// head the merge goes on, a parent of a commit that merges nothing, and a trim with no new
-/// commit resting on anything but the head. Taken: the merged seal, which the journal then
-/// rests on.
+/// A sealing publish's journal base names the commit published, or, for a merge of seals that
+/// never won the head (`Write::trims_journal_to`), a seal it holds: the parent the merge brings
+/// in, or one below it with seals made offline above it, uploaded with the merge. Refused: a
+/// base the publish does not hold, the head the merge goes on, the parent of a commit that
+/// merges nothing, and a trim with no new commit resting on anything but the head. Taken: the
+/// merged seal below the parent, which the journal then rests on.
 #[tokio::test]
 async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block_holds() {
     let harness = Harness::start().await;
@@ -46,7 +46,9 @@ async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block
             parts: Vec::new(),
         })
     };
-    let merged = author.compose(b"saved\nan edit\n", 3_000, Some(renamed.0));
+    // A seal made offline above the seal, which the merge brings in.
+    let above = author.compose(b"saved\nan edit\nmore\n", 2_200, Some(sealed.0));
+    let merged = author.compose(b"saved\nan edit\nmore\n", 3_000, Some(renamed.0));
     let never_sent = author.compose(b"never sent\n", 2_500, Some(first.0));
     let refused = |answered: Result<be_block_protocol::PublishOutcome, Error>, what: &str| {
         assert!(
@@ -63,7 +65,7 @@ async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block
         (merged.0, &merged.1),
         renamed.0,
         never_sent.0,
-        &[],
+        Vec::new(),
         base(never_sent.0),
     )
     .await;
@@ -75,8 +77,8 @@ async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block
         block,
         (merged.0, &merged.1),
         renamed.0,
-        sealed.0,
-        &sealed.1,
+        above.0,
+        author.objects_of(above.0, &above.1),
         base(renamed.0),
     )
     .await;
@@ -102,15 +104,30 @@ async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block
         .trim(&author, block, renamed.clone(), base(first.0))
         .await;
     refused(answered, "a trim with no new commit resting off the head");
-
+    // A seal below the parent that the merge does not hold, though the block will.
     let answered = merge(
         &mut phone,
         &author,
         block,
         (merged.0, &merged.1),
         renamed.0,
-        sealed.0,
-        &sealed.1,
+        above.0,
+        author.objects_of(above.0, &above.1),
+        base(sealed.0),
+    )
+    .await;
+    refused(answered, "a base below the parent the merge does not hold");
+
+    let mut held = author.objects_of(above.0, &above.1);
+    held.extend(author.objects_of(sealed.0, &sealed.1));
+    let answered = merge(
+        &mut phone,
+        &author,
+        block,
+        (merged.0, &merged.1),
+        renamed.0,
+        above.0,
+        held,
         base(sealed.0),
     )
     .await;
@@ -143,8 +160,8 @@ async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block
     );
 }
 
-/// Publishes `commit` as a merge of `ours` (its objects uploaded with it) onto `theirs`, the
-/// head, trimming the journal with `journal`.
+/// Publishes `commit` as a merge of `ours` onto `theirs`, the head, holding and uploading
+/// `brought` besides its own objects, trimming the journal with `journal`.
 #[allow(clippy::too_many_arguments)]
 async fn merge(
     phone: &mut TestClient,
@@ -153,13 +170,11 @@ async fn merge(
     (commit, chunks): (CommitId, &[Hash]),
     theirs: CommitId,
     ours: CommitId,
-    ours_chunks: &[Hash],
+    brought: Vec<Hash>,
     journal: be_block_protocol::JournalSeal,
 ) -> Result<be_block_protocol::PublishOutcome, Error> {
     let mut held = chunks.to_vec();
-    if !ours_chunks.is_empty() {
-        held.extend(author.objects_of(ours, ours_chunks));
-    }
+    held.extend(brought);
     let mut uploaded = author.objects_of(commit, chunks);
     uploaded.extend(held.iter().copied());
     phone.upload(&author.store, &uploaded).await;

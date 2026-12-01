@@ -368,12 +368,18 @@ arrives.
   (`sealed_here`) rather than merging it. Such a seal carries its journal seal
   too, so the drain's publish trims the server's journal; and when the drain
   finds it diverged (another device wrote the block meanwhile), the merge that
-  goes over it carries that seal's journal seal in its place
-  (`Write::trims_journal_to`, `Peer::waiting_journal_seal`), its base the seal,
-  a parent of the merge. Left untrimmed under a head that holds its entries, the
-  journal would be replayed on its base and the head merged in on top, counting
-  them twice (be-host-stack's
-  `a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once`).
+  goes over it carries the journal seal of the newest waiting seal that has one
+  in its place (`Write::trims_journal_to`, `Peer::waiting_journal_seal`, down
+  the commits the waiting publishes go on), its base that seal: a parent of the
+  merge, or one below seals made offline above it, which the merge holds and
+  uploads with it (`Peer::brought_in`). Left untrimmed under a head that holds
+  its entries, the journal would be replayed on its base and the head merged in
+  on top, counting them twice (be-host-stack's
+  `a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once`
+  and `seals_made_offline_above_a_seal_the_drain_merged_count_each_edit_once`).
+  So every seal of the server's order made on the journal's base trims it as it,
+  or a merge over it, wins the head
+  (`every_seal_of_the_order_made_on_the_journals_base_trims_it`).
 - **A seal on its way.** The holder goes on applying the order while its seal
   waits on the server. The seal's commit records the last sequence it holds
   (`Commit::sealed_through`), and the server trims the journal to it as the

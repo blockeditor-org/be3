@@ -721,20 +721,34 @@ impl<S: ObjectStore> Peer<S> {
         Ok(outcomes)
     }
 
-    /// The journal seal the publish of `commit`, waiting in `block`'s outbox, carries: what a
-    /// merge of it goes over carries in its place (`Write::trims_journal_to`).
+    /// The journal seal a merge of `commit`, waiting in `block`'s outbox, carries in place of
+    /// the waiting publishes it goes over (`Write::trims_journal_to`): that of the newest of
+    /// them that carries one, down the commits each goes on from `commit`. Seals made offline
+    /// above a seal of the server's order carry none, and the merge holds the seal below them.
     pub fn waiting_journal_seal(
         &self,
         block: Uuid,
         commit: CommitId,
     ) -> Option<be_block_protocol::JournalSeal> {
-        self.refs
+        let waiting: Vec<Pending> = self
+            .refs
             .pending_for(block)
             .into_iter()
-            .find_map(|(_, op)| match op {
-                Op::Publish(pending) if pending.commit == commit => pending.journal,
+            .filter_map(|(_, op)| match op {
+                Op::Publish(pending) => Some(pending),
                 _ => None,
             })
+            .collect();
+        let mut at = Some(commit);
+        // Each waiting publish is visited at most once, whatever the outbox holds.
+        for _ in 0..waiting.len() {
+            let pending = waiting.iter().find(|pending| Some(pending.commit) == at)?;
+            if pending.journal.is_some() {
+                return pending.journal.clone();
+            }
+            at = pending.expected;
+        }
+        None
     }
 
     pub async fn reconcile(

@@ -5,7 +5,8 @@ use super::*;
 
 /// The commit a block's journal rests on stays, with its objects, while later publishes that
 /// seal nothing thin history past it: an ordinary seal the head moved on from, and a seal that
-/// never won the head, held only by the merge that brought it in. Once the journal moves on,
+/// never won the head, below a seal made offline above it, held only by the merge that brought
+/// them in. Once the journal moves on,
 /// the old base goes as any commit does.
 #[tokio::test]
 async fn a_journal_base_stays_while_history_thins_past_it() {
@@ -109,7 +110,8 @@ async fn a_journal_base_stays_while_history_thins_past_it() {
         "a base the journal left was kept"
     );
 
-    // A seal that never won the head, merged in, then a publish past the merge.
+    // A seal that never won the head with one made offline above it, merged in, then a publish
+    // past the merge.
     let block = phone.create_block(BlockParent::Root).await;
     let first = author.compose(b"saved\n", minute, None);
     let _ = phone
@@ -132,8 +134,10 @@ async fn a_journal_base_stays_while_history_thins_past_it() {
             minute + 1_000,
         )
         .await;
-    let merged = author.compose(b"saved\nan edit\n", minute + 2_000, Some(renamed.0));
+    let above = author.compose(b"saved\nan edit\nmore\n", minute + 1_500, Some(sealed.0));
+    let merged = author.compose(b"saved\nan edit\nmore\n", minute + 2_000, Some(renamed.0));
     let mut held = merged.1.clone();
+    held.extend(author.objects_of(above.0, &above.1));
     held.extend(author.objects_of(sealed.0, &sealed.1));
     let mut uploaded = author.objects_of(merged.0, &merged.1);
     uploaded.extend(held.iter().copied());
@@ -147,7 +151,7 @@ async fn a_journal_base_stays_while_history_thins_past_it() {
                 expected: Some(renamed.0),
                 commit: Some(be_block_protocol::NewCommit {
                     id: merged.0,
-                    parents: vec![renamed.0, sealed.0],
+                    parents: vec![renamed.0, above.0],
                     held: objects_change(&before, held),
                     time: minute + 2_000,
                     pinned: false,

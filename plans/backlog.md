@@ -24,26 +24,6 @@ Fixed items are removed as they land.
   the clear colour until beui draws it, and that the window still shows after a device loss
   and after moving to another display (each makes a surface again).
 
-## 7. Sessions
-
-- **Seals made offline above a seal the drain merged.** A seal a made-up session
-  made of entries the server numbered (the connection dropped before the holder
-  sealed them) now carries its journal seal, and a merge the drain makes over it
-  carries that seal in its place (`Write::trims_journal_to`, the base a parent of
-  the merge), so the server's journal is trimmed as either wins the head
-  (be-host-stack's
-  `a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once`,
-  which counted 4 before). Left: when seals made offline sit above that seal and
-  the drain merges the newest of them, the merge's parent carries no journal
-  seal and the one below it is not a parent the server accepts as a base, so
-  the journal stays on the first seal's base under a merge, which stops
-  `journal_for`'s `SEAL_WALK` walk, and the entries count twice. Done: the merge
-  trims to the newest waiting seal that carries a journal seal (the server
-  accepting any commit the publish holds as its base, and the merge uploading
-  it), with a test of two offline edits after the dropped connection, merged
-  with another device's rename, counting exactly what was made; then the walk
-  removed, with a test that every seal on the journal's base trims it.
-
 ## 12. Large folders
 
 - **A listing read again is applied whole in memory.** A listing now writes only the

@@ -88,6 +88,15 @@ impl Drop for Data {
     }
 }
 
+/// Where a block's journal stands in the server's data (`Server::journal_of`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JournalAt {
+    /// The commit its base rests on, as its hash in hex.
+    pub base: Option<String>,
+    pub base_sequence: u64,
+    pub sequence: u64,
+}
+
 /// An account on a [`Server`].
 #[derive(Clone)]
 pub struct Account {
@@ -273,6 +282,30 @@ impl Server {
             added, 1,
             "the account belongs to one organization of that name"
         );
+    }
+
+    /// Where `block`'s journal stands in the server's data: the commit its base rests on, the
+    /// base's number and the order's last number. None while the block has no journal.
+    pub fn journal_of(&self, block: Uuid) -> Option<JournalAt> {
+        let database = be_block_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+            .unwrap_or_else(|error| panic!("the test server's database did not open: {error}"));
+        let mut statement = database
+            .prepare(
+                "SELECT base_commit, base_sequence, sequence FROM block_journals
+                 WHERE block_id = ?1",
+            )
+            .unwrap_or_else(|error| panic!("the test server's journal did not read: {error}"));
+        let mut rows = statement
+            .query_map([block.to_string()], |row| {
+                Ok(JournalAt {
+                    base: row.get(0)?,
+                    base_sequence: row.get::<_, i64>(1)? as u64,
+                    sequence: row.get::<_, i64>(2)? as u64,
+                })
+            })
+            .unwrap_or_else(|error| panic!("the test server's journal did not read: {error}"));
+        rows.next().transpose()
+            .unwrap_or_else(|error| panic!("the test server's journal did not read: {error}"))
     }
 
     fn relays(&self) -> Vec<Arc<Relay>> {

@@ -992,16 +992,16 @@ impl ServerStore {
     ) -> Result<PublishOutcome, ServerError> {
         crate::limits::at_most("metadata", metadata.len(), MAX_METADATA_BYTES)?;
         if let Some(crate::journal::Asked { base, .. }) = &trim {
-            // The commit published, or for a merge of a seal that never won the head, that seal,
-            // a parent the merge brings in (`Write::trims_journal_to`): never the head it goes
-            // on, and the block must hold it (checked as the publish is written).
-            if !base.commit.is_some_and(|base| {
-                base == commit
-                    || (parents.len() > 1 && Some(base) != expected && parents.contains(&base))
-            }) {
+            // The commit published, or for a merge of seals that never won the head, a seal it
+            // holds (`Write::trims_journal_to`): never the head it goes on, and the publish must
+            // hold it (checked before it is written).
+            if !base
+                .commit
+                .is_some_and(|base| base == commit || Some(base) != expected)
+            {
                 return Err(ServerError::Refused(
                     ErrorCode::InvalidRequest,
-                    "a journal base names the commit published, or for a merge, a parent other than the head it goes on".into(),
+                    "a journal base names the commit published, or a commit it holds other than the head it goes on".into(),
                 ));
             }
             crate::limits::at_most(
@@ -1167,8 +1167,9 @@ impl ServerStore {
                         |row| row.get(0),
                     )
                     .optional()?;
-                // A merged seal is one the merge holds: its commit object, uploaded with it,
-                // kept as long as the merge is. Checked before anything is written, so a
+                // A merged seal is one the publish holds: its commit object, uploaded with it,
+                // kept as long as the publish is. Only what the publish holds counts, never what
+                // the block's other commits hold. Checked before anything is written, so a
                 // refusal leaves the graph as it was.
                 if let Some(base) = trim
                     .as_ref()
@@ -1183,7 +1184,7 @@ impl ServerStore {
                     if !holds {
                         return Err(ServerError::Refused(
                             ErrorCode::InvalidRequest,
-                            "a journal's base names a commit the merge does not hold".into(),
+                            "a journal's base names a commit the publish does not hold".into(),
                         ));
                     }
                 }
@@ -1389,11 +1390,17 @@ impl ServerStore {
             .filter(|entry| entry.parents.len() > 1)
             .flat_map(|entry| entry.parents.iter().copied())
             .collect();
-        // The journal's base stays while the journal names it, and a merged seal's merge
-        // with it, since only the merge holds a seal that never won the head.
+        // The journal's base stays while the journal names it, and the merges holding it with
+        // it, since only a merge holds a seal that never won the head (a parent it brings in,
+        // or one below it).
         let rests_on = crate::journal::base_commit(transaction, organization, block)?;
-        let holds_base = |entry: &HistoryEntry, base: CommitId| {
-            entry.commit == base || (entry.parents.len() > 1 && entry.parents.contains(&base))
+        let holding_base = match rests_on {
+            Some(base) => commits_holding(transaction, organization, block, base)?,
+            None => BTreeSet::new(),
+        };
+        let holds_base = |entry: &HistoryEntry| {
+            rests_on == Some(entry.commit)
+                || (entry.parents.len() > 1 && holding_base.contains(&entry.commit))
         };
         let now = be_block_commit::now_milliseconds();
         let mut received = BTreeMap::new();
@@ -1427,7 +1434,7 @@ impl ServerStore {
                 pinned: entry.pinned
                     || merged.contains(&entry.commit)
                     || kept(entry)
-                    || rests_on.is_some_and(|base| holds_base(entry, base)),
+                    || holds_base(entry),
             })
             .collect();
         // The head is the newest commit, which wins its slot, unless its author's clock is
@@ -3297,6 +3304,32 @@ fn change_edges(
     }
     insert_edges(transaction, organization, block, placed)?;
     Ok(())
+}
+
+/// The commits of `block` that hold `object`.
+fn commits_holding(
+    database: &Connection,
+    organization: Uuid,
+    block: Uuid,
+    object: CommitId,
+) -> Result<BTreeSet<CommitId>, ServerError> {
+    let mut statement = database.prepare_cached(
+        "SELECT commit_id FROM commit_objects
+         WHERE organization_id = ?1 AND hash = ?2 AND block_id = ?3",
+    )?;
+    let rows = statement.query_map(
+        params![
+            organization.to_string(),
+            object.hash().to_hex(),
+            block.to_string()
+        ],
+        |row| row.get::<_, String>(0),
+    )?;
+    let mut commits = BTreeSet::new();
+    for row in rows {
+        commits.insert(parse_commit(&row?)?);
+    }
+    Ok(commits)
 }
 
 /// The objects a commit of `block` holds, in the order it listed them: the commit first.
