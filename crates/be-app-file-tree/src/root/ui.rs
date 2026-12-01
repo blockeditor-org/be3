@@ -14,7 +14,9 @@ use be_sdk_beui::{AccountRole, BlockFilter, Drag, Editor, Press, RoleWatch, phon
 use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
+use super::arrange::{Arrangements, Display, Sort};
 use super::hits::{ContentHits, content_hits};
+use super::icons::IconGrid;
 use super::menu::{RowMenu, RowTools, paste_into};
 use super::rename::Renaming;
 use super::rows::{Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker};
@@ -33,7 +35,8 @@ const SETTINGS_TYPE: Uuid = <Settings as Root>::CONTENT_TYPE;
 
 #[component]
 pub fn FileTreeEditor(editor: Editor) -> NodeId {
-    let tree = FileTree::watch(editor);
+    let arrangements = Arrangements::new(editor);
+    let tree = FileTree::watch(editor, arrangements);
     let zoom = Zoom::new(editor, tree);
     let keys = zoom.keys();
     let renaming = Renaming::new(editor, tree, keys);
@@ -53,6 +56,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         zoom,
         renaming,
         tree_api: tree_ref,
+        arrangements,
     };
     let rows = tree.rows();
     let focused_block = editor.focused_block();
@@ -182,6 +186,13 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let narrow = phone_layout();
     let chrome = editor.chrome_shown();
     let focus = zoom.focus();
+    // The block zoomed into lists its children as it is arranged; the files above every
+    // workspace are always a tree.
+    let display = create_memo(move || {
+        focus
+            .with(|focus| focus.as_ref().and_then(|focus| focus.row.id))
+            .map_or(Display::Tree, |id| arrangements.of(id).display)
+    });
     let query = create_signal(String::new());
     let filter = create_memo(move || query.get().trim().to_lowercase());
     let filtering = create_memo(move || !filter.with(String::is_empty));
@@ -206,6 +217,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         picker,
         renaming,
         query,
+        arrangements,
     };
     let content_node = NodeRef::new();
     editor.content(&content_node);
@@ -239,6 +251,20 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                     <ContentHits editor hits={content} />
                                 </Show>
                                 <ListItem grow=1.0>
+                                    <Dynamic value={display}>|shown: Display| {
+                                    if shown != Display::Tree {
+                                        return view! {
+                                            <IconGrid
+                                                tools
+                                                display={shown}
+                                                focus
+                                                shown={shown_keys}
+                                                selected={focused}
+                                                on_open={open}
+                                            />
+                                        };
+                                    }
+                                    view! {
                                     <Tree
                                         api=tree_ref
                                         keys={shown_keys}
@@ -302,6 +328,8 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                             />
                                         }
                                     }</Tree>
+                                    }
+                                    }</Dynamic>
                                 </ListItem>
                             </List>
                         </Frame>
@@ -519,6 +547,7 @@ fn TreeRow(
                     </Text>
                 </Tooltip>
             </Show>
+            <SortMark row />
             <Show value={move || unread.get() > 0}>
                 <Tooltip
                     label={move || format!("{} unread", unread.get())}
@@ -593,6 +622,7 @@ fn SectionRow(
                     </Show>
                 </List>
             </ListItem>
+            <SortMark row />
             <Show value={move || row.with(|row| row.as_ref().is_some_and(has_actions))}>
                 <RowActions
                     editor={editor}
@@ -603,6 +633,22 @@ fn SectionRow(
             </Show>
         </List>
     }
+}
+
+/// On a container listed sorted, the order it is sorted in: its rows are not in its own order.
+#[component]
+fn SortMark(row: Memo<Option<Row>>) -> Children<ListItem> {
+    let sorted = create_memo(move || row.get().and_then(|row| row.sorted));
+    let glyph_size = glyph_size();
+    Children::from([into_segment(view! {
+        <Show value={sorted}>|sorted: ReadSignal<Sort>|
+            <Tooltip label={move || format!("Sorted: {}", sorted.get().label())}>
+                <Text size={glyph_size} color=TextColor::Muted align=TextAlign::Center>
+                    <Icon glyph={move || sorted.get().glyph()} />
+                </Text>
+            </Tooltip>
+        </Show>
+    })])
 }
 
 /// The line under a row's name, and whether it shows there (comfortable density) or, for a
@@ -621,23 +667,7 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
             .as_ref()
             .map(|inspection| inspection.tree_size.clone())
             .unwrap_or_default();
-        let kind = if zooms(&row) || row.expandable {
-            let count = row
-                .inspection
-                .as_ref()
-                .map(|inspection| inspection.references.clone())
-                .unwrap_or_default();
-            match count.as_str() {
-                "1" => "1 item".to_owned(),
-                count => format!("{count} items"),
-            }
-        } else {
-            editor
-                .block_types()
-                .display_name(row.block_type)
-                .unwrap_or("Block")
-                .to_owned()
-        };
+        let kind = row_kind(editor, &row);
         match size.is_empty() {
             true => kind,
             false => format!("{kind} · {size}"),
@@ -652,6 +682,26 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
         own.get() && density.get() == Density::Compact && !detail.with(String::is_empty)
     });
     (detail, detailed, inline)
+}
+
+/// What a row's block is, as its detail says: how much a container holds, else its kind.
+pub(crate) fn row_kind(editor: Editor, row: &Row) -> String {
+    if zooms(row) || row.expandable {
+        let count = row
+            .inspection
+            .as_ref()
+            .map(|inspection| inspection.references.clone())
+            .unwrap_or_default();
+        return match count.as_str() {
+            "1" => "1 item".to_owned(),
+            count => format!("{count} items"),
+        };
+    }
+    editor
+        .block_types()
+        .display_name(row.block_type)
+        .unwrap_or("Block")
+        .to_owned()
 }
 
 fn glyph_size() -> Memo<TextSize> {

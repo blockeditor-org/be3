@@ -12,6 +12,7 @@ use be_sdk_beui::{Editor, Toolbar};
 use beui::Overflow;
 use uuid::Uuid;
 
+use super::arrange::{ArrangeItems, Arrangements, Display};
 use super::rename::Renaming;
 use super::rows::{RowKey, Tree as FileTree};
 use super::ui::{Picker, add_to_section, row_test_id};
@@ -28,6 +29,7 @@ pub(crate) struct Adding {
     pub(crate) picker: Picker,
     pub(crate) renaming: Renaming,
     pub(crate) query: Signal<String>,
+    pub(crate) arrangements: Arrangements,
 }
 
 #[component]
@@ -55,7 +57,7 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
                         />
                     </List>
                     <Show value={focus}>|focus: ReadSignal<Focus>|
-                        <Location zoom focus />
+                        <Location zoom focus arrangements={adding.arrangements} />
                     </Show>
                 </List>
             </ListItem>
@@ -107,6 +109,7 @@ fn NewButton(adding: Adding) -> NodeId {
         picker,
         renaming,
         query,
+        ..
     } = adding;
     let (here, menu_button) = (NodeRef::new(), NodeRef::new());
     let focus = zoom.focus();
@@ -225,8 +228,9 @@ fn NewButton(adding: Adding) -> NodeId {
 }
 
 #[component]
-fn Location(zoom: Zoom, focus: ReadSignal<Focus>) -> NodeId {
+fn Location(zoom: Zoom, focus: ReadSignal<Focus>, arrangements: Arrangements) -> NodeId {
     let name = create_memo(move || focus.with(|focus| focus.row.label.clone()));
+    let id = create_memo(move || focus.with(|focus| focus.row.id));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
             <Button
@@ -258,6 +262,10 @@ fn Location(zoom: Zoom, focus: ReadSignal<Focus>) -> NodeId {
                     {name}
                 </Text>
             </ListItem>
+            <Spacer />
+            <Show value={id}>|id: ReadSignal<Uuid>|
+                <ViewButton arrangements id={id.get_untracked()} />
+            </Show>
         </List>
     }
 }
@@ -286,5 +294,25 @@ fn CrumbFace(handle: unstyled::ButtonHandle) -> NodeId {
                 {label}
             </Text>
         </FocusRing>
+    }
+}
+
+/// How the block zoomed into lists its children, chosen from a menu whose button shows the
+/// display it has.
+#[component]
+fn ViewButton(arrangements: Arrangements, id: Uuid) -> NodeId {
+    let glyph = create_memo(move || Some(arrangements.of(id).display.glyph()));
+    view! {
+        <MenuButton
+            label="View"
+            icon_only=true
+            glyph={glyph}
+            variant=ButtonVariant::Ghost
+            size=ButtonSize::Compact
+            @test_id={"file-tree.view"}
+            items={view! {
+                <ArrangeItems arrangements id on_display={|_: Display| {}} />
+            }}
+        />
     }
 }

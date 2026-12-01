@@ -1,5 +1,6 @@
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::be_sdk_ui::bytes_label;
+use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::Glyph;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -25,6 +26,8 @@ use be_sdk_beui::{Editor, label_glyph};
 use be_sdk_database::tags::{ShownTag, tags_of};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use super::arrange::{Arrangement, Arrangements, Sort};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub(crate) enum RowKey {
@@ -54,6 +57,8 @@ pub(crate) struct Row {
     pub(crate) file_name: Option<String>,
     pub(crate) glyph: Option<Glyph>,
     pub(crate) icon_color: Option<[u8; 3]>,
+    /// A blurred picture of the block's content, which a large icon shows.
+    pub(crate) thumbhash: Option<Thumbhash>,
     pub(crate) automatic: bool,
     pub(crate) depth: usize,
     pub(crate) section: bool,
@@ -87,6 +92,8 @@ pub(crate) struct Row {
     /// How many things in the block the account has not read (`BlockInfo::unread`): a chat's
     /// new messages, shown as a badge on the row.
     pub(crate) unread: u32,
+    /// The order the block's children are sorted in, when it is not the block's own.
+    pub(crate) sorted: Option<Sort>,
 }
 
 #[derive(Clone, PartialEq, Default)]
@@ -120,6 +127,7 @@ impl Row {
             file_name: None,
             glyph: None,
             icon_color: None,
+            thumbhash: None,
             automatic: true,
             depth,
             section: false,
@@ -148,6 +156,7 @@ impl Row {
             detail: None,
             unused: false,
             unread: 0,
+            sorted: None,
         }
     }
 
@@ -248,7 +257,7 @@ struct Inner {
 }
 
 impl Tree {
-    pub(crate) fn watch(editor: Editor) -> Self {
+    pub(crate) fn watch(editor: Editor, arrangements: Arrangements) -> Self {
         let client = editor.blocks();
         let roots = Listing::watch(&client, BlockQuery::Roots);
         let shared = Listing::watch(&client, BlockQuery::Shared);
@@ -310,6 +319,7 @@ impl Tree {
         create_binding(move || {
             remembered.track();
             tick.track();
+            let arranged = arrangements.all();
             let mut watched = build.borrow_mut();
             let open = expanded.get();
             let collapsed = collapsed.get();
@@ -388,6 +398,7 @@ impl Tree {
                     seen: HashSet::new(),
                     used: HashSet::new(),
                     entered: entered.get(),
+                    arranged,
                 };
                 builder.push_offers(offered);
                 builder.push_shared(loose, !shared_closed);
@@ -439,6 +450,7 @@ impl Tree {
                 seen: HashSet::new(),
                 used: HashSet::new(),
                 entered: entered.get(),
+                arranged,
             };
             match listed {
                 Ok(_) if sections.is_empty() => {
@@ -653,6 +665,9 @@ struct Builder<'a> {
     seen: HashSet<Uuid>,
     used: HashSet<Uuid>,
     entered: Option<RowKey>,
+    /// Each container's arrangement that is not the default: a sorted one lists its children
+    /// sorted and takes no reordering.
+    arranged: HashMap<Uuid, Arrangement>,
 }
 
 fn note_for(
@@ -818,6 +833,7 @@ impl Builder<'_> {
         row.expandable = true;
         row.expanded = open;
         row.can_leave = section.author != Some(self.account);
+        self.sorted_container(&mut row);
         self.rows.push(row);
         if !open {
             return;
@@ -826,6 +842,7 @@ impl Builder<'_> {
             return;
         };
         let listed = listed(self.clock.listed(watched));
+        let listed = self.sort(section.id, listed);
         if matches!(&listed, Listed::Blocks(children) if !children.is_empty()) {
             self.push_pinned(section.id);
         }
@@ -880,6 +897,7 @@ impl Builder<'_> {
             let listing = self.watched.expanded.get(&id);
             if let Some(listing) = listing.filter(|_| entered) {
                 let listed = listed(self.clock.listed(listing));
+                let listed = sort_listed(&self.arranged, self.types, id, listed);
                 self.push_tree(Some(&[id]), |tree, rows| {
                     tree.walk_listed(listed, &[id], 3, false, rows);
                 });
@@ -977,6 +995,7 @@ impl Builder<'_> {
         let entered = self.entered.clone();
         let expanded = &self.watched.expanded;
         let clock = &mut self.clock;
+        let (arranged, types) = (&self.arranged, self.types);
         let mut entries = Vec::new();
         walk(
             &mut BlockTree {
@@ -984,7 +1003,10 @@ impl Builder<'_> {
                     expanded
                         .get(&row.block.id)
                         .filter(|_| row.expanded)
-                        .map(|listing| listed(clock.listed(listing)))
+                        .map(|listing| {
+                            let listed = listed(clock.listed(listing));
+                            sort_listed(arranged, types, row.block.id, listed)
+                        })
                 },
                 open: &|row: &TreeBlock| {
                     let unfolds = expanded.contains_key(&row.block.id)
@@ -1048,7 +1070,46 @@ impl Builder<'_> {
             },
         );
         row.tags = self.tags_of(&block);
+        self.sorted_container(&mut row);
+        if container.is_some_and(|id| self.sort_of(id) != Sort::BlockOrder) {
+            row.can_reorder = false;
+        }
         self.rows.push(row);
+    }
+
+    fn sort_of(&self, id: Uuid) -> Sort {
+        self.arranged
+            .get(&id)
+            .map_or(Sort::BlockOrder, |arranged| arranged.sort)
+    }
+
+    fn sort(&self, id: Uuid, listed: Listed) -> Listed {
+        sort_listed(&self.arranged, self.types, id, listed)
+    }
+
+    /// A container listed sorted keeps its own order: nothing is dropped among its children.
+    fn sorted_container(&self, row: &mut Row) {
+        let sort = row.id.map_or(Sort::BlockOrder, |id| self.sort_of(id));
+        if sort != Sort::BlockOrder {
+            row.orders_children = false;
+            row.sorted = Some(sort);
+        }
+    }
+}
+
+/// `listed`, the children of container `id`, in the order its arrangement sorts them.
+fn sort_listed(
+    arranged: &HashMap<Uuid, Arrangement>,
+    types: &dyn BlockTypes,
+    id: Uuid,
+    listed: Listed,
+) -> Listed {
+    match (listed, arranged.get(&id)) {
+        (Listed::Blocks(mut blocks), Some(arranged)) => {
+            arranged.sort.apply(&mut blocks, types);
+            Listed::Blocks(blocks)
+        }
+        (listed, _) => listed,
     }
 }
 
@@ -1179,6 +1240,14 @@ pub(crate) fn describe(
         file_name: reference.file_name(),
         glyph,
         icon_color,
+        thumbhash: reference
+            .thumbhash()
+            .filter(|_| ordinary)
+            .map(|thumbhash| Thumbhash {
+                hash: thumbhash.hash,
+                width: thumbhash.width,
+                height: thumbhash.height,
+            }),
         automatic: label.automatic,
         depth,
         section: false,
@@ -1214,6 +1283,7 @@ pub(crate) fn describe(
             true => reference.unread,
             false => 0,
         },
+        sorted: None,
     }
 }
 
