@@ -1,4 +1,3 @@
-use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::hash::Hash;
 
@@ -10,7 +9,9 @@ use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
 use beui_view::types::{Key, KeyPress};
 
-use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
+use crate::roving::{
+    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,
+};
 use crate::scroll::{Scroll, ScrollStyle};
 use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
 use beui_view::types::Track;
@@ -39,8 +40,6 @@ struct State<K: 'static> {
     roving: Roving<K>,
     active: Signal<Option<NodeId>>,
     quiet: Stored<RefCell<Option<K>>>,
-    rows: Stored<RefCell<HashMap<K, NodeRef>>>,
-    page: usize,
     columns: Memo<usize>,
     on_choose: Callback<K>,
 }
@@ -77,11 +76,7 @@ impl<K: Clone + Eq + Hash + 'static> State<K> {
     }
 
     fn reveal(&self, key: &K) {
-        let row = self.rows.try_value().and_then(|rows| {
-            let rows = rows.borrow();
-            rows.get(key).and_then(NodeRef::try_get)
-        });
-        if let Some(row) = row {
+        if let Some(row) = self.roving.node_of(key) {
             row.reveal();
         }
     }
@@ -92,40 +87,43 @@ impl<K: Clone + Eq + Hash + 'static> State<K> {
         }
     }
 
+    /// The field's arrow, page, Home and End keys, which move the highlight through the
+    /// rows' `Roving` (a column, or rows of a grid as laid out), from the first enabled row
+    /// (the last for End) when nothing is highlighted.
     fn navigate(&self, press: KeyPress) -> bool {
         if !press.pressed || press.modifiers.ctrl || press.modifiers.alt {
             return false;
         }
-        let columns = self.columns.get_untracked().max(1);
-        let sideways = columns > 1 && matches!(press.key, Key::ArrowLeft | Key::ArrowRight);
-        let moves = sideways
+        let gridded = self.columns.get_untracked() > 1;
+        let moves = (gridded && matches!(press.key, Key::ArrowLeft | Key::ArrowRight))
             || matches!(
                 press.key,
                 Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
             );
-        let choosable = self.choosable();
-        if !moves || choosable.is_empty() {
-            return moves;
+        if !moves {
+            return false;
         }
-        let at = self
+        let navigation = Navigation::new(match gridded {
+            true => RovingLayout::Wrapped,
+            false => RovingLayout::Column,
+        });
+        let choosable = self.choosable();
+        let (Some(first), Some(last)) = (choosable.first(), choosable.last()) else {
+            return true;
+        };
+        let from = self
             .highlighted
             .get_untracked()
-            .and_then(|key| choosable.iter().position(|other| *other == key));
-        let last = choosable.len() - 1;
-        let page = self.page * columns;
-        let next = match press.key {
-            Key::ArrowRight => at.map_or(0, |at| (at + 1).min(last)),
-            Key::ArrowLeft => at.map_or(0, |at| at.saturating_sub(1)),
-            Key::ArrowDown => at.map_or(0, |at| (at + columns).min(last)),
-            Key::ArrowUp => at.map_or(0, |at| at.saturating_sub(columns)),
-            Key::PageDown => at.map_or(0, |at| (at + page).min(last)),
-            Key::PageUp => at.map_or(0, |at| at.saturating_sub(page)),
-            Key::Home => 0,
-            _ => last,
+            .filter(|key| choosable.contains(key));
+        let to = match from {
+            Some(from) => self.roving.target(&from, press.key, navigation),
+            None if press.key == Key::End => Some(last.clone()),
+            None => Some(first.clone()),
         };
-        let key = choosable[next].clone();
-        self.highlight_quietly(Some(key.clone()));
-        self.reveal(&key);
+        if let Some(key) = to {
+            self.highlight_quietly(Some(key.clone()));
+            self.reveal(&key);
+        }
         true
     }
 }
@@ -138,7 +136,6 @@ pub fn SearchList<K>(
     rank: Func<String, Vec<K>>,
     enabled: Option<Func<K, bool>>,
     #[prop(default = true)] highlight_first: bool,
-    #[prop(default = 8)] page: usize,
     #[prop(default = 1)] columns: Prop<usize>,
     on_choose: Callback<K>,
     #[prop(default = false)] focused: Prop<bool>,
@@ -177,8 +174,7 @@ where
         create_memo(|| None),
         RovingOptions {
             disabled: Some(Func::new(move |key: K| !enabled.call(key))),
-            focus: Some(highlighted),
-            active_descendant: true,
+            focus: RovingFocus::ActiveDescendant(highlighted),
             ..RovingOptions::default()
         },
     );
@@ -195,8 +191,6 @@ where
         roving,
         active: create_signal(None),
         quiet: store(RefCell::default()),
-        rows: store(RefCell::default()),
-        page,
         columns,
         on_choose,
     };
@@ -330,18 +324,6 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let button = NodeRef::new();
-    state.rows.value().borrow_mut().insert(key.clone(), button);
-    on_cleanup({
-        let key = key.clone();
-        move || {
-            if let Some(rows) = state.rows.try_value() {
-                let mut rows = rows.borrow_mut();
-                if rows.get(&key) == Some(&button) {
-                    rows.remove(&key);
-                }
-            }
-        }
-    });
     let highlighted = highlight.memo(Some(key.clone()));
     let enabled = create_memo({
         let key = key.clone();
@@ -360,6 +342,7 @@ where
             roving={state.roving}
             item_key={key.clone()}
             role=Role::ListBoxOption
+            cursor=beui_view::types::CursorIcon::PointingHand
             label={move || label.call(label_key.clone())}
             selected={move || Some(match selected {
                 Some(selected) => selected.call(selected_key.clone()),
@@ -420,9 +403,7 @@ impl<K: Clone + Eq + Hash + 'static> SearchListApi<K> {
     }
 
     pub fn row(&self, key: &K) -> Option<NodeId> {
-        let rows = self.0.rows.value();
-        let rows = rows.borrow();
-        rows.get(key).and_then(NodeRef::try_get)
+        self.0.roving.node_of(key)
     }
 }
 

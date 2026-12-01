@@ -142,7 +142,7 @@ pub use reorder::{
 };
 pub use roving::{
     CompositeItem, CompositeItemApi, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus,
-    Navigation, Roving, RovingLayout, RovingOptions,
+    Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,
 };
 pub use scroll::{
     SCROLLBAR_FADE_OUT, SCROLLBAR_LINGER, Scroll, ScrollApi, ScrollHandle, ScrollStyle,
