@@ -65,3 +65,52 @@ Set aside by the owner.
 - **A server for a local account.** Done: a local account can be given a
   server, sending everything it holds there as a push to a new remote, and goes
   on as that server's account.
+
+## beui platforms: needs a Mac
+
+- **A live resize on macOS.** `CAMetalLayer`'s default `contentsGravity` (resize) may stretch
+  the last frame while a window is resized live, before beui draws the new size. Check it, and
+  set it to top left if so, as X11 keeps the last frame at the corner (beui-platform-winit's
+  `backdrop.rs`). Done when a live resize on a Mac shows the last frame unstretched.
+  Checked: wgpu 30 makes its layer through raw-window-metal 1.1, a sublayer that leaves
+  `contentsGravity` at `kCAGravityResize` (its `observer.rs`), so it does stretch. Setting
+  `kCAGravityTopLeft` on it, as `Surface::as_hal::<Metal>` gives its `render_layer()`, after each
+  `create_surface` (beui-renderer-wgpu `window.rs`, `present.rs`), is the likely fix.
+  The fix is in, untested on a Mac: `keep_last_frame_at_corner` (`present.rs`) sets it in
+  `Target::attach`, which every window surface goes through (`window.rs`' attach, and the one
+  `Gpu::reopen` returns). It type-checks for macOS
+  (`./scripts/buck build //crates/beui-renderer-wgpu --target-platforms
+  root//buck/platforms:macos_arm64`) but nothing here runs it. On a Mac, check that a live
+  resize keeps the last frame at the window's corner, unstretched, with the new part showing
+  the clear colour until beui draws it, and that the window still shows after a device loss
+  and after moving to another display (each makes a surface again).
+
+## Component macro: needs rustc
+
+- **Internal trait names left in a slot's error notes.** A children slot asks its
+  type for the shape's trait directly, so `ChildShape` and `TakesChildren` no longer
+  show in rustc's "required for ..." notes. Two hops still do: an `Option` slot's
+  `TakesOptionalBlock` (`a_frame_takes_one_child`), and the `Exact<P>` or
+  `ExactWithin<P>` wrapper of a slot whose type comes from what is passed
+  (`a_loading_hands_its_content_no_value`), both in compile_fail/beui and pinned
+  there with `//~ NOTE`. Done: those notes name only the declared prop type and the
+  slot's own trait, or are suppressed, shown by the pins; left until rustc can hide
+  a blanket impl's note while keeping the leaf trait's `on_unimplemented` headline.
+
+## Headless runtime
+
+- **be-host-runtime without its gpu and presenter.** `be` links
+  be-host-runtime to run host components headless (guides/apps/runtime.md, "Headless"),
+  which brings beui-documents, wgpu and the font stack into its binary though
+  it never starts them. Done when `be`'s build time or size hurts: the runtime
+  split so `be` links no gpu or presenter crate, which also cuts a caching
+  edge between them and `be`.
+
+## Windows desktop picking: needs Windows
+
+Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/windows.md); none of it has run on real Windows yet:
+- Losing the foreground to an unpicked window is seen only at the next 1 s tick: a system-wide hook on EVENT_SYSTEM_FOREGROUND alone, whose callback compares the window with the known handles and reads nothing else, would make it immediate.
+- A launched program's window created before its process hook lands is missed until its next event: on a launch, seed its threads from CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD) filtered to the pid (needs the windows crate's ToolHelp feature).
+- A Store app's window belongs to ApplicationFrameHost.exe, so its launch shows nothing: say so, or open the picker, when a launch shows nothing within a few seconds or its process exits.
+- The system-wide EVENT_OBJECT_LOCATIONCHANGE hook (for the cursor) hears every caret, progress bar and window move in the system: hold it only while the cursor is over a shown window, or read the cursor on a frame tick.
+- Picks are not remembered across restarts; placeholders offer "Pick its window" instead.

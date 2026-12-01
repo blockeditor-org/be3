@@ -5,25 +5,6 @@ Depends on: none.
 The running to-do list, grouped. Every item says what "done" looks like.
 Fixed items are removed as they land.
 
-## 3. beui platforms
-
-- **A live resize on macOS.** `CAMetalLayer`'s default `contentsGravity` (resize) may stretch
-  the last frame while a window is resized live, before beui draws the new size. Check it, and
-  set it to top left if so, as X11 keeps the last frame at the corner (beui-platform-winit's
-  `backdrop.rs`). Done when a live resize on a Mac shows the last frame unstretched.
-  Checked: wgpu 30 makes its layer through raw-window-metal 1.1, a sublayer that leaves
-  `contentsGravity` at `kCAGravityResize` (its `observer.rs`), so it does stretch. Setting
-  `kCAGravityTopLeft` on it, as `Surface::as_hal::<Metal>` gives its `render_layer()`, after each
-  `create_surface` (beui-renderer-wgpu `window.rs`, `present.rs`), is the likely fix.
-  The fix is in, untested on a Mac: `keep_last_frame_at_corner` (`present.rs`) sets it in
-  `Target::attach`, which every window surface goes through (`window.rs`' attach, and the one
-  `Gpu::reopen` returns). It type-checks for macOS
-  (`./scripts/buck build //crates/beui-renderer-wgpu --target-platforms
-  root//buck/platforms:macos_arm64`) but nothing here runs it. On a Mac, check that a live
-  resize keeps the last frame at the window's corner, unstretched, with the new part showing
-  the clear colour until beui draws it, and that the window still shows after a device loss
-  and after moving to another display (each makes a surface again).
-
 ## 12. Large folders
 
 - **A folder listed again as each block made in it drains.** The host asks for a shown
@@ -294,48 +275,14 @@ Fixed items are removed as they land.
   `--apart`, half with `--latency 75`), the players' test 0 of 60 (5 at a time, `--apart
   --latency 75`).
 
-## 21. Component macro
-
-- **Internal trait names left in a slot's error notes.** A children slot asks its
-  type for the shape's trait directly, so `ChildShape` and `TakesChildren` no longer
-  show in rustc's "required for ..." notes. Two hops still do: an `Option` slot's
-  `TakesOptionalBlock` (`a_frame_takes_one_child`), and the `Exact<P>` or
-  `ExactWithin<P>` wrapper of a slot whose type comes from what is passed
-  (`a_loading_hands_its_content_no_value`), both in compile_fail/beui and pinned
-  there with `//~ NOTE`. Done: those notes name only the declared prop type and the
-  slot's own trait, or are suppressed, shown by the pins; left until rustc can hide
-  a blanket impl's note while keeping the leaf trait's `on_unimplemented` headline.
-
 ## 22. Headless runtime
 
-- **be-host-runtime without its gpu and presenter.** `be` links
-  be-host-runtime to run host components headless (guides/apps/runtime.md, "Headless"),
-  which brings beui-documents, wgpu and the font stack into its binary though
-  it never starts them. Done when `be`'s build time or size hurts: the runtime
-  split so `be` links no gpu or presenter crate, which also cuts a caching
-  edge between them and `be`.
 - **A deployed `be` running apps.** Reading manifests and type modules from a
   deployed `be`'s release (checked against the `app-hashes.json` its
   `build-info.json` pins) and `be BLOCK host` have run only against apps staged
   beside a `be` built here, never a real deploy: only releases deployed after
   them name their `apps`. Done when a deployed `be` has read a block type and
   hosted a block from its release, or a test serves a release as the mirror does.
-
-## 27. Unread counts
-
-- **An open block counted live, for a type that counts from its content.** A
-  block's unread count is counted from its head and its signed log's latest
-  entries (`crates/be-host-stack/src/unread.rs`). Chat, the only type that
-  counts, counts from its log alone, and an append is counted as the server
-  takes it (`Event::Appended`, `Counting::appended`), open or not: no seal
-  delays it. A type that counted from its content would see an operation
-  relayed in an open session only once the session seals it. Done, once such
-  a type exists: while a replica of the block is open, the count comes from
-  the replica's confirmed content as operations land (throttled, one module
-  call per burst: a replica call that counts its confirmed content, as
-  `replicas.unread` counts a head), falling back to the head when it closes,
-  with a be-host-stack test that sees an operation relayed in an open session
-  count before any seal.
 
 ## 33. Canvas
 
@@ -349,12 +296,7 @@ Fixed items are removed as they land.
 ## 40. Windows desktop picking
 
 Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/windows.md); none of it has run on real Windows yet:
-- Losing the foreground to an unpicked window is seen only at the next 1 s tick: a system-wide hook on EVENT_SYSTEM_FOREGROUND alone, whose callback compares the window with the known handles and reads nothing else, would make it immediate.
-- A launched program's window created before its process hook lands is missed until its next event: on a launch, seed its threads from CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD) filtered to the pid (needs the windows crate's ToolHelp feature).
-- A Store app's window belongs to ApplicationFrameHost.exe, so its launch shows nothing: say so, or open the picker, when a launch shows nothing within a few seconds or its process exits.
-- The system-wide EVENT_OBJECT_LOCATIONCHANGE hook (for the cursor) hears every caret, progress bar and window move in the system: hold it only while the cursor is over a shown window, or read the cursor on a frame tick.
 - No test that the picker's rows are reachable by keyboard and what they announce.
-- Picks are not remembered across restarts; placeholders offer "Pick its window" instead.
 
 ## 43. Layering flakes
 
