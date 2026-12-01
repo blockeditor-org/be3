@@ -59,4 +59,5 @@ fn a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts
         directory.join("be-objects").is_dir(),
         "the objects are in the directory granted"
     );
+    let _ = std::fs::remove_dir_all(&directory);
 }

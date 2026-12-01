@@ -408,7 +408,7 @@ fn view(core: &HostCore) -> CoreView {
                 .collect(),
         },
         reauthenticating: core.reauth.as_ref().map(|reauth| Reauthenticating {
-            key: ui::account_key(&reauth.account),
+            key: be_host_stack::accounts::account_key(&reauth.account),
             name: reauth.account.name.clone(),
             busy: core.book.signing_in().is_some(),
             error: reauth.error.clone(),

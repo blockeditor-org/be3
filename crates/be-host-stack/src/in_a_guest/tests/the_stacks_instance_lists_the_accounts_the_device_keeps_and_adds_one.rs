@@ -4,7 +4,8 @@ use super::*;
 
 /// The stack's instance shows the accounts the device keeps (`core`) and adds one when asked
 /// (`ask-core`): a local one at once, kept in the directory granted, where the next instance
-/// finds it; a server's address it needs, which it says when one is missing.
+/// finds it; a server's address it needs, which it says when one is missing, and a sign-in
+/// that fails says why.
 #[test]
 fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     let directory = std::env::temp_dir().join(format!(
@@ -32,7 +33,7 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     };
     assert_eq!(ada.name, "Ada");
     assert_eq!(ada.server, None, "a local account has no server");
-    assert!(!ada.current, "adding an account opens none");
+    assert!(!ada.current, "no stack was started, so no account is open");
     assert!(added.generation > first.generation);
 
     let asked = stack::ask_core(
@@ -50,9 +51,29 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
         Some("a server address is required")
     );
     assert_eq!(refused.signing_in, None, "nothing is being signed in to");
+
+    // A sign-in that fails says why: this instance was granted no network.
+    let asked = stack::ask_core(
+        &mut served.connection,
+        CoreCommand::AddAccount(NewAccount::Server(ServerAccount {
+            url: "https://example.invalid".to_owned(),
+            gateway: None,
+        })),
+    );
+    served.answer(asked);
+    let mut failed = refused.clone();
+    while failed.account_error == refused.account_error || failed.signing_in.is_some() {
+        let core = stack::core(&mut served.connection, failed.generation);
+        failed = served.answer(core);
+    }
+    assert!(
+        failed.account_error.is_some(),
+        "the failed sign-in says why, got {failed:?}"
+    );
+    assert_eq!(failed.accounts.len(), 1, "and keeps no account");
     drop(served);
 
-    let mut again = Served::new(directory);
+    let mut again = Served::new(directory.clone());
     let core = stack::core(&mut again.connection, 0);
     let kept = again.answer(core);
     assert_eq!(
@@ -60,4 +81,5 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
         ["Ada"],
         "the account is kept on the device"
     );
+    let _ = std::fs::remove_dir_all(&directory);
 }

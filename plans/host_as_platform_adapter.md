@@ -2928,7 +2928,10 @@ Each step lands on its own.
          `in_a_guest::tests` (be-host-stack-guest-testing serves `Stack` beside its commands): a
          local account's edit is watched going unsaved and back, and an edit made in the step
          a stop arrives, while the counter's type module starts, is kept by the time the stop
-         answers.
+         answers. While a stop is under way, `saving` reads as the stack's status does once
+         `stop` took the stack (saved), not what the stopping loop still holds; and `stop`
+         answers only once `serve` ends, so a type module that never answers holds it: 5g's
+         root bounds its wait for it, or stops the instance outright past the bound.
        - 5d3b. Built: `be3:stack`'s `core` (a `core-view` of the accounts, adding one and why
          that failed, the start of `be3:root`'s) and `ask-core` (`add-account`,
          `check-sign-in`, `cancel-sign-in`); `account-row`, `signing-in`, `browser-sign-in`,
@@ -2938,9 +2941,11 @@ Each step lands on its own.
          through the caller's mailbox and taken in by `answered` and `keep`), forgetting one,
          and the rows and the sign-in as `be3:stack`'s types (`rows`, `signing_in_view`), which
          root/block_stack.rs now shows. HostCore keeps what switching to an account starts,
-         reauthenticating, opening the sign-in page and signing out at the server. The
-         instance keeps the device's accounts in `/data/host.sqlite3`. Opening an account,
-         choosing its organization and listing its organizations wait for 5f. Tested by
+         reauthenticating, opening the sign-in page and signing out at the server. The code is
+         shared, the accounts are not: the instance keeps its own in `/data/host.sqlite3` (the
+         directory its spawner granted it), apart from be-host's in its data directory, until
+         5f hands be-host's over. Opening an account, choosing its organization and listing its
+         organizations wait for 5f too. Tested by
          be-host-stack's `the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one`.
        - 5d3c. Built: the manifest's `"stack": true` (be-sdk-manifest's `AppManifest::stack`,
          which, as a root's `"root": true`, allows no editors, block types or host components,
@@ -2978,7 +2983,8 @@ Each step lands on its own.
      the keys and recovery, organizations, sessions, invitations, contacts, share links, the
      unsent edits, agents) and `root/block_stack.rs`'s `view`, `commands` and secrets move into
      a crate the stack links, so `be3:stack` answers all of `core`, `ask-core` and
-     `make-secret`. The host-applied settings (input remaps, displays, the device profile) and
+     `make-secret`. be-host's accounts (its `host.sqlite3`, which 5d3b's `accounts::Book`
+     reads) are handed over to the instance's `/data`, which keeps them from then on. The host-applied settings (input remaps, displays, the device profile) and
      what the stack shows (notices, notifications, push tokens, opening a URL) cross from the
      stack to the root and on to the host's own capabilities, since the host no longer reads
      the stack.

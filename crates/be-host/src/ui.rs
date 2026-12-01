@@ -77,9 +77,6 @@ pub(crate) fn take_commands() -> Vec<UiCommand> {
     COMMANDS.with(|commands| std::mem::take(&mut *commands.borrow_mut()))
 }
 
-pub(crate) fn account_key(account: &SavedAccount) -> String {
-    format!("{}\u{0}{}", account.server.key(), account.id)
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Screen {
@@ -121,7 +118,7 @@ pub(crate) fn account_row(
     companies: Vec<String>,
 ) -> AccountRow {
     AccountRow {
-        key: account_key(account),
+        key: be_host_stack::accounts::account_key(account),
         name: account.name.clone(),
         email: account.email.clone(),
         server: match &account.server {

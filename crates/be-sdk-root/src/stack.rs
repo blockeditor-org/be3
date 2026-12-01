@@ -40,6 +40,15 @@ struct Spoken {
     failure: RefCell<Option<String>>,
 }
 
+/// A call waited on, whose entry goes with the wait.
+struct Waiting<'a>(&'a Spoken, OpId);
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.calls.borrow_mut().remove(&self.1);
+    }
+}
+
 #[derive(Default)]
 struct Answering {
     outcome: Option<Outcome>,
@@ -104,6 +113,8 @@ impl Stack {
     async fn call<T, S: Decode<T>>(&self, ticket: Ticket<T, S>) -> Result<T, String> {
         let op = ticket.op();
         self.0.calls.borrow_mut().insert(op, Answering::default());
+        // Let go of however the wait ends: answered, failed or dropped.
+        let _waiting = Waiting(&self.0, op);
         self.send();
         let outcome = poll_fn(|context| {
             if let Some(failure) = &*self.0.failure.borrow() {
@@ -114,10 +125,7 @@ impl Stack {
                 return Poll::Ready(Err("the call was let go of".to_owned()));
             };
             match answering.outcome.take() {
-                Some(outcome) => {
-                    calls.remove(&op);
-                    Poll::Ready(Ok(outcome))
-                }
+                Some(outcome) => Poll::Ready(Ok(outcome)),
                 None => {
                     answering.waker = Some(context.waker().clone());
                     Poll::Pending

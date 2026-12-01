@@ -60,12 +60,15 @@ impl Guest for HostStack {
         self.count();
         self.stack.step(&self.executor, frames, outbound)?;
         self.count();
+        // A count reports once it reached what was asked; one that adds nothing, once the
+        // block loaded, whatever it counts, so a test reading a count fails at once.
         if let Some(asked) = &self.counting
             && asked.by.is_none()
-            && counted(asked.block) == Some(asked.to)
+            && let Some(counted) = counted(asked.block)
+            && (counted == asked.to || asked.reading)
             && be_host_stack::status().unsaved == 0
         {
-            reports.push(format!("counted {}", asked.to));
+            reports.push(format!("counted {counted}"));
             self.counting = None;
         }
         reports.extend(REQUESTED.with_borrow_mut(std::mem::take));
@@ -137,6 +140,7 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                     block,
                     by: Some(by),
                     to,
+                    reading: by == 0,
                 });
                 Ok(None)
             }
@@ -186,12 +190,14 @@ fn host_state() -> Result<(HostStateStore, Uuid), String> {
     Ok((store, client))
 }
 
-/// A count asked for: the block, what is left to add to it (none once added), and the count.
+/// A count asked for: the block, what is left to add to it (none once added), the count, and
+/// whether it only reads the block (it adds nothing).
 #[derive(Clone, Copy)]
 struct Counting {
     block: Uuid,
     by: Option<i64>,
     to: i64,
+    reading: bool,
 }
 
 /// Makes `block` if this device has no such block, opens it, and adds `by` to it.

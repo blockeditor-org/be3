@@ -19,7 +19,8 @@
 //! - `restart ORGANIZATION BLOCK`: holds the counter block BLOCK, which the stack's worker sets
 //!   about, and starts the stack again before it is done, reporting `restarted`;
 //! - `count BLOCK BY TO`: opens the counter block BLOCK, adds BY to it, and reports `counted TO`
-//!   once the stack's copy counts TO and nothing waits to be saved.
+//!   once the stack's copy counts TO and nothing waits to be saved; with BY 0 it only reads the
+//!   block, reporting `counted N` for whatever it counts once loaded.
 
 /// The id its manifest gives it.
 pub const APP_ID: &str = "be3.host-stack-guest-testing";
