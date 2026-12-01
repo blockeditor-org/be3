@@ -450,6 +450,15 @@ impl Inner {
                     usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
                 },
+                // The image was made with layout UNDEFINED and Vulkan has never
+                // touched it, so that is its state: anything else would be a
+                // claim the driver never saw. It must also be a single tracker
+                // state, since wgpu-core asserts that a state holding an
+                // exclusive use (COPY_DST, a render target) holds nothing else;
+                // "Direct3D writes it, wgpu samples it" as COPY_DST | RESOURCE
+                // panics in the tracker. Direct3D's writes are outside wgpu
+                // and need no state of its: the fences order them.
+                wgpu::TextureUses::UNINITIALIZED,
             )
         };
         Ok(texture)
