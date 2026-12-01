@@ -399,11 +399,35 @@ impl be_block_store::Ledger for DeviceLedger {
     }
 }
 
+/// A be-wasm-schema value in a row still in serde: its bytes, so the value has one encoding
+/// while the row moves later (plans/unified_serialization.md).
+mod schema_bytes {
+    use serde::{Deserializer, Serializer};
+
+    pub fn serialize<T: be_wasm_schema::Encode, S: Serializer>(
+        value: &T,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let bytes = be_wasm_schema::encode(value).map_err(serde::ser::Error::custom)?;
+        serde_bytes::serialize(&bytes, serializer)
+    }
+
+    pub fn deserialize<'de, T, D>(deserializer: D) -> Result<T, D::Error>
+    where
+        T: for<'any> be_wasm_schema::Decode<'any>,
+        D: Deserializer<'de>,
+    {
+        let bytes: Vec<u8> = serde_bytes::deserialize(deserializer)?;
+        be_wasm_schema::decode(&bytes).map_err(serde::de::Error::custom)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Session {
     pub role: OrganizationRole,
     pub kind: OrganizationKind,
     pub escrows: Vec<EscrowKey>,
+    #[serde(with = "schema_bytes")]
     pub pinned: crate::contacts::Pinned,
     pub server: Option<be_block_protocol::ServerAccount>,
     /// The server's clock less this device's, as last measured (`Peer::server_now`), for

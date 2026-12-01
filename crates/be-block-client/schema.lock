@@ -12,12 +12,38 @@ struct HandedKey
   1 key
   2 carried
 
+enum KeptKind
+  1 Contact
+  2 Invitation
+
+struct KeptKind#Invitation
+  1 organization
+  2 escrow
+
+struct KeptLink
+  1 code
+  2 kind
+  3 made
+  4 public
+
 struct KeptShare
   1 code
   2 organization
   3 block
   4 root
   5 made
+
+struct Notification
+  1 organization
+  2 block
+  3 sender
+  4 sent
+  5 text
+
+struct Pinned
+  1 root
+  2 escrow
+  3 made
 
 struct SharedHead
   1 size
