@@ -123,6 +123,9 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     menu: Vec<MenuEntry>,
     docked: bool,
     anchor_space: Option<be_sdk_api::AnchorSpace>,
+    /// The part of its world the host's camera shows the editor, sent with its screen
+    /// (`screen-request.view-frame`).
+    view_frame: Option<be_sdk_api::ViewFrame>,
     docks: Vec<be_sdk_api::DockMessage>,
     output: Option<beui::native::FrameOutput>,
     shown_window: Option<beui::WindowId>,
@@ -511,6 +514,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             menu: Vec::new(),
             docked: false,
             anchor_space: None,
+            view_frame: None,
             docks: Vec::new(),
             output: None,
             shown_window: None,
@@ -582,6 +586,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     fn place(&mut self) {
+        let screens = self.screens();
+        self.wire.app_call(AppCall::Screens(screens));
+        self.send();
+    }
+
+    /// The screens the editor is asked for: the desk's, or its one view.
+    fn screens(&self) -> Vec<ScreenRequest> {
         let shown = self.view();
         let raster = self.raster.unwrap_or(self.scale_factor);
         let metrics = ViewportMetrics {
@@ -595,7 +606,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             scale_factor: self.scale_factor,
             raster,
         };
-        let screens = self.desk_requests().unwrap_or_else(|| {
+        self.desk_requests().unwrap_or_else(|| {
             vec![ScreenRequest {
                 screen: SCREEN,
                 instance: INSTANCE,
@@ -609,10 +620,18 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 docked: self.docked,
                 anchor_space: self.anchor_space,
                 fit: false,
+                view_frame: self.view_frame.clone(),
             }]
-        });
+        })
+    }
+
+    /// Hands the editor the part of its world the host's camera shows, with its screen asked
+    /// for again: what goes to it next, held for the frame it comes with.
+    fn reframed(&mut self, view: Rect, scale: f32) -> Inbound {
+        self.view_frame = Some(be_sdk_api::ViewFrame { view, scale });
+        let screens = self.screens();
         self.wire.app_call(AppCall::Screens(screens));
-        self.send();
+        Inbound::Frames(self.wire.take_outbound())
     }
 
     pub fn block_id(&self) -> Option<Uuid> {
@@ -847,10 +866,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         if let Some(viewport) = &mut self.viewport {
             viewport.show(view, scale, band, rect.min);
         }
-        self.tell(vec![EditorEvent::ViewChanged(be_sdk_api::ViewFrame {
-            view,
-            scale,
-        })]);
+        let reframed = self.reframed(view, scale);
+        self.inbox.push(reframed);
     }
 
     pub fn move_view(&mut self, change: ViewChange) {
@@ -1232,12 +1249,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .as_mut()
             .and_then(|viewport| viewport.place(band, rect.min, intrinsic))
         {
-            inbox.push(
-                self.told(vec![EditorEvent::ViewChanged(be_sdk_api::ViewFrame {
-                    view,
-                    scale,
-                })]),
-            );
+            inbox.push(self.reframed(view, scale));
         }
         self.clock += FRAME_INTERVAL;
         if !events.is_empty() {
@@ -1316,10 +1328,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             viewport.place(band, rect.min, intrinsic)
         });
         if let Some((view, scale)) = placed {
-            let framed = self.told(vec![EditorEvent::ViewChanged(be_sdk_api::ViewFrame {
-                view,
-                scale,
-            })]);
+            let framed = self.reframed(view, scale);
             self.inbox.push(framed);
         }
     }

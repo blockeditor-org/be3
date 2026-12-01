@@ -201,6 +201,7 @@ fn screens() -> Vec<ScreenRequest> {
             docked: false,
             anchor_space: None,
             fit: false,
+            view_frame: None,
         },
         ScreenRequest {
             screen: ScreenId(2),
@@ -215,6 +216,7 @@ fn screens() -> Vec<ScreenRequest> {
             docked: false,
             anchor_space: None,
             fit: false,
+            view_frame: None,
         },
     ]
 }

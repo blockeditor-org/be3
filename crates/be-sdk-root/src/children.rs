@@ -3184,6 +3184,7 @@ pub fn child_screen(
         anchor_space: None,
         fit: fit.is_some(),
         origin: None,
+        view_frame: None,
     }
 }
 
@@ -3307,6 +3308,7 @@ pub fn framing_screen(
         anchor_space: placer.anchor_space,
         fit: false,
         origin: None,
+        view_frame: None,
     }
 }
 
@@ -3476,6 +3478,7 @@ fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
         }),
         fit: false,
         origin: None,
+        view_frame: None,
     })
 }
 

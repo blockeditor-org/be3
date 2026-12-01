@@ -98,5 +98,6 @@ fn screen() -> ScreenRequest {
         docked: false,
         anchor_space: None,
         fit: false,
+        view_frame: None,
     }
 }

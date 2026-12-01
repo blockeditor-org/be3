@@ -298,6 +298,7 @@ impl Rig {
             docked: false,
             anchor_space: layers,
             fit: false,
+            view_frame: None,
         }];
         screens.deliver(opening());
         let surfaces = Surfaces::new(spec).expect("the test runner has a gpu");

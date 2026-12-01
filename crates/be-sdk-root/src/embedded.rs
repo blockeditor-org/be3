@@ -1051,6 +1051,7 @@ impl Embedded {
                     }),
                     fit: false,
                     origin: None,
+                    view_frame: None,
                 };
                 let size = (painted.width, painted.height);
                 // It takes presses where its overlays do (`frame-report.floating`), as under
