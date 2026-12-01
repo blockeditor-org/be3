@@ -233,6 +233,7 @@ Landed on 2026-11-24:
 - `backlog-12-large-folders`: the outbox is indexed by block, so a re-read listing reads only each block's own waiting operations.
 - `backlog-17-carry-announcements`: a Reorder says a row from another list where it lands; a row the list declines is said nowhere.
 - `gpu-lost-device-pipelines`: an async pipeline on a lost device resolves invalid rather than refused, as WebGPU does.
+- `file-tree-icon-drags`: tiles in the file tree's icon views take drags as rows do (TileGrid drag_over/drag_end, TileDrop), through a wrapping Interactive.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
