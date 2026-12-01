@@ -156,8 +156,9 @@ pub fn Button(
     #[prop(default = true)] tab_stop: Prop<bool>,
     #[prop(default = true)] revealed: Prop<bool>,
     #[prop(default = false)] submit: bool,
-    /// Shows the button held down while true, and says it is pressed (a window chip for the
-    /// focused window); a click still only calls `on_click`.
+    /// Shows the button held down while true, and says it is pressed, for a state owned
+    /// elsewhere (a window chip for the focused window); a click only calls `on_click`. A
+    /// button that flips its own state is a `ToggleButton`.
     toggled: Option<Prop<bool>>,
     /// A state read out after the name ("Not running"), as on `unstyled::Button`.
     #[prop(default = String::new())]
