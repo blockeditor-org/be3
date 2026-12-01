@@ -4003,11 +4003,7 @@ impl<S: ObjectStore> Peer<S> {
                 Listing::Deleted => parent == BlockParent::Detached,
                 _ => continue,
             };
-            let summary = match here {
-                true => self.refs.summary(block),
-                false => None,
-            };
-            place(block, summary);
+            place(block, here.then(|| self.refs.summary(block)).flatten());
         }
         if placed.is_empty() {
             return blocks;

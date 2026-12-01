@@ -655,7 +655,8 @@ pub struct KnownSigner {
 struct Outbox {
     ops: BTreeMap<u64, Op>,
     by_block: HashMap<Uuid, BTreeSet<u64>>,
-    /// The operations read so far, for tests that bound the work a read costs.
+    /// The operations read so far, for tests that bound the work a read costs: those read by
+    /// block (`of`) and every one a whole-outbox read (`values`, `iter`) passes.
     #[cfg(test)]
     visited: std::cell::Cell<u64>,
 }
@@ -2968,8 +2969,8 @@ impl Refs {
     /// The parent record of the block's creation waiting in the outbox, signed here.
     pub fn creation_placement(&self, block: Uuid) -> Option<Vec<u8>> {
         let state = self.state.lock().unwrap();
-        state.outbox.values().find_map(|op| match op {
-            Op::Create(creation) if creation.block == block => Some(creation.placement.clone()),
+        state.outbox.of(block).find_map(|(_, op)| match op {
+            Op::Create(creation) => Some(creation.placement.clone()),
             _ => None,
         })
     }
@@ -3043,9 +3044,7 @@ impl Refs {
                 .outbox
                 .of(block)
                 .filter_map(|(sequence, op)| match op {
-                    Op::Publish(pending) if pending.block == block => {
-                        Some((*sequence, pending.commit))
-                    }
+                    Op::Publish(pending) => Some((*sequence, pending.commit)),
                     _ => None,
                 })
                 .collect();
