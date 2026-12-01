@@ -1,4 +1,4 @@
-//! What be-host serves the root under `--root` and `?root=` (`RootShell`) each frame, beside drawing it: the
+//! What be-host serves the root natively and under `?root=` (`RootShell`) each frame, beside drawing it: the
 //! host's catalog, notices and statistics, and the editors the root's apps open, their blocks,
 //! children, quick open and the windows they show, which do not depend on where the root's
 //! frames are drawn.
@@ -17,7 +17,8 @@ pub(super) struct HandedTypes {
 
 /// Hands the root the host's catalog once it changed since it was `handed` (`host.block-types`):
 /// the registry's block types, templates and editors with the editors of the programs listed,
-/// as be-host-runtime tells its own apps, which name and draw block types from it.
+/// as be-host-runtime tells its own apps, which name and draw block types from it, and the apps
+/// it found staged, which the root's Running Apps lists.
 pub(super) fn show_block_types(core: &crate::HostCore, root: &mut Root, handed: &mut HandedTypes) {
     let types = core.registry.app_block_types();
     let programs = handed.programs.take();
@@ -29,9 +30,19 @@ pub(super) fn show_block_types(core: &crate::HostCore, root: &mut Root, handed: 
     catalog
         .editors
         .extend(programs.unwrap_or_else(be_host_base::program_editors::listed));
+    let apps = be_host_stack::discovery::apps()
+        .manifests()
+        .iter()
+        .map(|manifest| be_wasm_root_api::StagedApp {
+            id: manifest.identity.id.clone(),
+            version: manifest.identity.version.clone(),
+            name: manifest.identity.name.clone(),
+        })
+        .collect();
     root.show_block_types(
         be_sdk_api::ops::encode(&catalog),
         be_sdk_api::ops::encode(&types.debug_templates),
+        apps,
     );
     handed.types = Some(std::sync::Arc::clone(types));
 }
@@ -54,7 +65,7 @@ pub(super) fn show_statistics(root: &mut Root, memory: &mut Option<MemoryRows>) 
     #[cfg(target_os = "linux")]
     {
         if watching {
-            // Under `--root` it samples only while watched, and writes no file.
+            // Under a root it samples only while watched, and writes no file.
             crate::memory::start_watched();
         }
         crate::memory::watch(watching);
@@ -1325,7 +1336,7 @@ pub(super) fn shown_notices() -> Vec<Notice> {
 pub(super) fn answer_notices(context: &beui::native::Context, answers: Vec<(u64, Option<String>)>) {
     for (id, action) in answers {
         match action.as_deref() {
-            // Under `--root` no account is signed in, so no notice is an account's to dismiss
+            // Under a root no account is signed in, so no notice is an account's to dismiss
             // on the server too.
             None => {
                 notices::dismiss(id);

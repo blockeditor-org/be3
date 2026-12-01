@@ -35,6 +35,6 @@ pub use host::{
     PowerAction, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
     SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
     ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownNotices, ShownPreview, SigningIn, StatisticRow, SyncState, UnlockArea, UnsentEdit,
+    ShownNotices, ShownPreview, SigningIn, StagedApp, StatisticRow, SyncState, UnlockArea, UnsentEdit,
     ViewRect, ViewSize,
 };

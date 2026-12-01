@@ -65,7 +65,8 @@ pub use children::{
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,
-    next_document, phone, set_clock, set_describing, set_phone, set_preferences, tell_editor,
+    next_document, phone, set_clock, set_describing, set_phone, set_preferences, staged_apps,
+    tell_editor, when_apps_change,
 };
 pub use own::OwnSurface;
 pub use windows::{Delivery, Windows};
@@ -198,12 +199,17 @@ impl Embedding {
     /// Embeds `app`: input routed to its screens reaches it.
     pub fn embed(&mut self, app: Embedded) {
         self.apps.push(app);
+        embedded::apps_changed();
     }
 
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
     /// its instance stops.
     pub fn remove(&mut self, instance: u64) {
+        let before = self.apps.len();
         self.apps.retain(|app| app.instance() != instance);
+        if self.apps.len() != before {
+            embedded::apps_changed();
+        }
     }
 
     /// The apps embedded, in the order they were.
