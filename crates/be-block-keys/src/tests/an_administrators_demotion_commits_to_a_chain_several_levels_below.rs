@@ -17,7 +17,14 @@ fn an_administrators_demotion_commits_to_a_chain_several_levels_below() {
     let (alice_id, sam_id, bob_id, carol_id, eve_id) =
         ([1; 16], [6; 16], [2; 16], [3; 16], [5; 16]);
     let (organization, folder, note) = ([9; 16], [10; 16], [12; 16]);
-    let grant = |by: &RecoverySecret, signer, log, previous: &Entry, grantee, identity, level, authority| {
+    let grant = |by: &RecoverySecret,
+                 signer,
+                 log,
+                 previous: &Entry,
+                 grantee,
+                 identity,
+                 level,
+                 authority| {
         Entry::sign(
             by,
             signer,

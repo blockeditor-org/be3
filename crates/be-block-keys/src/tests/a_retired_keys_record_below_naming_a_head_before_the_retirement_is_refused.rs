@@ -15,7 +15,14 @@ fn a_retired_keys_record_below_naming_a_head_before_the_retirement_is_refused() 
     let thief_friend = RecoveryPhrase::generate().secret();
     let (alice_id, bob_id, carol_id, friend_id) = ([1; 16], [2; 16], [3; 16], [5; 16]);
     let (folder, note) = ([10; 16], [12; 16]);
-    let grant = |by: &RecoverySecret, signer, log, previous: &Entry, grantee, identity, level, authority| {
+    let grant = |by: &RecoverySecret,
+                 signer,
+                 log,
+                 previous: &Entry,
+                 grantee,
+                 identity,
+                 level,
+                 authority| {
         Entry::sign(
             by,
             signer,

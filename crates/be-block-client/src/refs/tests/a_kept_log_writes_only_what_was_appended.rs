@@ -48,7 +48,9 @@ fn a_kept_log_writes_only_what_was_appended() {
     let root = be_block_keys::Entry::root(&creator, creator_id, LogKind::Block, log);
     let mut steps = vec![Step::from(root.clone())];
     let mut checked = check_log(LogKind::Block, log, root.hash(), &steps, &|_| None).unwrap();
-    let secrets: Vec<_> = (0..4).map(|_| RecoveryPhrase::generate().secret()).collect();
+    let secrets: Vec<_> = (0..4)
+        .map(|_| RecoveryPhrase::generate().secret())
+        .collect();
     let grantees: Vec<([u8; 16], _)> = (0..4u8)
         .map(|at| ([at + 2; 16], secrets[at as usize].identity()))
         .collect();

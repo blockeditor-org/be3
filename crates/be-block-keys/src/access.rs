@@ -1676,7 +1676,8 @@ impl Checked {
                         &grant.authority,
                         Level::Manage,
                         own_revocation,
-                        after, outside,
+                        after,
+                        outside,
                     )?;
                     state.signers.insert(grant.grantee, grant.identity.signing);
                     state
@@ -1701,7 +1702,15 @@ impl Checked {
                     if kind != LogKind::Block {
                         return Err(KeyError::Record);
                     }
-                    state.granting(entry, own, &ban.authority, Level::Edit, false, after, outside)?;
+                    state.granting(
+                        entry,
+                        own,
+                        &ban.authority,
+                        Level::Edit,
+                        false,
+                        after,
+                        outside,
+                    )?;
                     state.banned.insert(ban.account);
                     if state
                         .offered
@@ -1722,7 +1731,8 @@ impl Checked {
                         &opening.authority,
                         Level::Manage,
                         false,
-                        after, outside,
+                        after,
+                        outside,
                     )?;
                     if opening.level < state.open_inside {
                         state.last_lowering = state.positions.len() - 1;
@@ -1738,7 +1748,15 @@ impl Checked {
                     if kind != LogKind::Block || under_itself {
                         return Err(KeyError::Record);
                     }
-                    state.granting(entry, own, &parent.authority, Level::Edit, false, after, outside)?;
+                    state.granting(
+                        entry,
+                        own,
+                        &parent.authority,
+                        Level::Edit,
+                        false,
+                        after,
+                        outside,
+                    )?;
                     state.placements.push((place, Some(parent.placement)));
                 }
                 Record::Owner(owner) => {
@@ -1800,7 +1818,15 @@ impl Checked {
                     if kind != LogKind::Block || !well_formed {
                         return Err(KeyError::Record);
                     }
-                    state.granting(entry, own, &link.authority, Level::Manage, false, after, outside)?;
+                    state.granting(
+                        entry,
+                        own,
+                        &link.authority,
+                        Level::Manage,
+                        false,
+                        after,
+                        outside,
+                    )?;
                     state
                         .share_links
                         .insert(link.key, link.open.then_some(link.level));
@@ -2281,7 +2307,9 @@ impl<'a> Logs<'a> {
         let entries = self.served(kind, log);
         let outside = |asked: &Asked| answer(self, log, asked);
         let found = entries
-            .and_then(|entries| check_log_as_of(kind, log, root, entries.as_slice(), head, &outside).ok())
+            .and_then(|entries| {
+                check_log_as_of(kind, log, root, entries.as_slice(), head, &outside).ok()
+            })
             .map(Arc::new);
         // A proof path proves less than the whole log at the same head (grants it reduces), and
         // a reader raised since is served the whole: only a whole log's answer stands for

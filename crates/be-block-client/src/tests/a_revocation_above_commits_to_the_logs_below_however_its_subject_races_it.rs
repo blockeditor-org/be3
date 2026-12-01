@@ -32,15 +32,7 @@ async fn a_revocation_above_commits_to_the_logs_below_however_its_subject_races_
     bob.share(note, carol.account(), Access::View, &carol_identity)
         .await
         .unwrap();
-    let note_head = || async {
-        admin
-            .access_log(note)
-            .await
-            .unwrap()
-            .last()
-            .unwrap()
-            .hash()
-    };
+    let note_head = || async { admin.access_log(note).await.unwrap().last().unwrap().hash() };
     let committed = vec![be_block_keys::Below {
         block: note.into_bytes(),
         head: note_head().await,

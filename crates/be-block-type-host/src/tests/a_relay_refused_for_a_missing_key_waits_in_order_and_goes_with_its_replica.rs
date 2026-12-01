@@ -91,8 +91,7 @@ fn a_relay_refused_for_a_missing_key_waits_in_order_and_goes_with_its_replica() 
 
         // Opened again, the replica lets go of what it held, and relays at once.
         replicas.reopen(block);
-        while !replicas.held_relays().is_empty() || !replicas.is_open(block) || replicas.joining()
-        {
+        while !replicas.held_relays().is_empty() || !replicas.is_open(block) || replicas.joining() {
             step(&peer, &shared, &mut replicas).await;
         }
         send(&mut replicas, block, b"after");

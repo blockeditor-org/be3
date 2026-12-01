@@ -140,7 +140,11 @@ fn a_record_below_naming_a_head_before_its_signers_revocation_checks_only_where_
     );
     assert!(
         check_note(
-            vec![folder_root.clone(), bob_manages.clone(), bob_revoked.clone()],
+            vec![
+                folder_root.clone(),
+                bob_manages.clone(),
+                bob_revoked.clone()
+            ],
             &forged
         )
         .is_err(),
@@ -159,9 +163,21 @@ fn a_record_below_naming_a_head_before_its_signers_revocation_checks_only_where_
     );
     // One that commits to another block, or to a head the note's log never reached, likewise.
     let elsewhere = bob_revoked_committing(&alice, &committed, [13; 16], to_carol.hash());
-    assert!(check_note(vec![folder_root.clone(), bob_manages.clone(), elsewhere], &honest).is_err());
+    assert!(
+        check_note(
+            vec![folder_root.clone(), bob_manages.clone(), elsewhere],
+            &honest
+        )
+        .is_err()
+    );
     let nowhere = bob_revoked_committing(&alice, &committed, note, [7; 32]);
-    assert!(check_note(vec![folder_root.clone(), bob_manages.clone(), nowhere], &honest).is_err());
+    assert!(
+        check_note(
+            vec![folder_root.clone(), bob_manages.clone(), nowhere],
+            &honest
+        )
+        .is_err()
+    );
 
     // A later entry of the note, after the head committed to, leaves Carol's grant checking.
     let later = grant(

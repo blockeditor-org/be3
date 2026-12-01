@@ -689,7 +689,8 @@ pub(crate) fn signed_logs(
                 .ok_or(ServerError::Corrupt)?;
             let mut below = Vec::new();
             for block in signed_below(connection, organization, log, &[account.into_bytes()])? {
-                if let Some(stored) = stored_head(connection, LogKind::Block, organization, block)? {
+                if let Some(stored) = stored_head(connection, LogKind::Block, organization, block)?
+                {
                     below.push(be_block_protocol::Below {
                         block,
                         head: stored.head,
@@ -1058,7 +1059,9 @@ pub(crate) fn below(
         LogKind::Block => log,
     };
     if entry.signer != signer.into_bytes() || entry.log != log.into_bytes() {
-        return Err(refused("a record is signed by its caller for the log it names"));
+        return Err(refused(
+            "a record is signed by its caller for the log it names",
+        ));
     }
     let refusal = || refused("the record does not follow the log it goes in");
     let checked = match kind {
@@ -1082,11 +1085,19 @@ pub(crate) fn below(
             let logs = Logs::new(organization.into_bytes(), organization_root, &log_of)
                 .keeping(&CHECKED_AS_OF);
             let outside = |asked: &Asked| be_block_keys::answer(&logs, log.into_bytes(), asked);
-            checked.extend(kind, log.into_bytes(), std::slice::from_ref(&entry), &outside)
+            checked.extend(
+                kind,
+                log.into_bytes(),
+                std::slice::from_ref(&entry),
+                &outside,
+            )
         }
-        LogKind::Organization => {
-            checked.extend(kind, log.into_bytes(), std::slice::from_ref(&entry), &|_| None)
-        }
+        LogKind::Organization => checked.extend(
+            kind,
+            log.into_bytes(),
+            std::slice::from_ref(&entry),
+            &|_| None,
+        ),
     }
     .map_err(|_| refusal())?;
     let lowered = appended.lowered_at(place);
