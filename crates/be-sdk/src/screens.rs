@@ -46,6 +46,9 @@ pub(crate) struct Screens {
     laid_out: HashSet<EditorInstanceId>,
     serial: u64,
     fitted: HashMap<ScreenId, (u32, u32)>,
+    /// The view each editor that pans and zooms through its host's camera was last handed
+    /// (`screen-request.view-frame`), so one asked for again unchanged changes nothing.
+    views: HashMap<EditorInstanceId, be_sdk_api::ViewFrame>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -87,6 +90,7 @@ impl Screens {
             laid_out: HashSet::default(),
             serial: 0,
             fitted: HashMap::default(),
+            views: HashMap::default(),
         }
     }
 
@@ -496,6 +500,7 @@ impl Screens {
             }
             Delivery::Close(instance) => {
                 self.sessions.remove(&instance);
+                self.views.remove(&instance);
                 self.requests.retain(|request| request.instance != instance);
                 self.opened.retain(|request| request.instance != instance);
                 self.anchored
@@ -508,6 +513,20 @@ impl Screens {
                         (request.instance, request.view) == (opened.instance, opened.view)
                     })
                 });
+                // The view of the world each request carries, handed to its editor before the
+                // views are laid out against it.
+                for request in &screens {
+                    let Some(frame) = &request.view_frame else {
+                        continue;
+                    };
+                    if self.views.get(&request.instance) == Some(frame) {
+                        continue;
+                    }
+                    if let Some(session) = self.sessions.get_mut(&request.instance) {
+                        session.set_view(frame.view, frame.scale);
+                        self.views.insert(request.instance, frame.clone());
+                    }
+                }
                 self.requests = screens;
                 self.relayout();
             }
@@ -881,6 +900,7 @@ fn anchored_request(
             bounds: space.bounds,
         }),
         fit: false,
+        view_frame: None,
     }
 }
 
@@ -922,6 +942,7 @@ fn opened_window(region: &ShownView, view: ViewId, screen: ScreenId, size: Vec2)
         docked: false,
         anchor_space: None,
         fit: false,
+        view_frame: None,
     }
 }
 

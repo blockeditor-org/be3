@@ -72,6 +72,7 @@ fn configure(app: &mut HeadlessApp, height: f32, serial: u64) {
         docked: false,
         anchor_space: None,
         fit: false,
+        view_frame: None,
     }])
     .unwrap();
     app.configure(serial).unwrap();

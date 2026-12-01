@@ -42,6 +42,7 @@ fn hung(editor: u64, view: u64, parent: u64) -> AnchoredView {
             anchor_space: None,
             fit: false,
             origin: None,
+            view_frame: None,
         },
         opened: view,
         floating: vec![rect],

@@ -592,6 +592,7 @@ fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequ
         }),
         fit: false,
         origin: None,
+        view_frame: None,
     }
 }
 

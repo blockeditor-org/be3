@@ -254,6 +254,7 @@ impl Desk {
                     bounds: display.rect,
                 }),
                 fit: false,
+                view_frame: None,
             });
         let windows = self.windows.iter().map(|window| {
             let display = owner(&self.displays, window.rect);
@@ -276,6 +277,7 @@ impl Desk {
                     bounds: display.rect,
                 }),
                 fit: false,
+                view_frame: None,
             }
         });
         displays.chain(windows).collect()
