@@ -3221,6 +3221,8 @@ Each step lands on its own.
            pick, menus and renders, the interfaces it watches) is be-host-blocks'
            `InstanceState` (with `ArtifactState` and `Focus`), held as `Instance::state`, by
            renaming field paths alone.
+         - 5e2a2. Built: `InstanceState` is `Serving`'s, held in each instance's
+           `InstanceBlocks` (`InstanceBlocks::state`) in place of `Instance::state`.
        - 5e2b. `Forwarded` (the relayed `Wire` and that part) moves into be-host-blocks.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.

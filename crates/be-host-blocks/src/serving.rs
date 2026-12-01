@@ -82,6 +82,8 @@ pub struct Serving {
 /// What the host serves an editor of its blocks, apart from its screens.
 pub struct InstanceBlocks {
     pub role: InstanceRole,
+    /// What the host keeps of it apart from its screens and its blocks (`InstanceState`).
+    pub state: InstanceState,
     /// Blocks it made in this run, the only ones an app whose manifest does not set `sharing`
     /// may open to anyone inside (`services::refuses_sharing`).
     made: HashSet<Uuid>,
@@ -359,6 +361,7 @@ impl InstanceBlocks {
     pub fn new(role: InstanceRole) -> Self {
         Self {
             role,
+            state: InstanceState::default(),
             made: HashSet::default(),
             joined: false,
             heads: Heads::default(),

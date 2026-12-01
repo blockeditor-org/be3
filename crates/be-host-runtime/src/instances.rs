@@ -35,8 +35,7 @@ use be_host_base::{host, performance};
 mod serving;
 
 use be_host_blocks::serving::{
-    ContentLink, Focus, InstanceBlocks, InstanceState, Serving, ServingHost, head_value,
-    own_content_type,
+    ContentLink, Focus, InstanceBlocks, Serving, ServingHost, head_value, own_content_type,
 };
 use serving::Outside;
 
@@ -167,8 +166,6 @@ struct Instance {
     presenting: bool,
     presented: bool,
     unshown_web_views: Vec<WebViewId>,
-    /// What the host keeps of it apart from its screens and its blocks (`InstanceState`).
-    state: InstanceState,
 }
 
 pub(super) type OpenRequest = crate::BlockOpen;
@@ -207,7 +204,6 @@ impl Instance {
             presenting: false,
             presented: false,
             unshown_web_views: Vec::new(),
-            state: InstanceState::default(),
         }
     }
 }
@@ -223,8 +219,8 @@ fn forget_opened(
     blocks: &mut InstanceBlocks,
     host: &impl ServingHost,
 ) {
-    entry.state.opened = false;
-    for request in entry.state.renders.drain() {
+    blocks.state.opened = false;
+    for request in blocks.state.renders.drain() {
         super::events::emit(
             app_id,
             instance,
@@ -234,17 +230,17 @@ fn forget_opened(
             },
         );
     }
-    entry.state.deferred.clear();
+    blocks.state.deferred.clear();
     // The new run's editor counts its asks afresh, and an ask the old one made stands no more.
     entry.keyboard_ask = 0;
     entry.asked_child = None;
     super::events::emit(app_id, instance, InstanceEvent::KeyboardAsked(None));
-    entry.state.reported_focus = None;
-    entry.state.reported_editable = None;
-    entry.state.reported_hosting = None;
+    blocks.state.reported_focus = None;
+    blocks.state.reported_editable = None;
+    blocks.state.reported_hosting = None;
     entry.reported_view = None;
-    entry.state.reported_presenting = false;
-    entry.state.published.forget_reported();
+    blocks.state.reported_presenting = false;
+    blocks.state.published.forget_reported();
     entry.reported_size = None;
     for screen in entry.screens.values_mut() {
         screen.stopped = None;
@@ -468,10 +464,10 @@ impl Drop for Instances {
     /// Answers the renders still asked of instances that go with their app, and says they
     /// closed.
     fn drop(&mut self) {
-        if !self.entries.is_empty() {
+        if !self.serving.blocks.is_empty() {
             ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         }
-        for (instance, entry) in &mut self.entries {
+        for (instance, entry) in &mut self.serving.blocks {
             for request in entry.state.renders.drain() {
                 super::events::emit(
                     &self.serving.app_id,
@@ -562,7 +558,7 @@ impl Instances {
         let mut allowed = Vec::with_capacity(messages.len());
         for message in messages {
             if let Some(instance) = message.instance() {
-                match self.entries.get_mut(&instance) {
+                match self.serving.blocks.get_mut(&instance) {
                     Some(entry) if entry.state.opened => allowed.push(message),
                     Some(entry) => entry.state.deferred.push(message),
                     None if message.closes() => allowed.push(message),
@@ -614,7 +610,7 @@ impl Instances {
             entry.is_some(),
             "an instance is in both maps or neither"
         );
-        let (Some(mut entry), Some(mut blocks)) = (entry, blocks) else {
+        let (Some(_entry), Some(mut blocks)) = (entry, blocks) else {
             return false;
         };
         ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
@@ -623,7 +619,7 @@ impl Instances {
         be_host_stack::want_searches(be_host_stack::Owner::Editor(instance.0), Vec::new());
         be_host_stack::want_versions(be_host_stack::Owner::Editor(instance.0), Vec::new());
         be_host_stack::want_channel(be_host_stack::Owner::Editor(instance.0), None);
-        for request in entry.state.renders.drain() {
+        for request in blocks.state.renders.drain() {
             super::events::emit(
                 &self.serving.app_id,
                 instance,
@@ -635,12 +631,13 @@ impl Instances {
         }
         super::events::emit(&self.serving.app_id, instance, InstanceEvent::Closed);
         blocks.let_go(instance, &self.serving.app_id);
-        entry.state.opened
+        blocks.state.opened
     }
 
     /// Whether the instance `instance` opened in its app.
     pub(super) fn is_open(&self, instance: EditorInstanceId) -> bool {
-        self.entries
+        self.serving
+            .blocks
             .get(&instance)
             .is_some_and(|entry| entry.state.opened)
     }
@@ -668,12 +665,12 @@ impl Instances {
 
     /// Takes `instance` in as `role`, unless it is in already: what it shows (`Instance`) and
     /// what it is served of its blocks (`InstanceBlocks`).
-    fn take_in(&mut self, instance: EditorInstanceId, role: InstanceRole) -> &mut Instance {
+    fn take_in(&mut self, instance: EditorInstanceId, role: InstanceRole) {
         self.serving
             .blocks
             .entry(instance)
             .or_insert_with(|| InstanceBlocks::new(role));
-        self.entries.entry(instance).or_insert_with(Instance::new)
+        self.entries.entry(instance).or_insert_with(Instance::new);
     }
 
     pub(super) fn report(
@@ -1522,7 +1519,8 @@ impl Instances {
     }
 
     pub(super) fn menu(&self, instance: EditorInstanceId) -> Vec<be_sdk_api::MenuEntry> {
-        self.entries
+        self.serving
+            .blocks
             .get(&instance)
             .and_then(|entry| {
                 entry
@@ -1563,7 +1561,11 @@ impl Instances {
         if self.block_types.is_none() {
             self.block_types = Some(Arc::clone(block_types));
         }
-        self.take_in(instance, role).state.opened
+        self.take_in(instance, role);
+        self.serving
+            .blocks
+            .get(&instance)
+            .is_some_and(|blocks| blocks.state.opened)
     }
 
     pub(super) fn report_artifact(
@@ -1583,12 +1585,9 @@ impl Instances {
             self.block_types = Some(Arc::clone(block_types));
         }
         let role = InstanceRole::Artifact(editor, block, source);
-        self.serving
-            .blocks
-            .entry(instance)
-            .or_insert_with(|| InstanceBlocks::new(role));
-        let entry = self.entries.entry(instance).or_insert_with(|| {
-            let mut entry = Instance::new();
+        self.entries.entry(instance).or_insert_with(Instance::new);
+        let entry = self.serving.blocks.entry(instance).or_insert_with(|| {
+            let mut entry = InstanceBlocks::new(role);
             entry.state.artifact.exporter = exporter.to_owned();
             entry.state.artifact.data = data.to_vec();
             entry
@@ -1611,7 +1610,8 @@ impl Instances {
         &self,
         instance: EditorInstanceId,
     ) -> Option<ArtifactDescription> {
-        self.entries
+        self.serving
+            .blocks
             .get(&instance)?
             .state
             .artifact
@@ -1620,7 +1620,13 @@ impl Instances {
     }
 
     pub(super) fn artifact_failure(&self, instance: EditorInstanceId) -> Option<String> {
-        self.entries.get(&instance)?.state.artifact.failure.clone()
+        self.serving
+            .blocks
+            .get(&instance)?
+            .state
+            .artifact
+            .failure
+            .clone()
     }
 
     /// Gives the instance `instance`, opened as an artifact, the exporter that makes it and the
@@ -1631,14 +1637,20 @@ impl Instances {
         exporter: &str,
         data: &[u8],
     ) {
-        if let Some(entry) = self.entries.get_mut(&instance) {
+        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
             entry.state.artifact.exporter = exporter.to_owned();
             entry.state.artifact.data = data.to_vec();
         }
     }
 
     pub(super) fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
-        self.entries.get(&instance)?.state.artifact.draft.clone()
+        self.serving
+            .blocks
+            .get(&instance)?
+            .state
+            .artifact
+            .draft
+            .clone()
     }
 
     pub(super) fn regenerate_artifact(
@@ -1680,22 +1692,17 @@ impl Instances {
     /// messages, early shows, the screens it announced) forgotten, as `remove` forgets them,
     /// but the instance kept, so the next pass opens it again.
     fn switch_kind(&mut self, instance: EditorInstanceId) -> Vec<Outbound> {
-        let Some(entry) = self.entries.get(&instance) else {
+        let Some(served) = self.serving.blocks.get(&instance) else {
             return Vec::new();
         };
-        let Some(InstanceRole::Editor(_, block)) = self.serving.role(instance) else {
+        let InstanceRole::Editor(_, block) = served.role else {
             return Vec::new();
         };
         let joined = be_host_stack::access(block.id) == be_block_graph::Access::Join;
-        if self
-            .serving
-            .blocks
-            .get(&instance)
-            .is_none_or(|blocks| joined == blocks.joined)
-        {
+        if joined == served.joined {
             return Vec::new();
         }
-        let was_open = entry.state.opened;
+        let was_open = served.state.opened;
         let mut closed = Vec::new();
         if was_open {
             closed.push(Outbound::Close(instance));
@@ -1861,14 +1868,14 @@ impl Instances {
                 continue;
             };
             let client_id = client_id.into_bytes();
-            let fresh = !entry.state.opened;
-            if !entry.state.opened {
-                entry.state.opened = true;
+            let fresh = !blocks.state.opened;
+            if !blocks.state.opened {
+                blocks.state.opened = true;
                 let account_id = account.into_bytes();
                 let organization_id = organization.into_bytes();
                 let (editor, kind) = match blocks.role {
                     InstanceRole::Editor(editor, block) if blocks.joined => {
-                        entry.state.reported_editable = Some(false);
+                        blocks.state.reported_editable = Some(false);
                         (
                             editor,
                             OpeningKind::Join(OpenJoin {
@@ -1887,7 +1894,7 @@ impl Instances {
                             view_block: block.view_block.map(Uuid::into_bytes),
                             editable: {
                                 let editable = be_host_stack::access(block.id).can_edit();
-                                entry.state.reported_editable = Some(editable);
+                                blocks.state.reported_editable = Some(editable);
                                 editable
                             },
                             page_origin: page_origin(),
@@ -1901,7 +1908,7 @@ impl Instances {
                             block_type: block.block_type.into_bytes(),
                             editable: {
                                 let editable = be_host_stack::access(block.id).can_edit();
-                                entry.state.reported_editable = Some(editable);
+                                blocks.state.reported_editable = Some(editable);
                                 editable
                             },
                         }),
@@ -1936,8 +1943,8 @@ impl Instances {
                             block_id: block.id.into_bytes(),
                             block_type: block.block_type.into_bytes(),
                             source: source.into_bytes(),
-                            exporter: entry.state.artifact.exporter.clone(),
-                            data: entry.state.artifact.data.clone(),
+                            exporter: blocks.state.artifact.exporter.clone(),
+                            data: blocks.state.artifact.data.clone(),
                         }),
                     ),
                     InstanceRole::Export(editor, block) => (
@@ -1966,7 +1973,7 @@ impl Instances {
                     .values()
                     .flat_map(|screen| screen.reported_statuses.values().cloned())
                     .chain(
-                        entry
+                        blocks
                             .state
                             .forwarded_statuses
                             .values()
@@ -1981,12 +1988,12 @@ impl Instances {
                     ));
                 }
                 let visible = presence_wanted(instance);
-                if visible && entry.state.presence_visible != Some(true) {
-                    entry.state.presence_visible = Some(true);
+                if visible && blocks.state.presence_visible != Some(true) {
+                    blocks.state.presence_visible = Some(true);
                     opened.push(Outbound::Event(instance, EditorEvent::Presence(visible)));
                 }
             }
-            opened.append(&mut entry.state.deferred);
+            opened.append(&mut blocks.state.deferred);
             self.serving.relaying.insert(instance);
             let stale = std::mem::take(&mut blocks.stale);
             if stale || graph_moved {
@@ -1996,8 +2003,8 @@ impl Instances {
                 && (stale || graph_moved)
             {
                 let editable = be_host_stack::access(block.id).can_edit();
-                if entry.state.reported_editable != Some(editable) {
-                    entry.state.reported_editable = Some(editable);
+                if blocks.state.reported_editable != Some(editable) {
+                    blocks.state.reported_editable = Some(editable);
                     opened.push(Outbound::Event(
                         instance,
                         EditorEvent::SetEditable(editable),
@@ -2017,12 +2024,12 @@ impl Instances {
             // and whenever it changes after.
             if let InstanceRole::Editor(_, block) = blocks.role {
                 let hosting = hosting_of(block.id);
-                let told = entry
+                let told = blocks
                     .state
                     .reported_hosting
                     .unwrap_or(be_sdk_api::blocks::HostingHere::No);
                 if told != hosting {
-                    entry.state.reported_hosting = Some(hosting);
+                    blocks.state.reported_hosting = Some(hosting);
                     opened.push(Outbound::Event(instance, EditorEvent::Hosting(hosting)));
                 }
             }
@@ -2079,8 +2086,8 @@ impl Instances {
             if stale || graph_moved {
                 blocks.name_content();
             }
-            if entry.state.reported_focus.as_ref() != Some(&focus) {
-                entry.state.reported_focus = Some(focus.clone());
+            if blocks.state.reported_focus.as_ref() != Some(&focus) {
+                blocks.state.reported_focus = Some(focus.clone());
                 let (block_id, block_type) = match focus.block {
                     Some((block_id, block_type)) => {
                         (Some(block_id.into_bytes()), block_type.into_bytes())
@@ -2098,15 +2105,15 @@ impl Instances {
                 ));
             }
             let presenting = entry.presenting || entry.presented;
-            if presenting != entry.state.reported_presenting {
-                entry.state.reported_presenting = presenting;
+            if presenting != blocks.state.reported_presenting {
+                blocks.state.reported_presenting = presenting;
                 opened.push(Outbound::Event(
                     instance,
                     EditorEvent::PresentingChanged(presenting),
                 ));
             }
             let mut reported = Vec::new();
-            entry.state.published.report(
+            blocks.state.published.report(
                 instance,
                 self.outside.shell == Some(instance),
                 &self.published,
@@ -2855,7 +2862,7 @@ impl Instances {
         region: ViewId,
         statuses: Vec<HostChildStatus>,
     ) -> Vec<Outbound> {
-        let Some(entry) = self.entries.get_mut(&instance) else {
+        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
             return Vec::new();
         };
         let reported = entry.state.forwarded_statuses.entry(region).or_default();
@@ -2867,11 +2874,12 @@ impl Instances {
     }
 
     pub(super) fn picked(&self, instance: EditorInstanceId) -> Option<BlockPick> {
-        self.entries.get(&instance)?.state.picked.clone()
+        self.serving.blocks.get(&instance)?.state.picked.clone()
     }
 
     pub(super) fn card(&self, instance: EditorInstanceId) -> bool {
-        self.entries
+        self.serving
+            .blocks
             .get(&instance)
             .is_some_and(|entry| entry.state.card)
     }
@@ -2880,8 +2888,9 @@ impl Instances {
         let mut statuses: Vec<_> = self
             .entries
             .iter()
-            .map(|(instance, entry)| {
-                let role = self.serving.role(*instance);
+            .filter_map(|(instance, entry)| {
+                let served = self.serving.blocks.get(instance)?;
+                let role = served.role;
                 let mut screens: Vec<_> = entry
                     .screens
                     .values()
@@ -2910,27 +2919,26 @@ impl Instances {
                     })
                     .collect();
                 screens.sort_by_key(|screen| screen.screen.0);
-                super::InstanceStatus {
+                Some(super::InstanceStatus {
                     instance: *instance,
-                    block: role.and_then(InstanceRole::block).map(|block| block.id),
+                    block: role.block().map(|block| block.id),
                     role: match role {
-                        None => "",
-                        Some(InstanceRole::Editor(..)) => "editor",
-                        Some(InstanceRole::Creation(..)) => "creation",
-                        Some(InstanceRole::Picker(..)) => "picker",
-                        Some(InstanceRole::Rename(..)) => "rename",
-                        Some(InstanceRole::Export(..)) => "export",
-                        Some(InstanceRole::Artifact(..)) => "artifact",
-                        Some(InstanceRole::Host(..)) => "host",
+                        InstanceRole::Editor(..) => "editor",
+                        InstanceRole::Creation(..) => "creation",
+                        InstanceRole::Picker(..) => "picker",
+                        InstanceRole::Rename(..) => "rename",
+                        InstanceRole::Export(..) => "export",
+                        InstanceRole::Artifact(..) => "artifact",
+                        InstanceRole::Host(..) => "host",
                     },
-                    opened: entry.state.opened,
+                    opened: served.state.opened,
                     intrinsic: entry.intrinsic,
                     view: entry.view.map(|view| view.rect),
-                    artifact: matches!(role, Some(InstanceRole::Artifact(..))).then(|| {
+                    artifact: matches!(role, InstanceRole::Artifact(..)).then(|| {
                         super::ArtifactStatus {
-                            data: entry.state.artifact.data.len(),
-                            draft: entry.state.artifact.draft.as_ref().map(Vec::len),
-                            description: entry.state.artifact.description.as_ref().map(
+                            data: served.state.artifact.data.len(),
+                            draft: served.state.artifact.draft.as_ref().map(Vec::len),
+                            description: served.state.artifact.description.as_ref().map(
                                 |description| match description {
                                     ArtifactDescription::Described(summary) => summary.clone(),
                                     ArtifactDescription::Unreadable(error) => {
@@ -2941,7 +2949,7 @@ impl Instances {
                         }
                     }),
                     screens,
-                }
+                })
             })
             .collect();
         statuses.sort_by_key(|status| status.instance.0);
@@ -2949,11 +2957,14 @@ impl Instances {
     }
 
     pub(super) fn dialog_status(&self, instance: EditorInstanceId) -> Option<DialogStatus> {
-        self.entries.get(&instance).map(|entry| entry.state.dialog)
+        self.serving
+            .blocks
+            .get(&instance)
+            .map(|entry| entry.state.dialog)
     }
 
     pub(super) fn forget_dialog_answer(&mut self, instance: EditorInstanceId) {
-        if let Some(entry) = self.entries.get_mut(&instance) {
+        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
             entry.state.dialog.answer = None;
         }
     }
@@ -3030,7 +3041,7 @@ impl Instances {
     }
 
     pub(super) fn set_frame_reports(&mut self, reports: Vec<FrameReport>) -> bool {
-        for entry in self.entries.values_mut() {
+        for entry in self.serving.blocks.values_mut() {
             entry.state.menu_picked = entry.state.menu_picked.and_then(|left| left.checked_sub(1));
         }
         let mut changed = false;
@@ -3155,12 +3166,16 @@ impl Instances {
     /// (whose "Command palette" asks for it while a menu the host draws has the focus), so an
     /// instance in the background cannot, however long ago someone used its menu.
     pub(super) fn may_open_palette(&mut self, instance: EditorInstanceId) -> bool {
-        let role = self.serving.role(instance);
+        let Some(served) = self.serving.blocks.get_mut(&instance) else {
+            return false;
+        };
+        let role = served.role;
+        let state = &mut served.state;
         self.entries.get_mut(&instance).is_some_and(|entry| {
             let preview = role
-                .and_then(InstanceRole::block)
+                .block()
                 .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
-            let picked = entry.state.menu_picked.take().is_some();
+            let picked = state.menu_picked.take().is_some();
             let shown = entry.screens.values().any(|screen| screen.mounted > 0);
             let keyboard = entry.screens.values().any(|screen| screen.input.focused());
             !preview && shown && (keyboard || picked)
@@ -3169,7 +3184,7 @@ impl Instances {
 
     /// The person picked from the instance's frame menu (`editor.menu-pick`).
     pub(super) fn note_menu_pick(&mut self, instance: EditorInstanceId) {
-        if let Some(entry) = self.entries.get_mut(&instance) {
+        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
             entry.state.menu_picked = Some(MENU_PICK_COMMITS);
         }
     }
@@ -3234,7 +3249,7 @@ impl Instances {
         instance: EditorInstanceId,
         visible: bool,
     ) -> Vec<Outbound> {
-        let Some(entry) = self.entries.get_mut(&instance) else {
+        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
             return Vec::new();
         };
         if entry.state.presence_visible == Some(visible) {
@@ -3252,7 +3267,7 @@ impl Instances {
         serial: u64,
         format: String,
     ) -> (Vec<Outbound>, Option<u64>) {
-        let Some(entry) = self.entries.get_mut(&instance) else {
+        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
             return (Vec::new(), None);
         };
         entry.state.next_render += 1;
@@ -3442,7 +3457,7 @@ impl Instances {
         instance: EditorInstanceId,
         open: be_sdk_api::ops::MethodId,
     ) -> bool {
-        let Some(entry) = self.entries.get_mut(&instance) else {
+        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
             return false;
         };
         be_host_base::watches::opened(open);
@@ -3455,7 +3470,7 @@ impl Instances {
         instance: EditorInstanceId,
         open: be_sdk_api::ops::MethodId,
     ) {
-        if let Some(entry) = self.entries.get_mut(&instance) {
+        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
             entry.state.published.unwatch(open);
         }
     }
@@ -3468,7 +3483,7 @@ impl Instances {
         let op = started.op;
         let shell = self.outside.shell == Some(instance);
         let role = self.serving.role(instance);
-        let queued = self.entries.get_mut(&instance).is_some_and(|entry| {
+        let queued = self.serving.blocks.get_mut(&instance).is_some_and(|entry| {
             let preview = role
                 .and_then(InstanceRole::block)
                 .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
@@ -3569,7 +3584,10 @@ impl Instances {
 
     /// Takes what one `tell` carried; whether it changed what the host shows.
     fn shell_message(&mut self, instance: EditorInstanceId, message: ShellMessage) -> bool {
-        let Some(entry) = self.entries.get_mut(&instance) else {
+        let (Some(entry), Some(served)) = (
+            self.entries.get_mut(&instance),
+            self.serving.blocks.get_mut(&instance),
+        ) else {
             return false;
         };
         match message {
@@ -3581,8 +3599,8 @@ impl Instances {
             ShellMessage::Menu(MenuSet { view, items }) => match MenuEntry::nest(items.clone()) {
                 Ok(menu) => {
                     match menu.is_empty() {
-                        true => entry.state.menus.remove(&view),
-                        false => entry.state.menus.insert(view, menu),
+                        true => served.state.menus.remove(&view),
+                        false => served.state.menus.insert(view, menu),
                     };
                     super::docks::set_menu(instance, view, items);
                 }
@@ -3688,15 +3706,15 @@ impl Instances {
                 );
             }
             ShellMessage::HandlesDismiss(handles) => {
-                let changed = entry.state.dialog.handles_dismiss != handles;
-                entry.state.dialog.handles_dismiss = handles;
+                let changed = served.state.dialog.handles_dismiss != handles;
+                served.state.dialog.handles_dismiss = handles;
                 return changed;
             }
             ShellMessage::CloseDialog(answer) => {
-                if entry.state.dialog.answer.is_some() {
+                if served.state.dialog.answer.is_some() {
                     return false;
                 }
-                entry.state.dialog.answer = Some(answer);
+                served.state.dialog.answer = Some(answer);
             }
             ShellMessage::DismissChild(child) => {
                 super::events::emit(
@@ -3715,16 +3733,16 @@ impl Instances {
             // The runtime opens the palette before it hands the call here.
             ShellMessage::OpenPalette(_) => {}
             ShellMessage::ShowCard(card) => {
-                if entry.state.card == card {
+                if served.state.card == card {
                     return false;
                 }
-                entry.state.card = card;
+                served.state.card = card;
             }
             ShellMessage::Picked(pick) => {
-                if entry.state.picked.is_some() {
+                if served.state.picked.is_some() {
                     return false;
                 }
-                entry.state.picked = Some(pick);
+                served.state.picked = Some(pick);
             }
             ShellMessage::CommitChild(ChildCreation {
                 child,
@@ -3743,14 +3761,14 @@ impl Instances {
                 );
             }
             ShellMessage::ArtifactDescribed(description) => {
-                entry.state.artifact.description = Some(description);
+                served.state.artifact.description = Some(description);
             }
             ShellMessage::ArtifactFailed(failure) => {
-                entry.state.artifact.failure = failure;
+                served.state.artifact.failure = failure;
             }
             ShellMessage::ArtifactEdited(data) => {
-                let changed = entry.state.artifact.draft.as_ref() != Some(&data);
-                entry.state.artifact.draft = Some(data);
+                let changed = served.state.artifact.draft.as_ref() != Some(&data);
+                served.state.artifact.draft = Some(data);
                 return changed;
             }
             ShellMessage::PlayAudio(command) => {
@@ -3769,7 +3787,7 @@ impl Instances {
     }
 
     pub(super) fn answered(&mut self, instance: EditorInstanceId, answer: EditorAnswer) -> bool {
-        let Some(entry) = self.entries.get_mut(&instance) else {
+        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
             return false;
         };
         match answer {
@@ -3897,7 +3915,7 @@ impl Instances {
     }
 
     pub(super) fn watches_published(&self, open: be_sdk_api::ops::MethodId) -> bool {
-        self.entries.iter().any(|(instance, entry)| {
+        self.serving.blocks.iter().any(|(instance, entry)| {
             entry
                 .state
                 .published
@@ -3906,10 +3924,10 @@ impl Instances {
     }
 
     pub(super) fn take_calls(&mut self, accept: &mut dyn FnMut(&be_sdk_api::ops::Started) -> bool) {
-        let mut instances: Vec<_> = self.entries.keys().copied().collect();
+        let mut instances: Vec<_> = self.serving.blocks.keys().copied().collect();
         instances.sort_by_key(|instance| instance.0);
         for instance in instances {
-            if let Some(entry) = self.entries.get_mut(&instance) {
+            if let Some(entry) = self.serving.blocks.get_mut(&instance) {
                 entry.state.published.take_calls(accept);
             }
         }
@@ -4056,7 +4074,8 @@ mod tests;
 fn entry_menu_holds(instances: &Instances, instance: EditorInstanceId) -> Option<ViewId> {
     let view = instances.content_view(instance);
     instances
-        .entries
+        .serving
+        .blocks
         .get(&instance)?
         .state
         .menus
