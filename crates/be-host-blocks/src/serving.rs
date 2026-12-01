@@ -129,6 +129,10 @@ impl Default for ServingMail {
     }
 }
 
+/// Saves a file the person names (`ServingHost::file_saver`), and hands on how that went.
+pub type FileSaver =
+    Box<dyn FnOnce(be_sdk_api::SavedFile, Box<dyn FnOnce(be_sdk_api::FileSave) + Send>) + Send>;
+
 /// What the serving code (`Serving`) reaches of the host that runs it, apart from the block
 /// stack: what the host that runs it keeps (be-host-runtime's `Outside`).
 pub trait ServingHost {
@@ -155,6 +159,11 @@ pub trait ServingHost {
         filter: be_sdk_api::FileFilter,
         deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
     );
+    /// What saves a file the person names: callable later, from any thread, as an export that
+    /// finishes is.
+    fn file_saver(&self) -> FileSaver;
+    /// Opens a link in the person's browser.
+    fn open_link(&self, url: &str) -> Result<(), String>;
     /// Whether `instance` is the shell.
     fn is_shell(&self, instance: EditorInstanceId) -> bool;
     /// The shell said whether it lays out as on a phone.
@@ -164,7 +173,12 @@ pub trait ServingHost {
 }
 
 impl Serving {
-    pub fn head_read(&mut self, read: HeadRead) {
+    /// What `instance` is opened as, while it is open.
+    pub fn role(&self, instance: EditorInstanceId) -> Option<InstanceRole> {
+        self.blocks.get(&instance).map(|blocks| blocks.role)
+    }
+
+    fn head_read(&mut self, read: HeadRead) {
         if let Some((instance, block, commit, head)) = read.opened(self.epoch)
             && let Some(entry) = self.blocks.get_mut(&instance)
             && entry.heads.wants(block, commit)
@@ -173,7 +187,7 @@ impl Serving {
         }
     }
 
-    pub fn names_read(&mut self, read: NamesRead) {
+    fn names_read(&mut self, read: NamesRead) {
         if let Some((instance, named)) = read.opened(self.epoch)
             && let Some(entry) = self.blocks.get_mut(&instance)
         {
@@ -508,7 +522,7 @@ impl InstanceBlocks {
         }
     }
 
-    pub fn watches_members(&self) -> bool {
+    fn watches_members(&self) -> bool {
         self.held
             .watching()
             .any(|watched| watched == Subject::Members)
@@ -533,14 +547,14 @@ impl InstanceBlocks {
         }
     }
 
-    pub fn link_mut(&mut self, block: Uuid) -> Option<&mut ContentLink> {
+    fn link_mut(&mut self, block: Uuid) -> Option<&mut ContentLink> {
         if self.role.block().is_some_and(|own| own.id == block) {
             return self.content.as_mut();
         }
         self.watched.get_mut(&block)
     }
 
-    pub fn holds(&self, block: Uuid) -> bool {
+    fn holds(&self, block: Uuid) -> bool {
         (self.content.is_some() && self.role.block().is_some_and(|own| own.id == block))
             || self.watched.contains_key(&block)
     }
@@ -572,7 +586,7 @@ impl InstanceBlocks {
         }
     }
 
-    pub fn relay_frames(
+    fn relay_frames(
         &mut self,
         instance: EditorInstanceId,
         send: &mut impl FnMut(be_sdk_api::ops::OpId, &Vec<u8>) -> bool,
@@ -614,7 +628,7 @@ impl InstanceBlocks {
         }
     }
 
-    pub fn relay_frame(
+    fn relay_frame(
         &mut self,
         block: Uuid,
         frame: &Vec<u8>,
@@ -650,7 +664,7 @@ impl InstanceBlocks {
         true
     }
 
-    pub fn follows(&self, block: Uuid) -> bool {
+    fn follows(&self, block: Uuid) -> bool {
         self.role.block().is_some_and(|own| {
             own.id == block || be_host_stack::revisions::source(own.id) == Some(block)
         }) || self.watched.contains_key(&block)
@@ -711,22 +725,17 @@ pub fn head_value(head: crate::heads::Head) -> BlockValue {
 }
 
 /// Whether this account may change `block`.
-pub fn editable(block: Uuid) -> bool {
+fn editable(block: Uuid) -> bool {
     be_host_stack::access(block).can_edit()
 }
 
 /// Whether this account may read `block`.
-pub fn can_view(block: Uuid) -> bool {
+fn can_view(block: Uuid) -> bool {
     be_host_stack::access(block).can_view()
 }
 
 impl Serving {
-    pub fn replica_frame(
-        &mut self,
-        instance: EditorInstanceId,
-        block: Uuid,
-        frame: Vec<u8>,
-    ) -> bool {
+    fn replica_frame(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
         let editable = editable(block);
         let viewable = be_host_stack::may_load(block);
         let Some(entry) = self.blocks.get_mut(&instance) else {

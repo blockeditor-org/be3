@@ -3202,9 +3202,9 @@ Each step lands on its own.
          the host takes it as `&mut impl ServingHost`; the dispatcher's `BlockStore` is a
          `Store` of the `Serving` and the host. be-host-runtime keeps `Outside`, its
          `ServingHost` (the shell, its phone layout, the instances gone, emitting their events,
-         picking a file), and `Instances` hands each call on (`instances/serving.rs`).
-         Not covered by `ServingHost` yet, which the stack's instance cannot do itself:
-         `host::save_file` (services) and `platform::open_link` (network).
+         picking and saving a file, opening a link), and `Instances` hands each call on
+         (`instances/serving.rs`). An instance's role is held once, in its `InstanceBlocks`
+         (`Serving::role`).
      - 5e2 on: `be3:stack`'s editor calls, served from be-host-blocks in the stack's instance.
    - 5f. The core in the stack: what `HostCore` keeps of the block stack (accounts and sign-in,
      the keys and recovery, organizations, sessions, invitations, contacts, share links, the

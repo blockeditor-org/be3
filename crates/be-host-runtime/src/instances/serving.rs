@@ -72,6 +72,14 @@ impl ServingHost for Outside {
         host::pick_file(filter, deliver);
     }
 
+    fn file_saver(&self) -> be_host_blocks::serving::FileSaver {
+        Box::new(|file, deliver| host::save_file(file, deliver))
+    }
+
+    fn open_link(&self, url: &str) -> Result<(), String> {
+        be_host_base::platform::open_link(url)
+    }
+
     fn is_shell(&self, instance: EditorInstanceId) -> bool {
         self.shell == Some(instance)
     }
@@ -142,7 +150,7 @@ impl Instances {
     }
 
     pub fn network(&mut self, instance: EditorInstanceId, call: NetworkCall) {
-        self.serving.network(instance, call);
+        self.serving.network(&self.outside, instance, call);
     }
 
     /// Yields what each fetch's body stream has credit for (`send` answers whether it had),

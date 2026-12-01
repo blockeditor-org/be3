@@ -142,7 +142,6 @@ struct Connection {
 }
 
 struct Instance {
-    role: InstanceRole,
     artifact: ArtifactState,
     dialog: DialogStatus,
     /// The highest `keyboard-ask` a child it placed carried that the host acted on: a commit
@@ -227,10 +226,9 @@ struct ArtifactState {
 use be_sdk_app_host::blocks::Subject;
 
 impl Instance {
-    fn new(role: InstanceRole) -> Self {
+    fn new() -> Self {
         ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         Self {
-            role,
             artifact: ArtifactState::default(),
             dialog: DialogStatus::default(),
             keyboard_ask: 0,
@@ -546,9 +544,10 @@ impl Drop for Instances {
 impl Instances {
     /// Each instance with its role.
     pub(crate) fn roles(&self) -> impl Iterator<Item = (EditorInstanceId, InstanceRole)> + '_ {
-        self.entries
+        self.serving
+            .blocks
             .iter()
-            .map(|(instance, entry)| (*instance, entry.role))
+            .map(|(instance, blocks)| (*instance, blocks.role))
     }
 
     pub(super) fn translate(&self, message: &mut impl BlockIds, inward: bool) {
@@ -561,7 +560,7 @@ impl Instances {
             HashMap::default();
         message.visit_block_ids(&mut |instance, _, _| {
             scopes.entry(instance).or_insert_with(|| {
-                let block = self.entries.get(&instance)?.role.block()?.id;
+                let block = self.serving.role(instance)?.block()?.id;
                 let source = be_host_stack::revisions::source(block).unwrap_or(block);
                 be_host_stack::with_graph(|graph| graph.scope_of(source)).flatten()
             });
@@ -730,7 +729,7 @@ impl Instances {
             .or_insert_with(|| InstanceBlocks::new(role));
         self.entries
             .entry(instance)
-            .or_insert_with(|| Instance::new(role))
+            .or_insert_with(|| Instance::new())
     }
 
     pub(super) fn report(
@@ -758,7 +757,7 @@ impl Instances {
         let entry = self
             .entries
             .entry(instance)
-            .or_insert_with(|| Instance::new(role));
+            .or_insert_with(|| Instance::new());
         if let Some(shows) = self.serving.early_shows.remove(&instance) {
             for show in shows {
                 be_sdk_api::blocks::ShowRequest::queue(&mut blocks.shows, show);
@@ -863,9 +862,10 @@ impl Instances {
     /// Whether a host component is open: it has no screen to mount, so it asks for no frame,
     /// but runs, and is passed each step, for as long as it is open.
     pub(super) fn has_hosts(&self) -> bool {
-        self.entries
+        self.serving
+            .blocks
             .values()
-            .any(|entry| matches!(entry.role, InstanceRole::Host(..)))
+            .any(|blocks| matches!(blocks.role, InstanceRole::Host(..)))
     }
 
     /// Whether the host asked this app for a view of any of its instances (`report`).
@@ -895,9 +895,10 @@ impl Instances {
         self.entries
             .iter()
             .map(|(instance, entry)| {
-                let revision = entry
-                    .role
-                    .block()
+                let revision = self
+                    .serving
+                    .role(*instance)
+                    .and_then(InstanceRole::block)
                     .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
                 let children = entry
                     .screens
@@ -1645,7 +1646,7 @@ impl Instances {
             .entry(instance)
             .or_insert_with(|| InstanceBlocks::new(role));
         let entry = self.entries.entry(instance).or_insert_with(|| {
-            let mut entry = Instance::new(role);
+            let mut entry = Instance::new();
             entry.artifact.exporter = exporter.to_owned();
             entry.artifact.data = data.to_vec();
             entry
@@ -1735,7 +1736,7 @@ impl Instances {
         let Some(entry) = self.entries.get(&instance) else {
             return Vec::new();
         };
-        let InstanceRole::Editor(_, block) = entry.role else {
+        let Some(InstanceRole::Editor(_, block)) = self.serving.role(instance) else {
             return Vec::new();
         };
         let joined = be_host_stack::access(block.id) == be_block_graph::Access::Join;
@@ -1862,7 +1863,7 @@ impl Instances {
             ) else {
                 continue;
             };
-            if let InstanceRole::Editor(_, block) = entry.role {
+            if let InstanceRole::Editor(_, block) = blocks.role {
                 be_host_stack::want_channel(
                     be_host_stack::Owner::Editor(instance.0),
                     blocks.joined.then_some(block.id),
@@ -1905,7 +1906,7 @@ impl Instances {
                     || regions.iter().any(|request| request.view == *view)
                     || entry.anchored.iter().any(|held| held.view == *view)
             });
-            if regions.is_empty() && matches!(entry.role, InstanceRole::Editor(..)) && !forwarded {
+            if regions.is_empty() && matches!(blocks.role, InstanceRole::Editor(..)) && !forwarded {
                 continue;
             }
             regions.sort_by_key(|request| request.screen.0);
@@ -1918,7 +1919,7 @@ impl Instances {
                 entry.opened = true;
                 let account_id = account.into_bytes();
                 let organization_id = organization.into_bytes();
-                let (editor, kind) = match entry.role {
+                let (editor, kind) = match blocks.role {
                     InstanceRole::Editor(editor, block) if blocks.joined => {
                         entry.reported_editable = Some(false);
                         (
@@ -2043,7 +2044,7 @@ impl Instances {
             if stale || graph_moved {
                 blocks.reattach(instance);
             }
-            if let InstanceRole::Editor(_, block) = entry.role
+            if let InstanceRole::Editor(_, block) = blocks.role
                 && (stale || graph_moved)
             {
                 let editable = be_host_stack::access(block.id).can_edit();
@@ -2059,14 +2060,14 @@ impl Instances {
             // (guides/blocks/hosted.md, "Hosting"), as the stack admits them.
             // Taken on every pass it reaches, so news queued while it was skipped (no
             // connection yet) waits for it rather than being passed over.
-            if let InstanceRole::Host(_, block) = entry.role {
+            if let InstanceRole::Host(_, block) = blocks.role {
                 for event in be_host_stack::take_member_events(block.id) {
                     opened.push(Outbound::Event(instance, EditorEvent::Member(event)));
                 }
             }
             // An editor hears whether this device hosts its block, once it is anything but `no`
             // and whenever it changes after.
-            if let InstanceRole::Editor(_, block) = entry.role {
+            if let InstanceRole::Editor(_, block) = blocks.role {
                 let hosting = hosting_of(block.id);
                 let told = entry
                     .reported_hosting
@@ -2078,7 +2079,7 @@ impl Instances {
             }
             // A Join member hears its block's host channel open, close and carry what the host
             // says; one just opened hears first who hosts now.
-            if let InstanceRole::Editor(_, block) = entry.role
+            if let InstanceRole::Editor(_, block) = blocks.role
                 && blocks.joined
             {
                 if fresh && let Some(host) = be_host_stack::channel_host(block.id) {
@@ -2571,9 +2572,9 @@ impl Instances {
         for (index, child, layer) in placed {
             let child = &child;
             if self
-                .entries
-                .get(&instance)
-                .and_then(|entry| entry.role.block())
+                .serving
+                .role(instance)
+                .and_then(InstanceRole::block)
                 .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some())
                 && !matches!(
                     child.content,
@@ -2590,9 +2591,9 @@ impl Instances {
                     editor,
                 } => super::HostContent::Block {
                     block_id: self
-                        .entries
-                        .get(&instance)
-                        .and_then(|entry| entry.role.block())
+                        .serving
+                        .role(instance)
+                        .and_then(InstanceRole::block)
                         .map_or_else(
                             || Uuid::from_bytes(*block_id),
                             |parent| {
@@ -2604,9 +2605,9 @@ impl Instances {
                         ),
                     block_type: Uuid::from_bytes(*block_type),
                     view_block: if self
-                        .entries
-                        .get(&instance)
-                        .and_then(|entry| entry.role.block())
+                        .serving
+                        .role(instance)
+                        .and_then(InstanceRole::block)
                         .is_some_and(|parent| be_host_stack::revisions::source(parent.id).is_some())
                     {
                         None
@@ -2929,6 +2930,7 @@ impl Instances {
             .entries
             .iter()
             .map(|(instance, entry)| {
+                let role = self.serving.role(*instance);
                 let mut screens: Vec<_> = entry
                     .screens
                     .values()
@@ -2959,20 +2961,21 @@ impl Instances {
                 screens.sort_by_key(|screen| screen.screen.0);
                 super::InstanceStatus {
                     instance: *instance,
-                    block: entry.role.block().map(|block| block.id),
-                    role: match entry.role {
-                        InstanceRole::Editor(..) => "editor",
-                        InstanceRole::Creation(..) => "creation",
-                        InstanceRole::Picker(..) => "picker",
-                        InstanceRole::Rename(..) => "rename",
-                        InstanceRole::Export(..) => "export",
-                        InstanceRole::Artifact(..) => "artifact",
-                        InstanceRole::Host(..) => "host",
+                    block: role.and_then(InstanceRole::block).map(|block| block.id),
+                    role: match role {
+                        None => "",
+                        Some(InstanceRole::Editor(..)) => "editor",
+                        Some(InstanceRole::Creation(..)) => "creation",
+                        Some(InstanceRole::Picker(..)) => "picker",
+                        Some(InstanceRole::Rename(..)) => "rename",
+                        Some(InstanceRole::Export(..)) => "export",
+                        Some(InstanceRole::Artifact(..)) => "artifact",
+                        Some(InstanceRole::Host(..)) => "host",
                     },
                     opened: entry.opened,
                     intrinsic: entry.intrinsic,
                     view: entry.view.map(|view| view.rect),
-                    artifact: matches!(entry.role, InstanceRole::Artifact(..)).then(|| {
+                    artifact: matches!(role, Some(InstanceRole::Artifact(..))).then(|| {
                         super::ArtifactStatus {
                             data: entry.artifact.data.len(),
                             draft: entry.artifact.draft.as_ref().map(Vec::len),
@@ -3201,10 +3204,10 @@ impl Instances {
     /// (whose "Command palette" asks for it while a menu the host draws has the focus), so an
     /// instance in the background cannot, however long ago someone used its menu.
     pub(super) fn may_open_palette(&mut self, instance: EditorInstanceId) -> bool {
+        let role = self.serving.role(instance);
         self.entries.get_mut(&instance).is_some_and(|entry| {
-            let preview = entry
-                .role
-                .block()
+            let preview = role
+                .and_then(InstanceRole::block)
                 .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
             let picked = entry.menu_picked.take().is_some();
             let shown = entry.screens.values().any(|screen| screen.mounted > 0);
@@ -3513,10 +3516,10 @@ impl Instances {
     ) -> bool {
         let op = started.op;
         let shell = self.outside.shell == Some(instance);
+        let role = self.serving.role(instance);
         let queued = self.entries.get_mut(&instance).is_some_and(|entry| {
-            let preview = entry
-                .role
-                .block()
+            let preview = role
+                .and_then(InstanceRole::block)
                 .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
             !preview && entry.published.call(started, shell)
         });
@@ -3536,7 +3539,9 @@ impl Instances {
                 .push(call.refuse(OpError::Unsupported));
             return false;
         };
-        let Some(entry) = self.entries.get_mut(&instance) else {
+        let (Some(entry), Some(role)) =
+            (self.entries.get_mut(&instance), self.serving.role(instance))
+        else {
             self.serving
                 .services
                 .answers
@@ -3547,11 +3552,10 @@ impl Instances {
             ShellCall::Tell {
                 reply, messages, ..
             } => {
-                let preview = entry
-                    .role
+                let preview = role
                     .block()
                     .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
-                let host = matches!(entry.role, InstanceRole::Host(..));
+                let host = matches!(role, InstanceRole::Host(..));
                 self.serving.services.answers.push(reply.answer(&()));
                 let mut changed = false;
                 for message in messages {
@@ -3567,7 +3571,7 @@ impl Instances {
                 }
                 changed
             }
-            ShellCall::WebViewNew { .. } if matches!(entry.role, InstanceRole::Host(..)) => {
+            ShellCall::WebViewNew { .. } if matches!(role, InstanceRole::Host(..)) => {
                 self.serving
                     .services
                     .answers

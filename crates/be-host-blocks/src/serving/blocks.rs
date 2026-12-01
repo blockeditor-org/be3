@@ -47,7 +47,7 @@ impl InstanceBlocks {
 impl Serving {
     /// What the host records as having made a block this runtime's app creates, imports or
     /// copies (`CREATED_BY`): its manifest id, never what the app says.
-    pub fn created_by(&self) -> Option<String> {
+    pub(super) fn created_by(&self) -> Option<String> {
         (!self.app_id.is_empty()).then(|| self.app_id.clone())
     }
 

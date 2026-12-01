@@ -9,10 +9,7 @@
 
 use std::collections::VecDeque;
 
-use be_host_base::platform::{
-    self,
-    http::{self, Event, Flow},
-};
+use be_host_base::platform::http::{self, Event, Flow};
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{
     EditorInstanceId, Failure,
@@ -21,7 +18,7 @@ use be_sdk_api::{
     ops::{OpError, OpId, Outcome, Reply, wire},
 };
 
-use super::{Serving, allowed};
+use super::{Serving, ServingHost, allowed};
 
 type BodyItem = Result<Vec<u8>, Failure>;
 type BodyEncoding = wire::Fallible<wire::Bytes, wire::Plain>;
@@ -114,7 +111,7 @@ fn headers(headers: Vec<(String, String)>) -> Vec<Header> {
 }
 
 impl Serving {
-    pub fn network(&mut self, instance: EditorInstanceId, call: Call) {
+    pub fn network(&mut self, host: &impl ServingHost, instance: EditorInstanceId, call: Call) {
         if !self.blocks.contains_key(&instance) {
             let refused = call.refuse(OpError::Canceled);
             self.services.answers.push(refused);
@@ -189,7 +186,7 @@ impl Serving {
                 }
             }
             Call::OpenUrl { reply, url } => {
-                let opened = platform::open_link(&url).map_err(Failure::Failed);
+                let opened = host.open_link(&url).map_err(Failure::Failed);
                 self.services.answers.push(reply.answer(&opened));
             }
         }
@@ -223,7 +220,7 @@ impl Serving {
 
     /// The app dropped a fetch, or gave up on its response or body: the request stops.
     /// Answers whether `op` was one.
-    pub fn fetch_ended(&mut self, op: OpId) -> bool {
+    pub(super) fn fetch_ended(&mut self, op: OpId) -> bool {
         let fetch = self.fetches.held.iter().find_map(|(fetch, fetching)| {
             let asked = fetching.asked.as_ref().map(Reply::op);
             (*fetch == op || asked == Some(op) || fetching.body == Some(op)).then_some(*fetch)
@@ -252,7 +249,7 @@ impl Serving {
 }
 
 impl Serving {
-    pub fn arrived(&mut self, arrived: Arrived) {
+    pub(super) fn arrived(&mut self, arrived: Arrived) {
         if arrived.epoch != self.epoch {
             return;
         }

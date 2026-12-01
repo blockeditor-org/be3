@@ -149,7 +149,7 @@ impl Answering<Result<AccessListing, Failure>> {
 impl Serving {
     /// The editor dropped a revision preview, or gave up on its `opened`: a dropped preview
     /// closes, and one still opening closes once it opens. Answers whether `op` was either.
-    pub fn preview_ended(&mut self, op: OpId) -> bool {
+    pub(super) fn preview_ended(&mut self, op: OpId) -> bool {
         for entry in self.blocks.values_mut() {
             if let Some(preview) = entry.revision_previews.remove(&op) {
                 if let Some(block) = preview.block() {
@@ -300,7 +300,7 @@ impl Serving {
     }
 
     /// Whether `instance` shows a revision preview, which may read but change nothing.
-    pub fn previewing(&self, instance: EditorInstanceId) -> bool {
+    pub(super) fn previewing(&self, instance: EditorInstanceId) -> bool {
         self.blocks
             .get(&instance)
             .and_then(|entry| entry.role.block())
@@ -309,7 +309,7 @@ impl Serving {
 
     /// The block a host component runs on, when `instance` is one: what it may reach of the
     /// graph is that block and the blocks below it.
-    pub fn hosting(&self, instance: EditorInstanceId) -> Option<Uuid> {
+    pub(super) fn hosting(&self, instance: EditorInstanceId) -> Option<Uuid> {
         match self.blocks.get(&instance)?.role {
             InstanceRole::Host(_, block) => Some(block.id),
             _ => None,
@@ -421,7 +421,7 @@ impl Serving {
             }
             Call::SaveFile { reply, file } => {
                 let answering = self.answering(instance, reply);
-                host::save_file(file, move |saved| answering.send(saved));
+                host.file_saver()(file, Box::new(move |saved| answering.send(saved)));
             }
             Call::ExportBlock { reply, block } => {
                 let block = Uuid::from_bytes(block);
@@ -430,6 +430,7 @@ impl Serving {
                     return self.answer_now(reply, refused);
                 }
                 let answering = self.answering(instance, reply);
+                let save = host.file_saver();
                 be_host_stack::export(block, move |exported| match exported {
                     Ok(_) if answering.withdrawn() => {}
                     Ok((name, data)) => {
@@ -438,7 +439,7 @@ impl Serving {
                             mime_type: be_block_client::transfer::MIME_TYPE.to_owned(),
                             data,
                         };
-                        host::save_file(file, move |saved| answering.send(saved));
+                        save(file, Box::new(move |saved| answering.send(saved)));
                     }
                     Err(error) => answering.send(FileSave::Failed(error)),
                 });
@@ -903,7 +904,7 @@ impl Serving {
         id
     }
 
-    pub fn service_answered(&mut self, delivered: Delivered) {
+    pub(super) fn service_answered(&mut self, delivered: Delivered) {
         let live = delivered.epoch == self.epoch
             && self.blocks.contains_key(&delivered.instance)
             && self
