@@ -219,6 +219,11 @@ struct State {
     /// backs a screen not reported yet (`Embedded::backdrop`), as be-host backs it.
     backdrops: HashMap<ScreenId, Option<Color>>,
     last_backdrop: Option<Color>,
+    /// The last frames kept of views laid out again that the present letting them go
+    /// (`release_kept`) did not paint: each shows until the app paints its view, so the view
+    /// never leaves the root's list for a frame in between, which on the web would show it
+    /// again on a canvas of its own, empty until the app's worker drew it.
+    bridging: HashMap<ScreenId, ScreenPlacement>,
     /// The room each screen asked for to fit its content (`screen-request.fit`) used, in its
     /// points, as its layouts said (`layout-commit.sizes`).
     used: HashMap<ScreenId, Vec2>,
@@ -575,6 +580,7 @@ impl Embedded {
             contents: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
+            bridging: HashMap::default(),
             used: HashMap::default(),
             anchored: HashMap::default(),
             asked: Vec::new(),
@@ -850,6 +856,7 @@ impl Embedded {
             .shown
             .kept_placements()
             .iter()
+            .chain(state.bridging.values())
             .filter_map(|placement| {
                 let mut layer = state.layer(self.instance, placement.screen, Pos2::ZERO)?;
                 layer.shown = false;
@@ -1467,7 +1474,10 @@ impl State {
     fn layer(&self, instance: u64, screen: ScreenId, origin: Pos2) -> Option<Layer> {
         let placement = match self.run.shown.keeps(screen) {
             true => self.run.placement(screen)?,
-            false => self.painted.get(&screen)?,
+            false => self
+                .painted
+                .get(&screen)
+                .or_else(|| self.bridging.get(&screen))?,
         };
         let points = 1.0 / raster(placement);
         let size = (placement.width, placement.height);
@@ -1531,6 +1541,19 @@ impl State {
             kept.iter()
                 .any(|placement| placement.screen == screen && editors.contains(&placement.instance))
         });
+        // One let go of for a view laid out again but not yet painted shows until it is.
+        for placement in kept {
+            let gone = !self.run.shown.keeps(placement.screen);
+            if gone
+                && editors.contains(&placement.instance)
+                && self.run.layout().placement(placement.screen).is_some()
+                && !self.painted.contains_key(&placement.screen)
+            {
+                self.bridging.insert(placement.screen, placement);
+            }
+        }
+        self.bridging
+            .retain(|_, placement| editors.contains(&placement.instance));
     }
 
     /// Asks the app for the screens the root asks for and the windows it floats, unless it was
@@ -1713,6 +1736,7 @@ impl State {
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
+                self.bridging.retain(|screen, _| laid_out(screen));
                 self.actions.retain(|screen, _| laid_out(screen));
                 self.described.retain(|screen, _| laid_out(screen));
                 self.used.retain(|screen, _| laid_out(screen));
@@ -1852,6 +1876,7 @@ impl State {
                     self.run.holds.heard_painted(presented.sequence);
                     for placement in presented.painted {
                         self.surfaces.insert(placement.surface, placement.clone());
+                        self.bridging.remove(&placement.screen);
                         self.painted.insert(placement.screen, placement);
                     }
                 }

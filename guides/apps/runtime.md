@@ -660,7 +660,9 @@ A root keeps the same frames (be-sdk-root's `Embedded`, through its `Run`'s `Sho
 screens it painted of an editor it still asks a screen of, but no view the app anchored or window
 it opened, and lists each kept frame its frame does not show as a layer that is not shown
 (`Embedded::kept_layers`, added by `Embedding::drew`), and a screen shown again from the kept
-frame (`Embedded::layer`) until the present that draws it anew is taken in. A layer list names a
+frame (`Embedded::layer`) until the present that draws it anew is taken in, or, where that
+present did not paint the screen, until one does (`bridging`), so the screen never leaves the
+list in between. A layer list names a
 surface whether it shows it or not, and the host keeps what a surface it names showed after its
 app let it go: natively be-host hands the root host the surfaces its frame's list names
 (`Root::retain` in be-wasm-root-host, be-wasm-host's `Instance::retain`, which holds a texture
