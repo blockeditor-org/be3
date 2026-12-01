@@ -451,3 +451,18 @@ Fixed items are removed as they land.
   all scopes' refs, not only its own owner's. Done: a be-block-client test that
   restarts with a ledger row whose object another scope's commit names, and
   collects without removing it.
+
+## 36. Deliveries that come with a frame
+
+An app asks no frame of its own for an `Input` delivery, since every host sends
+input through `send_for_frame` (be-sdk `Runtime::step`). Actions
+(`AppCall::RunAction`, `NodeAction`) always come the same way on both hosts
+(runtime.rs `send_for_frame` callers, be-sdk-root embedded.rs), yet the app
+still asks a frame for them, so each leaves an empty frame after it. Editor
+calls and events can't be excluded blanket-wise: several reach the app through
+plain `send` (menu_pick, show_dialog, dismiss, commit_creation, resized,
+set_presence_visible, report_child_details) and the app can't tell them apart.
+Route those through `send_for_frame` too, or mark the deliveries that come with
+a frame, then let the app ask nothing for any of them. Under `--own-ui`, a
+present that lands after layout also costs one spare host frame
+(`compositor::notify_after_layout`); that goes with be-host's own UI.
