@@ -2843,7 +2843,16 @@ Each step lands on its own.
                asks (5.5,-37), (3.7,-24) again every frame, its laid view moving with each pan.
                So the root's placed view for a frame-taking child, or how it moves, differs from
                be-host's Camera (`shown = content`, `scale` = its width over the intrinsic
-               width), which is where to look.
+               width), which is where to look. be-host's root serving (`place_content`) turns
+               the root's rect into the same view, so the difference is upstream of it. One
+               lead, measured with the outer canvas's tool bar docked in the left band (41
+               points wide): the inner canvas's laid view starts at x 189 in its screen, whose
+               layer starts at the tab body's 261, so 450 in the window, while its card shows at
+               491 (y lines up: 238 + 40 = 278): the placement's rect looks to be in the outer
+               canvas's view points (its content beside the band, from 302) while the
+               frame-taking child's screen is the placer's whole tab screen (from 261,
+               `framing_screen`), so the place told (`placed_content`) may need the placer's
+               content inset taken off, or the screen placed where the content starts.
              - The other groups of 4g7g2d's list (from the keyboard on) are not looked at yet.
            With counterparts (whose paintings need not match be-host's since 4g7g2d): the
            desktop shell, F6 between views, the lock screen on Super+L (4g7g1), the groups
