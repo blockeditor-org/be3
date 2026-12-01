@@ -68,7 +68,9 @@ impl Contact {
 /// card, and when it was verified or its key last changed, a sequence that only grows. The server
 /// cannot read or make one; what it can do is serve an older version of the block, so each device
 /// pins the newest record it has seen and refuses any older (guides/blocks/keys.md, "Contacts").
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+/// Kept in be-wasm-schema's format; serde stays for be-host-stack's state, not yet moved.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct OwnContact {
     pub card: ContactCard,
     pub verified: u64,
@@ -112,12 +114,12 @@ impl OwnContact {
 
     /// As the account's block holds it, sealed by the block's own keys.
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a contact record always encodes")
+        be_wasm_schema::encode(self).expect("a contact record always encodes")
     }
 
     /// The record in `bytes`, if it names `account`.
     pub fn decode(bytes: &[u8], account: Uuid) -> Option<Self> {
-        let record: Self = postcard::from_bytes(bytes).ok()?;
+        let record: Self = be_wasm_schema::decode(bytes).ok()?;
         (record.card.account == account.into_bytes()).then_some(record)
     }
 }
@@ -134,7 +136,9 @@ impl OwnContact {
 /// so a record the server replays afterwards, however it was once sealed, is taken only if newer
 /// than any the account held, as a fresh link's always is: the server can make an account forget
 /// a contact (a made-up `letter.removed`), but never take back an older card.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+/// Closed: a kept contact is a record or a removal, and another kind would be a new format.
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum KeptContact {
     Record(OwnContact),
     Removed { verified: u64, through: u64 },
@@ -142,12 +146,12 @@ pub enum KeptContact {
 
 impl KeptContact {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a kept contact always encodes")
+        be_wasm_schema::encode(self).expect("a kept contact always encodes")
     }
 
     /// The kept contact in `bytes`, if a record in it names `account`.
     pub fn decode(bytes: &[u8], account: Uuid) -> Option<Self> {
-        let kept: Self = postcard::from_bytes(bytes).ok()?;
+        let kept: Self = be_wasm_schema::decode(bytes).ok()?;
         match &kept {
             Self::Record(record) if record.card.account != account.into_bytes() => None,
             _ => Some(kept),

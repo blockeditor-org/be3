@@ -2,4 +2,13 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct ContactCard
+  1 account
+  2 public
+  3 signing
+  4 display_name
+  5 email
+
 newtype RecoveryPublic
+
+newtype SigningPublic

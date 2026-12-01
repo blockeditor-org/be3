@@ -12,6 +12,14 @@ struct HandedKey
   1 key
   2 carried
 
+enum KeptContact
+  1 Record
+  2 Removed
+
+struct KeptContact#Removed
+  1 verified
+  2 through
+
 enum KeptKind
   1 Contact
   2 Invitation
@@ -39,6 +47,12 @@ struct Notification
   3 sender
   4 sent
   5 text
+
+struct OwnContact
+  1 card
+  2 verified
+  3 through
+  4 holds
 
 struct Pinned
   1 root

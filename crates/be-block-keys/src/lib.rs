@@ -440,7 +440,10 @@ fn from_key(
 pub struct RecoveryPublic(pub [u8; 32]);
 
 /// The public half of an account's signing key.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen)]
 pub struct SigningPublic(pub [u8; 32]);
 
 impl SigningPublic {
@@ -635,7 +638,10 @@ impl CardRole {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// In be-wasm-schema's format where it is sealed (`seal`) or kept (be-block-client's
+/// `OwnContact`); serde stays for state not yet moved (plans/unified_serialization.md).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct ContactCard {
     pub account: [u8; 16],
     pub public: RecoveryPublic,
@@ -646,11 +652,11 @@ pub struct ContactCard {
 
 impl ContactCard {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a contact card always encodes")
+        be_wasm_schema::encode(self).expect("a contact card always encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, KeyError> {
-        postcard::from_bytes(bytes).map_err(|_| KeyError::Card)
+        be_wasm_schema::decode(bytes).map_err(|_| KeyError::Card)
     }
 
     pub fn seal(&self, code: &InviteCode, role: CardRole) -> Vec<u8> {
