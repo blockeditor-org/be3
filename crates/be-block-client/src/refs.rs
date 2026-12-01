@@ -107,7 +107,8 @@ pub(crate) enum Table {
     /// The logs this device is sending a lowering to, written before the write leaves, or sent
     /// one to whose answer never came (`KeyBook::sending`), by the log, until the answer or a
     /// read of it settles it, so a restart, after a crash too, still reads it before sealing
-    /// under its scope.
+    /// under its scope. Each holds the ops that carried a lowering to it with no answer yet,
+    /// to send again once a read shows one missing (`Peer::answered`).
     Unsure,
 }
 
@@ -703,7 +704,7 @@ struct State {
     awaited: HashMap<Uuid, [u8; 32]>,
     /// The logs this device appended a lowering to whose answer never came, until a read of
     /// each answers.
-    unsure: HashSet<Uuid>,
+    unsure: HashMap<Uuid, Vec<be_block_protocol::Op>>,
     /// The places of kept logs as loaded, until `load` joins them to their logs.
     log_places: HashMap<Uuid, BTreeMap<u64, kept_logs::KeptPlace>>,
     next: u64,
@@ -1056,7 +1057,7 @@ impl State {
                 self.awaited.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Unsure => {
-                self.unsure.insert(uuid_key(&row.key)?);
+                self.unsure.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Replaced => {
                 let old: [u8; 32] = row
@@ -2046,27 +2047,43 @@ impl Refs {
     /// The logs this device sent a lowering to whose answer never came, as `set_unsure` kept
     /// them (`KeyBook::sending`).
     pub fn unsure(&self) -> Vec<Uuid> {
-        self.state.lock().unwrap().unsure.iter().copied().collect()
+        self.state.lock().unwrap().unsure.keys().copied().collect()
     }
 
-    /// Keeps whether `log` had a lowering appended whose answer never came and no read of it
-    /// answered since.
-    pub fn set_unsure(&self, log: Uuid, unsure: bool) -> Result<(), StoreError> {
+    /// The ops that carried a lowering to `log` whose answer never came, in the order they were
+    /// sent, as `set_unsure` kept them.
+    pub fn unsent_lowerings(&self, log: Uuid) -> Vec<be_block_protocol::Op> {
+        self.state
+            .lock()
+            .unwrap()
+            .unsure
+            .get(&log)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Keeps `log` as unsure, with the ops that carried a lowering to it whose answer never
+    /// came (`unsent_lowerings`), or not unsure with none.
+    pub fn set_unsure(
+        &self,
+        log: Uuid,
+        unsent: Option<Vec<be_block_protocol::Op>>,
+    ) -> Result<(), StoreError> {
         let mut state = self.state.lock().unwrap();
-        if state.unsure.contains(&log) == unsure {
+        if state.unsure.get(&log) == unsent.as_ref() {
             return Ok(());
         }
-        self.write(vec![match unsure {
-            true => row(Table::Unsure, log.as_bytes().to_vec(), &()),
-            false => Row {
+        self.write(vec![match &unsent {
+            Some(unsent) => row(Table::Unsure, log.as_bytes().to_vec(), unsent),
+            None => Row {
                 table: Table::Unsure,
                 key: log.as_bytes().to_vec(),
                 value: None,
             },
         }])?;
-        match unsure {
-            true => state.unsure.insert(log),
-            false => state.unsure.remove(&log),
+        match unsent {
+            Some(unsent) => state.unsure.insert(log, unsent),
+            None => state.unsure.remove(&log),
         };
         Ok(())
     }
