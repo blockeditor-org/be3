@@ -4,10 +4,11 @@
 //   node web-host-test.mjs --bundle=DIR --server=BIN --caddy=DIR --caddyfile=FILE [--root=APP] TEST.mjs
 //
 // It starts be-server and Caddy in front of the bundle in a directory of its own, as web-dev.sh
-// does, opens the page in Chromium with `?dev-workspace&automation`, signs in as dev@localhost
-// through the portal (web-sign-in.mjs), waits for the workspace (with --root, opened again on
-// `?root=APP`, the staged root in place of the host's own UI), and calls TEST.mjs's default
-// export with a `test` object, which is Dev's account (below) with:
+// does, opens the page in Chromium with `?dev-workspace&root=none&automation`, the host's own UI,
+// signs in as dev@localhost through the portal (web-sign-in.mjs), waits for the workspace (with
+// --root, opened again under the staged root in place of the host's own UI: on no `root` at all
+// for be-root, the page's default, else on `?root=APP`), and calls TEST.mjs's default export
+// with a `test` object, which is Dev's account (below) with:
 //
 //   await test.account(name)   another account, `name` (its address is name@localhost), signed
 //                               in on a page of its own browser context, so of its own storage
@@ -21,10 +22,12 @@
 //
 //   page, context              its Playwright page and browser context
 //   await drive(...words)      a drive command the host answers in the page, as web-drive.mjs
-//                               sends it; it throws what the host says when it fails
+//                               sends it; it throws what the host says when it fails, and
+//                               `paint FILE …` answers the painting's bytes, writing no file
 //   await openPage(query)      opens the host on a new page of the context (after the test
 //                               closed `page`, say), with `query` before `automation` in its
-//                               address (by default `root=APP` with --root, else none), and
+//                               address (by default the root --root names, else `root=none`),
+//                               and
 //                               waits for its workspace
 //   await deliverPush(data)    has the context's service worker take a push whose payload is
 //                               data (bytes or text), as a push service would deliver it, and
@@ -68,6 +71,9 @@ let caddy = resolve(option("caddy"));
 const caddyfile = resolve(option("caddyfile"));
 // The staged root that shows each account's page in place of the host's own UI, once signed in.
 const root = option("root");
+// What a page's address says of the root: nothing for be-root, which the page runs by default,
+// and `root=none` for the host's own UI.
+const rootQuery = root === undefined ? "root=none" : root === "be3.root" ? undefined : `root=${root}`;
 const script = process.argv.slice(2).find((argument) => !argument.startsWith("--"));
 if (!bundle || !server || !caddy || !caddyfile || !script) {
     console.error("usage: web-host-test.mjs --bundle=DIR --server=BIN --caddy=DIR --caddyfile=FILE [--root=APP] TEST.mjs");
@@ -329,23 +335,27 @@ try {
             page.on("pageerror", (error) => console.log(`[${slug} error] ${error}`));
         };
         opened.drive = async (...words) => {
-            const { text, error } = await opened.page.evaluate(
+            // `paint FILE …` answers the painting's bytes, which the page is asked for without
+            // the file it would go to.
+            const asked = words[0] === "paint" ? [words[0], ...words.slice(2)] : words;
+            const { text, bytes, error } = await opened.page.evaluate(
                 async ({ words, timeout }) => {
                     await globalThis.blockStarted;
                     const app = await import(new URL("be_host.js", document.baseURI).href);
                     try {
-                        return { text: await app.automate(words, timeout) };
+                        const answer = await app.automate(words, timeout);
+                        return typeof answer === "string" ? { text: answer } : { bytes: Array.from(answer) };
                     } catch (error) {
                         return { error: String(error?.message ?? error) };
                     }
                 },
-                { words, timeout: TIMEOUT * 1000 },
+                { words: asked, timeout: TIMEOUT * 1000 },
             );
             if (error !== undefined) {
                 const shown = words[0] === "tree" ? "" : await opened.drive("--no-settle", "tree").catch(() => "");
                 throw new Error(`${name}: drive ${words.join(" ")}: ${error}\nWhat the host shows:\n${shown}`);
             }
-            return text;
+            return bytes === undefined ? text : Uint8Array.from(bytes);
         };
         // The host takes its window's size from a resize, as web-dev's `drive size` gives it.
         const ready = async () => {
@@ -358,7 +368,7 @@ try {
             await opened.drive("wait", 'TreeItem "My files"');
             await opened.drive("settle");
         };
-        opened.openPage = async (query = root === undefined ? undefined : `root=${root}`) => {
+        opened.openPage = async (query = rootQuery) => {
             opened.page = await context.newPage();
             watch(opened.page);
             await opened.page.goto(`${origin}/?${query ? `${query}&` : ""}automation`);
@@ -379,7 +389,7 @@ try {
         const invite = execFileSync(server, ["invite-code", "create", "--data-dir", serverData], {
             encoding: "utf8",
         }).trim();
-        await opened.page.goto(`${origin}/?dev-workspace&automation`);
+        await opened.page.goto(`${origin}/?dev-workspace&root=none&automation`);
         await signIn(opened.page, serverLog, invite, TIMEOUT, { name, email });
         await ready();
         if (root !== undefined) {

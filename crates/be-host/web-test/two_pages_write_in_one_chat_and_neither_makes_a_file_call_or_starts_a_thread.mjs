@@ -127,3 +127,6 @@ export default async function (test) {
     await test.until(() => threads.length > 0, "the page saying it refused a thread");
     expect(threads.length === 1, "the page refuses the thread once", threads);
 }
+// 1
+// 2
+// 3

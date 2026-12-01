@@ -398,6 +398,16 @@ web_host_test(
     test = "web-test/a_grown_page_shows_the_workspaces_backdrop_beyond_its_last_frame.mjs",
 )
 
+# The root's counterpart of the two pages' chat test (4g7g2c4c).
+web_host_test(
+    name = "root-own-memory-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    root = "be3.root",
+    server = "//crates/be-server-bin:bin",
+    test = "web-test/two_pages_write_in_one_chat_and_neither_makes_a_file_call_or_starts_a_thread.mjs",
+)
+
 web_host_test(
     name = "push-web-host-test",
     bundle = ":web",

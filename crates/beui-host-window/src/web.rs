@@ -104,12 +104,14 @@ fn automation() -> Result<Option<beui_host::native::drive::Inbox>, String> {
 #[cfg(not(beui_html))]
 const AUTOMATE_TIMEOUT_MILLISECONDS: i32 = 30_000;
 
+/// drive's answer to `words`, as the page answers it: text, or for `paint` the painting's bytes
+/// (beui-paint-format's encoding), which whoever asked writes where it names.
 #[doc(hidden)]
 #[cfg(not(beui_html))]
 pub async fn automate(
     words: Vec<String>,
     timeout_milliseconds: Option<i32>,
-) -> Result<String, JsValue> {
+) -> Result<JsValue, JsValue> {
     use beui_host::native::drive;
     use wasm_bindgen::JsCast;
     let timeout_milliseconds = timeout_milliseconds.unwrap_or(AUTOMATE_TIMEOUT_MILLISECONDS);
@@ -129,14 +131,12 @@ pub async fn automate(
             timeout_milliseconds,
         )?;
     match answered.await {
-        drive::Reply::Text(text) => Ok(text),
+        drive::Reply::Text(text) => Ok(text.into()),
         drive::Reply::Error(error) => Err(error.into()),
         drive::Reply::Image { .. } => {
             Err("the browser takes screenshots itself: use drive shot".into())
         }
-        drive::Reply::Painting(_) => {
-            Err("a browser does not answer paint; run the program natively".into())
-        }
+        drive::Reply::Painting(bytes) => Ok(web_sys::js_sys::Uint8Array::from(bytes.as_slice()).into()),
     }
 }
 
@@ -147,8 +147,9 @@ pub async fn automate(
 pub async fn automate(
     words: Vec<String>,
     _timeout_milliseconds: Option<i32>,
-) -> Result<String, JsValue> {
+) -> Result<JsValue, JsValue> {
     beui::html::automate(words)
         .await
+        .map(JsValue::from)
         .map_err(|error| JsValue::from_str(&error))
 }
