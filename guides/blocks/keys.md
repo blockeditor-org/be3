@@ -1225,8 +1225,11 @@ who lost access. Cited from code by these names.
   guides/blocks/apps.md). The server cannot fake a `Forked` verdict, since both heads are signed by keys
   the device verified, and it causes a `Misbehaved` one only by really answering a proof that
   does not hold. Dismissing hides only the verdict that was shown: a later one of another
-  kind, or against another head, shows again (`Refs::found_fork`), so dismissing never lets
-  the server hide what it does next. One rule holds everywhere: a head
+  kind, or against a head that does not extend the dismissed one, shows again
+  (`Refs::found_fork`), so dismissing never lets the server hide what it does next. The forked
+  log growing is not that: a later head the server proves extends the dismissed one
+  (`Peer::keep_verdict`, two `known` reads against the head it serves now) keeps the verdict
+  dismissed against the longer head (`Refs::fork_grew`). One rule holds everywhere: a head
   shorter than the kept one, or of its size with another root, is a fork; a proof
   that does not check is `Tampered`. A block's signed
   log already has them per device: each device keeps the log's head it verified and takes a

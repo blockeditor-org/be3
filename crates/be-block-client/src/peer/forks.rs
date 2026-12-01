@@ -252,12 +252,12 @@ impl<S: ObjectStore> Peer<S> {
         for _ in 0..COMPARES_WHILE_GROWING {
             let ours = self.read_log(block, u64::MAX, 1).await?.head;
             if let Some(named) = named.filter(|named| named.size > ours.size) {
-                return Err(self.own_fork(block, &named, &ours));
+                return Err(self.own_fork(block, &named, &ours).await);
             }
             if head.size >= ours.size {
                 return match head == ours {
                     true => Ok(LogAgreement::Agrees),
-                    false => self.forked(block, (&ours, &head), (None, Vec::new()), from),
+                    false => self.forked(block, (&ours, &head), (None, Vec::new()), from).await,
                 };
             }
             // Their size's root as the server holds it, proved a prefix of the head the server
@@ -282,7 +282,7 @@ impl<S: ObjectStore> Peer<S> {
             }
             if page.head != ours {
                 // The server serves this device a head that does not extend the one just read.
-                return Err(self.own_fork(block, &ours, &page.head));
+                return Err(self.own_fork(block, &ours, &page.head).await);
             }
             let proof: Vec<merkle::TreeHash> = page
                 .consistency
@@ -298,16 +298,19 @@ impl<S: ObjectStore> Peer<S> {
                     &proof,
                 )
             }) else {
-                return Err(self.misbehaved(block, &ours, &head, from));
+                return Err(self.misbehaved(block, &ours, &head, from).await);
             };
             return match prefix == head.root {
                 true => Ok(LogAgreement::Agrees),
-                false => self.forked(
-                    block,
-                    (&ours, &head),
-                    (Some(*prefix.as_bytes()), proof),
-                    from,
-                ),
+                false => {
+                    self.forked(
+                        block,
+                        (&ours, &head),
+                        (Some(*prefix.as_bytes()), proof),
+                        from,
+                    )
+                    .await
+                }
             };
         }
         Err(ClientError::Contended)
@@ -611,8 +614,15 @@ impl<S: ObjectStore> Peer<S> {
     /// The server served this device `served`, which does not extend `kept`: kept as the
     /// block's fork (`HeadFrom::Server`), so one place answers whether it forked, and answered
     /// as `ClientError::LogForked`.
-    pub(crate) fn own_fork(&self, block: Uuid, kept: &LogHead, served: &LogHead) -> ClientError {
-        if let Err(error) = self.forked(block, (kept, served), (None, Vec::new()), HeadFrom::Server)
+    pub(crate) async fn own_fork(
+        &self,
+        block: Uuid,
+        kept: &LogHead,
+        served: &LogHead,
+    ) -> ClientError {
+        if let Err(error) = self
+            .forked(block, (kept, served), (None, Vec::new()), HeadFrom::Server)
+            .await
         {
             return error;
         }
@@ -621,7 +631,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// The server answered a proof about `block`'s log that does not check: kept as a verdict
     /// of its own (`ForkKind::Misbehaved`), and answered as `ClientError::Tampered`.
-    pub(crate) fn misbehaved(
+    pub(crate) async fn misbehaved(
         &self,
         block: Uuid,
         ours: &LogHead,
@@ -635,13 +645,13 @@ impl<S: ObjectStore> Peer<S> {
             from,
             ForkKind::Misbehaved,
         );
-        if let Err(error) = self.keep_verdict(fork) {
+        if let Err(error) = self.keep_verdict(fork).await {
             return error;
         }
         ClientError::Tampered(ours.root)
     }
 
-    fn forked(
+    async fn forked(
         &self,
         block: Uuid,
         (ours, theirs): (&LogHead, &LogHead),
@@ -649,8 +659,65 @@ impl<S: ObjectStore> Peer<S> {
         from: HeadFrom,
     ) -> Result<LogAgreement, ClientError> {
         let fork = self.verdict(block, (ours, theirs), evidence, from, ForkKind::Forked);
-        let kept = self.keep_verdict(fork)?;
+        let kept = self.keep_verdict(fork).await?;
         Ok(LogAgreement::Forked(kept))
+    }
+
+    /// Whether the server proves `block`'s log holds `old` as a prefix of `new`: each a prefix,
+    /// at its size and with its root, of the one head it serves now (`log-page.known-root`).
+    /// False when it cannot show it; the error when it cannot be reached to ask, which leaves
+    /// the verdict to the next read.
+    async fn extends(
+        &self,
+        block: Uuid,
+        old: &KeptLogHead,
+        new: &KeptLogHead,
+    ) -> Result<bool, ClientError> {
+        if new.size <= old.size {
+            return Ok((new.size, new.root) == (old.size, old.root));
+        }
+        let prefix_of = |page: &LogPage, at: &KeptLogHead| {
+            let proof: Vec<merkle::TreeHash> =
+                page.consistency.iter().map(|hash| *hash.as_bytes()).collect();
+            page.known_root
+                .is_some_and(|root| *root.as_bytes() == at.root)
+                && merkle::consistent(
+                    at.size,
+                    &at.root,
+                    page.head.size,
+                    page.head.root.as_bytes(),
+                    &proof,
+                )
+        };
+        for _ in 0..COMPARES_WHILE_GROWING {
+            let mut pages = Vec::with_capacity(2);
+            for at in [old, new] {
+                let page = crate::ask(be_block_protocol::ask::<LogPage, _>(
+                    &self.connection(),
+                    Some(self.organization),
+                    be_block_protocol::Query::BlockLog {
+                        block,
+                        from: u64::MAX,
+                        limit: 1,
+                        known: Some(at.size),
+                        redactions_after: None,
+                    },
+                    true,
+                ))
+                .await;
+                match page {
+                    Ok(page) => pages.push(page),
+                    Err(error) if error.is_unreachable() => return Err(error),
+                    Err(_) => return Ok(false),
+                }
+            }
+            // A log that grew between the two is asked again.
+            if pages[0].head != pages[1].head {
+                continue;
+            }
+            return Ok(prefix_of(&pages[0], old) && prefix_of(&pages[1], new));
+        }
+        Ok(false)
     }
 
     fn verdict(
@@ -680,8 +747,26 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Keeps `fork` as its block's verdict unless one is kept already, telling it once:
-    /// answers the verdict kept.
-    fn keep_verdict(&self, fork: LogFork) -> Result<LogFork, ClientError> {
+    /// answers the verdict kept. Against a dismissed verdict of its kind from the same head of
+    /// this device's, a head the server proves extends the dismissed one is that fork grown, as
+    /// the log goes on being appended to past where it parted from this device's: kept against
+    /// the longer head, still dismissed, and not told again. A server that cannot be reached to
+    /// prove it leaves nothing kept, answered as the error that kept it from being asked.
+    async fn keep_verdict(&self, fork: LogFork) -> Result<LogFork, ClientError> {
+        if let Some(kept) = self.refs.log_fork(fork.block)
+            && kept.dismissed
+            && kept.kind == fork.kind
+            && (kept.ours.size, kept.ours.root) == (fork.ours.size, fork.ours.root)
+            && (kept.theirs.size, kept.theirs.root) != (fork.theirs.size, fork.theirs.root)
+            && self.extends(fork.block, &kept.theirs, &fork.theirs).await?
+        {
+            let grown = LogFork {
+                dismissed: true,
+                ..fork
+            };
+            self.refs.fork_grew(grown.clone())?;
+            return Ok(self.refs.log_fork(grown.block).unwrap_or(grown));
+        }
         if self.refs.found_fork(fork.clone())? {
             self.connection().fork_found(fork.clone());
             return Ok(fork);
