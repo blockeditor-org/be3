@@ -8,18 +8,17 @@ use be_sdk_api::{
 };
 use uuid::Uuid;
 
-use super::{Instances, Serving, ServingHost};
-use crate::InstanceRole;
-use crate::wire::Service;
+use super::{InstanceRole, Serving, ServingHost, can_view, editable};
 use be_host_base::{
     host,
     platform::http::{AbortFlag, Aborted},
 };
 use be_host_stack::{discovery, revisions};
+use be_sdk_app_host::wire::Service;
 
 type Visit<'a> = dyn FnMut(&mut [u8; 16]) + 'a;
 
-pub(super) struct Delivered {
+pub struct Delivered {
     epoch: u64,
     instance: EditorInstanceId,
     op: OpId,
@@ -39,16 +38,16 @@ struct Work {
 }
 
 #[derive(Default)]
-pub(super) struct Services {
+pub struct Services {
     serving: HashMap<OpId, Work>,
-    pub(super) answers: Vec<(OpId, Outcome)>,
+    pub answers: Vec<(OpId, Outcome)>,
     /// What an app without `sharing` asked to open to anyone inside on a block it made, held
-    /// until the server takes the create (`Instances::settle_openings`).
-    pub(super) openings: Vec<Opening>,
+    /// until the server takes the create (`Serving::settle_openings`).
+    pub openings: Vec<Opening>,
 }
 
 /// A `set-access` held until the block it opens is the server's (`Services::openings`).
-pub(super) struct Opening {
+pub struct Opening {
     block: Uuid,
     access: be_block_graph::Access,
     created_by: Option<String>,
@@ -119,14 +118,14 @@ impl<T, E: wire::Encode<Result<T, Failure>>> Answering<Result<T, Failure>, E> {
 /// A revision preview an editor holds (`revision-preview`): the preview once it opened, and
 /// the editor's `opened` while it waits.
 #[derive(Default)]
-pub(super) struct RevisionPreview {
+pub struct RevisionPreview {
     opened: Option<Result<Uuid, Failure>>,
     asked: Option<Reply<Result<[u8; 16], Failure>, be_sdk_api::ops::wire::FallibleBytes>>,
 }
 
 impl RevisionPreview {
     /// The preview's block, once it opened.
-    pub(super) fn block(&self) -> Option<Uuid> {
+    pub fn block(&self) -> Option<Uuid> {
         self.opened.as_ref()?.as_ref().ok().copied()
     }
 }
@@ -147,16 +146,16 @@ impl Answering<Result<AccessListing, Failure>> {
     }
 }
 
-impl Instances {
+impl Serving {
     /// The editor dropped a revision preview, or gave up on its `opened`: a dropped preview
     /// closes, and one still opening closes once it opens. Answers whether `op` was either.
-    pub(super) fn preview_ended(&mut self, op: OpId) -> bool {
-        for entry in self.serving.blocks.values_mut() {
+    pub fn preview_ended(&mut self, op: OpId) -> bool {
+        for entry in self.blocks.values_mut() {
             if let Some(preview) = entry.revision_previews.remove(&op) {
                 if let Some(block) = preview.block() {
                     revisions::release(block);
                 }
-                if let Some(work) = self.serving.services.serving.remove(&op) {
+                if let Some(work) = self.services.serving.remove(&op) {
                     work.aborted.abort();
                 }
                 return true;
@@ -179,7 +178,7 @@ impl Instances {
             instance,
             aborted: aborted.clone(),
         };
-        self.serving.services.serving.insert(op, work);
+        self.services.serving.insert(op, work);
         aborted
     }
 
@@ -190,8 +189,8 @@ impl Instances {
     ) -> Answering<T, E> {
         let aborted = self.work(instance, reply.op()).flag();
         Answering {
-            sender: self.serving.mail.answers.1.clone(),
-            epoch: self.serving.epoch,
+            sender: self.mail.answers.1.clone(),
+            epoch: self.epoch,
             instance,
             reply,
             aborted,
@@ -199,11 +198,11 @@ impl Instances {
     }
 
     fn answer_now<T, E: wire::Encode<T>>(&mut self, reply: Reply<T, E>, answer: T) {
-        self.serving.services.answers.push(reply.answer(&answer));
+        self.services.answers.push(reply.answer(&answer));
     }
 
     fn refuse(&mut self, call: Call, error: OpError) {
-        self.serving.services.answers.push(call.refuse(error));
+        self.services.answers.push(call.refuse(error));
     }
 
     /// Blocks' agents are only for an app whose manifest sets `block_agents`, and an agent only
@@ -215,15 +214,14 @@ impl Instances {
         match call {
             Call::CreateBlockAgent { block, .. } => {
                 let own = self
-                    .serving
                     .blocks
                     .get(&instance)
                     .and_then(|entry| entry.role.block())
                     .map(|own| own.id);
                 let block = Uuid::from_bytes(*block);
-                let made_here = !self.serving.app_id.is_empty()
-                    && be_host_stack::made_by_app_in_unfiled(block, &self.serving.app_id);
-                !self.serving.block_agents
+                let made_here = !self.app_id.is_empty()
+                    && be_host_stack::made_by_app_in_unfiled(block, &self.app_id);
+                !self.block_agents
                     || (!made_here
                         && own.is_none_or(|own| {
                             !be_host_stack::with_graph(|graph| graph.is_within(block, own))
@@ -233,7 +231,7 @@ impl Instances {
             Call::RotateAgentToken { .. }
             | Call::RemoveAgent { .. }
             | Call::TerminalHostBinary { .. }
-            | Call::TerminalHostBuild { .. } => !self.serving.block_agents,
+            | Call::TerminalHostBuild { .. } => !self.block_agents,
             _ => false,
         }
     }
@@ -244,7 +242,7 @@ impl Instances {
     /// at View or below, on a block it made in this run), as the editor framework does for a
     /// settings kind every member reads: that names no one, though the app can copy what it reads into such a block.
     fn refuses_sharing(&self, instance: EditorInstanceId, call: &Call) -> bool {
-        if self.serving.sharing {
+        if self.sharing {
             return false;
         }
         match call {
@@ -261,7 +259,6 @@ impl Instances {
                 // Whether the server took it, and the block is still the app's, the call
                 // waits on (`made_state`).
                 let made = self
-                    .serving
                     .blocks
                     .get(&instance)
                     .is_some_and(|entry| entry.made.contains(&block));
@@ -281,13 +278,13 @@ impl Instances {
     /// Each opening held for a block an app made (`Services::openings`) once the graph moved:
     /// made once the server took the create and the block is still the app's, refused once it
     /// is not, held while the create is this device's alone.
-    pub(super) fn settle_openings(&mut self) {
-        for opening in std::mem::take(&mut self.serving.services.openings) {
+    pub fn settle_openings(&mut self) {
+        for opening in std::mem::take(&mut self.services.openings) {
             if opening.answering.withdrawn() {
                 continue;
             }
             match made_state(opening.block, &opening.created_by) {
-                Made::Waiting => self.serving.services.openings.push(opening),
+                Made::Waiting => self.services.openings.push(opening),
                 Made::Lost => opening.answering.send(Err(Failure::Denied)),
                 Made::Taken => {
                     let answering = opening.answering;
@@ -303,9 +300,8 @@ impl Instances {
     }
 
     /// Whether `instance` shows a revision preview, which may read but change nothing.
-    pub(super) fn previewing(&self, instance: EditorInstanceId) -> bool {
-        self.serving
-            .blocks
+    pub fn previewing(&self, instance: EditorInstanceId) -> bool {
+        self.blocks
             .get(&instance)
             .and_then(|entry| entry.role.block())
             .is_some_and(|block| revisions::source(block.id).is_some())
@@ -313,16 +309,16 @@ impl Instances {
 
     /// The block a host component runs on, when `instance` is one: what it may reach of the
     /// graph is that block and the blocks below it.
-    pub(super) fn hosting(&self, instance: EditorInstanceId) -> Option<Uuid> {
-        match self.serving.blocks.get(&instance)?.role {
+    pub fn hosting(&self, instance: EditorInstanceId) -> Option<Uuid> {
+        match self.blocks.get(&instance)?.role {
             InstanceRole::Host(_, block) => Some(block.id),
             _ => None,
         }
     }
 
-    pub fn serve(&mut self, service: Service) {
+    pub fn serve(&mut self, host: &mut impl ServingHost, service: Service) {
         let Service { instance, mut call } = service;
-        self.serving.scoped(instance, true, &mut |visit| {
+        self.scoped(instance, true, &mut |visit| {
             call.visit_block_ids(&mut |id| visit(id))
         });
         // A host component, unattended, reads its app's data; everything that would ask a
@@ -337,7 +333,7 @@ impl Instances {
         {
             return self.refuse(call, OpError::Denied);
         }
-        if !self.serving.blocks.contains_key(&instance) {
+        if !self.blocks.contains_key(&instance) {
             return self.refuse(call, OpError::Canceled);
         }
         if self.refuses_block_agents(instance, &call) || self.refuses_sharing(instance, &call) {
@@ -362,15 +358,15 @@ impl Instances {
                 commit,
             } => {
                 let op = resource.op();
-                let Some(entry) = self.serving.blocks.get_mut(&instance) else {
+                let Some(entry) = self.blocks.get_mut(&instance) else {
                     return;
                 };
                 entry
                     .revision_previews
                     .insert(op, RevisionPreview::default());
-                self.serving.owners.insert(op, instance);
+                self.owners.insert(op, instance);
                 self.work(instance, op);
-                let (sender, epoch) = (self.serving.mail.answers.1.clone(), self.serving.epoch);
+                let (sender, epoch) = (self.mail.answers.1.clone(), self.epoch);
                 let asked = revisions::Asked::Preview(commit);
                 revisions::request(Uuid::from_bytes(block), asked, move |previewed| {
                     if let revisions::Answered::Previewed(previewed) = previewed {
@@ -385,24 +381,23 @@ impl Instances {
             }
             Call::RevisionPreviewOpened { this, reply } => {
                 let Some(preview) = self
-                    .serving
                     .blocks
                     .get_mut(&instance)
                     .and_then(|entry| entry.revision_previews.get_mut(&this.op()))
                 else {
                     let canceled = (reply.into_op(), Outcome::Err(OpError::Canceled));
-                    return self.serving.services.answers.push(canceled);
+                    return self.services.answers.push(canceled);
                 };
                 match preview.opened.clone() {
                     Some(opened) => {
-                        let opened = opened
-                            .map(|preview| self.serving.local(instance, preview.into_bytes()));
+                        let opened =
+                            opened.map(|preview| self.local(instance, preview.into_bytes()));
                         self.answer_now(reply, opened);
                     }
                     None => {
                         if let Some(earlier) = preview.asked.replace(reply) {
                             let canceled = (earlier.into_op(), Outcome::Err(OpError::Canceled));
-                            self.serving.services.answers.push(canceled);
+                            self.services.answers.push(canceled);
                         }
                     }
                 }
@@ -422,8 +417,7 @@ impl Instances {
             }
             Call::PickFile { reply, filter } => {
                 let answering = self.answering(instance, reply);
-                self.outside
-                    .pick_file(filter, Box::new(move |picked| answering.send(picked)));
+                host.pick_file(filter, Box::new(move |picked| answering.send(picked)));
             }
             Call::SaveFile { reply, file } => {
                 let answering = self.answering(instance, reply);
@@ -431,7 +425,7 @@ impl Instances {
             }
             Call::ExportBlock { reply, block } => {
                 let block = Uuid::from_bytes(block);
-                if !self.can_view(block) {
+                if !can_view(block) {
                     let refused = FileSave::Failed("You can't view this block.".to_owned());
                     return self.answer_now(reply, refused);
                 }
@@ -451,7 +445,7 @@ impl Instances {
             }
             Call::ReadPlainFile { reply, block } => {
                 let block = Uuid::from_bytes(block);
-                if !self.can_view(block) {
+                if !can_view(block) {
                     return self.answer_now(reply, Err(Failure::Denied));
                 }
                 let answering = self.answering(instance, reply);
@@ -487,7 +481,7 @@ impl Instances {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return self.answer_now(reply, Err(Failure::Denied));
                 };
-                if parent.block().is_some_and(|parent| !self.editable(parent)) {
+                if parent.block().is_some_and(|parent| !editable(parent)) {
                     return self.answer_now(reply, Err(Failure::Denied));
                 }
                 let answering = self.answering(instance, reply);
@@ -533,28 +527,27 @@ impl Instances {
                         Err(error) => answering.imported(Err(error)),
                     }
                 };
-                self.outside
-                    .pick_file(be_sdk_api::FileFilter::default(), Box::new(pick));
+                host.pick_file(be_sdk_api::FileFilter::default(), Box::new(pick));
             }
             Call::CutBlocks {
                 reply,
                 blocks,
                 holder,
             } => {
-                self.serving.services.answers.push(reply.answer(&()));
+                self.services.answers.push(reply.answer(&()));
                 let holder = Uuid::from_bytes(holder);
                 if blocks.is_empty() {
-                    super::cuts::record([]);
+                    crate::cuts::record([]);
                     return;
                 }
-                if !self.editable(holder) {
+                if !editable(holder) {
                     return;
                 }
                 let parent = Some(be_block_graph::BlockParent::Block(holder));
-                super::cuts::record(blocks.into_iter().map(Uuid::from_bytes).map(|block| {
+                crate::cuts::record(blocks.into_iter().map(Uuid::from_bytes).map(|block| {
                     let was_parent =
                         be_host_stack::node(block).is_some_and(|node| node.parent == parent);
-                    (block, super::cuts::Cut { holder, was_parent })
+                    (block, crate::cuts::Cut { holder, was_parent })
                 }));
             }
             Call::PasteBlocks {
@@ -569,11 +562,11 @@ impl Instances {
                 // with a notice.
                 let editable = resolved.is_some()
                     && !parent.block().is_some_and(|parent| {
-                        !self.editable(parent) || be_host_stack::out_of_reach(parent)
+                        !editable(parent) || be_host_stack::out_of_reach(parent)
                     });
                 let mut pasted = Vec::new();
                 for block in blocks.into_iter().map(Uuid::from_bytes) {
-                    let cut = super::cuts::take(block);
+                    let cut = crate::cuts::take(block);
                     let Some(node) =
                         be_host_stack::node(block).filter(|node| node.access.can_view())
                     else {
@@ -594,15 +587,15 @@ impl Instances {
                         .filter(|cut| !moved && !cut.was_parent && editable)
                         .map(|cut| cut.holder)
                         .filter(|holder| {
-                            self.editable(*holder)
+                            super::editable(*holder)
                                 && be_host_stack::node(*holder).is_some_and(|holder| {
                                     holder.parent != Some(be_block_graph::BlockParent::Detached)
                                         && holder.refers_to(block) == Some(true)
                                 })
                         })
-                        .map(|holder| self.serving.local(instance, holder.into_bytes()));
+                        .map(|holder| self.local(instance, holder.into_bytes()));
                     pasted.push(PastedBlock {
-                        block_id: self.serving.local(instance, block.into_bytes()),
+                        block_id: self.local(instance, block.into_bytes()),
                         block_type: node.content_type.into_bytes(),
                         moved,
                         cut_from,
@@ -619,9 +612,7 @@ impl Instances {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return self.answer_now(reply, Err(Failure::Denied));
                 };
-                if !self.can_view(source)
-                    || parent.block().is_some_and(|parent| !self.editable(parent))
-                {
+                if !can_view(source) || parent.block().is_some_and(|parent| !editable(parent)) {
                     return self.answer_now(reply, Err(Failure::Denied));
                 }
                 let answering = self.answering(instance, reply);
@@ -666,12 +657,12 @@ impl Instances {
                 // An app without `sharing` gets here only to open a block it made: that waits
                 // for the server to take the create, so a block it named that the server
                 // already holds, unseen here, is never opened.
-                if !self.serving.sharing {
+                if !self.sharing {
                     let created_by = self.created_by();
                     match made_state(block, &created_by) {
                         Made::Taken => {}
                         Made::Waiting => {
-                            self.serving.services.openings.push(Opening {
+                            self.services.openings.push(Opening {
                                 block,
                                 access,
                                 created_by,
@@ -714,10 +705,9 @@ impl Instances {
             }
             Call::SetPhoneLayout { reply, on } => {
                 let answering = self.answering(instance, reply);
-                match self.outside.is_shell(instance) {
+                match host.is_shell(instance) {
                     true => {
-                        self.outside
-                            .set_phone_layout(&self.serving.app_id, instance, on);
+                        host.set_phone_layout(&self.app_id, instance, on);
                         answering.send(Ok(()));
                     }
                     false => answering
@@ -822,7 +812,7 @@ impl Instances {
             }
             Call::ListData { reply } => {
                 let answering = self.answering(instance, reply);
-                discovery::data_listing(&self.serving.app_id, move |index| {
+                discovery::data_listing(&self.app_id, move |index| {
                     answering.send_or_fail(index.and_then(|index| {
                         serde_json::from_slice(&index)
                             .map_err(|error| format!("the data index is {error}"))
@@ -831,7 +821,7 @@ impl Instances {
             }
             Call::ReadData { reply, path } => {
                 let answering = self.answering(instance, reply);
-                discovery::data(&self.serving.app_id, &path, move |body| {
+                discovery::data(&self.app_id, &path, move |body| {
                     answering.send_or_fail(body)
                 });
             }
@@ -842,15 +832,14 @@ impl Instances {
         if self.fetch_ended(op) || self.preview_ended(op) {
             return;
         }
-        let Some(work) = self.serving.services.serving.remove(&op) else {
+        let Some(work) = self.services.serving.remove(&op) else {
             return;
         };
         work.aborted.abort();
     }
 
-    pub(super) fn withdraw_all(&mut self, instance: EditorInstanceId) {
+    pub fn withdraw_all(&mut self, instance: EditorInstanceId) {
         let ops: Vec<OpId> = self
-            .serving
             .services
             .serving
             .iter()
@@ -861,25 +850,24 @@ impl Instances {
             self.withdraw(op);
         }
         // An instance that stops waits on no opening.
-        self.serving
-            .services
+        self.services
             .openings
             .retain(|opening| opening.answering.instance != instance);
         self.forget_fetches(Some(instance));
     }
 
-    pub(super) fn forget_services(&mut self) {
-        self.serving.services.openings.clear();
+    pub fn forget_services(&mut self) {
+        self.services.openings.clear();
         self.forget_fetches(None);
-        for (_, work) in self.serving.services.serving.drain() {
+        for (_, work) in self.services.serving.drain() {
             work.aborted.abort();
         }
-        self.serving.services.answers.clear();
+        self.services.answers.clear();
     }
 
+    /// What it answered since it was last asked. Deliver its mail first (`ServingMail`).
     pub fn take_answers(&mut self) -> Vec<(OpId, Outcome)> {
-        self.deliver();
-        std::mem::take(&mut self.serving.services.answers)
+        std::mem::take(&mut self.services.answers)
     }
 }
 
@@ -910,12 +898,12 @@ impl Serving {
         });
     }
 
-    pub(super) fn local(&self, instance: EditorInstanceId, mut id: [u8; 16]) -> [u8; 16] {
+    pub fn local(&self, instance: EditorInstanceId, mut id: [u8; 16]) -> [u8; 16] {
         self.scoped(instance, false, &mut |visit| visit(&mut id));
         id
     }
 
-    pub(super) fn service_answered(&mut self, delivered: Delivered) {
+    pub fn service_answered(&mut self, delivered: Delivered) {
         let live = delivered.epoch == self.epoch
             && self.blocks.contains_key(&delivered.instance)
             && self

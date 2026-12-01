@@ -22,11 +22,9 @@ pub use forwarded::Forwarded;
 
 pub use fonts::bundled as bundled_fonts;
 mod headless;
-use be_host_blocks::heads;
 mod input;
 mod instances;
 mod layers;
-use be_host_blocks::members;
 pub use headless::{Headless, begin_host_frame};
 mod palette;
 mod pieces;
@@ -467,38 +465,7 @@ pub enum CreationState {
     Failed(String),
 }
 
-#[derive(Clone, Copy)]
-pub struct EditorBlock {
-    pub id: Uuid,
-    pub block_type: Uuid,
-    pub view_block: Option<Uuid>,
-}
-
-#[derive(Clone, Copy)]
-pub enum InstanceRole {
-    Editor(Uuid, EditorBlock),
-    Creation(Uuid, &'static str),
-    Artifact(Uuid, EditorBlock, Uuid),
-    Picker(Uuid),
-    Rename(Uuid, Uuid, bool),
-    /// The Export dialog of a block (`ask_export` says what it runs), in the app of the
-    /// block's editor.
-    Export(Uuid, EditorBlock),
-    /// A host component (the manifest's `hosts`) on a block: no frame, no view, no input
-    /// (guides/apps/host_services.md, "Host components").
-    Host(Uuid, EditorBlock),
-}
-
-impl InstanceRole {
-    pub fn block(self) -> Option<EditorBlock> {
-        match self {
-            Self::Editor(_, block) | Self::Artifact(_, block, _) | Self::Host(_, block) => {
-                Some(block)
-            }
-            Self::Creation(..) | Self::Picker(..) | Self::Rename(..) | Self::Export(..) => None,
-        }
-    }
-}
+pub use be_host_blocks::serving::{EditorBlock, InstanceRole};
 
 pub struct ArtifactSlot<'a> {
     pub app: &'a AppManifest,

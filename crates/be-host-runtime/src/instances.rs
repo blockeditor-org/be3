@@ -17,7 +17,6 @@ use be_sdk_api::{
     },
 };
 use be_sdk_app_host::{accessibility::Graft, run::Descriptions};
-use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
 use beui::{ImeArea, Pos2, Rect, Vec2, pos2, vec2};
 use std::{collections::BTreeMap, sync::Arc};
 use uuid::Uuid;
@@ -27,17 +26,18 @@ use super::{
     MAX_LIVE_CHILDREN,
     calls::{self, AppCall, BlockIds, EditorAnswer, EditorCall, Outbound},
     events::InstanceEvent,
-    heads::{HeadRead, Heads},
     input::{BlockDrag, DragEvent, InputForwarder, viewport_metrics},
-    members::{Members, NamesRead},
     published::{Published, Watched},
     sent::Sent,
 };
 use be_host_base::{host, performance};
 
-use be_host_blocks::cuts;
-mod network;
-mod services;
+mod serving;
+
+use be_host_blocks::serving::{
+    ContentLink, InstanceBlocks, Serving, ServingHost, head_value, own_content_type,
+};
+use serving::Outside;
 
 thread_local! {
     static LAYERS_OPENED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -122,62 +122,6 @@ pub(super) struct Instances {
     serving: Serving,
 }
 
-/// What the host serves an app's editors of their blocks, apart from their screens, so it moves
-/// to be-host-blocks (plans/host_as_platform_adapter.md, 5e1).
-#[derive(Default)]
-struct Serving {
-    /// What it serves each instance of its blocks, with the instance's role: kept beside
-    /// `Instances::entries`, an instance taken in adds its entry and one closed
-    /// (`Instances::remove`) removes it.
-    blocks: HashMap<EditorInstanceId, InstanceBlocks>,
-    /// The mail the serving code hears (`ServingMail`).
-    mail: ServingMail,
-    network: Vec<String>,
-    /// Whether the app's manifest sets `block_agents`.
-    block_agents: bool,
-    /// Whether the app's manifest sets `sharing`.
-    sharing: bool,
-    app_id: String,
-    services: services::Services,
-    fetches: network::Fetches,
-    epoch: u64,
-    owners: HashMap<be_sdk_api::ops::OpId, EditorInstanceId>,
-    early_shows: HashMap<EditorInstanceId, Vec<be_sdk_api::blocks::ShowRequest>>,
-    accepted: Vec<be_sdk_api::ops::OpId>,
-    relaying: HashSet<EditorInstanceId>,
-}
-
-/// What the host serves an editor of its blocks, apart from its screens, so it moves to
-/// be-host-blocks (plans/host_as_platform_adapter.md, 5e1).
-struct InstanceBlocks {
-    role: InstanceRole,
-    /// Blocks it made in this run, the only ones an app whose manifest does not set `sharing`
-    /// may open to anyone inside (`services::refuses_sharing`).
-    made: HashSet<Uuid>,
-    /// An editor opened as a Join member of its block (`opening-kind.join`), given no content,
-    /// only the block's host channel: one whose access crosses between Join and View is closed
-    /// at the app and opened again as the other kind.
-    joined: bool,
-    heads: Heads,
-    members: Members,
-    revision_previews: HashMap<be_sdk_api::ops::OpId, services::RevisionPreview>,
-    content: Option<ContentLink>,
-    watched: HashMap<Uuid, ContentLink>,
-    shown: be_lib_stable_hash::HashSet<(Uuid, Uuid)>,
-    /// Its block watches and replicas, which the library's dispatcher keeps
-    /// (`be_sdk_app_host::blocks`).
-    held: be_sdk_app_host::blocks::EditorBlocks,
-    shows: Vec<be_sdk_api::blocks::ShowRequest>,
-    /// Whether the answers to its block queries may have changed since they were offered.
-    blocks_due: bool,
-    /// What each search watch asks (`Subject::Search`).
-    searches: std::collections::BTreeMap<be_sdk_api::ops::OpId, be_host_stack::SearchAsk>,
-    /// Whether the answers to its searches may have changed since they were offered.
-    searches_due: bool,
-    version_sent: Option<u64>,
-    stale: bool,
-}
-
 struct Mail {
     desk: host::Desk<Instances>,
     audio_changes: (host::Mailbox, host::Post<EditorInstanceId>),
@@ -189,158 +133,6 @@ impl Default for Mail {
         Self {
             desk,
             audio_changes: desk.mailbox(Instances::audio_changed),
-        }
-    }
-}
-
-/// The mail the serving code hears: what the server and the host's services answered.
-struct ServingMail {
-    desk: host::Desk<Serving>,
-    head_reads: (host::Mailbox, host::Post<HeadRead>),
-    names_reads: (host::Mailbox, host::Post<NamesRead>),
-    answers: (host::Mailbox, host::Post<services::Delivered>),
-    fetched: (host::Mailbox, host::Post<network::Arrived>),
-}
-
-impl Default for ServingMail {
-    fn default() -> Self {
-        let desk = host::Desk::default();
-        Self {
-            desk,
-            head_reads: desk.mailbox(Serving::head_read),
-            names_reads: desk.mailbox(Serving::names_read),
-            answers: desk.mailbox(Serving::service_answered),
-            fetched: desk.mailbox(Serving::arrived),
-        }
-    }
-}
-
-/// What the serving code (`Serving`) reaches of the host that runs it, apart from the block
-/// stack: what be-host-runtime keeps when the serving code moves to be-host-blocks
-/// (plans/host_as_platform_adapter.md, 5e1).
-trait ServingHost {
-    /// The instance asked the host to open a block.
-    fn open_block(
-        &self,
-        app_id: &str,
-        instance: EditorInstanceId,
-        request: be_sdk_api::blocks::OpenRequest,
-    );
-    /// The instance asked the host to run a command on a block.
-    fn command(
-        &self,
-        app_id: &str,
-        instance: EditorInstanceId,
-        block: Uuid,
-        command: be_sdk_api::BlockCommand,
-    );
-    /// The artifact blocks the instance watches now.
-    fn artifact_watch(&self, app_id: &str, instance: EditorInstanceId, blocks: Vec<Uuid>);
-    /// Asks the person to pick a file.
-    fn pick_file(
-        &self,
-        filter: be_sdk_api::FileFilter,
-        deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
-    );
-    /// Whether `instance` is the shell.
-    fn is_shell(&self, instance: EditorInstanceId) -> bool;
-    /// The shell said whether it lays out as on a phone.
-    fn set_phone_layout(&mut self, app_id: &str, instance: EditorInstanceId, on: bool);
-    /// Whether `instance` closed.
-    fn gone(&self, instance: EditorInstanceId) -> bool;
-}
-
-/// What `Instances` keeps that the serving code asks of it (`ServingHost`).
-#[derive(Default)]
-struct Outside {
-    shell: Option<EditorInstanceId>,
-    /// Whether the shell said it lays out as on a phone (`set-phone-layout`), as a root's host
-    /// hears it of the root's shell (`Forwarded::phone_layout`).
-    phone_layout: bool,
-    gone: HashSet<EditorInstanceId>,
-}
-
-impl ServingHost for Outside {
-    fn open_block(
-        &self,
-        app_id: &str,
-        instance: EditorInstanceId,
-        request: be_sdk_api::blocks::OpenRequest,
-    ) {
-        let open = OpenRequest {
-            id: Uuid::from_bytes(request.block_id),
-            block_type: Uuid::from_bytes(request.block_type),
-            via: request.via.map(Uuid::from_bytes),
-            editor: request.editor.map(Uuid::from_bytes),
-            at: request.at,
-        };
-        super::events::emit(
-            app_id,
-            instance,
-            InstanceEvent::Action(EditorAction::OpenBlock(open)),
-        );
-    }
-
-    fn command(
-        &self,
-        app_id: &str,
-        instance: EditorInstanceId,
-        block: Uuid,
-        command: be_sdk_api::BlockCommand,
-    ) {
-        super::events::emit(
-            app_id,
-            instance,
-            InstanceEvent::Action(EditorAction::Command { id: block, command }),
-        );
-    }
-
-    fn artifact_watch(&self, app_id: &str, instance: EditorInstanceId, blocks: Vec<Uuid>) {
-        super::events::emit(app_id, instance, InstanceEvent::ArtifactWatch(blocks));
-    }
-
-    fn pick_file(
-        &self,
-        filter: be_sdk_api::FileFilter,
-        deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
-    ) {
-        host::pick_file(filter, deliver);
-    }
-
-    fn is_shell(&self, instance: EditorInstanceId) -> bool {
-        self.shell == Some(instance)
-    }
-
-    fn set_phone_layout(&mut self, app_id: &str, instance: EditorInstanceId, on: bool) {
-        super::runtime::ask_phone_layout(app_id, instance, on);
-        self.phone_layout = on;
-    }
-
-    fn gone(&self, instance: EditorInstanceId) -> bool {
-        self.gone.contains(&instance)
-    }
-}
-
-impl Serving {
-    fn head_read(&mut self, read: HeadRead) {
-        if let Some((instance, block, commit, head)) = read.opened(self.epoch)
-            && let Some(entry) = self.blocks.get_mut(&instance)
-            && entry.heads.wants(block, commit)
-        {
-            entry.held.offer(Subject::Head(block), &head_value(head));
-        }
-    }
-
-    fn names_read(&mut self, read: NamesRead) {
-        if let Some((instance, named)) = read.opened(self.epoch)
-            && let Some(entry) = self.blocks.get_mut(&instance)
-        {
-            entry.members.named(named);
-            if entry.watches_members()
-                && let Some(value) = entry.members.value()
-            {
-                entry.held.offer(Subject::Members, &value);
-            }
         }
     }
 }
@@ -400,104 +192,6 @@ struct Instance {
     next_render: u64,
 }
 
-impl InstanceBlocks {
-    /// Whether its block's content, or a block's it watches besides its own (its view's state,
-    /// where the text app keeps where it was left), is attached and has yet to reach it.
-    fn awaits_content(&self) -> bool {
-        let own = self
-            .role
-            .block()
-            .zip(self.content.as_ref())
-            .map(|(block, link)| (block.id, link));
-        own.into_iter()
-            .chain(self.watched.iter().map(|(block, link)| (*block, link)))
-            .any(|(block, link)| {
-                link.attached.is_some() && !link.delivered && be_host_stack::may_load(block)
-            })
-    }
-}
-
-struct ContentLink {
-    content_type: Uuid,
-    attached: Option<bool>,
-    delivered: bool,
-    /// How many times the content reached the editor after it lacked it: a `Resend` says it
-    /// lacks it again (an app that starts, an editor out of step), until the answer is relayed.
-    deliveries: u64,
-    awaiting_preview: bool,
-    /// Whether an earlier replica was started afresh (`BlockStore::replica_resumed`): until a
-    /// snapshot reaches it, it is relayed nothing else, which the stack may have made for the
-    /// replica that ended before it heard the resend.
-    resuming: bool,
-    /// The gestures the editor holds open in the block, undo groups and tentative ones, by id:
-    /// a link that goes commits each undo group, kept as one step, and cancels each tentative
-    /// one, whose held edits leave no trace.
-    gestures: std::collections::BTreeMap<u64, Gesture>,
-    described: Option<be_block_content::Entries>,
-}
-
-impl ContentLink {
-    fn new(content_type: Uuid) -> Self {
-        Self {
-            content_type,
-            attached: None,
-            delivered: false,
-            deliveries: 0,
-            awaiting_preview: false,
-            resuming: false,
-            gestures: std::collections::BTreeMap::new(),
-            described: None,
-        }
-    }
-
-    fn describe(&mut self, block: Uuid) {
-        if !be_host_stack::access(block).can_edit() {
-            return;
-        }
-        let Some(derived) = be_host_stack::describe_block(block) else {
-            return;
-        };
-        if self.described.as_ref() == Some(&derived) {
-            return;
-        }
-        self.described = Some(derived.clone());
-        be_host_stack::describe_implicitly(block, derived);
-    }
-
-    fn detach(&mut self, instance: EditorInstanceId, app: &str, block: Uuid, shown: &[Uuid]) {
-        if self.attached.take().is_none() {
-            return;
-        }
-        let mut goodbyes = Vec::new();
-        // An undo group was written as it went, so it is kept as one step; a tentative
-        // gesture's edits were never written, and leave no trace.
-        for (id, begun) in std::mem::take(&mut self.gestures) {
-            goodbyes.push(FromEditor::Gesture {
-                id,
-                gesture: match begun {
-                    Gesture::BeginTentative => Gesture::Cancel,
-                    _ => Gesture::Commit,
-                },
-            });
-        }
-        for kind in shown {
-            goodbyes.push(FromEditor::ShowPresence {
-                kind: *kind,
-                value: None,
-            });
-        }
-        for goodbye in goodbyes {
-            be_host_stack::from_editor(
-                block,
-                instance.0,
-                app,
-                &be_sdk_type_api::encode_frame(&goodbye),
-            );
-        }
-        be_host_stack::detach(block, instance.0);
-    }
-}
-
 pub(super) type OpenRequest = crate::BlockOpen;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -530,8 +224,6 @@ struct ArtifactState {
     draft: Option<Vec<u8>>,
 }
 
-mod blocks;
-use be_sdk_api::blocks::BlockValue;
 use be_sdk_app_host::blocks::Subject;
 
 impl Instance {
@@ -576,39 +268,6 @@ impl Instance {
     }
 }
 
-impl InstanceBlocks {
-    fn new(role: InstanceRole) -> Self {
-        Self {
-            role,
-            made: HashSet::default(),
-            joined: false,
-            heads: Heads::default(),
-            members: Members::default(),
-            revision_previews: HashMap::default(),
-            watched: HashMap::default(),
-            shown: be_lib_stable_hash::HashSet::default(),
-            held: be_sdk_app_host::blocks::EditorBlocks::default(),
-            shows: Vec::new(),
-            blocks_due: true,
-            searches: std::collections::BTreeMap::new(),
-            searches_due: true,
-            version_sent: None,
-            stale: true,
-            content: match role {
-                // A host component is attached to its block's replica as an editor is.
-                InstanceRole::Editor(_, block) | InstanceRole::Host(_, block) => {
-                    own_content_type(block).map(ContentLink::new)
-                }
-                InstanceRole::Creation(..)
-                | InstanceRole::Artifact(..)
-                | InstanceRole::Picker(..)
-                | InstanceRole::Rename(..)
-                | InstanceRole::Export(..) => None,
-            },
-        }
-    }
-}
-
 /// Forgets what a run of the app had of `entry` once the app no longer has it open (it
 /// restarted, or the instance was closed there to open as another kind), so it is opened
 /// again and sent its content, blocks, keyboard focus and children's statuses afresh.
@@ -618,6 +277,7 @@ fn forget_opened(
     instance: EditorInstanceId,
     entry: &mut Instance,
     blocks: &mut InstanceBlocks,
+    host: &impl ServingHost,
 ) {
     entry.opened = false;
     for request in entry.renders.drain() {
@@ -641,354 +301,14 @@ fn forget_opened(
     entry.reported_view = None;
     entry.reported_presenting = false;
     entry.published.forget_reported();
-    blocks.heads = Heads::default();
-    blocks.members = Members::default();
-    // The old app's previews close with it: the new one numbers its ops afresh, so a
-    // preview kept here could answer to an op of the new app's.
-    for (_, preview) in blocks.revision_previews.drain() {
-        if let Some(block) = preview.block() {
-            be_host_stack::revisions::release(block);
-        }
-    }
-    super::events::emit(app_id, instance, InstanceEvent::ArtifactWatch(Vec::new()));
-    blocks.held.clear();
-    blocks.shows.clear();
     entry.reported_size = None;
-    blocks.blocks_due = true;
-    blocks.version_sent = None;
-    for link in blocks.content.iter_mut().chain(blocks.watched.values_mut()) {
-        link.delivered = false;
-    }
     for screen in entry.screens.values_mut() {
         screen.stopped = None;
         // The new runner hears everything afresh, its views without the keyboard: a screen
         // that had it keeps it, and hears so once it is announced again (`Instances::announce`).
         screen.input = InputForwarder::new(heard.clone(), screen.input.focused());
     }
-    blocks.stale = true;
-}
-
-fn own_content_type(block: EditorBlock) -> Option<Uuid> {
-    be_host_stack::provided(block.block_type).then_some(block.block_type)
-}
-
-impl InstanceBlocks {
-    fn offer_blocks(&mut self, scope: Option<be_host_stack::Scope>) {
-        if !std::mem::take(&mut self.blocks_due) {
-            return;
-        }
-        let queries: Vec<_> = self
-            .held
-            .watching()
-            .filter_map(|watched| match watched {
-                Subject::Blocks(query) => Some(query),
-                _ => None,
-            })
-            .collect();
-        for query in queries {
-            let graph_query = be_host_stack::app_graph::query_of(query);
-            let mut answer = match be_host_stack::ready(graph_query) {
-                true => Ok(be_host_stack::app_graph::answer(query)),
-                false => match be_host_stack::failure(graph_query) {
-                    Some(error) => Err(be_sdk_api::Failure::Failed(error)),
-                    None => continue,
-                },
-            };
-            if let Ok(blocks) = &mut answer {
-                Instances::translated(scope, false, |visit| {
-                    for block in blocks.iter_mut() {
-                        block.visit_block_ids(visit);
-                    }
-                });
-            }
-            self.held
-                .offer(Subject::Blocks(query), &BlockValue::Blocks(answer));
-        }
-    }
-
-    fn offer_searches(&mut self, scope: Option<be_host_stack::Scope>) {
-        if !std::mem::take(&mut self.searches_due) {
-            return;
-        }
-        let asked: Vec<_> = self
-            .searches
-            .iter()
-            .map(|(op, asked)| (*op, asked.clone()))
-            .collect();
-        for (op, asked) in asked {
-            let Some(found) = be_host_stack::searched(&asked) else {
-                continue;
-            };
-            let mut results = be_sdk_api::SearchResults {
-                hits: found
-                    .hits
-                    .into_iter()
-                    .map(|hit| be_sdk_api::SearchHit {
-                        block_id: hit.block.into_bytes(),
-                        key: hit.key,
-                        snippet: hit.snippet,
-                        matches: hit
-                            .matches
-                            .into_iter()
-                            .map(|range| (range.start as u32, range.end as u32))
-                            .collect(),
-                    })
-                    .collect(),
-                complete: found.complete,
-            };
-            Instances::translated(scope, false, |visit| results.visit_block_ids(visit));
-            self.held.offer_search(op, &results);
-        }
-    }
-
-    fn search_asks(&self) -> Vec<be_host_stack::SearchAsk> {
-        let mut asks: Vec<_> = self.searches.values().cloned().collect();
-        asks.sort();
-        asks.dedup();
-        asks
-    }
-
-    fn wants(&self) -> Vec<be_host_stack::Query> {
-        let mut wants: Vec<be_host_stack::Query> = self
-            .held
-            .watching()
-            .filter_map(|watched| match watched {
-                Subject::Blocks(query) => Some(be_host_stack::app_graph::query_of(query)),
-                _ => None,
-            })
-            .collect();
-        if let Some(block) = self.role.block() {
-            wants.push(be_host_stack::Query::Parents(block.id));
-        }
-        wants.extend(
-            self.watched
-                .keys()
-                .map(|block| be_host_stack::Query::Block(*block)),
-        );
-        wants
-    }
-
-    /// The versioned block whose status it watches, with its content type.
-    fn versions_wanted(&self) -> Vec<(Uuid, Uuid)> {
-        match self.role {
-            InstanceRole::Editor(_, block)
-                if be_host_stack::is_versioned(block.block_type)
-                    && self
-                        .held
-                        .watching()
-                        .any(|watched| watched == Subject::Version) =>
-            {
-                vec![(block.id, block.block_type)]
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    fn offer_version(&mut self) {
-        if !self
-            .held
-            .watching()
-            .any(|watched| watched == Subject::Version)
-        {
-            return;
-        }
-        if let InstanceRole::Editor(_, block) = self.role
-            && be_host_stack::is_versioned(block.block_type)
-            && let Some((revision, status)) =
-                be_host_stack::version_since(block.id, self.version_sent)
-        {
-            self.version_sent = Some(revision);
-            self.held
-                .offer(Subject::Version, &BlockValue::Version(status));
-        }
-    }
-
-    fn watches_members(&self) -> bool {
-        self.held
-            .watching()
-            .any(|watched| watched == Subject::Members)
-    }
-
-    /// Asks the server to name its block's members, when it watches them and they may have
-    /// changed, and offers the watch what is known, named from the contacts as they are now.
-    fn offer_members(
-        &mut self,
-        instance: EditorInstanceId,
-        epoch: u64,
-        reads: &host::Post<NamesRead>,
-    ) {
-        if !self.watches_members() {
-            return;
-        }
-        if let InstanceRole::Editor(_, block) = self.role {
-            self.members.request(instance, epoch, block.id, reads);
-        }
-        if let Some(value) = self.members.value() {
-            self.held.offer(Subject::Members, &value);
-        }
-    }
-
-    fn link_mut(&mut self, block: Uuid) -> Option<&mut ContentLink> {
-        if self.role.block().is_some_and(|own| own.id == block) {
-            return self.content.as_mut();
-        }
-        self.watched.get_mut(&block)
-    }
-
-    fn holds(&self, block: Uuid) -> bool {
-        (self.content.is_some() && self.role.block().is_some_and(|own| own.id == block))
-            || self.watched.contains_key(&block)
-    }
-
-    fn shown_on(&self, block: Uuid) -> Vec<Uuid> {
-        self.shown
-            .iter()
-            .filter(|(shown, _)| *shown == block)
-            .map(|(_, kind)| *kind)
-            .collect()
-    }
-
-    fn reattach(&mut self, instance: EditorInstanceId) {
-        let own = self.role.block().map(|block| block.id);
-        for (block, link) in self
-            .content
-            .iter_mut()
-            .filter_map(|link| own.map(|own| (own, link)))
-            .chain(self.watched.iter_mut().map(|(block, link)| (*block, link)))
-        {
-            let Some(attached) = link.attached else {
-                continue;
-            };
-            let editable = be_host_stack::access(block).can_edit();
-            if attached != editable {
-                link.attached = Some(editable);
-                be_host_stack::attach(block, link.content_type, instance.0, editable);
-            }
-        }
-    }
-
-    fn relay_frames(
-        &mut self,
-        instance: EditorInstanceId,
-        send: &mut impl FnMut(be_sdk_api::ops::OpId, &Vec<u8>) -> bool,
-    ) {
-        let mut blocked = HashSet::default();
-        let mut kept = Vec::new();
-        for (block, frame) in be_host_stack::take_editor_frames(instance.0) {
-            if blocked.contains(&block) {
-                kept.push((block, frame));
-                continue;
-            }
-            match self.relay_frame(block, &frame, send) {
-                true => {}
-                false => {
-                    blocked.insert(block);
-                    kept.push((block, frame));
-                }
-            }
-        }
-        be_host_stack::keep_editor_frames(instance.0, kept);
-        let own = self.role.block().map(|block| block.id);
-        let previews: Vec<Uuid> = self
-            .content
-            .iter()
-            .filter_map(|link| own.map(|own| (own, link)))
-            .chain(self.watched.iter().map(|(block, link)| (*block, link)))
-            .filter(|(block, link)| link.awaiting_preview && !blocked.contains(block))
-            .map(|(block, _)| block)
-            .collect();
-        for block in previews {
-            let Some(frame) = be_host_stack::snapshot_frame(block) else {
-                continue;
-            };
-            if self.relay_frame(block, &frame, send)
-                && let Some(link) = self.link_mut(block)
-            {
-                link.awaiting_preview = false;
-            }
-        }
-    }
-
-    fn relay_frame(
-        &mut self,
-        block: Uuid,
-        frame: &Vec<u8>,
-        send: &mut impl FnMut(be_sdk_api::ops::OpId, &Vec<u8>) -> bool,
-    ) -> bool {
-        let Some(replica) = self.held.replica(block) else {
-            return true;
-        };
-        let Some(link) = self.link_mut(block) else {
-            return true;
-        };
-        let message = be_host_stack::unframe(frame).and_then(|bytes| ToEditor::decode(&bytes));
-        let snapshot = matches!(message, Some(ToEditor::Snapshot(_)));
-        if link.resuming && !snapshot {
-            return true;
-        }
-        if !send(replica, frame) {
-            return false;
-        }
-        // Only a snapshot gives the editor its content: operations or presence the replica sent
-        // before it heard the editor ask again reach an editor that ignores them until it has it.
-        // That the block will not open answers it as well: it waits for nothing more.
-        let failed = matches!(message, Some(ToEditor::Failed(_)));
-        if let Some(link) = self.link_mut(block) {
-            if snapshot {
-                link.resuming = false;
-            }
-            if snapshot && !link.delivered {
-                link.deliveries += 1;
-            }
-            link.delivered |= snapshot || failed;
-        }
-        true
-    }
-
-    fn follows(&self, block: Uuid) -> bool {
-        self.role.block().is_some_and(|own| {
-            own.id == block || be_host_stack::revisions::source(own.id) == Some(block)
-        }) || self.watched.contains_key(&block)
-            || self
-                .held
-                .watching()
-                .any(|watched| watched == Subject::History(block))
-            || self.heads.follows(block)
-    }
-}
-
-impl InstanceBlocks {
-    fn offer_histories(&mut self) {
-        let blocks: Vec<Uuid> = self
-            .held
-            .watching()
-            .filter_map(|watched| match watched {
-                Subject::History(block) => Some(block),
-                _ => None,
-            })
-            .collect();
-        for block in blocks {
-            let history = self.history(block);
-            self.held
-                .offer(Subject::History(block), &BlockValue::History(history));
-        }
-    }
-
-    fn name_content(&mut self) {
-        if self
-            .role
-            .block()
-            .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some())
-        {
-            return;
-        }
-        if let (Some(block), Some(link)) = (self.role.block(), self.content.as_mut()) {
-            link.describe(block.id);
-        }
-        for (block, link) in &mut self.watched {
-            link.describe(*block);
-        }
-    }
+    blocks.forget_run(host, app_id, instance);
 }
 
 #[derive(Clone, Copy)]
@@ -1338,15 +658,18 @@ impl Instances {
     }
 
     pub(super) fn remove(&mut self, instance: EditorInstanceId) -> bool {
-        self.withdraw_all(instance);
+        self.serving.withdraw_all(instance);
         self.waiting.remove(&instance);
         self.outside.gone.insert(instance);
         self.serving.early_shows.remove(&instance);
         let blocks = self.serving.blocks.remove(&instance);
-        let Some(entry) = self.entries.remove(&instance) else {
-            return false;
-        };
-        let Some(mut blocks) = blocks else {
+        let entry = self.entries.remove(&instance);
+        debug_assert_eq!(
+            blocks.is_some(),
+            entry.is_some(),
+            "an instance is in both maps or neither"
+        );
+        let (Some(mut entry), Some(mut blocks)) = (entry, blocks) else {
             return false;
         };
         ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
@@ -1355,7 +678,6 @@ impl Instances {
         be_host_stack::want_searches(be_host_stack::Owner::Editor(instance.0), Vec::new());
         be_host_stack::want_versions(be_host_stack::Owner::Editor(instance.0), Vec::new());
         be_host_stack::want_channel(be_host_stack::Owner::Editor(instance.0), None);
-        let mut entry = entry;
         for request in entry.renders.drain() {
             super::events::emit(
                 &self.serving.app_id,
@@ -1367,32 +689,7 @@ impl Instances {
             );
         }
         super::events::emit(&self.serving.app_id, instance, InstanceEvent::Closed);
-        let shown: Vec<(Uuid, Uuid)> = blocks.shown.iter().copied().collect();
-        let shown_on = |block: Uuid| -> Vec<Uuid> {
-            shown
-                .iter()
-                .filter(|(on, _)| *on == block)
-                .map(|(_, kind)| *kind)
-                .collect()
-        };
-        if let Some(block) = blocks.role.block()
-            && let Some(link) = blocks.content.as_mut()
-        {
-            link.detach(
-                instance,
-                &self.serving.app_id,
-                block.id,
-                &shown_on(block.id),
-            );
-        }
-        for (block, link) in &mut blocks.watched {
-            link.detach(instance, &self.serving.app_id, *block, &shown_on(*block));
-        }
-        for preview in blocks.revision_previews.values() {
-            if let Some(block) = preview.block() {
-                be_host_stack::revisions::release(block);
-            }
-        }
+        blocks.let_go(instance, &self.serving.app_id);
         entry.opened
     }
 
@@ -1401,73 +698,6 @@ impl Instances {
         self.entries
             .get(&instance)
             .is_some_and(|entry| entry.opened)
-    }
-
-    fn editable(&self, block: Uuid) -> bool {
-        be_host_stack::access(block).can_edit()
-    }
-
-    fn replica_frame(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
-        let editable = self.editable(block);
-        let viewable = be_host_stack::may_load(block);
-        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
-            return false;
-        };
-        let message = be_host_stack::unframe(&frame).and_then(|bytes| FromEditor::decode(&bytes));
-        if let Some(FromEditor::ShowPresence { kind, value }) = &message {
-            match value.is_some() {
-                true => entry.shown.insert((block, *kind)),
-                false => entry.shown.remove(&(block, *kind)),
-            };
-        }
-        let Some(link) = entry.link_mut(block) else {
-            return false;
-        };
-        match &message {
-            Some(FromEditor::Gesture {
-                id,
-                gesture: begun @ (Gesture::Begin | Gesture::BeginTentative),
-            }) => {
-                link.gestures.insert(*id, *begun);
-            }
-            Some(FromEditor::Gesture {
-                id,
-                gesture: Gesture::Commit | Gesture::Cancel,
-            }) => {
-                link.gestures.remove(id);
-            }
-            _ => {}
-        }
-        let resend = matches!(message, Some(FromEditor::Resend));
-        if resend {
-            link.delivered = false;
-        }
-        if let Some(source) = be_host_stack::revisions::source(block) {
-            be_host_stack::revisions::load(block, source, link.content_type);
-            if resend {
-                link.awaiting_preview = true;
-            }
-            return resend;
-        }
-        if !viewable {
-            return false;
-        }
-        let attaching = link.attached.is_none();
-        if link.attached != Some(editable) {
-            link.attached = Some(editable);
-            be_host_stack::attach(block, link.content_type, instance.0, editable);
-        }
-        if resend && be_host_stack::snapshot_frame(block).is_some() {
-            link.awaiting_preview = true;
-        }
-        if !(resend && attaching) {
-            be_host_stack::from_editor(block, instance.0, &self.serving.app_id, &frame);
-        }
-        true
-    }
-
-    fn can_view(&self, block: Uuid) -> bool {
-        be_host_stack::access(block).can_view()
     }
 
     fn connect(&mut self, client_id: Uuid) {
@@ -2521,7 +1751,7 @@ impl Instances {
         let mut closed = Vec::new();
         if was_open {
             closed.push(Outbound::Close(instance));
-            self.withdraw_all(instance);
+            self.serving.withdraw_all(instance);
             self.waiting.remove(&instance);
             self.serving.early_shows.remove(&instance);
             self.serving.owners.retain(|_, owner| *owner != instance);
@@ -2536,7 +1766,14 @@ impl Instances {
             for screen in entry.screens.values() {
                 self.announced.remove(&screen.request.screen);
             }
-            forget_opened(&self.serving.app_id, &self.heard, instance, entry, blocks);
+            forget_opened(
+                &self.serving.app_id,
+                &self.heard,
+                instance,
+                entry,
+                blocks,
+                &self.outside,
+            );
         }
         let shown = blocks.shown_on(block.id);
         if let Some(link) = blocks.content.as_mut() {
@@ -2557,10 +1794,17 @@ impl Instances {
         self.announced.clear();
         for (instance, entry) in &mut self.entries {
             if let Some(blocks) = self.serving.blocks.get_mut(instance) {
-                forget_opened(&self.serving.app_id, &self.heard, *instance, entry, blocks);
+                forget_opened(
+                    &self.serving.app_id,
+                    &self.heard,
+                    *instance,
+                    entry,
+                    blocks,
+                    &self.outside,
+                );
             }
         }
-        self.forget_services();
+        self.serving.forget_services();
         self.serving.owners.clear();
         self.serving.accepted.clear();
         self.serving.epoch += 1;
@@ -2582,10 +1826,10 @@ impl Instances {
         instances.sort_by_key(|instance| instance.0);
         let focus = self.focus.clone();
         let changes = self.stack_changes.take();
-        self.touch(&changes);
+        self.serving.touch(&changes);
         let graph_moved = changes.graph;
         if graph_moved {
-            self.settle_openings();
+            self.serving.settle_openings();
         }
         let contacts_moved = changes.contacts;
         // What each joined block's host channel did, taken once in this pass for every editor
@@ -2611,7 +1855,7 @@ impl Instances {
             opened.extend(self.switch_kind(*instance));
         }
         for instance in instances {
-            let scope = self.scope(instance);
+            let scope = self.serving.scope(instance);
             let (Some(entry), Some(blocks)) = (
                 self.entries.get_mut(&instance),
                 self.serving.blocks.get_mut(&instance),
@@ -4210,22 +3454,6 @@ impl Instances {
         }
     }
 
-    fn touch(&mut self, changes: &be_host_stack::Changes) {
-        for entry in self.serving.blocks.values_mut() {
-            entry.blocks_due |= changes.graph;
-            entry.searches_due |= changes.search;
-            if changes.every_block {
-                // The stack started anew, and its version statuses count from the start again.
-                entry.version_sent = None;
-            }
-            if !entry.stale
-                && (changes.every_block || changes.blocks.iter().any(|block| entry.follows(*block)))
-            {
-                entry.stale = true;
-            }
-        }
-    }
-
     pub(super) fn pending(&mut self) -> Vec<Outbound> {
         self.deliver();
         std::mem::take(&mut self.mailed)
@@ -4857,16 +4085,6 @@ fn ratio(current: f32, published: f32) -> f32 {
     }
 }
 
-fn allowed(url: &str, hosts: &[String]) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else {
-        return false;
-    };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    hosts
-        .iter()
-        .any(|allowed| allowed == be_sdk_manifest::ANY_HOST || allowed == host)
-}
-
 fn only_moved(sent: Option<AnchorSpace>, now: Option<AnchorSpace>) -> bool {
     match (sent, now) {
         (Some(sent), Some(now)) => {
@@ -4954,8 +4172,4 @@ fn preview_may_tell(message: &ShellMessage) -> bool {
             | ShellMessage::Copy(_)
             | ShellMessage::ReportFailure(_)
     )
-}
-
-fn head_value(head: super::heads::Head) -> BlockValue {
-    BlockValue::Head(head.map_err(be_sdk_api::Failure::Failed))
 }
