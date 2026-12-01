@@ -639,16 +639,21 @@ fn TextHooksFixture() -> NodeId {
 fn PasteFixture() -> NodeId {
     let pasted = create_signal(String::from("nothing"));
     let report = create_memo(move || format!("Pasted {}", pasted.get()));
+    let target = NodeRef::new();
+    on_paste(
+        target,
+        vec!["text/html".to_owned(), "text/plain".to_owned()],
+        move |clip: beui::ClipItem| {
+            pasted.set(format!("{} {}", clip.format, String::from_utf8_lossy(&clip.data)));
+        },
+    );
     view! {
         <List spacing=12.0>
             <Interactive
+                @node_ref=&target
                 @test_id="paste.target"
                 focusable=true
                 ime=true
-                pastes={vec!["text/html".to_owned(), "text/plain".to_owned()]}
-                on_paste={move |clip: beui::ClipItem| {
-                    pasted.set(format!("{} {}", clip.format, String::from_utf8_lossy(&clip.data)));
-                }}
             >
                 <Frame width=160.0 height=30.0 fill={BLUE} />
             </Interactive>

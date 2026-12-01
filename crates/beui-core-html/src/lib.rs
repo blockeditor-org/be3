@@ -20,6 +20,7 @@ pub mod node;
 pub mod nodes;
 pub mod overlay;
 pub mod page;
+pub mod paste;
 pub mod portal;
 pub mod replica;
 pub mod rows;

@@ -117,6 +117,11 @@ pub fn TerminalView(
         true => vec![beui::clipboard::formats::TEXT.to_owned()],
         false => Vec::new(),
     });
+    on_paste(focus, pastes, move |pasted: ClipItem| {
+        if let Some(text) = pasted.as_text() {
+            typed(TerminalInput::Paste(text));
+        }
+    });
     let spill = Rc::new(Cell::new(0.0_f32));
     let padding = PADDING.px();
     let size = create_signal(Vec2::ZERO);
@@ -175,12 +180,6 @@ pub fn TerminalView(
                                 };
                                 typed(TerminalInput::Key(key));
                                 true
-                            }}
-                            pastes
-                            on_paste={move |pasted: ClipItem| {
-                                if let Some(text) = pasted.as_text() {
-                                    typed(TerminalInput::Paste(text));
-                                }
                             }}
                         >
                             <Show

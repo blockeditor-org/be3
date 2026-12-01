@@ -138,8 +138,6 @@ struct State<K: 'static> {
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
     menu: Option<TreeMenus<K>>,
-    pastes: Option<Func<K, Vec<String>>>,
-    on_paste: Callback<(K, ClipItem)>,
     typeahead: Stored<RefCell<Typeahead>>,
     spacing: f32,
     parting: StoredCell<Option<ReorderHandle<K, ()>>>,
@@ -175,9 +173,9 @@ type Nodes<K> = Stored<RefCell<HashMap<K, NodeRef>>>;
 /// and the toggle expand or collapse. Typing jumps to the next visible row whose
 /// label starts with what was typed in the last second, ignoring case; repeating
 /// one letter cycles through its matches. Given `on_edit`, F2 reports it.
-/// A row takes the clipboard formats `pastes` names for it, asked once when
-/// the row is built (not reactive: a row whose formats change needs a new
-/// key), and a paste while it has the focus reports `on_paste` with its key.
+/// The tree takes the clipboard formats `pastes` names for the row with the
+/// focus, and a paste then reports `on_paste` with that row's key: one paste
+/// listener on the tree (`on_paste`), which the paste reaches along the focus path.
 /// `TreeApi::focus` moves the focus to a row, so a menu can aim a paste at it.
 /// Given `reorder`, a dragged row parts the rows it passes, which settle on that
 /// spring.
@@ -261,8 +259,6 @@ where
         on_rename,
         on_cancel_edit,
         menu,
-        pastes,
-        on_paste,
         typeahead: store(RefCell::default()),
         spacing,
         parting: StoredCell::new(None),
@@ -271,6 +267,14 @@ where
         settling: StoredCell::new(false),
     };
     api.fill(TreeApi(state));
+    if let Some(pastes) = pastes {
+        let formats = create_memo(move || focus.get().map(|key| pastes.call(key)).unwrap_or_default());
+        beui_view::reactive::on_paste(list, formats, move |pasted: ClipItem| {
+            if let Some(key) = focus.get_untracked() {
+                on_paste.call((key, pasted));
+            }
+        });
+    }
 
     create_effect(move || {
         if state.focus.with(Option::is_none) {
@@ -424,12 +428,6 @@ where
                 style: menus.style,
             })
     });
-    let pastes = state
-        .pastes
-        .map(|pastes| pastes.call(row_key.clone()))
-        .unwrap_or_default();
-    let paste_key = row_key.clone();
-    let pasted = move |pasted: ClipItem| state.on_paste.call((paste_key.clone(), pasted));
     let has_focus = create_signal(false);
     let built = NodeRef::new();
     nodes.value().borrow_mut().insert(nodes_key, built);
@@ -470,8 +468,6 @@ where
             on_activate={chosen}
             on_key={move |event: KeyPress| key_press(state, &press_key, event)}
             on_text={move |text: String| typeahead(state, &typed_key, &text)}
-            pastes
-            on_paste={pasted}
         >
             {content}
         </Interactive>

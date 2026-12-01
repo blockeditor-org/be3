@@ -1816,12 +1816,17 @@ fn Editing(field: Field) -> NodeId {
         .map(str::to_owned)
         .collect::<Vec<_>>();
     let focused = cx.focused;
+    let field_node = NodeRef::new();
+    beui_view::reactive::on_paste(field_node, pastes, move |pasted: ClipItem| {
+        paste(&cx, pasted, on_image_paste)
+    });
     component_accessibility(described);
     let single_line = cx.single_line;
     let disabled = cx.disabled;
     let locked = cx.locked;
     view! {
         <Interactive
+            @node_ref=&field_node
             focusable=true
             focused
             tab_stop
@@ -1840,8 +1845,6 @@ fn Editing(field: Field) -> NodeId {
                 on_focus_change.call(is_focused);
             }}
             on_text={move |typed: String| insert_text(&cx, &typed)}
-            pastes
-            on_paste={move |pasted: ClipItem| paste(&cx, pasted, on_image_paste)}
             on_ime={move |event: ImeEvent| {
                 ime(&cx, event, |press| field_key(&cx, press))
             }}

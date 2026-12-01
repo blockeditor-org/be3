@@ -11,7 +11,6 @@ use crate::types::ImeText;
 use crate::types::KeyPress;
 
 use crate::reactive::{component, view};
-use crate::types::ClipItem;
 use crate::types::PointerPress;
 use crate::types::Pos2;
 use crate::types::SoftKeyboard;
@@ -38,8 +37,6 @@ pub fn Interactive(
     on_activate: Callback<()>,
     on_step: Callback<f32>,
     on_text: Callback<String>,
-    #[prop(default = Vec::new())] pastes: Prop<Vec<String>>,
-    on_paste: Callback<ClipItem>,
     on_ime: Callback<ImeEvent>,
     on_key: Callback<KeyPress, bool>,
     on_motion: Callback<Vec2>,
@@ -175,8 +172,6 @@ pub fn Interactive(
         on_activate,
         on_step,
         on_text,
-        pastes,
-        on_paste,
         on_ime,
         on_key,
         on_motion,

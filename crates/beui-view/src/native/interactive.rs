@@ -15,7 +15,6 @@ use beui_types::ImeText;
 use beui_types::KeyPress;
 use beui_types::NodeId;
 
-use beui_types::ClipItem;
 use beui_types::PointerInput;
 use beui_types::PointerPress;
 use beui_types::Pos2;
@@ -42,8 +41,6 @@ pub(crate) fn interactive(
     on_activate: Callback<()>,
     on_step: Callback<f32>,
     on_text: Callback<String>,
-    pastes: Prop<Vec<String>>,
-    on_paste: Callback<ClipItem>,
     on_ime: Callback<ImeEvent>,
     on_key: Callback<KeyPress, bool>,
     on_motion: Callback<Vec2>,
@@ -89,7 +86,6 @@ pub(crate) fn interactive(
                 && on_activate.is_empty()
                 && on_step.is_empty()
                 && on_text.is_empty()
-                && on_paste.is_empty()
                 && on_ime.is_empty()
                 && on_key.is_empty()
                 && on_motion.is_empty()),
@@ -122,7 +118,6 @@ pub(crate) fn interactive(
             focus.on_activate = on_activate;
             focus.on_step = on_step;
             focus.on_text = on_text;
-            focus.on_paste = on_paste;
             focus.on_ime = on_ime;
             focus.on_key = on_key;
             focus.on_motion = on_motion;
@@ -151,11 +146,10 @@ pub(crate) fn interactive(
     if focusable {
         create_binding(move || {
             let (tab_stop, ime) = (tab_stop.get(), ime.get());
-            let (pastes, keyboard) = (pastes.get(), keyboard.get());
+            let keyboard = keyboard.get();
             with_document(|document| {
                 document.set_focusable_tab_stop(interactive, tab_stop);
                 document.set_focusable_ime(interactive, ime);
-                document.set_focusable_pastes(interactive, pastes);
                 document.set_focusable_keyboard(interactive, keyboard);
             })
         });

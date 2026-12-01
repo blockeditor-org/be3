@@ -10,13 +10,21 @@ fn ctrl_v_asks_for_what_the_focus_accepts_and_the_paste_reaches_it() {
     let heard = create_signal(Vec::new());
     let forwarded = create_signal(Vec::new());
     let document = build_node(move || {
+        let (image, forwarding) = (NodeRef::new(), NodeRef::new());
+        on_paste(image, vec![formats::PNG.to_owned()], move |paste: ClipItem| {
+            heard.update(|heard| heard.push(paste.format))
+        });
+        on_paste(
+            forwarding,
+            vec![formats::TEXT.to_owned(), formats::PNG.to_owned()],
+            |_: ClipItem| {},
+        );
         view! {
             <Canvas>
                 <CanvasItem x=0.0 y=0.0 width=100.0 height=100.0>
                     <Interactive
+                        @node_ref=&image
                         focusable=true
-                        pastes={vec![formats::PNG.to_owned()]}
-                        on_paste={move |paste: ClipItem| heard.update(|heard| heard.push(paste.format))}
                         on_text={move |text: String| heard.update(|heard| heard.push(text))}
                     >
                         <Frame />
@@ -24,8 +32,8 @@ fn ctrl_v_asks_for_what_the_focus_accepts_and_the_paste_reaches_it() {
                 </CanvasItem>
                 <CanvasItem x=200.0 y=0.0 width=100.0 height=100.0>
                     <Interactive
+                        @node_ref=&forwarding
                         focusable=true
-                        pastes={vec![formats::TEXT.to_owned(), formats::PNG.to_owned()]}
                         on_forward={move |input: ForwardedInput| forwarded.update(|forwarded| forwarded.extend(flattened(input)))}
                     >
                         <Frame />

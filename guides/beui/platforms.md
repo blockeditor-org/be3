@@ -216,9 +216,16 @@ turns `\r\n` and a lone `\r` into `\n`; on Windows a copy writes `\r\n`
 (`clip::text_with_crlf`). `HeldClip::wrote` compares line breaks as `\n` on
 both sides.
 
-The focus reads the clipboard only by pasting: an `Interactive`'s `pastes`
-lists the format ids it takes, preferred first, and its `on_paste` gets a
-`ClipItem`. `request_paste` (a Paste menu) or Ctrl+V asks
+The focus reads the clipboard only by pasting. A paste travels the focus path as a
+key does: `on_paste(node, formats, handler)` (or `OnPaste` around a view) listens
+while the focus is on `node` or inside it, and of the listeners from the focus
+outward the nearest whose `formats` (preferred first) hold the clip's gets the
+`ClipItem` (`beui_core::paste`; on the web, the DOM `paste` event bubbling to the
+nearest listener that takes it, `beui_core_html::paste`). A collection listens once
+and pastes into its focused item (a tree's `pastes` and `on_paste` take its key). The
+formats asked of the clipboard are every listener's on the path, nearest first, or
+plain text for a focus with only `on_text`, which a text paste no listener takes
+reaches as typing. `request_paste` (a Paste menu) or Ctrl+V asks
 `PlatformServices::paste` for the first of them the clipboard holds; Ctrl+Shift+V
 asks for plain text only. The answer enters the intake as `Input::Paste`, after
 earlier input; `Input::PastePiece`s before it, which the app protocol sends for
