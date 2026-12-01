@@ -48,6 +48,16 @@ impl Serving {
         blocks.state.opened
     }
 
+    /// Closes every instance, as `close` closes one, for an app that goes with its instances
+    /// open: they let go of what they held of the stack, so no replica keeps an editor that is
+    /// gone and no block stays open or wanted for it.
+    pub fn close_all(&mut self, host: &impl ServingHost) {
+        let instances: Vec<EditorInstanceId> = self.blocks.keys().copied().collect();
+        for instance in instances {
+            self.close(host, instance);
+        }
+    }
+
     /// Answers the renders still asked of instances that go with their app, and says they
     /// closed, as the app is let go of with them open.
     pub fn let_go_all(&mut self, host: &impl ServingHost) {
@@ -133,8 +143,8 @@ impl Serving {
                     | ShellMessage::Present(_)
                     | ShellMessage::Copy(_)
             ) {
-                // `Serving` keeps all of these, so nothing comes back.
-                let _ = self.shell_message(host, instance, message);
+                let kept = self.shell_message(host, instance, message);
+                debug_assert!(kept.is_ok(), "`Serving` keeps a dialog's messages");
             }
         }
     }
