@@ -302,6 +302,18 @@ pub fn on_key(
     core::on_key(at, phase, reveal, handler);
 }
 
+/// Takes pastes while the focus is on `at` or inside it: the paste travels the focus path as a
+/// key does, and the nearest listener whose `formats` (preferred first) include the clip's
+/// hears it (guides/beui_keyboard.md). A collection listens once and pastes into its focused
+/// item; `OnPaste` wraps a view in one.
+pub fn on_paste<M1>(
+    at: NodeRef,
+    formats: impl IntoPropValue<Prop<Vec<String>>, M1>,
+    handler: impl Fn(crate::types::ClipItem) + 'static,
+) {
+    core::on_paste(at, formats.into_prop_value(), handler);
+}
+
 pub fn on_back<M1>(
     enabled: impl IntoPropValue<Prop<bool>, M1>,
     handler: impl Fn(BackGesture) + 'static,

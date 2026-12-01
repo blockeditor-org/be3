@@ -679,6 +679,9 @@ pub(crate) fn AppView(
     let cursor = create_memo(move || state.with(|view| view.cursor.unwrap_or(CursorIcon::Default)));
     let handles_back = create_memo(move || state.with(|view| view.handles_back));
     let pastes = create_memo(move || state.with(|view| view.pastes.clone()));
+    // What the app takes is asked of the clipboard; the paste itself is forwarded to the app
+    // with the keys, so the listener only names the formats.
+    on_paste(catcher, pastes, |_: ClipItem| {});
     let clipboard_keys = create_memo(move || state.with(|view| view.clipboard_keys));
     let every_sample = create_memo(move || state.with(|view| view.every_sample));
     let intercepted = create_memo(move || state.with(|view| view.intercepted_keys.clone()));
@@ -1196,7 +1199,6 @@ pub(crate) fn AppView(
                 keyboard={keyboard}
                 ime_cursor={ime_cursor}
                 ime_text={ime_text}
-                pastes={pastes}
                 clipboard_keys={clipboard_keys}
                 every_sample={every_sample}
                 on_forward={forward}

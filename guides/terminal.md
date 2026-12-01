@@ -162,7 +162,7 @@ Every line is one `Text` in a `VirtualList` inside a `SelectableText` inside a f
 rounded galley width, or the fitted column count drifts.
 
 Ctrl+C, Ctrl+V and Ctrl+A go to the shell; Ctrl+Shift+C copies; Ctrl+Shift+V is left to the
-platform, whose paste arrives through `on_paste`. While a program uses the alternate screen the
+platform, whose paste arrives through the view's paste listener (`on_paste`). While a program uses the alternate screen the
 editor shows only its rows and sends the wheel to the host; the top bar's Main screen toggle
 peeks at the main screen.
 

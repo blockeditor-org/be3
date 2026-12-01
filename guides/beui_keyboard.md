@@ -326,7 +326,9 @@ press whose release will not come ends with `Input::PointersCancelled`
 
 ## Text and the input method
 
-Text arrives as `Input::Text`, pastes as `Input::Paste`, and input-method edits
+Text arrives as `Input::Text`, pastes as `Input::Paste` (which travels the
+focus path to the nearest paste listener that takes its format, as a key travels
+to its listeners: guides/beui/platforms.md, Clipboard and paste), and input-method edits
 as `Input::Ime`: a few operations every platform maps onto (compose, commit,
 finish, mark, replace range, delete around, set selection), with ranges in
 UTF-8 bytes. A focusable's `on_ime` gets them; without one, commits arrive

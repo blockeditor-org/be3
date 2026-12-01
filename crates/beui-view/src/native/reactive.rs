@@ -90,6 +90,25 @@ pub(crate) fn on_key(
     listen(at, phase, reveal == KeyReveal::Focus, handler);
 }
 
+pub(crate) fn on_paste(
+    at: crate::types::NodeRef,
+    formats: Prop<Vec<String>>,
+    handler: impl Fn(beui_types::ClipItem) + 'static,
+) {
+    let listener = Rc::new(beui_core::paste::PasteListener {
+        node: at,
+        formats: std::cell::RefCell::new(Vec::new()),
+        on_paste: beui_tree::callback::Callback::new(handler),
+    });
+    let held = Rc::clone(&listener);
+    create_binding(move || {
+        let formats = formats.get();
+        *held.formats.borrow_mut() = formats;
+    });
+    with_document(|document| document.pastes.listen(Rc::downgrade(&listener)));
+    on_cleanup(move || drop(listener));
+}
+
 pub(crate) fn on_back(enabled: Prop<bool>, handler: impl Fn(BackGesture) + 'static) {
     let at =
         beui_tree::reactive::try_current_component().map(|_| beui_core::tree::component_node());

@@ -25,6 +25,7 @@ pub mod icons;
 pub mod input;
 pub mod interact;
 pub mod keys;
+pub mod paste;
 pub mod layer;
 pub mod layout;
 pub mod node;

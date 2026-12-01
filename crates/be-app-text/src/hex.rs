@@ -508,16 +508,18 @@ pub(crate) fn HexView(state: State) -> NodeId {
         geometry,
         rows,
     };
+    let bytes = NodeRef::new();
+    let pastes = vec![formats::TEXT_FRAGMENT.to_owned(), formats::TEXT.to_owned()];
+    on_paste(bytes, pastes, move |pasted: ClipItem| paste(state, pasted));
     let built = view! {
         <Frame fill=ColorRole::Surface>
             <Scroll>
                 <Interactive
+                    @node_ref=&bytes
                     @test_id={"text.hex_bytes"}
                     focusable=true
                     on_key={move |press: KeyPress| key(state, press)}
                     on_text={move |typed: String| type_text(state, &typed)}
-                    pastes={vec![formats::TEXT_FRAGMENT.to_owned(), formats::TEXT.to_owned()]}
-                    on_paste={move |pasted: ClipItem| paste(state, pasted)}
                     cursor=CursorIcon::Text
                     on_press={move |event: PointerPress| hex_press(cx, event)}
                     on_drag={move |event: PointerPress| hex_drag(cx, event)}
