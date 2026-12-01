@@ -17,6 +17,7 @@ write_package_value("be3.cargo", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -32,6 +33,7 @@ write_package_value("be3.cargo", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -47,6 +49,7 @@ write_package_value("be3.cargo", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -62,6 +65,7 @@ write_package_value("be3.cargo", {
         "linux-x86_64-html": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -79,6 +83,7 @@ write_package_value("be3.cargo", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -94,6 +99,7 @@ write_package_value("be3.cargo", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -109,6 +115,7 @@ write_package_value("be3.cargo", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -124,6 +131,7 @@ write_package_value("be3.cargo", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -139,6 +147,7 @@ write_package_value("be3.cargo", {
         "wasi-html": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -154,6 +163,7 @@ write_package_value("be3.cargo", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",
@@ -169,6 +179,7 @@ write_package_value("be3.cargo", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/beui-components-styled:beui-components-styled",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-dock-host:beui-dock-host",

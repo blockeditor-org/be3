@@ -7,7 +7,7 @@ use be_type_database::{
 use uuid::Uuid;
 
 use be_sdk_ui::BlockLabel;
-use beui_components_unstyled::datetime::DateTime;
+use be_lib_datetime::DateTime;
 
 #[derive(Debug, PartialEq)]
 pub struct DatabaseValueChange {

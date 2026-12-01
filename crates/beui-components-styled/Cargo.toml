@@ -10,6 +10,7 @@ gpu = ["dep:beui-core", "dep:beui-draw", "dep:bytemuck", "dep:wgpu"]
 [dependencies]
 accesskit = "0.24.1"
 beui-components-unstyled = { path = "../beui-components-unstyled" }
+be-lib-datetime = { path = "../be-lib-datetime" }
 beui-view = { path = "../beui-view" }
 beui-reactive = { path = "../beui-reactive" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }

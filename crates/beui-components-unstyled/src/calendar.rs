@@ -1,6 +1,6 @@
 use accesskit::{Node, Role};
 
-use crate::datetime::{Date, Weekday};
+use be_lib_datetime::{Date, Weekday};
 use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -104,7 +104,7 @@ pub fn Calendar(
     weekday: RenderFn<Weekday, NodeId>,
     cell: RenderFn<CalendarCellHandle, NodeId>,
 ) -> NodeId {
-    let today = today.get_untracked().unwrap_or_else(Date::today);
+    let today = today.get_untracked().unwrap_or_else(crate::today);
     let min = create_memo(move || min.get());
     let max = create_memo(move || max.get());
     let starting = selected

@@ -939,3 +939,8 @@ fn EmptyPanel() -> NodeId {
 
 #[cfg(test)]
 mod tests;
+
+/// Today on the wall clock, which tests pin.
+pub fn today() -> Date {
+    DateTime::from_unix(beui::reactive::wall_clock().as_secs() as i64).date
+}

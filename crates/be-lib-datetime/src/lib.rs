@@ -122,11 +122,6 @@ impl Date {
         i64::from(era) * 146_097 + i64::from(day_of_era) - 719_468
     }
 
-    pub fn today() -> Self {
-        let seconds = beui_view::reactive::wall_clock().as_secs() as i64;
-        Self::from_days(seconds.div_euclid(SECONDS_PER_DAY))
-    }
-
     pub fn weekday(self) -> Weekday {
         Weekday::from_monday((self.days() + 3).rem_euclid(7) as u32)
     }
@@ -230,11 +225,6 @@ impl Time {
         u32::from(self.hour) * 60 + u32::from(self.minute)
     }
 
-    pub fn now() -> Self {
-        let seconds = beui_view::reactive::wall_clock().as_secs() as i64;
-        Self::from_minutes((seconds.rem_euclid(SECONDS_PER_DAY) / 60) as u32)
-    }
-
     pub fn format(self, cycle: HourCycle) -> String {
         match cycle {
             HourCycle::H24 => format!("{:02}:{:02}", self.hour, self.minute),
@@ -268,10 +258,6 @@ impl DateTime {
 
     pub fn to_unix(self) -> i64 {
         self.date.days() * SECONDS_PER_DAY + i64::from(self.time.minutes()) * 60
-    }
-
-    pub fn now() -> Self {
-        Self::new(Date::today(), Time::now())
     }
 
     pub fn iso(self) -> String {

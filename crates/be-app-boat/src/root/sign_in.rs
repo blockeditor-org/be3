@@ -23,7 +23,7 @@ pub(super) fn SignIn(state: State) -> NodeId {
         create_memo(move || state.filters.with(|filters| filters.organization.clone()));
     let organization_draft = create_linked_signal(move || organization.get());
     let secret = create_signal(String::new());
-    let today = Date::today();
+    let today = DateTime::from_unix(be_sdk_beui::beui::reactive::wall_clock().as_secs() as i64).date;
     let expiry = create_signal(Some(DateTime::new(
         today.add_days(KEY_DAYS),
         Time::MIDNIGHT,

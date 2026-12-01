@@ -24,7 +24,7 @@ be-host-base = { path = "../be-host-base" }
 be-host-runtime = { path = "../be-host-runtime" }
 be-host-stack = { path = "../be-host-stack" }
 be-sdk-api = { path = "../be-sdk-api" }
-beui-components-unstyled = { path = "../beui-components-unstyled" }
+be-lib-datetime = { path = "../be-lib-datetime" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }

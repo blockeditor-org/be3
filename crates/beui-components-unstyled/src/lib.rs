@@ -18,7 +18,6 @@ pub mod container;
 pub mod context_menu;
 pub mod date_time_field;
 pub mod date_time_picker;
-pub mod datetime;
 pub mod dialog;
 pub mod disclosure;
 mod drag_board;
@@ -185,3 +184,13 @@ pub use treemap::{
     TreemapTileKey,
 };
 pub use value_drag::{HeldValue, ValueDrag};
+
+/// The wall clock now, read from the frame clock so tests can pin it.
+pub(crate) fn now() -> be_lib_datetime::DateTime {
+    be_lib_datetime::DateTime::from_unix(beui_view::reactive::wall_clock().as_secs() as i64)
+}
+
+/// Today's date on the wall clock.
+pub(crate) fn today() -> be_lib_datetime::Date {
+    now().date
+}
