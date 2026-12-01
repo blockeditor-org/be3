@@ -2,7 +2,10 @@ use super::*;
 
 #[test]
 fn moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app() {
-    let mut host = HostTest::start(Options::default());
+    let mut host = HostTest::start(Options {
+        own_ui: true,
+        ..Options::default()
+    });
     host.wait("Pane \"Files\"");
     // The edits the workspace made as it opened are still being sent, and the server's word of
     // each publish (its size, its parents' sizes) changes the listings the file tree shows:

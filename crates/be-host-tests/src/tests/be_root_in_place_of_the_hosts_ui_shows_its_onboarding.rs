@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 /// The window's size in points.
 const WIDTH: f32 = 1100.0;
 
@@ -19,7 +16,7 @@ fn be_root_in_place_of_the_hosts_ui_shows_its_onboarding() {
     // With no workspace the block stack waits for an account, so the root shows its accounts,
     // on be-host's block stack through be3:root, filling the window it is told of: something
     // shows past the 400 points the fixture's size once gave it.
-    let mut host = HostTest::root(ROOT);
+    let mut host = HostTest::signed_out();
     host.run(&["settle"]);
     let (width, height, rgba) = host.shot();
     let scale = width as f32 / WIDTH;

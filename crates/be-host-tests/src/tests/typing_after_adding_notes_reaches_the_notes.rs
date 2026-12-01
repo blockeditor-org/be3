@@ -6,7 +6,10 @@ fn typing_after_adding_notes_reaches_the_notes() {
     // the commit that places it: once the editor is up, what is typed lands in the notes. Keys
     // typed before its app runs reach nothing (decisions/keys_are_never_held.md), so this types
     // once the host settled.
-    let mut host = HostTest::start(Options::default());
+    let mut host = HostTest::start(Options {
+        own_ui: true,
+        ..Options::default()
+    });
     add_to_my_files(&mut host, "Presentation");
     host.click("#presentation.add");
     host.wait("#picker.slides");

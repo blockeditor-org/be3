@@ -21,7 +21,8 @@ only then are the package's `windows` and `programs` offered. Any other run answ
 a block. A desktop refuses to start on a data directory another be-host already runs on
 (guides/running/native.md).
 
-Under `--root` (guides/apps/runtime.md, The root guest), `--desktop` makes the desktop app the
+Under the root, which be-host runs natively (guides/apps/runtime.md, The root guest), `--desktop`
+makes the desktop app the
 session's editor the root shows, with the desktop's OS services as under be-host's UI
 (`run_as_desktop`: the screen lock and its power actions, notifications, the tray, screenshots); the
 root shows the lock on its own lock screen (`host.lock`) and locks on Super+L through

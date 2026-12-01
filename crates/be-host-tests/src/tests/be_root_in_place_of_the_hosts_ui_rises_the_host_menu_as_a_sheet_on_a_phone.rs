@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 /// Opens the host menu from the files' button in a phone's window and paints it as
 /// `painted`, then closes it with Escape, as
 /// `on_a_phone_the_host_menu_rises_as_a_sheet_it_draws_itself` does.
@@ -30,17 +27,8 @@ fn rise_the_host_menu(host: &mut HostTest, painted: &str) {
 
 #[test]
 fn be_root_in_place_of_the_hosts_ui_rises_the_host_menu_as_a_sheet_on_a_phone() {
-    // On a phone be-host's own UI draws its menu as a sheet rising from the bottom
-    // (`on_a_phone_the_host_menu_rises_as_a_sheet_it_draws_itself`). Started again with the
-    // root in place of its UI, the root draws the same sheet.
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
-    rise_the_host_menu(&mut host, "the_host_rises_its_menu_as_a_sheet_on_a_phone");
-    host.run(&["resize", "1100x720"]);
-    host.restart_as_root(ROOT);
-    host.run(&["settle"]);
+    // On a phone the root draws its menu as a sheet rising from the bottom.
+    let mut host = HostTest::start(Options::default());
     rise_the_host_menu(
         &mut host,
         "be_root_rises_the_host_menu_as_a_sheet_on_a_phone",

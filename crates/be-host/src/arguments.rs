@@ -1,4 +1,4 @@
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Arguments {
     pub(crate) dev_workspace: bool,
     /// `--dev-workspace=URL`: the server the dev workspace opens on, instead of the embedded
@@ -8,10 +8,24 @@ pub(crate) struct Arguments {
     pub(crate) desktop: bool,
     pub(crate) drm: bool,
     pub(crate) login_session: Option<LoginSessionSetup>,
-    /// `--root=APP`: the staged app `APP`'s entry point runs as the root guest in place of
-    /// be-host's own UI (crates/be-host/src/root.rs); `--root` alone runs be-root
-    /// (`BE_ROOT`).
+    /// The staged app whose entry point runs as the root guest (crates/be-host/src/root.rs):
+    /// be-root (`BE_ROOT`) unless `--root=APP` names another, or none under `--own-ui`, which
+    /// runs be-host's own UI (`src/ui`) until it goes (plans/host_as_platform_adapter.md,
+    /// 4g7g2d).
     pub(crate) root: Option<String>,
+}
+
+impl Default for Arguments {
+    fn default() -> Self {
+        Self {
+            dev_workspace: false,
+            dev_server: None,
+            desktop: false,
+            drm: false,
+            login_session: None,
+            root: Some(BE_ROOT.to_owned()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,8 +40,9 @@ pub(crate) const UNINSTALL: &str = "--uninstall-login-session";
 pub(crate) const APPLY_CHANGES: &str = "--apply-login-session-changes";
 
 pub(crate) const ROOT: &str = "--root=";
+pub(crate) const OWN_UI: &str = "--own-ui";
 
-/// The root `--root` runs when it names no other: be-root, by its manifest's id
+/// The root be-host runs when `--root=APP` names no other: be-root, by its manifest's id
 /// (crates/be-root/manifest.json).
 pub(crate) const BE_ROOT: &str = "be3.root";
 
@@ -58,6 +73,8 @@ pub(crate) fn parse(
         parsed.login_session = Some(setup);
         return Ok(parsed);
     }
+    let mut named_root = false;
+    let mut own_ui = false;
     for argument in arguments {
         match argument.as_str() {
             "--dev-workspace" => parsed.dev_workspace = true,
@@ -70,16 +87,25 @@ pub(crate) fn parse(
                 parsed.dev_server = Some(url.to_owned());
             }
             "--desktop" => parsed.desktop = true,
-            "--root" => parsed.root = Some(BE_ROOT.to_owned()),
+            OWN_UI => own_ui = true,
             other if other.starts_with(ROOT) => {
                 let app = &other[ROOT.len()..];
                 if app.is_empty() {
                     return Err(format!("{ROOT}APP needs the id of a staged app"));
                 }
+                named_root = true;
                 parsed.root = Some(app.to_owned());
             }
             _ => return Err(format!("unknown argument {argument}")),
         }
+    }
+    if own_ui {
+        if named_root {
+            return Err(format!(
+                "{OWN_UI} runs be-host's own UI in place of a root, so it takes no {ROOT}APP"
+            ));
+        }
+        parsed.root = None;
     }
     if platform == Some(DRM) {
         if !linux {

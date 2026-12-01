@@ -1,19 +1,11 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_moves_the_keyboard_between_views_with_f6() {
-    // be-host's own UI puts a text on a canvas; started again with the root in place of its
-    // UI, with the text's view holding the keyboard, Shift+F6 moves it to the files' view and
-    // F6 back to the text's, as `the_host_moves_the_keyboard_between_views_with_f6` does under
-    // be-host's own UI. The palette, which lists the actions of the view holding the keyboard
-    // first, shows where it is.
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
+    // The test puts a text on a canvas; with the text's view holding the keyboard, Shift+F6 moves
+    // it to the files' view and F6 back to the text's. The palette, which lists the actions of the
+    // view holding the keyboard first, shows where it is.
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     add_to_canvas(&mut host, "Text");
     let text = host.place("#text.surface");
@@ -24,7 +16,6 @@ fn be_root_in_place_of_the_hosts_ui_moves_the_keyboard_between_views_with_f6() {
         block.0 + block.2 / 2.0,
         block.1 + block.3 / 2.0
     );
-    host.restart_as_root(ROOT);
     host.run(&["settle"]);
     host.run(&["click", &text]);
     host.run(&["settle"]);

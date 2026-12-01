@@ -1,17 +1,14 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_asks_before_leaving_a_workspace_someone_shared() {
-    // Ada shares a workspace with Dev, whose device runs the root in place of be-host's UI:
+    // Ada shares a workspace with Dev, whose device runs the root:
     // leaving it from the files asks first, in the root's dialog, as be-host's does
     // (leaving_a_workspace_someone_shared_asks_first).
     let server = server();
     let dev = server.account("Dev");
     let ada = server.account("Ada");
-    let mut dev_device = HostTest::root_device(&dev, ROOT);
+    let mut dev_device = HostTest::device(&dev);
     dev_device.run(&["settle"]);
     let link = make_contact_link(&mut dev_device);
     let mut host = HostTest::device(&ada);

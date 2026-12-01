@@ -1,11 +1,7 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
-/// a_player_digs_through_the_editor_that_hosts_the_hunt with the player's device running the
-/// root in place of be-host's UI: it opens the Join link in the root's dialog, and plays as
-/// be-host's own UI does.
+/// The player's device runs the root: it opens the Join link in the root's dialog, and plays as
+/// be-host's own UI did.
 ///
 /// A hosted block played end to end (guides/blocks/hosted.md): Dev's laptop has a gem hunt
 /// open, so its host component runs and hosts it; Ada, given a Join link, opens it in be-host
@@ -22,6 +18,7 @@ fn be_root_in_place_of_the_hosts_ui_lets_a_player_dig_through_the_editor_that_ho
     // An organization whose links admit anyone with an account, as a game's would.
     create_organization(&mut laptop, "Studio");
     laptop.click("Tab \"Settings\"");
+    reach_policies(&mut laptop);
     laptop.click("#settings.organization");
     laptop.click("#settings.organization.share-links");
     laptop.click("ListBoxOption \"Anyone with an account\"");
@@ -51,7 +48,7 @@ fn be_root_in_place_of_the_hosts_ui_lets_a_player_dig_through_the_editor_that_ho
     laptop.synced();
 
     // Ada opens the link and the hunt: she joins, so her editor shows what the host tells it.
-    let mut phone = HostTest::root_device(&ada, ROOT);
+    let mut phone = HostTest::device(&ada);
     phone.run(&["settle"]);
     let link = link.replacen(&laptop.server_url(), &phone.server_url(), 1);
     phone.click("#file-tree.host-menu");

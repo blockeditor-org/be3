@@ -1,11 +1,8 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_asks_before_opening_a_block_someone_shared_by_a_link() {
-    // Dev shares a workspace by a link; Ada's device, with the root in place of be-host's UI,
+    // Dev shares a workspace by a link; Ada's device, under the root,
     // asks before opening it, its question holding the keys, as be-host's does
     // (a_share_link_asks_before_opening_a_block_someone_shared).
     let server = server();
@@ -27,7 +24,7 @@ fn be_root_in_place_of_the_hosts_ui_asks_before_opening_a_block_someone_shared_b
     host.synced();
 
     let dev_device = host;
-    let mut host = HostTest::root_device(&ada, ROOT);
+    let mut host = HostTest::device(&ada);
     host.run(&["settle"]);
     let link = link.replacen(&dev_device.server_url(), &host.server_url(), 1);
     host.click("#file-tree.host-menu");

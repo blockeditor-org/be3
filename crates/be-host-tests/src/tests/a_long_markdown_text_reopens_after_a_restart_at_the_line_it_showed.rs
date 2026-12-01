@@ -31,7 +31,10 @@ fn top_row(host: &mut HostTest) -> (String, f32) {
 /// one it reopens at are laid out after it, and must not push it away.
 #[test]
 fn a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed() {
-    let mut host = HostTest::start(Options::default());
+    let mut host = HostTest::start(Options {
+        own_ui: true,
+        ..Options::default()
+    });
     add_to_my_files(&mut host, "Text");
     host.run(&["resize", "390x844"]);
     host.click("#text.surface");

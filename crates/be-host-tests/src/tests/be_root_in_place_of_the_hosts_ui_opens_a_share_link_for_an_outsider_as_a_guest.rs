@@ -1,13 +1,10 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_opens_a_share_link_for_an_outsider_as_a_guest() {
-    // A share link that admits anyone with an account, opened on a device with the root in
-    // place of be-host's UI by someone outside its organization: the root says they join it as
-    // a guest, and the host opens it, as be-host does (an_outsider_opens_a_share_link_as_a_guest).
+    // A share link that admits anyone with an account, opened on a device under the root by someone
+    // outside its organization: the root says they join it as a guest, and the host opens it, as
+    // be-host does (an_outsider_opens_a_share_link_as_a_guest).
     let server = server();
     let dev = server.account("Dev");
     let ada = server.account("Ada");
@@ -15,6 +12,7 @@ fn be_root_in_place_of_the_hosts_ui_opens_a_share_link_for_an_outsider_as_a_gues
     create_organization(&mut host, "Studio");
     // The organization lets links admit anyone with an account.
     host.click("Tab \"Settings\"");
+    reach_policies(&mut host);
     host.click("#settings.organization");
     host.click("#settings.organization.share-links");
     host.click("ListBoxOption \"Anyone with an account\"");
@@ -38,7 +36,7 @@ fn be_root_in_place_of_the_hosts_ui_opens_a_share_link_for_an_outsider_as_a_gues
     host.synced();
 
     let dev_device = host;
-    let mut host = HostTest::root_device(&ada, ROOT);
+    let mut host = HostTest::device(&ada);
     host.run(&["settle"]);
     let link = link.replacen(&dev_device.server_url(), &host.server_url(), 1);
     host.click("#file-tree.host-menu");

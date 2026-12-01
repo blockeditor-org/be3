@@ -318,10 +318,12 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   all over in order: what the host does meanwhile (giving a view the keyboard before the app
   has caught up with it, say) happens as it does when an app falls behind
   (`a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`).
-- `HostTest::root(APP)` runs be-host with a root guest in place of its UI (`--root=APP`), drawn
-  through lavapipe, with no workspace; `HostTest::root_with_dev_workspace(APP)` opens the dev
-  workspace under it too (`--root=APP --dev-workspace`), whose session's view the root shows. A
-  snapshot paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
+- Every host test runs be-root, as be-host does natively, drawn through lavapipe, unless it asks
+  for be-host's own UI (`Options::own_ui`, `HostTest::own_ui_device`), which a test whose root
+  counterpart is still to come does until `src/ui` goes (plans/host_as_platform_adapter.md,
+  4g7g2d). `HostTest::signed_out()` starts it with no workspace, on its onboarding, and
+  `HostTest::root(APP)` with another root guest (`--root=APP`), with no workspace. A snapshot
+  paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
   show them: its own (be-sdk-beui-root's `BeuiSurface::painting` answers for one drawn with
   beui), and the screens of the apps it embeds when the root asks them for theirs
   (`Embedded::paintings`, which be-root does and be-sdk-root-testing does not; a test of that

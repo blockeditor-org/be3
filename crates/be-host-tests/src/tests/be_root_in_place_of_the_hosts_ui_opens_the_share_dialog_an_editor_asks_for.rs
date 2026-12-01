@@ -1,16 +1,13 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_opens_the_share_dialog_an_editor_asks_for() {
-    // With the root in place of be-host's UI, an editor's Share (its tab's pinned action, a
+    // Under the root, an editor's Share (its tab's pinned action, a
     // `share` command) opens the share dialog in the session's editor the root embeds, as
     // be-host's own shell opens it, and its field takes what is typed once pressed.
     let server = server();
     let dev = server.account("Dev");
-    let mut host = HostTest::root_device(&dev, ROOT);
+    let mut host = HostTest::device(&dev);
     host.run(&["settle"]);
     host.click(NEW);
     host.click(NEW_IN_MY_FILES);

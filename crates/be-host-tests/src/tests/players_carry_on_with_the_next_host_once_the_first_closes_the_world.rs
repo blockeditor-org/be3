@@ -10,7 +10,7 @@ use super::*;
 fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
     let server = server();
     let dev = server.account("Dev");
-    let mut laptop = HostTest::device(&dev);
+    let mut laptop = HostTest::own_ui_device(&dev);
 
     // An organization whose links admit anyone with an account, as a game's would.
     laptop.click("#file-tree.host-menu");

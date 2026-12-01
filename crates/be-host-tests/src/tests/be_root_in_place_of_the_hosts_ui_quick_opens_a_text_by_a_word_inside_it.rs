@@ -1,20 +1,14 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 const ROW: &str = "#root.palette.item.";
 
 #[test]
 fn be_root_in_place_of_the_hosts_ui_quick_opens_a_text_by_a_word_inside_it() {
-    // be-host's own UI writes a text, closes its tab, and waits for the search index to take it
-    // in; started again with the root in place of its UI, quick open lists the text by a word
+    // The test writes a text, closes its tab, and waits for the search index to take it
+    // in; quick open lists the text by a word
     // inside it, the text around the word under its name, and opens it, as
     // `quick_open_finds_a_word_typed_in_a_text_and_opens_it` does under be-host's.
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.type_text("Orchard notes");
@@ -28,7 +22,6 @@ fn be_root_in_place_of_the_hosts_ui_quick_opens_a_text_by_a_word_inside_it() {
     // quiet while; the text is indexed then.
     host.pause(60_000);
     host.run(&["settle"]);
-    host.restart_as_root(ROOT);
     host.run(&["settle"]);
     assert_eq!(host.count("Tab \"Orchard notes\""), 0, "the text is closed");
 

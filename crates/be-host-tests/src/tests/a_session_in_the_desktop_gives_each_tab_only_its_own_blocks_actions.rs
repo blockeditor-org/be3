@@ -6,6 +6,7 @@ const EDITORS_BAR: &str = "#dock.joined:2/editors.";
 #[test]
 fn a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions() {
     let mut host = HostTest::start(Options {
+        own_ui: true,
         desktop: true,
         ..Options::default()
     });

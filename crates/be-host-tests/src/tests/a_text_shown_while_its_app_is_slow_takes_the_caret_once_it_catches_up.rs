@@ -5,7 +5,10 @@ use super::*;
 /// once the app catches up, its caret is in that text and typing lands there.
 #[test]
 fn a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up() {
-    let mut host = HostTest::start(Options::default());
+    let mut host = HostTest::start(Options {
+        own_ui: true,
+        ..Options::default()
+    });
     for name in ["One", "Two"] {
         start_adding_to_my_files(&mut host, "Text");
         host.key("ctrl+a");

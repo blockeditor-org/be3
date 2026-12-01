@@ -107,7 +107,7 @@ page for the app (be-wasm-sandbox-host's `web`) from `workers/<app id>/` and lin
 ## A root on the page
 
 `?root=APP` (with `be3.root` staged in `:web`, as in `:native`) runs the staged root `APP` in
-place of be-host's own UI, as `--root` does natively (be-host's `src/root.rs`): it runs on the
+place of be-host's own UI, as be-host does natively (be-host's `src/root.rs`): it runs on the
 page, linked through app.js on a WASI of its own, and draws its own surfaces on the page's gpu
 shim, one linked root a page (be-wasm-root-host's web `Root`). Each layer of its frame shows in
 a canvas of its own in `#layers` above the host's canvas (`data-kind="root"` for its own,
