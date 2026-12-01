@@ -40,6 +40,12 @@ interface types {
         /// A commit's time is more than `MAX_COMMIT_AHEAD` past the server's
         /// clock: its device stamped it by a clock running fast.
         commit-ahead,
+        /// An entry that lowers someone or retires a key does not commit to
+        /// every log below where they signed on its log's authority, at or
+        /// after their last record there (`be_block_keys::Below`): a log below
+        /// moved since `below` answered. The caller asks `below` again and
+        /// signs again.
+        below-moved,
     }
 
     /// A connection, as the server numbers them; a session's participants and

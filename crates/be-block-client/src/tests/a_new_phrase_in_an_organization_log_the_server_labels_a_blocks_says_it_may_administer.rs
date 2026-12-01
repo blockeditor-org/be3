@@ -54,6 +54,7 @@ fn a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_ad
             kind: be_block_protocol::LogKind::Block,
             log: organization,
             head: promotion.hash().to_vec(),
+            below: Vec::new(),
         }],
         organization_logs: Vec::new(),
     };

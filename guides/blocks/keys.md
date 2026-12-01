@@ -339,6 +339,39 @@ record signed in are listed in `unsigned-members`: an agent its maker's device
 signs in at its next `tend`, or a person the server added on its own, which
 the members dialog warns administrators of, for them to remove.
 
+**Commitments below.** The server takes a record on another log's authority
+only while it names that log's head, but a server colluding with a manager
+revoked since, or with whoever stole a key retired since, could append one
+naming a head from before. So an entry that lowers anyone or retires a key
+commits, in its signed `Entry::below`, to each block whose log holds a record
+a lowered or retired account signed on its log's authority (`Below`): that
+log's head as the server held it, at or after their last such record.
+`answer` takes a record whose named head is followed, in the log its right is
+read in (as served now: a path that hides a lowering or retirement there gives
+nothing), by an entry that lowered its signer or retired their key
+(`Checked::lowered_after`, `Checked::retired`) only if each such entry commits
+to the record's own log at the record or after it (`Asked::after`, the
+record's log as served from it on, past the head a log is checked as of), so
+nothing is placed below after a lowering, and a log above that no longer
+checks to its head vouches for nothing below that names a head before it. The
+server tracks which blocks hold records on each log's authority
+(`access_log_authorities`, the organization's own log under the
+organization's id) and refuses an append, retirements included, that leaves
+one out or commits to one before the lowered account's last record there
+(`access::commits_below`, `ErrorCode::BelowMoved`). A device asks what an
+entry must commit to (`query.below`, answered only for the caller's own entry
+that follows the log at its head; a retirement's comes with `recovery-key`,
+`SignedLog::below`) and signs it again (`Entry::committing`) before each write
+that carries a lowering (`Peer::commit_below`); a write refused as
+`BelowMoved` (a lowered account's record landed below meanwhile) is asked for
+and signed again, at most `BELOW_TRIES` times, after which it fails as
+`BelowMoved` with nothing of it landed, and the person is told the lowering was
+not made. A lowering sent again after its answer was lost goes first as it was,
+so the server still finds it if it landed. A server that answers too little has
+only honest records refused, failing closed
+(decisions/a_lowering_commits_to_the_logs_below.md). The kept log keeps both
+by place (`KeptPlace`).
+
 A company organization has a log too, rooted at its creator:
 `contacts::create_organization` picks the organization id, signs the root and
 sends it with `create-organization`, registering the account's keys first if
@@ -1280,17 +1313,16 @@ who lost access. Cited from code by these names.
   entry's sequence, floor and arrival as the server assigned them, its OpId,
   base and payload as its author sent them), so a participant that applied a
   different order reports the fork.
-- **Stale authority.** A grant names the organization's or an ancestor's log
-  as of an entry of its signer's choosing (`Authority`, `Link`); the server
-  takes it only at that log's head, but one colluding with a demoted
-  administrator, or a manager since revoked above, can append one naming an
-  entry from before, and devices take it. So can one colluding with whoever
-  stole a retired key: a record it signs naming a head before the retirement
-  (`Authority::Organization` or a `Link` to an earlier entry) checks against
-  the honest whole log, so a retirement, an organization's or a block's, bars
-  the old key only from records naming a head at or after it. A record
-  resting on a block no longer above anything the reader views does not check
-  for that reader until a manager signs it again from where it lies.
+- **Stale links between.** A record on `Authority::Inherited` names each block
+  of its chain as of a head of its signer's choosing, and only the last link's
+  log is covered by "Commitments below": a block moved out from under an
+  ancestor, then a manager of the ancestor who still holds, with the server,
+  can sign a record naming an old head of the moved block, where it lay under
+  the ancestor, and devices take it. A parent record moving a block out could
+  commit to the heads below it as a lowering does
+  (decisions/a_lowering_commits_to_the_logs_below.md). A record resting on a
+  block no longer above anything the reader views does not check for that
+  reader until a manager signs it again from where it lies.
 - **Which logs a retirement is made in.** A device taking a new phrase retires
   the old key in the logs the `recovery-key` answer lists
   (`access::signed_logs`): a server that leaves one out, an organization's

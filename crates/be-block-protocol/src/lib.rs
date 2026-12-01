@@ -60,6 +60,7 @@ be_wasm_ops_bindgen::generate!({
         "tree-query",
         "keys-query",
         "revocations-query",
+        "below-query",
         "session-query",
         "block-log-query",
         "access-log-query",
@@ -377,6 +378,29 @@ impl Op {
             _ => Vec::new(),
         }
     }
+
+    /// `log_records`, to sign again (`be_block_keys::Entry::committing`).
+    pub fn log_records_mut(&mut self) -> Vec<&mut Vec<u8>> {
+        match self {
+            Op::AppendLog(LogRecord::Grant { signed, .. })
+            | Op::AppendLog(LogRecord::Role { signed, .. })
+            | Op::DeleteLink { signed, .. } => signed.iter_mut().collect(),
+            Op::AppendLog(LogRecord::Ban { signed, .. })
+            | Op::AppendLog(LogRecord::Owner { signed, .. })
+            | Op::RevokeShareLink { signed, .. } => vec![signed],
+            Op::AppendLog(LogRecord::Member {
+                signed,
+                revocations,
+            }) => std::iter::once(signed).chain(revocations).collect(),
+            Op::DeleteAgent {
+                signed,
+                revocations,
+                ..
+            } => signed.iter_mut().chain(revocations).collect(),
+            Op::RemoveContact { revocations, .. } => revocations.iter_mut().collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 impl BlockSummary {
@@ -631,6 +655,7 @@ answers!(FromPage, from_page, Page {
     Keys => KeyPage,
     KeyWork => KeyWork,
     Revocations => Vec<Revocation>,
+    Below => Vec<Below>,
     RecoveryKey => RecoveryKey,
     SigningKeys => Vec<SigningKey>,
     Members => Vec<Member>,

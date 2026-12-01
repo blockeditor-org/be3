@@ -23,6 +23,10 @@ pub(crate) struct KeptPlace {
     levels: Vec<([u8; 16], Level)>,
     /// Where a parent record there placed the block (`Checked::placements`).
     placement: Option<Option<Placement>>,
+    /// The accounts whose keys the entry there retired (`Checked::retired`).
+    retired: Vec<[u8; 16]>,
+    /// What the entry there commits to below (`Checked::below`).
+    below: Vec<be_block_keys::Below>,
 }
 
 /// The first place `kept` keeps a row for: every place of a log kept checked or with its steps,
@@ -85,6 +89,8 @@ fn places(block: Uuid, kept: &KeptLog, from: u64) -> Vec<Row> {
                 step,
                 levels: Vec::new(),
                 placement: None,
+                retired: Vec::new(),
+                below: Vec::new(),
             },
         );
     }
@@ -101,6 +107,20 @@ fn places(block: Uuid, kept: &KeptLog, from: u64) -> Vec<Row> {
         for (at, placement) in &checked.placements {
             if let Some(place) = places.get_mut(&(*at as u64)) {
                 place.placement = Some(*placement);
+            }
+        }
+        let mut retired: Vec<_> = checked.retired.iter().collect();
+        retired.sort_by_key(|(account, _)| **account);
+        for (account, ats) in retired {
+            for at in ats {
+                if let Some(place) = places.get_mut(&(*at as u64)) {
+                    place.retired.push(*account);
+                }
+            }
+        }
+        for (at, below) in &checked.below {
+            if let Some(place) = places.get_mut(&(*at as u64)) {
+                place.below = below.clone();
             }
         }
     }
@@ -120,6 +140,8 @@ fn own(kept: &KeptLog) -> KeptLog {
             own.positions.clear();
             own.levels.clear();
             own.placements.clear();
+            own.retired.clear();
+            own.below.clear();
             own
         }),
         ..kept.clone()
@@ -214,6 +236,12 @@ pub(super) fn join(kept: &mut KeptLog, mut places: BTreeMap<u64, KeptPlace>) -> 
             }
             if let Some(placement) = held.placement {
                 checked.placements.push((at, placement));
+            }
+            for account in &held.retired {
+                checked.retired.entry(*account).or_default().push(at);
+            }
+            if !held.below.is_empty() {
+                checked.below.insert(at, held.below.clone());
             }
         }
     }
