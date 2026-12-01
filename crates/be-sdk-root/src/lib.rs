@@ -52,6 +52,7 @@
 //! (be-sdk-root-testing); both families may link be-sdk. A root draws its own surfaces with
 //! beui through be-sdk-beui-root, beside this.
 
+mod camera;
 mod children;
 mod embedded;
 mod floating;
@@ -97,6 +98,8 @@ pub struct OwnTree {
 /// The apps a root embeds and the routing of its windows' input to them.
 pub struct Embedding {
     apps: Vec<Embedded>,
+    /// The cameras of the pan-and-zoom editors shown with a frame of their own (`camera`).
+    cameras: camera::Cameras,
     windows: Windows,
     /// The block an app's editor drags out of itself, carried over the screens under the
     /// pointer until it is dropped (`Embedding::carry`).
@@ -185,6 +188,7 @@ impl Embedding {
     pub fn new(compositor: LayerId) -> Self {
         Self {
             apps: Vec::new(),
+            cameras: camera::Cameras::default(),
             windows: Windows::new(compositor),
             carried: None,
             files: None,
@@ -200,6 +204,22 @@ impl Embedding {
     pub fn embed(&mut self, app: Embedded) {
         self.apps.push(app);
         embedded::apps_changed();
+    }
+
+    /// Keeps a camera for each editor `specs` names (`camera`), and moves each as its editor
+    /// asked since the last settle.
+    pub(crate) fn keep_cameras(&mut self, specs: Vec<camera::CameraSpec>) {
+        let changes = self
+            .apps
+            .iter()
+            .flat_map(|app| {
+                let instance = app.instance();
+                app.take_view_changes()
+                    .into_iter()
+                    .map(move |(editor, change)| (instance, editor, change))
+            })
+            .collect();
+        self.cameras.keep(specs, changes);
     }
 
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
@@ -283,6 +303,10 @@ impl Embedding {
             };
             let delivered = self.windows.route(window, vec![event]);
             routed.extend(self.hand_intercepted(window, delivered, modifiers));
+        }
+        // The gestures over a camera's content move it, and reach no app (`camera`).
+        if window.is_none() {
+            routed = self.cameras.gestures(routed);
         }
         routed.splice(0..0, lifted);
         self.carry();

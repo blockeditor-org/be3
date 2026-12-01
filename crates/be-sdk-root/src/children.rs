@@ -83,6 +83,7 @@ use be_sdk_api::{
     shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
+use crate::camera::CameraSpec;
 use be_wasm_root_api::{
     OpenedIn, PlacedContent, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ViewRect,
     ViewSize, guest::host,
@@ -532,6 +533,68 @@ impl Editor {
         }
         self.tabs.borrow_mut().retain(|tab| tab.asked);
         self.nested.borrow().withdraw_chrome(&app, &mut screens);
+        // A pan-and-zoom editor with a frame of its own keeps a camera of the root's, over the
+        // view that holds its content: a joined dock's tab, else its main view.
+        let owns_camera = self.pans()
+            && match main_place {
+                Some(ask) => ask.placement.own_frame || docked,
+                None => docked,
+            };
+        if owns_camera {
+            let tabs = self.tabs.borrow();
+            let holding = screens
+                .iter()
+                .filter(|screen| {
+                    tabs.iter().any(|tab| tab.screen == screen.screen)
+                        && app.content(screen.screen).is_some()
+                })
+                .chain(main.iter())
+                .next();
+            if let Some(request) = holding {
+                let size = request.metrics.logical;
+                let whole = be_lib_geometry::Rect::from_min_size(
+                    be_lib_geometry::Pos2::ZERO,
+                    be_lib_geometry::vec2(size.x, size.y),
+                );
+                let area = match app.content(request.screen) {
+                    Some(insets) => be_lib_geometry::Rect::from_min_max(
+                        be_lib_geometry::pos2(whole.min.x + insets.left, whole.min.y + insets.top),
+                        be_lib_geometry::pos2(
+                            whole.max.x - insets.right,
+                            whole.max.y - insets.bottom,
+                        ),
+                    ),
+                    None => whole,
+                };
+                let block = match &self.shown {
+                    Shown::Block(shown) => Some(shown.block),
+                    Shown::Dialog(_) => None,
+                };
+                // The children it places, any number of levels deep: a gesture over one moves
+                // this camera, the outermost, as under be-host.
+                let covers = self
+                    .nested
+                    .borrow()
+                    .screens()
+                    .into_iter()
+                    .map(|(_, _, layer)| layer)
+                    .collect();
+                CAMERAS.with_borrow_mut(|cameras| {
+                    cameras.push(CameraSpec {
+                        instance: app.instance(),
+                        editor,
+                        block,
+                        covers,
+                        layer: app.layer_id(request.screen),
+                        area,
+                        raster: request.metrics.raster,
+                        intrinsic: app
+                            .intrinsic(editor)
+                            .map(|size| be_lib_geometry::vec2(size.x, size.y)),
+                    });
+                });
+            }
+        }
         app.show_editor(editor, screens);
         *self.main.borrow_mut() = main;
         *self.preview.borrow_mut() = preview;
@@ -573,6 +636,7 @@ impl Editor {
                 width: size.x,
                 height: size.y,
             }),
+            scale: None,
         });
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
@@ -1162,6 +1226,8 @@ impl Children {
         for editor in &settled {
             editor.show(settling.docks);
         }
+        let cameras = CAMERAS.with_borrow_mut(std::mem::take);
+        settling.embedding.keep_cameras(cameras);
         self.hear_told(parent, &mut docks);
         self.tell_all();
         self.hear_docks(parent, &mut docks);
@@ -3045,6 +3111,12 @@ fn content_view(
     of_editor()
         .find(|screen| screen.placement == ViewPlacement::Dock && holds(screen.screen))
         .map_or(ViewId::MAIN, |screen| screen.view)
+}
+
+thread_local! {
+    /// The cameras the editors shown in the settle under way keep (`Editor::show`), which the
+    /// settle hands the embedding once every editor is shown.
+    static CAMERAS: RefCell<Vec<CameraSpec>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The block children each editor placed in its dock tabs' bodies (`child-placement.docks`):
