@@ -6,7 +6,7 @@ use super::*;
 /// Meanwhile another device adds a member to the organization. The next read of the team finds
 /// the revocation still follows its log and sends the removal again, which the server refuses,
 /// as its member record no longer follows the organization's: the person is told it did not go
-/// through.
+/// through, for the organization, whose members it was to change, and for the team.
 #[tokio::test]
 async fn a_member_removal_whose_write_was_lost_and_is_refused_when_sent_again_is_told_to_have_not_gone_through()
  {
@@ -33,7 +33,10 @@ async fn a_member_removal_whose_write_was_lost_and_is_refused_when_sent_again_is
     assert_eq!(*writes.borrow(), 1, "the removal was not sent again");
     assert_eq!(
         device.take_lowerings(),
-        [crate::Lowering::DidNotGoThrough(team)],
+        [
+            crate::Lowering::DidNotGoThrough(organization),
+            crate::Lowering::DidNotGoThrough(team)
+        ],
         "the refused removal was not told to have not gone through"
     );
     assert!(device.keys().is_unsure(team).is_none());

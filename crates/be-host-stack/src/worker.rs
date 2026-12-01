@@ -2720,7 +2720,7 @@ fn lowering_notice(peer: &Peer<Store>, lowering: be_block_client::Lowering) -> (
     };
     let message = match (log == peer.organization(), went_through) {
         (true, true) => "A change to who is in the organization went through after all.".to_owned(),
-        (true, false) => "A change to who is in the organization did not go through, as its members changed before it could be sent again. Look at its members and make the change again.".to_owned(),
+        (true, false) => "A change to who is in the organization did not go through. Look at who is in the organization and make the change again.".to_owned(),
         (false, true) => format!(
             "A change to who may open {} went through after all.",
             named_block(peer, log)
@@ -2728,7 +2728,7 @@ fn lowering_notice(peer: &Peer<Store>, lowering: be_block_client::Lowering) -> (
         (false, false) => {
             let named = named_block(peer, log);
             format!(
-                "A change to who may open {named} did not go through, as who may open it changed before it could be sent again. Look at who may open {named} and make the change again."
+                "A change to who may open {named} did not go through. Look at who may open {named} and make the change again."
             )
         }
     };
