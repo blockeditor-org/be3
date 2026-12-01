@@ -59,6 +59,7 @@ pub mod tile_button;
 pub mod toast;
 pub mod tokens;
 pub mod tool_pill;
+pub mod tile_grid;
 pub mod tooltip;
 pub mod tree;
 pub mod treemap;
@@ -162,6 +163,7 @@ pub use toast::Toasts;
 pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke};
 pub use tool_pill::ToolPill;
 pub use tooltip::{TOOLTIP_PLACEMENT, Tooltip};
+pub use tile_grid::{TileFace, TileGrid};
 pub use tree::{Tree, TreeRowFace};
 pub use treemap::Treemap;
 
@@ -172,7 +174,8 @@ pub use beui_components_unstyled::{
     ButtonApi, CalendarApi, ChoiceApi, ColorAreaApi, ColorWheelApi, CommandPaletteApi,
     ContextMenuApi, DateTimeFieldApi, DateTimeParts, DisclosureApi, Form, InputKind, MenuListApi,
     NumberInputApi, PanZoomApi, PopoverApi, ScrollApi, SelectApi, SliderApi, TOAST_DURATION,
-    TextAreaApi, TextInputApi, TimeListApi, Toast, ToastAction, ToggleApi, TreeApi, TreeMenu,
+    TextAreaApi, TextInputApi, TileGridApi, TileItem, TimeListApi, Toast, ToastAction, ToggleApi,
+    TreeApi, TreeMenu,
 };
 pub use beui_view::components::selectable::SelectableState;
 pub use radio_group::RadioGroup;

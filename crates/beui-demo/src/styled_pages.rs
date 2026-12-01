@@ -3757,6 +3757,9 @@ pub(crate) fn TreePage() -> NodeId {
             >
                 <DiskTreemap />
             </Sample>
+            <Sample title="Tile grid" code={vec![DiskTiles::SOURCE]}>
+                <DiskTiles />
+            </Sample>
         </ScrollPage>
     }
 }
@@ -3783,6 +3786,58 @@ const DISK: [(&str, Option<usize>, u64, bool); 16] = [
 ];
 
 const TREEMAP_HEIGHT: f32 = 280.0;
+const TILE_WIDTH: Size = Size::Custom(96.0);
+const TILE_GRID_HEIGHT: f32 = 240.0;
+
+/// The disk's top level as tiles: arrows, Home and End move between them, typing jumps to a
+/// name, and text pasted on a tile (Ctrl+V) reaches the grid with the tile's key.
+#[sample]
+#[component]
+fn DiskTiles() -> NodeId {
+    let selected = create_signal(None::<usize>);
+    let pasted = create_signal(String::from("Nothing pasted yet"));
+    let keys: Vec<usize> = (0..DISK.len()).filter(|at| DISK[*at].1.is_none()).collect();
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Text style=TextStyle::CAPTION @test_id={"demo.tiles.pasted"}>{pasted}</Text>
+            <ListItem length=TILE_GRID_HEIGHT>
+                <TileGrid
+                    keys={keys}
+                    item={|at: usize| TileItem {
+                        label: DISK[at].0.to_owned(),
+                        description: disk_size(DISK[at].2),
+                    }}
+                    selected={selected}
+                    tile_test_id={|at: usize| format!("demo.tiles.{at}")}
+                    pastes={|_: usize| vec![beui::clipboard::formats::TEXT.to_owned()]}
+                    on_paste={move |(at, clip): (usize, beui::ClipItem)| {
+                        let text = clip.as_text().unwrap_or_default();
+                        pasted.set(format!("Pasted \u{201c}{text}\u{201d} on {}", DISK[at].0));
+                    }}
+                    on_select={move |at: usize| selected.set(Some(at))}
+                >|face: TileFace<usize>| {
+                    let at = face.key;
+                    view! {
+                        <Frame width=TILE_WIDTH>
+                            <List align=Align::Center spacing=Space::Xs>
+                                <Text size=TextSize::Xl2 color=TextColor::Muted align=TextAlign::Center>
+                                    <Icon glyph={match DISK[at].3 {
+                                        true => ICON_FOLDER,
+                                        false => ICON_FILE,
+                                    }} />
+                                </Text>
+                                <Text align=TextAlign::Center>{DISK[at].0}</Text>
+                                <Text style=TextStyle::CAPTION align=TextAlign::Center>
+                                    {disk_size(DISK[at].2)}
+                                </Text>
+                            </List>
+                        </Frame>
+                    }
+                }</TileGrid>
+            </ListItem>
+        </List>
+    }
+}
 
 #[sample]
 #[component]
