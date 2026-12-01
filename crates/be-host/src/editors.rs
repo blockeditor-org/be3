@@ -424,7 +424,7 @@ impl EditorRegistry {
         Some(app::AppPicker::export(
             app,
             editor,
-            be_host_runtime::EditorBlock {
+            be_host_blocks::serving::EditorBlock {
                 id: block,
                 block_type,
                 view_block: None,

@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use be_host_runtime::EditorBlock;
+use be_host_blocks::serving::EditorBlock;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::blocks::HostingHere;
 use be_sdk_manifest::AppManifest;

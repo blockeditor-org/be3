@@ -20,6 +20,7 @@ be-block-store = { path = "../be-block-store" }
 be-block-sync = { path = "../be-block-sync" }
 be-block-type-host = { path = "../be-block-type-host" }
 be-host-base = { path = "../be-host-base" }
+be-host-blocks = { path = "../be-host-blocks" }
 # Runs apps' host components headless (guides/apps/runtime.md, "Headless").
 be-host-runtime = { path = "../be-host-runtime" }
 be-host-stack = { path = "../be-host-stack" }
