@@ -1,5 +1,5 @@
-use crate::reactive::Callback;
-use crate::reactive::Child;
+use crate::components::text::TextItemProps;
+use crate::components::text::TextProps;
 use crate::reactive::ChildSegment;
 use crate::reactive::Children;
 use crate::reactive::Get;
@@ -10,14 +10,10 @@ use crate::reactive::SlotHost;
 use crate::reactive::SlotId;
 use crate::reactive::create_binding;
 use crate::text_children::{Span, TextChild, TextItem};
-use crate::types::Color;
 use crate::types::FontFamily;
 use crate::types::FontId;
 use crate::types::Overflow;
 use crate::types::TextAlign;
-use crate::types::TextCaret;
-use crate::types::TextGlyph;
-use crate::types::TextMark;
 use crate::types::WrapAt;
 use beui_core_html::beui_html::Node;
 use beui_core_html::beui_html::reactive::IntoSlotHost;
@@ -44,22 +40,8 @@ fn decorated<T: PartialEq + Default>(prop: &Prop<T>) -> bool {
     !matches!(prop, Prop::Static(value) if *value == T::default())
 }
 
-pub(crate) fn text(
-    font: Prop<FontId>,
-    line_height: Prop<Option<f32>>,
-    color: Prop<Color>,
-    align: Prop<Option<TextAlign>>,
-    vertical_align: Prop<Option<TextAlign>>,
-    overflow: Prop<Overflow>,
-    underline: Prop<bool>,
-    line_padding: Prop<(f32, f32)>,
-    hang: Prop<usize>,
-    marks: Prop<Vec<TextMark>>,
-    glyphs: Prop<Vec<TextGlyph>>,
-    carets: Prop<Vec<TextCaret>>,
-    on_truncated: Callback<bool>,
-    children: Children<TextChild>,
-) -> NodeId {
+pub(crate) fn text(props: TextProps) -> NodeId {
+    let TextProps { font, line_height, color, align, vertical_align, overflow, underline, line_padding, hang, marks, glyphs, carets, on_truncated, children } = props;
     let node = create("Text", "div");
     let model = TextModel::new(node);
     let held = model.clone();
@@ -466,11 +448,8 @@ impl Span {
 
 pub(crate) type ItemData = Prop<TextSlot>;
 
-pub(crate) fn text_item(
-    at: Option<Prop<Option<usize>>>,
-    text: Option<Prop<Option<Rc<str>>>>,
-    children: Option<Child>,
-) -> TextItem {
+pub(crate) fn text_item(props: TextItemProps) -> TextItem {
+    let TextItemProps { at, text, children } = props;
     let item = inline("TextItem", "span", &[("display", "inline-block")]);
     if let Some(child) = children {
         append(item, child);

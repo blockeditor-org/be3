@@ -1,4 +1,4 @@
-use crate::reactive::Child;
+use crate::components::frame::FrameProps;
 use crate::reactive::Get;
 use crate::reactive::Prop;
 use crate::reactive::create_binding;
@@ -7,14 +7,7 @@ use beui_core::base::frame::FrameStyle;
 use beui_core::current::with_document;
 use beui_core::document::Document;
 use beui_core::node::NodeOf;
-use beui_types::Align2;
-use beui_types::Color;
-use beui_types::Corners;
-use beui_types::Extent;
 use beui_types::NodeId;
-use beui_types::Outline;
-use beui_types::Sides;
-use beui_types::Vec2;
 
 fn bind<T: Clone + 'static>(
     frame: NodeOf<FrameNode>,
@@ -32,24 +25,8 @@ fn bind<T: Clone + 'static>(
     }
 }
 
-pub(crate) fn frame(
-    width: Prop<Extent>,
-    height: Prop<Extent>,
-    aspect_ratio: Prop<Option<f32>>,
-    padding: Prop<Sides>,
-    align: Prop<Align2>,
-    fill: Prop<Color>,
-    radius: Prop<Corners>,
-    outline: Prop<Option<Outline>>,
-    translate: Prop<Vec2>,
-    rotate: Prop<f32>,
-    opacity: Prop<f32>,
-    fade_edges: Prop<Sides>,
-    raised: Prop<bool>,
-    collapsed: Prop<bool>,
-    accessibility_hidden: Prop<bool>,
-    children: Option<Child>,
-) -> NodeId {
+pub(crate) fn frame(props: FrameProps) -> NodeId {
+    let FrameProps { width, height, aspect_ratio, padding, align, fill, radius, outline, translate, rotate, opacity, fade_edges, raised, collapsed, accessibility_hidden, children } = props;
     let frame = with_document(|document| {
         let frame = document.create_frame();
         document.set_frame_child(frame, children);

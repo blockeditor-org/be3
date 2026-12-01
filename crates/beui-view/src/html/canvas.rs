@@ -1,13 +1,9 @@
-use crate::reactive::Callback;
-use crate::reactive::Child;
-use crate::reactive::Children;
+use crate::components::canvas::CanvasItemProps;
+use crate::components::canvas::CanvasProps;
 use crate::reactive::Get;
 use crate::reactive::NodeId;
 use crate::reactive::Prop;
 use crate::reactive::create_binding;
-use crate::types::CanvasArrangement;
-use crate::types::CanvasView;
-use crate::types::Vec2;
 use crate::types::tree::CanvasItem;
 use beui_core_html::canvas::scale_property;
 use beui_core_html::css;
@@ -16,15 +12,8 @@ use beui_core_html::tree::{CanvasKind, host};
 
 use super::bind;
 
-pub(crate) fn canvas(
-    view: Prop<Option<CanvasView>>,
-    width: Prop<f32>,
-    height: Prop<f32>,
-    scrolls_across: bool,
-    arrangement: Prop<Option<CanvasArrangement>>,
-    on_reveal: Callback<Vec2>,
-    children: Children<CanvasItem>,
-) -> NodeId {
+pub(crate) fn canvas(props: CanvasProps) -> NodeId {
+    let CanvasProps { view, width, height, scrolls_across, arrangement, on_reveal, children } = props;
     let _ = scrolls_across;
     let canvas = create("Canvas", "div");
     for (property, value) in [("position", "relative"), ("overflow", "hidden")] {
@@ -61,17 +50,8 @@ pub(crate) fn canvas(
     canvas
 }
 
-pub(crate) fn canvas_item(
-    x: Prop<f32>,
-    y: Prop<f32>,
-    width: Prop<f32>,
-    height: Prop<f32>,
-    arranged: Option<u64>,
-    clip: Prop<bool>,
-    pointer: Prop<bool>,
-    scales: Prop<bool>,
-    children: Option<Child>,
-) -> CanvasItem {
+pub(crate) fn canvas_item(props: CanvasItemProps) -> CanvasItem {
+    let CanvasItemProps { x, y, width, height, arranged, clip, pointer, scales, children } = props;
     let item = create("CanvasItem", "div");
     set_style(item, "position", Some("absolute".to_owned()));
     set_style(item, "display", Some("grid".to_owned()));

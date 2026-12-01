@@ -1,20 +1,12 @@
-use crate::reactive::Child;
-use crate::reactive::Children;
+use crate::components::grid::GridProps;
 use crate::reactive::Get;
-use crate::reactive::Prop;
 use crate::reactive::create_effect;
-use crate::types::tree::GridCell;
 use beui_core::current::with_document;
 use beui_core::document::Document;
 use beui_types::NodeId;
-use beui_types::Track;
 
-pub(crate) fn grid(
-    columns: Prop<Vec<Track>>,
-    column_spacing: Prop<f32>,
-    row_spacing: Prop<f32>,
-    children: Children<GridCell>,
-) -> NodeId {
+pub(crate) fn grid(props: GridProps) -> NodeId {
+    let GridProps { columns, column_spacing, row_spacing, children } = props;
     let grid = with_document(Document::create_grid);
     create_effect(move || {
         let columns = columns.get();
@@ -26,11 +18,4 @@ pub(crate) fn grid(
     });
     children.mount(grid);
     grid.id()
-}
-
-pub(crate) fn grid_cell(span: Prop<usize>, children: Child) -> GridCell {
-    GridCell {
-        node: children,
-        data: span,
-    }
 }

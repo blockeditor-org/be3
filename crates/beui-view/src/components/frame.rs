@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::Child;
 use crate::reactive::NodeId;
 use crate::reactive::Prop;
@@ -48,7 +49,7 @@ pub fn Frame(
     #[prop(default = false)] accessibility_hidden: Prop<bool>,
     children: Option<Child>,
 ) -> NodeId {
-    crate::core::frame(
+    Active::frame(FrameProps {
         width,
         height,
         aspect_ratio,
@@ -65,5 +66,25 @@ pub fn Frame(
         collapsed,
         accessibility_hidden,
         children,
-    )
+    })
+}
+
+/// What a core is handed to build a [`Frame`], one field per prop.
+pub(crate) struct FrameProps {
+    pub(crate) width: Prop<Extent>,
+    pub(crate) height: Prop<Extent>,
+    pub(crate) aspect_ratio: Prop<Option<f32>>,
+    pub(crate) padding: Prop<Sides>,
+    pub(crate) align: Prop<Align2>,
+    pub(crate) fill: Prop<Color>,
+    pub(crate) radius: Prop<Corners>,
+    pub(crate) outline: Prop<Option<Outline>>,
+    pub(crate) translate: Prop<Vec2>,
+    pub(crate) rotate: Prop<f32>,
+    pub(crate) opacity: Prop<f32>,
+    pub(crate) fade_edges: Prop<Sides>,
+    pub(crate) raised: Prop<bool>,
+    pub(crate) collapsed: Prop<bool>,
+    pub(crate) accessibility_hidden: Prop<bool>,
+    pub(crate) children: Option<Child>,
 }

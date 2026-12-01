@@ -1,23 +1,12 @@
-use crate::reactive::Children;
+use crate::components::list::ListProps;
 use crate::reactive::Get;
-use crate::reactive::ListItem;
-use crate::reactive::Prop;
 use crate::reactive::create_binding;
-use crate::types::Align;
-use crate::types::Direction;
-use crate::types::Justify;
 use beui_core::current::with_document;
 use beui_core::document::Document;
 use beui_types::NodeId;
 
-pub(crate) fn list(
-    direction: Prop<Direction>,
-    align: Prop<Align>,
-    justify: Prop<Justify>,
-    wrap: Prop<bool>,
-    spacing: Prop<f32>,
-    children: Children<ListItem>,
-) -> NodeId {
+pub(crate) fn list(props: ListProps) -> NodeId {
+    let ListProps { direction, align, justify, wrap, spacing, children } = props;
     let list = with_document(|document| document.create_list(direction.get_untracked(), 0.0));
     create_binding(move || {
         let direction = direction.get();

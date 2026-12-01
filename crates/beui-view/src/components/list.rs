@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::Child;
 use crate::reactive::Children;
 use crate::reactive::Get;
@@ -20,7 +21,24 @@ pub fn List(
     spacing: Prop<f32>,
     children: Children<ListItem>,
 ) -> NodeId {
-    crate::core::list(direction, align, justify, wrap, spacing, children)
+    Active::list(ListProps {
+        direction,
+        align,
+        justify,
+        wrap,
+        spacing,
+        children,
+    })
+}
+
+/// What a core is handed to build a [`List`].
+pub(crate) struct ListProps {
+    pub(crate) direction: Prop<Direction>,
+    pub(crate) align: Prop<Align>,
+    pub(crate) justify: Prop<Justify>,
+    pub(crate) wrap: Prop<bool>,
+    pub(crate) spacing: Prop<f32>,
+    pub(crate) children: Children<ListItem>,
 }
 
 /// Places one child of a `List` or `Stack` and decides how long it is along the list. A
@@ -96,7 +114,7 @@ pub fn ListItem(
 #[component]
 pub fn Spacer(#[prop(default = 1.0)] grow: Prop<f32>) -> ListItem {
     ListItem {
-        node: crate::core::spacer(),
+        node: Active::spacer(),
         data: grow.map(|grow| match grow > 0.0 {
             true => ItemSize::Grow(grow).into(),
             false => Sizing::default(),

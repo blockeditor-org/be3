@@ -1,5 +1,5 @@
-use crate::reactive::Callback;
-use crate::reactive::Child;
+use crate::components::text::TextItemProps;
+use crate::components::text::TextProps;
 use crate::reactive::ChildSegment;
 use crate::reactive::Children;
 use crate::reactive::Get;
@@ -21,31 +21,12 @@ use beui_core::node::NodeOf;
 use beui_core::tree::ParentKind;
 use beui_types::Color;
 use beui_types::DEFAULT_FONT_SIZE;
-use beui_types::FontId;
 use beui_types::NodeId;
-use beui_types::Overflow;
 use beui_types::TextAlign;
-use beui_types::TextCaret;
-use beui_types::TextGlyph;
-use beui_types::TextMark;
 use std::rc::Rc;
 
-pub(crate) fn text(
-    font: Prop<FontId>,
-    line_height: Prop<Option<f32>>,
-    color: Prop<Color>,
-    align: Prop<Option<TextAlign>>,
-    vertical_align: Prop<Option<TextAlign>>,
-    overflow: Prop<Overflow>,
-    underline: Prop<bool>,
-    line_padding: Prop<(f32, f32)>,
-    hang: Prop<usize>,
-    marks: Prop<Vec<TextMark>>,
-    glyphs: Prop<Vec<TextGlyph>>,
-    carets: Prop<Vec<TextCaret>>,
-    on_truncated: Callback<bool>,
-    children: Children<TextChild>,
-) -> NodeId {
+pub(crate) fn text(props: TextProps) -> NodeId {
+    let TextProps { font, line_height, color, align, vertical_align, overflow, underline, line_padding, hang, marks, glyphs, carets, on_truncated, children } = props;
     let (string, children) = match children.into_only() {
         Ok(TextChild::Span(span)) if span.is_plain() => (span.text, Children::default()),
         Ok(child) => (
@@ -226,11 +207,8 @@ impl Span {
 
 pub(crate) type ItemData = bool;
 
-pub(crate) fn text_item(
-    at: Option<Prop<Option<usize>>>,
-    text: Option<Prop<Option<Rc<str>>>>,
-    children: Option<Child>,
-) -> TextItem {
+pub(crate) fn text_item(props: TextItemProps) -> TextItem {
+    let TextItemProps { at, text, children } = props;
     let item = with_document(|document| {
         let item = document.create_text_item();
         if let Some(child) = children {

@@ -1,15 +1,15 @@
+use crate::components::drawing::DrawingProps;
 use std::rc::Rc;
 
-use crate::painter::{Draw, Painter};
+use crate::painter::Painter;
 use crate::reactive::Get;
-use crate::reactive::Prop;
 use crate::reactive::create_effect;
 use beui_core::current::with_document;
 use beui_core::document::Document;
 use beui_types::NodeId;
-use beui_types::Vec2;
 
-pub(crate) fn drawing(draw: Prop<Draw>, size: Prop<Option<Vec2>>) -> NodeId {
+pub(crate) fn drawing(props: DrawingProps) -> NodeId {
+    let DrawingProps { draw, size } = props;
     let drawing = with_document(Document::create_drawing);
     create_effect(move || {
         let draw = draw.get();

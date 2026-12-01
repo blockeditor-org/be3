@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::Callback;
 use crate::reactive::Child;
 use crate::reactive::Children;
@@ -22,7 +23,7 @@ pub fn Canvas(
     on_reveal: Callback<Vec2>,
     children: Children<CanvasItem>,
 ) -> NodeId {
-    crate::core::canvas(
+    Active::canvas(CanvasProps {
         view,
         width,
         height,
@@ -30,7 +31,18 @@ pub fn Canvas(
         arrangement,
         on_reveal,
         children,
-    )
+    })
+}
+
+/// What a core is handed to build a [`Canvas`].
+pub(crate) struct CanvasProps {
+    pub(crate) view: Prop<Option<CanvasView>>,
+    pub(crate) width: Prop<f32>,
+    pub(crate) height: Prop<f32>,
+    pub(crate) scrolls_across: bool,
+    pub(crate) arrangement: Prop<Option<CanvasArrangement>>,
+    pub(crate) on_reveal: Callback<Vec2>,
+    pub(crate) children: Children<CanvasItem>,
 }
 
 #[component]
@@ -45,7 +57,28 @@ pub fn CanvasItem(
     #[prop(default = false)] scales: Prop<bool>,
     children: Option<Child>,
 ) -> CanvasItem {
-    crate::core::canvas_item(
-        x, y, width, height, arranged, clip, pointer, scales, children,
-    )
+    Active::canvas_item(CanvasItemProps {
+        x,
+        y,
+        width,
+        height,
+        arranged,
+        clip,
+        pointer,
+        scales,
+        children,
+    })
+}
+
+/// What a core is handed to build a [`CanvasItem`].
+pub(crate) struct CanvasItemProps {
+    pub(crate) x: Prop<f32>,
+    pub(crate) y: Prop<f32>,
+    pub(crate) width: Prop<f32>,
+    pub(crate) height: Prop<f32>,
+    pub(crate) arranged: Option<u64>,
+    pub(crate) clip: Prop<bool>,
+    pub(crate) pointer: Prop<bool>,
+    pub(crate) scales: Prop<bool>,
+    pub(crate) children: Option<Child>,
 }

@@ -259,9 +259,10 @@ where
         }
     });
     let shown: ReadSignal<Option<u64>> = borrower.read_only();
-    crate::core::portal(Prop::dynamic(move || {
-        (shown.get() == Some(me)).then_some(node)
-    }))
+    let node = Prop::dynamic(move || (shown.get() == Some(me)).then_some(node));
+    <crate::contract::Active as crate::contract::Core>::portal(
+        crate::components::portal::PortalProps { node },
+    )
 }
 
 /// A signal owned by `scope`, so it goes with the kept subtree rather than with the `Kept`

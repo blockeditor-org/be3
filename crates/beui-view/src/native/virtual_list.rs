@@ -1,3 +1,4 @@
+use crate::components::virtual_list::VirtualListProps;
 use crate::core::selection::RowKey;
 use crate::core::selection::RowWatcher;
 use crate::core::selection::SelectableRows;
@@ -5,12 +6,8 @@ use crate::core::selection::register_rows;
 use crate::core::selection::unregister_rows;
 use crate::reactive::Callback;
 use crate::reactive::ForEachFill;
-use crate::reactive::ForEachRef;
 use crate::reactive::Get;
 use crate::reactive::OwnedSignal;
-use crate::reactive::Prop;
-use crate::reactive::ReadSignal;
-use crate::reactive::RenderFn;
 use crate::reactive::Scope;
 use crate::reactive::Set;
 use crate::reactive::ShownRow;
@@ -22,7 +19,6 @@ use crate::reactive::owner_scope;
 use crate::reactive::untrack;
 use be_lib_stable_hash::HashMap;
 use beui_core::current::with_document;
-use beui_types::Direction;
 use beui_types::NodeId;
 use std::cell::Cell;
 use std::cell::RefCell;
@@ -48,19 +44,20 @@ struct Pool<K: 'static> {
     peak: usize,
 }
 
-pub(crate) fn virtual_list<K>(
-    keys: Prop<Vec<K>>,
-    item_size: Prop<f32>,
-    direction: Prop<Direction>,
-    overscan: Prop<f32>,
-    anchor: Prop<Option<K>>,
-    text: Callback<K, String>,
-    handle: Option<ForEachRef<K, NodeId>>,
-    item: RenderFn<(ReadSignal<K>, ReadSignal<usize>), NodeId>,
-) -> NodeId
+pub(crate) fn virtual_list<K>(props: VirtualListProps<K>) -> NodeId
 where
     K: Clone + Hash + Eq + 'static,
 {
+    let VirtualListProps {
+        value: keys,
+        item_size,
+        direction,
+        overscan,
+        anchor,
+        text,
+        handle,
+        item,
+    } = props;
     let pool = Rc::new(RefCell::new(Pool::<K> {
         free: Vec::new(),
         shown: Vec::new(),

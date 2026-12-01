@@ -21,11 +21,18 @@ built, and nothing says in one place what a backend must provide. Make the contr
 
 ## Steps
 
-1. Introduce the trait and the props structs for `Frame`, `List`, `Spacer`, `Layers`, `Grid`,
-   `Offset` and `Drawing` (the simple ones), moving each `native::x`/`html::x` pair behind it.
-2. `Text`, `Canvas`, `VirtualList`, `Portal`, `Replica`, `Root`.
-3. `Interactive` and `Overlay` last: `plans/beui_input_in_unstyled.md` and
-   `plans/beui_layers_in_unstyled.md` shrink their props, so their structs are written once in
-   the shape those plans leave.
+Steps 1 and 2 have landed: `Core` is in `crates/beui-view/src/contract.rs`, and `Frame`,
+`List`, `Spacer`, `Layers`, `Grid`, `Offset`, `Drawing`, `Text`, `TextItem`, `Canvas`,
+`CanvasItem`, `VirtualList`, `Portal`, `Replica` and `Root` go through it. `GridCell` was the
+same on both cores, so it is built in the component with no method. `./scripts/verify` already
+builds the HTML implementation as wasm (`beui-tests:web-test`) and on the host (each
+`html-test`), so the second "done means" needed no change.
+
+3. `Interactive` and `Overlay`: `plans/beui_input_in_unstyled.md` and
+   `plans/beui_layers_in_unstyled.md` write their props structs and move them behind `Core`
+   (each depends on steps 1 and 2 of this plan), so this plan does not.
 4. Add "nodes in document order" to the trait if it is not there: parts that register with a
    root (`plans/beui_unstyled_parts.md`) need it for arrow keys and typeahead.
+5. Move the node services every core gives (`crate::core::nodes`, `measure`: focus, measure
+   text, reveal, and the rest `nodes::TreeNode` calls) behind `Core` too, so the contract is
+   the whole of what a core provides.

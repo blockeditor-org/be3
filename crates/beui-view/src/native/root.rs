@@ -1,18 +1,11 @@
+use crate::components::root::RootProps;
 use crate::components::root::Root;
-use crate::reactive::Child;
 use crate::reactive::Get;
-use crate::reactive::Prop;
 use crate::reactive::create_effect;
 use beui_core::current::with_document;
-use beui_types::Color;
-use beui_types::SystemBars;
 
-pub(crate) fn root(
-    clear_color: Prop<Color>,
-    title: Option<Prop<String>>,
-    system_bars: Prop<SystemBars>,
-    children: Child,
-) -> Root {
+pub(crate) fn root(props: RootProps) -> Root {
+    let RootProps { clear_color, title, system_bars, children } = props;
     let handle = crate::window::use_window();
     let window = move || match handle {
         None => Some(None),

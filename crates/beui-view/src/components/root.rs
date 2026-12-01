@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::Child;
 use crate::reactive::Prop;
 use crate::reactive::component;
@@ -12,7 +13,20 @@ pub fn Root(
     #[prop(default = SystemBars::default())] system_bars: Prop<SystemBars>,
     children: Child,
 ) -> Root {
-    crate::core::root(clear_color, title, system_bars, children)
+    Active::root(RootProps {
+        clear_color,
+        title,
+        system_bars,
+        children,
+    })
+}
+
+/// What a core is handed to build a [`Root`].
+pub(crate) struct RootProps {
+    pub(crate) clear_color: Prop<Color>,
+    pub(crate) title: Option<Prop<String>>,
+    pub(crate) system_bars: Prop<SystemBars>,
+    pub(crate) children: Child,
 }
 
 pub struct Root {

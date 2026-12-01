@@ -1,8 +1,6 @@
-use crate::reactive::Callback;
-use crate::reactive::Child;
-use crate::reactive::Children;
+use crate::components::canvas::CanvasItemProps;
+use crate::components::canvas::CanvasProps;
 use crate::reactive::Get;
-use crate::reactive::Prop;
 use crate::reactive::create_effect;
 use crate::reactive::create_memo;
 use crate::reactive::create_timer;
@@ -13,20 +11,12 @@ use beui_types::NodeId;
 use beui_types::Rect;
 use beui_types::Vec2;
 use beui_types::pos2;
-use beui_types::{CanvasArrangement, CanvasView};
 use std::time::Duration;
 
 const RASTER_SETTLE: Duration = Duration::from_millis(150);
 
-pub(crate) fn canvas(
-    view: Prop<Option<CanvasView>>,
-    width: Prop<f32>,
-    height: Prop<f32>,
-    scrolls_across: bool,
-    arrangement: Prop<Option<CanvasArrangement>>,
-    on_reveal: Callback<Vec2>,
-    children: Children<CanvasItem>,
-) -> NodeId {
+pub(crate) fn canvas(props: CanvasProps) -> NodeId {
+    let CanvasProps { view, width, height, scrolls_across, arrangement, on_reveal, children } = props;
     let canvas = with_document(Document::create_canvas);
     with_document(|document| {
         document.set_canvas_scrolls_across(canvas, scrolls_across);
@@ -68,17 +58,8 @@ pub(crate) fn canvas(
     canvas.id()
 }
 
-pub(crate) fn canvas_item(
-    x: Prop<f32>,
-    y: Prop<f32>,
-    width: Prop<f32>,
-    height: Prop<f32>,
-    arranged: Option<u64>,
-    clip: Prop<bool>,
-    pointer: Prop<bool>,
-    scales: Prop<bool>,
-    children: Option<Child>,
-) -> CanvasItem {
+pub(crate) fn canvas_item(props: CanvasItemProps) -> CanvasItem {
+    let CanvasItemProps { x, y, width, height, arranged, clip, pointer, scales, children } = props;
     let item = with_document(|document| {
         let item = document.create_canvas_item();
         if let Some(child) = children {

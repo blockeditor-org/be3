@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::Callback;
 use crate::reactive::ForEachRef;
 use crate::reactive::NodeId;
@@ -57,7 +58,27 @@ where
     let item = RenderFn::new(move |(key, index): (ReadSignal<K>, ReadSignal<usize>)| {
         item.call(H::row(key, index))
     });
-    crate::core::virtual_list(
-        value, item_size, direction, overscan, anchor, text, handle, item,
-    )
+    Active::virtual_list(VirtualListProps {
+        value,
+        item_size,
+        direction,
+        overscan,
+        anchor,
+        text,
+        handle,
+        item,
+    })
+}
+
+/// What a core is handed to build a [`VirtualList`]: its props, with `item` handed the
+/// row's key and index as a pair whatever arguments the caller's row takes.
+pub(crate) struct VirtualListProps<K: 'static> {
+    pub(crate) value: Prop<Vec<K>>,
+    pub(crate) item_size: Prop<f32>,
+    pub(crate) direction: Prop<Direction>,
+    pub(crate) overscan: Prop<f32>,
+    pub(crate) anchor: Prop<Option<K>>,
+    pub(crate) text: Callback<K, String>,
+    pub(crate) handle: Option<ForEachRef<K, NodeId>>,
+    pub(crate) item: RenderFn<(ReadSignal<K>, ReadSignal<usize>), NodeId>,
 }
