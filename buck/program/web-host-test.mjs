@@ -335,9 +335,11 @@ try {
             page.on("pageerror", (error) => console.log(`[${slug} error] ${error}`));
         };
         opened.drive = async (...words) => {
-            // `paint FILE …` answers the painting's bytes, which the page is asked for without
-            // the file it would go to.
-            const asked = words[0] === "paint" ? [words[0], ...words.slice(2)] : words;
+            // `paint FILE …` (after any options, as drive's) answers the painting's bytes, which
+            // the page is asked for without the file it would go to.
+            const command = words.findIndex((word) => !word.startsWith("--"));
+            const at = words[command] === "paint" ? command + 1 : -1;
+            const asked = at > 0 ? words.filter((_, index) => index !== at) : words;
             const { text, bytes, error } = await opened.page.evaluate(
                 async ({ words, timeout }) => {
                     await globalThis.blockStarted;

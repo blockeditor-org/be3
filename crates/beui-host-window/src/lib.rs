@@ -80,8 +80,9 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
 /// bound: [`run`] shows the program in that element, and the promise rejects with what the
 /// body returned, named as a [`web::NamedError`] names it. It also exports `automate(words,
 /// timeout_milliseconds)`, which answers drive's commands when the page was opened with
-/// `?automation`: text, or for `paint` the painting's bytes. On Android, where the activity calls the library's `android_main`, the
-/// program defines that itself and runs with [`block_on`].
+/// `?automation`: text, or for `paint` the painting's bytes. On Android, where the activity
+/// calls the library's `android_main`, the program defines that itself and runs with
+/// [`block_on`].
 #[macro_export]
 macro_rules! main {
     (async fn main() -> $result:ty $body:block) => {
