@@ -27,7 +27,7 @@ use be_sdk_database::tags::{ShownTag, tags_of};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::arrange::{Arrangement, Arrangements, Sort};
+use super::arrange::{Arrangements, Sort};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub(crate) enum RowKey {
@@ -258,6 +258,7 @@ struct Inner {
 
 impl Tree {
     pub(crate) fn watch(editor: Editor, arrangements: Arrangements) -> Self {
+        let sorts = arrangements.sorts();
         let client = editor.blocks();
         let roots = Listing::watch(&client, BlockQuery::Roots);
         let shared = Listing::watch(&client, BlockQuery::Shared);
@@ -319,7 +320,7 @@ impl Tree {
         create_binding(move || {
             remembered.track();
             tick.track();
-            let arranged = arrangements.all();
+            let arranged = sorts.get();
             let mut watched = build.borrow_mut();
             let open = expanded.get();
             let collapsed = collapsed.get();
@@ -665,9 +666,8 @@ struct Builder<'a> {
     seen: HashSet<Uuid>,
     used: HashSet<Uuid>,
     entered: Option<RowKey>,
-    /// Each container's arrangement that is not the default: a sorted one lists its children
-    /// sorted and takes no reordering.
-    arranged: HashMap<Uuid, Arrangement>,
+    /// Each container listed sorted, and its sort: it takes no reordering.
+    arranged: HashMap<Uuid, Sort>,
 }
 
 fn note_for(
@@ -1071,16 +1071,11 @@ impl Builder<'_> {
         );
         row.tags = self.tags_of(&block);
         self.sorted_container(&mut row);
-        if container.is_some_and(|id| self.sort_of(id) != Sort::BlockOrder) {
-            row.can_reorder = false;
-        }
         self.rows.push(row);
     }
 
     fn sort_of(&self, id: Uuid) -> Sort {
-        self.arranged
-            .get(&id)
-            .map_or(Sort::BlockOrder, |arranged| arranged.sort)
+        self.arranged.get(&id).copied().unwrap_or_default()
     }
 
     fn sort(&self, id: Uuid, listed: Listed) -> Listed {
@@ -1099,14 +1094,14 @@ impl Builder<'_> {
 
 /// `listed`, the children of container `id`, in the order its arrangement sorts them.
 fn sort_listed(
-    arranged: &HashMap<Uuid, Arrangement>,
+    arranged: &HashMap<Uuid, Sort>,
     types: &dyn BlockTypes,
     id: Uuid,
     listed: Listed,
 ) -> Listed {
     match (listed, arranged.get(&id)) {
-        (Listed::Blocks(mut blocks), Some(arranged)) => {
-            arranged.sort.apply(&mut blocks, types);
+        (Listed::Blocks(mut blocks), Some(sort)) => {
+            sort.apply(&mut blocks, types);
             Listed::Blocks(blocks)
         }
         (listed, _) => listed,
