@@ -195,6 +195,7 @@ Landed on 2026-11-24:
 - `backlog-34-canvas-view`: one meaning for a canvas's view: be-sdk hands an editor its camera in its named canvas's own points (`name_canvas`, followed in the same layout), every `Canvas` reads its view locally on both cores, and `local_view` is gone.
 - `backlog-7-join-seal`: a made-up session's seal of edits the server already numbered is no longer marked offline (`server_numbered`), so a crash, rejoin and drain no longer land an edit twice; `pause_rejoin` test hook.
 - `flakes-batch-6`: none of the six section 15 flakes reproduce (three already fixed); a stalled stack wait now prints each open block's replica head, lease and server head; backlog notes what CI kept.
+- `small-followups-1`: canvas-view review follow-ups (`name_canvas` dedupe, window check, same-frame `canvas_rect()`, the game overlay in canvas points, a same-frame move test), join-seal review follow-ups, and a best-effort macOS live-resize fix (`kCAGravityTopLeft`, untested on a Mac).
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
