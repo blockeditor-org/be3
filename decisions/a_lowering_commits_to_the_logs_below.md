@@ -13,8 +13,12 @@ a record naming a head before such an entry only if the entry commits to the rec
 the record or after it (`be_block_keys::answer`, `Asked::after`). The server refuses a lowering
 or retirement that leaves out a log it must commit to, or commits to one before the lowered
 account's last record there (`ErrorCode::BelowMoved`); a device asks what to commit to
-(`query.below`, `recovery-key`'s `SignedLog::below` for retirements) and signs again when a log
-below moved, at most `BELOW_TRIES` times (guides/blocks/keys.md, "Commitments below").
+(`query.below`, `recovery-key`'s `SignedLog::below` for retirements) and signs it. Asking
+reserves the lowering for the asker: until it lands, or for `RESERVATION`, the server refuses a
+record an account it lowers signs below on that log's authority, so the account being lowered
+cannot starve its own lowering by appending below between the asking and the write. A device
+whose lowering is refused as `BelowMoved` all the same (the reservation lapsed) asks and signs
+again, at most `BELOW_TRIES` times (guides/blocks/keys.md, "Commitments below").
 
 ## Why
 
@@ -43,6 +47,10 @@ moved block, is still accepted (guides/blocks/keys.md, "Accepted limits", "Stale
 A parent record moving a block out could commit to the heads below it the same way.
 
 ## Rejected
+
+- **Retrying a lowering until the logs below hold still**, without a reservation. A manager
+  being revoked, still holding Manage, appends below between each asking and each write, and
+  every try is refused: a script keeps them unrevoked with an honest server.
 
 - **Refusing a record once anything after its named head lowered its signer.** Honest grants
   lapse on every revocation or phrase change even with an honest server (a new phrase would

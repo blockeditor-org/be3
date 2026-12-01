@@ -5508,6 +5508,7 @@ impl<S: ObjectStore> Peer<S> {
                     })
                     .collect();
                 below.sort();
+                below.dedup();
                 if below != entry.below {
                     *record = entry.committing(self.keys.identity(), below).encode();
                 }
