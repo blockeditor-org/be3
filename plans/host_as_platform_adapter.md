@@ -2730,6 +2730,19 @@ Each step lands on its own.
                ends it, and it leaves the keyboard alone when the keyboard is already within the
                owning editor, as be-host does. Host test
                `be_root_in_place_of_the_hosts_ui_hands_a_tab_clicked_the_keyboard`.
+             - The camera of a pan-and-zoom editor shown with a frame of its own (a canvas in a
+               tab, a joined dock's tab holding its content) is the root's (be-sdk-root's
+               `camera`; decisions/a_roots_camera_is_the_host_camera_for_its_editors.md): it
+               hears the editor's `change-view` (`Embedded::take_view_changes`), takes the
+               gestures over its content (the wheel, Ctrl and the wheel, a touchpad pinch, a
+               middle or Space drag, the editor's `pan-drag`), keeps a declared fit followed
+               until moved, remembers each block's while the root runs, and tells the host the
+               view with its scale (`host.place-content`'s new `scale`). These run under the
+               root now: `a_canvas_pans_with_the_wheel_and_drags_and_zooms_with_ctrl`,
+               `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it`,
+               `a_drag_across_an_empty_map_pans_it`, `a_tab_keeps_its_view_through_a_resize`,
+               `reopening_a_block_keeps_the_view_the_person_moved` and
+               `on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage`.
              Found, not fixed yet:
              - The keyboard: switching back to a tab whose text was focused before gives the
                text's pane the keyboard but no focused node in it: every text of the app shares
@@ -2743,12 +2756,18 @@ Each step lands on its own.
                The quick open's selection and the caret kept across a restart go through the
                text's saved position (`keep_position`, `select_where_opened`), not checked yet
                under the root.
-             - The camera: the root keeps none for an editor with a frame of its own (a canvas
-               in a tab), so its wheel, drags, pinches and fit move nothing; be-host's is
-               `compositor/editors/camera.rs`. The root hears the editor's `change-view` (its
-               shell messages, `Embedded::take_told`), knows the content area (the frame
-               report) and routes the gestures, so the camera can be the root's, telling the
-               host the view through `host.place-content` with the camera's scale.
+             - Left: the camera of a child placed by a parent. A wheel over a child that took
+               its canvas's frame does not pan the canvas under it, though the canvas's camera
+               covers the child's layers; and what such a child asks of a camera (`fit`, a pan)
+               does not reach the nearest camera above it, as be-host's `CameraOwner` routes it.
+               A two-finger touch pinch is not read either. So these still run be-host's own UI:
+               `an_active_child_pans_in_the_frame_its_canvas_pans`,
+               `fit_on_an_active_child_fits_its_content_in_its_view`,
+               `a_pan_and_zoom_editor_on_a_canvas_takes_the_frame_in_place_and_pans_with_it`,
+               `a_second_finger_turns_a_pen_stroke_into_a_pinch`,
+               `a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside`,
+               `a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size`,
+               `a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back`.
              - The other groups of 4g7g2d's list are not looked at yet.
            With counterparts (whose paintings need not match be-host's since 4g7g2d): the
            desktop shell, F6 between views, the lock screen on Super+L (4g7g1), the groups
