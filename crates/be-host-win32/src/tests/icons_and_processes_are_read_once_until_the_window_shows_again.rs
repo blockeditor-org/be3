@@ -11,6 +11,9 @@ fn icons_and_processes_are_read_once_until_the_window_shows_again() {
     });
     desktop.icons.borrow_mut().insert(Handle(1), icon.clone());
     let mut model = Model::new();
+    pick_all(&mut model, &desktop);
+    desktop.icon_reads.set(0);
+    desktop.process_reads.set(0);
     model.update(&desktop, &[]);
     model.update(
         &desktop,

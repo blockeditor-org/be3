@@ -14,7 +14,7 @@ fn displays_come_first_and_keep_their_ids_when_handles_change() {
         monitor(500, "\\\\.\\DISPLAY1", Rect::new(0, 0, 1920, 1080), true),
     ];
     let mut model = Model::new();
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let first = model.snapshot();
     let kinds: Vec<(EntryKind, &str)> = first
         .entries
@@ -40,12 +40,12 @@ fn displays_come_first_and_keep_their_ids_when_handles_change() {
             false,
         ),
     ];
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     assert_eq!(
         model.snapshot().entries[0].frame,
         Rect::new(0, 0, 1920, 1080)
     );
-    model.update(&desktop, &[Event::DisplaysChanged]);
+    update_all(&mut model, &desktop, &[Event::DisplaysChanged]);
     let changed = model.snapshot();
     assert_eq!(changed.entries[0].id, first.entries[0].id);
     assert_eq!(changed.entries[0].handle, Handle(600));

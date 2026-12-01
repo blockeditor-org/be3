@@ -40,6 +40,9 @@ pub struct FakeDesktop {
     pub icon_reads: Cell<usize>,
     pub process_reads: Cell<usize>,
     pub reads: RefCell<Vec<Read>>,
+    /// How many times every window was listed, and every monitor.
+    pub listings: Cell<usize>,
+    pub monitor_listings: Cell<usize>,
 }
 
 impl FakeDesktop {
@@ -80,7 +83,25 @@ impl FakeDesktop {
 
 impl Desktop for FakeDesktop {
     fn windows(&self) -> Vec<RawWindow> {
+        self.listings.set(self.listings.get() + 1);
         self.windows.borrow().clone()
+    }
+
+    fn thread_windows(&self, threads: &[u32]) -> Vec<RawWindow> {
+        self.windows
+            .borrow()
+            .iter()
+            .filter(|window| threads.contains(&window.thread_id))
+            .cloned()
+            .collect()
+    }
+
+    fn window(&self, window: Handle) -> Option<RawWindow> {
+        self.windows
+            .borrow()
+            .iter()
+            .find(|held| held.handle == window)
+            .cloned()
     }
 
     fn title(&self, window: Handle) -> String {
@@ -109,6 +130,7 @@ impl Desktop for FakeDesktop {
     }
 
     fn monitors(&self) -> Vec<Monitor> {
+        self.monitor_listings.set(self.monitor_listings.get() + 1);
         self.monitors.borrow().clone()
     }
 
@@ -199,4 +221,35 @@ pub fn desk(entries: Vec<crate::Entry>) -> crate::Snapshot {
         entries,
         input_desktop: crate::InputDesktop::Default,
     }
+}
+
+/// Picks everything the desktop lists, as a person would one by one, then updates.
+pub fn update_all(model: &mut crate::Model, desktop: &FakeDesktop, events: &[crate::Event]) -> bool {
+    pick_all(model, desktop);
+    model.update(desktop, events)
+}
+
+pub fn pick_all(model: &mut crate::Model, desktop: &FakeDesktop) {
+    let listing = model.listing();
+    model.open_listing();
+    model.list(desktop);
+    for pickable in model.pickable().iter() {
+        model.pick(pickable.id, None);
+    }
+    if !listing {
+        model.close_listing();
+    }
+}
+
+pub fn pick(model: &mut crate::Model, desktop: &FakeDesktop, title: &str) {
+    model.open_listing();
+    model.list(desktop);
+    let id = model
+        .pickable()
+        .iter()
+        .find(|pickable| pickable.title == title)
+        .unwrap_or_else(|| panic!("{title} can be picked"))
+        .id;
+    assert!(model.pick(id, None));
+    model.close_listing();
 }

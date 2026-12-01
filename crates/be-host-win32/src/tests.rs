@@ -6,6 +6,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod a_dialog_is_a_modal_child_of_its_disabled_owner;
+mod a_launched_programs_windows_show_as_they_open;
+mod a_picked_window_closing_stops_watching_it;
+mod a_picker_lists_only_while_open_and_shows_only_what_is_picked;
+mod nothing_is_read_or_hooked_until_something_is_picked;
 mod a_display_click_goes_to_what_is_under_it_and_not_to_the_host;
 mod a_display_keeps_focus_and_clips_to_its_monitor;
 mod a_launch_gives_its_windows_their_origin;
@@ -25,6 +29,7 @@ mod focus_ends_or_follows_when_its_window_closes_or_minimizes;
 mod focus_follows_the_foreground_and_counts_raises;
 mod focus_follows_the_foreground_and_ends_when_block_returns;
 mod hotkeys_print_and_need_a_modifier_and_key;
+mod hooks_follow_the_scope_and_everything_covers_the_rest;
 mod icons_and_processes_are_read_once_until_the_window_shows_again;
 mod monitors_sort_primary_first_and_are_named;
 mod only_visible_uncloaked_windows_with_a_size_are_popups;

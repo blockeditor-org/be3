@@ -9,7 +9,7 @@ fn the_hosts_own_windows_are_never_entries() {
     });
     desktop.add(window(2, "other"));
     let mut model = Model::new();
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     model.update(
         &desktop,
         &[Event::Shown(Handle(1)), Event::NameChanged(Handle(1))],

@@ -10,7 +10,7 @@ fn a_dialog_is_a_modal_child_of_its_disabled_owner() {
         ..owned(2, &main, "Save as")
     });
     let mut model = Model::new();
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let snapshot = model.snapshot();
     let (editor, dialog) = (&snapshot.entries[0], &snapshot.entries[1]);
     assert_eq!(dialog.parent, Some(editor.id));
@@ -18,6 +18,6 @@ fn a_dialog_is_a_modal_child_of_its_disabled_owner() {
     assert_eq!(editor.parent, None);
 
     desktop.change(Handle(1), |window| window.enabled = false);
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     assert!(model.snapshot().entries[1].modal);
 }
