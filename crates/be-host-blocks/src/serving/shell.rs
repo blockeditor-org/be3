@@ -1,5 +1,4 @@
-//! What an instance tells the shell that the host keeps of it apart from its screens
-//! (`Serving::shell_message`).
+//! What an instance tells the shell, apart from its screens (`Serving::shell_message`).
 
 use be_sdk_api::{
     EditorInstanceId, MenuEntry,
