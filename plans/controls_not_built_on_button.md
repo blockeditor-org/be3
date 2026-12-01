@@ -88,9 +88,10 @@ are built on it. beui-demo's Selecting page shows a plain grid of items; beui-ho
 `nested_paste` fixture has a field inside its text listener, which `nested_paste_field.drive`
 (in `src/drive_native/`, natively only) pastes into: the web run's paste is a synthetic paste
 event, which no browser types into a field, so the HTML core's stop at the field cannot be
-driven there. `RovingOptions::hand_off` (on by default) is off for `Choice`: a dock tab carried
-to another bar leaves the keyboard to its content rather than handing it to the tab left in its
-place.
+driven there. `RovingOptions::hand_off` (on by default) is off for the dock's tab bar (`Choice`'s
+`hand_off=false`): a dock tab carried to another bar leaves the keyboard to its content rather
+than handing it to the tab left in its place. A focused item taken away with items before it
+in one update hands the focus to the first item after it that stays.
 
 Differences from the original text: an item is disabled through its `Roving`'s `disabled`
 only, so `CompositeItem` has no `disabled` prop that could disagree with it. The calendar keys
@@ -115,7 +116,7 @@ the focus, as the APG has them: `RovingOptions::focus_disabled` lets the Tab sto
 and the hand-off reach a disabled item, which still ignores presses and which typing skips.
 `RovingOptions::controlled` lets only the menu write the focus: a row that takes the keyboard on
 its own (handed it back as a submenu closes, pressed, tabbed onto) does not move it, as the old
-`focus_request` buttons did not. It differs from `hand_off` (off for `Choice`'s tabs), which is
+`focus_request` buttons did not. It differs from `hand_off` (off for the dock's tab bar), which is
 about the focused item being taken away; a controlled menu still hands the focus on then, from
 the place the focus was last sent to. The menu keeps its own arrow keys (rows that wrap, grids of tiles among them, Left and Right
 into submenus and groups), as the treemap does. An entry's role is read once, when it is

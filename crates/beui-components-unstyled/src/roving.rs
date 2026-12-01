@@ -5,7 +5,7 @@
 //! items, typing to jump, each item's node, its menu, and the collection's paste listener
 //! that pastes into the focused item's key. `CompositeItem` is one item.
 
-use be_lib_stable_hash::HashMap;
+use be_lib_stable_hash::{HashMap, HashSet};
 use std::cell::RefCell;
 use std::hash::Hash;
 
@@ -171,11 +171,23 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         });
         // Where the focused item is, however the focus got there (an item taking it, `focus`,
         // `go`) and as items are put in or taken out before it. A focused item taken away
-        // keeps the place it had.
+        // takes the place of the first item after it that stays, counting only the items
+        // before it that stay too.
+        let before: Stored<RefCell<Vec<K>>> = store(RefCell::default());
         create_effect(move || {
             let held = focus.get();
             keys.with(|keys| {
-                if let Some(at) = held.and_then(|held| keys.iter().position(|key| *key == held)) {
+                let found = held
+                    .as_ref()
+                    .and_then(|held| keys.iter().position(|key| key == held));
+                let was = before.with(|before| std::mem::replace(&mut *before.borrow_mut(), keys.clone()));
+                let at = found.or_else(|| {
+                    let held = held.as_ref()?;
+                    let old = was.iter().position(|key| key == held)?;
+                    let staying: HashSet<&K> = keys.iter().collect();
+                    Some(was[..old].iter().filter(|key| staying.contains(key)).count())
+                });
+                if let Some(at) = at {
                     roving.at.set(at);
                 }
             });
