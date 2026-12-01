@@ -20,6 +20,16 @@ fn what_comes_with_a_frame_asks_for_one_however_it_is_sent() {
             screen: ScreenId(1),
             id: "editor.undo".into(),
         }),
+        Outbound::App(AppCall::NodeAction {
+            screen: ScreenId(1),
+            request: be_sdk_api::accesskit::ActionRequest {
+                action: be_sdk_api::accesskit::Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(1),
+                data: None,
+            }
+            .into(),
+        }),
         Outbound::App(AppCall::Input(be_sdk_api::InputBatch::new(ScreenId(1), false))),
     ];
     for message in framed {

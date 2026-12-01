@@ -105,13 +105,24 @@ impl Outbound {
     /// app asks none of its own: input, an action, and what happened around an editor. be-sdk's
     /// `Delivery::comes_with_frame` is the app's side of the same rule.
     pub fn comes_with_frame(&self) -> bool {
-        matches!(
-            self,
-            Self::Event(..)
-                | Self::App(
-                    AppCall::Input(_) | AppCall::RunAction { .. } | AppCall::NodeAction { .. }
-                )
-        )
+        // No wildcard: a message added to the protocol says here whether it comes with one.
+        match self {
+            Self::Event(..) => true,
+            Self::Open(_) | Self::Close(_) | Self::Editor(..) => false,
+            Self::App(call) => match call {
+                AppCall::Input(_) | AppCall::RunAction { .. } | AppCall::NodeAction { .. } => true,
+                AppCall::Preferences(_)
+                | AppCall::UtcOffset(_)
+                | AppCall::Fonts(_)
+                | AppCall::Screens(_)
+                | AppCall::Configure(_)
+                | AppCall::Draw { .. }
+                | AppCall::BlockTypes(_)
+                | AppCall::DebugTemplates(_)
+                | AppCall::Describe(_)
+                | AppCall::Paintings => false,
+            },
+        }
     }
 }
 
