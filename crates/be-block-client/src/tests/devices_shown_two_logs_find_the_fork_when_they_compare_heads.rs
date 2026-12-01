@@ -178,7 +178,12 @@ async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
     assert!(tablet.log_held(chat));
     assert!(matches!(
         tablet
-            .append(chat, "test.app", b"held", be_block_content::Along::default())
+            .append(
+                chat,
+                "test.app",
+                b"held",
+                be_block_content::Along::default()
+            )
             .await
             .unwrap(),
         crate::Appended::Kept { .. }

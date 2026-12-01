@@ -64,5 +64,7 @@ fn fetched(request: Request) -> Result<Response, Failure> {
             let _ = done.send(answer);
         }),
     );
-    answered.recv_timeout(WAIT).expect("the request is answered")
+    answered
+        .recv_timeout(WAIT)
+        .expect("the request is answered")
 }

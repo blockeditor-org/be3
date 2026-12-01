@@ -41,7 +41,8 @@ pub const HEADER: (&str, &str) = ("be3-test", "granted");
 /// A call its spawner may start (`be_wasm_ops::Frame::Start`, no arguments): it sleeps until the
 /// monotonic clock's start, under the spawner's op, and answers with what the sleep answered
 /// (`Ok(())`, or why not), as a postcard string.
-pub const SLEEP_UNDER: be_wasm_ops::MethodId = be_wasm_ops::method_id("be3:capabilities-testing/sleep-under");
+pub const SLEEP_UNDER: be_wasm_ops::MethodId =
+    be_wasm_ops::method_id("be3:capabilities-testing/sleep-under");
 
 /// A command frame: `RUN` and `command`.
 pub fn command(command: &str) -> Vec<u8> {
@@ -62,9 +63,8 @@ impl Guest for Capable {
             executor: Executor::new(Box::new(|_, started| match started.method {
                 SLEEP_UNDER => {
                     // Started under the spawner's op, as an editor's calls run under its editor's.
-                    let slept = be_wasm_ops::guest::with_parent(started.op, || {
-                        timers::sleep_until(0)
-                    });
+                    let slept =
+                        be_wasm_ops::guest::with_parent(started.op, || timers::sleep_until(0));
                     Serve::Later(Box::pin(async move {
                         Outcome::returned(&format!("{:?}", slept.await))
                     }))
@@ -82,14 +82,17 @@ impl Guest for Capable {
         _: bool,
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<Flow, String> {
-        let (commands, frames): (Vec<_>, Vec<_>) =
-            inbound.into_iter().partition(|frame| frame.starts_with(RUN));
+        let (commands, frames): (Vec<_>, Vec<_>) = inbound
+            .into_iter()
+            .partition(|frame| frame.starts_with(RUN));
         for command in commands {
             let command = String::from_utf8_lossy(&command[RUN.len()..]).into_owned();
             let reports = Rc::clone(&self.reports);
             self.executor.enter(|| {
                 be_wasm_ops::guest::spawn(async move {
-                    let report = run(&command).await.unwrap_or_else(|why| format!("failed {why}"));
+                    let report = run(&command)
+                        .await
+                        .unwrap_or_else(|why| format!("failed {why}"));
                     reports.borrow_mut().push(report.into_bytes());
                 });
             });
@@ -112,18 +115,28 @@ async fn run(command: &str) -> Result<String, String> {
     match words.as_slice() {
         ["socket", url] => {
             let socket = net::Socket::new(url.to_string(), header());
-            socket.opened().await.map_err(|error| format!("{error:?}"))??;
+            socket
+                .opened()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
             socket
                 .send(b"hello".to_vec())
                 .await
                 .map_err(|error| format!("{error:?}"))??;
-            let heard = socket.next().await.map_err(|error| format!("{error:?}"))??;
+            let heard = socket
+                .next()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
             let heard = heard.ok_or_else(|| "the socket closed".to_owned())?;
             Ok(format!("heard {}", String::from_utf8_lossy(&heard)))
         }
         ["listen", url] => {
             let socket = net::Socket::new(url.to_string(), header());
-            match socket.next().await.map_err(|error| format!("{error:?}"))?? {
+            match socket
+                .next()
+                .await
+                .map_err(|error| format!("{error:?}"))??
+            {
                 Some(heard) => Ok(format!("heard {}", String::from_utf8_lossy(&heard))),
                 None => Ok("ended".to_owned()),
             }

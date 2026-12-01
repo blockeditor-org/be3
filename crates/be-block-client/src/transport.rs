@@ -5,12 +5,12 @@ pub(crate) mod native;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
 mod web;
 
+#[cfg(be_guest)]
+pub(crate) use guest::{Reader, Writer, connect, post_once, request, spawn};
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::tls_config;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{Reader, Writer, connect, post_once, request, spawn};
-#[cfg(be_guest)]
-pub(crate) use guest::{Reader, Writer, connect, post_once, request, spawn};
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub(crate) use web::{Reader, Writer, connect, post_once, request, spawn};
 

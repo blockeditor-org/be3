@@ -71,7 +71,12 @@ async fn a_prefix_root_whose_proof_does_not_check_is_the_server_misbehaving() {
     );
     assert!(matches!(
         phone
-            .append(chat, "test.app", b"held", be_block_content::Along::default())
+            .append(
+                chat,
+                "test.app",
+                b"held",
+                be_block_content::Along::default()
+            )
             .await
             .unwrap(),
         crate::Appended::Kept { .. }

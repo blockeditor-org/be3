@@ -85,7 +85,10 @@ fn a_log_fork_is_kept_across_a_reopen_and_the_first_stays() {
         holds: true,
         ..first.clone()
     };
-    assert!(refs.found_fork(served.clone()).unwrap(), "one that holds takes its place");
+    assert!(
+        refs.found_fork(served.clone()).unwrap(),
+        "one that holds takes its place"
+    );
     assert_eq!(refs.log_fork(other), Some(served));
 
     drop(refs);

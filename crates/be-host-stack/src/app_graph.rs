@@ -180,12 +180,7 @@ pub fn level_of(access: be_block_graph::Access) -> AccessLevel {
     }
 }
 
-pub fn info_of(
-    node: &Node,
-    deleted: bool,
-    unfiled: Option<Uuid>,
-    out_of_reach: bool,
-) -> BlockInfo {
+pub fn info_of(node: &Node, deleted: bool, unfiled: Option<Uuid>, out_of_reach: bool) -> BlockInfo {
     BlockInfo {
         block_id: node.id.into_bytes(),
         block_type: node.content_type.into_bytes(),

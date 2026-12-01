@@ -613,7 +613,11 @@ pub(crate) async fn exchange(
     Ok((status, headers, answer?))
 }
 
-type Answered = (u16, Vec<(String, String)>, Result<Vec<u8>, crate::http::Error>);
+type Answered = (
+    u16,
+    Vec<(String, String)>,
+    Result<Vec<u8>, crate::http::Error>,
+);
 
 /// Sends one `method` request and answers its status and headers, and its body read up to
 /// `limit` for a 2xx answer and `refusal_limit` for any other, or why it was not read.

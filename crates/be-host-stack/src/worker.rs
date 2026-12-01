@@ -6069,4 +6069,3 @@ fn fail(shared: &Arc<Mutex<Shared>>, error: String) {
 fn in_session(replicas: &Replicas, block: Uuid) -> bool {
     replicas.is_open(block) && !replicas.is_closing(block) && !replicas.is_leaving(block)
 }
-

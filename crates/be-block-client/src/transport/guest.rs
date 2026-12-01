@@ -132,7 +132,9 @@ pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), String> {
         loop {
             let next = std::pin::pin!(listening.next());
             let frame = match futures_util::future::select(next, &mut closed).await {
-                futures_util::future::Either::Left((Ok(Ok(Some(bytes))), _)) => Frame::Binary(bytes),
+                futures_util::future::Either::Left((Ok(Ok(Some(bytes))), _)) => {
+                    Frame::Binary(bytes)
+                }
                 futures_util::future::Either::Left(_) => Frame::Closed,
                 futures_util::future::Either::Right(_) => return,
             };

@@ -86,14 +86,22 @@ async fn a_head_another_account_made_up_leaves_the_log_writable() {
     assert!(
         matches!(ada.log_fork(chat), Some(fork) if fork.holds && fork.from == crate::HeadFrom::Server)
     );
-    assert!(ada.log_held(chat), "a rollback after a made-up head left the log writable");
+    assert!(
+        ada.log_held(chat),
+        "a rollback after a made-up head left the log writable"
+    );
 
     // A head this account's own key signed, told in a session, is no one else's word: a fork
     // against it holds.
     let notes = workspace(&ada, "Notes").await;
-    ada.append(notes, "test.app", b"one", be_block_content::Along::default())
-        .await
-        .unwrap();
+    ada.append(
+        notes,
+        "test.app",
+        b"one",
+        be_block_content::Along::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(ada.read_log(notes, 0, 10).await.unwrap().head.size, 1);
     let root = [9; 32];
     let own = SignedLogHead {

@@ -69,7 +69,11 @@ async fn a_log_the_server_cut_or_forked_is_reported_and_not_taken() {
         ),
         "a push whose proof does not tie it to its head was taken for a fork or let pass"
     );
-    assert_eq!(owner.log_fork(chat), None, "a push that proves nothing is no verdict");
+    assert_eq!(
+        owner.log_fork(chat),
+        None,
+        "a push that proves nothing is no verdict"
+    );
     assert!(
         matches!(owner.logged(told(proof.clone())).await, Err(ClientError::LogForked(block)) if block == chat),
         "a push of another head as long as the kept one was let pass"
@@ -123,10 +127,16 @@ async fn a_log_the_server_cut_or_forked_is_reported_and_not_taken() {
             Some(kept.head),
             "the head kept moved to one that does not extend it"
         );
-        assert!(device.log_held(chat), "a device that caught the server holds the log");
+        assert!(
+            device.log_held(chat),
+            "a device that caught the server holds the log"
+        );
         // Held, a read answers what the device kept, as if offline.
         let read = device.read_log(chat, 0, 10).await.unwrap();
-        assert_eq!((read.head, read.entries.len(), read.proof_hashes), (kept.head, 3, 0));
+        assert_eq!(
+            (read.head, read.entries.len(), read.proof_hashes),
+            (kept.head, 3, 0)
+        );
     }
     assert!(
         matches!(cut.log_fork(chat), Some(fork) if fork.from == crate::HeadFrom::Server),

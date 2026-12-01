@@ -1694,7 +1694,12 @@ impl<H: Host> Replicas<H> {
     /// Compares a head of `block`'s signed log a participant told this device, signed, with
     /// the head it kept (`Peer::compare_log_head`), which keeps a fork it finds as the block's
     /// verdict, answered as `Io::Compared`.
-    fn compare_log_head(&self, peer: &Arc<Peer<H::Store>>, block: Uuid, signed: be_block_client::SignedLogHead) {
+    fn compare_log_head(
+        &self,
+        peer: &Arc<Peer<H::Store>>,
+        block: Uuid,
+        signed: be_block_client::SignedLogHead,
+    ) {
         let (peer, io) = (Arc::clone(peer), self.io.clone());
         H::spawn(async move {
             let via = be_block_client::HeadVia::Session;

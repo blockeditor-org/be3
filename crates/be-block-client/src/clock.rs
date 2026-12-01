@@ -209,7 +209,9 @@ mod real {
         Box::pin(async move {
             if let Err(error) = slept.await {
                 static TOLD: std::sync::Once = std::sync::Once::new();
-                TOLD.call_once(|| eprintln!("this guest cannot sleep, its host answered {error:?}"));
+                TOLD.call_once(|| {
+                    eprintln!("this guest cannot sleep, its host answered {error:?}")
+                });
                 std::future::pending::<()>().await;
             }
         })

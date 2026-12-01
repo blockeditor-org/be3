@@ -4,7 +4,10 @@ use super::*;
 fn a_request_answers_its_status_headers_and_body_up_to_its_limit() {
     let answered = fetched(request(answer_once(200), 1024)).expect("the request is answered");
     assert_eq!(answered.status, 200);
-    assert_eq!(answered.body, b"granted", "the server heard the request's header");
+    assert_eq!(
+        answered.body, b"granted",
+        "the server heard the request's header"
+    );
     assert!(
         answered
             .headers

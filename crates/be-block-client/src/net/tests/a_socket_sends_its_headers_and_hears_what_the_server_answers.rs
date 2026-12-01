@@ -75,7 +75,11 @@ fn a_socket_sends_its_headers_and_hears_what_the_server_answers() {
         }),
     );
     assert_eq!(heard.recv_timeout(WAIT), Ok(SocketEvent::Opened(Ok(()))));
-    assert_eq!(done.recv_timeout(WAIT), Ok(Ok(())), "a send before it opened waits for it");
+    assert_eq!(
+        done.recv_timeout(WAIT),
+        Ok(Ok(())),
+        "a send before it opened waits for it"
+    );
     assert_eq!(
         heard.recv_timeout(WAIT),
         Ok(SocketEvent::Message(
