@@ -437,9 +437,6 @@ Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/w
 
 decisions/beui_outside_crates_use_only_the_styled_layer.md says crates outside beui import nothing from `unstyled::`, but nothing checks it, and be-app-desktop, be-app-settings, be-app-file-tree and be-tool-launcher import `unstyled::Button` to make their own content pressable. Give the styled layer a supported way to make arbitrary content pressable (a styled re-export of the unstyled Button for faces, or a styled `Pressable` face), move those four crates to it, and add the check to be-tool-fix-rust-source's beui rules. Also: unstyled Button's `focus_request` gives the focus up on false only natively; make the HTML core match (beui-view/src/html/interactive.rs).
 
-## 42. A journal base held against retention
-
-Nothing pins the commit a block's server journal rests on. A merged seal (`trims_journal_to`) is held only through the merge's `commit_objects` rows, and an ordinary older seal only through its own `block_commits` row; when later publishes that don't seal move the head on, `thin_history` can drop the merge (or the seal) while the journal still rests on it, and a replica opening the block then can't load its base. Pin the journal's base commit (and its objects) for as long as the journal names it, with a be-server test that thins history past a sealed base. Also in be-server blocks.rs: check a merged seal's base before the write transaction (`held.contains(&base.hash())` for a new commit) so a refusal doesn't reload the graph, and make the refusal's text ("names the commit published or one of its parents") say the rule as it is (a merge's parent other than the head it goes on).
 
 ## 43. Layering and fade loose ends
 
