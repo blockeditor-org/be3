@@ -1,6 +1,8 @@
 //! A container's children as a grid of icons, small or large, in place of the tree: beui's
 //! `TileGrid`, one Tab stop with the arrows inside it, each tile with its row's menu and
-//! taking pastes as its row does. Tiles take no drags yet (plans/file_tree_icons_take_drags.md).
+//! taking pastes and drags as its row does: a tile carried onto a folder's tile moves there,
+//! among its siblings it is reordered, and a block carried in from elsewhere drops onto a
+//! folder's tile (`arrival` in `ui.rs` asks the grid's `drag_over`).
 
 use std::collections::HashSet;
 
@@ -59,7 +61,9 @@ pub(crate) fn IconGrid(
     focus: Memo<Option<Focus>>,
     shown: Memo<Vec<RowKey>>,
     selected: Memo<Option<RowKey>>,
+    outline: Func<RowKey, Option<ColorRole>>,
     on_open: Callback<RowKey>,
+    on_drag_start: Callback<RowKey>,
 ) -> NodeId {
     let shape = Shape::of(display);
     let rows = tools.tree.rows();
@@ -122,6 +126,8 @@ pub(crate) fn IconGrid(
                     spacing=TILE_SPACING
                     padding=PADDING
                     tile_test_id={move |key: RowKey| format!("{}.row", row_test_id(&key))}
+                    outline={outline}
+                    reorder=true
                     menu={move |key: RowKey| view! {
                         <RowMenu tools key />
                     }}
@@ -136,6 +142,7 @@ pub(crate) fn IconGrid(
                     }}
                     on_select={on_open}
                     on_edit={move |key: RowKey| renaming.start(key)}
+                    on_drag_start={on_drag_start}
                 >|face: TileFace<RowKey>| {
                     let key = face.key;
                     let row = tools.tree.row(key.clone());

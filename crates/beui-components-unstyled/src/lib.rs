@@ -170,7 +170,7 @@ pub use text_area::{
 };
 pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle, TextInputStyle};
 pub use text_menu::TextContextMenu;
-pub use tile_grid::{TileGrid, TileGridApi, TileHandle, TileItem};
+pub use tile_grid::{TileDragOver, TileDrop, TileGrid, TileGridApi, TileHandle, TileItem};
 pub use time_list::{TimeList, TimeListApi, TimeOptionHandle, grid_columns};
 pub use toast::{TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, Toasts};
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};

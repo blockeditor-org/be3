@@ -401,6 +401,11 @@ window point to `TreeApi::drag_over(Some(point), allow)`, which answers a
 `TreeDrop` (`Into(row)`, or `Among { parent, after }`, the shape of
 be-block-model's `Anchor`) and opens a gap for `Among`; `drag_end(settle)`
 closes it, or keeps it until the keys change. The file tree drags rows this way.
+`TileGrid` takes drags the same way: `on_drag_start` (a press that travels the drag
+threshold, which then clicks nothing), `reorder`, styled `outline`, and
+`TileGridApi::drag_over` and `drag_end`, which answer a `TileDrop` (`Into(tile)`, or
+`Among { after }`: the grid shows one container's children, so no parent), from a
+tile's middle or its left or right side, and part the tiles along their rows.
 
 ## Claiming presses
 
