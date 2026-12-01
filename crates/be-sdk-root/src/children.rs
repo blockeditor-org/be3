@@ -71,7 +71,7 @@ use std::{
     time::Duration,
 };
 
-use crate::camera::{CameraSpec, Follower, PlacedPanner};
+use crate::camera::{CameraSpec, PlacedPanner};
 use be_lib_geometry::{Rect, pos2};
 use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
@@ -338,11 +338,33 @@ struct PlaceAsk {
     framing: Option<ScreenRequest>,
     /// Where its placer's view may anchor views of its own, which its own is placed in.
     space: Option<AnchorSpace>,
+    /// While it takes its placer's frame following its placer's view
+    /// (`child-placement.follows-view`): the camera that view is of (the placer's app's
+    /// instance and the placer), and the view its placer laid its place out against.
+    follows: Option<((u64, EditorInstanceId), (Rect, f32))>,
 }
 
 impl PlaceAsk {
     fn previewed(&self) -> bool {
         self.placement.mode == ChildMode::Preview
+    }
+
+    /// Its placement where it shows now: one following its placer's view is moved from the
+    /// view its placer laid it out against to where that camera looks now (`camera::looking`),
+    /// as be-host maps it (`view_rect`), its view and the frame's content alike, so it moves in
+    /// the frame the camera does rather than once its placer laid it out again.
+    fn shown_placement(&self) -> ChildPlacement {
+        let Some((camera, laid)) = self.follows else {
+            return self.placement.clone();
+        };
+        let Some(looking) = crate::camera::looking(camera) else {
+            return self.placement.clone();
+        };
+        ChildPlacement {
+            rect: crate::camera::through(self.placement.rect, laid, looking),
+            clip: crate::camera::through(self.placement.clip, laid, looking),
+            ..self.placement.clone()
+        }
     }
 }
 
@@ -507,7 +529,7 @@ impl Editor {
             Some(ask) => {
                 let zoom = placed_zoom(&ask.placement, self.pans()).map_or(1.0, |(_, zoom)| zoom);
                 let mut main = match &ask.framing {
-                    Some(placer) => framing_screen(placer, &ask.placement, editor),
+                    Some(placer) => framing_screen(placer, &ask.shown_placement(), editor),
                     None => {
                         let mut main = child_screen(&ask.placement, editor, ask.raster, zoom);
                         main.anchor_space = placed_space(ask.space, &ask.placement, zoom);
@@ -589,7 +611,6 @@ impl Editor {
                 // this camera, the outermost, as under be-host.
                 let covers = self.nested.borrow().covered_layers();
                 let placed = self.nested.borrow().placed_editors();
-                let followers = self.nested.borrow().followers();
                 let floating = app.floating(request.screen);
                 let pan = self.pan_mode();
                 CAMERAS.with_borrow_mut(|cameras| {
@@ -599,8 +620,6 @@ impl Editor {
                         block,
                         covers,
                         placed,
-                        followers,
-                        laid: app.laid_view(request.screen),
                         layer: app.layer_id(request.screen),
                         area,
                         floating,
@@ -631,12 +650,18 @@ impl Editor {
         }
     }
 
+    /// What shows of its place while it takes its placer's frame, as it was last asked for it:
+    /// its frame's content.
+    fn shown_content(&self) -> Option<Rect> {
+        self.main.borrow().as_ref()?.frame.as_ref()?.content
+    }
+
     /// Tells the host where its content shows in its main view, and the size it wants, once
     /// either changed (`host.place-content`): its placed rect while it takes its placer's frame,
     /// else the whole view, which be-host's camera hands a placed child that pans and zooms as
     /// its view.
     fn place_content(&self, app: &Embedded, editor: EditorInstanceId, ask: &PlaceAsk) {
-        let content = placed_content(&ask.placement, ask.framing.is_some());
+        let content = placed_content(&ask.shown_placement(), ask.framing.is_some());
         let intrinsic = app.intrinsic(editor);
         if self.told_content.get() == Some((content, intrinsic)) {
             return;
@@ -1568,11 +1593,16 @@ impl Children {
                     .requests
                     .iter()
                     .find(|screen| (screen.instance, screen.view) == (child.placer, child.view));
+                let follows = placer
+                    .filter(|_| child.framing && child.placement.follows_view)
+                    .and_then(|screen| parent.laid_view(screen.screen))
+                    .map(|laid| ((parent.instance(), child.placer), laid));
                 PlaceAsk {
                     placement: child.placement.clone(),
                     raster: child.raster,
                     framing: placer.filter(|_| child.framing).cloned(),
                     space: placer.and_then(|screen| screen.anchor_space),
+                    follows,
                 }
             });
             // The bodies of its dock's views a joined dock places, and those of its own
@@ -2380,9 +2410,10 @@ impl Children {
             let (Some((app, editor)), Some(layer)) = (child.hosted(), child.shown_layer()) else {
                 continue;
             };
-            // One taking its placer's frame keeps its moves: the root hands it its place as its
-            // view, where be-host hands it the frame, so a reveal it asks could never be met by
-            // moving its placer and would move it on and on (an inner canvas's new text).
+            // One taking its placer's frame keeps its moves for now: its view reaches it through
+            // the root's host and its frame's content in its screen request, a frame apart, so
+            // its camera flips between two origins as it lays out, and a reveal it asks (an
+            // inner canvas's new text) moved its placer on and on (plan 4g7g2e).
             if !child.previewed()
                 && !child.framing
                 && child.editor.pans()
@@ -2399,25 +2430,6 @@ impl Children {
             placed.extend(child.editor.nested.borrow().placed_editors());
         }
         placed
-    }
-
-    /// The pan-and-zoom children taking their placer's frame that follow its view, with their
-    /// places as it last laid them out (`camera::Follower`).
-    pub(crate) fn followers(&self) -> Vec<Follower> {
-        self.shown
-            .iter()
-            .filter(|child| child.framing && child.placement.follows_view && child.editor.pans())
-            .filter_map(|child| {
-                let (app, editor) = child.hosted()?;
-                Some(Follower {
-                    instance: app.instance(),
-                    editor,
-                    rect: child.placement.rect,
-                    clip: child.placement.clip,
-                    intrinsic: app.intrinsic(editor),
-                })
-            })
-            .collect()
     }
 
     /// The layers every child shown shows on, any number of levels deep, as the settle under
@@ -2655,7 +2667,7 @@ impl Children {
                     shown_child.size,
                     pixels,
                     app.content(main_screen(editor)),
-                    placement.rect.intersect(placement.clip),
+                    child.editor.shown_content().unwrap_or_else(|| placement.rect.intersect(placement.clip)),
                 ),
                 (false, true) => without(shown_child.size, &occluded),
                 (false, false) => Area::Nowhere,
@@ -3058,12 +3070,15 @@ fn scaled(rect: Rect, by: f32) -> Rect {
     )
 }
 
-/// Where a child placed as `placement` shows its content in its main view's points: its placed
-/// rect, what shows of it, while it takes its placer's frame (`framing`), whose screen is its
-/// placer's, else the whole of its view, the size of its place.
+/// Where a child placed as `placement` shows its content in its main view's points: its whole
+/// placed rect while it takes its placer's frame (`framing`), whose screen is its placer's, else
+/// the whole of its view, the size of its place. Its clip is not taken off: a pan-and-zoom
+/// editor's world stays where its place is however little of it shows, so a reveal it asks of
+/// its placer's camera is met as the camera moves its place (the frame's `content`, where it
+/// draws, is clipped).
 fn placed_content(placement: &ChildPlacement, framing: bool) -> Rect {
     match framing {
-        true => placement.rect.intersect(placement.clip),
+        true => placement.rect,
         false => Rect::from_min_max(
             pos2(0.0, 0.0),
             pos2(placement.rect.width(), placement.rect.height()),
