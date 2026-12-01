@@ -57,9 +57,12 @@ held the lease before (by having joined first, say) can still write after anothe
 took it, its edits sent before it heard of the claim but ordered after the new writer's, and
 name itself `Terminal::host` again; so the writer names itself again whenever the document
 names another host (keeping its running shell and screen, with no restore line). Viewers may
-still type to the host the document named a moment before: a host that does not write passes
-what it is sent on to the terminal host holding the lease, and keeps it while it holds the
-lease itself but has yet to take over (`Host::pass_held`), so no key is lost in a handover.
+still type to the host the document named a moment before: a host that does not hold the
+lease and write passes what it is sent on to the terminal host holding the lease, and keeps it
+(the latest few hundred messages) while it holds the lease itself but has yet to take over
+(`Host::pass_held`), so no key is lost in a handover, though keys may reorder across one. A
+host takes, answers and passes on only what members that may edit sent (`Session::editors`),
+since what it passes on goes as its own.
 
 ## Input
 
