@@ -1,10 +1,10 @@
-use crate::reactive::Children;
+use crate::components::layers::LayersProps;
 use crate::reactive::NodeId;
-use crate::types::tree::Layer;
 use beui_core_html::document::{create, set_attribute, set_style};
 use beui_core_html::tree::{LayersKind, host};
 
-pub(crate) fn layers(children: Children<Layer>) -> NodeId {
+pub(crate) fn layers(props: LayersProps) -> NodeId {
+    let LayersProps { children } = props;
     let layers = create("Layers", "div");
     set_attribute(layers, "class", Some("beui-layers".to_owned()));
     set_style(layers, "display", Some("grid".to_owned()));

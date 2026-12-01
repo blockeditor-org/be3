@@ -1,12 +1,13 @@
+use crate::components::replica::ReplicaProps;
 use crate::reactive::Get;
-use crate::reactive::Prop;
 use crate::reactive::create_binding;
 use crate::reactive::on_cleanup;
 use beui_core::current::with_document;
 use beui_core::document::Document;
 use beui_types::NodeId;
 
-pub(crate) fn replica(of: Prop<Option<NodeId>>) -> NodeId {
+pub(crate) fn replica(props: ReplicaProps) -> NodeId {
+    let ReplicaProps { of } = props;
     let replica = with_document(Document::create_replica);
     create_binding(move || {
         let of = of.get();

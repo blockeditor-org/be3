@@ -287,10 +287,15 @@ runner, coalescing and each platform's input traps.
 
 ## Develop a base component
 
-A primitive is declared once in `crates/beui-view/src/components/<name>.rs`,
-whose `#[component]` calls `crate::core::<name>(..)`; each core has a body in
+A primitive is declared once in `crates/beui-view/src/components/<name>.rs`:
+its `#[component]` and a `<Name>Props` struct with a field per prop, which the
+component fills and hands to `Active::<name>(props)` (see
+[the contract](#the-contract-both-cores-keep)). Each core has a body in
 `src/native/<name>.rs` (over `beui-core`'s `Document`) and `src/html/<name>.rs`
-(over `beui-core-html`). Hooks follow the same pattern from `src/reactive.rs`.
+(over `beui-core-html`) taking the props, and its `Core` impl in `native.rs` or
+`html.rs` calls it. A node whose two bodies would be the same (`GridCell`, the
+data a grid keeps beside a child) is built in the component, with no method on
+`Core`. Hooks follow the per-core module pattern from `src/reactive.rs`.
 
 Natively the node lives in `crates/beui-core/src/base/<name>.rs` (registered in
 `base.rs`): a struct holding its state and child ids, an `Element`
@@ -353,6 +358,15 @@ be-tool-fix-rust-source enforces the layout:
   each with its reason.
 
 ### The contract both cores keep
+
+The base nodes are a typed contract, `Core` in `crates/beui-view/src/contract.rs`:
+a method per base node taking that node's props struct and returning the
+`NodeId` it built. `native::Native` and `html::Html` implement it, and
+`contract::Active` names the one `--cfg beui_html` chose, so adding a prop or a
+node is a compile error on both cores until both give it. `./scripts/verify`
+builds both on every run: the native one natively, the HTML one as wasm (for
+`beui-tests:web-test`) and on the host (each `html-test`). Nodes not yet behind
+it still call `crate::core::<name>` (plans/beui_core_contract.md).
 
 - Whatever layout decides may come a frame late ([Measurement](#measurement)).
 - On HTML the browser owns focus: `set_focus` and `focused` bindings go through

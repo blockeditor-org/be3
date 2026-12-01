@@ -1,17 +1,13 @@
+use crate::components::virtual_list::VirtualListProps;
 use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 use std::rc::Rc;
 
-use crate::reactive::Callback;
 use crate::reactive::ForEachFill;
-use crate::reactive::ForEachRef;
 use crate::reactive::Get;
 use crate::reactive::KeyedItems;
 use crate::reactive::NodeId;
-use crate::reactive::Prop;
-use crate::reactive::ReadSignal;
-use crate::reactive::RenderFn;
 use crate::reactive::ScopeContext;
 use crate::reactive::Set;
 use crate::reactive::ShownRow;
@@ -296,19 +292,20 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
     }
 }
 
-pub(crate) fn virtual_list<K>(
-    keys: Prop<Vec<K>>,
-    item_size: Prop<f32>,
-    direction: Prop<Direction>,
-    overscan: Prop<f32>,
-    anchor: Prop<Option<K>>,
-    text: Callback<K, String>,
-    handle: Option<ForEachRef<K, NodeId>>,
-    item: RenderFn<(ReadSignal<K>, ReadSignal<usize>), NodeId>,
-) -> NodeId
+pub(crate) fn virtual_list<K>(props: VirtualListProps<K>) -> NodeId
 where
     K: Clone + Hash + Eq + 'static,
 {
+    let VirtualListProps {
+        value: keys,
+        item_size,
+        direction,
+        overscan,
+        anchor,
+        text,
+        handle,
+        item,
+    } = props;
     let places = Rc::new(RefCell::new(HashMap::<(K, usize), Signal<usize>>::default()));
     let placing = Rc::clone(&places);
     let _ = text;

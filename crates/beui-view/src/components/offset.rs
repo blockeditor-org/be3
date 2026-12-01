@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::Callback;
 use crate::reactive::Child;
 use crate::reactive::NodeId;
@@ -29,5 +30,22 @@ pub fn Offset(
     on_change: Callback<ScrollPosition>,
     children: Child,
 ) -> NodeId {
-    crate::core::offset(offset, direction, fit, follow_end, on_change, children)
+    Active::offset(OffsetProps {
+        offset,
+        direction,
+        fit,
+        follow_end,
+        on_change,
+        children,
+    })
+}
+
+/// What a core is handed to build an [`Offset`].
+pub(crate) struct OffsetProps {
+    pub(crate) offset: Prop<f32>,
+    pub(crate) direction: Prop<Direction>,
+    pub(crate) fit: bool,
+    pub(crate) follow_end: Prop<bool>,
+    pub(crate) on_change: Callback<ScrollPosition>,
+    pub(crate) children: Child,
 }

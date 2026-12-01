@@ -1,21 +1,11 @@
-use crate::reactive::Callback;
-use crate::reactive::Child;
+use crate::components::offset::OffsetProps;
 use crate::reactive::Get;
-use crate::reactive::Prop;
 use crate::reactive::create_effect;
 use beui_core::current::with_document;
-use beui_types::Direction;
 use beui_types::NodeId;
-use beui_types::ScrollPosition;
 
-pub(crate) fn offset(
-    offset: Prop<f32>,
-    direction: Prop<Direction>,
-    fit: bool,
-    follow_end: Prop<bool>,
-    on_change: Callback<ScrollPosition>,
-    children: Child,
-) -> NodeId {
+pub(crate) fn offset(props: OffsetProps) -> NodeId {
+    let OffsetProps { offset, direction, fit, follow_end, on_change, children } = props;
     let node = with_document(|document| {
         let node = document.create_offset(children);
         document.set_offset_fits(node, fit);

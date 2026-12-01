@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::Children;
 use crate::reactive::NodeId;
 use crate::reactive::component;
@@ -8,5 +9,10 @@ pub use crate::types::tree::Layer;
 /// around it), never one in a layer beneath.
 #[component]
 pub fn Layers(children: Children<Layer>) -> NodeId {
-    crate::core::layers(children)
+    Active::layers(LayersProps { children })
+}
+
+/// What a core is handed to build a [`Layers`].
+pub(crate) struct LayersProps {
+    pub(crate) children: Children<Layer>,
 }

@@ -5,6 +5,7 @@ pub mod animation;
 pub mod colors;
 pub mod component_ref;
 pub mod components;
+mod contract;
 pub mod drag;
 pub mod escape;
 pub mod file_picker;

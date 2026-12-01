@@ -1,8 +1,5 @@
-use crate::reactive::Children;
+use crate::components::list::ListProps;
 use crate::reactive::NodeId;
-use crate::reactive::Prop;
-use crate::types::Align;
-use crate::types::Direction;
 use crate::types::Justify;
 use beui_core_html::css;
 use beui_core_html::document::{create, set_direction, set_style, set_wraps};
@@ -10,14 +7,8 @@ use beui_core_html::tree::{ListKind, host};
 
 use super::bind;
 
-pub(crate) fn list(
-    direction: Prop<Direction>,
-    align: Prop<Align>,
-    justify: Prop<Justify>,
-    wrap: Prop<bool>,
-    spacing: Prop<f32>,
-    children: Children<crate::reactive::ListItem>,
-) -> NodeId {
+pub(crate) fn list(props: ListProps) -> NodeId {
+    let ListProps { direction, align, justify, wrap, spacing, children } = props;
     let list = create("List", "div");
     set_style(list, "display", Some("flex".to_owned()));
     bind(direction, move |direction| {

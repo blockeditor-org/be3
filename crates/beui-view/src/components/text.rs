@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::Callback;
 use crate::reactive::Child;
 use crate::reactive::Children;
@@ -36,7 +37,7 @@ pub fn Text(
     on_truncated: Callback<bool>,
     children: Children<TextChild>,
 ) -> NodeId {
-    crate::core::text(
+    Active::text(TextProps {
         font,
         line_height,
         color,
@@ -51,7 +52,25 @@ pub fn Text(
         carets,
         on_truncated,
         children,
-    )
+    })
+}
+
+/// What a core is handed to build a [`Text`].
+pub(crate) struct TextProps {
+    pub(crate) font: Prop<FontId>,
+    pub(crate) line_height: Prop<Option<f32>>,
+    pub(crate) color: Prop<Color>,
+    pub(crate) align: Prop<Option<TextAlign>>,
+    pub(crate) vertical_align: Prop<Option<TextAlign>>,
+    pub(crate) overflow: Prop<Overflow>,
+    pub(crate) underline: Prop<bool>,
+    pub(crate) line_padding: Prop<(f32, f32)>,
+    pub(crate) hang: Prop<usize>,
+    pub(crate) marks: Prop<Vec<TextMark>>,
+    pub(crate) glyphs: Prop<Vec<TextGlyph>>,
+    pub(crate) carets: Prop<Vec<TextCaret>>,
+    pub(crate) on_truncated: Callback<bool>,
+    pub(crate) children: Children<TextChild>,
 }
 
 #[component]
@@ -125,7 +144,14 @@ pub fn TextItem(
     text: Option<Prop<Option<Rc<str>>>>,
     children: Option<Child>,
 ) -> TextItem {
-    crate::core::text_item(at, text, children)
+    Active::text_item(TextItemProps { at, text, children })
+}
+
+/// What a core is handed to build a [`TextItem`].
+pub(crate) struct TextItemProps {
+    pub(crate) at: Option<Prop<Option<usize>>>,
+    pub(crate) text: Option<Prop<Option<Rc<str>>>>,
+    pub(crate) children: Option<Child>,
 }
 
 #[component]

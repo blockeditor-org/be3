@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::Child;
 use crate::reactive::Children;
 use crate::reactive::NodeId;
@@ -16,10 +17,26 @@ pub fn Grid(
     #[prop(default = 0.0)] row_spacing: Prop<f32>,
     children: Children<GridCell>,
 ) -> NodeId {
-    crate::core::grid(columns, column_spacing, row_spacing, children)
+    Active::grid(GridProps {
+        columns,
+        column_spacing,
+        row_spacing,
+        children,
+    })
+}
+
+/// What a core is handed to build a [`Grid`].
+pub(crate) struct GridProps {
+    pub(crate) columns: Prop<Vec<Track>>,
+    pub(crate) column_spacing: Prop<f32>,
+    pub(crate) row_spacing: Prop<f32>,
+    pub(crate) children: Children<GridCell>,
 }
 
 #[component]
 pub fn GridCell(#[prop(default = 1)] span: Prop<usize>, children: Child) -> GridCell {
-    crate::core::grid_cell(span, children)
+    GridCell {
+        node: children,
+        data: span,
+    }
 }

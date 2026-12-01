@@ -1,11 +1,12 @@
+use crate::components::portal::PortalProps;
 use crate::reactive::NodeId;
-use crate::reactive::Prop;
 use crate::reactive::on_cleanup;
 use beui_core_html::document::{create, set_style};
 
 use super::bind;
 
-pub(crate) fn portal(node: Prop<Option<NodeId>>) -> NodeId {
+pub(crate) fn portal(props: PortalProps) -> NodeId {
+    let PortalProps { node } = props;
     let element = create("Portal", "div");
     set_style(element, "display", Some("grid".to_owned()));
     set_style(

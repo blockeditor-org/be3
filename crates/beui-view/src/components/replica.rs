@@ -1,3 +1,4 @@
+use crate::contract::{Active, Core};
 use crate::reactive::NodeId;
 use crate::reactive::Prop;
 use crate::reactive::component;
@@ -10,5 +11,10 @@ use crate::reactive::component;
 /// drop sites). Give it `of`'s size: it fills what it is given.
 #[component]
 pub fn Replica(#[prop(default = None)] of: Prop<Option<NodeId>>) -> NodeId {
-    crate::core::replica(of)
+    Active::replica(ReplicaProps { of })
+}
+
+/// What a core is handed to build a [`Replica`].
+pub(crate) struct ReplicaProps {
+    pub(crate) of: Prop<Option<NodeId>>,
 }

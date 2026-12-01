@@ -1,19 +1,19 @@
+use crate::components::drawing::DrawingProps;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::painter::{Draw, Painter};
+use crate::painter::Painter;
 use crate::reactive::Get;
 use crate::reactive::NodeId;
-use crate::reactive::Prop;
 use crate::reactive::{create_binding, create_memo};
-use crate::types::Vec2;
 use beui_core_html::css;
 use beui_core_html::document::{create, set_markup, set_style};
 use beui_core_html::drawing::{Images, draw_svg};
 
 use super::bind;
 
-pub(crate) fn drawing(draw: Prop<Draw>, size: Prop<Option<Vec2>>) -> NodeId {
+pub(crate) fn drawing(props: DrawingProps) -> NodeId {
+    let DrawingProps { draw, size } = props;
     let drawing = create("Drawing", "div");
     bind(size, move |size| {
         let (width, height, ratio, max_width) = match size {

@@ -1,13 +1,10 @@
-use crate::reactive::Child;
+use crate::components::frame::FrameProps;
 use crate::reactive::Get;
 use crate::reactive::NodeId;
 use crate::reactive::Prop;
 use crate::reactive::create_binding;
-use crate::types::Align2;
-use crate::types::Color;
 use crate::types::Corners;
 use crate::types::Extent;
-use crate::types::Outline;
 use crate::types::Sides;
 use crate::types::Vec2;
 use beui_core_html::css;
@@ -24,24 +21,8 @@ fn bind_extent(node: NodeId, extent: Prop<Extent>, properties: [&'static str; 3]
     });
 }
 
-pub(crate) fn frame(
-    width: Prop<Extent>,
-    height: Prop<Extent>,
-    aspect_ratio: Prop<Option<f32>>,
-    padding: Prop<Sides>,
-    align: Prop<Align2>,
-    fill: Prop<Color>,
-    radius: Prop<Corners>,
-    outline: Prop<Option<Outline>>,
-    translate: Prop<Vec2>,
-    rotate: Prop<f32>,
-    opacity: Prop<f32>,
-    fade_edges: Prop<Sides>,
-    raised: Prop<bool>,
-    collapsed: Prop<bool>,
-    accessibility_hidden: Prop<bool>,
-    children: Option<Child>,
-) -> NodeId {
+pub(crate) fn frame(props: FrameProps) -> NodeId {
+    let FrameProps { width, height, aspect_ratio, padding, align, fill, radius, outline, translate, rotate, opacity, fade_edges, raised, collapsed, accessibility_hidden, children } = props;
     let frame = create("Frame", "div");
     // Collapsed, it leaves the layout altogether: no size, and no gap in a list.
     bind(collapsed, move |collapsed| {
