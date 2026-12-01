@@ -25,16 +25,18 @@ pub struct InstanceState {
     pub reported_editable: Option<bool>,
     /// Whether this device hosts its block, as last told (`editor-event.hosting`).
     pub reported_hosting: Option<be_sdk_api::blocks::HostingHere>,
-    /// Whether the person picked from its frame menu since it last asked for the palette.
+    /// The layout commits left, after the person picked from its frame menu, in which it may
+    /// still open the host's palette (`MENU_PICK_COMMITS` at the pick).
     pub menu_picked: Option<u32>,
     pub picked: Option<BlockPick>,
+    /// Whether it asked to be shown as a card (`shell-message.show-card`).
     pub card: bool,
     pub menus: BTreeMap<ViewId, Vec<be_sdk_api::MenuEntry>>,
+    /// Whether it was last told it is presenting (`editor-event.presenting-changed`).
     pub reported_presenting: bool,
     pub published: Watched,
     pub presence_visible: Option<bool>,
-    /// Renders of copied representations asked of the instance, by request:
-    /// `None` until it answers.
+    /// The requests for renders of copied representations still waiting for an answer.
     pub renders: HashSet<u64>,
     pub next_render: u64,
 }
