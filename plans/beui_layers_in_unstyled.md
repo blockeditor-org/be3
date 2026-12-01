@@ -1,0 +1,43 @@
+# beui: layer policy and text selection in unstyled
+
+Depends on: plans/beui_core_contract.md, steps 1 and 2 (`Overlay`'s props struct is written by
+this plan).
+
+Implements decisions/beui_behaviour_lives_in_unstyled_components.md for layers. The policy of the
+layer stack (modal policies and levels, focus trapping, what dismisses, where Escape and back go,
+what a press outside does) is written twice: native `beui-core/src/layer.rs` (`impl Document`:
+`dismiss_target`, `escape_index`, `back`, `press_outside`, `focus_blocked`), `back.rs` and
+`focus_scope.rs`, and HTML `beui-core-html/src/overlay.rs`, `back.rs` and `focus.rs`. Only the
+placement maths is shared (`beui-types/src/layer.rs`). `Overlay` has 18 props across placement,
+modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds presence and
+`OverlaysWithin`, which are policy.
+
+## Done means
+
+- The cores keep mechanisms: stacking order of layers, inertness and hit filtering below a layer,
+  keeping focus inside a subtree, and reports of a press outside a layer, Escape and back.
+- `Overlay` takes an anchor, placement, bounds, a level and what it makes inert. Its scrim is a
+  child the caller places (the `DialogBackdrop` part of plans/beui_unstyled_parts.md); `window`
+  and `shown_in` belong to `Window`.
+- Unstyled's `Modal`, `Popover`, `Dialog`, `Sheet` and `Toasts` own the policy: what dismisses
+  them, the order Escape and back visit them, which policy blocks what, presence and lingering
+  while a face animates out. It is written once.
+- `Selectable` leaves the base layer (decisions/beui_base_layer_kept_small.md): natively an
+  unstyled composition over `Interactive` (its 969-line native body in
+  `beui-view/src/native/selectable.rs` and `selection.rs` moves), on HTML the browser's
+  selection, picked in unstyled on `CORE`, with a raw "the browser may select this" flag on the
+  HTML core's `Text`.
+- The shared beui-tests scripts for overlays, dialogs, back and selection pass on both cores
+  unchanged.
+- Rough size: native `layer.rs`, `back.rs` and `focus_scope.rs` lose about 500 lines, HTML
+  `overlay.rs` and `back.rs` about 400; unstyled gains about 600.
+
+## Steps
+
+1. Core reports (press outside, Escape, back) and the inert and focus-containment mechanisms,
+   behind the `Core` trait; unstyled `Modal` drives them, and the policy code in both cores goes.
+2. Popovers, sheets, toasts and menus onto the same unstyled policy; `OverlayPresence` and
+   `OverlaysWithin` move to unstyled.
+3. Scrim out of `Overlay`; `window` and `shown_in` onto `Window` (which moves to unstyled).
+4. `Selectable` to unstyled.
+5. Update `guides/beui/overlays.md` and `guides/beui/text.md`'s selection section.
