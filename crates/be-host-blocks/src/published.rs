@@ -12,7 +12,7 @@ use be_sdk_manifest::extension_of;
 
 use be_sdk_app_host::calls::{EditorCall, Outbound};
 
-pub(super) const MAX_CALLS: usize = 64;
+pub const MAX_CALLS: usize = 64;
 
 const WINDOWS_DESKTOP: [&str; 3] = ["windows", "programs", "power"];
 
@@ -26,7 +26,7 @@ pub fn run_as_desktop() {
 
 /// Whether this host offers a be3:desktop interface (`Wire::offering`): which it offers depends
 /// on the platform and on whether it runs as a desktop.
-pub(super) fn offered(interface: &str) -> bool {
+pub fn offered(interface: &str) -> bool {
     if extension_of(interface) != Some("be3:desktop") {
         return false;
     }
@@ -38,7 +38,7 @@ pub(super) fn offered(interface: &str) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Platform {
+pub enum Platform {
     Linux,
     Windows,
     Other,
@@ -56,7 +56,7 @@ impl Platform {
     }
 }
 
-pub(super) fn offers(interface: &str, platform: Platform, desktop: bool) -> bool {
+pub fn offers(interface: &str, platform: Platform, desktop: bool) -> bool {
     let name = interface
         .split_once('/')
         .map_or(interface, |(_, name)| name)
@@ -84,28 +84,28 @@ fn shell_only_call(started: &Started) -> bool {
         || be_sdk_api::requested::set_screen_input(started).is_some()
 }
 
-pub(super) type Published = HashMap<MethodId, Arc<Vec<u8>>>;
+pub type Published = HashMap<MethodId, Arc<Vec<u8>>>;
 
 #[derive(Default)]
-pub(super) struct Watched {
+pub struct Watched {
     reported: HashMap<MethodId, Option<Arc<Vec<u8>>>>,
     calls: Vec<Started>,
 }
 
 impl Watched {
     /// A watch that `starts_anew` is not told what was published before it opened.
-    pub(super) fn watch(&mut self, open: MethodId, published: Option<&Arc<Vec<u8>>>) {
+    pub fn watch(&mut self, open: MethodId, published: Option<&Arc<Vec<u8>>>) {
         let reported = self.reported.entry(open).or_default();
         if be_sdk_api::starts_anew(open) {
             *reported = published.cloned();
         }
     }
 
-    pub(super) fn unwatch(&mut self, open: MethodId) {
+    pub fn unwatch(&mut self, open: MethodId) {
         self.reported.remove(&open);
     }
 
-    pub(super) fn call(&mut self, started: Started, shell: bool) -> bool {
+    pub fn call(&mut self, started: Started, shell: bool) -> bool {
         if !shell && shell_only_call(&started) {
             return false;
         }
@@ -121,21 +121,21 @@ impl Watched {
         true
     }
 
-    pub(super) fn watches(&self, open: MethodId, shell: bool) -> bool {
+    pub fn watches(&self, open: MethodId, shell: bool) -> bool {
         self.reported.contains_key(&open) && (shell || !shell_only(open))
     }
 
-    pub(super) fn forget_reported(&mut self) {
+    pub fn forget_reported(&mut self) {
         for reported in self.reported.values_mut() {
             *reported = None;
         }
     }
 
-    pub(super) fn take_calls(&mut self, accept: &mut dyn FnMut(&Started) -> bool) {
+    pub fn take_calls(&mut self, accept: &mut dyn FnMut(&Started) -> bool) {
         self.calls.retain(|called| !accept(called));
     }
 
-    pub(super) fn report(
+    pub fn report(
         &mut self,
         instance: EditorInstanceId,
         shell: bool,

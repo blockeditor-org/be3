@@ -35,7 +35,7 @@ use super::{
 };
 use be_host_base::{host, performance};
 
-mod cuts;
+use be_host_blocks::cuts;
 mod network;
 mod services;
 

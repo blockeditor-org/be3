@@ -1,0 +1,14 @@
+//! What the host serves an editor of a block, apart from drawing it
+//! (plans/host_as_platform_adapter.md, 5e): built on by be-host-runtime, which serves its own
+//! apps' editors and those a root embeds (`Forwarded`), and, from 5e on, by the block stack's
+//! instance. It links no beui, wgpu or V8.
+//!
+//! - `heads`: the stored heads an editor's blocks follow (`Heads`), read off its thread.
+//! - `members`: a block's members by name, read off its thread (`Members`).
+//! - `published`: the interfaces the host publishes its editors, and which a platform offers.
+//! - `cuts`: where a cut block reference was cut from, so a paste can move it.
+
+pub mod cuts;
+pub mod heads;
+pub mod members;
+pub mod published;
