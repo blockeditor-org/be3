@@ -91,6 +91,9 @@ impl Handoff {
                 pressed,
             } => match pressed {
                 true => {
+                    // A new press abandons a hand-off still waiting: the clock that would end it
+                    // may stand still.
+                    self.handing = None;
                     self.held = Some(Held {
                         pointer: Pointer::Mouse,
                         down: pos,
@@ -108,6 +111,7 @@ impl Handoff {
                         .held
                         .is_none_or(|held| held.ended.is_some() || held.pointer == Pointer::Mouse) =>
                 {
+                    self.handing = None;
                     self.held = Some(Held {
                         pointer: Pointer::Touch(id),
                         down: pos,

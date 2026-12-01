@@ -245,7 +245,10 @@ impl Embedding {
     /// A child handed a view of its world (`pans`) hears it once it laid out with the view its
     /// new place hands it.
     pub(crate) fn hand_down(&mut self, within: Rect, layer: LayerId, size: (f32, f32), pans: bool) {
-        let laid = pans.then(|| laid_view(&self.apps, &self.windows, layer));
+        // One that never said what view it laid out with is not waited for.
+        let laid = pans
+            .then(|| laid_view(&self.apps, &self.windows, layer))
+            .filter(Option::is_some);
         if let Some(pointer) = self.handoff.hand(within, layer, size, laid) {
             let told = self.windows.hand_down(None, pointer, layer);
             self.forward(told);
