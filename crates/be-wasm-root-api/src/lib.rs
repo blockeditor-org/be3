@@ -31,7 +31,7 @@ pub use host::{
     HostStatistics, HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea,
     Leaving, LockState, MemberRole, MemberRow, MembersArea, MemoryMinutes, MemoryPoint, NewAccount,
     Notice, NoticeAction, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PlacedContent,
+    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedContent,
     PowerAction, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
     SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
     ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,

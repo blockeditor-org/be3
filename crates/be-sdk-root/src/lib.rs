@@ -219,7 +219,14 @@ impl Embedding {
                     .map(move |(editor, change)| (instance, editor, change))
             })
             .collect();
-        self.cameras.keep(specs, changes);
+        let live: Vec<u64> = self.apps.iter().map(Embedded::instance).collect();
+        let windows = &self.windows;
+        let cancels = self
+            .cameras
+            .keep(specs, changes, &live, |layer| windows.layer(None, layer));
+        camera::place(self.cameras.take_placed());
+        // The layer holding a press an editor handed its camera hears it cancelled.
+        self.forward(cancels);
     }
 
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
@@ -301,13 +308,17 @@ impl Embedding {
                 input::Input::Modifiers(modifiers) => Some((modifiers, event.time)),
                 _ => None,
             };
+            let raw = event.input.clone();
             let delivered = self.windows.route(window, vec![event]);
-            routed.extend(self.hand_intercepted(window, delivered, modifiers));
+            let mut delivered = self.hand_intercepted(window, delivered, modifiers);
+            // The gestures over a camera's content move it, and reach no app (`camera`).
+            if window.is_none() {
+                let windows = &self.windows;
+                delivered = self.cameras.gestures(&raw, delivered, |layer| windows.layer(None, layer));
+            }
+            routed.extend(delivered);
         }
-        // The gestures over a camera's content move it, and reach no app (`camera`).
-        if window.is_none() {
-            routed = self.cameras.gestures(routed);
-        }
+        camera::place(self.cameras.take_placed());
         routed.splice(0..0, lifted);
         self.carry();
         self.follow_files(window, &routed);

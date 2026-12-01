@@ -1086,6 +1086,18 @@ interface host {
     /// says so in `agents`' error.
     make-secret: async func(command: secret-command) -> option<core-secret>;
 
+    /// Which gestures over a pan-and-zoom editor's content move the root's
+    /// camera of it, as its manifest's `pan` capability says.
+    enum pan-mode {
+        /// The wheel, a pinch, and a middle or Space drag.
+        two-finger,
+        /// No gesture: only the editor's own controls move its view.
+        none,
+        /// Also a plain drag, or one finger, when the editor asks
+        /// (`view-change.pan-drag`) for a press on nothing of its own.
+        one-finger,
+    }
+
     /// What the root spawns to show a block: the staged app and its entry
     /// point, by the ids its manifest gives them.
     record editor-app {
@@ -1104,6 +1116,9 @@ interface host {
         /// handed the part of its world it shows (`place-content`) rather
         /// than laid out at that size and drawn at its place's zoom.
         pan-and-zoom: bool,
+        /// Which gestures over its content move the root's camera of it
+        /// (its manifest's `pan` capability).
+        pan: pan-mode,
         /// Whether the host shows the windows the editor opens from its
         /// main view as its own, as a desktop shows its shell's: the root
         /// asks the view with windows (`screen-request.windows`) and floats

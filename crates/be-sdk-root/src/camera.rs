@@ -9,14 +9,24 @@
 //! change tells the root's host the part of its world the editor shows (`host.place-content`,
 //! with the camera's scale), which hands it on to the editor (`editor-event.view-changed`).
 //!
+//! A gesture is the camera's only over its content: its area less the floating chrome its
+//! editor reports (`frame-report.floating`), as be-host's `gesture_area` is, so a wheel over
+//! the editor's sidebar scrolls the sidebar. It reads the pointer where the window has it,
+//! whichever layer the router handed the input to, so a gesture over a child it places is
+//! anchored where the pointer is over the camera's own content.
+//!
 //! A child placed by a parent (a card on a canvas, or one taking its placer's frame) keeps no
 //! camera, as under be-host: its view follows its place (`Children`).
 
+use std::collections::HashMap;
+
 use be_lib_geometry::{Pos2, Rect, Vec2};
-use be_lib_layers::LayerId;
-use be_lib_ui_types::input::{Input, Key, Modifiers, PointerButton, ScrollDelta, TouchpadGesture};
+use be_lib_layers::{Layer, LayerId, Surface};
+use be_lib_ui_types::input::{
+    Input, Key, Modifiers, PointerButton, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
+};
 use be_sdk_api::{EditorInstanceId, FitArea, ViewChange};
-use be_wasm_root_api::{PlacedContent, ViewRect, ViewSize, guest::host};
+use be_wasm_root_api::{PanMode, PlacedContent, ViewRect, ViewSize, guest::host};
 
 use crate::Delivery;
 
@@ -28,6 +38,9 @@ const SCROLL_LINE: f32 = 40.0;
 const SCROLL_PAGE: f32 = 800.0;
 /// How much a point of Ctrl and the wheel zooms, as be-host's camera does.
 const WHEEL_ZOOM: f32 = 0.002;
+/// How many moves an editor's asks keep while no camera takes them, as be-host's
+/// `HeldChanges` keeps.
+const KEPT_MOVES: usize = 16;
 
 /// What a camera is kept for, as a settle says: the editor and the screen holding its content.
 #[derive(Clone, Debug, PartialEq)]
@@ -41,15 +54,38 @@ pub(crate) struct CameraSpec {
     /// The layers of the children its views place, any number of levels deep: the gestures over
     /// them move this camera.
     pub covers: Vec<LayerId>,
+    /// The pan-and-zoom editors of the children its views place, any number of levels deep,
+    /// which keep no camera of their own: what they ask of one moves this camera, as be-host's
+    /// `CameraOwner` moves the nearest camera above a placed child.
+    pub placed: Vec<PlacedPanner>,
     /// The layer showing the screen that holds its content.
     pub layer: LayerId,
     /// Where its content shows in that screen, in the screen's points.
     pub area: Rect,
+    /// Where the screen's floating chrome (dock bars) takes input, in its points: no gesture
+    /// over it is the camera's.
+    pub floating: Vec<Rect>,
+    /// Which gestures move it, as the editor's manifest says.
+    pub pan: PanMode,
     /// The pixels per point the screen is painted at: the router hands a layer its input in
     /// those.
     pub raster: f32,
     /// The size its content wants, as it last told the shell.
     pub intrinsic: Option<Vec2>,
+}
+
+/// A pan-and-zoom editor a camera's editor places, which keeps no camera of its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PlacedPanner {
+    /// The handle of its app's instance, and the editor.
+    pub instance: u64,
+    pub editor: EditorInstanceId,
+    /// The layer showing its main view, and the pixels per point it is painted at: the points
+    /// its asks name are its view's.
+    pub layer: LayerId,
+    pub raster: f32,
+    /// Which gestures it reads: one that pans with one finger hands the camera its presses.
+    pub pan: PanMode,
 }
 
 /// Where a camera looks: its zoom, and how far the content's centre is from its area's.
@@ -71,21 +107,42 @@ impl Default for Viewport {
     }
 }
 
+/// The pointer a press or a drag is held by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pointer {
+    Mouse,
+    Finger(TouchId),
+}
+
+/// A press the editor holds on its layer, which its `pan-drag` hands the camera.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Press {
+    pointer: Pointer,
+    /// The layer it is held on, and its surface: they hear it cancelled once the camera takes
+    /// it over.
+    target: LayerId,
+    surface: Surface,
+    /// Where it went down and where it is now, in the camera's points.
+    from: Pos2,
+    at: Pos2,
+    /// Where it is now in its layer's pixels, as the editor last heard it.
+    heard: Pos2,
+}
+
 /// One editor's camera.
 #[derive(Debug)]
-pub(crate) struct Camera {
+struct Camera {
     spec: CameraSpec,
     viewport: Viewport,
     /// The fit the editor keeps (`view-change.keep-fitted`).
     fitted: Option<FitArea>,
     /// What the host was told last: the rect its content shows at, and the scale.
     told: Option<(Rect, f32)>,
-    /// A pan under way with the pointer, from where it last was, in the layer's pixels.
-    dragging: Option<Pos2>,
-    /// Where a press on its layer is held, in its pixels: an editor's `pan-drag` pans from it.
-    pressed: Option<Pos2>,
-    /// Where the pointer last was over its layer, in its pixels: Ctrl and the wheel zoom about it.
-    pointer: Option<Pos2>,
+    /// A pan under way, by the pointer holding it, from where it last was in the camera's
+    /// points.
+    dragging: Option<(Pointer, Pos2)>,
+    /// A press the editor holds on its layer.
+    pressed: Option<Press>,
     /// A touchpad pinch's spread when last heard, against when it began.
     pinch: f32,
 }
@@ -99,9 +156,12 @@ impl Camera {
             told: None,
             dragging: None,
             pressed: None,
-            pointer: None,
             pinch: 1.0,
         }
+    }
+
+    fn key(&self) -> (u64, EditorInstanceId) {
+        (self.spec.instance, self.spec.editor)
     }
 
     /// The size of the world it shows: its area's, or more where the content wants more.
@@ -150,7 +210,10 @@ impl Camera {
         self.viewport.pan = (content * 0.5 - centre.to_vec2()) * self.viewport.zoom;
     }
 
-    fn hear(&mut self, change: ViewChange) {
+    /// Hears what the editor asked of it, answering what the layer holding a press the editor
+    /// hands it hears: the press cancelled, as be-host's camera cancels it when it takes over.
+    fn hear(&mut self, change: ViewChange) -> Option<Delivery> {
+        let mut cancel = None;
         match change {
             ViewChange::Pan(by) => self.pan(by),
             ViewChange::Zoom { factor, anchor } => {
@@ -160,24 +223,80 @@ impl Camera {
             ViewChange::Fit => {
                 self.viewport.moved = false;
             }
-            ViewChange::PanDrag => {
-                if let Some(at) = self.pressed {
-                    self.dragging = Some(at);
-                }
+            // Only an editor that pans with one finger hands its presses over, as under be-host.
+            ViewChange::PanDrag if self.spec.pan == PanMode::OneFinger => {
+                cancel = self.take_press(self.spec.layer);
             }
+            ViewChange::PanDrag => {}
         }
         self.follow();
+        cancel
     }
 
-    /// Tells the host the part of its world the editor shows, once it changed.
-    fn tell(&mut self) {
+    /// Hears what `placed`, an editor its editor places, asked of a camera: a pan, a zoom about
+    /// a point of its view, or its press handed over. A fit is the placed editor's own, which
+    /// it asks as moves. `layer` answers each layer as the window was drawn last.
+    fn hear_placed<'a>(
+        &mut self,
+        placed: PlacedPanner,
+        change: ViewChange,
+        layer: &impl Fn(LayerId) -> Option<&'a Layer>,
+    ) -> Option<Delivery> {
+        let mut cancel = None;
+        match change {
+            ViewChange::Pan(by) => self.pan(by),
+            ViewChange::Zoom { factor, anchor } => {
+                // Its view's point where its layer shows it, in this camera's points.
+                let anchor = anchor.and_then(|at| {
+                    let shown = layer(placed.layer)?;
+                    let at = Pos2::new(at.x * placed.raster, at.y * placed.raster);
+                    self.local(shown.transform.apply(at), layer(self.spec.layer)?)
+                });
+                self.zoom(factor, anchor);
+            }
+            ViewChange::PanDrag if placed.pan == PanMode::OneFinger => {
+                cancel = self.take_press(placed.layer);
+            }
+            ViewChange::PanDrag | ViewChange::KeepFitted(_) | ViewChange::Fit => {}
+        }
+        self.follow();
+        cancel
+    }
+
+    /// Takes over the press held on `target`, if one is: it pans from then on until its
+    /// release, and the layer hears it cancelled, as be-host's camera cancels it.
+    fn take_press(&mut self, target: LayerId) -> Option<Delivery> {
+        let press = self.pressed.take_if(|press| press.target == target)?;
+        if press.at != press.from {
+            self.pan(press.at - press.from);
+        }
+        self.dragging = Some((press.pointer, press.at));
+        Some(Delivery {
+            target: press.target,
+            surface: press.surface,
+            input: match press.pointer {
+                Pointer::Mouse => Input::PointersCancelled,
+                Pointer::Finger(id) => Input::Touch {
+                    id,
+                    phase: TouchPhase::Cancel,
+                    pos: press.heard,
+                    force: None,
+                },
+            },
+            time: None,
+            modifiers: Modifiers::NONE,
+        })
+    }
+
+    /// What to tell the host of the part of its world the editor shows, once it changed.
+    fn tell(&mut self) -> Option<PlacedContent> {
         let shown = (self.shown(), self.viewport.zoom);
         if self.told == Some(shown) {
-            return;
+            return None;
         }
         self.told = Some(shown);
         let (rect, zoom) = shown;
-        let told = host::place_content(PlacedContent {
+        Some(PlacedContent {
             instance: self.spec.instance,
             editor: self.spec.editor.0,
             content: ViewRect {
@@ -191,22 +310,66 @@ impl Camera {
                 height: size.y,
             }),
             scale: Some(zoom),
-        });
-        be_wasm_ops::guest::spawn(async move {
-            // A host that stopped answering stops the root too.
-            let _ = told.await;
-        });
+        })
     }
 
-    /// Whether `at`, in its layer's pixels, is over its content.
-    fn over(&self, at: Pos2) -> bool {
+    /// `at`, in the window's points, in its screen's points, where its layer shows.
+    fn local(&self, at: Pos2, layer: &Layer) -> Option<Pos2> {
         let raster = self.spec.raster.max(f32::EPSILON);
-        self.spec.area.contains(Pos2::new(at.x / raster, at.y / raster))
+        let local = layer.local(at)?;
+        Some(Pos2::new(local.x / raster, local.y / raster))
     }
 
-    fn points(&self, at: Pos2) -> Pos2 {
-        let raster = self.spec.raster.max(f32::EPSILON);
-        Pos2::new(at.x / raster, at.y / raster)
+    /// Whether a gesture at `at`, in its screen's points, is its: over its content and not over
+    /// its editor's floating chrome, with gestures to read.
+    fn grants(&self, at: Pos2) -> bool {
+        self.spec.pan != PanMode::None
+            && self.spec.area.contains(at)
+            && !self.spec.floating.iter().any(|rect| rect.contains(at))
+    }
+}
+
+/// What an editor asked of its camera while none was kept for it (it was not shown yet), kept
+/// until one is, compacted as be-host's `HeldChanges` keeps them: the latest `keep-fitted`, a
+/// `fit`, which clears the moves before it, then a capped run of moves.
+#[derive(Debug, Default)]
+struct Held {
+    keep_fitted: Option<Option<FitArea>>,
+    fit: bool,
+    moves: Vec<ViewChange>,
+}
+
+impl Held {
+    fn hold(&mut self, change: ViewChange) {
+        match change {
+            ViewChange::KeepFitted(area) => self.keep_fitted = Some(area),
+            ViewChange::Fit => {
+                self.fit = true;
+                self.moves.clear();
+            }
+            ViewChange::Pan(by) => match self.moves.last_mut() {
+                Some(ViewChange::Pan(last)) => *last += by,
+                _ => self.moves.push(change),
+            },
+            ViewChange::Zoom { factor, anchor } => match self.moves.last_mut() {
+                Some(ViewChange::Zoom {
+                    factor: last,
+                    anchor: at,
+                }) if *at == anchor => *last *= factor,
+                _ => self.moves.push(change),
+            },
+            // A live gesture no camera follows is not replayed later.
+            ViewChange::PanDrag => {}
+        }
+        if self.moves.len() > KEPT_MOVES {
+            self.moves.remove(0);
+        }
+    }
+
+    fn changes(self) -> impl Iterator<Item = ViewChange> {
+        let keep = self.keep_fitted.map(ViewChange::KeepFitted);
+        let fit = self.fit.then_some(ViewChange::Fit);
+        keep.into_iter().chain(fit).chain(self.moves)
     }
 }
 
@@ -215,22 +378,32 @@ impl Camera {
 #[derive(Debug, Default)]
 pub(crate) struct Cameras {
     cameras: Vec<Camera>,
-    /// Where each block's camera looked when it was let go of last.
-    remembered: Vec<([u8; 16], Viewport)>,
+    /// Where each block's camera looked when it last moved or was let go of.
+    remembered: HashMap<[u8; 16], Viewport>,
+    /// What editors asked of a camera not kept yet.
+    held: HashMap<(u64, EditorInstanceId), Held>,
+    /// What to tell the host since last taken (`take_placed`).
+    placed: Vec<PlacedContent>,
     /// Whether Space is held: a drag over a camera's content pans it then.
     space: bool,
-    modifiers: Modifiers,
+    /// Where the mouse pointer is in the main window, in its points: the wheel and a pinch read
+    /// it.
+    pointer: Option<Pos2>,
 }
 
 impl Cameras {
     /// Keeps a camera for each of `specs`, made as one first shows and let go of once it no
-    /// longer does, hears what each editor asked of its camera (`changes`), and tells the host
-    /// of each that changed.
-    pub(crate) fn keep(
+    /// longer does, hears what each editor asked of its camera (`changes`), keeping what one not
+    /// kept yet asked until it is while its instance is among `live`, and tells the host of each
+    /// that changed. Answers what the layers holding presses an editor handed its camera hear:
+    /// the press cancelled.
+    pub(crate) fn keep<'a>(
         &mut self,
         specs: Vec<CameraSpec>,
         changes: Vec<(u64, EditorInstanceId, ViewChange)>,
-    ) {
+        live: &[u64],
+        layer: impl Fn(LayerId) -> Option<&'a Layer>,
+    ) -> Vec<Delivery> {
         let mut kept = Vec::with_capacity(specs.len());
         for spec in specs {
             let mut camera = match self.cameras.iter().position(|camera| {
@@ -239,11 +412,11 @@ impl Cameras {
                 Some(at) => self.cameras.swap_remove(at),
                 None => {
                     let mut camera = Camera::new(spec.clone());
-                    if let Some((_, viewport)) = spec
+                    if let Some(viewport) = spec
                         .block
-                        .and_then(|block| self.remembered.iter().find(|(held, _)| *held == block))
+                        .and_then(|block| self.remembered.get(&block).copied())
                     {
-                        camera.viewport = *viewport;
+                        camera.viewport = viewport;
                     }
                     camera
                 }
@@ -252,72 +425,198 @@ impl Cameras {
             kept.push(camera);
         }
         for gone in std::mem::replace(&mut self.cameras, kept) {
-            self.remember(&gone);
+            if let Some(block) = gone.spec.block {
+                self.remembered.insert(block, gone.viewport);
+            }
         }
-        for camera in &self.cameras {
-            let (block, viewport) = (camera.spec.block, camera.viewport);
-            if let Some(block) = block {
-                self.remembered.retain(|(held, _)| *held != block);
-                self.remembered.push((block, viewport));
+        let mut cancels = Vec::new();
+        // What an editor asked before a camera was kept for it goes first.
+        let held: Vec<(u64, EditorInstanceId)> = self
+            .held
+            .keys()
+            .copied()
+            .filter(|key| self.owner(*key).is_some())
+            .collect();
+        for key in held {
+            for change in self.held.remove(&key).into_iter().flat_map(Held::changes) {
+                cancels.extend(self.route(key, change, &layer));
             }
         }
         for (instance, editor, change) in changes {
-            if let Some(camera) = self
-                .cameras
-                .iter_mut()
-                .find(|camera| (camera.spec.instance, camera.spec.editor) == (instance, editor))
-            {
-                camera.hear(change);
+            let key = (instance, editor);
+            match self.owner(key) {
+                Some(_) => cancels.extend(self.route(key, change, &layer)),
+                None => self.held.entry(key).or_default().hold(change),
             }
         }
+        self.held.retain(|(instance, _), _| live.contains(instance));
+        self.settled();
+        cancels
+    }
+
+    /// Follows each camera's fit and tells the host of each that moved, remembering where it
+    /// looks.
+    fn settled(&mut self) {
         for camera in &mut self.cameras {
             camera.follow();
-            camera.tell();
+            if let Some(placed) = camera.tell() {
+                if let Some(block) = camera.spec.block {
+                    self.remembered.insert(block, camera.viewport);
+                }
+                self.placed.push(placed);
+            }
         }
     }
 
-    fn remember(&mut self, camera: &Camera) {
-        if let Some(block) = camera.spec.block {
-            self.remembered.retain(|(held, _)| *held != block);
-            self.remembered.push((block, camera.viewport));
+    /// The camera what `key`'s editor asks of a camera goes to: its own, else that of the
+    /// nearest editor placing it, and how it is placed there.
+    fn owner(&self, key: (u64, EditorInstanceId)) -> Option<(usize, Option<PlacedPanner>)> {
+        if let Some(own) = self.cameras.iter().position(|camera| camera.key() == key) {
+            return Some((own, None));
+        }
+        let placing: Vec<(usize, PlacedPanner)> = self
+            .cameras
+            .iter()
+            .enumerate()
+            .filter_map(|(index, camera)| {
+                let placed = camera
+                    .spec
+                    .placed
+                    .iter()
+                    .find(|placed| (placed.instance, placed.editor) == key)?;
+                Some((index, *placed))
+            })
+            .collect();
+        // The innermost: placed within none of the others.
+        placing
+            .iter()
+            .find(|(index, _)| {
+                let covers = &self.cameras[*index].spec.covers;
+                !placing
+                    .iter()
+                    .any(|(other, _)| covers.contains(&self.cameras[*other].spec.layer))
+            })
+            .map(|(index, placed)| (*index, Some(*placed)))
+    }
+
+    /// Moves the camera `key`'s editor asks of (`owner`) as it asked.
+    fn route<'a>(
+        &mut self,
+        key: (u64, EditorInstanceId),
+        change: ViewChange,
+        layer: &impl Fn(LayerId) -> Option<&'a Layer>,
+    ) -> Option<Delivery> {
+        let (index, placed) = self.owner(key)?;
+        let camera = &mut self.cameras[index];
+        match placed {
+            None => camera.hear(change),
+            Some(placed) => camera.hear_placed(placed, change, layer),
         }
     }
 
-    /// Takes the gestures over a camera's content out of `routed`, the deliveries one window's
-    /// input made, and moves the camera: the editor never hears them, as under be-host, where
-    /// they are the host's.
-    pub(crate) fn gestures(&mut self, routed: Vec<Delivery>) -> Vec<Delivery> {
+    /// What to tell the host since last taken (`host.place-content`), in order.
+    pub(crate) fn take_placed(&mut self) -> Vec<PlacedContent> {
+        std::mem::take(&mut self.placed)
+    }
+
+    /// The camera the pointer at `at`, in the window's points, gestures over through a delivery
+    /// to `target`: the outermost of those whose layer is or places `target`, whose content
+    /// the pointer is over.
+    fn claimant<'a>(
+        &self,
+        target: LayerId,
+        at: Option<Pos2>,
+        layer: &impl Fn(LayerId) -> Option<&'a Layer>,
+    ) -> Option<(usize, Pos2)> {
+        let at = at?;
+        let over: Vec<(usize, Pos2)> = self
+            .cameras
+            .iter()
+            .enumerate()
+            .filter(|(_, camera)| camera.spec.layer == target || camera.spec.covers.contains(&target))
+            .filter_map(|(index, camera)| {
+                let local = camera.local(at, layer(camera.spec.layer)?)?;
+                camera.grants(local).then_some((index, local))
+            })
+            .collect();
+        over.iter()
+            .find(|(index, _)| {
+                let layer = self.cameras[*index].spec.layer;
+                !over
+                    .iter()
+                    .any(|(other, _)| self.cameras[*other].spec.covers.contains(&layer))
+            })
+            .copied()
+    }
+
+    /// Takes the gestures over a camera's content out of `routed`, the deliveries the main
+    /// window's input `raw` made, and moves the camera: the editor never hears them, as under
+    /// be-host, where they are the host's. `layer` answers each layer as the window was drawn
+    /// last.
+    pub(crate) fn gestures<'a>(
+        &mut self,
+        raw: &Input,
+        routed: Vec<Delivery>,
+        layer: impl Fn(LayerId) -> Option<&'a Layer>,
+    ) -> Vec<Delivery> {
+        let touch = match raw {
+            Input::PointerMoved(at) | Input::PointerButton { pos: at, .. } => {
+                self.pointer = Some(*at);
+                None
+            }
+            Input::Touch { pos, .. } => Some(*pos),
+            _ => None,
+        };
+        // Where the input is in the window: a finger's own, else the mouse's.
+        let at = touch.or(self.pointer);
         let mut out = Vec::with_capacity(routed.len());
         let mut moved = false;
         for delivery in routed {
             match &delivery.input {
-                Input::Modifiers(modifiers) => self.modifiers = *modifiers,
                 Input::Key(stroke) if stroke.key == Some(Key::Space) && !stroke.repeat => {
                     self.space = stroke.pressed;
                 }
                 Input::Focus(false) => self.space = false,
                 _ => {}
             }
-            // Over a child it places, only the wheel and a pinch are its: the rest is the child's.
-            let covered = |camera: &&mut Camera| camera.spec.covers.contains(&delivery.target);
-            let wheel = matches!(
-                delivery.input,
-                Input::Scroll(_) | Input::Zoom(_) | Input::Touchpad(TouchpadGesture::Pinched { .. })
-            );
-            // The outermost camera takes it: one covering the layer before the layer's own.
-            let at = match wheel {
-                true => self.cameras.iter_mut().position(|camera| covered(&camera)),
-                false => None,
+            let pointer = match &delivery.input {
+                Input::PointerMoved(_) | Input::PointerButton { .. } => Some(Pointer::Mouse),
+                Input::Touch { id, .. } => Some(Pointer::Finger(*id)),
+                _ => None,
+            };
+            // A pan under way takes what its pointer does, wherever the router sends it.
+            if let Some(camera) = self.cameras.iter_mut().find(|camera| {
+                camera
+                    .dragging
+                    .is_some_and(|(held, _)| Some(held) == pointer)
+            }) {
+                let now = at.and_then(|at| camera.local(at, layer(camera.spec.layer)?));
+                let ended = match &delivery.input {
+                    Input::PointerButton { pressed, .. } => !*pressed,
+                    Input::Touch { phase, .. } => {
+                        matches!(phase, TouchPhase::End | TouchPhase::Cancel)
+                    }
+                    _ => false,
+                };
+                if let (Some((held, from)), Some(now)) = (camera.dragging, now) {
+                    if now != from {
+                        camera.pan(now - from);
+                        moved = true;
+                    }
+                    camera.dragging = Some((held, now));
+                }
+                if ended {
+                    camera.dragging = None;
+                }
+                continue;
             }
-            .or_else(|| {
-                self.cameras
-                    .iter()
-                    .position(|camera| camera.spec.layer == delivery.target)
-            });
-            let Some(camera) = at.map(|at| &mut self.cameras[at]) else {
+            // A press the editor holds on its own layer, which its `pan-drag` hands the camera.
+            self.note_press(&delivery, at, &layer);
+            let Some((index, local)) = self.claimant(delivery.target, at, &layer) else {
                 out.push(delivery);
                 continue;
             };
+            let camera = &mut self.cameras[index];
             let raster = camera.spec.raster.max(f32::EPSILON);
             let taken = match &delivery.input {
                 Input::Scroll(delta) => {
@@ -326,18 +625,14 @@ impl Cameras {
                         ScrollDelta::Lines(by) => by * SCROLL_LINE,
                         ScrollDelta::Pages(by) => by * SCROLL_PAGE,
                     };
-                    match self.modifiers.ctrl && by.y != 0.0 {
-                        true => {
-                            let anchor = camera.pointer.map(|at| camera.points(at));
-                            camera.zoom((by.y * WHEEL_ZOOM).exp(), anchor);
-                        }
+                    match delivery.modifiers.ctrl && by.y != 0.0 {
+                        true => camera.zoom((by.y * WHEEL_ZOOM).exp(), Some(local)),
                         false => camera.pan(by),
                     }
                     true
                 }
                 Input::Zoom(factor) => {
-                    let anchor = camera.pointer.map(|at| camera.points(at));
-                    camera.zoom(*factor, anchor);
+                    camera.zoom(*factor, Some(local));
                     true
                 }
                 Input::Touchpad(TouchpadGesture::PinchBegan(_)) => {
@@ -347,43 +642,22 @@ impl Cameras {
                 Input::Touchpad(TouchpadGesture::Pinched { delta, scale, .. }) => {
                     let factor = scale / camera.pinch.max(f32::EPSILON);
                     camera.pinch = *scale;
-                    let anchor = camera.pointer.map(|at| camera.points(at));
-                    camera.zoom(factor, anchor);
+                    camera.zoom(factor, Some(local));
                     camera.pan(*delta / raster);
                     true
                 }
                 Input::Touchpad(TouchpadGesture::PinchEnded(_)) => true,
                 Input::PointerButton {
-                    pos,
                     button,
                     pressed: true,
-                } if camera.over(*pos)
-                    && (*button == PointerButton::Middle
-                        || (*button == PointerButton::Primary && self.space)) =>
+                    ..
+                } if *button == PointerButton::Middle
+                    || (*button == PointerButton::Primary && self.space) =>
                 {
-                    camera.dragging = Some(*pos);
+                    // The editor heard no press: the camera holds none of its.
+                    camera.pressed = None;
+                    camera.dragging = Some((Pointer::Mouse, local));
                     true
-                }
-                Input::PointerButton { pos, pressed, .. } => {
-                    camera.pressed = pressed.then_some(*pos);
-                    match (camera.dragging, *pressed) {
-                        (Some(_), false) => {
-                            camera.dragging = None;
-                            true
-                        }
-                        _ => false,
-                    }
-                }
-                Input::PointerMoved(at) => {
-                    camera.pointer = Some(*at);
-                    match camera.dragging {
-                        Some(from) => {
-                            camera.pan((*at - from) / raster);
-                            camera.dragging = Some(*at);
-                            true
-                        }
-                        None => false,
-                    }
                 }
                 _ => false,
             };
@@ -395,10 +669,89 @@ impl Cameras {
             }
         }
         if moved {
-            for camera in &mut self.cameras {
-                camera.tell();
-            }
+            self.settled();
         }
         out
     }
+
+    /// Keeps track of a press an editor holds on the layer its camera shows, as `delivery`
+    /// starts, moves or ends it.
+    fn note_press<'a>(
+        &mut self,
+        delivery: &Delivery,
+        at: Option<Pos2>,
+        layer: &impl Fn(LayerId) -> Option<&'a Layer>,
+    ) {
+        let Some(camera) = self.cameras.iter_mut().find(|camera| {
+            camera.spec.layer == delivery.target
+                || camera
+                    .spec
+                    .placed
+                    .iter()
+                    .any(|placed| placed.layer == delivery.target)
+        }) else {
+            return;
+        };
+        let now = at.and_then(|at| camera.local(at, layer(camera.spec.layer)?));
+        let (pointer, heard, phase) = match &delivery.input {
+            Input::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+            } => (
+                Pointer::Mouse,
+                *pos,
+                match pressed {
+                    true => TouchPhase::Start,
+                    false => TouchPhase::End,
+                },
+            ),
+            Input::PointerMoved(pos) => (Pointer::Mouse, *pos, TouchPhase::Move),
+            Input::Touch { id, phase, pos, .. } => (Pointer::Finger(*id), *pos, *phase),
+            _ => return,
+        };
+        match phase {
+            TouchPhase::Start if camera.pressed.is_none() => {
+                if let Some(now) = now {
+                    camera.pressed = Some(Press {
+                        pointer,
+                        target: delivery.target,
+                        surface: delivery.surface,
+                        from: now,
+                        at: now,
+                        heard,
+                    });
+                }
+            }
+            TouchPhase::Move => {
+                if let (Some(press), Some(now)) = (
+                    camera.pressed.as_mut().filter(|press| press.pointer == pointer),
+                    now,
+                ) {
+                    press.at = now;
+                    press.heard = heard;
+                }
+            }
+            TouchPhase::End | TouchPhase::Cancel => {
+                if camera.pressed.is_some_and(|press| press.pointer == pointer) {
+                    camera.pressed = None;
+                }
+            }
+            TouchPhase::Start => {}
+        }
+    }
 }
+
+/// Tells the root's host where each editor's content shows (`host.place-content`).
+pub(crate) fn place(placed: Vec<PlacedContent>) {
+    for placed in placed {
+        let told = host::place_content(placed);
+        be_wasm_ops::guest::spawn(async move {
+            // A host that stopped answering stops the root too.
+            let _ = told.await;
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests;

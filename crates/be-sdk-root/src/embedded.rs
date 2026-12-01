@@ -92,6 +92,8 @@ pub struct Hosted {
     pub preview: bool,
     /// Whether the editor pans and zooms its own world (`host.editor-of`'s `pan-and-zoom`).
     pub pan_and_zoom: bool,
+    /// Which gestures over its content move its camera (`host.editor-of`'s `pan`).
+    pub pan: be_wasm_root_api::PanMode,
     /// The editor, as its app's manifest names it (`host.editor-of`'s `editor`).
     pub shows: [u8; 16],
     /// Whether the host shows the windows it opens from its main view as its own, which the
@@ -220,6 +222,9 @@ struct State {
     /// Where each screen holds its editor's content, as its last layout's frame report said:
     /// none for a view that holds none (a dock bar of its tools).
     contents: HashMap<ScreenId, Option<Insets>>,
+    /// Where each screen's overlays take input (its floating chrome, dock bars), in its points,
+    /// as its last layout's frame report said (`frame-report.floating`).
+    floats: HashMap<ScreenId, Vec<Rect>>,
     /// The opaque color each screen's view is cleared to, as its last report said
     /// (`frame-report.backdrop`), and that of the last report of a view it does not anchor, which
     /// backs a screen not reported yet (`Embedded::backdrop`), as be-host backs it.
@@ -305,6 +310,7 @@ impl Embedded {
         let name = editor.name;
         let preview = editor.preview;
         let pan_and_zoom = editor.pan_and_zoom;
+        let pan = editor.pan;
         let hosts_windows = editor.hosts_windows;
         let shows = editor.editor;
         let app = Self::spawn_app(editor.app, editor.module, spawn.surface, spawn.fonts, now);
@@ -322,6 +328,7 @@ impl Embedded {
             name,
             preview,
             pan_and_zoom,
+            pan,
             shows,
             hosts_windows,
         })
@@ -581,6 +588,7 @@ impl Embedded {
             view_changes: Vec::new(),
             bars: HashSet::default(),
             contents: HashMap::default(),
+            floats: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
             used: HashMap::default(),
@@ -697,6 +705,12 @@ impl Embedded {
     /// layout said: none for a view that holds none, or one not laid out yet.
     pub fn content(&self, screen: ScreenId) -> Option<Insets> {
         self.state.borrow().contents.get(&screen).copied().flatten()
+    }
+
+    /// Where its screen `screen`'s overlays take input (its floating chrome), in the screen's
+    /// points, as its last layout said: a camera takes no gesture over them.
+    pub fn floating(&self, screen: ScreenId) -> Vec<Rect> {
+        self.state.borrow().floats.get(&screen).cloned().unwrap_or_default()
     }
 
     /// The screens it was asked for last.
@@ -1708,6 +1722,7 @@ impl State {
                 self.painted.retain(|screen, _| laid_out(screen));
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
+                self.floats.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
                 self.bars.retain(laid_out);
                 self.actions.retain(|screen, _| laid_out(screen));
@@ -1775,6 +1790,7 @@ impl State {
                 let mut rekept = false;
                 for report in &commit.reports {
                     self.contents.insert(report.screen, report.content);
+                    self.floats.insert(report.screen, report.floating.clone());
                     self.backdrops
                         .insert(report.screen, report.backdrop.clone());
                     if report.anchored.is_none() && report.backdrop.is_some() {
