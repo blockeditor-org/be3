@@ -996,9 +996,10 @@ impl ServerStore {
             // holds (`Write::trims_journal_to`): never the head it goes on, and the publish must
             // hold it (checked before it is written). Only a merge names another: a commit that
             // merges nothing holds no other commit, only its content.
-            if !base.commit.is_some_and(|base| {
-                base == commit || (parents.len() > 1 && Some(base) != expected)
-            }) {
+            if !base
+                .commit
+                .is_some_and(|base| base == commit || (parents.len() > 1 && Some(base) != expected))
+            {
                 return Err(ServerError::Refused(
                     ErrorCode::InvalidRequest,
                     "a journal base names the commit published, or for a merge, a commit it holds other than the head it goes on".into(),

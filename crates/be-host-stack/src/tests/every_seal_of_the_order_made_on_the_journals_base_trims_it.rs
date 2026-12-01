@@ -36,7 +36,9 @@ fn every_seal_of_the_order_made_on_the_journals_base_trims_it() {
             count += 16;
             wait_for_count(block, count);
             flush();
-            wait_until("sealed an edit offline above it", |shared| shared.waiting > 1);
+            wait_until("sealed an edit offline above it", |shared| {
+                shared.waiting > 1
+            });
         }
         if renamed {
             runtime().block_on(async {

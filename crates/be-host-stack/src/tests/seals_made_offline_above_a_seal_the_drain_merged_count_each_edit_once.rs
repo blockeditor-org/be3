@@ -28,7 +28,9 @@ fn seals_made_offline_above_a_seal_the_drain_merged_count_each_edit_once() {
     add(block, 3);
     wait_for_count(block, 6);
     flush();
-    wait_until("sealed the second edit offline", |shared| shared.waiting > 1);
+    wait_until("sealed the second edit offline", |shared| {
+        shared.waiting > 1
+    });
     add(block, 5);
     wait_for_count(block, 11);
     flush();

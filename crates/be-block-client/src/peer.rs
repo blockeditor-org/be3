@@ -4545,10 +4545,7 @@ impl<S: ObjectStore> Peer<S> {
         let mut chunks = Vec::new();
         for parent in brought {
             chunks.push(parent.hash());
-            chunks.extend(
-                self.objects_of(&self.commits.get(parent)?.manifest)
-                    .await?,
-            );
+            chunks.extend(self.objects_of(&self.commits.get(parent)?.manifest).await?);
         }
         Ok(chunks)
     }

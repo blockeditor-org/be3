@@ -304,7 +304,8 @@ impl Server {
                 })
             })
             .unwrap_or_else(|error| panic!("the test server's journal did not read: {error}"));
-        rows.next().transpose()
+        rows.next()
+            .transpose()
             .unwrap_or_else(|error| panic!("the test server's journal did not read: {error}"))
     }
 
