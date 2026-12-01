@@ -67,7 +67,7 @@ fn a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back() 
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(count)
+            .api::<unstyled::CompositeItemApi>(count)
             .focused()
             .get()
     );
@@ -106,7 +106,7 @@ fn a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back() 
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(move_to)
+            .api::<unstyled::CompositeItemApi>(move_to)
             .focused()
             .get(),
         "going back lands on the item that opened the page"
