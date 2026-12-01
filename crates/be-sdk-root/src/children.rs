@@ -2378,7 +2378,11 @@ impl Children {
             let (Some((app, editor)), Some(layer)) = (child.hosted(), child.shown_layer()) else {
                 continue;
             };
+            // One taking its placer's frame keeps its moves: the root hands it its place as its
+            // view, where be-host hands it the frame, so a reveal it asks could never be met by
+            // moving its placer and would move it on and on (an inner canvas's new text).
             if !child.previewed()
+                && !child.framing
                 && child.editor.pans()
                 && let Some(request) = child.request()
             {
