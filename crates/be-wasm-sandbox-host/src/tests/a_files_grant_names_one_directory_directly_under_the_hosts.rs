@@ -6,6 +6,7 @@ fn a_files_grant_names_one_directory_directly_under_the_hosts() {
     let mut pump = Pump::granting(Capabilities {
         net: None,
         files: Some(root.join("granted")),
+        ..Capabilities::default()
     });
     let names = ["..", ".", "a/b", "", "/data", "C:", "a\\b"];
     let started = pump.run(async move {

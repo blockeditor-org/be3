@@ -6,6 +6,7 @@ fn a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spa
     let mut pump = Pump::granting(Capabilities {
         net: Some(Arc::new(Loopback)),
         files: Some(root.clone()),
+        ..Capabilities::default()
     });
     let reports = pump.run(async {
         let instance = guest::sandbox::Instance::new(

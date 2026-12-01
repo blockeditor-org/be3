@@ -210,11 +210,12 @@ pub struct Grants {
     pub net: Option<()>,
     pub timers: bool,
     pub files: Option<std::path::PathBuf>,
+    pub interfaces: Vec<()>,
 }
 
 impl Grants {
     fn is_empty(&self) -> bool {
-        self.net.is_none() && !self.timers && self.files.is_none()
+        self.net.is_none() && !self.timers && self.files.is_none() && self.interfaces.is_empty()
     }
 }
 

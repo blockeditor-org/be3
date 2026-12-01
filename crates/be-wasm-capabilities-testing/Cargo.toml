@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 
 [lints]
 workspace = true

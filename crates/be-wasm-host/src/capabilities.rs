@@ -42,14 +42,39 @@ pub struct Grants {
     pub timers: bool,
     /// A directory preopened to it as `/data`, which must exist.
     pub files: Option<PathBuf>,
+    /// Interfaces beside `be3:capabilities` answered at its end as these are, each made on its
+    /// thread as it starts (`Interface`): the sandbox, for the block stack's type modules.
+    pub interfaces: Vec<MakeInterface>,
 }
 
 impl Grants {
     /// Whether it grants nothing.
     pub fn is_empty(&self) -> bool {
-        self.net.is_none() && !self.timers && self.files.is_none()
+        self.net.is_none() && !self.timers && self.files.is_none() && self.interfaces.is_empty()
     }
 }
+
+/// An interface beside `be3:capabilities` an instance is granted, answered at its end of its
+/// channel on its thread as the capabilities are, never through its spawner: be-wasm-sandbox-host's
+/// `Server` for the block stack's type modules. Its calls' frames are routed to it by their method
+/// (`accepts`) and their op (`serves`).
+pub trait Interface {
+    /// Whether `started`, whose arguments are left out, is one of its calls.
+    fn accepts(&self, started: &Started) -> bool;
+    /// Whether it serves `op`: a call it took or a resource it made, until it answered or ended.
+    fn serves(&self, op: OpId) -> bool;
+    /// Takes one of its calls, answering it onto `connection` now or later (`poll`).
+    fn call(&mut self, started: Started, connection: &mut Connection);
+    /// The guest canceled `op`, which it serves.
+    fn canceled(&mut self, op: OpId, connection: &mut Connection);
+    /// Answers what finished since, onto `connection`.
+    fn poll(&mut self, connection: &mut Connection);
+}
+
+/// Makes an instance's `Interface` as it starts, given what asks for a step of the instance's own
+/// (for an answer that arrived from another thread), after which the interface is polled.
+pub type MakeInterface =
+    Arc<dyn Fn(Arc<dyn Fn() + Send + Sync>) -> Box<dyn Interface> + Send + Sync>;
 
 /// An answer that came back from another thread, waiting for the guest's next step.
 enum Arrived {
@@ -185,11 +210,22 @@ struct Serving {
     sleeping: HashMap<OpId, (Answer<()>, Arc<AtomicBool>)>,
     /// What the host connection answered, for the guest's next step.
     ready: Vec<Vec<u8>>,
+    /// The other interfaces it was granted (`Grants::interfaces`).
+    interfaces: Vec<Box<dyn Interface>>,
 }
 
 impl Serving {
     fn new(grants: Grants, inbox: Inbox) -> Self {
+        let interfaces = grants
+            .interfaces
+            .iter()
+            .map(|make| {
+                let inbox = inbox.clone();
+                make(Arc::new(move || inbox.step()))
+            })
+            .collect();
         Self {
+            interfaces,
             grants,
             inbox,
             connection: Connection::new(Side::Host),
@@ -219,16 +255,20 @@ impl Serving {
                     method,
                     args: Vec::new(),
                 };
-                NetCall::accepts(&started) || TimersCall::accepts(&started)
+                NetCall::accepts(&started)
+                    || TimersCall::accepts(&started)
+                    || self.interfaces.iter().any(|interface| interface.accepts(&started))
             }
-            Peeked::Cancel { op } | Peeked::Credit { op } => self.serves(op),
+            Peeked::Cancel { op } | Peeked::Credit { op } => {
+                self.serves(op) || self.interfaces.iter().any(|interface| interface.serves(op))
+            }
             Peeked::Yield | Peeked::Complete => false,
         }
     }
 
-    /// A capability call's start, with no parent unless the parent is one of its own sockets, held
-    /// or `starting` in this batch (a socket's calls are started under it, which is how they name
-    /// it). A guest may start a call
+    /// A capability call's start, with no parent unless the parent is one of its own resources (a
+    /// socket, an interface's), held or `starting` in this batch (a resource's calls are started
+    /// under it, which is how they name it). A guest may start a call
     /// under an op its spawner started (as an editor's calls run under its editor's op), which the
     /// host's connection never saw and would end the call for at once: the call is the
     /// instance's own, and the guest's connection cancels it itself when that parent ends.
@@ -243,7 +283,11 @@ impl Serving {
         else {
             return (frame, None);
         };
-        let ours = |parent: &OpId| self.sockets.contains_key(parent) || starting.contains(parent);
+        let ours = |parent: &OpId| {
+            self.sockets.contains_key(parent)
+                || starting.contains(parent)
+                || self.interfaces.iter().any(|interface| interface.serves(*parent))
+        };
         if parent.is_none_or(|parent| ours(&parent)) {
             return (frame, Some(op));
         }
@@ -296,6 +340,9 @@ impl Serving {
 
     /// Takes in what arrived from other threads.
     fn take_arrived(&mut self) {
+        for interface in &mut self.interfaces {
+            interface.poll(&mut self.connection);
+        }
         for arrived in self.inbox.take() {
             match arrived {
                 Arrived::Socket(socket, event) => {
@@ -353,10 +400,27 @@ impl Serving {
                     }
                 }
                 Incoming::Started(started) => {
-                    self.connection
-                        .complete(started.op, Outcome::Err(OpError::Unsupported));
+                    match self
+                        .interfaces
+                        .iter_mut()
+                        .find(|interface| interface.accepts(&started))
+                    {
+                        Some(interface) => interface.call(started, &mut self.connection),
+                        None => self
+                            .connection
+                            .complete(started.op, Outcome::Err(OpError::Unsupported)),
+                    }
                 }
-                Incoming::Canceled { op } => self.canceled(op),
+                Incoming::Canceled { op } => {
+                    match self
+                        .interfaces
+                        .iter_mut()
+                        .find(|interface| interface.serves(op))
+                    {
+                        Some(interface) => interface.canceled(op, &mut self.connection),
+                        None => self.canceled(op),
+                    }
+                }
                 Incoming::Yielded { .. }
                 | Incoming::Completed { .. }
                 | Incoming::Credited { .. } => {}

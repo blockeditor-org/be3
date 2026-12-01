@@ -5,6 +5,7 @@ fn a_socket_that_does_not_open_ends_what_waits_on_it() {
     let mut pump = Pump::granting(Capabilities {
         net: Some(Arc::new(Loopback)),
         files: None,
+        ..Capabilities::default()
     });
     let reports = pump.run(async {
         let instance = guest::sandbox::Instance::new(

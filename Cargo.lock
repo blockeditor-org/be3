@@ -3346,6 +3346,7 @@ dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-guest-abi",
  "be-wasm-ops",
+ "be-wasm-sandbox-api",
 ]
 
 [[package]]

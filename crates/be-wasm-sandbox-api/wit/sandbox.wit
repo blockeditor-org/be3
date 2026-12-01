@@ -40,6 +40,14 @@ interface sandbox {
         seed: hash,
     }
 
+    /// A staged app's type module (its manifest's `block_types` module, a pure guest), and the
+    /// seed of the randomness it draws, as the block stack runs each type module
+    /// (guides/type_modules.md).
+    record type-module {
+        app: app-id,
+        seed: hash,
+    }
+
     /// What an instance runs.
     variant source {
         /// A module this guest compiled. The instance is a pure guest
@@ -57,6 +65,10 @@ interface sandbox {
         /// for the entry point, which the spawner answers as the app's host,
         /// or a worker's own messages.
         app(staged-module),
+        /// A staged app's type module, as a pure guest: its only imports are its transport and a
+        /// pure guest's few WASI calls, and it speaks the type-module protocol to its spawner.
+        /// Only the root guest and an instance it granted `sandbox` may spawn one.
+        type-module(type-module),
     }
 
     /// What an instance may do beside its frames, answered by the host at the instance's own
@@ -69,6 +81,9 @@ interface sandbox {
         net,
         /// `be3:capabilities/timers`: sleeping on the host's monotonic clock.
         timers,
+        /// `be3:sandbox` itself, answered at the instance's end, for spawning type modules only
+        /// (the block stack's).
+        sandbox,
         /// A directory the host keeps for the instance under its own, by this name (a plain name:
         /// no separators, `.` or `..`), made if need be and preopened to it as `/data`.
         files(string),

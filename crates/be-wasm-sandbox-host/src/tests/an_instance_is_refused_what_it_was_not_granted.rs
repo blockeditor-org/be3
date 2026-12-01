@@ -6,6 +6,7 @@ fn an_instance_is_refused_what_it_was_not_granted() {
     let mut pump = Pump::granting(Capabilities {
         net: Some(Arc::new(Loopback)),
         files: Some(root.clone()),
+        ..Capabilities::default()
     });
     let commands = [
         "socket wss://example.com/api/be",

@@ -5,6 +5,7 @@ fn a_module_from_bytes_is_granted_nothing() {
     let mut pump = Pump::granting(Capabilities {
         net: Some(Arc::new(Loopback)),
         files: None,
+        ..Capabilities::default()
     });
     let started = pump.run(async {
         let module = guest::sandbox::compile(ECHO.to_vec())

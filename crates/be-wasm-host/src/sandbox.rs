@@ -187,6 +187,9 @@ pub enum Source {
     Module { module: Module, seed: [u8; 32] },
     /// A staged app.
     App(Staged),
+    /// A staged pure guest (an app's type module), its randomness drawn from `seed`, loaded as
+    /// be-block-type-host's `wasm` source loads one.
+    Pure { staged: Staged, seed: [u8; 32] },
 }
 
 /// Reads a staged app's files by name: its module and the libraries it is linked against
@@ -223,7 +226,7 @@ const NO_DISPLAY: &str = "an app spawned in the sandbox has no display";
 /// Why a module from bytes may not be granted anything: a pure guest has no WASI for files, and
 /// what else it may do its spawner serves it over its frames.
 pub const MODULES_ARE_GRANTED_NOTHING: &str =
-    "only a staged app's module may be granted capabilities, not a module from bytes";
+    "only a staged app's module may be granted capabilities, not a pure guest";
 
 /// An instance of a source on a thread and isolate of its own. Dropping it stops it, even
 /// mid-step, by terminating its isolate.
@@ -248,10 +251,12 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let waiting = Arc::new(AtomicBool::new(false));
     let grants = config.grants;
     let host = match &source {
-        Source::Module { .. } if !grants.is_empty() => {
+        Source::Module { .. } | Source::Pure { .. } if !grants.is_empty() => {
             return Err(MODULES_ARE_GRANTED_NOTHING.to_owned());
         }
-        Source::Module { seed, .. } => Host::pure()?.with_seed(*seed),
+        Source::Module { seed, .. } | Source::Pure { seed, .. } => {
+            Host::pure()?.with_seed(*seed)
+        }
         Source::App(_) => match config.display {
             Some((device, queue)) => Host::new(device, queue)?,
             None => Host::on_demand(|| Err(NO_DISPLAY.to_owned()))?,
@@ -268,7 +273,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                 Source::Module { module, .. } => {
                     App::new(host, Code::Compiled(module.compiled), &no_library)
                 }
-                Source::App(staged) => staged.load(host),
+                Source::App(staged) | Source::Pure { staged, .. } => staged.load(host),
             };
             guest.map(|guest| Capable::new(Presenting(guest), grants))
         },

@@ -9,6 +9,10 @@
 //!   and reports what it heard back, `heard TEXT`;
 //! - `listen URL`: opens a WebSocket to URL and, without asking whether it opened, reports what
 //!   its next message is, `heard TEXT`, or that it ended, `ended` or `failed` and why;
+//! - `type APP`: spawns APP's type module through the sandbox it was granted, sends it `hello`
+//!   and reports `typed TEXT` for the frame it answered with;
+//! - `app APP MODULE` and `compile`: spawn a staged app's module, and compile the bytes `hello`,
+//!   reporting `spawned` and `compiled`, or why not;
 //! - `fetch URL`: GETs URL with the same header and reports `fetched STATUS BODY`;
 //! - `sleep MILLISECONDS`: sleeps that long on the host's monotonic clock and reports `slept` once
 //!   the clock WASI reads has passed it;
@@ -16,6 +20,10 @@
 
 use std::{cell::RefCell, rc::Rc};
 
+use be_wasm_sandbox_api::{
+    guest::sandbox::{Instance, compile},
+    sandbox::{Config, Source, StagedModule, TypeModule},
+};
 use be_wasm_capabilities_api::{
     guest::{net, timers},
     net::{Header, Request},
@@ -140,6 +148,53 @@ async fn run(command: &str) -> Result<String, String> {
                 Some(heard) => Ok(format!("heard {}", String::from_utf8_lossy(&heard))),
                 None => Ok("ended".to_owned()),
             }
+        }
+        ["type", app] => {
+            let instance = Instance::new(
+                Source::TypeModule(TypeModule {
+                    app: app.to_string(),
+                    seed: [0; 32],
+                }),
+                Config {
+                    name: format!("{app}'s types"),
+                    memory_limit: 16 << 20,
+                    grants: Vec::new(),
+                },
+            );
+            instance
+                .send(vec![b"hello".to_vec()])
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            loop {
+                let frames = instance.next().await.map_err(|error| format!("{error:?}"))??;
+                if let Some(frame) = frames.iter().find(|frame| frame.as_slice() == b"hello") {
+                    return Ok(format!("typed {}", String::from_utf8_lossy(frame)));
+                }
+            }
+        }
+        ["app", app, module] => {
+            let instance = Instance::new(
+                Source::App(StagedModule {
+                    app: app.to_string(),
+                    module: module.to_string(),
+                }),
+                Config {
+                    name: "an app".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: Vec::new(),
+                },
+            );
+            instance
+                .started()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            Ok("spawned".to_owned())
+        }
+        ["compile"] => {
+            compile(b"hello".to_vec())
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            Ok("compiled".to_owned())
         }
         ["fetch", url] => {
             let response = net::fetch(Request {
