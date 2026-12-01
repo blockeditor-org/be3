@@ -365,7 +365,8 @@ impl Embedding {
             };
             let raw = event.input.clone();
             let delivered = self.windows.route(window, vec![event]);
-            let mut delivered = self.hand_intercepted(window, delivered, modifiers);
+            let delivered = self.hand_intercepted(window, delivered, modifiers);
+            let mut delivered = self.hand_back(window, delivered);
             // The gestures over a camera's content move it, and reach no app (`camera`).
             if window.is_none() {
                 let windows = &self.windows;
@@ -400,6 +401,52 @@ impl Embedding {
             own: self.forward(routed),
             pressed,
         })
+    }
+
+    /// Hands the system's back (`Input::Back`), which the router gives the root's own layer, to
+    /// the topmost screen shown in `window` whose app takes it (`window-requests.handles-back`),
+    /// as be-host gives it to the topmost view that handles it: unless a surface of the root's
+    /// own that captures presses (a dialog or menu of its) is over it, which the root's layer
+    /// answers for.
+    fn hand_back(&self, window: Option<u64>, delivered: Vec<Delivery>) -> Vec<Delivery> {
+        let compositor = self.windows.compositor();
+        delivered
+            .into_iter()
+            .map(|delivery| {
+                if !matches!(delivery.input, input::Input::Back(_)) || delivery.target != compositor
+                {
+                    return delivery;
+                }
+                let taker = self
+                    .windows
+                    .layers(window)
+                    .iter()
+                    .rev()
+                    .filter(|layer| layer.shown)
+                    .find_map(|layer| match app_surface(layer.surface) {
+                        Some((instance, surface)) => {
+                            let takes = self
+                                .apps
+                                .iter()
+                                .find(|app| app.instance() == instance)
+                                .and_then(|app| app.window(surface))
+                                .is_some_and(|requests| requests.handles_back);
+                            takes.then_some(Some(layer))
+                        }
+                        None if layer.input.captures && layer.id != compositor => Some(None),
+                        None => None,
+                    })
+                    .flatten();
+                match taker {
+                    Some(layer) => Delivery {
+                        target: layer.id,
+                        surface: layer.surface,
+                        ..delivery
+                    },
+                    None => delivery,
+                }
+            })
+            .collect()
     }
 
     /// Closes the anchored views a press in `window`'s `events` closes, as be-host does

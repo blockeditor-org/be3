@@ -6,7 +6,7 @@ use super::*;
 fn on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops() {
     let server = server();
     let dev = server.account("Dev");
-    let mut phone = HostTest::own_ui_device(&dev);
+    let mut phone = HostTest::device(&dev);
     add_to_my_files(&mut phone, "Text");
     phone.click("#text.surface");
     phone.type_text("Recipes");
