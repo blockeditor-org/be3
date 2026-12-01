@@ -1,6 +1,7 @@
 // Drives the page web-dev.sh opened, one command per run:
 // guides/running/web.md lists them.
 
+import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 import { Failure, commands, leadingOptions, shownPlaces } from "./drive-words.mjs";
@@ -61,7 +62,8 @@ const automate = async (words) => {
             }
             const app = await import(new URL("be_host.js", document.baseURI).href);
             try {
-                return { text: await app.automate(words, Math.round(timeout * 1000)) };
+                const answer = await app.automate(words, Math.round(timeout * 1000));
+                return typeof answer === "string" ? { text: answer } : { bytes: Array.from(answer) };
             } catch (error) {
                 return { error: String(error?.message ?? error) };
             }
@@ -70,10 +72,22 @@ const automate = async (words) => {
     );
 };
 const answer = async (words) => {
-    const { text, error } = await automate(words);
+    // `paint FILE …`: the page answers the painting's bytes, asked without the file, which they
+    // are written to here.
+    const file = words.find((word, index) => index > 0 && words[index - 1] === "paint");
+    const asked = file === undefined ? words : words.filter((word) => word !== file);
+    if (file !== undefined && !file.endsWith(".paint")) {
+        console.error("in a browser, paint writes FILE.paint only");
+        process.exit(1);
+    }
+    const { text, bytes, error } = await automate(asked);
     if (error !== undefined) {
         console.error(error);
         process.exit(1);
+    }
+    if (bytes !== undefined) {
+        writeFileSync(file, Uint8Array.from(bytes));
+        return "";
     }
     return text;
 };

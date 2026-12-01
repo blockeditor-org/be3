@@ -10,14 +10,15 @@
 //! once its children did (`frame`).
 
 use std::{
+    borrow::Cow,
     cell::{Cell, RefCell},
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     rc::Rc,
     time::Instant,
 };
 
 use be_host_runtime::{CanvasPlacement, Canvases, DrawsCanvases};
-use be_lib_layers::{LayerList, Surface};
+use be_lib_layers::{Layer, LayerList, Surface};
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::Root;
 use beui::reactive::*;
@@ -98,8 +99,15 @@ impl DrawsCanvases for Drawer<'_> {
 }
 
 /// The page's canvases for the root's frames, and the root as it loads and answers.
-#[derive(Default)]
 pub(super) struct Surfaces {
+    /// What the host's canvas draws of the root's last frame: nothing, since its canvases show
+    /// it, but drive's paintings of it (`Painted`).
+    shown: Signal<Option<beui::native::Drawing>>,
+    /// The layers of the last frame the page showed, which its paintings are placed by.
+    drawn: Vec<Layer>,
+    /// What the root's surfaces painted when drive last asked (`painted`), by key
+    /// (`painting::key`).
+    paintings: Rc<RefCell<BTreeMap<u64, beui::native::painting::Painting>>>,
     /// The root once it loaded, or why it did not, until the host takes it.
     loaded: Rc<RefCell<Option<Result<Root, String>>>>,
     /// Whether the root is loading.
@@ -117,14 +125,27 @@ pub(super) struct Surfaces {
 impl Surfaces {
     /// The document the host's canvas shows under the root's canvases: its background alone.
     pub(super) fn document(_desktop: bool) -> (beui::native::Document, Self) {
+        let mut shown = None;
         let document = beui_host::native::build(|| {
+            let drawing = create_signal(None::<beui::native::Drawing>);
+            shown = Some(drawing);
             view! {
                 <beui::styled::Root title="be-host">
-                    <Drawing @test_id={SHOWN} draw={move || beui::native::draw_gpu(None)} />
+                    <Drawing @test_id={SHOWN} draw={move || beui::native::draw_gpu(drawing.get())} />
                 </beui::styled::Root>
             }
         });
-        (document, Self::default())
+        let surfaces = Self {
+            shown: shown.expect("the drawing's signal is made while the document is built"),
+            drawn: Vec::new(),
+            paintings: Rc::default(),
+            loaded: Rc::default(),
+            loading: Cell::default(),
+            answered: Rc::default(),
+            canvases: Canvases::default(),
+            refused: HashSet::default(),
+        };
+        (document, surfaces)
     }
 
     /// Starts loading `app`, a staged root, from where the page stages its entry point, as the
@@ -194,8 +215,11 @@ impl Surfaces {
         self.answered.borrow_mut().take()
     }
 
-    /// Drive's paintings are not read on the web, which shows what the page shows instead.
-    pub(super) fn painted(&mut self, _app: &str, _painted: Vec<u8>) {}
+    /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
+    /// window's paintings, which place each where the last frame's layer shows it (`Painted`).
+    pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
+        *self.paintings.borrow_mut() = super::painting::decode(app, &painted);
+    }
 
     /// Shows each layer of `list` in the host's one window, which the list names as none, in a
     /// canvas of its own, placed and stacked by the list; a canvas whose layer left the list
@@ -206,6 +230,7 @@ impl Surfaces {
         root: &Root,
         list: LayerList,
         context: &beui::native::Context,
+        document: &mut beui::native::Document,
     ) -> Result<(), String> {
         // CSS pixels a point, as be-host places its apps' screens.
         let scale = context.pixels_per_point() / context.native_pixels_per_point();
@@ -229,7 +254,22 @@ impl Surfaces {
                 Surface::Root(_) | Surface::Host(_) => None,
             })
             .collect();
-        let layers = layers.into_iter().filter(|layer| layer.shown);
+        let layers: Vec<Layer> = layers.into_iter().filter(|layer| layer.shown).collect();
+        // drive's paintings of the frame place the root's where these layers show them.
+        if layers != self.drawn {
+            self.drawn.clone_from(&layers);
+            // Nothing to draw (`()`): only a painting.
+            let drawing = beui::native::Drawing::painted(
+                (),
+                Rc::new(Painted {
+                    layers: layers.clone(),
+                    paintings: Rc::clone(&self.paintings),
+                }),
+            );
+            let shown = self.shown;
+            beui::native::enter(document, || shown.set(Some(drawing)));
+        }
+        let layers = layers.into_iter();
         let mut placements = Vec::new();
         for (order, layer) in layers.enumerate() {
             let key = match layer.surface {
@@ -287,5 +327,28 @@ impl Surfaces {
     /// Takes every canvas off the page, as the root stops.
     pub(super) fn clear(&mut self, root: Option<&Root>) {
         self.canvases.clear(root.map(Drawer).as_ref());
+    }
+}
+
+/// What drive's paintings of the window show of the root's last frame: each of its surfaces'
+/// paintings where its layer shows it (`painting::compose`). It draws nothing itself: the page's
+/// canvases show the frame.
+struct Painted {
+    layers: Vec<Layer>,
+    paintings: Rc<RefCell<BTreeMap<u64, beui::native::painting::Painting>>>,
+}
+
+impl beui::native::painting::Paints for Painted {
+    fn painting(&self, _rect: beui::Rect) -> Option<beui::native::painting::Painting> {
+        let paintings = self.paintings.borrow();
+        let painted: Vec<(Layer, Cow<'_, beui::native::painting::Painting>)> = self
+            .layers
+            .iter()
+            .filter_map(|layer| {
+                let painting = paintings.get(&super::painting::key(layer)?)?;
+                Some((layer.clone(), Cow::Borrowed(painting)))
+            })
+            .collect();
+        Some(super::painting::compose(&painted))
     }
 }

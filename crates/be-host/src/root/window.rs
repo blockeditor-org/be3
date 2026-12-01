@@ -11,7 +11,7 @@ use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPic
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_sdk_api::HostWindowId;
 use be_wasm_root_host::Root;
-use beui::native::painting::{Painting, Paints, Pixels, Placement, ScreenPaintings};
+use beui::native::painting::{Painting, Paints, Pixels};
 use beui::native::texture_quad::{Pipelines, Quad, Quads};
 use beui::native::{Draw, DrawAt, Drawing as GpuDrawing, compose, draw_gpu};
 use beui::reactive::*;
@@ -65,15 +65,7 @@ impl Surfaces {
     /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
     /// window's paintings.
     pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
-        // A painting that cannot be read paints nothing: it is for the tests, not the user.
-        let painted = match painted.is_empty() {
-            true => ScreenPaintings::default(),
-            false => ScreenPaintings::decode(&painted).unwrap_or_else(|why| {
-                eprintln!("be-host: the root {app}'s paintings cannot be read: {why}");
-                ScreenPaintings::default()
-            }),
-        };
-        *self.paintings.borrow_mut() = painted.screens.into_iter().collect();
+        *self.paintings.borrow_mut() = super::painting::decode(app, &painted);
     }
 
     /// Shows the layers of `list` in the host's one window, which the list names as none: each
@@ -262,71 +254,32 @@ impl Paints for ShownLayers {
     /// layers' ids.
     fn painting(&self, _rect: beui::Rect) -> Option<Painting> {
         let paintings = self.paintings.borrow();
-        let mut primitives = Vec::new();
-        let mut textures = BTreeMap::new();
         // Each layer with what it painted: the root's and its apps' surfaces as they painted
         // when drive asked, and each of a program window's surfaces as its texture holds it.
         let mut painted: Vec<(Layer, std::borrow::Cow<'_, Painting>)> = Vec::new();
         for (layer, shown) in &self.layers {
-            let key = match (layer.surface, shown) {
-                (_, Shown::Window(picture)) => {
-                    for (index, surface) in picture.surfaces.iter().enumerate() {
-                        let (Some(placed), Some(pixels)) = (
-                            surface_layer(layer, surface),
-                            picture.pixels(&surface.texture),
-                        ) else {
-                            continue;
-                        };
-                        let key = std::hash::BuildHasher::hash_one(
-                            &std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default(),
-                            (layer.id.0, index),
-                        );
-                        painted.push((
-                            placed,
-                            std::borrow::Cow::Owned(texture_painting(key, pixels)),
-                        ));
-                    }
-                    continue;
+            if let Shown::Window(picture) = shown {
+                for (index, surface) in picture.surfaces.iter().enumerate() {
+                    let (Some(placed), Some(pixels)) = (
+                        surface_layer(layer, surface),
+                        picture.pixels(&surface.texture),
+                    ) else {
+                        continue;
+                    };
+                    let key = std::hash::BuildHasher::hash_one(
+                        &std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default(),
+                        (layer.id.0, index),
+                    );
+                    painted.push((placed, std::borrow::Cow::Owned(texture_painting(key, pixels))));
                 }
-                (Surface::Root(surface), _) => u64::from(surface),
-                (Surface::Screen { .. } | Surface::Anchored { .. }, _) => layer.id.0,
-                (Surface::Host(_), _) => continue,
-            };
-            if let Some(painting) = paintings.get(&key) {
+                continue;
+            }
+            if let Some(painting) = super::painting::key(layer).and_then(|key| paintings.get(&key))
+            {
                 painted.push((layer.clone(), std::borrow::Cow::Borrowed(painting)));
             }
         }
-        for (layer, painting) in &painted {
-            // The painting's own pixels, which are its surface's: a screen asked to fit its
-            // content paints the room it used, at the top left of its surface.
-            let (width, height) = (painting.frame.size[0] as f32, painting.frame.size[1] as f32);
-            let corners =
-                [(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)].map(|(x, y)| {
-                    let at = layer.transform.apply(beui::pos2(x, y));
-                    [at.x, at.y]
-                });
-            // What of it shows: its layer's clip.
-            let shown = layer.transform.bounds(layer.clip);
-            let clip = [shown.min.x, shown.min.y, shown.max.x, shown.max.y];
-            primitives.extend(painting.placed(Placement {
-                source: [0.0, 0.0, 1.0, 1.0],
-                corners,
-                clip,
-                corner_radius: layer.corner_radius,
-            }));
-            for (key, pixels) in &painting.textures {
-                textures.entry(*key).or_insert_with(|| pixels.clone());
-            }
-        }
-        Some(Painting {
-            frame: beui::native::painting::Frame {
-                size: [1, 1],
-                pixels_per_point: 1.0,
-                background: [0; 4],
-                primitives,
-            },
-            textures,
-        })
+        Some(super::painting::compose(&painted))
     }
 }
 
