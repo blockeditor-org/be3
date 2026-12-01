@@ -16,6 +16,8 @@ pub mod conflicts;
 pub mod device_push;
 mod diff;
 pub mod discovery;
+#[cfg(not(target_arch = "wasm32"))]
+mod in_a_guest;
 mod graph;
 mod hosting;
 pub mod invite_link;

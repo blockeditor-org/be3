@@ -5,6 +5,10 @@ cargo_crate(test = False)
 # The tests share the process's one stack (`stack()` in src/lib.rs) and take it
 # in turn, so in one process they run one at a time: each file runs as a
 # process of its own instead, side by side on the workers.
+# in_a_guest's tests spawn HOST_STACK_GUEST_WASM, the host's crates in a guest.
 cargo_test(
+    env = {
+        "HOST_STACK_GUEST_WASM": "$(location //crates/be-host-stack-guest-testing:app)",
+    },
     run_apart = True,
 )

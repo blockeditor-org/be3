@@ -21,6 +21,16 @@ fn a_guest_keeps_the_host_state_in_its_directory_across_restarts() {
         format!("read {client} be3.notes"),
         "a guest started again on the same directory reads what the last one kept"
     );
+    assert_eq!(
+        report(&mut again, &woken, "offset 3600"),
+        "offset 3600",
+        "a guest answers the UTC offset it was handed"
+    );
+    assert_eq!(
+        report(&mut again, &woken, "request"),
+        "requested",
+        "a request is spawned on the guest's executor"
+    );
     assert!(
         directory.join("host.sqlite3").is_file(),
         "the host state is a file in the directory granted"
