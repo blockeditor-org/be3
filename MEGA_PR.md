@@ -252,6 +252,7 @@ Landed on 2026-11-24:
 - `host-adapter-5e2a6-1`: Serving serves an instance's dialog, artifact, renders and published calls (19 methods moved from be-host's instances).
 - `host-adapter-5e2a6-2`: Serving keeps the person's focus, what the host publishes and each instance's unshown web views, and serves dialogs, creation commits, reveals and debug calls; 5e2a is done.
 - `canvas-text-draft-2`: an unwritten canvas text box stays local; a text area's width is measured from each row's own geometry (linear layout).
+- `file-tree-thumbnails-1`: the thumbnails plan; a root's previews are pictures their placer draws (the host offers the preview's texture to the placer, `ChildPreview::Composited` is gone); the web still waits.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
