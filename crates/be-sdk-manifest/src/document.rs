@@ -59,6 +59,10 @@ pub struct ManifestDocument {
     /// (`AppManifest::root`).
     #[serde(default)]
     pub root: bool,
+    /// Whether the app is the block stack's instance, which a root spawns with its grants
+    /// (`AppManifest::stack`).
+    #[serde(default)]
+    pub stack: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -312,6 +316,7 @@ impl ManifestDocument {
                 .collect::<Result<_, ManifestError>>()?,
             workers: self.workers,
             root: self.root,
+            stack: self.stack,
         };
         manifest.validate()?;
         Ok(manifest)

@@ -22,6 +22,7 @@ use be_sdk_root::{Delivery, Embedded, Embedding, OwnSurface, Spawn};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
+use be_wasm_stack_api::{Account, StartConfig};
 use be_wasm_root_api::{
     FrameDone, FrameRequest, HostStatistics, LockState, Notice,
     guest::{
@@ -41,7 +42,7 @@ use crate::{
     SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE, STATISTICS_AREA,
     STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD,
     TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE,
-    UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    STACK_APP, STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -91,6 +92,8 @@ struct Root {
     lock_state: Rc<RefCell<Option<LockState>>>,
     /// Its lock screen, while the session is locked.
     lock: Rc<RefCell<Option<Locked>>>,
+    /// The block stack's instance, once `STARTS_STACK` spawned it.
+    stack: Rc<RefCell<Option<be_sdk_root::stack::Stack>>>,
     /// Wakes the root, and so its host, for a frame its beui document wants.
     waker: Waker,
 }
@@ -146,8 +149,39 @@ impl Root {
             statistics_opened: Rc::default(),
             lock_state: Rc::default(),
             lock: Rc::default(),
+            stack: Rc::default(),
             waker,
         }
+    }
+
+    /// Spawns the block stack's instance with its grants, once, and starts it for a local
+    /// account with no apps.
+    fn start_stack(&self) {
+        if self.stack.borrow().is_some() {
+            return;
+        }
+        let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, STACK_ENTRY);
+        *self.stack.borrow_mut() = Some(stack.clone());
+        be_wasm_ops::guest::spawn(async move {
+            // One that fails says why from then on (`Stack::failure`).
+            let _ = stack
+                .start(StartConfig {
+                    account: Account {
+                        local: true,
+                        server_url: String::new(),
+                        token: String::new(),
+                        account: [1; 16],
+                        organization: STACK_ORGANIZATION,
+                        identity: [7; 32],
+                        display_name: "Root".to_owned(),
+                        email: "root@example.com".to_owned(),
+                    },
+                    apps: Vec::new(),
+                    build: None,
+                    utc_offset: 0,
+                })
+                .await;
+        });
     }
 
     /// Hands beui the host's clocks for the frame, and makes its surfaces the first time: its
@@ -340,6 +374,10 @@ impl Root {
                         }
                         None
                     }
+                    Some(key) if key == STARTS_STACK => {
+                        self.start_stack();
+                        None
+                    }
                     Some(key) if key == LOCKS_SESSION => {
                         be_wasm_ops::guest::spawn(async {
                             // A host that cannot hear it has stopped, which the root hears from
@@ -525,7 +563,7 @@ impl Root {
 
 /// The chords the root takes ahead of the focus, while the session is not locked: F2, which
 /// opens the dialog, F3, which opens and closes the statistics panel, F4, which locks the
-/// session, and Escape while
+/// session, F6, which starts the block stack, and Escape while
 /// the dialog is open but the focus is outside it. With the focus in the dialog, Escape is its
 /// document's, which closes it once nothing in it (a popup) took the key first.
 fn chords(escape: bool) -> Vec<KeyChord> {
@@ -534,6 +572,7 @@ fn chords(escape: bool) -> Vec<KeyChord> {
         KeyChord::new(OPENS_STATISTICS, Modifiers::NONE),
         KeyChord::new(LOCKS_SESSION, Modifiers::NONE),
         KeyChord::new(UNLOCKS_TWICE, Modifiers::NONE),
+        KeyChord::new(STARTS_STACK, Modifiers::NONE),
     ];
     if escape {
         chords.push(KeyChord::new(Key::Escape, Modifiers::NONE));

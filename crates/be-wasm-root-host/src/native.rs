@@ -115,7 +115,14 @@ impl Root {
         })
     }
 
-    /// How long past a frame's deadline the root itself may take, `STEP_TIMEOUT` unless set.
+    /// Lets the root grant the instances it spawns `capabilities` (the block stack's instance its
+    /// directory, the network and the sandbox for its type modules): nothing unless set.
+    pub fn with_capabilities(mut self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
+        self.core.sandbox.set_capabilities(capabilities);
+        self
+    }
+
+        /// How long past a frame's deadline the root itself may take, `STEP_TIMEOUT` unless set.
     pub fn with_patience(mut self, patience: Duration) -> Self {
         self.core.patience = patience;
         self

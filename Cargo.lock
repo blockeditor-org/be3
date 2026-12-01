@@ -2473,6 +2473,7 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",
+ "be-wasm-stack-api",
  "uuid",
 ]
 
@@ -2491,6 +2492,7 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-root-api",
+ "be-wasm-stack-api",
  "beui",
 ]
 
@@ -3563,7 +3565,9 @@ dependencies = [
  "be-lib-layers",
  "be-lib-ui-types",
  "be-sdk-api",
+ "be-sdk-root",
  "be-sdk-root-testing",
+ "be-wasm-capabilities-api",
  "be-wasm-dylink",
  "be-wasm-guest-echo",
  "be-wasm-guest-host",

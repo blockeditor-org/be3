@@ -20,6 +20,7 @@ mod a_root_paints_its_own_surface_with_beui_in_the_hosts_fonts;
 mod a_root_shows_its_hosts_lock_screen_and_hands_over_only_what_was_typed;
 mod a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are;
 mod a_root_shows_its_hosts_statistics_in_a_panel_watching_them_while_it_is_open;
+mod a_root_spawns_the_block_stack_with_its_grants_and_starts_it;
 mod a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience;
 mod a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them;
 mod a_roots_document_draws_again_when_the_frame_it_asked_for_comes;
@@ -48,12 +49,15 @@ const EMBEDDING_ROOT: &[u8] = include_bytes!(env!("EMBEDDING_ROOT_WASM"));
 /// The triangle as a staged app, linked against the base library.
 const TRIANGLE_APP: &[u8] = include_bytes!(env!("TRIANGLE_WASM"));
 
+/// The block stack's instance, a standalone app.
+const STACK_APP: &[u8] = include_bytes!(env!("STACK_WASM"));
+
 /// The app a `PAINTS` frame spawns, as text.
 const PAINTER_APP: &str = include_str!("tests/painter.wat");
 
 /// Finds the staged modules: the echo app's and the triangle's entry points, each with the base
 /// library staged as be-tool-buck stages them (the library named by its identity), and the
-/// painter's, a standalone app that links no library.
+/// painter's and the block stack's, standalone apps that link no library.
 fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
     if app_id == PAINTER && module == PAINTER_ENTRY {
         let painter = wat::parse_str(PAINTER_APP).map_err(|error| error.to_string())?;
@@ -61,6 +65,15 @@ fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
             PAINTER_ENTRY.to_owned(),
             Arc::new(move |name| match name {
                 PAINTER_ENTRY => Ok(Stored::Bytes(painter.clone())),
+                _ => Err(format!("{name} is not staged")),
+            }),
+        ));
+    }
+    if app_id == be_sdk_root_testing::STACK_APP && module == be_sdk_root_testing::STACK_ENTRY {
+        return Ok(Staged::new(
+            module.to_owned(),
+            Arc::new(|name| match name {
+                be_sdk_root_testing::STACK_ENTRY => Ok(Stored::Bytes(STACK_APP.to_vec())),
                 _ => Err(format!("{name} is not staged")),
             }),
         ));

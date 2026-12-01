@@ -35,6 +35,8 @@
 //!   screen of the view it hangs from, which takes it back once it closes; a press closes what
 //!   be-sdk-app-host's `anchored::dismissed_by_press` says (`input-batch.dismissed`), as be-host
 //!   does.
+//! - `stack::Stack` is the block stack's instance, spawned with its grants, which the root asks
+//!   `be3:stack`'s calls of.
 //!
 //! The clipboard is not relayed: an app it embeds copies and pastes only as the app protocol
 //! lets it (a copy as a host service, which this does not serve yet, and a paste as the input
@@ -59,6 +61,7 @@ mod floating;
 mod handoff;
 mod intercept;
 mod own;
+pub mod stack;
 mod windows;
 
 pub use children::{

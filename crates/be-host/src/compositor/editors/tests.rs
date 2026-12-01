@@ -46,5 +46,6 @@ pub(super) fn app(id: &str, editors: Vec<EditorManifest>) -> Arc<AppManifest> {
         hosts: Vec::new(),
         workers: Vec::new(),
         root: false,
+        stack: false,
     })
 }
