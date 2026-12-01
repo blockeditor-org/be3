@@ -772,7 +772,7 @@ impl<S: ObjectStore> Peer<S> {
     /// Takes the server's word that an entry of a log this device follows was redacted: its
     /// payload goes from what this device kept, and the entry as it is now comes back, read
     /// from the server when this device kept nothing of it. The entry's leaf stays, so the log
-    /// still proves it.
+    /// still proves it. Nothing for a held log (`Peer::log_held`): what it kept stays.
     pub async fn redacted(
         &self,
         redacted: &be_block_protocol::Redacted,
@@ -781,6 +781,9 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(None);
         }
         let (block, seq) = (redacted.block, redacted.seq);
+        if self.log_held(block) {
+            return Ok(None);
+        }
         if let Some(entry) = self.refs.log_entry_redacted(block, seq)? {
             return Ok(Some(self.opened(block, entry)));
         }
@@ -794,12 +797,13 @@ impl<S: ObjectStore> Peer<S> {
     /// Catches up with the redactions of every log this device read, as it connects: one read
     /// of many logs at a time (`query.log-redactions`) names those it missed, each told as
     /// `Event::Redacted` as its push would have been, so search and open replicas drop what a
-    /// redaction took while it was away.
+    /// redaction took while it was away. Held logs (`Peer::log_held`) are not asked about.
     pub async fn catch_up_redactions(&self) {
         let asked: Vec<be_block_protocol::LogRedactionsQuery> = self
             .refs
             .logs_kept()
             .into_iter()
+            .filter(|block| !self.log_held(*block))
             .filter_map(|block| {
                 Some(be_block_protocol::LogRedactionsQuery {
                     block,

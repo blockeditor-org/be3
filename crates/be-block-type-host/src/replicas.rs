@@ -4953,6 +4953,7 @@ impl<H: Host> Replicas<H> {
                 H::leaving(shared, self.left > 0);
             }
             Io::Sealed => self.release(),
+            // Woken all the same, so whoever waits on the replicas looks again.
             Io::Compared(Ok(_)) => {}
             Io::Compared(Err(error)) if unreachable(&error) => {}
             Io::Compared(Err(error)) => H::record(shared, error),
