@@ -201,6 +201,21 @@ Fixed items are removed as they land.
   `be_root_in_place_of_the_hosts_ui_shows_a_joined_dock` shows the same text over both its
   children, its joined dock never shown, in 4 of 30 runs on 7c707c052 and 3 of 30 after.
   Done: the cause found and fixed at its source.
+- **The root in place of the host's UI, when verify runs a test again.**
+  Six be-host-tests fail about once in a few verifies, each in verify's second run of a
+  painting test whose paintings changed (buck/dev/test.bzl, `_again`), which reports "the
+  test failed when run again" or a painting that differs and keeps the second run's log only
+  in buck-out on the machine that ran verify: `be_root_in_place_of_the_hosts_ui_` +
+  `shows_the_children_its_session_places`, `lands_a_block_dragged_from_the_files_on_a_canvas`,
+  `shows_a_picker_a_canvas_places`, `draws_a_host_panel_the_workspace_places` (its painting),
+  `lands_a_file_dropped_from_outside_on_a_canvas` and `opens_the_share_dialog_an_editor_asks_for`.
+  None failed locally: 0 of 40 each under `stress --apart --parallel 6` on a 4-core, 15 GB VM
+  (at 12 at a time the kernel kills hosts for memory, about 1.3 GB each, which is all those
+  runs show). The seventh, `shows_an_artifacts_settings`, failed 1 of 40 there with "the
+  painting is not settled" after Apply, and 0 of 120 since be-host counts an artifact being
+  made again as busy (`own_busy`). What the CI logs of the branch show is only that the second
+  run failed. Done: the next failure's second-run log read (from the buck-out of the verify
+  that saw it, `paintings-again`), and its cause fixed at its source.
 - **A replica waiting for its head's objects, under whole-crate load.**
   be-host-stack's `a_block_whose_replica_waits_for_its_heads_objects_does_not_export` failed
   in 6 of 8 batches that ran the whole crate once among about 500 runs, 12 at a time on 4
