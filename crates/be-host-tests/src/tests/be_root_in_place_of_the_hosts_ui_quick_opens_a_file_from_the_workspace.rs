@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 const ROW: &str = "#root.palette.item.";
 
 fn listed(host: &mut HostTest) -> Vec<String> {
@@ -17,21 +14,15 @@ fn listed(host: &mut HostTest) -> Vec<String> {
 
 #[test]
 fn be_root_in_place_of_the_hosts_ui_quick_opens_a_file_from_the_workspace() {
-    // be-host's own UI makes two texts and closes the tab of one; started again with the root in
-    // place of its UI, the workspace's Ctrl+P opens quick open in the one palette the root draws,
-    // listing the blocks the host finds for what is typed (`host.find-blocks`), as
-    // `quick_open_goes_to_a_file_and_the_palette_offers_the_workspaces_and_hosts_actions` does
-    // under be-host's; choosing the text that is not open opens it in a tab
+    // With two texts made and the tab of one closed, the workspace's Ctrl+P opens quick open in
+    // the one palette the root draws, listing the blocks the host finds for what is typed
+    // (`host.find-blocks`); choosing the text that is not open opens it in a tab
     // (`host.open-block`).
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     add_to_my_files(&mut host, "Text");
     host.click("#dock.tab.2.close");
     host.run(&["settle"]);
-    host.restart_as_root(ROOT);
     host.wait("Tab \"Text\"");
     host.run(&["settle"]);
     assert_eq!(

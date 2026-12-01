@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 /// The grips of the desktop's dock windows the tree shows.
 fn grips(host: &mut HostTest) -> Vec<String> {
     let tree = host.tree();
@@ -106,22 +103,14 @@ fn touch_drag(host: &mut HostTest, grip: &str) {
 
 #[test]
 fn be_root_in_place_of_the_hosts_ui_moves_a_window_the_desktop_opens_by_its_grip() {
-    // A press on a desktop window's grip and a drag move the window with the pointer, under
-    // be-host's UI and under the root alike: the desktop asks for the move (`begin-move`), and
-    // be-host's desktop, or the root that floats its windows, follows the pointer until it is
-    // released. Where it moved to, it takes a press and the keys typed then. Under the root a
-    // finger moves it too, until it lifts.
+    // A press on a desktop window's grip and a drag move the window with the pointer: the
+    // desktop asks for the move (`begin-move`), and the root that floats its windows follows the
+    // pointer until it is released. Where it moved to, it takes a press and the keys typed
+    // then. A finger moves it too, until it lifts.
     let mut host = HostTest::start(Options {
         desktop: true,
-        previews: true,
         ..Options::default()
     });
-    let grip = new_session(&mut host);
-    drag(&mut host, &grip);
-    type_into(&mut host, &grip);
-    host.snapshot("the_host_moves_a_window_the_desktop_opens_by_its_grip");
-    host.restart_as_root(ROOT);
-    host.run(&["settle"]);
     let grip = new_session(&mut host);
     drag(&mut host, &grip);
     touch_drag(&mut host, &grip);

@@ -267,8 +267,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   answers the texture it presented last, kept from each frame's presents and
   releases, so a surface configured afresh shows its last frame until it is
   presented again. be-host runs a root in place
-  of its own UI with `--root=APP` (`crates/be-host/src/root.rs`): the staged
-  app `APP`, whose manifest says `"root": true`, is loaded as an app is,
+  of its own UI (`crates/be-host/src/root.rs`), natively be-root unless
+  `--root=APP` names another or `--own-ui` asks for its own UI, which goes
+  with `src/ui` (plans/host_as_platform_adapter.md, 4g7g2d): the staged
+  app, whose manifest says `"root": true`, is loaded as an app is,
   linked against the libraries it names, and starts on the window's device,
   which it draws on too, with the host's fonts
   (decisions/a_root_links_beui_as_an_app_does.md); each host frame hands it the
@@ -306,11 +308,11 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   be-host's own UI does (`HostCore::start_platform`, the host's frame begun before
   the root's for its clock, and under `--desktop` the desktop's OS services), so
   it runs as a login session too; a
-  root that stops closes the window and be-host exits saying why. No host ships a root yet: be-host's
-  own UI stays the default until be-root passes the host tests that exercise it
-  (plans/host_as_platform_adapter.md, 4g7). The host test
-  `be_root_in_place_of_the_hosts_ui_shows_its_onboarding` stages be-root and runs it with
-  `--root=be3.root`, filling be-host's window, and
+  root that stops closes the window and be-host exits saying why. Every
+  host but Android's stages be-root; the web page runs it with `?root=`
+  (guides/running/web.md). The host test
+  `be_root_in_place_of_the_hosts_ui_shows_its_onboarding` runs it with no workspace, filling
+  be-host's window, and
   `be_root_in_place_of_the_hosts_ui_shows_its_signed_in_block_stack` with the dev workspace
   too, where it paints the session's view, the workspace app's frame, under the root's menu; the host tests `a_root_in_place_of_the_hosts_ui_*` stage be-sdk-root-testing as
   one, and see a press, a key and a touch reach the triangle it embeds, which
@@ -422,7 +424,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   and never taking the focus, a dialog F2 opens over a scrim, and a panel of
   its host's statistics F3 opens and closes, as lines of text, and a bare lock
   screen while the session is locked: a fixture, nothing in it the product's, which be-wasm-root-host's tests run with the
-  triangle on a stand-in device, and be-host's host test with `--root`. be-root
+  triangle on a stand-in device, and be-host's host test with `--root=APP`. be-root
   (decisions/the_real_root_is_its_own_crate_not_the_testing_root.md) is the root be-host is to
   run in place of its own UI, worded and laid out as be-host's own (its `src/ui`) and filling
   the window it is told of: the lock card and the host's panels its session places (the

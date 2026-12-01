@@ -2,8 +2,9 @@ load("@root//buck/cargo:defs.bzl", "app_packages")
 load("@root//buck/program:defs.bzl", "program")
 
 # The apps every test's host stages whatever else it names: the apps the host
-# needs to start, open the dev workspace and show the Files.
-BASE = ["file-tree", "workspace"]
+# needs to start, open the dev workspace and show the Files, and be-root, which
+# be-host runs by default.
+BASE = ["file-tree", "workspace", "//crates/be-root"]
 
 # What a test's host runs from (be-lib-build-id's BE_BUNDLE): the apps it stages,
 # which are all that is in the directory, and the libraries in a directory every
@@ -33,7 +34,9 @@ def _code_cache(name):
             "mkdir -p $OUT $TMP/data && cache=`realpath $OUT` && here=$PWD &&",
             "env BE_BUNDLE=$here/$(location :{}):$here/$(location :host-libraries)".format(name),
             "BE3_CODE_CACHE=$cache XDG_DATA_HOME=$TMP/data PULSE_SERVER=unix:$TMP/no-audio",
-            "BEUI_PLATFORM=headless BEUI_RENDERER=none BEUI_HEADLESS_CLOCK=pinned TZ=UTC",
+            "BEUI_PLATFORM=headless BEUI_HEADLESS_CLOCK=pinned TZ=UTC",
+            # The root, which be-host runs, draws on the window's device: lavapipe.
+            "VK_ICD_FILENAMES=$here/$(location //buck/sysroot:lavapipe_icd.json)",
             "BEUI_HEADLESS_WINDOW=1100x720 BEUI_HEADLESS_SCREEN=1440x900",
             "LD_LIBRARY_PATH=$here/$(location //buck/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu:$here/$(location //buck/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
             "XKB_CONFIG_ROOT=$here/$(location //buck/sysroot:amd64-test)/usr/share/X11/xkb",
@@ -61,7 +64,7 @@ def _short(app):
 # host shows a block no staged app edits.
 def host_test_apps(apps):
     every = [package.removeprefix("crates/be-app-") for package in app_packages()]
-    hosts = {"host-with-all": every}
+    hosts = {"host-with-all": every + ["//crates/be-root"]}
     apart_env = {}
     tests = [path.removeprefix("src/tests/").removesuffix(".rs") for path in glob(["src/tests/*.rs"])]
     for test, wanted in apps.items():

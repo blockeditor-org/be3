@@ -1,23 +1,17 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 /// The settings dialog's Scale select and Apply button, where the root shows them.
 const SCALE: &str = "600,338";
 const APPLY: &str = "674,419";
 
 #[test]
 fn be_root_in_place_of_the_hosts_ui_shows_an_artifacts_settings() {
-    // be-host's own UI exports a canvas as a PNG image made again as the canvas changes, an
-    // artifact; started again with the root in place of its UI, the workspace hears the
+    // The test exports a canvas as a PNG image made again as the canvas changes, an
+    // artifact; the workspace hears the
     // artifact's state (its bar says what it is generated from, past Loading), and its Settings
     // open the dialog the workspace places, which runs the canvas's exporter's settings view, as
     // be-host runs it.
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     // A shape, so the canvas has something to export.
@@ -56,7 +50,6 @@ fn be_root_in_place_of_the_hosts_ui_shows_an_artifacts_settings() {
         numbers[0] + numbers[2] / 2.0,
         numbers[1] + numbers[3] / 2.0
     );
-    host.restart_as_root(ROOT);
     host.run(&["settle"]);
     host.run(&["click", &settings]);
     host.run(&["settle"]);

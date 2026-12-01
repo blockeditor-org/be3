@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_keeps_the_key_it_saw_of_a_contact_the_server_rolls_back() {
     // Once two accounts are contacts, the server serves one a record of the other that does not
@@ -13,7 +10,7 @@ fn be_root_in_place_of_the_hosts_ui_keeps_the_key_it_saw_of_a_contact_the_server
     let ada = server.account("Ada");
     let mut dev_device = HostTest::device(&dev);
     let link = make_contact_link(&mut dev_device);
-    let mut host = HostTest::root_device(&ada, ROOT);
+    let mut host = HostTest::device(&ada);
     host.run(&["settle"]);
     open_contact_link(&mut host, &dev_device, &link);
     host.click("#host.contacts.offered.accept");

@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 /// A PNG of one red pixel.
 const PNG: [u8; 69] = [
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -44,7 +41,7 @@ fn drop_on_canvas(host: &mut HostTest, path: &str) {
 #[test]
 fn be_root_in_place_of_the_hosts_ui_lands_a_file_dropped_from_outside_on_a_canvas() {
     // An image dragged over the window from a file manager and dropped on a canvas lands on it,
-    // under be-host's UI and, started again, under the root alike: the root takes files dragged
+    // under the root, which takes files dragged
     // over its host's window (`input.drag-files`) to the view under the pointer that takes a
     // drag, as it carries a block, and the canvas, shown in a tab's body, hears them there.
     // Named the same every run, as the card the canvas makes of it shows its name.
@@ -53,15 +50,11 @@ fn be_root_in_place_of_the_hosts_ui_lands_a_file_dropped_from_outside_on_a_canva
     let file = folder.join("Red.png");
     std::fs::write(&file, PNG).expect("the test writes the image it drops");
     let path = file.to_string_lossy().into_owned();
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
     drop_on_canvas(&mut host, &path);
-    host.restart_as_root(ROOT);
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
     drop_on_canvas(&mut host, &path);

@@ -1,20 +1,15 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_lists_the_desktops_window_keys_in_its_palette() {
-    // Started with the root in place of be-host's UI as a desktop, a session the Apps panel
+    // Started under the root as a desktop, a session the Apps panel
     // opens is a window of the desktop's; with the keyboard in it, the root's palette lists the
     // desktop's window actions with their keys after the session's own, as
     // `the_host_palette_lists_the_desktops_window_keys` does under be-host's.
     let mut host = HostTest::start(Options {
         desktop: true,
-        previews: true,
         ..Options::default()
     });
-    host.restart_as_root(ROOT);
     host.run(&["settle"]);
     host.click("#desktop.apps");
     host.run(&["settle"]);

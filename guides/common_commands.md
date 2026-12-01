@@ -57,12 +57,11 @@ source ~/.cache/be3/dev/env
 # the desktop shell headless
 ./scripts/buck run //crates/be-host:dev -- --desktop
 
-# be-host in a window with be-root, the root guest it is to run in place of its own UI
-# (`--root=APP` runs another staged app whose manifest says "root": true); only :native stages
-# be-root, and no shipped host holds a root yet; with --dev-workspace the root shows the dev
-# workspace's session (its block stack runs under the root too)
-./scripts/buck run //crates/be-host:native -- --root
-./scripts/buck run //crates/be-host:native -- --root --dev-workspace
+# be-host in a window: natively it runs be-root, the root guest, in place of its own UI
+# (`--root=APP` runs another staged app whose manifest says "root": true; `--own-ui` runs
+# be-host's own UI until it goes, plans/host_as_platform_adapter.md, 4g7g2d); with
+# --dev-workspace the root shows the dev workspace's session
+./scripts/buck run //crates/be-host:native -- --dev-workspace
 
 # the VR simulator headless, with drive taps under space and the host: `drive --into=space ...`
 # walks and clicks through space, `drive xr left|right ...` works a headset's controllers

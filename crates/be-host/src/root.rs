@@ -1,4 +1,4 @@
-//! be-host with a root guest in place of its own UI (`--root=APP`;
+//! be-host with a root guest in place of its own UI (natively be-root, or `--root=APP`;
 //! plans/host_as_platform_adapter.md, step 4e5c): the staged app `APP`'s entry point runs as the
 //! root (be-wasm-root-host's `Root`) on the window's device, loaded and linked against the app
 //! libraries as an app is (decisions/a_root_links_beui_as_an_app_does.md), with the fonts be-host
@@ -170,7 +170,7 @@ struct RootShell {
     block_stack: block_stack::BlockStack,
     /// The root's accessibility tree, grafted under the window's as an app's screen is, in a
     /// document of beui's the host reserves for it: what drive's `tree`, `find` and presses
-    /// by name read under `--root`, and a screen reader hears.
+    /// by name read under a root, and a screen reader hears.
     tree: be_sdk_app_host::accessibility::Graft,
     /// Whether the root was last asked for its tree (`frame-request.describe`).
     describing: bool,

@@ -44,7 +44,7 @@ the rule going forward (below).
 
 ## Under a root
 
-Under `--root` (plans/host_as_platform_adapter.md, 4g7b3) the root shows an
+Under the root (plans/host_as_platform_adapter.md, 4g7b3) the root shows an
 embedded editor's children, not be-host's compositor. be-sdk-root's `Children`
 reads each view's placements from the app's layout commits
 (`Embedded::placed`) and shows each block child placed to run its editor as

@@ -39,9 +39,13 @@ const FILE_TREE: &str = "#file-tree.filter";
 /// What a host running a root shows once it runs: the drawing of what the root shows
 /// (crates/be-host/src/root.rs).
 const ROOT_SHOWN: &str = "#root";
+/// be-host's own UI in place of the root, until it goes (plans/host_as_platform_adapter.md,
+/// 4g7g2d).
+const OWN_UI: &str = "--own-ui";
 
 /// be-host started headless with the dev workspace open, driven as `drive` drives it, for a test
-/// of what happens between editors (guides/testing_a_gui.md, 6).
+/// of what happens between editors (guides/testing_a_gui.md, 6). It runs be-root, as be-host
+/// does by default, unless [`Options::own_ui`] asks for be-host's own UI.
 ///
 /// The clock is stopped as the host starts, so time passes only with [`HostTest::pause`], which
 /// costs only the frames it runs; a closing menu or sheet stays until a pause as long as its
@@ -60,8 +64,10 @@ pub struct HostTest {
     started: Instant,
     reported: Cell<bool>,
     space: bool,
-    /// Whether it runs the desktop (`--desktop`), which a restart as a root keeps.
+    /// Whether it runs the desktop (`--desktop`).
     desktop: bool,
+    /// Whether it runs be-host's own UI (`--own-ui`) in place of the root.
+    own_ui: bool,
     editors: Option<String>,
     device: Option<Device>,
     /// The programs it started in the desktop's compositor (`open_test_window`), stopped as it
@@ -69,17 +75,23 @@ pub struct HostTest {
     programs: Vec<std::process::Child>,
 }
 
-/// How [`HostTest::start`] starts the host. The default is the Files pane, painted without a
-/// GPU: every start but `space` and `previews` runs with `BEUI_RENDERER=none`, and apps then
-/// draw nothing on the GPU either.
+/// How [`HostTest::start`] starts the host. The default is be-root (be-host's default) on the
+/// dev workspace, drawn through lavapipe, since the root's apps draw on the window's device.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     /// The desktop (`--desktop`) rather than the Files pane.
     pub desktop: bool,
     /// The VR simulator (`BEUI_LAYERS=space`): the painting is the 3D view, targets and points
-    /// are the main panel's. It draws through lavapipe, since the 3D view is a texture.
+    /// are the main panel's. It draws through lavapipe, since the 3D view is a texture. Only
+    /// be-host's own UI has it, so it runs that ([`Options::own_ui`]).
     pub space: bool,
-    /// A GPU renderer (lavapipe), which block previews need since they are textures.
+    /// be-host's own UI (`--own-ui`) in place of the root, for a test whose root counterpart
+    /// is still to come (plans/host_as_platform_adapter.md, 4g7g2d). It paints without a GPU
+    /// (`BEUI_RENDERER=none`), and apps then draw nothing on the GPU either, unless `space`
+    /// or `previews`.
+    pub own_ui: bool,
+    /// A GPU renderer (lavapipe) under be-host's own UI, which block previews need since they
+    /// are textures. The root always has one.
     pub previews: bool,
 }
 
@@ -93,16 +105,25 @@ struct Device {
 impl HostTest {
     /// Starts the host with the dev workspace open, as `options` says.
     pub fn start(options: Options) -> Self {
-        let (arguments, ready): (&[&str], &str) = match options.desktop {
-            true => (&["--desktop"], "Pane \"Desktop\""),
-            false => (&[], FILES),
+        let ready = match options.desktop {
+            true => "Pane \"Desktop\"",
+            false => FILES,
         };
-        let mut start = Self::program(options.space, options.space || options.previews);
+        let own_ui = options.own_ui || options.space;
+        let render = !own_ui || options.space || options.previews;
+        let mut start = Self::program(options.space, render);
         start.arguments = std::iter::once("--dev-workspace")
-            .chain(arguments.iter().copied())
+            .chain(options.desktop.then_some("--desktop"))
+            .chain(own_ui.then_some(OWN_UI))
             .map(str::to_owned)
             .collect();
         Self::begin(start, ready, options.space, None)
+    }
+
+    /// Starts the host with no workspace, on no account: be-root shows its onboarding. Look at
+    /// it as [`HostTest::root`] says.
+    pub fn signed_out() -> Self {
+        Self::begin(Self::program(false, true), ROOT_SHOWN, false, None)
     }
 
     /// Starts the host with the staged app `app`'s entry point as the root guest in place of
@@ -115,35 +136,18 @@ impl HostTest {
         Self::begin(start, ROOT_SHOWN, false, None)
     }
 
-    /// Starts the host with the staged app `app` as its root, as [`HostTest::root`] does, with
-    /// the dev workspace open (`--dev-workspace`): the root shows be-host's block stack signed
-    /// in. Wait for what the root shows with `settle`.
-    pub fn root_with_dev_workspace(app: &str) -> Self {
-        let mut start = Self::program(false, true);
-        start.arguments = vec![format!("--root={app}"), "--dev-workspace".to_owned()];
-        Self::begin(start, ROOT_SHOWN, false, None)
-    }
-
     /// Starts a device of `account` on its test [`Server`], in a data directory of its own,
-    /// and opens its My files as `start` does: the account's first device, which sets its key.
-    /// Start its other devices with [`HostTest::another_device`], which unlocks them with that
-    /// key.
+    /// under the root, and opens its My files as `start` does: the account's first device,
+    /// which sets its key. Start its other devices with [`HostTest::another_device`], which
+    /// unlocks them with that key.
     pub fn device(account: &Account) -> Self {
-        Self::join(account, FILES, false, Vec::new())
+        Self::join(account, FILES, false)
     }
 
-    /// Starts a device of `account` as [`HostTest::device`] does, drawn through lavapipe as
-    /// [`Options::previews`] is, so it can restart with a root in place of its UI
-    /// ([`HostTest::restart_as_root`]), whose apps draw on the window's device.
-    pub fn drawn_device(account: &Account) -> Self {
-        Self::join(account, FILES, true, Vec::new())
-    }
-
-    /// Starts a device of `account` as [`HostTest::device`] does, with the staged app `app`'s
-    /// entry point as the root guest in place of its own UI (`--root=APP`), drawn through
-    /// lavapipe. Wait for what the root shows with `settle`.
-    pub fn root_device(account: &Account, app: &str) -> Self {
-        Self::join(account, ROOT_SHOWN, true, vec![format!("--root={app}")])
+    /// Starts a device of `account` as [`HostTest::device`] does, with be-host's own UI
+    /// (`--own-ui`) in place of the root, for a test whose root counterpart is still to come.
+    pub fn own_ui_device(account: &Account) -> Self {
+        Self::join(account, FILES, true)
     }
 
     /// The address this device reaches its test [`Server`] at: a link made on another device
@@ -157,7 +161,8 @@ impl HostTest {
     /// typed into this one. It returns once the new device shows its My files.
     pub fn another_device(&mut self) -> Self {
         let account = self.joined("another_device").account.clone();
-        let mut other = Self::join(&account, SHOW_A_CODE, false, Vec::new());
+        let own_ui = self.own_ui;
+        let mut other = Self::join(&account, SHOW_A_CODE, own_ui);
         other.click(SHOW_A_CODE);
         other.wait("Type this code on the other device:");
         let tree = other.tree();
@@ -190,37 +195,6 @@ impl HostTest {
             self.fail(&format!("the host did not restart: {error}"));
         }
         self.wait(FILES);
-        self.run(&["clock", "stop"]);
-    }
-
-    /// Closes the host, failing unless it exits cleanly, and starts it again on the data it kept
-    /// with the staged app `app`'s entry point as the root guest in place of its own UI, on the
-    /// dev workspace (`--root=APP --dev-workspace`), as [`HostTest::root_with_dev_workspace`]
-    /// does: what be-host's own UI made, the root shows. Start the host with
-    /// [`Options::previews`], since the root's apps draw on the window's device, or a device
-    /// with [`HostTest::drawn_device`], which keeps its server.
-    pub fn restart_as_root(&mut self, app: &str) {
-        self.end_programs();
-        self.run(&["settle"]);
-        self.steps.push(format!("restart --root={app}"));
-        let workspace = match &self.device {
-            Some(device) => format!("--dev-workspace=http://{}", device.relay.address()),
-            None => "--dev-workspace".to_owned(),
-        };
-        let restarted = self
-            .host
-            .as_mut()
-            .expect("the host is still open")
-            .restart_with(
-                [format!("--root={app}"), workspace]
-                    .into_iter()
-                    .chain(self.desktop.then(|| "--desktop".to_owned()))
-                    .collect(),
-            );
-        if let Err(error) = restarted {
-            self.fail(&format!("the host did not restart: {error}"));
-        }
-        self.wait(ROOT_SHOWN);
         self.run(&["clock", "stop"]);
     }
 
@@ -273,15 +247,16 @@ impl HostTest {
         })
     }
 
-    fn join(account: &Account, ready: &str, render: bool, mut arguments: Vec<String>) -> Self {
+    fn join(account: &Account, ready: &str, own_ui: bool) -> Self {
         let relay = account.server.relay();
         let url = format!("http://{}", relay.address());
         let token = account.server.token(account.id);
-        arguments.push(format!("--dev-workspace={url}"));
         let start = be_tool_drive::Start {
-            arguments,
+            arguments: std::iter::once(format!("--dev-workspace={url}"))
+                .chain(own_ui.then(|| OWN_UI.to_owned()))
+                .collect(),
             environment: vec![("BE_DEV_TOKEN".to_owned(), token)],
-            ..Self::program(false, render)
+            ..Self::program(false, !own_ui)
         };
         Self::begin(
             start,
@@ -317,6 +292,7 @@ impl HostTest {
             .arguments
             .iter()
             .any(|argument| argument == "--desktop");
+        let own_ui = start.arguments.iter().any(|argument| argument == OWN_UI);
         let host = Driven::start(start)
             .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));
         let mut test = Self {
@@ -329,6 +305,7 @@ impl HostTest {
             reported: Cell::new(false),
             space,
             desktop,
+            own_ui,
             programs: Vec::new(),
             editors: std::env::var("HOST_TEST_APPS").ok(),
             device,
@@ -530,7 +507,7 @@ impl HostTest {
 
     /// What the window shows, as the GPU drew it (`drive shot`): its width and height in
     /// pixels and its RGBA, row by row. Only a host drawing through lavapipe has one
-    /// ([`Options::previews`], [`HostTest::root`]).
+    /// (the root, [`Options::previews`]).
     pub fn shot(&mut self) -> (u32, u32, Vec<u8>) {
         let words = ["shot"];
         self.steps.push(line(&words));
@@ -731,17 +708,6 @@ impl HostTest {
 }
 
 impl HostTest {
-    /// Ends the test's programs before the host restarts, once each window is gone from the
-    /// desktop, so it starts again with none: a window still open as it closes would come back
-    /// as its placeholder (the desktop keeps the windows that close as its session ends).
-    fn end_programs(&mut self) {
-        if self.programs.is_empty() {
-            return;
-        }
-        self.stop_programs();
-        self.run(&["wait", " #desktop.windows.none"]);
-    }
-
     fn stop_programs(&mut self) {
         for mut program in self.programs.drain(..) {
             let _ = program.kill();
