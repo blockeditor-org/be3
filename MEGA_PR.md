@@ -231,6 +231,7 @@ Landed on 2026-11-24:
 - `backlog-43-loose-ends`: a remounted view keeps its frame; FrameChild follows takes_frame; a terminal host forwards keys sent in a handover to the one that writes, only from members that may edit.
 - `controls-composite-item-2`: Button steps 4–6: one RovingFocus, SearchList on roving, Link its own component (Enter only), Button takes a role and typed state rather than a raw accessibility node.
 - `backlog-12-large-folders`: the outbox is indexed by block, so a re-read listing reads only each block's own waiting operations.
+- `backlog-17-carry-announcements`: a Reorder says a row from another list where it lands; a row the list declines is said nowhere.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
