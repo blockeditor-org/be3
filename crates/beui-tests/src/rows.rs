@@ -443,6 +443,7 @@ fn Shelf(shelf: usize, shelves: Signal<Vec<Vec<&'static str>>>) -> NodeId {
                 value={keys}
                 payload={Func::new(|vegetable: Vegetable| Some(vegetable))}
                 accepts={Func::new(|_: Vegetable| true)}
+                text={|vegetable: Vegetable| vegetable.0.to_owned()}
                 preview={|vegetable: Vegetable| view! {
                     <Frame
                         width=Size::Custom(120.0)
@@ -465,13 +466,15 @@ fn Shelf(shelf: usize, shelves: Signal<Vec<Vec<&'static str>>>) -> NodeId {
                 <List spacing=SHELF_GAP>
                     <ForEach value={reorder.order} handle={reorder.rows}>|vegetable: Vegetable|
                         <ReorderItem reorder item=vegetable>|_: ReorderItemHandle|
-                            <Frame
-                                height=Size::Custom(SHELF_ROW)
-                                fill=ColorRole::Surface
-                                @test_id={format!("shelf.{}", vegetable.0)}
-                            >
-                                <Text>{vegetable.0}</Text>
-                            </Frame>
+                            <Interactive focusable=true>
+                                <Frame
+                                    height=Size::Custom(SHELF_ROW)
+                                    fill=ColorRole::Surface
+                                    @test_id={format!("shelf.{}", vegetable.0)}
+                                >
+                                    <Text>{vegetable.0}</Text>
+                                </Frame>
+                            </Interactive>
                         </ReorderItem>
                     </ForEach>
                 </List>
