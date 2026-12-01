@@ -219,11 +219,6 @@ struct State {
     /// backs a screen not reported yet (`Embedded::backdrop`), as be-host backs it.
     backdrops: HashMap<ScreenId, Option<Color>>,
     last_backdrop: Option<Color>,
-    /// The last frames kept of views laid out again that the present letting them go
-    /// (`release_kept`) did not paint: each shows until the app paints its view, so the view
-    /// never leaves the root's list for a frame in between, which on the web would show it
-    /// again on a canvas of its own, empty until the app's worker drew it.
-    bridging: HashMap<ScreenId, ScreenPlacement>,
     /// The room each screen asked for to fit its content (`screen-request.fit`) used, in its
     /// points, as its layouts said (`layout-commit.sizes`).
     used: HashMap<ScreenId, Vec2>,
@@ -580,7 +575,6 @@ impl Embedded {
             contents: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
-            bridging: HashMap::default(),
             used: HashMap::default(),
             anchored: HashMap::default(),
             asked: Vec::new(),
@@ -856,7 +850,6 @@ impl Embedded {
             .shown
             .kept_placements()
             .iter()
-            .chain(state.bridging.values())
             .filter_map(|placement| {
                 let mut layer = state.layer(self.instance, placement.screen, Pos2::ZERO)?;
                 layer.shown = false;
@@ -1472,13 +1465,7 @@ impl State {
     /// (`Embedded::layer`): the last frame kept of it while the app draws it anew, else what the
     /// app last painted of it.
     fn layer(&self, instance: u64, screen: ScreenId, origin: Pos2) -> Option<Layer> {
-        let placement = match self.run.shown.keeps(screen) {
-            true => self.run.placement(screen)?,
-            false => self
-                .painted
-                .get(&screen)
-                .or_else(|| self.bridging.get(&screen))?,
-        };
+        let placement = shown_from(&self.run, &self.painted, screen)?;
         let points = 1.0 / raster(placement);
         let size = (placement.width, placement.height);
         Some(Layer {
@@ -1497,63 +1484,20 @@ impl State {
         })
     }
 
-    /// The screens whose last frame stays once the app's layout leaves them out, as be-host
-    /// keeps them (be-sdk-app-host's `Shown::keep_left_out`): those it painted as it laid them
-    /// out last, of an editor the root still asks a screen of (a dock tab or bar hidden with its
-    /// tab, whose editor its dock keeps open), but no view it anchored or window it opened,
-    /// which close for good once it leaves them out.
-    fn keeps(&self) -> HashSet<ScreenId> {
-        self.run
-            .layout()
-            .screens
-            .iter()
-            .filter(|placement| {
-                self.painted
-                    .get(&placement.screen)
-                    .is_some_and(|painted| painted.surface == placement.surface)
-                    && !self.anchored.contains_key(&placement.screen)
-                    && !self
-                        .floating
-                        .iter()
-                        .any(|window| window.screen == placement.screen)
-                    && self.asks_editor(placement.instance)
-            })
-            .map(|placement| placement.screen)
-            .collect()
-    }
-
-    /// Whether the root asks the app for a screen of its editor `editor`: once it closes the
-    /// editor it asks for none (`Embedded::close_editor`).
-    fn asks_editor(&self, editor: EditorInstanceId) -> bool {
-        self.run
-            .screens
-            .iter()
-            .any(|request| request.instance == editor)
+    /// The last frame of each screen that stays once the app's layout leaves it out
+    /// (`frames_kept`): none of a view it anchored or a window it opened, which close for good
+    /// once it leaves them out.
+    fn keeps(&self) -> HashMap<ScreenId, ScreenPlacement> {
+        frames_kept(&self.run, &self.painted, |screen| {
+            self.anchored.contains_key(&screen)
+                || self.floating.iter().any(|window| window.screen == screen)
+        })
     }
 
     /// Lets go of each kept frame whose editor the root no longer asks a screen of or whose
-    /// view's new frame it has taken in (`Shown::release_kept`).
+    /// view's new frame it has taken in (`release_frames_kept`).
     fn release_kept(&mut self) {
-        let editors: HashSet<EditorInstanceId> =
-            self.run.screens.iter().map(|request| request.instance).collect();
-        let kept = self.run.shown.kept_placements();
-        self.run.shown.release_kept(0, |screen| {
-            kept.iter()
-                .any(|placement| placement.screen == screen && editors.contains(&placement.instance))
-        });
-        // One let go of for a view laid out again but not yet painted shows until it is.
-        for placement in kept {
-            let gone = !self.run.shown.keeps(placement.screen);
-            if gone
-                && editors.contains(&placement.instance)
-                && self.run.layout().placement(placement.screen).is_some()
-                && !self.painted.contains_key(&placement.screen)
-            {
-                self.bridging.insert(placement.screen, placement);
-            }
-        }
-        self.bridging
-            .retain(|_, placement| editors.contains(&placement.instance));
+        release_frames_kept(&mut self.run, &mut self.painted);
     }
 
     /// Asks the app for the screens the root asks for and the windows it floats, unless it was
@@ -1736,7 +1680,6 @@ impl State {
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
-                self.bridging.retain(|screen, _| laid_out(screen));
                 self.actions.retain(|screen, _| laid_out(screen));
                 self.described.retain(|screen, _| laid_out(screen));
                 self.used.retain(|screen, _| laid_out(screen));
@@ -1757,7 +1700,7 @@ impl State {
                     self.placing = true;
                 }
                 self.run
-                    .lay_out(layout, |placement| keeps.contains(&placement.screen));
+                    .lay_out(layout, |placement| keeps.get(&placement.screen).copied());
                 self.release_kept();
                 if unfloated {
                     self.ask_screens();
@@ -1876,7 +1819,6 @@ impl State {
                     self.run.holds.heard_painted(presented.sequence);
                     for placement in presented.painted {
                         self.surfaces.insert(placement.surface, placement.clone());
-                        self.bridging.remove(&placement.screen);
                         self.painted.insert(placement.screen, placement);
                     }
                 }
@@ -2437,6 +2379,67 @@ fn wall_clock_at(now: Duration) -> Duration {
 
 fn millis(now: Duration) -> u64 {
     u64::try_from(now.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// What `screen` is drawn from: the last frame kept of it while the app draws it anew, else
+/// what the app last painted of it (`painted`).
+fn shown_from<'a>(
+    run: &'a Run<()>,
+    painted: &'a HashMap<ScreenId, ScreenPlacement>,
+    screen: ScreenId,
+) -> Option<&'a ScreenPlacement> {
+    match run.shown.keeps(screen) {
+        true => run.placement(screen),
+        false => painted.get(&screen),
+    }
+}
+
+/// The last frame of each screen of `run`'s layout that stays once the app's layout leaves it
+/// out, as be-host keeps them (be-sdk-app-host's `Shown::keep_left_out`): what the app last
+/// painted of it (`painted`), which may be on an earlier surface than its layout's where it was
+/// laid out anew and not painted since, of an editor the root still asks a screen of (a dock tab
+/// or bar hidden with its tab, whose editor its dock keeps open), but none of a screen that
+/// `closes` once it is left out.
+fn frames_kept(
+    run: &Run<()>,
+    painted: &HashMap<ScreenId, ScreenPlacement>,
+    closes: impl Fn(ScreenId) -> bool,
+) -> HashMap<ScreenId, ScreenPlacement> {
+    run.layout()
+        .screens
+        .iter()
+        .filter(|placement| {
+            !closes(placement.screen)
+                && run
+                    .screens
+                    .iter()
+                    .any(|request| request.instance == placement.instance)
+        })
+        .filter_map(|placement| Some((placement.screen, *painted.get(&placement.screen)?)))
+        .collect()
+}
+
+/// Lets go of each kept frame whose editor the root no longer asks a screen of or whose view's
+/// new frame it has taken in (`Shown::release_kept`). One let go of for a view laid out again but
+/// not painted since is still what the app last painted of it, which shows until it paints the
+/// view (an app need not repaint a view that did not change), so the view never leaves the
+/// root's list in between, and is kept again if it is hidden first.
+fn release_frames_kept(run: &mut Run<()>, painted: &mut HashMap<ScreenId, ScreenPlacement>) {
+    let editors: HashSet<EditorInstanceId> =
+        run.screens.iter().map(|request| request.instance).collect();
+    let kept = run.shown.kept_placements();
+    run.shown.release_kept(0, |screen| {
+        kept.iter()
+            .any(|placement| placement.screen == screen && editors.contains(&placement.instance))
+    });
+    for placement in kept {
+        if !run.shown.keeps(placement.screen)
+            && editors.contains(&placement.instance)
+            && run.layout().placement(placement.screen).is_some()
+        {
+            painted.entry(placement.screen).or_insert(placement);
+        }
+    }
 }
 
 #[cfg(test)]

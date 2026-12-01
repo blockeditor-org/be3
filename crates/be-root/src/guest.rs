@@ -1410,12 +1410,6 @@ impl Presented {
     }
 }
 
-/// The chords the root takes ahead of whatever has the keyboard, while the session is not
-/// locked: its palette's, F6 and Shift+F6, which move the keyboard between the apps' views,
-/// Super+L while the host can lock the session (`lock_chord`, added where the frame intercepts), and
-/// Escape while `escape` (its dialog is open but the keyboard is outside it). With the keyboard
-/// in the dialog, Escape is its document's, which closes it once nothing in it (a popup) took
-/// the key first.
 /// `ROOT_COLOR` as beui draws it: what the root's own surface shows while its session shows
 /// no view with a backdrop.
 fn root_color() -> beui::color::Color32 {
@@ -1434,6 +1428,12 @@ fn Backdrop(color: Signal<beui::color::Color32>) -> NodeId {
     }
 }
 
+/// The chords the root takes ahead of whatever has the keyboard, while the session is not
+/// locked: its palette's, F6 and Shift+F6, which move the keyboard between the apps' views,
+/// Super+L while the host can lock the session (`lock_chord`, added where the frame intercepts), and
+/// Escape while `escape` (its dialog is open but the keyboard is outside it). With the keyboard
+/// in the dialog, Escape is its document's, which closes it once nothing in it (a popup) took
+/// the key first.
 fn chords(escape: bool) -> Vec<KeyChord> {
     let mut chords = vec![
         palette_chord(),
@@ -1934,9 +1934,8 @@ impl Root {
 
 impl paintings::Guest for Root {
     /// Its own surface's painting, all its backdrop (`settle_backdrop`), and what beui painted of
-    /// each surface it
-    /// shows now: its toasts while one shows, its dialog and scrim, its onboarding, the host
-    /// panels it draws and its lock screen.
+    /// each surface it shows now: its toasts while one shows, its dialog and scrim, its
+    /// onboarding, the host panels it draws and its lock screen.
     fn paintings(&self) -> LocalFuture<Vec<u8>> {
         let own = self.own.borrow().as_ref().map(|own| {
             let ((width, height), raster) = own.size();

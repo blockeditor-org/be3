@@ -360,17 +360,23 @@ impl Shown {
     }
 
     /// Keeps the last frame of each view of `old` that `layout` leaves out and the host still
-    /// holds (`holds`), and notes when the app lays out again a view whose last frame is kept.
+    /// holds, and notes when the app lays out again a view whose last frame is kept. `keep`
+    /// answers the frame the host keeps of a view `old` places: the placement it last drew the
+    /// view from, which may be an earlier surface than `old`'s where the app laid the view out
+    /// anew and has not painted it since, or none for a view it no longer holds.
     pub fn keep_left_out(
         &mut self,
         old: &ScreenLayout,
         layout: &ScreenLayout,
-        holds: impl Fn(&ScreenPlacement) -> bool,
+        keep: impl Fn(&ScreenPlacement) -> Option<ScreenPlacement>,
     ) {
         for placement in &old.screens {
-            if !holds(placement) || layout.placement(placement.screen).is_some() {
+            if layout.placement(placement.screen).is_some() {
                 continue;
             }
+            let Some(placement) = keep(placement) else {
+                continue;
+            };
             self.hides += 1;
             let hidden = self.hides;
             self.kept
@@ -380,7 +386,7 @@ impl Shown {
                     kept.hidden = hidden;
                 })
                 .or_insert(Kept {
-                    placement: *placement,
+                    placement,
                     hidden,
                     back: None,
                 });

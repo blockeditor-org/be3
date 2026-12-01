@@ -72,7 +72,7 @@ pub use windows::{Delivery, Windows};
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 use be_lib_input_router::Drag;
-use be_lib_layers::{Area, Layer, LayerId, LayerList, Surface};
+use be_lib_layers::{Area, Layer, LayerId, LayerList, Surface, WindowLayers};
 use be_lib_stable_hash::HashSet;
 use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, WindowRequests, input};
 use be_sdk_api::{
@@ -1014,8 +1014,8 @@ impl Embedding {
     /// each window gets the pointer lock if it asks for it, and one that stopped asking or lost
     /// the focus loses it. An app focused in a window the list leaves out hears it lost the
     /// focus; the root's own surfaces are answered what they hear of these.
-    pub fn drew(&mut self, list: LayerList) -> Drawn {
-        let layers = self.encode_with_kept(list.clone());
+    pub fn drew(&mut self, mut list: LayerList) -> Drawn {
+        let layers = self.encode_with_kept(&mut list);
         let mut told = self.windows.drew(list);
         // A drag an app began since the last input is lifted as soon as it is heard, over the
         // layers just drawn.
@@ -1039,12 +1039,13 @@ impl Embedding {
         }
     }
 
-    /// `list` as `frame-done` carries it, naming besides, not shown, the last frame each app keeps of a view it left out
-    /// that the list does not show (`Embedded::kept_layers`): its host keeps what a surface the
-    /// list names shows, so the view shows its last frame at once when it is shown again, as
-    /// be-host's own UI does (guides/apps/runtime.md, Layout and present commits). They go in
-    /// the first window, which is as good as any: hidden, they show in none.
-    fn encode_with_kept(&self, mut list: LayerList) -> Vec<u8> {
+    /// `list` as `frame-done` carries it, naming besides, not shown, the last frame each app
+    /// keeps of a view it left out that the list does not show (`Embedded::kept_layers`): its host
+    /// keeps what a surface the list names shows, so the view shows its last frame at once when
+    /// it is shown again, as be-host's own UI does (guides/apps/runtime.md, Layout and present
+    /// commits). They go in the main window, the one the list names as none; hidden, they show in
+    /// none. `list` is left as it was, which input is routed by.
+    fn encode_with_kept(&self, list: &mut LayerList) -> Vec<u8> {
         let named: HashSet<LayerId> = list
             .windows
             .iter()
@@ -1056,10 +1057,26 @@ impl Embedding {
             .flat_map(Embedded::kept_layers)
             .filter(|layer| !named.contains(&layer.id))
             .collect();
-        if let Some(window) = list.windows.first_mut() {
-            window.layers.extend(kept);
+        if kept.is_empty() {
+            return list.encode();
         }
-        list.encode()
+        let named_main = list.windows.iter().position(|window| window.window.is_none());
+        let main = named_main.unwrap_or_else(|| {
+            list.windows.push(WindowLayers {
+                window: None,
+                layers: Vec::new(),
+            });
+            list.windows.len() - 1
+        });
+        let shown = list.windows[main].layers.len();
+        list.windows[main].layers.extend(kept);
+        let encoded = list.encode();
+        list.windows[main].layers.truncate(shown);
+        // A main window the list did not name goes again.
+        if named_main.is_none() {
+            list.windows.pop();
+        }
+        encoded
     }
 
     /// Sends each app what is for its screens, and answers the rest.

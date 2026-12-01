@@ -1148,8 +1148,9 @@ impl Runtime {
         self.instances.keep_anchored(&layout);
         let instances = &self.instances;
         self.run.lay_out(layout, |placement| {
-            placement.view != ViewId::PREVIEW
-                && instances.view_request_of(placement.screen).is_some()
+            (placement.view != ViewId::PREVIEW
+                && instances.view_request_of(placement.screen).is_some())
+            .then_some(*placement)
         });
         self.release_kept();
     }
