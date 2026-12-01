@@ -71,6 +71,7 @@ use std::{
     time::Duration,
 };
 
+use crate::camera::{CameraSpec, Follower, PlacedPanner};
 use be_lib_geometry::{Rect, pos2};
 use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
@@ -83,7 +84,6 @@ use be_sdk_api::{
     shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
-use crate::camera::{CameraSpec, Follower, PlacedPanner};
 use be_wasm_root_api::{
     OpenedIn, PlacedContent, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ViewRect,
     ViewSize, guest::host,

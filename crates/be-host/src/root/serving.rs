@@ -234,7 +234,10 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             pan_and_zoom: app
                 .editor(editor.into_bytes())
                 .is_some_and(|editor| editor.capabilities.pan_and_zoom),
-            pan: match app.editor(editor.into_bytes()).map(|editor| editor.capabilities.pan) {
+            pan: match app
+                .editor(editor.into_bytes())
+                .map(|editor| editor.capabilities.pan)
+            {
                 Some(be_sdk_api::PanMode::None) => be_wasm_root_api::PanMode::None,
                 Some(be_sdk_api::PanMode::OneFinger) => be_wasm_root_api::PanMode::OneFinger,
                 Some(be_sdk_api::PanMode::TwoFinger) | None => be_wasm_root_api::PanMode::TwoFinger,

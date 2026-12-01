@@ -212,7 +212,11 @@ impl Embedding {
 
     /// Keeps a camera for each editor `specs` names (`camera`), and moves each as its editor
     /// asked since the last settle.
-    pub(crate) fn keep_cameras(&mut self, specs: Vec<camera::CameraSpec>, now: std::time::Duration) {
+    pub(crate) fn keep_cameras(
+        &mut self,
+        specs: Vec<camera::CameraSpec>,
+        now: std::time::Duration,
+    ) {
         self.handoff.settled(now);
         let changes = self
             .apps
@@ -226,15 +230,13 @@ impl Embedding {
             .collect();
         let live: Vec<u64> = self.apps.iter().map(Embedded::instance).collect();
         let (apps, windows) = (&self.apps, &self.windows);
-        let cancels = self
-            .cameras
-            .keep(
-                specs,
-                changes,
-                &live,
-                |layer| windows.layer(None, layer),
-                |layer| laid_view(apps, windows, layer),
-            );
+        let cancels = self.cameras.keep(
+            specs,
+            changes,
+            &live,
+            |layer| windows.layer(None, layer),
+            |layer| laid_view(apps, windows, layer),
+        );
         camera::place(self.cameras.take_placed());
         // The layer holding a press an editor handed its camera hears it cancelled.
         self.forward(cancels);
@@ -364,8 +366,12 @@ impl Embedding {
             // The gestures over a camera's content move it, and reach no app (`camera`).
             if window.is_none() {
                 let windows = &self.windows;
-                delivered = self.cameras.gestures(&raw, delivered, |layer| windows.layer(None, layer));
-                let modifiers = delivered.first().map_or(input::Modifiers::NONE, |delivery| delivery.modifiers);
+                delivered = self
+                    .cameras
+                    .gestures(&raw, delivered, |layer| windows.layer(None, layer));
+                let modifiers = delivered
+                    .first()
+                    .map_or(input::Modifiers::NONE, |delivery| delivery.modifiers);
                 self.handoff.heard(&raw, modifiers);
                 let windows = &self.windows;
                 delivered = delivered

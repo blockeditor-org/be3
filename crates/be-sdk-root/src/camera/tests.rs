@@ -5,13 +5,16 @@ use be_lib_ui_types::input::Keystroke;
 use super::*;
 
 mod a_change_asked_before_the_camera_shows_is_heard_once_it_does;
+mod a_child_following_the_view_is_placed_in_the_frame_the_camera_moves;
 mod a_pan_drag_takes_over_the_editors_press_until_its_release;
+mod a_pan_ends_when_the_pointer_leaves_the_window;
+mod a_placed_child_moves_its_placer_once_until_it_laid_out_with_the_move;
+mod a_placed_child_whose_move_changed_nothing_is_not_waited_for;
 mod a_press_on_a_covered_child_reaches_the_child;
 mod a_wheel_over_the_editors_sidebar_reaches_the_editor;
-mod what_a_placed_child_asks_moves_the_camera_placing_it;
-mod a_child_following_the_view_is_placed_in_the_frame_the_camera_moves;
 mod space_and_a_press_over_a_child_pans_the_camera;
 mod two_fingers_on_the_content_pinch_the_camera;
+mod what_a_placed_child_asks_moves_the_camera_placing_it;
 
 /// The editor's screen: shown a point to a point at the window's top left, its content right
 /// of a 100-point sidebar.
@@ -38,7 +41,10 @@ fn layer(id: LayerId, origin: Pos2) -> Layer {
 
 /// The layers as drawn: the screen, and the child at (300, 200).
 fn layers() -> Vec<Layer> {
-    vec![layer(SCREEN, pos2(0.0, 0.0)), layer(CHILD, pos2(300.0, 200.0))]
+    vec![
+        layer(SCREEN, pos2(0.0, 0.0)),
+        layer(CHILD, pos2(300.0, 200.0)),
+    ]
 }
 
 fn spec(pan: PanMode) -> CameraSpec {

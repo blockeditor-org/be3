@@ -51,7 +51,9 @@ fn a_pan_drag_asked_for_late_pans_from_the_press() {
     );
     steering.steer(input(vec![mouse(PointerPhase::Move, 115.0, 107.0)]), pan);
     steering.steer(input(vec![mouse(PointerPhase::Move, 130.0, 114.0)]), pan);
-    let cancel = steering.take_over(pan).expect("the editor's press is taken over");
+    let cancel = steering
+        .take_over(pan)
+        .expect("the editor's press is taken over");
     assert!(
         matches!(
             cancel.events[..],

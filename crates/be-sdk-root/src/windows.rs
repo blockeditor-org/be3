@@ -172,7 +172,11 @@ impl Windows {
         pointer: be_lib_input_router::Pointer,
         to: LayerId,
     ) -> Vec<Delivery> {
-        let Some(routing) = self.windows.iter_mut().find(|routing| routing.window == window) else {
+        let Some(routing) = self
+            .windows
+            .iter_mut()
+            .find(|routing| routing.window == window)
+        else {
             return Vec::new();
         };
         let Some(from) = routing.router.held(pointer) else {

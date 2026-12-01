@@ -16,8 +16,8 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{
     Align, CursorIcon, Dismiss, Forwarded, ForwardedInput, ImeCursor, LayerPolicy, Modifiers,
-    NodeId, OverlayAnchor, Placement, PointerButton, PointerEvent, PointerPhase, Pos2,
-    Rect, Vec2, WindowId, WindowPlacement, WindowReport, drag, native::Region, pos2,
+    NodeId, OverlayAnchor, Placement, PointerButton, PointerEvent, PointerPhase, Pos2, Rect, Vec2,
+    WindowId, WindowPlacement, WindowReport, drag, native::Region, pos2,
 };
 use uuid::Uuid;
 

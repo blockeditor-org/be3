@@ -14,7 +14,11 @@ fn a_wheel_over_the_editors_sidebar_reaches_the_editor() {
     assert_eq!(route(&mut cameras, SCREEN, wheel.clone()).len(), 1);
     assert_eq!(shown(&mut cameras), None);
     // Over the content: the camera's.
-    route(&mut cameras, SCREEN, Input::PointerMoved(pos2(400.0, 300.0)));
+    route(
+        &mut cameras,
+        SCREEN,
+        Input::PointerMoved(pos2(400.0, 300.0)),
+    );
     assert!(route(&mut cameras, SCREEN, wheel).is_empty());
     assert_eq!(
         shown(&mut cameras).map(|rect| rect.min),

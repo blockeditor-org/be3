@@ -18,7 +18,11 @@ fn a_child_following_the_view_is_placed_in_the_frame_the_camera_moves() {
     };
     keep(&mut cameras, vec![spec.clone()], Vec::new(), &[1, 3]);
     cameras.take_placed();
-    route(&mut cameras, SCREEN, Input::PointerMoved(pos2(400.0, 300.0)));
+    route(
+        &mut cameras,
+        SCREEN,
+        Input::PointerMoved(pos2(400.0, 300.0)),
+    );
     route(
         &mut cameras,
         SCREEN,

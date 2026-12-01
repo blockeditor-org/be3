@@ -351,8 +351,11 @@ impl Camera {
         self.told = Some(shown);
         let followed = self.spec.laid.into_iter().flat_map(|laid| {
             self.spec.followers.iter().map(move |follower| {
-                let rect = through(follower.rect, laid, shown)
-                    .intersect(through(follower.clip, laid, shown));
+                let rect = through(follower.rect, laid, shown).intersect(through(
+                    follower.clip,
+                    laid,
+                    shown,
+                ));
                 PlacedContent {
                     instance: follower.instance,
                     editor: follower.editor.0,
@@ -410,7 +413,10 @@ fn spread(fingers: &[Finger]) -> Option<(Pos2, f32)> {
     let [first, second, ..] = fingers else {
         return None;
     };
-    let centre = Pos2::new((first.at.x + second.at.x) * 0.5, (first.at.y + second.at.y) * 0.5);
+    let centre = Pos2::new(
+        (first.at.x + second.at.x) * 0.5,
+        (first.at.y + second.at.y) * 0.5,
+    );
     Some((centre, first.at.distance(second.at)))
 }
 
@@ -570,7 +576,8 @@ impl Cameras {
             }
         }
         self.awaiting.extend(moving);
-        self.awaiting.retain(|(instance, _), _| live.contains(instance));
+        self.awaiting
+            .retain(|(instance, _), _| live.contains(instance));
         self.held.retain(|(instance, _), _| live.contains(instance));
         self.settled();
         cancels
@@ -672,7 +679,9 @@ impl Cameras {
             .cameras
             .iter()
             .enumerate()
-            .filter(|(_, camera)| camera.spec.layer == target || camera.spec.covers.contains(&target))
+            .filter(|(_, camera)| {
+                camera.spec.layer == target || camera.spec.covers.contains(&target)
+            })
             .filter_map(|(index, camera)| {
                 let local = camera.local(at, layer(camera.spec.layer)?)?;
                 camera.grants(local).then_some((index, local))
@@ -1047,7 +1056,10 @@ impl Cameras {
             }
             TouchPhase::Move => {
                 if let (Some(press), Some(now)) = (
-                    camera.pressed.as_mut().filter(|press| press.pointer == pointer),
+                    camera
+                        .pressed
+                        .as_mut()
+                        .filter(|press| press.pointer == pointer),
                     now,
                 ) {
                     press.at = now;

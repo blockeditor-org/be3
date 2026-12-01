@@ -3,8 +3,11 @@ use be_lib_layers::{Affine, LayerInput, Surface};
 
 use super::*;
 
+mod a_child_promoted_in_place_hears_its_press_at_once;
 mod a_click_ended_lately_is_replayed_in_the_child_it_promoted;
 mod a_held_press_waits_for_the_child_to_take_its_new_size;
+mod a_new_press_abandons_a_hand_off_still_waiting;
+mod a_press_handed_to_a_child_with_a_world_waits_for_its_new_view;
 
 const CHILD: LayerId = LayerId(5);
 

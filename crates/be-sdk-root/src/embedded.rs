@@ -714,7 +714,12 @@ impl Embedded {
     /// Where its screen `screen`'s overlays take input (its floating chrome), in the screen's
     /// points, as its last layout said: a camera takes no gesture over them.
     pub fn floating(&self, screen: ScreenId) -> Vec<Rect> {
-        self.state.borrow().floats.get(&screen).cloned().unwrap_or_default()
+        self.state
+            .borrow()
+            .floats
+            .get(&screen)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// The view the editor was handed when it last laid out the screen its surface `surface`
@@ -1811,7 +1816,9 @@ impl State {
                     self.contents.insert(report.screen, report.content);
                     self.floats.insert(report.screen, report.floating.clone());
                     match report.laid_view {
-                        Some(view) => self.laid_views.insert(report.screen, (view.view, view.scale)),
+                        Some(view) => self
+                            .laid_views
+                            .insert(report.screen, (view.view, view.scale)),
                         None => self.laid_views.remove(&report.screen),
                     };
                     self.backdrops

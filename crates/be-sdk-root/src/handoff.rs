@@ -63,9 +63,9 @@ pub(crate) struct Handoff {
 /// The position `input` carries, if any.
 fn position(input: &mut Input) -> Option<&mut Pos2> {
     match input {
-        Input::PointerMoved(at) | Input::PointerButton { pos: at, .. } | Input::Touch { pos: at, .. } => {
-            Some(at)
-        }
+        Input::PointerMoved(at)
+        | Input::PointerButton { pos: at, .. }
+        | Input::Touch { pos: at, .. } => Some(at),
         _ => None,
     }
 }
@@ -110,9 +110,9 @@ impl Handoff {
             Input::PointerMoved(pos) => self.moved(Pointer::Mouse, pos),
             Input::Touch { id, phase, pos, .. } => match phase {
                 TouchPhase::Start
-                    if self
-                        .held
-                        .is_none_or(|held| held.ended.is_some() || held.pointer == Pointer::Mouse) =>
+                    if self.held.is_none_or(|held| {
+                        held.ended.is_some() || held.pointer == Pointer::Mouse
+                    }) =>
                 {
                     self.handing = None;
                     self.held = Some(Held {
@@ -127,7 +127,10 @@ impl Handoff {
                 TouchPhase::Move => self.moved(Pointer::Touch(id), pos),
                 TouchPhase::End => self.end(Pointer::Touch(id), pos),
                 TouchPhase::Cancel => {
-                    if self.held.is_some_and(|held| held.pointer == Pointer::Touch(id)) {
+                    if self
+                        .held
+                        .is_some_and(|held| held.pointer == Pointer::Touch(id))
+                    {
                         self.held = None;
                     }
                 }

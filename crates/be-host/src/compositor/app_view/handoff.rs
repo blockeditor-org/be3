@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use beui::reactive::*;
 use beui::{
-    Forwarded, ForwardedInput, Modifiers, NodeId, PointerButton, PointerEvent,
-    PointerPhase, Rect, Vec2,
+    Forwarded, ForwardedInput, Modifiers, NodeId, PointerButton, PointerEvent, PointerPhase, Rect,
+    Vec2,
 };
 use uuid::Uuid;
 

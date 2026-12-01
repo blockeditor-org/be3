@@ -5,10 +5,22 @@ fn a_press_on_a_covered_child_reaches_the_child() {
     let mut cameras = kept(PanMode::OneFinger);
     let at = pos2(350.0, 250.0);
     route(&mut cameras, CHILD, Input::PointerMoved(at));
-    let heard = route(&mut cameras, CHILD, button(at, PointerButton::Primary, true));
+    let heard = route(
+        &mut cameras,
+        CHILD,
+        button(at, PointerButton::Primary, true),
+    );
     assert_eq!(heard.len(), 1, "the child hears its press");
     assert_eq!(heard[0].target, CHILD);
-    assert_eq!(route(&mut cameras, CHILD, button(at, PointerButton::Primary, false)).len(), 1);
+    assert_eq!(
+        route(
+            &mut cameras,
+            CHILD,
+            button(at, PointerButton::Primary, false)
+        )
+        .len(),
+        1
+    );
     assert_eq!(shown(&mut cameras), None);
     // Ctrl and the wheel over it zoom the camera about the pointer, where it is over the
     // camera's content rather than the child's.

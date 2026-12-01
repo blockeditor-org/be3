@@ -10,13 +10,21 @@ fn a_click_ended_lately_is_replayed_in_the_child_it_promoted() {
     handoff.heard(&button(pos2(150.0, 120.0), false), Modifiers::NONE);
     // A press outside it is not its.
     assert_eq!(
-        handoff.hand(Rect::from_min_size(pos2(0.0, 0.0), vec2(50.0, 50.0)), CHILD, (200.0, 100.0), None),
+        handoff.hand(
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(50.0, 50.0)),
+            CHILD,
+            (200.0, 100.0),
+            None
+        ),
         None,
         "a press elsewhere is not its"
     );
     handoff.settled(Duration::from_millis(1200));
     // The click ended: nothing goes on to the child, but it hears all of it.
-    assert_eq!(handoff.hand(within, CHILD, (200.0, 100.0), None), Some(None));
+    assert_eq!(
+        handoff.hand(within, CHILD, (200.0, 100.0), None),
+        Some(None)
+    );
     let heard: Vec<Input> = handoff
         .replay(|_| Some(&card), |_| None)
         .into_iter()

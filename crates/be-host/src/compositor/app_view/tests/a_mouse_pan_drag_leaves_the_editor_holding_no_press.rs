@@ -71,6 +71,9 @@ fn a_mouse_pan_drag_leaves_the_editor_holding_no_press() {
         ]),
         pan,
     );
-    assert!(rest.events.is_empty(), "and nothing of the drag or its release");
+    assert!(
+        rest.events.is_empty(),
+        "and nothing of the drag or its release"
+    );
     assert_eq!(*panned.borrow(), Vec2::new(40.0, 0.0));
 }
