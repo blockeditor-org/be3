@@ -58,6 +58,7 @@ pub(crate) struct Entities {
     /// An entity of this canvas's own, not written yet: a new text box until its first
     /// keystroke. It is listed, drawn and hit like a written one, last, and peers never see it.
     draft: Signal<Option<CanvasEntity>>,
+    drafted: Memo<Option<Uuid>>,
 }
 
 struct Listed {
@@ -373,6 +374,7 @@ impl Entities {
             embedding: create_signal(Vec::new()),
             extent: create_signal(None),
             draft,
+            drafted,
         };
         content.on_touched(Touched::Subtree(ObjectId::ROOT), move |content, touched| {
             let Some(slots) = entities.slots.try_value() else {
@@ -403,6 +405,10 @@ impl Entities {
     }
 
     /// The draft entity's id, when there is one (`draft`).
+    pub(crate) fn drafted(&self) -> Memo<Option<Uuid>> {
+        self.drafted
+    }
+
     pub(crate) fn drafted_untracked(&self) -> Option<Uuid> {
         self.draft
             .with_untracked(|draft| draft.as_ref().map(|draft| draft.id))
@@ -427,13 +433,8 @@ impl Entities {
         true
     }
 
-    /// Takes the draft out, to write it.
-    pub(crate) fn take_draft(&self) -> Option<CanvasEntity> {
-        let draft = self.draft.get_untracked();
-        if draft.is_some() {
-            self.set_draft(None);
-        }
-        draft
+    pub(crate) fn draft_untracked(&self) -> Option<CanvasEntity> {
+        self.draft.get_untracked()
     }
 
     pub(crate) fn track_edits(&self) {

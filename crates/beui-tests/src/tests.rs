@@ -101,6 +101,7 @@ mod text_gap;
 mod text_hooks;
 mod text_input;
 mod text_item;
+mod text_moved;
 mod text_rule;
 mod threshold;
 mod time_list;

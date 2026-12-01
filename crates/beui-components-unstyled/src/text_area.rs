@@ -200,7 +200,8 @@ struct Surface {
     leaf: RenderFn<TextLeaf, beui_view::components::text::Span>,
     marker: RenderFn<TextMarker, NodeId>,
     line: RenderFn<TextLine, NodeId>,
-    rights: Signal<BTreeMap<u64, f32>>,
+    /// How far right each laid out row's text reaches, in the area's units, by row.
+    extents: Signal<BTreeMap<u64, f32>>,
     on_content_size: Callback<Vec2>,
     completion: Memo<Option<Query>>,
     completions: Memo<Vec<Completion>>,
@@ -1591,7 +1592,7 @@ pub fn TextArea(
         leaf: look.leaf,
         marker: look.marker,
         line: look.line,
-        rights: create_signal(BTreeMap::new()),
+        extents: create_signal(BTreeMap::new()),
         on_content_size,
         completion,
         completions,
@@ -1680,14 +1681,14 @@ pub fn TextArea(
         reveals.track();
         revealing.start(Duration::ZERO);
     });
-    // `rights` changes as rows are laid out (each reports its right edge), so it stands for
+    // `extents` changes as rows are laid out (each reports how far it reaches), so it stands for
     // "rows laid out": what moves a pending `scroll_to` on once its line's row is built. It
     // moves it on at once, in the layout that built the row, so the scroll settles in the frame
     // that started it rather than in later frames that ask for no time.
-    let rights = cx.rights;
+    let extents = cx.extents;
     create_effect(move || {
         let position = scrolled.get();
-        rights.track();
+        extents.track();
         if single_line || position.viewport <= 0.0 {
             return;
         }

@@ -1,0 +1,6 @@
+# A text area moved across its parent reports the width it reported before.
+clock stop
+click '#text_moved.move'
+wait 'value="Moved 1, width held"'
+click '#text_moved.move'
+wait 'value="Moved 2, width held"'

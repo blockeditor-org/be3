@@ -1113,17 +1113,19 @@ impl CanvasState {
     /// Writes the draft `id` (`Entities::set_draft`) in a new undo group, which the typing
     /// that wrote it joins: the first keystroke, composition or paste into a new text box.
     pub(crate) fn write_draft(&self, id: Uuid) {
-        if self.entities.drafted_untracked() != Some(id) {
+        let Some(draft) = self.entities.draft_untracked().filter(|draft| draft.id == id) else {
             return;
-        }
-        let Some(draft) = self.entities.take_draft() else {
+        };
+        // Past `redrafted`, which would keep the Add as a change of the draft.
+        let Some(edit) = self.edit_of(&[InfiniteCanvasOperation::Add {
+            entity: Box::new(draft),
+            pixels: None,
+        }]) else {
             return;
         };
         self.open_writes();
-        self.operate(&InfiniteCanvasOperation::Add {
-            entity: Box::new(draft),
-            pixels: None,
-        });
+        self.write(edit);
+        self.entities.set_draft(None);
     }
 
     /// Whether `id` is the draft, not written yet.
@@ -2486,7 +2488,13 @@ impl CanvasState {
     /// pixels of their raster layers, and as a PNG rendered only when a paste
     /// asks for it.
     fn copy_selection(&self) -> bool {
-        let entities = self.selected_entities();
+        // A text box not written yet is empty and nobody else's: it is not copied.
+        let drafted = self.entities.drafted_untracked();
+        let entities: Vec<CanvasEntity> = self
+            .selected_entities()
+            .into_iter()
+            .filter(|entity| Some(entity.id) != drafted)
+            .collect();
         if entities.is_empty() {
             return false;
         }
@@ -3410,6 +3418,7 @@ impl CanvasState {
                 state.caret.track();
                 state.selection.track();
                 state.own_stroke.track();
+                state.entities.drafted().track();
             },
             move |_, _| state.publish_presence(),
         );
@@ -3559,10 +3568,21 @@ impl CanvasState {
                 self.cells.value().color.set(Some(color));
                 color
             });
+            // Peers are shown nothing of a text box not written yet.
+            let drafted = self.entities.drafted().get_untracked();
             CanvasCursor {
                 pointer: self.pointer.get_untracked(),
-                selection: self.selection.get_untracked().iter().copied().collect(),
-                caret: self.caret.get_untracked(),
+                selection: self
+                    .selection
+                    .get_untracked()
+                    .iter()
+                    .copied()
+                    .filter(|id| Some(*id) != drafted)
+                    .collect(),
+                caret: self
+                    .caret
+                    .get_untracked()
+                    .filter(|caret| Some(caret.entity) != drafted),
                 drawing: self.own_stroke.get_untracked(),
                 color,
             }

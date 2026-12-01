@@ -37,6 +37,21 @@ fn text_left_empty_leaves_nothing_behind() {
             "finger {finger}: writing elsewhere leaves the empty text unwritten, and the new \
              one is not written until typed into"
         );
+        let shown: Vec<be_sdk_beui::beui::Rect> = editor
+            .test_ids()
+            .iter()
+            .filter(|(id, _)| id.starts_with("infinite-canvas.text."))
+            .flat_map(|(_, at)| at.iter().map(|at| at.rect).collect::<Vec<_>>())
+            .collect();
+        assert_eq!(
+            shown.len(),
+            2,
+            "finger {finger}: the kept text and the new one are shown, got {shown:?}"
+        );
+        assert!(
+            !shown.iter().any(|rect| rect.contains(spot(64.0, 260.0))),
+            "finger {finger}: the empty text left behind is not shown, got {shown:?}"
+        );
         let kept = format!("infinite-canvas.entity.{}", entities(&editor)[0].id);
         let kept_at = editor.rect_of(&kept).center();
         tap(&mut editor, kept_at);

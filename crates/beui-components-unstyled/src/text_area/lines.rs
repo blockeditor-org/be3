@@ -97,18 +97,19 @@ pub(super) fn Lines(cx: Context) -> NodeId {
         held.track(canvas.get());
         held.track(list.get());
     });
-    let area = last_rect(canvas.get());
     let rows = last_rect(list.get());
+    // The width is the rows' own extents, not where they are on screen: a text area moved or
+    // panned while it is measured reports the same width, so a host fitting its box to it
+    // settles in one pass.
     let content = create_memo(move || {
-        let left = area.get().min.x;
         let padding = cx.padding.get();
         let right = cx
-            .rights
-            .with(|rights| rights.values().copied().reduce(f32::max))?;
+            .extents
+            .with(|extents| extents.values().copied().reduce(f32::max))?;
         let below = bottom.get().unwrap_or(0.0);
         let scale = tracked_scale(cx.held);
         Some(Vec2::new(
-            (right.max(left) - left) / scale + padding.right,
+            right + padding.right,
             padding.top + rows.get().height() / scale + below,
         ))
     });
@@ -228,19 +229,16 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         held.registered.set(id);
         id
     });
-    let rights = cx.rights;
+    let extents = cx.extents;
     on_cleanup(move || {
-        if rights.is_alive() {
-            rights.update(|rights| {
-                rights.remove(&id);
+        if extents.is_alive() {
+            extents.update(|extents| {
+                extents.remove(&id);
             });
         }
     });
-    let bounds = move |bounds: Rect| {
-        rights.update(|rights| {
-            rights.insert(id, bounds.max.x);
-        })
-    };
+    let laid = create_signal(Rect::ZERO);
+    let bounds = move |bounds: Rect| laid.set(bounds);
     let lines = view! {
         <List spacing=0.0>
             <RowText cx model text wrap=true on_bounds=bounds />
@@ -256,7 +254,7 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
             }</Dynamic>
         </List>
     };
-    let wrapped = cx.line.call(TextLine {
+    let line = TextLine {
         state: cx.state,
         line: create_memo(move || model.get().line),
         start: create_memo(move || model.get().start),
@@ -270,7 +268,22 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         rule_short: create_memo(move || model.get().rule_short),
         rule_start: create_memo(move || model.get().rule_start),
         text: lines,
+    };
+    // How far right the row's text reaches from the area's left, in the area's own units: its
+    // gutter, the line's indent (`TextLine::left`) and the text's own width.
+    let (left, lead) = (line.left(), line.code_lead());
+    create_effect(move || {
+        let extent = cx.gutter.get()
+            + left.get()
+            + lead.get()
+            + laid.get().width() / tracked_scale(cx.held);
+        untrack(|| {
+            extents.update(|extents| {
+                extents.insert(id, extent);
+            })
+        });
     });
+    let wrapped = cx.line.call(line);
     let built = view! {
         <Frame @node_ref=&row>
             <List direction=beui_view::types::Direction::Horizontal spacing=0.0>
