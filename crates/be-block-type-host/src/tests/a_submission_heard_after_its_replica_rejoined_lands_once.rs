@@ -19,14 +19,14 @@ fn a_submission_heard_after_its_replica_rejoined_lands_once() {
             .expect("the block opens");
         replicas.pump((&peer, &shared)).await;
         replicas.attach(block, 7, true);
-        replicas.hold_submissions(1);
+        replicas.hold_calls(crate::replicas::HeldCall::Submit, 1);
         add_to_counter(&mut replicas, block, 7, 1);
         step_until_replicas(
             &peer,
             &shared,
             &mut replicas,
             "held the edit's submission",
-            |replicas, _| replicas.held_submissions() == 1,
+            |replicas, _| replicas.held_calls() == 1,
         )
         .await;
 
@@ -45,7 +45,7 @@ fn a_submission_heard_after_its_replica_rejoined_lands_once() {
             },
         )
         .await;
-        replicas.release_submissions((&peer, &shared)).await;
+        replicas.release_calls((&peer, &shared)).await;
         add_to_counter(&mut replicas, block, 7, 10);
         step_until_replicas(
             &peer,
