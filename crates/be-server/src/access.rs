@@ -59,6 +59,49 @@ pub(crate) fn checked(
     Ok(checked)
 }
 
+/// How long a lowering asked about (`below`) holds off records below by the accounts it lowers
+/// (`RESERVED`): long enough for its device to sign it and write it, short enough that one never
+/// written lets them go soon.
+const RESERVATION: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The accounts a lowering asked about lowers or retires, by organization, the log above (a
+/// block, or the organization for its own log) and account, with who asked and until when:
+/// while one holds, a record they sign below on that log's authority is refused
+/// (`reserved_below`), so a lowered account appending below cannot keep moving the logs its
+/// lowering must commit to, and an honest lowerer always lands (decisions/
+/// a_lowering_commits_to_the_logs_below.md). Let go when the lowering lands, or after
+/// `RESERVATION`.
+#[allow(clippy::type_complexity)]
+static RESERVED: std::sync::LazyLock<
+    std::sync::Mutex<
+        std::collections::HashMap<(Uuid, Uuid, [u8; 16]), (Uuid, tokio::time::Instant)>,
+    >,
+> = std::sync::LazyLock::new(Default::default);
+
+/// Refuses `entry`, appended below, while a lowering of its signer on the log its authority
+/// rests on is reserved by someone else (`RESERVED`).
+fn reserved_below(organization: Uuid, entry: &Entry) -> Result<(), ServerError> {
+    let above = match entry.record.authority() {
+        Some(Authority::Organization(_)) => organization,
+        authority => match authority.and_then(Authority::above) {
+            Some(above) => Uuid::from_bytes(above),
+            None => return Ok(()),
+        },
+    };
+    let mut reserved = RESERVED.lock().unwrap();
+    let now = tokio::time::Instant::now();
+    reserved.retain(|_, (_, until)| *until > now);
+    match reserved.get(&(organization, above, entry.signer)) {
+        Some((reserver, _)) if reserver.into_bytes() != entry.signer => {
+            Err(ServerError::Refused(
+                ErrorCode::PermissionDenied,
+                "a lowering of the signer's right above is being made".into(),
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Logs checked as of the heads records name their authority at, so a record resting on
 /// another log's authority checks that log once as of each head (`be_block_keys::CheckedAsOf`).
 static CHECKED_AS_OF: std::sync::LazyLock<be_block_keys::CheckedAsOf> =
@@ -894,6 +937,9 @@ fn append_stored(
     let Some(stored) = stored_head(connection, kind, organization, log)? else {
         return Err(refused("the log has no root"));
     };
+    if kind == LogKind::Block {
+        reserved_below(organization, entry)?;
+    }
     let checked = match kind {
         LogKind::Block => checked_block_log(connection, organization, log, Some(entry)),
         LogKind::Organization => {
@@ -906,14 +952,15 @@ fn append_stored(
         Err(NotChecked::Storage(error)) => return Err(error),
         Err(NotChecked::Refused) => return Err(refused(refusal)),
     };
-    commits_below(
-        connection,
-        organization,
-        log,
-        &checked.lowered_at(stored.place + 1),
-        &entry.below,
-    )?;
-    insert_entry(connection, kind, organization, log, stored.place + 1, entry)
+    let lowered = checked.lowered_at(stored.place + 1);
+    commits_below(connection, organization, log, &lowered, &entry.below)?;
+    insert_entry(connection, kind, organization, log, stored.place + 1, entry)?;
+    // Landed: what its asking reserved is let go.
+    let mut reserved = RESERVED.lock().unwrap();
+    for account in &lowered {
+        reserved.remove(&(organization, log, *account));
+    }
+    Ok(())
 }
 
 /// The blocks whose logs hold a record one of `accounts` signed on the authority of `above` (a
@@ -1044,8 +1091,18 @@ pub(crate) fn below(
         }
     }
     .map_err(|_| refusal())?;
+    let lowered = appended.lowered_at(place);
+    // Reserved for the caller, who may make this lowering: until it lands or lapses, those it
+    // lowers sign nothing more below on this log's authority, so what it commits to holds.
+    {
+        let until = tokio::time::Instant::now() + RESERVATION;
+        let mut reserved = RESERVED.lock().unwrap();
+        for account in &lowered {
+            reserved.insert((organization, log, *account), (signer, until));
+        }
+    }
     let mut below = Vec::new();
-    for block in signed_below(connection, organization, log, &appended.lowered_at(place))? {
+    for block in signed_below(connection, organization, log, &lowered)? {
         if let Some(stored) = stored_head(connection, LogKind::Block, organization, block)? {
             below.push(be_block_keys::Below {
                 block: block.into_bytes(),

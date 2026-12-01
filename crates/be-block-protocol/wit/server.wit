@@ -147,10 +147,12 @@ interface server {
         /// (`be_block_keys::Below`): for each account it lowers or whose key it
         /// retires, each block whose log holds a record they signed on this
         /// log's authority, with that log's head now. Empty for an entry that
-        /// lowers and retires no one with such a record. Needs View on the
+        /// lowers and retires no one with such a record. Needs to know of the
         /// block, for a block's log, and `entry` signed by the caller and
         /// following the log at its head, as an append would check it but for
-        /// what it commits to.
+        /// what it commits to. Reserves the lowering: until it lands, or for
+        /// `be_server::access::RESERVATION`, a record an account it lowers signs
+        /// below on this log's authority is refused.
         below(below-query),
         /// The account's recovery key, what is sealed to it and the logs it
         /// signed in. The account's own. What it keeps for itself (its

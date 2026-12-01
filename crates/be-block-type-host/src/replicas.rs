@@ -380,8 +380,9 @@ struct Refused {
 /// hold yet (`ClientError::Locked`: a viewer whose epoch a lowering outdated, while an editor's
 /// rotation is under way): relayed again, in order, once keys arrive (`unlock`). Later messages
 /// of the replica wait behind it, so the session never hears an older one after a newer (a
-/// presence shown again). One whose replica opened again or closed is dropped: the opening
-/// shows what it holds afresh.
+/// presence shown again). One whose replica opened again or closed is dropped with it: the
+/// opening shows what it holds afresh. At most `HELD_RELAYS` wait for a replica, the oldest let
+/// go first: a viewer whose key never arrives (one revoked) holds no more than that.
 struct HeldRelay {
     replica: ReplicaId,
     epoch: u64,
@@ -389,6 +390,9 @@ struct HeldRelay {
     to: Option<ClientId>,
     bytes: Vec<u8>,
 }
+
+/// How many of a replica's messages wait for a key at most (`HeldRelay`).
+pub(crate) const HELD_RELAYS: usize = 64;
 
 pub enum Answered {
     Load(
@@ -1436,6 +1440,12 @@ pub struct Replicas<H: Host> {
     refused: Vec<Refused>,
     /// Relays refused for a missing key, relayed again once keys arrive (`unlock`).
     held_relays: Vec<HeldRelay>,
+    /// How many relays to come are refused as for a missing key, so a test can hold some.
+    #[cfg(test)]
+    pub(crate) failing_relays: usize,
+    /// What each relay handed to the peer carried, in order.
+    #[cfg(test)]
+    pub(crate) relayed_bytes: Vec<Vec<u8>>,
     /// How many searches for keys relayed messages started.
     #[cfg(test)]
     key_searches: usize,
@@ -1528,6 +1538,10 @@ impl<H: Host> Replicas<H> {
             retried: HashMap::new(),
             refused: Vec::new(),
             held_relays: Vec::new(),
+            #[cfg(test)]
+            failing_relays: 0,
+            #[cfg(test)]
+            relayed_bytes: Vec::new(),
             forwarded: HashMap::new(),
             #[cfg(test)]
             key_searches: 0,
@@ -1712,14 +1726,18 @@ impl<H: Host> Replicas<H> {
             to,
             bytes,
         };
-        if self.held_relays.iter().any(|waits| waits.replica == replica) {
-            self.held_relays.push(held);
+        if self
+            .held_relays
+            .iter()
+            .any(|waits| waits.replica == replica && waits.epoch == epoch)
+        {
+            self.hold_relay(shared, held);
             return;
         }
         let arrivals = peer.arrivals();
-        match peer.relay(block, to, &held.bytes).await {
+        match self.relayed(peer, block, to, &held.bytes).await {
             Err(ClientError::Locked(_)) => {
-                self.held_relays.push(held);
+                self.hold_relay(shared, held);
                 if peer.arrivals() != arrivals {
                     // Keys arrived while it was refused, after `unlock` ran: it goes again.
                     Box::pin(self.relay_again((peer, shared))).await;
@@ -1727,6 +1745,46 @@ impl<H: Host> Replicas<H> {
             }
             sent => self.relay(shared, sent),
         }
+    }
+
+    /// Holds `held` behind its replica's other messages waiting for a key, letting go of the
+    /// oldest of them past `HELD_RELAYS`, recorded.
+    fn hold_relay(&mut self, shared: &Arc<Mutex<H>>, held: HeldRelay) {
+        let (replica, block) = (held.replica, held.block);
+        self.held_relays.push(held);
+        let waiting = self
+            .held_relays
+            .iter()
+            .filter(|waits| waits.replica == replica)
+            .count();
+        if waiting > HELD_RELAYS
+            && let Some(oldest) = self
+                .held_relays
+                .iter()
+                .position(|waits| waits.replica == replica)
+        {
+            self.held_relays.remove(oldest);
+            H::record(shared, ClientError::Locked(block));
+        }
+    }
+
+    /// `Peer::relay`, or for a test one refused as for a missing key (`failing_relays`), each
+    /// relayed noted (`relayed_bytes`).
+    async fn relayed(
+        &mut self,
+        peer: &Arc<Peer<H::Store>>,
+        block: Uuid,
+        to: Option<ClientId>,
+        bytes: &[u8],
+    ) -> Result<Answer<()>, ClientError> {
+        #[cfg(test)]
+        if let Some(left) = self.failing_relays.checked_sub(1) {
+            self.failing_relays = left;
+            return Err(ClientError::Locked(block));
+        }
+        #[cfg(test)]
+        self.relayed_bytes.push(bytes.to_vec());
+        peer.relay(block, to, bytes).await
     }
 
     /// Relays again, in order, what was refused for a missing key (`HeldRelay`), once keys
@@ -1742,7 +1800,7 @@ impl<H: Host> Replicas<H> {
                 self.held_relays.push(held);
                 continue;
             }
-            match peer.relay(held.block, held.to, &held.bytes).await {
+            match self.relayed(peer, held.block, held.to, &held.bytes).await {
                 Err(ClientError::Locked(_)) => {
                     stopped.insert(held.replica);
                     self.held_relays.push(held);
@@ -4428,6 +4486,15 @@ impl<H: Host> Replicas<H> {
         self.unsealing.contains_key(&block)
     }
 
+    /// What waits for a key to be relayed, in order (`HeldRelay`).
+    #[cfg(test)]
+    pub(crate) fn held_relays(&self) -> Vec<Vec<u8>> {
+        self.held_relays
+            .iter()
+            .map(|held| held.bytes.clone())
+            .collect()
+    }
+
     #[cfg(test)]
     pub(crate) fn key_searches(&self) -> usize {
         self.key_searches
@@ -5909,6 +5976,9 @@ impl<H: Host> Replicas<H> {
             .keep_open_edits(open.block, kept, edits, submissions)
             .await;
         self.asked.retain(|_, (to, _)| *to != replica);
+        // What it relayed that waits for a key goes with it: an opening in its place shows
+        // what it holds afresh.
+        self.held_relays.retain(|held| held.replica != replica);
         // Its writers end with it (the connection cancels them as its children too).
         self.writers.retain(|_, writing| writing.replica != replica);
         self.blocks.remove(&open.block);
