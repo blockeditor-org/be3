@@ -35,4 +35,5 @@ fn a_files_grant_names_one_directory_directly_under_the_hosts() {
         made.iter().all(|name| name == "granted"),
         "nothing was made beside the host's directory: {made:?}"
     );
+    let _ = std::fs::remove_dir_all(&root);
 }

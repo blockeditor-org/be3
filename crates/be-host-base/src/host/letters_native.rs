@@ -58,7 +58,8 @@ pub fn letters_posted() -> u64 {
 
 /// Waits until a letter is posted after `seen` (`letters_posted`), up to `limit`, and answers
 /// whether one was: for a test that waits on work another thread answers through a mailbox.
-/// It takes no letter; a desk's `deliver` does.
+/// It takes no letter; a desk's `deliver` does. Never from a guest: a guest's wasm32-wasip1 has
+/// no atomics, so a wait there returns at once rather than blocking.
 pub fn wait_for_letter(seen: u64, limit: Duration) -> bool {
     let count = POSTED_COUNT.lock().unwrap_or_else(PoisonError::into_inner);
     let (_count, waited) = POSTED_SIGNAL

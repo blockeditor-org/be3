@@ -25,4 +25,5 @@ fn a_guest_keeps_the_host_state_in_its_directory_across_restarts() {
         directory.join("host.sqlite3").is_file(),
         "the host state is a file in the directory granted"
     );
+    let _ = std::fs::remove_dir_all(&directory);
 }

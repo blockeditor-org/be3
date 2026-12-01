@@ -3637,6 +3637,7 @@ dependencies = [
  "be-wasm-pure-wasi",
  "be-wasm-sandbox-api",
  "js-sys",
+ "postcard",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

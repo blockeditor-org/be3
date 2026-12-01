@@ -19,6 +19,7 @@ use be_wasm_sandbox_api::{
 
 use super::*;
 
+mod a_capability_call_under_its_spawners_op_is_answered;
 mod a_compile_under_way_is_work_in_flight;
 mod a_files_grant_names_one_directory_directly_under_the_hosts;
 mod a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner;

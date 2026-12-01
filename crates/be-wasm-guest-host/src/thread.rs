@@ -43,10 +43,12 @@ impl HostSteps {
     }
 }
 
-/// What the guest's thread runs next: a step on the spawner's frames, or one its host asked for.
+/// What the guest's thread runs next: a step on the spawner's frames, or one its host asked for,
+/// or nothing more, once the spawner let go of it (the guest's host may hold a sender still).
 enum Order {
     Spawner(Vec<Vec<u8>>),
     Host,
+    Stop,
 }
 
 pub struct Spawn {
@@ -91,6 +93,9 @@ pub struct Threaded<P> {
 
 impl<P> Drop for Threaded<P> {
     fn drop(&mut self) {
+        // The guest's own host holds a sender too (`HostSteps`), so the orders never end on
+        // their own: an idle thread waiting for one hears it is done.
+        let _ = self.steps.send(Order::Stop);
         (self.interrupt)();
         let Some(thread) = self.thread.take() else {
             return;
@@ -227,6 +232,7 @@ fn run<R: Runnable>(
         let event = match order {
             Order::Spawner(frames) => guest.step(frames).map(Event::Stepped),
             Order::Host => guest.step(Vec::new()).map(Event::Ran),
+            Order::Stop => break,
         }
         .unwrap_or_else(Event::Failed);
         let woken = guest.take_wake();

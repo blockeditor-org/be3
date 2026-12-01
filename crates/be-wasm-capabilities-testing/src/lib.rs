@@ -38,6 +38,11 @@ pub const RUN: &[u8] = b"run ";
 /// The header it sends with its socket and its request, which a test's server echoes.
 pub const HEADER: (&str, &str) = ("be3-test", "granted");
 
+/// A call its spawner may start (`be_wasm_ops::Frame::Start`, no arguments): it sleeps until the
+/// monotonic clock's start, under the spawner's op, and answers with what the sleep answered
+/// (`Ok(())`, or why not), as a postcard string.
+pub const SLEEP_UNDER: be_wasm_ops::MethodId = be_wasm_ops::method_id("be3:capabilities-testing/sleep-under");
+
 /// A command frame: `RUN` and `command`.
 pub fn command(command: &str) -> Vec<u8> {
     [RUN, command.as_bytes()].concat()
@@ -54,8 +59,17 @@ pub struct Capable {
 impl Guest for Capable {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         Ok(Self {
-            executor: Executor::new(Box::new(|_, _| {
-                Serve::Done(Outcome::Err(OpError::Unsupported))
+            executor: Executor::new(Box::new(|_, started| match started.method {
+                SLEEP_UNDER => {
+                    // Started under the spawner's op, as an editor's calls run under its editor's.
+                    let slept = be_wasm_ops::guest::with_parent(started.op, || {
+                        timers::sleep_until(0)
+                    });
+                    Serve::Later(Box::pin(async move {
+                        Outcome::returned(&format!("{:?}", slept.await))
+                    }))
+                }
+                _ => Serve::Done(Outcome::Err(OpError::Unsupported)),
             })),
             reports: Reports::default(),
             _waker: waker,

@@ -1,7 +1,8 @@
 //! The native transport as the network a host serves the sandbox instances it grants `net`
 //! (be3:capabilities, plans/host_as_platform_adapter.md step 5a): the same WebSockets, through
 //! `HTTPS_PROXY` and trusting `tls_config`'s roots, and the same requests, as this crate's own
-//! connections make. Each runs on one runtime of the process's.
+//! connections make, to whatever URL and with whatever headers the instance gives
+//! (decisions/plugins_are_trusted_for_now.md). Each runs on one runtime of the process's.
 
 use std::sync::LazyLock;
 
@@ -38,31 +39,6 @@ impl Socket for NativeSocket {
     }
 }
 
-/// Whether a granted instance may reach `host` over `scheme`: `secure` anywhere, `plain` only on
-/// this machine. The scheme and host are those the connection itself reads from the URL.
-fn reachable(scheme: &str, host: &str, secure: &str, plain: &str) -> Result<(), String> {
-    let loopback = matches!(host, "localhost" | "127.0.0.1" | "::1");
-    match scheme {
-        _ if scheme.eq_ignore_ascii_case(secure) => Ok(()),
-        _ if scheme.eq_ignore_ascii_case(plain) && loopback => Ok(()),
-        _ => Err(format!(
-            "{scheme}://{host} is neither {secure}: nor {plain}: to this machine"
-        )),
-    }
-}
-
-/// Whether a granted instance may open a WebSocket to `url`.
-fn socket_reachable(url: &str) -> Result<(), String> {
-    let (scheme, host) = transport::native::socket_destination(url)?;
-    reachable(&scheme, &host, "wss", "ws")
-}
-
-/// Whether a granted instance may make a request to `url`.
-fn request_reachable(url: &str) -> Result<(), String> {
-    let (scheme, host) = transport::native::destination(url)?;
-    reachable(scheme, &host, "https", "http")
-}
-
 fn pairs(headers: Vec<Header>) -> Vec<(String, String)> {
     headers
         .into_iter()
@@ -86,10 +62,7 @@ impl Net for Native {
             }
         };
         runtime.spawn(async move {
-            let opened = match socket_reachable(&url) {
-                Ok(()) => transport::native::socket(&url, &pairs(headers)).await,
-                Err(error) => Err(error),
-            };
+            let opened = transport::native::socket(&url, &pairs(headers)).await;
             let (mut writer, mut reader) = match opened {
                 Ok(opened) => opened,
                 Err(error) => {
@@ -138,9 +111,6 @@ impl Net for Native {
             Err(error) => return done(Err(Failure::Failed(error.clone()))),
         };
         runtime.spawn(async move {
-            if let Err(error) = request_reachable(&request.url) {
-                return done(Err(Failure::Invalid(error)));
-            }
             let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
             let exchanged = transport::native::exchange(
                 &request.method,

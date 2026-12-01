@@ -233,23 +233,28 @@ impl Serving {
     /// under an op its spawner started (as an editor's calls run under its editor's op), which the
     /// host's connection never saw and would end the call for at once: the call is the
     /// instance's own, and the guest's connection cancels it itself when that parent ends.
-    fn unparented(&self, frame: Vec<u8>, starting: &[OpId]) -> Vec<u8> {
-        match be_wasm_ops::decode_frame::<Frame>(&frame) {
-            Ok(Frame::Start {
-                op,
-                parent: Some(parent),
-                method,
-                args,
-            }) if !self.sockets.contains_key(&parent) && !starting.contains(&parent) => {
-                be_wasm_ops::encode_frame(&Frame::Start {
-                op,
-                    parent: None,
-                    method,
-                    args,
-                })
-            }
-            _ => frame,
+    /// Answers the frame to take, and the op it starts, if it starts one.
+    fn unparented(&self, frame: Vec<u8>, starting: &[OpId]) -> (Vec<u8>, Option<OpId>) {
+        let Ok(Frame::Start {
+            op,
+            parent,
+            method,
+            args,
+        }) = be_wasm_ops::decode_frame::<Frame>(&frame)
+        else {
+            return (frame, None);
+        };
+        let ours = |parent: &OpId| self.sockets.contains_key(parent) || starting.contains(parent);
+        if parent.is_none_or(|parent| ours(&parent)) {
+            return (frame, Some(op));
         }
+        let frame = be_wasm_ops::encode_frame(&Frame::Start {
+            op,
+            parent: None,
+            method,
+            args,
+        });
+        (frame, Some(op))
     }
 
     fn serves(&self, op: OpId) -> bool {
@@ -276,10 +281,8 @@ impl Serving {
         let mut starting = Vec::new();
         for frame in outbound {
             if self.ours(&frame) {
-                let frame = self.unparented(frame, &starting);
-                if let Ok(Frame::Start { op, .. }) = be_wasm_ops::decode_frame::<Frame>(&frame) {
-                    starting.push(op);
-                }
+                let (frame, started) = self.unparented(frame, &starting);
+                starting.extend(started);
                 // A frame that does not decode was not taken for ours.
                 let _ = self.connection.receive(&frame);
             } else {
@@ -458,7 +461,7 @@ impl Serving {
             return;
         }
         if let Some((_, canceled)) = self.sleeping.remove(&op) {
-            canceled.store(true, Ordering::Release);
+            timer::cancel(&canceled);
         } else if self.sending.remove(&op).is_none() && self.fetching.remove(&op).is_none() {
             let Some(held) = self.sockets.values_mut().find(|held| {
                 held.opening.as_ref().is_some_and(|(waiting, _)| *waiting == op)
@@ -480,7 +483,7 @@ impl Drop for Serving {
     /// Its sleeps fire for no one now: the timer lets go of them at once.
     fn drop(&mut self) {
         for (_, canceled) in self.sleeping.values() {
-            canceled.store(true, Ordering::Release);
+            timer::cancel(canceled);
         }
     }
 }
@@ -595,6 +598,8 @@ mod timer {
         due: BinaryHeap<Due>,
         order: u64,
         running: bool,
+        /// How many of `due` were canceled since it was last compacted (`cancel`).
+        canceled: usize,
     }
 
     static TIMERS: LazyLock<(Mutex<Timers>, Condvar)> = LazyLock::new(Default::default);
@@ -621,6 +626,21 @@ mod timer {
         }
         changed.notify_all();
         canceled
+    }
+
+    /// Cancels the sleep `canceled` is the flag of: the timer lets go of it, and of what it holds
+    /// (its instance's inbox), at once, whether or not it is the soonest.
+    pub(super) fn cancel(canceled: &AtomicBool) {
+        canceled.store(true, Ordering::Release);
+        let (timers, changed) = &*TIMERS;
+        let mut held = timers.lock().unwrap_or_else(PoisonError::into_inner);
+        held.canceled += 1;
+        // Sorting the rest again costs more than one cancel saves, until they are most of it.
+        if held.canceled * 2 > held.due.len() {
+            held.due.retain(|due| !due.canceled.load(Ordering::Acquire));
+            held.canceled = 0;
+        }
+        changed.notify_all();
     }
 
     fn run() {
