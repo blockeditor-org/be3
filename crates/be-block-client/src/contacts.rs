@@ -136,12 +136,16 @@ impl OwnContact {
 /// so a record the server replays afterwards, however it was once sealed, is taken only if newer
 /// than any the account held, as a fresh link's always is: the server can make an account forget
 /// a contact (a made-up `letter.removed`), but never take back an older card.
-/// Closed: a kept contact is a record or a removal, and another kind would be a new format.
+///
+/// Open: a later build may keep a contact another way, which this one keeps as it is and never
+/// replaces (`replaces`), so neither the entry nor the rollback floor it holds is lost.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen)]
 pub enum KeptContact {
     Record(OwnContact),
     Removed { verified: u64, through: u64 },
+    #[schema(unknown)]
+    Later(be_wasm_schema::UnknownVariant),
 }
 
 impl KeptContact {
@@ -158,24 +162,37 @@ impl KeptContact {
         }
     }
 
+    /// 0 for an entry a later build wrote, which no writer here replaces.
     pub fn verified(&self) -> u64 {
         match self {
             Self::Record(record) => record.verified,
             Self::Removed { verified, .. } => *verified,
+            Self::Later(_) => 0,
         }
     }
 
+    /// 0 for an entry a later build wrote, which no writer here replaces.
     pub fn through(&self) -> u64 {
         match self {
             Self::Record(record) => record.through,
             Self::Removed { through, .. } => *through,
+            Self::Later(_) => 0,
         }
     }
 
     pub fn record(self) -> Option<OwnContact> {
         match self {
             Self::Record(record) => Some(record),
-            Self::Removed { .. } => None,
+            Self::Removed { .. } | Self::Later(_) => None,
+        }
+    }
+
+    /// Whether writing `self` over `held`, what the block keeps of the contact, changes it and
+    /// may: never over an entry a later build wrote, which this one cannot read.
+    pub fn replaces(&self, held: Option<&KeptContact>) -> bool {
+        match held {
+            Some(KeptContact::Later(_)) => false,
+            held => held != Some(self),
         }
     }
 }
@@ -809,7 +826,7 @@ async fn pass(
         .iter()
         .filter_map(|(account, kept)| match kept {
             KeptContact::Removed { verified, through } => Some((*account, (*verified, *through))),
-            KeptContact::Record(_) => None,
+            KeptContact::Record(_) | KeptContact::Later(_) => None,
         })
         .collect();
     let read: HashMap<Uuid, OwnContact> = kept
@@ -839,6 +856,9 @@ async fn pass(
         let Some(from) = message.from else {
             continue;
         };
+        // A contact the block keeps in a way only a later build knows: its letters stay unread,
+        // for a build that knows what they change (`KeptContact::replaces`).
+        let later = matches!(kept.get(&from), Some(KeptContact::Later(_)));
         // The newest the account held of the contact, kept or removed.
         let (verified, through) = match (records.get(&from), removed.get(&from)) {
             (Some(record), _) => (record.verified, record.through),
@@ -846,6 +866,10 @@ async fn pass(
             (None, None) => (0, 0),
         };
         match &message.letter {
+            be_block_protocol::Letter::Contact(_)
+            | be_block_protocol::Letter::Removed
+            | be_block_protocol::Letter::KeyChange(_)
+                if later => {}
             be_block_protocol::Letter::Contact(sealed) => {
                 if message.id > through
                     && let Some(mut record) = OwnContact::open(identity, sealed, from)
@@ -990,7 +1014,7 @@ async fn pass(
                 .map(|(contact, record)| (*contact, KeptContact::Record(record.clone()))),
         );
         for (contact, now) in &ended {
-            if kept.get(contact) != Some(now) {
+            if now.replaces(kept.get(contact)) {
                 edits.push(be_block::AccountBlock::set_contact(
                     *contact,
                     Some(now.encode()),
@@ -1957,6 +1981,10 @@ pub(crate) async fn finish_links(
                     && before.through >= letter
                     && before.card == card
                 {
+                    return answered(Vec::new());
+                }
+                // One a later build wrote stays as it is (`KeptContact::replaces`).
+                if matches!(before, Some(KeptContact::Later(_))) {
                     return answered(Vec::new());
                 }
                 // Newer than whatever the block held, a removal included.
