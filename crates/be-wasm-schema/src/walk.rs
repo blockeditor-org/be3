@@ -189,6 +189,18 @@ impl Typed<'_> {
                 }
                 Err(_) => dump_value(value, indent, self.out),
             },
+            // Bytes as bytes, though they may happen to be text.
+            (Shape::List(item) | Shape::Array(item, _), Value::Bytes(bytes))
+                if **item == Shape::U8 =>
+            {
+                let _ = writeln!(
+                    self.out,
+                    ": {} bytes {}",
+                    bytes.len(),
+                    hex(&bytes[..bytes.len().min(32)])
+                );
+                Ok(())
+            }
             (Shape::Bool, Value::Fixed8(byte)) => {
                 let _ = writeln!(self.out, ": {}", byte != 0);
                 Ok(())

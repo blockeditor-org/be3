@@ -88,7 +88,8 @@ became permanent at the first freeze is done, the rest is below.
 1. **Descriptors and golden bytes**: built, above.
 2. **Saved data.** Move registers, commits, manifests, metadata and be-server's rows onto
    `Schema`, and `be_block_model`'s stored form onto its encoding. Signed bytes keep their own
-   encodings (decisions/signed_bytes_keep_their_own_encodings.md). What the model needs, which
+   encodings (decisions/signed_bytes_keep_their_own_encodings.md). Moved so far: the heads the
+   account's block keeps (be-block-client's `SharedHead`). What the model needs, which
    is more than a move:
    - **Block references** as `Reference`, so `references` finds them in data a newer build
      wrote, for the graph and reclamation.

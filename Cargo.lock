@@ -1275,6 +1275,7 @@ dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-host",
  "be-wasm-ops",
+ "be-wasm-schema",
  "futures-channel",
  "futures-util",
  "httparse",
