@@ -70,7 +70,13 @@ nothing outside the editor took it meanwhile; a host panel the root draws
 takes it in the layer of the root's own surface drawing it, once drawn. Placers
 hear `child-focused` through `be3:root`'s `host.tell-placer`, and a press outside an
 active child takes it back (`Children::revoke`); an Escape the child leaves to
-its placer does not, so the keyboard stays where it is.
+its placer does not, so the keyboard stays where it is. Where the focus is, which every
+editor hears (`editor-event.focus-changed`, a settings list marking the page shown beside
+it), the root works out as be-host's shell does: from what the session's editor last said
+(`shell-message.focused`) on into the child it places showing that block, and so on while
+each says a block of its own (`Children::tell_focus`), and tells its host that as its
+shell's report, which the host makes the focus every editor it serves hears
+(`Forwarded::shell_focus`).
 
 A child that takes its placer's frame (below), the first that could in the
 placer's content view and only once it shows its screen, is asked for a screen

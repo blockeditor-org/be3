@@ -1296,6 +1296,43 @@ impl Children {
         sweep_apps(embedding);
     }
 
+    /// Tells the host where the focus is, as be-host's shell works it out (`focus`): from what
+    /// `shell`, the session's editor of `parent`, last said its focus is, on into the child
+    /// showing the block each names that says a block of its own, the innermost such
+    /// (`shell-message.focused`). The host makes it the focus every editor hears.
+    pub fn tell_focus(&self, parent: &Embedded, shell: EditorInstanceId) {
+        let Some(focus) = parent.focus_report(shell) else {
+            return;
+        };
+        parent.tell_focus(shell, self.focused_within(shell, focus));
+    }
+
+    /// Where the focus is, `focus` being what `placer` said: in the child it places showing
+    /// the block `focus` names, if that says a block of its own, and so on inward.
+    fn focused_within(
+        &self,
+        placer: EditorInstanceId,
+        focus: be_sdk_api::shell_types::Focus,
+    ) -> be_sdk_api::shell_types::Focus {
+        let Some(block) = focus.block_id else {
+            return focus;
+        };
+        let inner = self.shown.iter().find_map(|child| {
+            if child.placer != placer || child.block != Some(block) {
+                return None;
+            }
+            let (app, editor) = child.hosted()?;
+            let report = app.focus_report(editor).filter(|report| report.block_id.is_some())?;
+            Some((child, editor, report))
+        });
+        match inner {
+            Some((child, editor, report)) => {
+                child.editor.nested.borrow().focused_within(editor, report)
+            }
+            None => focus,
+        }
+    }
+
     /// `settle` for one level, the children `parent`'s editor `only` places (every editor's of
     /// it with none): `asks` are the bodies of joined docks an editor above placed whose paths
     /// lead through these children, `block` the block `parent`'s editor edits (none for a
