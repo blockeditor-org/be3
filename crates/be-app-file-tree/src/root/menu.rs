@@ -5,7 +5,7 @@ use be_sdk_beui::beui::clipboard::Blocks;
 use be_sdk_beui::beui::icons::{
     ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_FILE_PLUS, ICON_INFO, ICON_LOG_OUT, ICON_PALETTE,
     ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS, ICON_SETTINGS, ICON_SHARE_2,
-    ICON_TRASH, ICON_UNLINK, ICON_ZOOM_IN,
+    ICON_EYE, ICON_TRASH, ICON_UNLINK, ICON_ZOOM_IN,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -13,11 +13,12 @@ use be_sdk_beui::block_menu::{DeleteBlock, ExportAs, Exporter, MenuBlock, MoveTo
 use be_sdk_beui::{BlockParent, Editor};
 use uuid::Uuid;
 
+use super::arrange::{ArrangeItems, Arrangements, Display};
 use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
 use super::rows::{Inspection, Row, RowKey, Tree as FileTree};
 use super::ui::{OpenWith, Picker, add_to_section, leavable};
-use super::zoom::Zoom;
+use super::zoom::{Zoom, zooms};
 
 #[derive(Clone, Copy)]
 pub(crate) struct RowTools {
@@ -30,6 +31,7 @@ pub(crate) struct RowTools {
     pub(crate) zoom: Zoom,
     pub(crate) renaming: Renaming,
     pub(crate) tree_api: ComponentRef<TreeApi<RowKey>>,
+    pub(crate) arrangements: Arrangements,
 }
 
 #[component]
@@ -160,6 +162,7 @@ fn SectionMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_
     TreeMenu {
         items: view! {
             <ZoomIn on_click={zoom_in} />
+            <ViewMenu tools row />
             <MenuItem
                 label="Add"
                 glyph=ICON_FILE_PLUS
@@ -346,6 +349,9 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
     TreeMenu {
         items: view! {
             <ZoomIn on_click={zoom_in} />
+            <Show value={move || row.with(|row| row.as_ref().is_some_and(holds_others))}>
+                <ViewMenu tools row />
+            </Show>
             <OpenWith editor={editor} row={row} />
             <MenuItem label="Add" glyph=ICON_FILE_PLUS disabled={add} on_click={add_into} />
             <MoveTo editor block destinations named={"file-tree.move-to".to_owned()} />
@@ -512,4 +518,31 @@ fn menu_block(row: Memo<Option<Row>>) -> Memo<Option<MenuBlock>> {
             })
         })
     })
+}
+
+/// Whether a row's block holds others, or can: what has children gets a View menu.
+fn holds_others(row: &Row) -> bool {
+    row.expandable || row.can_add || zooms(row)
+}
+
+/// How the row's block lists its children: as a tree or icons, and in what order. Icons show
+/// zoomed into the block, so choosing them zooms in.
+#[component]
+fn ViewMenu(tools: RowTools, row: Memo<Option<Row>>) -> MenuItem {
+    let RowTools {
+        zoom, arrangements, ..
+    } = tools;
+    let shown = row.get_untracked();
+    let id = shown.as_ref().and_then(|row| row.id).unwrap_or_default();
+    let key = shown.map(|row| row.key);
+    let displayed = move |display: Display| {
+        if let Some(key) = key.clone().filter(|_| display != Display::Tree) {
+            zoom.enter(key);
+        }
+    };
+    view! {
+        <MenuItem label="View" glyph=ICON_EYE @test_id={"file-tree.view".to_owned()}>
+            <ArrangeItems arrangements id on_display={displayed} />
+        </MenuItem>
+    }
 }
