@@ -1,0 +1,254 @@
+//! Thumbnails (plans/file_tree_thumbnails.md): a picture of a block, kept in a block of
+//! `be_block_graph::THUMBNAIL_TYPE` under it that its `THUMBNAIL` metadata names, so showing a
+//! folder again starts no editor. This reads a block's thumbnail and says whether it still
+//! shows the block's content, and writes a new picture: the first into a new thumbnail block
+//! that the block's metadata is then defined to name, later ones as that block's new content.
+//! Drawing the picture is the host's (be-sdk-root's previews); this only keeps it.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use be_block::{ThumbnailContent, ThumbnailHeader};
+use be_block_client::{Peer, Write};
+use be_block_content::{BlockContent, BlockMetadata, THUMBNAIL, be_block_model::BlockRef};
+use be_block_graph::{BlockParent, THUMBNAIL_TYPE};
+use uuid::Uuid;
+
+use super::{
+    Shared,
+    replicas::Replicas,
+    worker::{Command, Store, Tasks},
+};
+
+/// What is asked of a block's thumbnail.
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+pub enum Asked {
+    /// Its picture, if it has one, and whether it still shows the block's content.
+    Read,
+    /// The content the block's head holds, as a thumbnail's `source` names it: what a picture
+    /// drawn now shows.
+    Source,
+    /// Keeps `picture` (PNG) as the block's thumbnail.
+    Write {
+        header: ThumbnailHeader,
+        picture: Vec<u8>,
+    },
+}
+
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+pub enum Answered {
+    Read(Result<Option<Kept>, String>),
+    Source(Result<Option<Vec<u8>>, String>),
+    Written(Result<(), String>),
+}
+
+/// A block's thumbnail as it is kept.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct Kept {
+    pub header: ThumbnailHeader,
+    /// The picture, as PNG.
+    pub picture: Vec<u8>,
+    /// Whether it shows the content the block's head holds now (its `source`, and each of its
+    /// `nested` blocks'): one that does not is still shown while a new one is drawn.
+    pub current: bool,
+}
+
+/// Why a thumbnail is not written: the account may not edit the block, so a picture it draws
+/// is not for every reader (plans/file_tree_thumbnails.md, "Readers without Edit").
+pub const MAY_NOT_EDIT: &str = "only someone who may edit a block writes its thumbnail";
+
+/// Why a thumbnail is not written yet: the block is open with edits not saved, which a define
+/// would land under; the picture shown meanwhile is the live one.
+pub const BEING_EDITED: &str = "the block has edits not saved yet";
+
+pub fn request(block: Uuid, request: Asked, reply: impl FnOnce(Answered) + Send + 'static) {
+    super::send(Command::Thumbnail {
+        block,
+        request,
+        reply: crate::replies::expect(reply),
+    });
+}
+
+/// Answers a read (`Asked::Read`, `Asked::Source`), which needs only the peer, beside the loop.
+pub(super) async fn read_only(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+    request: Asked,
+) -> Answered {
+    match request {
+        Asked::Read => Answered::Read(read(peer, shared, block).await),
+        Asked::Source => Answered::Source(source(peer, block).await),
+        Asked::Write { .. } => Answered::Written(Err("a write is no read".to_owned())),
+    }
+}
+
+/// Answers any request in the loop: a write, which may define the block.
+pub(super) async fn run(
+    peer: &Arc<Peer<Store>>,
+    replicas: &mut Replicas,
+    shared: &Arc<Mutex<Shared>>,
+    tasks: &Tasks,
+    block: Uuid,
+    request: Asked,
+) -> Answered {
+    match request {
+        Asked::Write { header, picture } => Answered::Written(
+            write(peer, replicas, shared, tasks, block, header, picture).await,
+        ),
+        read => read_only(peer, shared, block, read).await,
+    }
+}
+
+/// The hash of the manifest root of `block`'s newest commit on this device (one waiting in the
+/// outbox first, else the server's head): its content alone, which a rename or a define leaves
+/// as it was. None for a block with no content.
+pub(super) async fn source(peer: &Peer<Store>, block: Uuid) -> Result<Option<Vec<u8>>, String> {
+    let head = match peer.local_head(block) {
+        Some(head) => Some(head),
+        None => peer.remote_head(block).await.map_err(|error| error.to_string())?,
+    };
+    let Some(head) = head else {
+        return Ok(None);
+    };
+    let commit = peer
+        .load_head(block, head)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(commit
+        .manifest
+        .root
+        .map(|root| root.hash().as_bytes().to_vec()))
+}
+
+/// The thumbnail `block`'s metadata names, as the mirror holds it.
+fn named(shared: &Arc<Mutex<Shared>>, block: Uuid) -> Option<Uuid> {
+    let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    let node = held.graph.get(block)?;
+    node.metadata.get(&THUMBNAIL).map(|named| *named)
+}
+
+async fn read(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+) -> Result<Option<Kept>, String> {
+    let Some(thumbnail) = named(shared, block) else {
+        return Ok(None);
+    };
+    let head = match peer.local_head(thumbnail) {
+        Some(head) => Some(head),
+        None => peer
+            .remote_head(thumbnail)
+            .await
+            .map_err(|error| error.to_string())?,
+    };
+    let Some(head) = head else {
+        return Ok(None);
+    };
+    let commit = peer
+        .load_head(thumbnail, head)
+        .await
+        .map_err(|error| error.to_string())?;
+    let bytes = peer
+        .read_manifest(&commit.manifest)
+        .await
+        .map_err(|error| error.to_string())?;
+    let content = ThumbnailContent::decode(&bytes).map_err(|error| error.to_string())?;
+    let header = content.header().clone();
+    let mut current = source(peer, block).await? == Some(header.source.clone());
+    for nested in &header.nested {
+        if !current {
+            break;
+        }
+        current = source(peer, nested.block).await.ok().flatten() == Some(nested.source.clone());
+    }
+    Ok(Some(Kept {
+        header,
+        picture: content.data().to_vec(),
+        current,
+    }))
+}
+
+async fn write(
+    peer: &Arc<Peer<Store>>,
+    replicas: &mut Replicas,
+    shared: &Arc<Mutex<Shared>>,
+    tasks: &Tasks,
+    block: Uuid,
+    header: ThumbnailHeader,
+    picture: Vec<u8>,
+) -> Result<(), String> {
+    let may_edit = {
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.graph
+            .get(block)
+            .is_some_and(|node| node.access.can_edit() && !node.locked)
+    };
+    if !may_edit {
+        return Err(MAY_NOT_EDIT.to_owned());
+    }
+    let content = ThumbnailContent::new(header, picture);
+    let thumbnail = match named(shared, block) {
+        Some(thumbnail) => thumbnail,
+        None => {
+            // A define under edits not saved would lose to them: the live preview shows
+            // meanwhile, and the picture is kept once they are saved.
+            if !replicas.settled(block) {
+                return Err(BEING_EDITED.to_owned());
+            }
+            let thumbnail = Uuid::now_v7();
+            peer.create_block(
+                thumbnail,
+                THUMBNAIL_TYPE,
+                BlockParent::Block(block),
+                &BlockMetadata::default(),
+                false,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+            seal(peer, thumbnail, &content, None).await?;
+            let defined = peer
+                .define(block, |metadata| {
+                    metadata.insert(&THUMBNAIL, &BlockRef(thumbnail));
+                })
+                .await
+                .map_err(|error| error.to_string())?;
+            if let Some(head) = peer.local_head(block).or(defined.head) {
+                replicas.moved_here(block, head);
+            }
+            let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            held.graph.update(block, |node| {
+                node.metadata.insert(&THUMBNAIL, &BlockRef(thumbnail));
+            });
+            held.graph.settle(block);
+            drop(held);
+            tasks.sync(peer, shared);
+            return Ok(());
+        }
+    };
+    let head = match peer.local_head(thumbnail) {
+        Some(head) => Some(head),
+        None => peer
+            .remote_head(thumbnail)
+            .await
+            .map_err(|error| error.to_string())?,
+    };
+    seal(peer, thumbnail, &content, head).await?;
+    tasks.sync(peer, shared);
+    Ok(())
+}
+
+/// Seals `content` into the outbox as the thumbnail's commit on `head`.
+async fn seal(
+    peer: &Peer<Store>,
+    thumbnail: Uuid,
+    content: &ThumbnailContent,
+    head: Option<be_block_commit::CommitId>,
+) -> Result<(), String> {
+    let write = Write::encoded(THUMBNAIL_TYPE, content.parts(), head)
+        .described(Vec::new(), be_block_content::derived_metadata(content));
+    peer.seal(thumbnail, write)
+        .await
+        .map(drop)
+        .map_err(|error| error.to_string())
+}

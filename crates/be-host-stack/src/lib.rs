@@ -32,6 +32,7 @@ pub mod revisions;
 pub mod search;
 mod seen;
 pub mod terminal_host;
+pub mod thumbnails;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod testing;
 pub mod types;

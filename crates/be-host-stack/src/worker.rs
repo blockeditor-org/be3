@@ -127,6 +127,11 @@ pub(super) enum Command {
         request: super::revisions::Asked,
         reply: Reply<super::revisions::Answered>,
     },
+    Thumbnail {
+        block: Uuid,
+        request: super::thumbnails::Asked,
+        reply: Reply<super::thumbnails::Answered>,
+    },
     Open {
         block: Uuid,
         content_type: Uuid,
@@ -473,6 +478,7 @@ impl Command {
             Command::Unsent { .. } => "unsent",
             Command::PreviewChild { .. } => "preview child",
             Command::Revision { .. } => "revision",
+            Command::Thumbnail { .. } => "thumbnail",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
@@ -630,6 +636,7 @@ impl Command {
         match self {
             Command::PreviewChild { source, .. } => Some(*source),
             Command::Revision { block, .. }
+            | Command::Thumbnail { block, .. }
             | Command::Open { block, .. }
             | Command::Operate(block, ..)
             | Command::Seed { block, .. }
@@ -4328,6 +4335,30 @@ async fn apply(
         } => {
             let result = super::revisions::run(peer, replicas, shared, block, request).await;
             reach_may_change(shared, block);
+            reply.send(result);
+            true
+        }
+        // Reading needs only the peer, so it waits on the server beside the loop; writing
+        // defines the block, which waits for its replica, in the loop.
+        Command::Thumbnail {
+            block,
+            request: request @ (super::thumbnails::Asked::Read | super::thumbnails::Asked::Source),
+            reply,
+        } => {
+            let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
+            tasks.spawn(async move {
+                reply.send(super::thumbnails::read_only(&peer, &shared, block, request).await);
+                crate::changes::wake();
+            });
+            true
+        }
+        Command::Thumbnail {
+            block,
+            request,
+            reply,
+        } => {
+            let result =
+                super::thumbnails::run(peer, replicas, shared, tasks, block, request).await;
             reply.send(result);
             true
         }
