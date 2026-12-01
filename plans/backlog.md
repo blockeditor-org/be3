@@ -345,14 +345,6 @@ Fixed items are removed as they land.
   them name their `apps`. Done when a deployed `be` has read a block type and
   hosted a block from its release, or a test serves a release as the mirror does.
 
-## 24. Build tooling
-
-- **CI still installs Python Playwright for old pull requests.** ci.yml's
-  "Install the browser preview runtime" step serves only checkouts from before
-  the browser rasterizer brought its own Chromium (those with
-  crates/be-tool-browser-rasterizer/requirements.txt); a newer checkout skips
-  it. Done: no open pull request has that file, and the step is deleted.
-
 ## 26. Server protocol
 
 - **Send a lowering whose answer was lost again.** When a read answers a log
