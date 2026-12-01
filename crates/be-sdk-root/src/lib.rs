@@ -121,6 +121,10 @@ pub struct Embedding {
     /// The trees of the root's own surfaces, by surface, with the serial of the surface each
     /// is of, as `describe` last grafted them.
     own_trees: be_lib_stable_hash::HashMap<u32, (u64, be_sdk_app_host::accessibility::Graft)>,
+    /// The surfaces each window's tree held as `describe` last made it: one it left out (its
+    /// layer hidden a frame, as a dock bar carried) lost its nodes from the host's tree, so it
+    /// is grafted whole when it comes back.
+    grafted: be_lib_stable_hash::HashMap<Option<u64>, be_lib_stable_hash::HashSet<Surface>>,
     /// What was routed to surfaces the host owns (`Surface::Host`: program windows) since it
     /// was last taken (`take_host_input`), in order.
     host_input: Vec<Delivery>,
@@ -202,6 +206,7 @@ impl Embedding {
             pointers: Vec::new(),
             keyed: Vec::new(),
             own_trees: Default::default(),
+            grafted: Default::default(),
             host_input: Vec::new(),
             intercepting: intercept::Intercepting::default(),
         }
@@ -997,8 +1002,11 @@ impl Embedding {
         use be_sdk_app_host::accessibility::{Graft, Placing};
         if !describing() {
             self.own_trees.clear();
+            self.grafted.clear();
             return None;
         }
+        let before = self.grafted.remove(&window).unwrap_or_default();
+        let mut grafted_now = be_lib_stable_hash::HashSet::default();
         // A surface that went lets its tree go; one made in place of another under its id is a
         // new tree.
         self.own_trees.retain(|surface, (serial, _)| {
@@ -1036,22 +1044,25 @@ impl Embedding {
                 origin: layer.transform.origin().to_vec2(),
                 scale: layer.transform.across().length(),
             };
+            // One the tree held no frame before is sent whole: the host's tree let its nodes go.
+            let left_out = !before.contains(&layer.surface);
             let grafted = match layer.surface {
                 Surface::Root(surface) => self.own_trees.get_mut(&surface).map(|(_, graft)| {
-                    let full = !graft.grafted_yet();
+                    let full = left_out || !graft.grafted_yet();
                     graft.grafted(placing, focused == Some(layer.id), full)
                 }),
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     self.apps
                         .iter()
                         .find(|app| app.instance() == instance)
-                        .and_then(|app| app.grafted(surface, placing))
+                        .and_then(|app| app.grafted(surface, placing, left_out))
                 }
                 Surface::Host(_) => None,
             };
             let Some(grafted) = grafted else {
                 continue;
             };
+            grafted_now.insert(layer.surface);
             debug_assert!(
                 !children.contains(&grafted.root),
                 "a graft's pane is a child of the window once"
@@ -1063,6 +1074,7 @@ impl Embedding {
             }
             inner = grafted.focus.or(inner);
         }
+        self.grafted.insert(window, grafted_now);
         let root = NodeId(0);
         let mut node = Node::new(Role::Window);
         node.set_bounds(AccessRect::new(0.0, 0.0, size.x.into(), size.y.into()));
