@@ -123,9 +123,18 @@ the program is never told another size first; a window
 filling a placeholder takes the placeholder's place and size (`program::cascaded`).
 `close-child` asks the program to close; the tab stays until the window leaves the list.
 
+**Which windows are listed.** On Linux be-host is the compositor, so every program window is its
+own and is listed as it opens. On Windows be-host is one program among others: it lists, reads and
+hooks nothing outside itself until the person picks a window or display in the shell's own picker
+(drawn by the shell, so it shows in VR too), or launches a program from the Apps panel. The shell
+learns the difference from `picks-windows-watch`, which only such a host answers (true): it then
+shows the Windows bar's Add button (guides/desktop/shell.md) and offers Stop showing on a chip.
+`pickable-windows-watch` is the picker's list; the host looks for windows and displays only while
+a shell watches it. `pick` shows one of its entries (answering a launch id, as a launched window
+does) and `unpick` stops showing an entry, which then leaves `windows-watch`.
+
 **Shown and hidden.** The host keeps no shown state: whether an entry shows is the dock's. A new
-window's tab opens hidden when the listing says `opens-hidden` (every Windows entry, since showing
-one captures it), for the person to show from its chip; Linux's windows show at once. A
+window's tab opens shown. A
 hidden dock window (`DockHostLayout::hide_window`) places no body for its tabs, so `UnshownWindows`
 (placed by both shells beside `WorkspaceDialogs`) keeps every listed window the dock does not place
 (`DockHostLayout::is_shown`) placed with `ChildMode::Hidden`. It takes no room and draws nothing,

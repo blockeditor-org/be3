@@ -113,7 +113,10 @@ children's statuses: displays, then windows, then placeholders, then the block w
 opened, in tab order. The focused chip is drawn pressed and a hidden one hollow; a click shows and
 focuses a window (`Workspace::show`), and a click on the focused one hides it (`Workspace::hide`).
 Each chip's context menu offers Hide or Show, Close and, with several displays, "Move to display N"
-(`<chip>.display.<n>`). A placeholder's chip offers Open and Dismiss, and a Restore chip
+(`<chip>.display.<n>`). Where the host picks (`PicksWindowsWatch`, Windows), it also offers Stop
+showing (`<chip>.unpick`), the empty row says "Nothing shown", and an Add button
+(`desktop.pick`, `root/picker.rs`) after the chips opens the picker: displays, then windows, as
+the host lists them while it is open (`PickableWindowsWatch`). A row picks its entry and closes it. A placeholder's chip offers Open and Dismiss, and a Restore chip
 (`desktop.windows.restore`) opens every placeholder. `display_of` lists a window on the display
 holding most of it.
 
