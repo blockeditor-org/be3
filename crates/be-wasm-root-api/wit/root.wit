@@ -1489,6 +1489,10 @@ interface frames {
         /// held in place with its moves reported as motion: while the focused
         /// surface holds the lock.
         pointer-locked: bool,
+        /// Whether the host's one window fills the screen: while an editor the
+        /// root shows presents (`shell-message.present`), as be-host's own UI
+        /// makes its window fullscreen for a presentation.
+        fullscreen: bool,
         /// The root's accessibility tree for the host's one window, while the
         /// host asks for it (`frame-request.describe`): an AccessKit
         /// `TreeUpdate` of the whole tree in be-wasm-ops' encoding, in the

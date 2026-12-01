@@ -162,6 +162,11 @@ struct Root {
     /// Whether F6 (`false`) or Shift+F6 (`true`) was pressed since the last frame, which moves
     /// the keyboard to the next app's view or the previous (`Embedding::cycle_focus`).
     cycle_asked: Rc<Cell<Option<bool>>>,
+    /// The layer of the editor that presents once the root gave it the keyboard, with the layer
+    /// that had it then, which gets it back once it stops (`settle_presenting`).
+    presented: Rc<Cell<Option<(LayerId, Option<LayerId>)>>>,
+    /// Escape or the system back over a presentation asked it to stop, with the next frame.
+    stop_presenting: Rc<Cell<bool>>,
     /// The host panel its menu asked the session's editor to show, done with the next frame.
     panel_asked: Rc<Cell<Option<be_sdk_api::HostPanel>>>,
     /// The apps the Running Apps panel asked to stop since the last frame, by their ids: to
@@ -435,6 +440,8 @@ impl Root {
             palette: Rc::default(),
             palette_asked: Rc::default(),
             cycle_asked: Rc::default(),
+            presented: Rc::default(),
+            stop_presenting: Rc::default(),
             statistics_watchers: Rc::default(),
             statistics_fed: Rc::default(),
             memory_fed: Rc::default(),
@@ -859,6 +866,41 @@ impl Root {
         self.heard(&told);
     }
 
+    /// Follows the editors that present: Escape or the system back over one asked it to stop,
+    /// which its host tells it; one that began, once drawn (`drawn`), takes the keyboard, and
+    /// the layer that had it gets it back once it stops. What the layers given or left hear.
+    fn settle_presenting(&self, drawn: &[LayerId]) -> Vec<Delivery> {
+        let mut embedding = self.embedding.borrow_mut();
+        if self.stop_presenting.take() {
+            for app in embedding.apps() {
+                for editor in app.presenting() {
+                    app.stop_presenting(editor);
+                }
+            }
+        }
+        let presenting = embedding.apps().iter().find_map(|app| {
+            let editor = *app.presenting().last()?;
+            Some(app.layer_id(be_sdk_root::main_screen(editor)))
+        });
+        match (presenting, self.presented.get()) {
+            (Some(layer), held) if drawn.contains(&layer) && held.map(|(at, _)| at) != Some(layer) => {
+                let had = held
+                    .and_then(|(_, had)| had)
+                    .or_else(|| embedding.focused(None).map(|focused| focused.id));
+                self.presented.set(Some((layer, had)));
+                embedding.focus(None, Some(layer))
+            }
+            (None, Some((_, had))) => {
+                self.presented.set(None);
+                match had.filter(|had| drawn.contains(had)) {
+                    Some(had) => embedding.focus(None, Some(had)),
+                    None => Vec::new(),
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// Hands its beui documents what landed on their surfaces. What landed on its own layer, the
     /// compositor, closes its dialog with the next frame: Escape, which it intercepts while the
     /// dialog is open and the focus is outside it. A press beside the dialog is the dialog's
@@ -869,6 +911,10 @@ impl Root {
             let asked = match &delivery.input {
                 Input::Key(stroke) if stroke.pressed && !stroke.repeat => match stroke.key {
                     Some(Key::Escape) if open => Some(Asked::Close),
+                    Some(Key::Escape) => {
+                        self.stop_presenting.set(true);
+                        None
+                    }
                     Some(key)
                         if palette_chord().matches(KeyPress {
                             key,
@@ -898,6 +944,10 @@ impl Root {
                     }
                     _ => None,
                 },
+                Input::Back(be_lib_ui_types::input::BackGesture::Invoked) => {
+                    self.stop_presenting.set(true);
+                    None
+                }
                 _ => None,
             };
             if asked.is_some() {
@@ -1800,10 +1850,15 @@ impl frames::Guest for Root {
             // the root's while its dialog is open and the focus is outside it.
             let outside = root.dialog.borrow().is_some()
                 && embedding.focused(None).map(|layer| layer.id) != Some(DIALOG_LAYER);
+            // And while an editor presents, which Escape stops.
+            let presenting = embedding
+                .apps()
+                .iter()
+                .any(|app| !app.presenting().is_empty());
             embedding.intercept(match locked {
                 true => Vec::new(),
                 false => {
-                    let mut chords = chords(outside);
+                    let mut chords = chords(outside || presenting);
                     if root.lockable.get() {
                         chords.push(lock_chord());
                     }
@@ -1814,6 +1869,8 @@ impl frames::Guest for Root {
             root.heard(&drawn.own);
             root.heard(&given);
             root.heard(&focus);
+            let presented = root.settle_presenting(&drawn_layers);
+            root.heard(&presented);
             root.follow_focus();
             let mut embedding = root.embedding.borrow_mut();
             let requests = embedding.requests(None);
@@ -1877,6 +1934,10 @@ impl frames::Guest for Root {
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
                 pointer_locked: requests.pointer_locked,
+                fullscreen: embedding
+                    .apps()
+                    .iter()
+                    .any(|app| !app.presenting().is_empty()),
                 host_input: embedding.take_host_input(),
             }
         })

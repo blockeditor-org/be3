@@ -183,6 +183,8 @@ impl Root {
                         self.window.get(),
                         hosted.hosts_windows,
                     )];
+                    // An editor that presents is asked for its main view at the window's metrics.
+                    be_sdk_root::set_window(screens[0].metrics);
                     children.withdraw_chrome(&hosted.app, &mut screens);
                     hosted.app.show(screens);
                     let spawning = self.spawning();
@@ -388,6 +390,9 @@ impl Root {
         // The views the session's editor and its children anchored outside their groups, over
         // everything they place (`anchored-placement`).
         children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers);
+        // The editors that present, over all of it, filling the window
+        // (`be_sdk_root::presented_layers`), as be-host's own UI shows a presentation.
+        layers.extend(be_sdk_root::presented_layers());
         layers
     }
 

@@ -2792,14 +2792,20 @@ Each step lands on its own.
                Left: `on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`
                ("no frame held an app's present for the next one": drive's `present late` does
                not reach the root's apps, as 4g7g2d's step-on Left).
-             - Presenting (the fifth group), not built: `editor.present(true)` asks the host for
-               the whole window with no chrome, and the root drops the `shell-message.present`.
-               Relaying it to the host so the editor hears `presenting-changed` is not enough: the
-               presentation then stops drawing its docked tabs and shows its main view, which the
-               root does not show. The root has to show a presenting editor's main view over the
-               whole window, with the keyboard, until it stops or Escape ends it (be-host's
-               `presented`), and tell the host so (`presenting-changed`). The four presenting
-               tests wait for that.
+             - Presenting (the fifth group). Built: an editor that presents is shown by the
+               root over the whole window (its main view asked for at the window's metrics,
+               `presented_layers` drawn over the session's), fullscreen (`frame-done.fullscreen`,
+               new), with the keyboard; its children hear they are presented
+               (`Children::tell_presented`, the host's `presented` through `Forwarded::tell`);
+               Escape, intercepted meanwhile, and the system back stop it. Under the root:
+               `presenting_a_deck_fills_the_screen_until_escape`,
+               `a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck`,
+               `presenting_a_deck_again_and_again_adds_no_blocks`. Left: the presented slide is
+               drawn at its own size in the stage (960x560 in 1440x810) where be-host fits it to
+               the stage, which shows in the second test's painting: the slide's canvas takes the
+               stage's frame and its fit reaches no camera (the frame-taking child's moves, above).
+               `typing_after_adding_notes_reaches_the_notes` is a keyboard ask into the notes tab,
+               not presenting: it stays with the keyboard group, on be-host's own UI.
              - The desktop's windows (the sixth group), looked at: Super+drag on a window's
                content does not move it (`a_desktop_window_moves_by_super_drag_and_keeps_its_bar_on_the_screen`);
                a docked tab dragged out to a window never shows as one, a frame waiting on the

@@ -163,6 +163,8 @@ struct RootShell {
     /// What the root's last frame asked of the window beside its input method's area, which
     /// the window is asked again every frame.
     requests: Requests,
+    /// Whether the window was last made fullscreen for the root (`Requests::fullscreen`).
+    fullscreen: bool,
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
@@ -240,13 +242,14 @@ fn publish_tree(
     );
 }
 
-/// What a root's frame asks of its window (`frame-done`'s `cursor`, `pointer-locked` and
-/// `every-sample`).
+/// What a root's frame asks of its window (`frame-done`'s `cursor`, `pointer-locked`,
+/// `every-sample` and `fullscreen`).
 #[derive(Clone, Copy, Default)]
 struct Requests {
     cursor: CursorIcon,
     pointer_locked: bool,
     every_sample: bool,
+    fullscreen: bool,
 }
 
 impl RootShell {
@@ -270,6 +273,7 @@ impl RootShell {
             pass: 0,
             stopped,
             requests: Requests::default(),
+            fullscreen: false,
             painting: false,
             waker: None,
             notices: None,
@@ -496,6 +500,7 @@ impl RootShell {
             cursor: CursorIcon::from_name(&done.cursor).unwrap_or_default(),
             pointer_locked: done.pointer_locked,
             every_sample: done.every_sample,
+            fullscreen: done.fullscreen,
         };
         let ime = match done.ime.as_deref().map(beui::ImeArea::decode).transpose() {
             Ok(ime) => ime,
@@ -603,9 +608,15 @@ impl beui::native::Program for RootShell {
             cursor,
             pointer_locked,
             every_sample,
+            fullscreen,
         } = self.requests;
         context.set_cursor_icon(cursor);
         context.set_pointer_locked(pointer_locked);
+        // Only once it changed: the window's own fullscreen (a person's F11) stays theirs.
+        if self.fullscreen != fullscreen {
+            self.fullscreen = fullscreen;
+            context.set_fullscreen(fullscreen);
+        }
         if every_sample {
             context.want_every_sample(WindowId::MAIN);
         }

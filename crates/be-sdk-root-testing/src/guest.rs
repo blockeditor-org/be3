@@ -1009,6 +1009,7 @@ impl frames::Guest for Root {
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
                 pointer_locked: requests.pointer_locked,
+                fullscreen: false,
                 accessibility: None,
                 host_input,
             }
