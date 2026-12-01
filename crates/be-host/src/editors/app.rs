@@ -725,11 +725,17 @@ impl ArtifactSession for AppArtifact {
         let failure = be_host_runtime::artifact_failure(&self.app.identity.id, self.instance);
         if failure != self.failure {
             self.failure.clone_from(&failure);
+            self.regenerating = false;
             self.outcome = Some(failure.map_or(Ok(()), Err));
         }
         if let Some(outcome) = self.outcomes.take_latest() {
             self.regenerating = false;
             self.outcome = Some(outcome);
+        }
+        // An exporter that stopped or started over answers nothing it was asked before: it
+        // makes the artifact again from what it opens with.
+        if !matches!(state, ArtifactState::Described(_)) {
+            self.regenerating = false;
         }
         match state {
             ArtifactState::Starting => ArtifactStatus::Starting,
