@@ -40,12 +40,26 @@ pub(crate) enum Delivery {
     Shutdown,
     Open(Opening),
     Close(EditorInstanceId),
-    Editor(EditorInstanceId, EditorCall),
-    Call(Box<dyn FnOnce(&mut crate::screens::Screens)>),
+    /// A call on an editor's session, and whether it comes with a frame (`comes_with_frame`).
+    Editor(EditorInstanceId, EditorCall, bool),
+    /// A call on the screens, and whether it comes with a frame (`comes_with_frame`).
+    Call(Box<dyn FnOnce(&mut crate::screens::Screens)>, bool),
     Paintings(Sender<Vec<u8>>),
 }
 
 impl Delivery {
+    /// Whether the host asks the app for a frame with it, so the app asks none of its own:
+    /// input, an action (`run-action`, `node-action`) and an editor's event (`editor.hear`), as
+    /// be-sdk-app-host's `Outbound::comes_with_frame` says for every host. Asked again, its
+    /// `frame-needed` would reach the host while that frame is in flight and have it ask for
+    /// one more after it, an empty frame what comes next then waits behind.
+    pub(crate) fn comes_with_frame(&self) -> bool {
+        matches!(
+            self,
+            Self::Input(_) | Self::Editor(.., true) | Self::Call(_, true)
+        )
+    }
+
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Accepted(_) => "an acceptance",
@@ -60,7 +74,7 @@ impl Delivery {
             Self::Open(_) => "an editor instance",
             Self::Close(_) => "a close",
             Self::Editor(..) => "an editor call",
-            Self::Call(_) => "a call",
+            Self::Call(..) => "a call",
             Self::Paintings(_) => "a paintings request",
         }
     }
@@ -90,11 +104,21 @@ impl Shared {
     }
 
     fn call(&self, instance: EditorInstanceId, call: impl FnOnce(&mut EditorSession) + 'static) {
-        self.push(Delivery::Editor(instance, Box::new(call)));
+        self.push(Delivery::Editor(instance, Box::new(call), false));
+    }
+
+    /// What happened around the editor `instance` (`editor.hear`), which comes with a frame.
+    fn heard(&self, instance: EditorInstanceId, call: impl FnOnce(&mut EditorSession) + 'static) {
+        self.push(Delivery::Editor(instance, Box::new(call), true));
     }
 
     fn screens(&self, call: impl FnOnce(&mut crate::screens::Screens) + 'static) {
-        self.push(Delivery::Call(Box::new(call)));
+        self.push(Delivery::Call(Box::new(call), false));
+    }
+
+    /// An action on the screens (`run-action`, `node-action`), which comes with a frame.
+    fn act(&self, call: impl FnOnce(&mut crate::screens::Screens) + 'static) {
+        self.push(Delivery::Call(Box::new(call), true));
     }
 
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -211,8 +235,7 @@ impl Guest for Exports {
     }
 
     fn run_action(&self, screen: ScreenId, id: String) -> LocalFuture<()> {
-        self.0
-            .screens(move |screens| screens.run_action(screen, &id));
+        self.0.act(move |screens| screens.run_action(screen, &id));
         Box::pin(std::future::ready(()))
     }
 
@@ -222,7 +245,7 @@ impl Guest for Exports {
         request: be_sdk_api::accessibility::ActionRequest,
     ) -> LocalFuture<()> {
         self.0
-            .screens(move |screens| screens.node_action(screen, request.into()));
+            .act(move |screens| screens.node_action(screen, request.into()));
         Box::pin(std::future::ready(()))
     }
 
@@ -263,29 +286,29 @@ impl OpenEditor {
         let instance = self.instance;
         match event {
             EditorEvent::MenuPick(MenuChoice { view, id, anchor }) => {
-                wire.call(instance, move |session| session.pick_menu(view, id, anchor));
+                wire.heard(instance, move |session| session.pick_menu(view, id, anchor));
             }
-            EditorEvent::Dismiss => wire.call(instance, |session| session.dismiss()),
+            EditorEvent::Dismiss => wire.heard(instance, |session| session.dismiss()),
             EditorEvent::ChildDetails(child) => {
-                wire.call(instance, move |session| session.child_details(child));
+                wire.heard(instance, move |session| session.child_details(child));
             }
             EditorEvent::ChildFocused(child) => {
-                wire.call(instance, move |session| session.child_focused(child));
+                wire.heard(instance, move |session| session.child_focused(child));
             }
             EditorEvent::SetEditable(editable) => {
-                wire.call(instance, move |session| session.set_editable(editable));
+                wire.heard(instance, move |session| session.set_editable(editable));
             }
             EditorEvent::ViewChanged(be_sdk_api::ViewFrame { view, scale }) => {
-                wire.call(instance, move |session| session.set_view(view, scale));
+                wire.heard(instance, move |session| session.set_view(view, scale));
             }
             EditorEvent::PresentingChanged(presenting) => {
-                wire.call(instance, move |session| session.set_presenting(presenting));
+                wire.heard(instance, move |session| session.set_presenting(presenting));
             }
             EditorEvent::Presence(visible) => {
-                wire.call(instance, move |session| session.presence_visible(visible));
+                wire.heard(instance, move |session| session.presence_visible(visible));
             }
             EditorEvent::FocusChanged(focus) => {
-                wire.call(instance, move |session| {
+                wire.heard(instance, move |session| {
                     session.set_focused_block(crate::host::FocusedBlock {
                         block_id: focus.block_id.map(uuid::Uuid::from_bytes),
                         block_type: uuid::Uuid::from_bytes(focus.block_type),
@@ -295,32 +318,32 @@ impl OpenEditor {
                 });
             }
             EditorEvent::Resized(size) => {
-                wire.call(instance, move |session| session.resized(size));
+                wire.heard(instance, move |session| session.resized(size));
             }
             EditorEvent::Drag(drag) => {
                 let dragged = drag.map(|drag| (drag.view, dragged(&drag)));
-                wire.call(instance, move |session| {
+                wire.heard(instance, move |session| {
                     session.set_drag(dragged.and_then(|(view, dragged)| dragged.map(|d| (view, d))))
                 });
             }
             EditorEvent::ArtifactSettings(data) => {
-                wire.call(instance, move |session| session.artifact_settings(data));
+                wire.heard(instance, move |session| session.artifact_settings(data));
             }
             EditorEvent::ShowDialog(DialogRequest { block, dialog }) => {
                 let block = uuid::Uuid::from_bytes(block);
-                wire.call(instance, move |session| session.show_dialog(block, dialog));
+                wire.heard(instance, move |session| session.show_dialog(block, dialog));
             }
             EditorEvent::Reveal(at) => {
-                wire.call(instance, move |session| session.reveal(at));
+                wire.heard(instance, move |session| session.reveal(at));
             }
             EditorEvent::Member(event) => {
-                wire.call(instance, move |session| session.member(event));
+                wire.heard(instance, move |session| session.member(event));
             }
             EditorEvent::Channel(event) => {
-                wire.call(instance, move |session| session.channel(event));
+                wire.heard(instance, move |session| session.channel(event));
             }
             EditorEvent::Hosting(hosting) => {
-                wire.call(instance, move |session| session.set_hosting(hosting));
+                wire.heard(instance, move |session| session.set_hosting(hosting));
             }
         }
     }

@@ -533,8 +533,8 @@ impl Screens {
                 self.mark(instance);
                 return true;
             }
-            Delivery::Editor(instance, call) => return self.call(instance, call),
-            Delivery::Call(call) => {
+            Delivery::Editor(instance, call, _) => return self.call(instance, call),
+            Delivery::Call(call, _) => {
                 call(self);
                 return true;
             }
