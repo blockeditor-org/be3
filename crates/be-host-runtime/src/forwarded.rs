@@ -110,10 +110,22 @@ impl Forwarded {
     /// Tells the editor `instance` what its root saw that the app protocol says as an event,
     /// sent with the next `step`: the keyboard went into a child of it (`child-focused`), a
     /// child asked for its details (`child-details`), a pick from one of its menus a dock or a
-    /// placer showed (`menu-pick`), or a block dragged over one of its views (`drag`). Any other
-    /// event is the host's to send, and is dropped.
+    /// placer showed (`menu-pick`), or a block dragged over one of its views (`drag`). Where the
+    /// focus is (`focus-changed`), which the root works out across its apps as be-host's shell
+    /// does, becomes the focus this app's editors are told, as `Runtime::set_focus` makes it.
+    /// Any other event is the host's to send, and is dropped.
     pub fn tell(&mut self, instance: EditorInstanceId, event: EditorEvent) {
         match event {
+            EditorEvent::FocusChanged(focus) => {
+                self.instances.set_focus(crate::instances::Focus {
+                    block: focus.block_id.map(|block| {
+                        (Uuid::from_bytes(block), Uuid::from_bytes(focus.block_type))
+                    }),
+                    editor: focus.editor.map(Uuid::from_bytes),
+                    via: focus.via.into_iter().map(Uuid::from_bytes).collect(),
+                });
+                return;
+            }
             EditorEvent::MenuPick(_) => self.instances.note_menu_pick(instance),
             EditorEvent::ChildFocused(_) | EditorEvent::ChildDetails(_) | EditorEvent::Drag(_) => {}
             _ => return,

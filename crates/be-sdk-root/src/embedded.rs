@@ -216,6 +216,11 @@ struct State {
     /// What its editors asked of their cameras (`shell-message.change-view`), in order, until
     /// its root's cameras take it (`Embedded::take_view_changes`).
     view_changes: Vec<(EditorInstanceId, be_sdk_api::ViewChange)>,
+    /// Where each of its editors last said its focus is (`shell-message.focused`), which its
+    /// root walks down from the session's editor to the block focused (`Children::tell_focus`).
+    focus_reports: HashMap<EditorInstanceId, be_sdk_api::shell_types::Focus>,
+    /// The focus its root last told each of its editors (`editor-event.focus-changed`).
+    focus_told: HashMap<EditorInstanceId, be_sdk_api::shell_types::Focus>,
     /// The screens showing a bar of a joined dock (`Embedded::note_bar`), which hold no content
     /// and are named no pane.
     bars: HashSet<ScreenId>,
@@ -589,6 +594,8 @@ impl Embedded {
             restyled: false,
             intrinsics: HashMap::default(),
             view_changes: Vec::new(),
+            focus_reports: HashMap::default(),
+            focus_told: HashMap::default(),
             bars: HashSet::default(),
             contents: HashMap::default(),
             floats: HashMap::default(),
@@ -1197,6 +1204,34 @@ impl Embedded {
             focused,
             full,
         ))
+    }
+
+    /// Where its editor `editor` last said its focus is (`shell-message.focused`).
+    pub(crate) fn focus_report(
+        &self,
+        editor: EditorInstanceId,
+    ) -> Option<be_sdk_api::shell_types::Focus> {
+        self.state.borrow().focus_reports.get(&editor).cloned()
+    }
+
+    /// Tells each of its editors asked for screens where the focus is
+    /// (`editor-event.focus-changed`), once that differs from what it was last told, as
+    /// be-host's runtime tells each editor it runs.
+    pub(crate) fn tell_focus(&self, focus: &be_sdk_api::shell_types::Focus) {
+        let instance = self.instance();
+        let mut editors: Vec<EditorInstanceId> =
+            self.screens().iter().map(|screen| screen.instance).collect();
+        editors.sort_unstable_by_key(|editor| editor.0);
+        editors.dedup();
+        let mut state = self.state.borrow_mut();
+        state.focus_told.retain(|editor, _| editors.contains(editor));
+        for editor in editors {
+            if state.focus_told.get(&editor) == Some(focus) {
+                continue;
+            }
+            state.focus_told.insert(editor, focus.clone());
+            tell_editor(instance, editor, &EditorEvent::FocusChanged(focus.clone()));
+        }
     }
 
     /// What its editors asked of their cameras since last taken (`shell-message.change-view`).
@@ -2010,6 +2045,15 @@ impl State {
                     self.view_changes.push((instance, change));
                     self.placing = true;
                     self.wake();
+                    continue;
+                }
+                // Where its focus is, which the root walks to the block focused with its next
+                // settle.
+                ShellMessage::Focused(focus) => {
+                    if self.focus_reports.insert(instance, focus.clone()) != Some(focus) {
+                        self.placing = true;
+                        self.wake();
+                    }
                     continue;
                 }
                 // The root's palette, asked for from the editor's menu or its own chord: the
