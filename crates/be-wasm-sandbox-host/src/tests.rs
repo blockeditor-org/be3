@@ -245,7 +245,11 @@ impl Pump {
 
     /// A guest served as the root guest is, which may grant `capabilities`.
     fn granting(capabilities: Capabilities) -> Self {
-        Self::serving(|wake| Server::new(wake, Box::new(staged)).with_capabilities(capabilities))
+        Self::serving(|wake| {
+            let mut server = Server::new(wake, Box::new(staged));
+            server.set_capabilities(capabilities);
+            server
+        })
     }
 
     /// A guest served as the echo app is: it may spawn only the echo app's modules.

@@ -2786,7 +2786,7 @@ Each step lands on its own.
      Built: the WIT is `be3:capabilities` (`net`'s `socket` resource and `fetch`, read whole
      up to a limit, and `timers.sleep-until`); `sandbox.config` gained `grants` (`net`,
      `timers`, `files(name)`), which the root's `Server` gives as its host lets it
-     (`Server::with_capabilities`: a `Net` and the directory the files grants are kept in),
+     (`Server::set_capabilities`: a `Net` and the directory the files grants are kept in),
      and which no app and no module from bytes is given. be-wasm-host's `capabilities::Capable`
      answers them on the instance's thread, stepping it itself when an answer arrives
      (`HostSteps`, `Event::Ran`); `Net` is be-block-client's `net::Native` natively, over its
@@ -2932,8 +2932,18 @@ Each step lands on its own.
          answers.
        - 5d3b. `core` and `ask-core` for accounts (the `core-view`'s `accounts` and adding one),
          moving what `root/block_stack.rs` builds for them into a crate the stack links.
-       - 5d3c. The manifest flag (`"stack": true`, as a root's `"root": true`) and be-sdk-root's
-         spawning of it with its grants, tested by be-sdk-root-testing's root.
+       - 5d3c. Built: the manifest's `"stack": true` (be-sdk-manifest's `AppManifest::stack`,
+         which, as a root's `"root": true`, allows no editors, block types or host components,
+         and not both), set by crates/be-host-stack-instance; be-sdk-root's `stack::Stack`,
+         which spawns the staged app with its grants (`files("stack")`, timers, the network and
+         the sandbox) and speaks `be3:stack` to it over a connection of its own (`start`,
+         `saving`, `stop`); and be-wasm-root-host's `Root::with_capabilities`, which lets a root
+         grant them (be-wasm-sandbox-host's `Server::set_capabilities`). Tested by
+         be-wasm-root-host's `a_root_spawns_the_block_stack_with_its_grants_and_starts_it`:
+         be-sdk-root-testing's root spawns and starts it on F6 (`STARTS_STACK`), and it keeps its
+         objects in the directory granted. Left for 5g: how the root learns the stack's app id
+         (the testing root names it) and the apps and tags it hands `start`, which the host's
+         catalog does not carry yet; be-host lets its root grant nothing until then.
      - 5d4. Apps compile and spawn modules from bytes (the user's requirement): an ordinary
        app's `be3:sandbox`, which today spawns only its own app's workers and compiles nothing
        (`APPS_COMPILE_NOTHING`), compiles any module from bytes and spawns instances of it,

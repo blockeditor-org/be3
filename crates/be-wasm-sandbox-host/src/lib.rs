@@ -53,7 +53,7 @@ pub const WORKERS: usize = 16;
 /// (plans/host_as_platform_adapter.md, step 5a).
 pub const APPS_GRANT_NOTHING: &str = "an app may not grant its workers capabilities";
 
-/// What a host lets the root guest grant the instances it spawns (`Server::with_capabilities`).
+/// What a host lets the root guest grant the instances it spawns (`Server::set_capabilities`).
 #[derive(Clone, Default)]
 pub struct Capabilities {
     /// The network, natively as the host reaches it.
@@ -171,9 +171,8 @@ impl Server {
 
     /// Lets the guest grant the instances it spawns `capabilities`: the root guest's alone, since
     /// an app's server refuses every grant.
-    pub fn with_capabilities(mut self, capabilities: Capabilities) -> Self {
+    pub fn set_capabilities(&mut self, capabilities: Capabilities) {
         self.capabilities = capabilities;
-        self
     }
 
     /// Gives the staged apps the guest spawns the host's device to draw on, as the root guest's
@@ -317,7 +316,7 @@ impl Server {
 
     /// What `asked` grants an instance, if this guest may grant it: an app and an instance granted
     /// the sandbox may grant nothing, and the root only what its host lets it
-    /// (`with_capabilities`).
+    /// (`set_capabilities`).
     fn grants(&self, asked: Vec<api::Grant>) -> Result<sandbox::Grants, String> {
         if asked.is_empty() {
             return Ok(sandbox::Grants::default());

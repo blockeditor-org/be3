@@ -48,6 +48,11 @@ pub struct AppManifest {
     /// which `be-host --root=APP` runs in place of its own UI: a module with no editors, block
     /// types or host components of its own, staged as an app is so it spawns the apps it embeds.
     pub root: bool,
+    /// Whether the app is the block stack's instance (plans/host_as_platform_adapter.md, step
+    /// 5d3), which a root spawns with a directory, timers, the network and the sandbox granted
+    /// (be-sdk-root's `stack::Stack`): a module with no editors, block types or host
+    /// components of its own, as a root has none.
+    pub stack: bool,
 }
 
 /// A host component: a component of the app's wasm with no frame, which the host opens on a
@@ -241,6 +246,7 @@ pub enum ManifestError {
     UnknownExtension,
     NoEditors,
     RootWithComponents,
+    RootAndStack,
     DuplicateEditor,
     DuplicateBlockType,
     SeveralTypeModules,
@@ -276,8 +282,10 @@ impl fmt::Display for ManifestError {
             Self::NoEditors => {
                 formatter.write_str("the app declares no editors and no block types")
             }
-            Self::RootWithComponents => formatter
-                .write_str("a root declares no editors, block types or host components"),
+            Self::RootWithComponents => formatter.write_str(
+                "a root or the block stack declares no editors, block types or host components",
+            ),
+            Self::RootAndStack => formatter.write_str("an app is a root or the block stack, not both"),
             Self::InvalidWorker => formatter.write_str(
                 "a worker is not a plain .wasm file name, is named twice, or is the entry point",
             ),
@@ -331,7 +339,10 @@ impl AppManifest {
         {
             return Err(ManifestError::InvalidIdentity);
         }
-        if self.root {
+        if self.root && self.stack {
+            return Err(ManifestError::RootAndStack);
+        }
+        if self.root || self.stack {
             if !self.editors.is_empty() || !self.block_types.is_empty() || !self.hosts.is_empty() {
                 return Err(ManifestError::RootWithComponents);
             }

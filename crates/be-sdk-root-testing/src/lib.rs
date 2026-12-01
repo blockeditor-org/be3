@@ -206,5 +206,19 @@ pub const LOCK_LAYER: LayerId = LayerId(7);
 /// A surface of the root's own the size of the window that beui draws its lock screen on.
 pub const LOCK_SURFACE: u32 = 8;
 
+/// The key that makes the root spawn the block stack's instance (`STACK_APP`) with its grants
+/// and start it for a local account in `STACK_ORGANIZATION`, which it holds from then on:
+/// intercepted wherever the focus is.
+pub const STARTS_STACK: Key = Key::F6;
+
+/// The block stack's instance as a staged app (crates/be-host-stack-instance).
+pub const STACK_APP: &str = "be3.stack";
+
+/// Its entry point's name among the staged files.
+pub const STACK_ENTRY: &str = "stack.wasm";
+
+/// The organization the stack the root starts keeps its blocks in.
+pub const STACK_ORGANIZATION: [u8; 16] = [5; 16];
+
 #[cfg(target_arch = "wasm32")]
 mod guest;
