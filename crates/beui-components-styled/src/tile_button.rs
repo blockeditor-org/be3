@@ -1,4 +1,4 @@
-use accesskit::{Node, Role, Toggled};
+use accesskit::Role;
 use beui_components_unstyled as unstyled;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -25,23 +25,19 @@ pub fn TileButton(
     children: Child,
 ) -> NodeId {
     let selected = create_memo(move || selected.get());
-    let accessibility = create_memo(move || {
-        let mut node = Node::new(match radio {
-            true => Role::RadioButton,
-            false => Role::Button,
-        });
-        if radio || toggle {
-            node.set_toggled(Toggled::from(selected.get()));
-        }
-        node
-    });
+    let role = match radio {
+        true => Role::RadioButton,
+        false => Role::Button,
+    };
+    let toggled = (radio || toggle).then(|| Prop::dynamic(move || selected.get()));
     view! {
         <unstyled::Button
             label
             description
             icon_only=true
             disabled
-            accessibility={accessibility}
+            role
+            toggled
             on_click={on_click}
         >|handle: unstyled::ButtonHandle| {
             let fill = create_memo(move || match (selected.get(), handle.hovered.get()) {

@@ -36,7 +36,7 @@ fn a_popover_closed_and_focus_moved_outside_in_either_order_leaves_the_focus_out
                     <unstyled::Button
                         @node_ref=&outside
                         label="Elsewhere"
-                        focused={wanted}
+                        focus_request={wanted}
                         on_focus_change={move |focused: bool| {
                             if !focused {
                                 wanted.set(false);
@@ -49,7 +49,7 @@ fn a_popover_closed_and_focus_moved_outside_in_either_order_leaves_the_focus_out
                         <unstyled::Button
                             @node_ref=&inside
                             label="Go"
-                            focused={handle.shown}
+                            focus_request={handle.shown}
                             on_click={close}
                         >|_: unstyled::ButtonHandle|
                             <Text>"Go"</Text>

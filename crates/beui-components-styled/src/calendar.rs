@@ -1,5 +1,4 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use accesskit::Node;
 
 use crate::button::{Button, ButtonSize};
 use crate::button::{ButtonFace, ButtonVariant};
@@ -75,8 +74,8 @@ fn CalendarHeader(handle: CalendarHeaderHandle) -> NodeId {
         next_label,
         months_open,
         years_open,
-        month_toggle,
-        year_toggle,
+        month_toggle_name,
+        year_toggle_name,
         ..
     } = handle;
     view! {
@@ -95,14 +94,14 @@ fn CalendarHeader(handle: CalendarHeaderHandle) -> NodeId {
                     <Show value={move || !years_open.get()}>
                         <HeaderToggle
                             label={month_label}
-                            accessibility={month_toggle}
+                            name={month_toggle_name}
                             open={months_open}
                             on_click={move || show_months.call(())}
                         />
                     </Show>
                     <HeaderToggle
                         label={year_label}
-                        accessibility={year_toggle}
+                        name={year_toggle_name}
                         open={years_open}
                         on_click={move || show_years.call(())}
                     />
@@ -124,14 +123,14 @@ fn CalendarHeader(handle: CalendarHeaderHandle) -> NodeId {
 #[component]
 fn HeaderToggle(
     label: Memo<String>,
-    accessibility: Memo<Node>,
+    name: Memo<String>,
     open: Memo<bool>,
     on_click: Callback<()>,
 ) -> NodeId {
     view! {
-        <unstyled::Button label accessibility on_click={on_click}>|button: unstyled::ButtonHandle|
+        <unstyled::Button label={name} expanded={open} on_click={on_click}>|button: unstyled::ButtonHandle|
             <ButtonFace
-                handle={button}
+                handle={unstyled::ButtonHandle { label, ..button }}
                 variant=ButtonVariant::Ghost
                 trailing_glyph={move || match open.get() {
                     true => ICON_CHEVRON_UP,

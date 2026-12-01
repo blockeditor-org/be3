@@ -4,10 +4,10 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn list_rows_and_pressables_activate_from_the_keyboard() {
+fn list_rows_and_buttons_activate_from_the_keyboard() {
     let _root = crate::reactive::RootScope::new();
     let count = create_signal(0);
-    let (document, [_row, _pressable]) = toolbar_of(|| {
+    let (document, [_row, _button]) = toolbar_of(|| {
         [
             view! {
                 <ListRow on_click={move || count.update(|count| *count += 1)}>
@@ -15,9 +15,9 @@ fn list_rows_and_pressables_activate_from_the_keyboard() {
                 </ListRow>
             },
             view! {
-                <unstyled::Pressable on_click={move || count.update(|count| *count += 1)}>
+                <unstyled::Button on_click={move || count.update(|count| *count += 1)}>
                     <Text color=Color32::WHITE>"Press"</Text>
-                </unstyled::Pressable>
+                </unstyled::Button>
             },
         ]
     });

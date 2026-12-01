@@ -20,7 +20,7 @@ fn a_window_that_starts_blocking_while_open_traps_the_focus_and_gives_it_back() 
                     blocks={blocks}
                     at={pos2(200.0, 200.0)}
                 >|_: WindowHandle|
-                    <Button @node_ref=&inside label="Inside" focused={open} />
+                    <Button @node_ref=&inside label="Inside" focus_request={open} />
                 </Window>
             </List>
         }

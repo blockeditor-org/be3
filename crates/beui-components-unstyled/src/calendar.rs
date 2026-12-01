@@ -43,8 +43,10 @@ pub struct CalendarHeaderHandle {
     pub next_label: Memo<String>,
     pub months_open: Memo<bool>,
     pub years_open: Memo<bool>,
-    pub month_toggle: Memo<Node>,
-    pub year_toggle: Memo<Node>,
+    /// What the month and year toggles are read as: the shown label and where the toggle
+    /// goes ("March, choose a month"). They are expanded while their page is open.
+    pub month_toggle_name: Memo<String>,
+    pub year_toggle_name: Memo<String>,
 }
 
 pub struct CalendarCellHandle {
@@ -180,8 +182,8 @@ pub fn Calendar(
     let next_label = create_memo(move || format!("Next {}", unit.get()));
     let months_open = create_memo(move || mode.get() == CalendarMode::Months);
     let years_open = create_memo(move || mode.get() == CalendarMode::Years);
-    let month_toggle = toggle_accessibility(month_label, "choose a month", months_open);
-    let year_toggle = toggle_accessibility(year_label, "choose a year", years_open);
+    let month_toggle_name = toggle_name(month_label, "choose a month", months_open);
+    let year_toggle_name = toggle_name(year_label, "choose a year", years_open);
     let header_node = header.call(CalendarHeaderHandle {
         month: shown_month,
         label,
@@ -198,8 +200,8 @@ pub fn Calendar(
         next_label,
         months_open,
         years_open,
-        month_toggle,
-        year_toggle,
+        month_toggle_name,
+        year_toggle_name,
     });
 
     let grid_start =
@@ -314,7 +316,7 @@ fn CalendarYear(
     view! {
         <unstyled::Button
             tab_stop
-            focused
+            focus_request={focused}
             disabled
             accessibility
             on_focus_change={move |has_focus: bool| {
@@ -426,7 +428,7 @@ fn CalendarDay(
     view! {
         <unstyled::Button
             tab_stop
-            focused
+            focus_request={focused}
             disabled
             accessibility
             on_focus_change={move |has_focus: bool| {
@@ -512,7 +514,7 @@ fn CalendarMonth(state: State, number: u8, face: RenderFn<CalendarCellHandle, No
     view! {
         <unstyled::Button
             tab_stop
-            focused
+            focus_request={focused}
             disabled
             accessibility
             on_focus_change={move |has_focus: bool| {
@@ -544,15 +546,10 @@ fn CalendarMonth(state: State, number: u8, face: RenderFn<CalendarCellHandle, No
     }
 }
 
-fn toggle_accessibility(label: Memo<String>, choose: &'static str, open: Memo<bool>) -> Memo<Node> {
-    create_memo(move || {
-        let mut node = Node::new(Role::Button);
-        node.set_label(match open.get() {
-            true => format!("{}, back to the days", label.get()),
-            false => format!("{}, {choose}", label.get()),
-        });
-        node.set_expanded(open.get());
-        node
+fn toggle_name(label: Memo<String>, choose: &'static str, open: Memo<bool>) -> Memo<String> {
+    create_memo(move || match open.get() {
+        true => format!("{}, back to the days", label.get()),
+        false => format!("{}, {choose}", label.get()),
     })
 }
 

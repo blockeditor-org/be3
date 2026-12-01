@@ -40,7 +40,7 @@ pub fn PopupTrigger(
             glyph
             icon_only
             disabled
-            focused
+            focus_request={focused}
             tab_stop
             capture_presses
             expanded={open}

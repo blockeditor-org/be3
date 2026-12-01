@@ -19,7 +19,7 @@ fn a_kept_alive_row_asked_for_the_focus_again_while_hidden_takes_it_when_shown()
                 <KeepAlive>
                     <Show value={visible}>
                         <Kept>
-                            <Button @node_ref=&row focused={wanted} on_click={|| ()}>
+                            <Button @node_ref=&row focus_request={wanted} on_click={|| ()}>
                                 <Text>"row"</Text>
                             </Button>
                         </Kept>

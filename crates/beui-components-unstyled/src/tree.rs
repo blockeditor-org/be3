@@ -523,11 +523,7 @@ pub fn TreeToggle(
                     }}
                     tab_stop=false
                     press_focus=false
-                    accessibility={move || {
-                        let mut node = Node::new(Role::Button);
-                        node.set_expanded(expanded.get());
-                        node
-                    }}
+                    expanded={expanded}
                     on_click={toggle}
                     content={move |button: ButtonHandle| content.call(TreeToggleHandle {
                         button,

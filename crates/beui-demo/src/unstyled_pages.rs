@@ -76,29 +76,25 @@ pub(crate) fn PressingPage() -> NodeId {
 #[component]
 fn PressCounter() -> NodeId {
     let presses = create_signal(0u32);
-    let hovered = create_signal(false);
-    let active = create_signal(false);
-    let fill = create_memo(move || match (active.get(), hovered.get()) {
-        (true, _) => ColorRole::Pressed,
-        (false, true) => ColorRole::Hover,
-        (false, false) => ColorRole::Control,
-    });
     let label = create_memo(move || format!("Pressed {} times", presses.get()));
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <unstyled::Pressable
-                on_click={move || presses.update(|count| *count += 1)}
-                on_hover_change={hovered}
-                on_active_change={active}
-            >
-                <Frame
-                    fill={fill}
-                    radius=Radius::Md
-                    padding={Padding::symmetric(FACE_PADDING_HORIZONTAL, FACE_PADDING_VERTICAL)}
-                >
-                    <Text>{label}</Text>
-                </Frame>
-            </unstyled::Pressable>
+            <unstyled::Button on_click={move || presses.update(|count| *count += 1)}>|handle: ButtonHandle| {
+                let fill = create_memo(move || match (handle.active.get(), handle.hovered.get()) {
+                    (true, _) => ColorRole::Pressed,
+                    (false, true) => ColorRole::Hover,
+                    (false, false) => ColorRole::Control,
+                });
+                view! {
+                    <Frame
+                        fill={fill}
+                        radius=Radius::Md
+                        padding={Padding::symmetric(FACE_PADDING_HORIZONTAL, FACE_PADDING_VERTICAL)}
+                    >
+                        <Text>{label}</Text>
+                    </Frame>
+                }
+            }</unstyled::Button>
         </List>
     }
 }

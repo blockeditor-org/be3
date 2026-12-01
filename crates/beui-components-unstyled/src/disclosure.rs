@@ -1,4 +1,4 @@
-use accesskit::{Node, Role};
+use accesskit::Role;
 
 use crate as unstyled;
 use crate::button::ButtonHandle;
@@ -31,11 +31,8 @@ pub fn Disclosure(
     view! {
         <List spacing=0.0>
             <unstyled::Button
-                accessibility={move || {
-                    let mut node = Node::new(Role::DisclosureTriangle);
-                    node.set_expanded(open.get());
-                    node
-                }}
+                role=Role::DisclosureTriangle
+                expanded={open}
                 on_click={move || {
                     open.update(|open| *open = !*open);
                 }}

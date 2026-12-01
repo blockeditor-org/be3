@@ -30,7 +30,7 @@ fn the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys(
                         >
                             <Frame width=200.0 height=60.0 />
                         </Interactive>
-                        <Button @node_ref=&inside label="Inside" focused=true />
+                        <Button @node_ref=&inside label="Inside" focus_request=true />
                     </List>
                 </Window>
                 <Modal open={locked} scrim=Scrim::Opaque level=LayerLevel::Lock>||

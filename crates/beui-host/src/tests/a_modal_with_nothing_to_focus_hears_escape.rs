@@ -19,7 +19,7 @@ fn a_modal_with_nothing_to_focus_hears_escape() {
                     <Button
                         @node_ref=&opener
                         label="Open"
-                        focused={aimed}
+                        focus_request={aimed}
                         on_click={move || open.set(true)}
                     />
                     <Modal open={open} on_dismiss={move || dismissed.update(|n| *n += 1)}>
