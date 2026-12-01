@@ -199,6 +199,7 @@ Landed on 2026-11-24:
 - `host-adapter-root-surfaces-3`: the root's app canvases on the web follow its layer list (canvases-2), the root keeps a view's last frame until its app paints it again (kept in `painted`), and be-root draws the workspace backdrop; web counterparts for tab switches, shown-again and grown pages.
 - `host-adapter-4g7g2d-root-default`: be-host runs be-root by default natively (`--root=APP`, temporary `--own-ui`); host tests run under the root, with the 45 still on its own UI listed in the plan's 4g7g2d; panes named by `is_bar`, Running Apps pushed, a child's stop shows a toast, the menu button hides, taps intercepted.
 - `fix-scroll-regression`: every faded scroller drew blank once scrolled and showed no fade at rest, since the Vello move: a glyph's paint transform leaked into the fade's ramps; beui-vello resets it (raster and GPU tests).
+- `flake-switch-edit`: an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled (18/1600): a drain's merge of a diverged block now moves the open replica to it (`moved_here`).
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
