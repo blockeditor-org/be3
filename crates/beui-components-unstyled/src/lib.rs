@@ -118,8 +118,7 @@ pub use glide::{Glide, GlideApi, GlideHold, drawn_child};
 pub use list_row::ListRow;
 pub use menu::{
     MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuListApi, MenuNodes, MenuRowHandle, MenuRowKind,
-    MenuThen,
-    SUBMENU_DELAY, SUBMENU_GRACE,
+    MenuThen, SUBMENU_DELAY, SUBMENU_GRACE,
 };
 pub use menu_button::MenuButton;
 pub use menu_popup::{MenuPopup, MenuRows, MenuStyle};
@@ -139,6 +138,10 @@ pub use progress::{Progress, ProgressHandle};
 pub use reorder::{
     Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove,
 };
+pub use roving::{
+    CompositeItem, CompositeItemApi, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus,
+    Navigation, Roving, RovingLayout, RovingOptions,
+};
 pub use scroll::{
     SCROLLBAR_FADE_OUT, SCROLLBAR_LINGER, Scroll, ScrollApi, ScrollHandle, ScrollStyle,
 };
@@ -147,10 +150,6 @@ pub use scrollbar::{
 };
 pub use search_list::{
     SearchList, SearchListApi, SearchRowHandle, fuzzy_score, rank, substring_score,
-};
-pub use roving::{
-    CompositeItem, CompositeItemApi, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus, Navigation, Roving,
-    RovingLayout, RovingOptions,
 };
 pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
 pub use sheet::{ModalSheet, Sheet, SheetGripHandle};

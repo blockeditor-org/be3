@@ -40,37 +40,33 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
         controlled.set(Some(menu));
         view! {
             <List spacing=4.0>
-            <List direction=Direction::Horizontal spacing=4.0>
-                <ForEach value={keys}>|key: usize| {
-                    view! {
-                    <CompositeItem
-                        @test_id={format!("item.{key}")}
-                        roving
-                        item_key=key
-                        role=Role::ListBoxOption
-                        label={format!("Item {key}")}
-                        on_key={move |press: KeyPress| {
-                            roving.navigate(&key, &press, Navigation::new(RovingLayout::Row))
-                        }}
-                    >|_: CompositeItemHandle| {
-                        view! {
+                <List direction=Direction::Horizontal spacing=4.0>
+                    <ForEach value={keys}>|key: usize|
+                        <CompositeItem
+                            @test_id={format!("item.{key}")}
+                            roving
+                            item_key=key
+                            role=Role::ListBoxOption
+                            label={format!("Item {key}")}
+                            on_key={move |press: KeyPress| {
+                                roving.navigate(&key, &press, Navigation::new(RovingLayout::Row))
+                            }}
+                        >|_: CompositeItemHandle|
                             <Frame width=40.0 height=40.0 />
-                        }
-                    }</CompositeItem>
-                    }
-                }</ForEach>
-            </List>
-            <List direction=Direction::Horizontal spacing=4.0>
-                <ForEach value={sent}>|key: usize| {
-                    view! {
-                    <CompositeItem roving={menu} item_key=key role=Role::MenuItem>|_: CompositeItemHandle| {
-                        view! {
+                        </CompositeItem>
+                    </ForEach>
+                </List>
+                <List direction=Direction::Horizontal spacing=4.0>
+                    <ForEach value={sent}>|key: usize|
+                        <CompositeItem
+                            roving={menu}
+                            item_key=key
+                            role=Role::MenuItem
+                        >|_: CompositeItemHandle|
                             <Frame width=40.0 height=40.0 />
-                        }
-                    }</CompositeItem>
-                    }
-                }</ForEach>
-            </List>
+                        </CompositeItem>
+                    </ForEach>
+                </List>
             </List>
         }
     });
@@ -80,7 +76,10 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
     let stop = |key: usize| roving.is_tab_stop(&key).get_untracked();
     let focused = || untrack(|| roving.focused());
 
-    assert!(stop(2), "the selected item is the Tab stop before any has the focus");
+    assert!(
+        stop(2),
+        "the selected item is the Tab stop before any has the focus"
+    );
     harness.key(Key::Tab, Modifiers::NONE);
     assert_eq!(focused(), Some(2), "Tab enters at the Tab stop");
 
@@ -119,7 +118,10 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
     with_reactive_scope(harness.document_mut(), || roving.focus(None));
     harness.frame(Vec::new());
     assert_eq!(focused(), None);
-    assert!(stop(4), "with the selected item gone the first is the Tab stop");
+    assert!(
+        stop(4),
+        "with the selected item gone the first is the Tab stop"
+    );
     with_reactive_scope(harness.document_mut(), || selected.set(Some(0)));
     assert!(stop(0), "with no focus the selected item is the Tab stop");
 

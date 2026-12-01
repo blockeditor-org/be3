@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::styled::{Text, Tree, ItemMenu, TreeRowFace};
+use crate::styled::{ItemMenu, Text, Tree, TreeRowFace};
 use crate::unstyled::TreeItem;
 
 #[test]

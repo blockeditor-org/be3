@@ -221,7 +221,9 @@ fn option_key(state: State, minutes: u32, press: KeyPress) -> bool {
             1 => RovingLayout::Column,
             _ => RovingLayout::Columns(columns),
         };
-        return state.roving.navigate(&minutes, &press, Navigation::new(layout));
+        return state
+            .roving
+            .navigate(&minutes, &press, Navigation::new(layout));
     }
     let times = state.times.get_untracked();
     let Some(index) = times.iter().position(|each| *each == minutes) else {

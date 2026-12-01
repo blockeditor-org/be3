@@ -1,14 +1,12 @@
 use super::*;
 use beui::Align;
 use beui::Rect;
+use beui::accesskit::Role;
 use beui::drag;
 use beui::unstyled::{
     AnchoredSheetHandle, AnchoredStyle, ButtonHandle, ChoiceKind, ChoiceOptionHandle,
     DisclosureHandle, Dropdown, MenuRowHandle, PopupTriggerHandle, ScrollHandle, ScrollStyle,
     ScrollbarHandle, SliderHandle, TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
-};
-use beui::unstyled::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };
 use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, SwatchHandle, Swatches};
 use beui::unstyled::{
@@ -17,7 +15,9 @@ use beui::unstyled::{
     NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SlideCurves, TreeRevealHandle,
     TreeRowHandle, TreeToggleHandle, emoji_completer,
 };
-use beui::accesskit::Role;
+use beui::unstyled::{
+    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+};
 use beui::{KeyPress, PointerPress, Pos2, TouchDrags, Vec2};
 
 const FACE_PADDING_HORIZONTAL: Space = Space::Xl;
@@ -412,10 +412,7 @@ pub(crate) fn SelectingPage() -> NodeId {
             >
                 <PlainNote />
             </Sample>
-            <Sample
-                title="Composite items"
-                code={vec![LetterGrid::SOURCE, LetterFace::SOURCE]}
-            >
+            <Sample title="Composite items" code={vec![LetterGrid::SOURCE, LetterFace::SOURCE]}>
                 <LetterGrid />
             </Sample>
         </ScrollPage>
@@ -595,12 +592,14 @@ fn LetterFace(handle: CompositeItemHandle, selected: Memo<bool>, letter: char) -
         disabled,
         ..
     } = handle;
-    let fill = create_memo(move || match (selected.get(), hovered.get(), disabled.get()) {
-        (true, _, _) => ColorRole::Accent,
-        (false, _, true) => ColorRole::None,
-        (false, true, false) => ColorRole::Hover,
-        (false, false, false) => ColorRole::Control,
-    });
+    let fill = create_memo(
+        move || match (selected.get(), hovered.get(), disabled.get()) {
+            (true, _, _) => ColorRole::Accent,
+            (false, _, true) => ColorRole::None,
+            (false, true, false) => ColorRole::Hover,
+            (false, false, false) => ColorRole::Control,
+        },
+    );
     let ink = create_memo(move || match (selected.get(), disabled.get()) {
         (true, _) => TextColor::OnAccent,
         (false, true) => TextColor::Muted,

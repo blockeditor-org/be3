@@ -425,9 +425,11 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             .typeahead
             .value()
             .borrow_mut()
-            .matched(text, index, keys.len(), |at| match !untrack(|| self.is_disabled(&keys[at])) {
-                true => untrack(|| label(&keys[at])),
-                false => String::new(),
+            .matched(text, index, keys.len(), |at| {
+                match !untrack(|| self.is_disabled(&keys[at])) {
+                    true => untrack(|| label(&keys[at])),
+                    false => String::new(),
+                }
             });
         if let Some(matched) = matched {
             self.go(keys[matched].clone());

@@ -48,27 +48,23 @@ fn a_composite_pages_by_its_scroll_and_its_arrows_skip_disabled_items() {
                 <styled::Scroll>
                     <styled::Scroll direction=Direction::Horizontal>
                         <List spacing=0.0>
-                            <ForEach value={items}>|key: usize| {
-                                view! {
-                                    <CompositeItem
-                                        roving={column}
-                                        item_key=key
-                                        role=Role::ListBoxOption
-                                        label={format!("Item {key}")}
-                                        on_key={move |press: KeyPress| {
-                                            column.navigate(
-                                                &key,
-                                                &press,
-                                                Navigation::new(RovingLayout::Column),
-                                            )
-                                        }}
-                                    >|_: CompositeItemHandle| {
-                                        view! {
-                                            <Frame width=400.0 height=ROW />
-                                        }
-                                    }</CompositeItem>
-                                }
-                            }</ForEach>
+                            <ForEach value={items}>|key: usize|
+                                <CompositeItem
+                                    roving={column}
+                                    item_key=key
+                                    role=Role::ListBoxOption
+                                    label={format!("Item {key}")}
+                                    on_key={move |press: KeyPress| {
+                                        column.navigate(
+                                            &key,
+                                            &press,
+                                            Navigation::new(RovingLayout::Column),
+                                        )
+                                    }}
+                                >|_: CompositeItemHandle|
+                                    <Frame width=400.0 height=ROW />
+                                </CompositeItem>
+                            </ForEach>
                         </List>
                     </styled::Scroll>
                 </styled::Scroll>
@@ -90,13 +86,31 @@ fn a_composite_pages_by_its_scroll_and_its_arrows_skip_disabled_items() {
     );
 
     let mut at = |roving: Roving<usize>, from: usize, key: Key, navigation: Navigation| {
-        with_reactive_scope(harness.document_mut(), || roving.target(&from, key, navigation))
+        with_reactive_scope(harness.document_mut(), || {
+            roving.target(&from, key, navigation)
+        })
     };
     let columns = Navigation::new(RovingLayout::Columns(3));
-    assert_eq!(at(grid, 1, Key::ArrowDown, columns), Some(7), "Down skips a disabled cell");
-    assert_eq!(at(grid, 7, Key::ArrowUp, columns), Some(1), "and so does Up");
-    assert_eq!(at(grid, 5, Key::Home, columns), Some(1), "Home reaches the first enabled cell");
-    assert_eq!(at(grid, 3, Key::End, columns), Some(7), "End the last enabled one");
+    assert_eq!(
+        at(grid, 1, Key::ArrowDown, columns),
+        Some(7),
+        "Down skips a disabled cell"
+    );
+    assert_eq!(
+        at(grid, 7, Key::ArrowUp, columns),
+        Some(1),
+        "and so does Up"
+    );
+    assert_eq!(
+        at(grid, 5, Key::Home, columns),
+        Some(1),
+        "Home reaches the first enabled cell"
+    );
+    assert_eq!(
+        at(grid, 3, Key::End, columns),
+        Some(7),
+        "End the last enabled one"
+    );
 
     let wrapping = Navigation::wrapping(RovingLayout::Line);
     assert_eq!(
@@ -104,5 +118,9 @@ fn a_composite_pages_by_its_scroll_and_its_arrows_skip_disabled_items() {
         Some(0),
         "a wrapping line wraps past a disabled last item"
     );
-    assert_eq!(at(line, 0, Key::ArrowUp, wrapping), Some(3), "and back to the last enabled one");
+    assert_eq!(
+        at(line, 0, Key::ArrowUp, wrapping),
+        Some(3),
+        "and back to the last enabled one"
+    );
 }

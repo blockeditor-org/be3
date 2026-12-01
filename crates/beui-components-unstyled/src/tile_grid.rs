@@ -209,7 +209,11 @@ fn open<K: Clone + Eq + Hash + 'static>(state: State<K>, key: &K) {
 }
 
 fn key_press<K: Clone + Eq + Hash + 'static>(state: State<K>, key: &K, press: KeyPress) -> bool {
-    if press.key == Key::F2 && !state.on_edit.is_empty() && !press.modifiers.ctrl && !press.modifiers.alt {
+    if press.key == Key::F2
+        && !state.on_edit.is_empty()
+        && !press.modifiers.ctrl
+        && !press.modifiers.alt
+    {
         if press.pressed {
             state.on_edit.call(key.clone());
         }

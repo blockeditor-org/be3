@@ -204,7 +204,13 @@ where
     let selection = create_selector(move || shown.get());
     let keys = {
         let among = options.clone();
-        create_memo(move || among.items().iter().map(|option| option_key(option)).collect())
+        create_memo(move || {
+            among
+                .items()
+                .iter()
+                .map(|option| option_key(option))
+                .collect()
+        })
     };
     let stored = store(options.clone());
     let selected_key = create_memo(move || {

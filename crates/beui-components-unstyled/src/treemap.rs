@@ -205,13 +205,7 @@ where
                 let id = arranged_id(state, &key);
                 view! {
                     <CanvasItem arranged={id}>
-                        <TreemapTileView
-                            @test_id={tile_id}
-                            tile_key={key}
-                            state
-                            describe
-                            tile
-                        />
+                        <TreemapTileView @test_id={tile_id} tile_key={key} state describe tile />
                     </CanvasItem>
                 }
             }</ForEach>

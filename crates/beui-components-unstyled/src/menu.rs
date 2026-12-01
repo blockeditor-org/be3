@@ -1221,9 +1221,7 @@ impl Stops {
             .iter()
             .enumerate()
             .filter_map(|(index, item)| match item.kind {
-                Kind::Grid(columns) => {
-                    Some((index, columns, item.children.get_untracked().len()))
-                }
+                Kind::Grid(columns) => Some((index, columns, item.children.get_untracked().len())),
                 Kind::Row | Kind::Caption => None,
             })
             .collect();

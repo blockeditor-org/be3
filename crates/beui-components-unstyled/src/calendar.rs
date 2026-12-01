@@ -121,7 +121,8 @@ pub fn Calendar(
         RovingOptions {
             disabled: Some(Func::new(move |offset: i64| {
                 let date = grid_start.get().add_days(offset);
-                !(min.get().is_none_or(|min| date >= min) && max.get().is_none_or(|max| date <= max))
+                !(min.get().is_none_or(|min| date >= min)
+                    && max.get().is_none_or(|max| date <= max))
             })),
             ..RovingOptions::default()
         },
@@ -131,7 +132,11 @@ pub fn Calendar(
         create_memo(move || Some(active.get().month)),
         RovingOptions {
             disabled: Some(Func::new(move |number: u8| {
-                month_disabled(min.get(), max.get(), Date::new(active.get().year, number, 1))
+                month_disabled(
+                    min.get(),
+                    max.get(),
+                    Date::new(active.get().year, number, 1),
+                )
             })),
             ..RovingOptions::default()
         },
@@ -269,12 +274,7 @@ pub fn Calendar(
                             </ForEach>
                         </List>
                         <ForEach value={(0..WEEKS).collect::<Vec<_>>()}>|week: usize|
-                            <CalendarWeek
-                                state={state}
-                                week
-                                spacing
-                                day={cell}
-                            />
+                            <CalendarWeek state={state} week spacing day={cell} />
                         </ForEach>
                     </CalendarGrid>
                 </Case>
@@ -288,12 +288,7 @@ pub fn Calendar(
                 <Case is={CalendarMode::Years}>
                     <CalendarGrid label spacing>
                         <ForEach value={(0..YEAR_ROWS).collect::<Vec<_>>()}>|row: usize|
-                            <CalendarYearRow
-                                state={state}
-                                row
-                                spacing
-                                year={cell}
-                            />
+                            <CalendarYearRow state={state} row spacing year={cell} />
                         </ForEach>
                     </CalendarGrid>
                 </Case>
@@ -606,7 +601,9 @@ fn year_key(state: State, year: i32, press: KeyPress) -> bool {
         let active = state.active.get_untracked();
         let next = clamp(state, Date::new(next, active.month, active.day));
         state.active.set(next);
-        state.years.focus(Some(next.year - state.first_year.get_untracked()));
+        state
+            .years
+            .focus(Some(next.year - state.first_year.get_untracked()));
     }
     true
 }
