@@ -70,7 +70,7 @@ use std::{
     cell::RefCell,
     error::Error,
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 

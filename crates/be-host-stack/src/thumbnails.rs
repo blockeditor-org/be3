@@ -24,12 +24,13 @@ use super::{
 pub enum Asked {
     /// Its picture, if it has one, and whether it still shows the block's content.
     Read,
-    /// The content the block's head holds, as a thumbnail's `source` names it: what a picture
-    /// drawn now shows.
-    Source,
-    /// Keeps `picture` (PNG) as the block's thumbnail.
+    /// Keeps `picture` (PNG, `width` by `height`), which the editor of the app `app` drew of
+    /// the block's content as it is now, as the block's thumbnail: its `source` is the content
+    /// the block's head holds as it is written.
     Write {
-        header: ThumbnailHeader,
+        app: String,
+        width: u32,
+        height: u32,
         picture: Vec<u8>,
     },
 }
@@ -37,7 +38,6 @@ pub enum Asked {
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub enum Answered {
     Read(Result<Option<Kept>, String>),
-    Source(Result<Option<Vec<u8>>, String>),
     Written(Result<(), String>),
 }
 
@@ -68,7 +68,7 @@ pub fn request(block: Uuid, request: Asked, reply: impl FnOnce(Answered) + Send 
     });
 }
 
-/// Answers a read (`Asked::Read`, `Asked::Source`), which needs only the peer, beside the loop.
+/// Answers a read (`Asked::Read`), which needs only the peer, beside the loop.
 pub(super) async fn read_only(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
@@ -77,7 +77,6 @@ pub(super) async fn read_only(
 ) -> Answered {
     match request {
         Asked::Read => Answered::Read(read(peer, shared, block).await),
-        Asked::Source => Answered::Source(source(peer, block).await),
         Asked::Write { .. } => Answered::Written(Err("a write is no read".to_owned())),
     }
 }
@@ -92,9 +91,28 @@ pub(super) async fn run(
     request: Asked,
 ) -> Answered {
     match request {
-        Asked::Write { header, picture } => Answered::Written(
-            write(peer, replicas, shared, tasks, block, header, picture).await,
-        ),
+        Asked::Write {
+            app,
+            width,
+            height,
+            picture,
+        } => {
+            let header = match source(peer, block).await {
+                Ok(Some(source)) => Ok(ThumbnailHeader {
+                    source,
+                    nested: Vec::new(),
+                    app,
+                    width,
+                    height,
+                }),
+                Ok(None) => Err("the block has no content to picture".to_owned()),
+                Err(error) => Err(error),
+            };
+            Answered::Written(match header {
+                Ok(header) => write(peer, replicas, shared, tasks, block, header, picture).await,
+                Err(error) => Err(error),
+            })
+        }
         read => read_only(peer, shared, block, read).await,
     }
 }

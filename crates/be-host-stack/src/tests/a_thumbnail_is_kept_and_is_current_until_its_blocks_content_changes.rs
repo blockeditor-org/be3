@@ -1,5 +1,4 @@
 use super::*;
-use be_block::ThumbnailHeader;
 use thumbnails::{Answered, Asked};
 
 fn request(block: Uuid, request: Asked) -> Answered {
@@ -29,21 +28,13 @@ fn a_thumbnail_is_kept_and_is_current_until_its_blocks_content_changes() {
     flush_and_send();
     assert_eq!(read(block), None, "a block has no thumbnail until one is drawn");
 
-    let Answered::Source(Ok(Some(source))) = request(block, Asked::Source) else {
-        panic!("the block's content has a source");
-    };
-    let header = ThumbnailHeader {
-        source,
-        nested: Vec::new(),
-        app: "be3.counter".to_owned(),
-        width: 2,
-        height: 1,
-    };
     let picture = b"a picture".to_vec();
     let Answered::Written(written) = request(
         block,
         Asked::Write {
-            header: header.clone(),
+            app: "be3.counter".to_owned(),
+            width: 2,
+            height: 1,
             picture: picture.clone(),
         },
     ) else {
@@ -52,7 +43,11 @@ fn a_thumbnail_is_kept_and_is_current_until_its_blocks_content_changes() {
     assert_eq!(written, Ok(()));
     flush_and_send();
     let kept = read(block).expect("the thumbnail is kept");
-    assert_eq!(kept.header, header);
+    assert_eq!(
+        (kept.header.app.as_str(), kept.header.width, kept.header.height),
+        ("be3.counter", 2, 1)
+    );
+    assert!(!kept.header.source.is_empty(), "it names the content it shows");
     assert_eq!(kept.picture, picture);
     assert!(kept.current);
     assert!(

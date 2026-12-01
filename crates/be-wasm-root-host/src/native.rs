@@ -266,6 +266,32 @@ impl Root {
         waited
     }
 
+    /// The thumbnails the root asked to show since the last call (`host.thumbnail`), each
+    /// answered by its id with `answer_thumbnail`.
+    pub fn take_thumbnail_asks(&mut self) -> Vec<crate::ThumbnailAsk> {
+        self.core.take_thumbnail_asks()
+    }
+
+    /// The pictures the root asked to keep as thumbnails since the last call
+    /// (`host.keep-thumbnail`), each answered by its id with `answer_keep`.
+    pub fn take_thumbnail_keeps(&mut self) -> Vec<crate::ThumbnailKeep> {
+        self.core.take_thumbnail_keeps()
+    }
+
+    /// Answers the root's `host.thumbnail` of `id`.
+    pub fn answer_thumbnail(&mut self, id: u64, answer: be_wasm_root_api::ThumbnailAnswer) {
+        if self.core.answer_thumbnail(id, answer) {
+            self.bell.ring();
+        }
+    }
+
+    /// Answers the root's `host.keep-thumbnail` of `id`.
+    pub fn answer_keep(&mut self, id: u64, kept: Result<(), String>) {
+        if self.core.answer_keep(id, kept) {
+            self.bell.ring();
+        }
+    }
+
     /// The blocks the root asked the editor of since the last call (`host.editor-of`), each by
     /// the id `answer_editor` answers it by.
     pub fn take_editor_asks(&mut self) -> Vec<(u64, be_wasm_root_api::Shown)> {
@@ -571,6 +597,18 @@ impl Root {
     /// its size in pixels, or None when there was nothing to copy.
     pub fn offer_surface(&self, from: u64, surface: u32, to: u64, image: u64) -> Option<[u32; 2]> {
         self.core.sandbox.offer_surface(from, surface, to, image)
+    }
+
+    /// Offers the instance with the op `to` a picture from pixels, as the image `image`
+    /// (be-wasm-sandbox-host's `Sandbox::offer_pixels`): a block's kept thumbnail.
+    pub fn offer_pixels(&self, to: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
+        self.core.sandbox.offer_pixels(to, image, rgba, width, height)
+    }
+
+    /// What the surface `surface` of the instance with the op `from` shows, read back as RGBA
+    /// (`Sandbox::read_surface`): a picture to keep as a thumbnail.
+    pub fn read_surface(&self, from: u64, surface: u32) -> Option<(Vec<u8>, u32, u32)> {
+        self.core.sandbox.read_surface(from, surface)
     }
 
     /// Withdraws the image `image` offered to the instance with the op `to`.

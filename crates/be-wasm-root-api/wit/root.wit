@@ -1097,6 +1097,43 @@ interface host {
     /// block's type, or the person may not view it.
     editor-of: async func(shown: shown) -> result<editor-app, string>;
 
+    /// A block's kept thumbnail, which the host offered a placer
+    /// (plans/file_tree_thumbnails.md).
+    record kept-thumbnail {
+        width: u32,
+        height: u32,
+        /// Whether it shows the block's content as its head holds it now: one
+        /// that does not is shown while a new one is drawn.
+        current: bool,
+        /// The manifest id of the app whose editor drew it: one drawn by
+        /// another than the block's editor now is drawn again.
+        app: string,
+    }
+
+    /// How a block placed as a preview is shown (`thumbnail`).
+    variant thumbnail-answer {
+        /// It is open on this device, so its preview is drawn live by its
+        /// editor, as the root draws any preview.
+        live,
+        /// It has no thumbnail this account may read.
+        none,
+        /// Its thumbnail, which the host offered the placer's app as the
+        /// image the root named.
+        kept(kept-thumbnail),
+    }
+
+    /// How the block `block`, placed as a preview by an editor in the
+    /// root's `placer` instance, is shown: drawn live, from its kept
+    /// thumbnail (offered to `placer` as `image`, which it imports as it
+    /// does any preview's picture), or with none kept.
+    thumbnail: async func(placer: u64, block: block-id, image: u64) -> thumbnail-answer;
+
+    /// Keeps what the surface `surface` of the root's `instance` shows, the
+    /// preview view of the editor of `app` drawn of the block `block` with
+    /// nothing left to load, as the block's thumbnail: shared with its other
+    /// readers where this account may edit it, else on this device alone.
+    keep-thumbnail: async func(instance: u64, surface: u32, block: block-id, app: string) -> result<_, string>;
+
     /// A block quick open offers, as be-host's own palette offers it.
     record openable-block {
         block: block-id,
@@ -1277,8 +1314,10 @@ interface host {
     /// A picture of a child's preview view (`shown-child.picture`).
     record preview-picture {
         /// The surface of the instance `shown-child.shown-in` names that
-        /// shows the preview view, as its app presented it last.
-        surface: u32,
+        /// shows the preview view, as its app presented it last; none for a
+        /// block's kept thumbnail, which the host offered already
+        /// (`thumbnail`).
+        surface: option<u32>,
         /// The image the placer's app imports it as (`import-texture`), new
         /// for each frame the view is presented with.
         image: u64,

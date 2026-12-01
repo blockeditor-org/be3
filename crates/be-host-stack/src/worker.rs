@@ -4342,7 +4342,7 @@ async fn apply(
         // defines the block, which waits for its replica, in the loop.
         Command::Thumbnail {
             block,
-            request: request @ (super::thumbnails::Asked::Read | super::thumbnails::Asked::Source),
+            request: request @ super::thumbnails::Asked::Read,
             reply,
         } => {
             let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));

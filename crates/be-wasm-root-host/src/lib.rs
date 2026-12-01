@@ -183,6 +183,12 @@ struct Core<G> {
     /// The root's `host.editor-of` and `host.open-editor` calls, by that id, until the host
     /// answers them.
     editor_replies: Vec<(u64, EditorReply)>,
+    /// The thumbnails the root asked to show and keep (`host.thumbnail`,
+    /// `host.keep-thumbnail`), until the host takes them, and the root's calls, by their id,
+    /// until it answers them.
+    thumbnail_asks: Vec<ThumbnailAsk>,
+    thumbnail_keeps: Vec<ThumbnailKeep>,
+    thumbnail_replies: Vec<(u64, ThumbnailReply)>,
     /// What the root asked quick open to find (`host.find-blocks`), each by the id it is
     /// answered by, until the host takes them, and the replies waiting on each.
     block_finds: Vec<(u64, String)>,
@@ -248,6 +254,54 @@ pub struct ShownChildren {
     /// Its view, as the app protocol's `view-id`.
     pub view: u64,
     pub children: Vec<be_wasm_root_api::ShownChild>,
+}
+
+/// A block whose thumbnail the root asked to show (`host.thumbnail`), which the host answers by
+/// `id` (`Root::answer_thumbnail`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThumbnailAsk {
+    pub id: u64,
+    /// The op of the sandbox `instance` resource of the app placing the preview, which the
+    /// thumbnail is offered to.
+    pub placer: u64,
+    pub block: [u8; 16],
+    /// The image the placer imports it as.
+    pub image: u64,
+}
+
+/// A picture the root asked to keep as a block's thumbnail (`host.keep-thumbnail`), which the
+/// host answers by `id` (`Root::answer_keep`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThumbnailKeep {
+    pub id: u64,
+    /// The op of the sandbox `instance` resource whose surface shows the picture.
+    pub instance: u64,
+    pub surface: u32,
+    pub block: [u8; 16],
+    /// The app whose editor drew it.
+    pub app: String,
+}
+
+/// A root's call about thumbnails, waiting for the host's answer.
+enum ThumbnailReply {
+    Show(Reply<be_wasm_root_api::ThumbnailAnswer>),
+    Keep(Reply<Result<(), String>>),
+}
+
+impl ThumbnailReply {
+    fn op(&self) -> OpId {
+        match self {
+            Self::Show(reply) => reply.op(),
+            Self::Keep(reply) => reply.op(),
+        }
+    }
+
+    fn fail(self, connection: &mut Connection, error: OpError) {
+        match self {
+            Self::Show(reply) => reply.fail(connection, error),
+            Self::Keep(reply) => reply.fail(connection, error),
+        }
+    }
 }
 
 /// An editor the root asked its host to open (`host.open-editor`), which the host answers by
@@ -373,6 +427,9 @@ impl<G: Inline> Core<G> {
             editor_asks: Vec::new(),
             openings: Vec::new(),
             editor_replies: Vec::new(),
+            thumbnail_asks: Vec::new(),
+            thumbnail_keeps: Vec::new(),
+            thumbnail_replies: Vec::new(),
             block_finds: Vec::new(),
             block_found: Vec::new(),
             block_finds_cancelled: Vec::new(),
@@ -790,6 +847,42 @@ impl<G: Inline> Core<G> {
         true
     }
 
+    /// The thumbnails the root asked to show since the last call.
+    fn take_thumbnail_asks(&mut self) -> Vec<ThumbnailAsk> {
+        std::mem::take(&mut self.thumbnail_asks)
+    }
+
+    /// The pictures the root asked to keep as thumbnails since the last call.
+    fn take_thumbnail_keeps(&mut self) -> Vec<ThumbnailKeep> {
+        std::mem::take(&mut self.thumbnail_keeps)
+    }
+
+    /// Answers the root's `host.thumbnail` of `id`. Answers whether the root waited for it.
+    fn answer_thumbnail(&mut self, id: u64, answer: be_wasm_root_api::ThumbnailAnswer) -> bool {
+        let Some(ThumbnailReply::Show(reply)) = self.take_thumbnail_reply(id) else {
+            return false;
+        };
+        reply.send(&mut self.connection, &answer);
+        true
+    }
+
+    /// Answers the root's `host.keep-thumbnail` of `id`. Answers whether the root waited for it.
+    fn answer_keep(&mut self, id: u64, kept: Result<(), String>) -> bool {
+        let Some(ThumbnailReply::Keep(reply)) = self.take_thumbnail_reply(id) else {
+            return false;
+        };
+        reply.send(&mut self.connection, &kept);
+        true
+    }
+
+    fn take_thumbnail_reply(&mut self, id: u64) -> Option<ThumbnailReply> {
+        let at = self
+            .thumbnail_replies
+            .iter()
+            .position(|(asked, _)| *asked == id)?;
+        Some(self.thumbnail_replies.remove(at).1)
+    }
+
     fn take_editor_reply(&mut self, id: u64) -> Option<EditorReply> {
         let at = self
             .editor_replies
@@ -1117,6 +1210,15 @@ impl<G: Inline> Core<G> {
                         }
                         reply.fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
+                        .thumbnail_replies
+                        .iter()
+                        .position(|(_, reply)| reply.op() == op)
+                    {
+                        let (id, reply) = self.thumbnail_replies.remove(at);
+                        self.thumbnail_asks.retain(|asked| asked.id != id);
+                        self.thumbnail_keeps.retain(|asked| asked.id != id);
+                        reply.fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
                         .editor_replies
                         .iter()
                         .position(|(_, reply)| reply.op() == op)
@@ -1344,6 +1446,40 @@ impl<G: Inline> Core<G> {
                 self.next_editor += 1;
                 self.editor_asks.push((id, shown));
                 self.editor_replies.push((id, EditorReply::Of(reply)));
+            }
+            embed::Call::Host(embed::host::Call::Thumbnail {
+                placer,
+                block,
+                image,
+                reply,
+            }) => {
+                let id = self.next_editor;
+                self.next_editor += 1;
+                self.thumbnail_asks.push(ThumbnailAsk {
+                    id,
+                    placer,
+                    block,
+                    image,
+                });
+                self.thumbnail_replies.push((id, ThumbnailReply::Show(reply)));
+            }
+            embed::Call::Host(embed::host::Call::KeepThumbnail {
+                instance,
+                surface,
+                block,
+                app,
+                reply,
+            }) => {
+                let id = self.next_editor;
+                self.next_editor += 1;
+                self.thumbnail_keeps.push(ThumbnailKeep {
+                    id,
+                    instance,
+                    surface,
+                    block,
+                    app,
+                });
+                self.thumbnail_replies.push((id, ThumbnailReply::Keep(reply)));
             }
             embed::Call::Host(embed::host::Call::OpenEditor {
                 instance,

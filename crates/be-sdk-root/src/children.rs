@@ -67,7 +67,7 @@ use std::{
     cell::{Cell, RefCell},
     future::Future,
     pin::Pin,
-    rc::Rc,
+    rc::{Rc, Weak},
     task::{Context, Poll},
     time::Duration,
 };
@@ -342,6 +342,9 @@ struct Editor {
     /// for its main view still.
     main: RefCell<Option<ScreenRequest>>,
     preview: RefCell<Option<ScreenRequest>>,
+    /// Where its preview's picture comes from: its editor, or its block's kept thumbnail
+    /// (`thumbnails`).
+    thumbnail: RefCell<thumbnails::Thumb>,
 }
 
 /// What one place asked of the editor it shows in a settle.
@@ -413,6 +416,7 @@ impl Editor {
             tab_asks: RefCell::new(Vec::new()),
             main: RefCell::new(None),
             preview: RefCell::new(None),
+            thumbnail: RefCell::new(thumbnails::Thumb::Live),
         })
     }
 
@@ -566,7 +570,15 @@ impl Editor {
         };
         let preview = preview_place
             .filter(|_| self.draws_preview())
-            .map(|ask| preview_screen(&ask.placement, editor, ask.raster));
+            .map(|ask| match thumbnails::rendering(self) {
+                // Drawn as a thumbnail, at its size.
+                true => preview_screen(
+                    &ask.placement,
+                    editor,
+                    thumbnails::raster(ask.placement.rect.size()),
+                ),
+                false => preview_screen(&ask.placement, editor, ask.raster),
+            });
         let mut screens: Vec<ScreenRequest> = main.iter().chain(&preview).cloned().collect();
         for tab in self.tabs.borrow_mut().iter_mut() {
             tab.asked = false;
@@ -992,11 +1004,14 @@ impl Child {
         if self.shown_preview() != ShownPreview::View {
             return None;
         }
+        if let Some(picture) = thumbnails::picture(self) {
+            return Some(picture);
+        }
         let (app, editor) = self.hosted()?;
         let screen = preview_screen_of(editor);
         let (surface, presents) = app.presented(screen)?;
         Some(PreviewPicture {
-            surface,
+            surface: Some(surface),
             image: picture_id(app.instance(), screen, presents),
         })
     }
@@ -1128,10 +1143,12 @@ fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[[u8; 16]]) -> Recon
             Some(shown) => {
                 child.editor = shown.editor;
                 child.took = shown.took;
-                let relabelled =
-                    matches!(&*child.editor.showing.borrow(), Showing::Label) && !child.previewed();
+                let relabelled = (matches!(&*child.editor.showing.borrow(), Showing::Label)
+                    || thumbnails::pictured(&child.editor))
+                    && !child.previewed();
                 if relabelled {
                     *child.editor.showing.borrow_mut() = Showing::Opening;
+                    *child.editor.thumbnail.borrow_mut() = thumbnails::Thumb::Live;
                     opened.push(kept.len());
                 }
             }
@@ -1604,8 +1621,9 @@ impl Children {
         } = reconcile(std::mem::take(&mut self.shown), wanted, above);
         self.released.clear();
         for child in &opened {
-            spawn(&kept[*child], settling.spawning, settling.now);
+            spawn(&kept[*child], self.instance, settling.spawning, settling.now);
         }
+        thumbnails::pump(settling.spawning, settling.now);
         for mut gone in gone {
             // A docked child the dock that hosts it keeps stays, shown where that dock places
             // its views.
@@ -1627,6 +1645,7 @@ impl Children {
         self.forget_revoked();
         let mut asks: Vec<TabAsk> = asks.into_iter().chain(self.bodies.clone()).collect();
         let mut nested = above.to_vec();
+        let placer_app = self.instance;
         for child in &mut self.shown {
             child.framing = child.placed
                 && taking.iter().any(|(editor, view, id, _)| {
@@ -1643,6 +1662,13 @@ impl Children {
                 });
             }
             child.took = takes;
+            thumbnails::step(
+                child,
+                placer_app,
+                settling.spawning,
+                settling.now,
+                settling.embedding,
+            );
             let editor = Rc::clone(&child.editor);
             editor.tab_asks.borrow_mut().clear();
             POOL.with_borrow_mut(|pool| pool.settled.push(Rc::clone(&editor)));
@@ -3388,7 +3414,12 @@ fn app_key(instance: u64) -> String {
 /// Opens the editor `child` shows, at the frame clock's `now`, in the app running the staged
 /// app that edits its block, spawned if none does yet (`reserve_app`): it shows once the host
 /// opened it and its app runs.
-fn spawn(child: &Child, spawning: &Spawning, now: Duration) {
+fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
+    // A block placed as a preview is shown from its kept thumbnail where it has one.
+    if child.previewed() && matches!(child.shown, Shown::Block(_)) {
+        thumbnails::spawn(child, placer, spawning, now);
+        return;
+    }
     let editor = Rc::downgrade(&child.editor);
     let shown = child.editor.shown.clone();
     let preview = child.previewed();
@@ -3400,26 +3431,32 @@ fn spawn(child: &Child, spawning: &Spawning, now: Duration) {
     let wake = Rc::clone(&spawning.wake);
     be_wasm_ops::guest::spawn(async move {
         let opened = open(shown, preview, &with).await;
-        let Some(editor) = editor.upgrade() else {
-            // No place shows it any more: it closes as it opened.
-            if let Ok(hosted) = opened {
-                hosted.app.close_editor(hosted.editor);
-                release_app(&hosted.app);
-                // The app it was opened in may hold no editor now: the next settle lets it go.
-                wake();
-            }
-            return;
-        };
-        *editor.showing.borrow_mut() = match opened {
-            Ok(hosted) => Showing::Shown {
-                hosted,
-                embedded: false,
-            },
-            Err(Unopened::Label) => Showing::Label,
-            Err(Unopened::Failed(why)) => Showing::Failed(why),
-        };
-        wake();
+        opened_editor(&editor, opened, &wake);
     });
+}
+
+/// Shows what opening `editor`'s editor came to, once it did: closed again if no place shows it
+/// any more.
+fn opened_editor(editor: &Weak<Editor>, opened: Result<Hosted, Unopened>, wake: &Rc<dyn Fn()>) {
+    let Some(editor) = editor.upgrade() else {
+        // No place shows it any more: it closes as it opened.
+        if let Ok(hosted) = opened {
+            hosted.app.close_editor(hosted.editor);
+            release_app(&hosted.app);
+            // The app it was opened in may hold no editor now: the next settle lets it go.
+            wake();
+        }
+        return;
+    };
+    *editor.showing.borrow_mut() = match opened {
+        Ok(hosted) => Showing::Shown {
+            hosted,
+            embedded: false,
+        },
+        Err(Unopened::Label) => Showing::Label,
+        Err(Unopened::Failed(why)) => Showing::Failed(why),
+    };
+    wake();
 }
 
 /// Why `open` opened no editor.
@@ -3438,6 +3475,16 @@ async fn open(shown: Shown, preview: bool, with: &SpawnWith) -> Result<Hosted, U
         .map_err(|error| format!("the host did not answer which app edits the block: {error:?}"))
         .and_then(|editor| editor)
         .map_err(Unopened::Failed)?;
+    open_with(editor, shown, preview, with).await
+}
+
+/// Opens `shown`'s editor in the app `editor`, as the host named it (`open`).
+async fn open_with(
+    editor: be_wasm_root_api::EditorApp,
+    shown: Shown,
+    preview: bool,
+    with: &SpawnWith,
+) -> Result<Hosted, Unopened> {
     if preview && !editor.preview {
         return Err(Unopened::Label);
     }
@@ -3499,6 +3546,8 @@ impl Future for All {
         }
     }
 }
+
+mod thumbnails;
 
 #[cfg(test)]
 mod tests;

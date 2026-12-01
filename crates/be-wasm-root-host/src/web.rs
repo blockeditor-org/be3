@@ -170,6 +170,16 @@ impl Root {
         None
     }
 
+    /// Offers no picture from pixels either (`offer_surface`).
+    pub fn offer_pixels(&self, _to: u64, _image: u64, _rgba: &[u8], _width: u32, _height: u32) -> bool {
+        false
+    }
+
+    /// Reads no surface back: the page's sandbox keeps each app's pixels in its worker.
+    pub fn read_surface(&self, _from: u64, _surface: u32) -> Option<(Vec<u8>, u32, u32)> {
+        None
+    }
+
     /// Withdraws nothing, since nothing was offered (`offer_surface`).
     pub fn withdraw(&self, _to: u64, _image: u64) {}
 
@@ -485,6 +495,32 @@ impl Root {
             ring(self.shared.id);
         }
         waited
+    }
+
+    /// The thumbnails the root asked to show since the last call (`host.thumbnail`), each
+    /// answered by its id with `answer_thumbnail`.
+    pub fn take_thumbnail_asks(&self) -> Vec<crate::ThumbnailAsk> {
+        self.shared.core.borrow_mut().take_thumbnail_asks()
+    }
+
+    /// The pictures the root asked to keep as thumbnails since the last call
+    /// (`host.keep-thumbnail`), each answered by its id with `answer_keep`.
+    pub fn take_thumbnail_keeps(&self) -> Vec<crate::ThumbnailKeep> {
+        self.shared.core.borrow_mut().take_thumbnail_keeps()
+    }
+
+    /// Answers the root's `host.thumbnail` of `id`.
+    pub fn answer_thumbnail(&self, id: u64, answer: be_wasm_root_api::ThumbnailAnswer) {
+        if self.shared.core.borrow_mut().answer_thumbnail(id, answer) {
+            ring(self.shared.id);
+        }
+    }
+
+    /// Answers the root's `host.keep-thumbnail` of `id`.
+    pub fn answer_keep(&self, id: u64, kept: Result<(), String>) {
+        if self.shared.core.borrow_mut().answer_keep(id, kept) {
+            ring(self.shared.id);
+        }
     }
 
     /// The blocks the root asked the editor of since the last call (`host.editor-of`), each by

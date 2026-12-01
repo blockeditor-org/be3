@@ -34,6 +34,7 @@ use be_host_blocks::published;
 mod runtime;
 #[cfg(not(target_arch = "wasm32"))]
 mod surface;
+pub mod thumbnail_pictures;
 #[cfg(not(target_arch = "wasm32"))]
 mod wasm;
 #[cfg(target_arch = "wasm32")]
