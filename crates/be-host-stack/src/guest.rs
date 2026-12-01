@@ -8,23 +8,34 @@ use std::{
 };
 
 use be_block_store::FileStore;
+use futures_util::future::FutureExt;
 
 use super::worker::{Inbox, Shared, Start, serve};
 
 thread_local! {
     /// The stacks stopped whose loop may not have ended yet: a new one waits for them before it
     /// opens the store they kept, as natively a new worker joins the previous one's thread.
-    static STOPPING: RefCell<Vec<tokio::sync::oneshot::Receiver<()>>> =
-        const { RefCell::new(Vec::new()) };
+    static STOPPING: RefCell<Vec<Ended>> = const { RefCell::new(Vec::new()) };
     /// Whether a stack's loop runs: one at a time, as two would share the store.
     static SERVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// A stack's loop on the executor, which says when it ended.
-pub(super) struct Running(Option<tokio::sync::oneshot::Receiver<()>>);
+/// Answers once a stack's loop ended.
+type Ended = futures_util::future::Shared<tokio::sync::oneshot::Receiver<()>>;
 
-/// Nothing here may wait: a stack that stopped is awaited by the next one to start instead.
-pub(super) fn wait_for_stopped() {}
+/// A stack's loop on the executor, which says when it ended.
+pub(super) struct Running(Option<Ended>);
+
+/// Answers once every stack stopped in this guest ended its loop, having kept what its open
+/// replicas held: a guest's `stop_and_wait`, which nothing here may block for. A stack started
+/// meanwhile waits for them too.
+pub(super) async fn stopped() {
+    let stopping = STOPPING.with_borrow(Clone::clone);
+    for ended in stopping {
+        let _ = ended.await;
+    }
+    STOPPING.with_borrow_mut(|stopping| stopping.retain(|ended| ended.peek().is_none()));
+}
 
 impl Running {
     pub(super) fn stop(&mut self) {
@@ -40,6 +51,7 @@ pub(super) fn spawn(
     shared: Arc<Mutex<Shared>>,
     changed: Arc<Condvar>,
 ) -> Running {
+    // Taken: this loop ends after them, so whoever waits for it (`stopped`) waits for them too.
     let previous = STOPPING.with_borrow_mut(std::mem::take);
     let (ending, ended) = tokio::sync::oneshot::channel();
     let directory = start.config.data_dir.join("be-objects");
@@ -59,7 +71,7 @@ pub(super) fn spawn(
         SERVING.set(false);
         let _ = ending.send(());
     });
-    Running(Some(ended))
+    Running(Some(ended.shared()))
 }
 
 /// Spawns `task` on the guest's executor in the scope of the task polled now

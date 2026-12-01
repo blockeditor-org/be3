@@ -1,0 +1,15 @@
+load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package")
+load("@root//buck/wasm:defs.bzl", "app_module")
+
+cargo_package()
+
+# The library, whose constants the hosts' tests read.
+cargo_library()
+
+# The block stack's instance, staged as an app (manifest.json) and linked
+# standalone, with wasi-libc whole, as SQLite needs.
+app_module(
+    name = "app",
+    libraries = [],
+    module = "stack",
+)

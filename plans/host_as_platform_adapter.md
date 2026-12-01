@@ -2961,7 +2961,7 @@ Each step lands on its own.
      staged app's type module by id, a `types` source the loader maps to `NAME.wasm` and its
      `NAME.sha256` tag), and the apps it knows handed in its `Start` as the web's are
      (`discovery::Read`). Inside the instance, the reader takes the worker's updates on the same
-     executor, as natively. A new crate, `crates/be-stack`, is the entry: a staged module with
+     executor, as natively. A new crate, `crates/be-host-stack-instance`, is the entry: a staged module with
      `"stack": true` in its manifest (as a root's `"root": true`), exporting `be3:stack`'s
      first calls (`saving`, `core` with accounts only). Tested by a root that spawns it with
      its grants, signs into a harness server, opens a block whose type module the stack spawned,
@@ -3047,15 +3047,23 @@ Each step lands on its own.
          - be-block-type-host gains a guest `Source` over `guest::sandbox::Instance` (a
            `Channel` whose `step` sends and whose `next` task feeds `Event::Ran`), which
            `types::staged` uses in a guest.
-     - 5d3. `crates/be-stack`, the entry, and `be3:stack`'s first calls (`saving`, `core` with
+     - 5d3. `crates/be-host-stack-instance`, the entry, and `be3:stack`'s first calls (`saving`, `core` with
        accounts), tested by a root that spawns it. In slices:
-       - 5d3a. `be3:stack` (`crates/be-wasm-stack-api`) with `start` (the stack's config, its
-         apps and their type modules' tags, the build's metadata, the UTC offset) and `saving`,
-         `saving-state` and `sync-state` defined there once and used by `be3:root` until 5g
-         drops its copy of the call, and `stop`, which seals what is unsaved and answers once the
-         worker has stopped, for a spawner to call before it lets the instance go; `crates/be-stack`, a standalone staged module (SQLite, as
-         the testing guests) exporting it over be-host-stack. Tested by spawning it with its
-         grants and a local account, making an edit, and watching `saving` go unsaved and back.
+       - 5d3a. Built: `be3:stack` (`crates/be-wasm-stack-api`, world `stack-instance`) with
+         `start` (the account, the staged apps with each type module's session tag, the build's
+         metadata, the UTC offset), `stop`, which stops the stack and answers once its worker
+         ended having kept what open replicas held (be-host-stack's async `stop_and_wait` in a
+         guest), and `saving`, the watch be-host-stack's status answers. `saving-state` and
+         `sync-state` are its `types`, which `be3:root` uses until 5g. be-host-stack's
+         `instance` serves it in a guest: `Stack` (the calls, and `Stack::step`, which counts
+         the watches after each step, since every change to the stack happens in a step of the
+         guest's) and `Entry`, the module `crates/be-host-stack-instance` makes, standalone as
+         SQLite needs. A guest's type modules run under the tags `start` hands in
+         (`types::hand_tags`), no longer the module's name and build id. Tested by be-host-stack's
+         `in_a_guest::tests` (be-host-stack-guest-testing serves `Stack` beside its commands): a
+         local account's edit is watched going unsaved and back, and an edit made in the step
+         a stop arrives, while the counter's type module starts, is kept by the time the stop
+         answers.
        - 5d3b. `core` and `ask-core` for accounts (the `core-view`'s `accounts` and adding one),
          moving what `root/block_stack.rs` builds for them into a crate the stack links.
        - 5d3c. The manifest flag (`"stack": true`, as a root's `"root": true`) and be-sdk-root's
@@ -3083,7 +3091,7 @@ Each step lands on its own.
      what the stack shows (notices, notifications, push tokens, opening a URL) cross from the
      stack to the root and on to the host's own capabilities, since the host no longer reads
      the stack.
-   - 5g. The root spawns the stack: be-root spawns `be-stack` at start with its grants and talks
+   - 5g. The root spawns the stack: be-root spawns `be-host-stack-instance` at start with its grants and talks
      `be3:stack` to it; `be3:root` loses the calls `be3:stack` took; be-host under `--root` runs
      no block stack, no `HostCore` core and no `Forwarded`, and keeps only the data directory's
      lock and the capabilities. drive's `synced` and `offline` reach the stack through the root.

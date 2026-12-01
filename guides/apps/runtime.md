@@ -143,7 +143,12 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   thread: `Instance::unsettled` holds while one has work left (a type module mid-step), and
   `Instance::granted_holds` counts what they hold. A spawner that counts an instance's work
   as its own waits on `instance.settled`, answered once the instance has nothing left to do.
-  The web grants nothing yet (`NO_GRANTS_YET`). The input remapper runs on
+  The web grants nothing yet (`NO_GRANTS_YET`). The block stack's instance
+  (`crates/be-host-stack-instance`, be-host-stack's `instance`) is such a guest: granted
+  `/data`, timers and the sandbox, it serves `be3:stack` (`crates/be-wasm-stack-api`:
+  `start` with the account, the staged apps and their type modules' session tags, `stop`,
+  which answers once what open blocks held is kept, and the `saving` watch), whose `types`
+  `be3:root` shares. The input remapper runs on
   `be_wasm_host::sandbox` (guides/desktop/login_session.md, Input remaps). In
   the browser the same `Server` answers an app from be-wasm-sandbox-host's `web`
   half: each instance is a web worker of its own (`WebGuest`), started from the

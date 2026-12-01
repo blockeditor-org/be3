@@ -247,4 +247,32 @@ async fn staged(name: &str, module: &str) -> Source {
         .as_bytes(),
     );
     be_block_type_host::modules::sandboxed(name, name.to_owned(), Ok(tag))
+#[cfg(be_guest)]
+thread_local! {
+    /// The session tag of each app's type module, by the app's id (`hand_tags`).
+    static TAGS: std::cell::RefCell<std::collections::HashMap<String, be_sdk_type_api::SessionTag>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The session tag of each app's type module, by the app's id: the module's hash
+/// (guides/type_modules.md, staged beside it as `NAME.sha256`), which a guest cannot read, so its
+/// host hands them in with the apps (`be3:stack`'s `start`).
+#[cfg(be_guest)]
+pub fn hand_tags(tags: impl IntoIterator<Item = (String, [u8; 32])>) {
+    TAGS.with_borrow_mut(|held| {
+        held.extend(
+            tags.into_iter()
+                .map(|(app, tag)| (app, be_sdk_type_api::SessionTag(tag))),
+        );
+    });
+}
+
+/// A guest's staged type module, which starts through the sandbox its spawner granted it
+/// (plans/host_as_platform_adapter.md, 5d2b), under the tag its host handed in (`hand_tags`).
+#[cfg(all(not(test), be_guest))]
+async fn staged(name: &str, _module: &str) -> Source {
+    let tag = TAGS
+        .with_borrow(|tags| tags.get(name).copied())
+        .ok_or_else(|| format!("the stack was handed no session tag for {name}'s type module"));
+    be_block_type_host::modules::sandboxed(name, name.to_owned(), tag)
 }
