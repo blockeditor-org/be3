@@ -712,6 +712,10 @@ sends it. `Peer::write` does both.
   re-reading the summary) moves its entries to `Peer::unsent`;
   `restore_unsent` brings them back, `discard_unsent` deletes them, and
   `UnsentBlock::offerable` says the summary allows editing again.
+  `PendingCounts::unsent_revision` moves whenever what `unsent` lists may have
+  changed, a commit set aside onto a block already there or its kept edits
+  changing included: the host reads the list again on it, not on the count of
+  blocks, which those leave as it was.
   A create refused for any other reason (over a quota, too large) is set aside
   the same way, so nothing waits behind it, with the code it was refused with
   (`UnsentBlock::refused`, `Drained::SetAside`): the host shows it, an

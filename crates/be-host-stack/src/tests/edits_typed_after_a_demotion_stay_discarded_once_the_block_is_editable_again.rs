@@ -76,12 +76,22 @@ fn edits_typed_after_a_demotion_stay_discarded_once_the_block_is_editable_again(
             .any(|unsent| unsent.block == block && unsent.refused.is_none())
     });
     // Typed while it is open, after the demotion: taken by a replica that has yet to hear of
-    // it, or refused by one that has.
+    // it, or refused by one that has. One that took it may hear of the demotion at once, as it
+    // rejoins on reconnecting: it seals what it took, which is set aside with the rest, and
+    // follows the server's order again, so the count shows the edit only for a moment.
+    let set_aside = |held: &Shared| {
+        held.unsent
+            .iter()
+            .find(|unsent| unsent.block == block)
+            .map(|unsent| (unsent.head, unsent.commits.clone(), unsent.kept_edits))
+    };
+    let before = crate::with_shared(set_aside).flatten();
     add(block, 6);
     wait_until(
         "took or refused the edit typed after the demotion",
         |held| {
             counted(held, block) == Some(9)
+                || set_aside(held) != before
                 || held
                     .error
                     .as_ref()

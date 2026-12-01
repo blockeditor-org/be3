@@ -4371,6 +4371,7 @@ where
         });
         self.out.push(Effect::Submit {
             replica: self.id,
+            epoch: self.epoch,
             submission,
         });
     }
@@ -4420,6 +4421,7 @@ where
         }
         self.out.push(Effect::Submit {
             replica: self.id,
+            epoch: self.epoch,
             submission: Submission {
                 id,
                 base: self.applied,
@@ -4474,6 +4476,7 @@ where
         });
         self.out.push(Effect::Submit {
             replica: self.id,
+            epoch: self.epoch,
             submission,
         });
         id
@@ -4582,6 +4585,7 @@ where
         });
         self.out.push(Effect::Submit {
             replica: self.id,
+            epoch: self.epoch,
             submission,
         });
     }

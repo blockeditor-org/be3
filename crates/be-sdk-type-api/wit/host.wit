@@ -145,8 +145,10 @@ interface host {
     /// Hands the session's order a submission: the server numbers it, keeps it
     /// in the block's journal and every replica hears it (`replica.sequenced`),
     /// this one too. Offline the host numbers it in this device's own order
-    /// and the replica hears it the same way.
-    submit: async func(submission: submission) -> submitted;
+    /// and the replica hears it the same way. `epoch` is the opening that made
+    /// it (`opening.epoch`): one made by a replica of the block before it opened
+    /// again is let go unanswered, as that opening gives its edits again.
+    submit: async func(epoch: u64, submission: submission) -> submitted;
 
     variant submitted {
         /// The server numbered it.

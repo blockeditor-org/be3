@@ -650,7 +650,9 @@ impl Inner {
             call @ Call::Submit { .. } if !self.offline && self.hold_submissions => {
                 self.held_submissions.push((block, call));
             }
-            Call::Submit { reply, submission } => {
+            Call::Submit {
+                reply, submission, ..
+            } => {
                 if let Some(held) = block.and_then(|block| self.blocks.get_mut(&block))
                     && !held.peers.is_empty()
                 {

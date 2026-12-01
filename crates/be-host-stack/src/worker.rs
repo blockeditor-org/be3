@@ -912,6 +912,9 @@ pub struct Shared {
     /// bumped. A wait (`wait_until`) fails when it stops counting, not when the worker stops
     /// waking. Bump it beside any state a test may wait on.
     pub progressed: u64,
+    /// The refs database's `PendingCounts::unsent_revision` as `unsent` was last read at
+    /// (`report`).
+    pub(crate) unsent_revision: u64,
     /// Commands the worker took and holds for the server: a seal behind the server's order
     /// (`after_order`), one behind an upload or the lane (`Uploads::defer`, `Served::defer`),
     /// and one waiting for the outbox to drain (`Tasks::sent`). A stopped clock's frame does not
@@ -2809,7 +2812,8 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .map(|(kind, block)| (kind.to_owned(), block))
         .collect();
     held.recounting = false;
-    if held.unsent.len() != counts.unsent {
+    if held.unsent_revision != counts.unsent_revision {
+        held.unsent_revision = counts.unsent_revision;
         held.unsent = crate::Part::new(peer.unsent());
         changed = true;
     }
