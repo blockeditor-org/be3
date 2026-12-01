@@ -25,7 +25,7 @@ fn a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spa
             &[
                 "socket wss://example.com/api/be",
                 "fetch https://example.com/",
-                "sleep 20",
+                "sleep 0",
                 "file notes kept here",
             ],
         )

@@ -22,7 +22,7 @@ use super::Frame;
 
 mod http;
 
-pub(crate) use http::{exchange, post_once, request};
+pub(crate) use http::{destination, exchange, post_once, request};
 
 type Stream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -117,8 +117,24 @@ async fn open(url: &str) -> Result<(Writer, Reader), String> {
     socket(url, &[]).await
 }
 
+/// The scheme and host a WebSocket to `url` connects to, as `socket` reads them.
+pub(crate) fn socket_destination(url: &str) -> Result<(String, String), String> {
+    let request = url
+        .into_client_request()
+        .map_err(|error| error.to_string())?;
+    let uri = request.uri();
+    let host = uri
+        .host()
+        .ok_or_else(|| format!("{url:?} has no host"))?
+        .trim_start_matches('[')
+        .trim_end_matches(']');
+    Ok((uri.scheme_str().unwrap_or_default().to_owned(), host.to_owned()))
+}
+
 /// Opens a WebSocket to `url`, sending `headers` with its handshake beside the gateway's
-/// authorization, through `HTTPS_PROXY` for a `wss:` URL.
+/// authorization, through `HTTPS_PROXY` for a `wss:` URL. Of `headers`, those the handshake
+/// sets itself (`Host`, `Connection`, `Upgrade`, `Sec-WebSocket-*`) and `Authorization`, which
+/// only a proxy puts in, are left out.
 pub(crate) async fn socket(
     url: &str,
     headers: &[(String, String)],
@@ -140,6 +156,14 @@ pub(crate) async fn socket(
         );
     }
     for (name, value) in headers {
+        // The handshake's own headers, and the proxy's credential, are the transport's to set.
+        let own = ["host", "connection", "upgrade", "authorization"]
+            .iter()
+            .any(|own| name.eq_ignore_ascii_case(own))
+            || name.to_ascii_lowercase().starts_with("sec-websocket-");
+        if own {
+            continue;
+        }
         let name = tokio_tungstenite::tungstenite::http::HeaderName::from_bytes(name.as_bytes())
             .map_err(|_| format!("the header {name:?} is not valid"))?;
         let value = value

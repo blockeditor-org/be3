@@ -38,25 +38,29 @@ impl Socket for NativeSocket {
     }
 }
 
-/// Whether `url` has `secure` as its scheme, or `plain` to a loopback host: what a granted
-/// instance may reach.
-fn reachable(url: &str, secure: &str, plain: &str) -> Result<(), String> {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return Err(format!("{url:?} is not a URL"));
-    };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = match host.rsplit_once(':') {
-        Some((name, port)) if port.bytes().all(|byte| byte.is_ascii_digit()) => name,
-        _ => host,
-    };
-    let loopback = matches!(host, "localhost" | "127.0.0.1" | "[::1]");
+/// Whether a granted instance may reach `host` over `scheme`: `secure` anywhere, `plain` only on
+/// this machine. The scheme and host are those the connection itself reads from the URL.
+fn reachable(scheme: &str, host: &str, secure: &str, plain: &str) -> Result<(), String> {
+    let loopback = matches!(host, "localhost" | "127.0.0.1" | "::1");
     match scheme {
         _ if scheme.eq_ignore_ascii_case(secure) => Ok(()),
         _ if scheme.eq_ignore_ascii_case(plain) && loopback => Ok(()),
         _ => Err(format!(
-            "{url} is neither {secure}: nor {plain}: to this machine"
+            "{scheme}://{host} is neither {secure}: nor {plain}: to this machine"
         )),
     }
+}
+
+/// Whether a granted instance may open a WebSocket to `url`.
+fn socket_reachable(url: &str) -> Result<(), String> {
+    let (scheme, host) = transport::native::socket_destination(url)?;
+    reachable(&scheme, &host, "wss", "ws")
+}
+
+/// Whether a granted instance may make a request to `url`.
+fn request_reachable(url: &str) -> Result<(), String> {
+    let (scheme, host) = transport::native::destination(url)?;
+    reachable(scheme, &host, "https", "http")
 }
 
 fn pairs(headers: Vec<Header>) -> Vec<(String, String)> {
@@ -82,7 +86,7 @@ impl Net for Native {
             }
         };
         runtime.spawn(async move {
-            let opened = match reachable(&url, "wss", "ws") {
+            let opened = match socket_reachable(&url) {
                 Ok(()) => transport::native::socket(&url, &pairs(headers)).await,
                 Err(error) => Err(error),
             };
@@ -134,7 +138,7 @@ impl Net for Native {
             Err(error) => return done(Err(Failure::Failed(error.clone()))),
         };
         runtime.spawn(async move {
-            if let Err(error) = reachable(&request.url, "https", "http") {
+            if let Err(error) = request_reachable(&request.url) {
                 return done(Err(Failure::Invalid(error)));
             }
             let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);

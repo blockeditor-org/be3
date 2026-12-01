@@ -26,4 +26,9 @@ fn a_request_answers_its_status_headers_and_body_up_to_its_limit() {
         Err(Failure::TooLarge),
         "a body past the limit is not read"
     );
+    assert_eq!(
+        fetched(request(answer_once(403), 3)).map(|answered| answered.status),
+        Err(Failure::TooLarge),
+        "nor a refusal's"
+    );
 }

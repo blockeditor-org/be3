@@ -21,7 +21,8 @@ pub mod host {
     /// answers later, from any thread.
     pub trait Net: Send + Sync {
         /// Opens a WebSocket to `url` with `headers` sent in its handshake. `events` hears whether it
-        /// opened, then each binary message, then how it ended; nothing after it ended.
+        /// opened, then each binary message, then how it ended; nothing after it ended. One that did
+        /// not open need say no more: its failure to open ends it.
         fn connect(&self, url: String, headers: Vec<Header>, events: SocketEvents) -> Box<dyn Socket>;
 
         /// Makes an HTTP request and answers it read whole.

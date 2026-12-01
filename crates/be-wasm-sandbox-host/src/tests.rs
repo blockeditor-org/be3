@@ -20,10 +20,12 @@ use be_wasm_sandbox_api::{
 use super::*;
 
 mod a_compile_under_way_is_work_in_flight;
+mod a_files_grant_names_one_directory_directly_under_the_hosts;
 mod a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner;
 mod a_module_from_bytes_is_granted_nothing;
 mod an_app_may_not_grant_its_workers_capabilities;
 mod an_instance_is_refused_what_it_was_not_granted;
+mod a_socket_that_does_not_open_ends_what_waits_on_it;
 mod a_guest_compiles_a_module_and_talks_to_an_instance_of_it;
 mod a_guest_spawns_a_staged_app_by_its_id_and_talks_to_it;
 mod a_next_asked_of_frames_already_sent_is_answered_in_the_call;
@@ -128,8 +130,12 @@ fn capabilities_app() -> Source {
     })
 }
 
+/// What a URL holds for `Loopback` to fail to open a socket to it.
+const UNREACHABLE: &str = "unreachable";
+
 /// A network that answers on the host's side: a socket echoes each message after the value of
-/// the header its handshake sent, and a request answers 200 with the header's value.
+/// the header its handshake sent, and a request answers 200 with the header's value. A socket to
+/// a URL holding `UNREACHABLE` does not open.
 struct Loopback;
 
 fn sent_header(headers: &[Header]) -> String {
@@ -153,7 +159,15 @@ impl Socket for Echoing {
 }
 
 impl Net for Loopback {
-    fn connect(&self, _: String, headers: Vec<Header>, mut events: SocketEvents) -> Box<dyn Socket> {
+    fn connect(&self, url: String, headers: Vec<Header>, mut events: SocketEvents) -> Box<dyn Socket> {
+        if url.contains(UNREACHABLE) {
+            // As a real network says it: that it did not open, and nothing more.
+            events(SocketEvent::Opened(Err(format!("{url} is unreachable"))));
+            return Box::new(Echoing {
+                events: Box::new(|_| {}),
+                header: String::new(),
+            });
+        }
         events(SocketEvent::Opened(Ok(())));
         Box::new(Echoing {
             events,

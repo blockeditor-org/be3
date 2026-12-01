@@ -7,6 +7,8 @@
 //!
 //! - `socket URL`: opens a WebSocket to URL with the header `be3-test: granted`, sends `hello`
 //!   and reports what it heard back, `heard TEXT`;
+//! - `listen URL`: opens a WebSocket to URL and, without asking whether it opened, reports what
+//!   its next message is, `heard TEXT`, or that it ended, `ended` or `failed` and why;
 //! - `fetch URL`: GETs URL with the same header and reports `fetched STATUS BODY`;
 //! - `sleep MILLISECONDS`: sleeps that long on the host's monotonic clock and reports `slept` once
 //!   the clock WASI reads has passed it;
@@ -104,6 +106,13 @@ async fn run(command: &str) -> Result<String, String> {
             let heard = socket.next().await.map_err(|error| format!("{error:?}"))??;
             let heard = heard.ok_or_else(|| "the socket closed".to_owned())?;
             Ok(format!("heard {}", String::from_utf8_lossy(&heard)))
+        }
+        ["listen", url] => {
+            let socket = net::Socket::new(url.to_string(), header());
+            match socket.next().await.map_err(|error| format!("{error:?}"))?? {
+                Some(heard) => Ok(format!("heard {}", String::from_utf8_lossy(&heard))),
+                None => Ok("ended".to_owned()),
+            }
         }
         ["fetch", url] => {
             let response = net::fetch(Request {
