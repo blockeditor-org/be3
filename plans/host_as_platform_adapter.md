@@ -3255,8 +3255,11 @@ Each step lands on its own.
            dialog, card, pick, artifact, menu pick, renders and presence, the published
            interfaces it watches and calls, whether it opened or awaits content) and the answers
            it gives the host (`answered`, raising `ServedEvent::Created`, `ArtifactOutcome` and
-           `Rendered`) are `Serving`'s; `Instances` hands each on. Left: the children's statuses
-           a root reports, `show_dialog`, `debug_call`, the focus, `publish` and creations.
+           `Rendered`) are `Serving`'s; `Instances` hands each on. Then the person's focus and
+           what the host publishes (`Serving::set_focus`, `publish`), the web views an instance
+           asked for, `show_dialog`, `commit_creation`, `reveal` and `debug_call` (raising
+           `ServedEvent::SimulateAccess`). Left for 5e2b: the children's statuses a root reports
+           (`HostChildStatus`), and an instance's view and size (`set_view`, `resized`).
        - 5e2b. `Forwarded` (the relayed `Wire` and that part) moves into be-host-blocks.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.

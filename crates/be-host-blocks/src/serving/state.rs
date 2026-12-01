@@ -2,7 +2,9 @@
 //! (`InstanceState`), with no beui, so a forwarded instance is served without them.
 
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::{ArtifactDescription, BlockPick, ChildId, ChildStatus, DialogStatus, ViewId};
+use be_sdk_api::{
+    ArtifactDescription, BlockPick, ChildId, ChildStatus, DialogStatus, ViewId, WebViewId,
+};
 use be_sdk_app_host::calls::Outbound;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -39,6 +41,8 @@ pub struct InstanceState {
     /// The requests for renders of copied representations still waiting for an answer.
     pub renders: HashSet<u64>,
     pub next_render: u64,
+    /// The web views it asked for, which the host cannot show yet (`Serving::drive_web_views`).
+    pub unshown_web_views: Vec<WebViewId>,
 }
 
 #[derive(Default)]

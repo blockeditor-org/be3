@@ -2,14 +2,19 @@
 //! (`InstanceState`'s dialog, card, pick, artifact, menu pick, renders, presence and published
 //! interfaces), and the answers an instance gives the host.
 
+use be_sdk_api::app::DialogRequest;
 use be_sdk_api::app::EditorEvent;
+use be_sdk_api::embed::debug::debug::Call as DebugCall;
 use be_sdk_api::ops::{OpError, Outcome};
-use be_sdk_api::{ArtifactDescription, BlockPick, DialogStatus, EditorInstanceId};
+use be_sdk_api::{
+    ArtifactDescription, BlockPick, DialogStatus, EditorInstanceId, PerformanceMeasurement,
+    WebViewEvent,
+};
 use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
+use std::sync::Arc;
 use uuid::Uuid;
 
-use super::{InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost};
-use crate::published::Published;
+use super::{Focus, InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost};
 
 /// How many of the app's layout commits a frame menu pick lets it open the host's palette
 /// for: the pick runs in the app's next frame, which asks in that frame's answers.
@@ -117,7 +122,6 @@ impl Serving {
     }
     pub fn watch_published(
         &mut self,
-        published: &Published,
         instance: EditorInstanceId,
         open: be_sdk_api::ops::MethodId,
     ) -> bool {
@@ -125,7 +129,7 @@ impl Serving {
             return false;
         };
         be_host_base::watches::opened(open);
-        entry.state.published.watch(open, published.get(&open));
+        entry.state.published.watch(open, self.published.get(&open));
         true
     }
     pub fn unwatch_published(
@@ -214,5 +218,127 @@ impl Serving {
             }
         }
         true
+    }
+
+    pub fn show_dialog(
+        &self,
+        instance: EditorInstanceId,
+        block: Uuid,
+        dialog: be_sdk_api::ShellDialog,
+    ) -> Vec<Outbound> {
+        if !self.blocks.contains_key(&instance) {
+            return Vec::new();
+        }
+        let block = self.local(instance, block.into_bytes());
+        vec![Outbound::Event(
+            instance,
+            EditorEvent::ShowDialog(DialogRequest { block, dialog }),
+        )]
+    }
+    pub fn commit_creation(&self, instance: EditorInstanceId) -> Vec<Outbound> {
+        if !self.blocks.contains_key(&instance) {
+            return Vec::new();
+        }
+        vec![Outbound::Editor(instance, EditorCall::CommitCreation)]
+    }
+    /// Tells the instance where in its block it was opened (`editor-event.reveal`).
+    pub fn reveal(
+        &self,
+        instance: EditorInstanceId,
+        at: be_sdk_api::SearchLocation,
+    ) -> Vec<Outbound> {
+        match self.blocks.contains_key(&instance) {
+            true => vec![Outbound::Event(instance, EditorEvent::Reveal(at))],
+            false => Vec::new(),
+        }
+    }
+    pub fn set_focus(&mut self, focus: Focus) -> bool {
+        if self.focus == focus {
+            return false;
+        }
+        self.focus = focus;
+        true
+    }
+    pub fn publish(
+        &mut self,
+        host: &impl ServingHost,
+        open: be_sdk_api::ops::MethodId,
+        value: Arc<Vec<u8>>,
+    ) -> bool {
+        self.published.insert(open, value);
+        self.watches_published(host, open)
+    }
+    pub fn drive_web_views(&mut self) -> Vec<Outbound> {
+        let mut messages = Vec::new();
+        for (instance, entry) in &mut self.blocks {
+            for web_view in entry.state.unshown_web_views.drain(..) {
+                messages.push(Outbound::Editor(
+                    *instance,
+                    EditorCall::WebViewEvent {
+                        web_view,
+                        event: WebViewEvent::Failed("be-host can't show web pages yet.".to_owned()),
+                    },
+                ));
+            }
+        }
+        messages
+    }
+    pub fn debug_call(
+        &mut self,
+        host: &impl ServingHost,
+        instance: EditorInstanceId,
+        call: DebugCall,
+    ) -> bool {
+        match call {
+            DebugCall::Performance {
+                reply,
+                group,
+                measurements,
+            } => {
+                self.services.answers.push(reply.answer(&()));
+                for measurement in measurements {
+                    match measurement {
+                        PerformanceMeasurement::Duration { name, nanoseconds } => {
+                            be_host_base::performance::record_group_duration(
+                                &group,
+                                &name,
+                                std::time::Duration::from_nanos(nanoseconds),
+                            );
+                        }
+                        PerformanceMeasurement::Count { name, count } => {
+                            be_host_base::performance::record_group_count(&group, &name, count);
+                        }
+                    }
+                }
+                false
+            }
+            DebugCall::SimulateAccess {
+                reply,
+                block,
+                access,
+            } => {
+                let Some(_) = self.blocks.get(&instance) else {
+                    self.services
+                        .answers
+                        .push((reply.into_op(), Outcome::Err(OpError::Canceled)));
+                    return false;
+                };
+                self.services.answers.push(reply.answer(&()));
+                let id = Uuid::from_bytes(block);
+                host.emit(
+                    &self.app_id,
+                    instance,
+                    ServedEvent::SimulateAccess { block: id, access },
+                );
+                true
+            }
+            call @ (DebugCall::DebugTemplatesWatchNew { .. }
+            | DebugCall::DebugTemplatesWatchNext { .. }) => {
+                self.services
+                    .answers
+                    .push(call.refuse(OpError::Unsupported));
+                false
+            }
+        }
     }
 }

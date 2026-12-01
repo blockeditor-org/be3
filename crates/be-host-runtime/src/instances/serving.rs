@@ -63,6 +63,9 @@ impl ServingHost for Outside {
                 parent,
                 name,
             }),
+            ServedEvent::SimulateAccess { block, access } => {
+                InstanceEvent::Action(EditorAction::SimulateAccess { id: block, access })
+            }
             ServedEvent::Created(created) => InstanceEvent::Created(created),
             ServedEvent::ArtifactOutcome(outcome) => InstanceEvent::ArtifactOutcome(outcome),
             ServedEvent::Rendered { request, body } => InstanceEvent::Rendered { request, body },

@@ -10,18 +10,15 @@ use be_sdk_app_host::blocks::Subject;
 use be_sdk_app_host::calls::{EditorCall, Outbound};
 use uuid::Uuid;
 
-use super::{Focus, InstanceRole, Serving, ServingHost, head_value};
-use crate::published::Published;
+use super::{InstanceRole, Serving, ServingHost, head_value};
 
 /// What a pass tells one instance (`Serving::tell`), with what only the screens know.
-pub struct Telling<'a> {
+pub struct Telling {
     pub instance: EditorInstanceId,
     /// The device, account and organization it opens for.
     pub client: (Uuid, Uuid, Uuid),
-    pub focus: &'a Focus,
     pub graph_moved: bool,
     pub contacts_moved: bool,
-    pub published: &'a Published,
     /// The statuses its screens last reported of the children it placed, which it hears again
     /// as it opens.
     pub screen_statuses: Vec<ChildStatus>,
@@ -39,22 +36,22 @@ impl Serving {
     pub fn tell(
         &mut self,
         host: &impl ServingHost,
-        telling: Telling<'_>,
+        telling: Telling,
         channel_news: &mut HashMap<Uuid, Vec<be_sdk_api::blocks::ChannelEvent>>,
         out: &mut Vec<Outbound>,
     ) {
         let Telling {
             instance,
             client: (client_id, account, organization),
-            focus,
             graph_moved,
             contacts_moved,
-            published,
             screen_statuses,
             presence,
             presenting,
         } = telling;
         let scope = self.scope(instance);
+        let focus = &self.focus;
+        let published = &self.published;
         let Some(blocks) = self.blocks.get_mut(&instance) else {
             return;
         };

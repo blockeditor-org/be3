@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::heads::{HeadRead, Heads};
 use crate::members::{Members, NamesRead};
+use crate::published::Published;
 
 mod blocks;
 mod instance;
@@ -69,6 +70,10 @@ pub struct Serving {
     pub blocks: HashMap<EditorInstanceId, InstanceBlocks>,
     /// The mail the serving code hears (`ServingMail`).
     pub mail: ServingMail,
+    /// Where the person's focus is, which each instance hears when it changes.
+    focus: Focus,
+    /// What the host publishes its editors (`Published`).
+    published: Published,
     pub network: Vec<String>,
     /// Whether the app's manifest sets `block_agents`.
     pub block_agents: bool,
@@ -174,6 +179,11 @@ pub enum ServedEvent {
     Created(Result<Uuid, String>),
     /// How regenerating its artifact went.
     ArtifactOutcome(Result<(), String>),
+    /// It asked to see a block as if it had `access` (`debug.simulate-access`).
+    SimulateAccess {
+        block: Uuid,
+        access: be_sdk_api::AccessLevel,
+    },
     /// It answered a render of a copied representation asked of it (`Serving::render_clip`).
     Rendered {
         request: u64,

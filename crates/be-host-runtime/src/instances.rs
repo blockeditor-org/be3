@@ -1,16 +1,16 @@
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::app::{DialogRequest, EditorEvent, MenuChoice};
+use be_sdk_api::app::{EditorEvent, MenuChoice};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ArtifactDescription, AudioCommand, BlockPick, ChildContent,
     ChildId, ChildMode, ChildPlacement, ChildPlacements, ChildStatus, DialogStatus,
-    EditorInstanceId, FrameReport, FrameSpec, MenuEntry, Occluder, PerformanceMeasurement,
-    ScreenId, ScreenLayout, ScreenRequest, ScreenWindow, Stopped, View, ViewAnchor, ViewId,
-    ViewPlacement, ViewSize, ViewportMetrics, WebViewEvent, WebViewId,
+    EditorInstanceId, FrameReport, FrameSpec, MenuEntry, Occluder, ScreenId, ScreenLayout,
+    ScreenRequest, ScreenWindow, Stopped, View, ViewAnchor, ViewId, ViewPlacement, ViewSize,
+    ViewportMetrics,
 };
 use be_sdk_api::{
     DescribedAction, HostView, WindowOpen, WindowRequests,
     embed::{debug::debug::Call as DebugCall, shell::Call as ShellCall},
-    ops::{OpError, Outcome},
+    ops::OpError,
     shell_types::{ChildMenuChoice, ShellMessage, ViewEnd},
 };
 use be_sdk_app_host::{accessibility::Graft, run::Descriptions};
@@ -19,15 +19,13 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use super::{
-    EditorAction, EditorBlock, HostAnchored, HostChild, HostChildStatus, InstanceRole,
-    MAX_LIVE_CHILDREN,
+    EditorBlock, HostAnchored, HostChild, HostChildStatus, InstanceRole, MAX_LIVE_CHILDREN,
     calls::{self, AppCall, BlockIds, EditorAnswer, EditorCall, Outbound},
     events::InstanceEvent,
     input::{DragEvent, InputForwarder, viewport_metrics},
-    published::Published,
     sent::Sent,
 };
-use be_host_base::{host, performance};
+use be_host_base::host;
 
 mod serving;
 
@@ -91,7 +89,6 @@ fn hosting_of(block: Uuid) -> be_sdk_api::blocks::HostingHere {
 #[derive(Default)]
 pub(super) struct Instances {
     entries: HashMap<EditorInstanceId, Instance>,
-    focus: Focus,
     connection: Option<Connection>,
     next_screen: u64,
     announced: HashSet<ScreenId>,
@@ -102,7 +99,6 @@ pub(super) struct Instances {
     stack_changes: be_host_stack::ChangeWatch,
     mail: Mail,
     mailed: Vec<Outbound>,
-    published: Published,
     /// What the serving code reaches of the rest (`ServingHost`).
     outside: Outside,
     waiting: HashMap<EditorInstanceId, Vec<Outbound>>,
@@ -158,7 +154,6 @@ struct Instance {
     views: Sent<EditorView>,
     presenting: bool,
     presented: bool,
-    unshown_web_views: Vec<WebViewId>,
 }
 
 pub(super) type OpenRequest = crate::BlockOpen;
@@ -194,7 +189,6 @@ impl Instance {
             views: Sent::default(),
             presenting: false,
             presented: false,
-            unshown_web_views: Vec::new(),
         }
     }
 }
@@ -1749,7 +1743,6 @@ impl Instances {
             .map(|client_id| (client_id, be_host_stack::identity().unwrap_or_default()));
         let mut instances: Vec<_> = self.entries.keys().copied().collect();
         instances.sort_by_key(|instance| instance.0);
-        let focus = self.focus.clone();
         let changes = self.stack_changes.take();
         self.serving.touch(&changes);
         let graph_moved = changes.graph;
@@ -1849,10 +1842,8 @@ impl Instances {
                 Telling {
                     instance,
                     client: (client_id, account, organization),
-                    focus: &focus,
                     graph_moved,
                     contacts_moved,
-                    published: &self.published,
                     screen_statuses,
                     presence: presence_wanted(instance),
                     presenting: entry.presenting || entry.presented,
@@ -2709,10 +2700,7 @@ impl Instances {
     }
 
     pub(super) fn commit_creation(&self, instance: EditorInstanceId) -> Vec<Outbound> {
-        if !self.entries.contains_key(&instance) {
-            return Vec::new();
-        }
-        vec![Outbound::Editor(instance, EditorCall::CommitCreation)]
+        self.serving.commit_creation(instance)
     }
 
     pub(super) fn intrinsic_size(&self, instance: EditorInstanceId) -> Option<Vec2> {
@@ -2959,19 +2947,7 @@ impl Instances {
     }
 
     pub(super) fn drive_web_views(&mut self) -> Vec<Outbound> {
-        let mut messages = Vec::new();
-        for (instance, entry) in &mut self.entries {
-            for web_view in entry.unshown_web_views.drain(..) {
-                messages.push(Outbound::Editor(
-                    *instance,
-                    EditorCall::WebViewEvent {
-                        web_view,
-                        event: WebViewEvent::Failed("be-host can't show web pages yet.".to_owned()),
-                    },
-                ));
-            }
-        }
-        messages
+        self.serving.drive_web_views()
     }
 
     pub(super) fn set_presence_visible(
@@ -3164,8 +3140,7 @@ impl Instances {
         instance: EditorInstanceId,
         open: be_sdk_api::ops::MethodId,
     ) -> bool {
-        self.serving
-            .watch_published(&self.published, instance, open)
+        self.serving.watch_published(instance, open)
     }
 
     pub(super) fn unwatch_published(
@@ -3193,9 +3168,7 @@ impl Instances {
                 .push(call.refuse(OpError::Unsupported));
             return false;
         };
-        let (Some(entry), Some(role)) =
-            (self.entries.get_mut(&instance), self.serving.role(instance))
-        else {
+        let Some(role) = self.serving.role(instance) else {
             self.serving
                 .services
                 .answers
@@ -3233,7 +3206,9 @@ impl Instances {
                 false
             }
             ShellCall::WebViewNew { id, .. } => {
-                entry.unshown_web_views.push(id);
+                if let Some(served) = self.serving.blocks.get_mut(&instance) {
+                    served.state.unshown_web_views.push(id);
+                }
                 true
             }
             call => {
@@ -3366,59 +3341,7 @@ impl Instances {
     }
 
     pub(super) fn debug_call(&mut self, instance: EditorInstanceId, call: DebugCall) -> bool {
-        match call {
-            DebugCall::Performance {
-                reply,
-                group,
-                measurements,
-            } => {
-                self.serving.services.answers.push(reply.answer(&()));
-                for measurement in measurements {
-                    match measurement {
-                        PerformanceMeasurement::Duration { name, nanoseconds } => {
-                            performance::record_group_duration(
-                                &group,
-                                &name,
-                                std::time::Duration::from_nanos(nanoseconds),
-                            );
-                        }
-                        PerformanceMeasurement::Count { name, count } => {
-                            performance::record_group_count(&group, &name, count);
-                        }
-                    }
-                }
-                false
-            }
-            DebugCall::SimulateAccess {
-                reply,
-                block,
-                access,
-            } => {
-                let Some(_) = self.entries.get(&instance) else {
-                    self.serving
-                        .services
-                        .answers
-                        .push((reply.into_op(), Outcome::Err(OpError::Canceled)));
-                    return false;
-                };
-                self.serving.services.answers.push(reply.answer(&()));
-                let id = Uuid::from_bytes(block);
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::Action(EditorAction::SimulateAccess { id, access }),
-                );
-                true
-            }
-            call @ (DebugCall::DebugTemplatesWatchNew { .. }
-            | DebugCall::DebugTemplatesWatchNext { .. }) => {
-                self.serving
-                    .services
-                    .answers
-                    .push(call.refuse(OpError::Unsupported));
-                false
-            }
-        }
+        self.serving.debug_call(&self.outside, instance, call)
     }
 
     pub(super) fn show_dialog(
@@ -3427,14 +3350,7 @@ impl Instances {
         block: Uuid,
         dialog: be_sdk_api::ShellDialog,
     ) -> Vec<Outbound> {
-        if !self.entries.contains_key(&instance) {
-            return Vec::new();
-        }
-        let block = self.serving.local(instance, block.into_bytes());
-        vec![Outbound::Event(
-            instance,
-            EditorEvent::ShowDialog(DialogRequest { block, dialog }),
-        )]
+        self.serving.show_dialog(instance, block, dialog)
     }
 
     /// Tells the instance where in its block it was opened (`editor-event.reveal`).
@@ -3443,15 +3359,11 @@ impl Instances {
         instance: EditorInstanceId,
         at: be_sdk_api::SearchLocation,
     ) -> Vec<Outbound> {
-        match self.entries.contains_key(&instance) {
-            true => vec![Outbound::Event(instance, EditorEvent::Reveal(at))],
-            false => Vec::new(),
-        }
+        self.serving.reveal(instance, at)
     }
 
     pub(super) fn publish(&mut self, open: be_sdk_api::ops::MethodId, value: Arc<Vec<u8>>) -> bool {
-        self.published.insert(open, value);
-        self.watches_published(open)
+        self.serving.publish(&self.outside, open, value)
     }
 
     pub(super) fn watches_published(&self, open: be_sdk_api::ops::MethodId) -> bool {
@@ -3477,11 +3389,7 @@ impl Instances {
     }
 
     pub(super) fn set_focus(&mut self, focus: Focus) -> bool {
-        if self.focus == focus {
-            return false;
-        }
-        self.focus = focus;
-        true
+        self.serving.set_focus(focus)
     }
 }
 
