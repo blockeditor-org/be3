@@ -520,7 +520,13 @@ impl Workspace {
         for request in self.host().take_show_requests() {
             let landing = request.block_type == WORKSPACE_TYPE && request.editor.is_none();
             self.landing_for.set(landing.then_some(request.block_id));
-            if request.editor.is_none() && self.types().press(request.block_type) == Press::Zoom {
+            // Only a shell with files to show it in reveals a container there (the desktop has
+            // none, so it opens one in a window as it opens any block).
+            let files = self.state.value().files_tab.get().is_some();
+            if files
+                && request.editor.is_none()
+                && self.types().press(request.block_type) == Press::Zoom
+            {
                 self.reveal(request.block_id, request.block_type, request.via);
                 continue;
             }
