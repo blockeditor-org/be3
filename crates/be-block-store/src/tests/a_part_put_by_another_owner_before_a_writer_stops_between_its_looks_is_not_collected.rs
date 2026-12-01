@@ -54,10 +54,8 @@ fn a_part_put_by_another_owner_before_a_writer_stops_between_its_looks_is_not_co
         .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     let manifest = manifest.lock().unwrap().take().expect("put meanwhile");
 
-    let restarted = Vault::new(store.clone(), keys(1)).with_unnamed(
-        Unnamed::with_ledger(ledger).unwrap(),
-        Hash::of(b"first"),
-    );
+    let restarted = Vault::new(store.clone(), keys(1))
+        .with_unnamed(Unnamed::with_ledger(ledger).unwrap(), Hash::of(b"first"));
     assert_eq!(restarted.collect(|_| Ok(HashSet::new())).unwrap(), 0);
     for object in second.objects(&manifest).unwrap() {
         assert!(store.has(object).unwrap(), "{object} stays");

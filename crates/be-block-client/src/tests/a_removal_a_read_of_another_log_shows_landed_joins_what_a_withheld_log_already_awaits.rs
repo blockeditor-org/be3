@@ -10,8 +10,7 @@ use super::*;
 /// awaits carol's revocation and keeps the removal unsent, awaits both, kept in the refs, and
 /// stays unsure until a read of it answers.
 #[tokio::test]
-async fn a_removal_a_read_of_another_log_shows_landed_joins_what_a_withheld_log_already_awaits()
-{
+async fn a_removal_a_read_of_another_log_shows_landed_joins_what_a_withheld_log_already_awaits() {
     let harness = Harness::start().await;
     let owner = harness.owner("owner@example.com").await;
     let bob = harness.member(&owner, "bob@example.com").await;

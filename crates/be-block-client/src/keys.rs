@@ -211,9 +211,10 @@ impl Roots {
     /// (`unsure`).
     fn behind(&self, log: Uuid) -> bool {
         self.unsure.contains_key(&log)
-            || self.awaited.get(&log).is_some_and(|awaited| {
-                awaited.iter().any(|entry| !self.holds_kept(log, entry))
-            })
+            || self
+                .awaited
+                .get(&log)
+                .is_some_and(|awaited| awaited.iter().any(|entry| !self.holds_kept(log, entry)))
     }
 
     /// Whether the log this run checked of `log` holds `entry` up to its last entry served
