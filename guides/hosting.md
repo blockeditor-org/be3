@@ -259,7 +259,7 @@ registering with a code from `be-server invite-code create`; mailed codes and li
 
 A local account has no server: be-host makes its id, its identity
 (kept in plaintext in the host's state, so no phrase is asked for) and its one organization,
-under the account's own id, on the device (`create_local_account`), and its stack runs on a
+under the account's own id, on the device (be-host-stack's `accounts::Book::add_local`), and its stack runs on a
 peer of its own (guides/blocks/client.md, Saving and the outbox). It is offered on every
 platform, the web too. Having nothing to sign out of, the account picker offers "Remove
 account…" instead of "Log out", and what needs a server (sharing, members, contacts, agents,

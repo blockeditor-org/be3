@@ -12,6 +12,7 @@ use be_wasm_host::{
 
 mod a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts;
 mod the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops;
+mod the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one;
 
 const GUEST: &[u8] = include_bytes!(env!("HOST_STACK_GUEST_WASM"));
 

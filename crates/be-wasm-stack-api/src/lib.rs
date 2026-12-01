@@ -11,10 +11,14 @@ be_wasm_ops_bindgen::generate!({
     with: {
         "uuid": [u8; 16],
         "hash": [u8; 32],
+        "password": ::be_wasm_password::Password,
     },
     encodings: {"uuid": ::be_wasm_ops::wire::Bytes, "hash": ::be_wasm_ops::wire::Bytes},
     copy: ["uuid", "hash"],
+    secret: ["password"],
 });
 
-pub use stack::{Account, StagedApp, StartConfig};
-pub use types::{SavingState, SyncState};
+pub use stack::{Account, CoreCommand, CoreView, StagedApp, StartConfig};
+pub use types::{
+    AccountRow, BrowserSignIn, NewAccount, SavingState, ServerAccount, SigningIn, SyncState,
+};

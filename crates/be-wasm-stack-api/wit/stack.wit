@@ -36,6 +36,59 @@ interface types {
         /// How the block stack's sync with its server stands.
         sync: sync-state,
     }
+
+    /// A password or other secret as the person typed it: its bytes, which the host zeroes once
+    /// used (be-wasm-password's `Password`, never printed).
+    type password = list<u8>;
+
+    /// An account this device keeps, which the person can open.
+    record account-row {
+        /// The stack's name for it, which `core-command`s name it by.
+        key: string,
+        name: string,
+        email: string,
+        /// Its server's address, or none for an account kept on this device
+        /// alone, whose blocks go when it is removed.
+        server: option<string>,
+        /// Whether it remembers the organization it was in last, which opening
+        /// it goes back to.
+        has-last-organization: bool,
+        /// Whether it is the account open now.
+        current: bool,
+        /// The organizations it belongs to, by name.
+        organizations: list<string>,
+    }
+
+    /// A sign-in the person finishes in their browser.
+    record browser-sign-in {
+        /// The page the person signs in on.
+        url: string,
+        /// The code that page asks for, which the root shows.
+        code: string,
+    }
+
+    /// Adding an account, while the stack is at it.
+    record signing-in {
+        /// The browser sign-in, once the server gave one.
+        browser: option<browser-sign-in>,
+    }
+
+    /// A new account on the server at `url`, which the person signs in to in
+    /// their browser.
+    record server-account {
+        url: string,
+        /// The gateway token the server's address needs, if it needs one: a
+        /// secret, zeroed once the stack decoded it.
+        gateway: option<password>,
+    }
+
+    /// Where a new account is kept.
+    variant new-account {
+        /// On this device alone, under this name.
+        local(string),
+        /// On a server.
+        server(server-account),
+    }
 }
 
 /// The block stack as an instance of its own, which the root guest spawns and talks to
@@ -44,7 +97,7 @@ interface types {
 /// through the sandbox it was granted.
 interface stack {
     use be3:shared/ids@0.1.0.{account-id, organization-id, hash};
-    use types.{saving-state, sync-state};
+    use types.{saving-state, sync-state, account-row, signing-in, new-account};
 
     /// The account whose blocks the stack keeps, in an organization of its.
     record account {
@@ -98,6 +151,37 @@ interface stack {
     /// Whether the person's changes are saved, once it differs from the
     /// generation `seen`: at once for any other generation, such as 0.
     saving: async func(seen: u64) -> saving-state;
+
+    /// What the stack shows the person: so far its accounts and adding one
+    /// (plans/host_as_platform_adapter.md, 5d3b), the start of `be3:root`'s `core-view`.
+    record core-view {
+        /// Which change of it this is, which the next `core` call names as `seen`: never 0.
+        generation: u64,
+        /// The accounts this device keeps.
+        accounts: list<account-row>,
+        /// Adding an account, while the stack is at it.
+        signing-in: option<signing-in>,
+        /// Why adding an account failed last, in words, until the next attempt.
+        account-error: option<string>,
+    }
+
+    /// What the stack shows the person, once it differs from the generation `seen`: at once for
+    /// any other generation, such as 0.
+    core: async func(seen: u64) -> core-view;
+
+    /// What the person asked of the stack.
+    variant core-command {
+        /// Add an account, which `signing-in` shows until it is added or fails: a local one at
+        /// once.
+        add-account(new-account),
+        /// Check now whether the person finished signing in in their browser.
+        check-sign-in,
+        /// Stop adding the account being added.
+        cancel-sign-in,
+    }
+
+    /// Does what the person asked; what it changed `core` shows.
+    ask-core: async func(command: core-command);
 }
 
 /// The block stack's instance.

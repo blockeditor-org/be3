@@ -243,9 +243,12 @@ interface host {
     /// the session is locked and offers it.
     lock-power: async func(action: power-action);
 
-    /// Whether the person's changes are saved, and how the block stack's sync stands, as the
-    /// stack's instance says (`be3:stack`), which defines them.
-    use be3:stack/types@0.1.0.{saving-state, sync-state};
+    /// Whether the person's changes are saved, how the block stack's sync stands, its accounts
+    /// and adding one, as the stack's instance says (`be3:stack`), which defines them.
+    use be3:stack/types@0.1.0.{
+        saving-state, sync-state, account-row, browser-sign-in, signing-in, server-account,
+        new-account,
+    };
 
     /// Whether the person's changes are saved, once it differs from the
     /// generation `seen`, as `notices` answers: at once for any other
@@ -329,38 +332,6 @@ interface host {
         /// How many of its changes on this device never became a commit; a
         /// host with more says as many as fit.
         kept-edits: u32,
-    }
-
-    /// An account this device keeps, which the person can open.
-    record account-row {
-        /// The host's name for it, which `core-command`s name it by.
-        key: string,
-        name: string,
-        email: string,
-        /// Its server's address, or none for an account kept on this device
-        /// alone, whose blocks go when it is removed.
-        server: option<string>,
-        /// Whether it remembers the organization it was in last, which opening
-        /// it goes back to.
-        has-last-organization: bool,
-        /// Whether it is the account open now.
-        current: bool,
-        /// The organizations it belongs to, by name.
-        organizations: list<string>,
-    }
-
-    /// A sign-in the person finishes in their browser.
-    record browser-sign-in {
-        /// The page the person signs in on.
-        url: string,
-        /// The code that page asks for, which the root shows.
-        code: string,
-    }
-
-    /// Adding an account, while the host is at it.
-    record signing-in {
-        /// The browser sign-in, once the server gave one.
-        browser: option<browser-sign-in>,
     }
 
     /// What the block stack waits for the person to do before it opens an
@@ -861,23 +832,6 @@ interface host {
     /// generation `seen`, as `notices` answers: at once for any other
     /// generation, such as 0.
     core: async func(seen: u64) -> core-view;
-
-    /// A new account on the server at `url`, which the person signs in to in
-    /// their browser.
-    record server-account {
-        url: string,
-        /// The gateway token the server's address needs, if it needs one: a
-        /// secret, zeroed once the host decoded it, as `unlock`'s password is.
-        gateway: option<password>,
-    }
-
-    /// Where a new account is kept.
-    variant new-account {
-        /// On this device alone, under this name.
-        local(string),
-        /// On a server.
-        server(server-account),
-    }
 
     /// What the person asked of the block stack, a case per area's request.
     variant core-command {
