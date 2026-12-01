@@ -25,13 +25,13 @@ pub fn Progress(
     #[prop(default = Length::FILL)] width: Prop<Length>,
     #[prop(default = ColorRole::Accent)] fill: Prop<ColorRole>,
     #[prop(default = ColorRole::Track)] track: Prop<ColorRole>,
-    /// Lets the value pass 1 (a volume boosted past full): the part past 1 shows in the
-    /// warning colour, and while the value is past 1 the bar ends at this, or at the value
-    /// if that is more.
+    /// Lets the value pass 1, up to this (a volume boosted past full): the part past 1
+    /// shows in the warning colour, and while the value is past 1 the bar ends at this.
     past_full: Option<f32>,
 ) -> NodeId {
+    let most = past_full.unwrap_or(1.0).max(1.0);
     view! {
-        <Bare value label>|handle: ProgressHandle| {
+        <Bare value label most>|handle: ProgressHandle| {
             let ProgressHandle { value, phase } = handle;
             let spans = create_memo(move || match value.get() {
                 Some(value) => value_spans(value, past_full),
@@ -68,8 +68,7 @@ pub fn Progress(
 fn value_spans(value: f32, past_full: Option<f32>) -> Spans {
     match past_full {
         Some(most) if value > 1.0 => {
-            let end = value.max(most);
-            let (full, past) = (1.0 / end, (value - 1.0) / end);
+            let (full, past) = (1.0 / most, (value - 1.0) / most);
             (0.0, full, past, (1.0 - full - past).max(0.0))
         }
         _ => (0.0, value, 0.0, 1.0 - value),
