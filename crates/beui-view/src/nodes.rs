@@ -32,7 +32,7 @@ pub trait TreeNode {
     fn first_offset_within(&self) -> Option<NodeId>;
     fn offset(&self) -> Option<f32>;
     fn scroll_position(&self) -> Option<ScrollPosition>;
-    /// The position of the nearest scroll around this node, not counting the node itself:
+    /// The position of the nearest vertical scroll around this node, not counting the node itself:
     /// what a page of what it holds is. On the HTML core only a scroll beui moves (one with
     /// stops) answers; the browser's own does not.
     fn enclosing_scroll(&self) -> Option<ScrollPosition>;

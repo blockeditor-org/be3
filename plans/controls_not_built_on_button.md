@@ -79,7 +79,7 @@ focus), `navigate` by a `Navigation` (`RovingLayout::Column`, `Row`, `Line`, `Co
 by the nearest scroll's viewport, else the window), `at` kept current as items are put in or
 taken out, and the menu types renamed `ItemMenus`, `ItemMenu` and `ItemContextMenu` and moved
 there. `unstyled::CompositeItem` sits on it (`role`, `label`, `description`, `selected`,
-`toggled`, `expanded`, `level`, `cursor`, `on_click`, `on_activate`, `on_key`, `on_text`, a
+`toggled`, `expanded`, `level`, `cursor`, `press_clicks` (off for a tree row, whose face picks where a press selects), `on_click`, `on_activate`, `on_key`, `on_text`, a
 `CompositeItemHandle`). Tree, TileGrid, Treemap (its own spatial arrows, `Roving`'s focus and
 hand-off), the calendar's days, months and years (`GridCell`), `TimeOption` (`ListBoxOption`;
 its pages stay an hour or four rows) and `Choice` (`Tab`/`RadioButton`, `follow` selecting)
