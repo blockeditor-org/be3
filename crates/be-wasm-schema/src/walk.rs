@@ -3,8 +3,9 @@
 
 use std::fmt::Write as _;
 
-use crate::Error;
+use crate::describe::{Definition, Descriptor, Member, Shape};
 use crate::wire::{ItemsReader, Key, Reader, Reference, Value, Wire};
+use crate::{Encode, Error};
 
 /// Every block reference in `message` (an encoded message, as `encode` wrote it), in the order
 /// they are written, wherever they are: in fields and lists, in fields no type knows.
@@ -132,4 +133,173 @@ fn dump_value(value: Value<'_>, indent: usize, out: &mut String) -> Result<(), E
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// `bytes` (a value of `T`, as `encode` wrote it) as text, one field a line, named by `T`'s
+/// descriptor: each field's name and id, each variant's name, text as text and numbers as their
+/// type. What the descriptor does not know (fields a newer build added) is dumped as `dump`
+/// does.
+pub fn dump_as<T: Encode + ?Sized>(bytes: &[u8]) -> Result<String, Error> {
+    let descriptor = Descriptor::of::<T>();
+    let mut out = String::new();
+    let value = Value::outermost(T::WIRE, bytes)?;
+    let mut typed = Typed {
+        descriptor: &descriptor,
+        out: &mut out,
+    };
+    let root = descriptor.resolve(&descriptor.root);
+    if let Shape::Named(path) = root
+        && let Some(Definition::Struct { fields, .. }) = descriptor.definitions.get(path)
+    {
+        typed.fields(value, fields, 0, false)?;
+        return Ok(out);
+    }
+    typed.value(value, Some(root), 0)?;
+    Ok(out.strip_prefix(": ").map(ToOwned::to_owned).unwrap_or(out))
+}
+
+struct Typed<'a> {
+    descriptor: &'a Descriptor,
+    out: &'a mut String,
+}
+
+impl Typed<'_> {
+    /// Writes `value` after its key (or list dash), then a newline.
+    fn value(&mut self, value: Value<'_>, shape: Option<&Shape>, indent: usize) -> Result<(), Error> {
+        let Some(shape) = shape.map(|shape| self.descriptor.resolve(shape)) else {
+            return dump_value(value, indent, self.out);
+        };
+        match (shape, value) {
+            (Shape::Named(path), _) => match self.descriptor.definitions.get(path) {
+                Some(Definition::Struct { fields, .. }) => {
+                    self.out.push_str(": {\n");
+                    self.fields(value, fields, indent + 2, false)?;
+                    let _ = writeln!(self.out, "{:indent$}}}", "");
+                    Ok(())
+                }
+                Some(Definition::Enum { variants, .. }) => {
+                    self.fields(value, variants, indent, true)
+                }
+                _ => dump_value(value, indent, self.out),
+            },
+            (Shape::Text, Value::Bytes(bytes)) => match std::str::from_utf8(bytes) {
+                Ok(text) => {
+                    let _ = writeln!(self.out, ": {text:?}");
+                    Ok(())
+                }
+                Err(_) => dump_value(value, indent, self.out),
+            },
+            (Shape::Bool, Value::Fixed8(byte)) => {
+                let _ = writeln!(self.out, ": {}", byte != 0);
+                Ok(())
+            }
+            (Shape::F32, Value::Fixed32(bits)) => {
+                let _ = writeln!(self.out, ": {}", f32::from_bits(bits));
+                Ok(())
+            }
+            (Shape::F64, Value::Fixed64(bits)) => {
+                let _ = writeln!(self.out, ": {}", f64::from_bits(bits));
+                Ok(())
+            }
+            (Shape::Char, Value::Fixed32(code)) => match char::from_u32(code) {
+                Some(letter) => {
+                    let _ = writeln!(self.out, ": {letter:?}");
+                    Ok(())
+                }
+                None => dump_value(value, indent, self.out),
+            },
+            (shape, Value::Fixed8(_) | Value::Fixed16(_) | Value::Fixed32(_) | Value::Fixed64(_) | Value::Fixed128(_))
+                if matches!(shape, Shape::I8 | Shape::I16 | Shape::I32 | Shape::I64 | Shape::I128) =>
+            {
+                let _ = writeln!(self.out, ": {}", value.signed()?);
+                Ok(())
+            }
+            (shape, Value::Fixed8(_) | Value::Fixed16(_) | Value::Fixed32(_) | Value::Fixed64(_) | Value::Fixed128(_))
+                if matches!(shape, Shape::U8 | Shape::U16 | Shape::U32 | Shape::U64 | Shape::U128) =>
+            {
+                let _ = writeln!(self.out, ": {}", value.unsigned()?);
+                Ok(())
+            }
+            (Shape::Option(inner), Value::Message(_) | Value::Empty) => {
+                let mut reader = Reader::of(value)?;
+                if reader.is_empty() {
+                    self.out.push_str(": none\n");
+                    return Ok(());
+                }
+                let (key, held) = reader.field()?;
+                if key.id != 1 || !reader.is_empty() {
+                    return dump_value(value, indent, self.out);
+                }
+                self.out.push_str(": some");
+                self.value(held, Some(inner), indent)
+            }
+            (Shape::List(item) | Shape::Array(item, _) | Shape::Set(item), Value::List(items)) => {
+                let _ = writeln!(self.out, ": [{}", items.count);
+                let mut items = ItemsReader::any(items)?;
+                while let Some(each) = items.next() {
+                    let _ = write!(self.out, "{:width$}-", "", width = indent + 2);
+                    self.value(each?, Some(item), indent + 2)?;
+                }
+                items.finish()?;
+                let _ = writeln!(self.out, "{:indent$}]", "");
+                Ok(())
+            }
+            (Shape::Map(key, item), Value::List(items)) => {
+                let entry = Shape::Tuple(vec![(**key).clone(), (**item).clone()]);
+                let _ = writeln!(self.out, ": [{}", items.count);
+                let mut items = ItemsReader::any(items)?;
+                while let Some(each) = items.next() {
+                    let _ = write!(self.out, "{:width$}-", "", width = indent + 2);
+                    self.value(each?, Some(&entry), indent + 2)?;
+                }
+                items.finish()?;
+                let _ = writeln!(self.out, "{:indent$}]", "");
+                Ok(())
+            }
+            (Shape::Tuple(items), Value::Message(_) | Value::Empty) => {
+                let members: Vec<Member> = items
+                    .iter()
+                    .enumerate()
+                    .map(|(at, item)| Member::new(at as u32 + 1, &at.to_string(), item.clone()))
+                    .collect();
+                self.out.push_str(": {\n");
+                self.fields(value, &members, indent + 2, false)?;
+                let _ = writeln!(self.out, "{:indent$}}}", "");
+                Ok(())
+            }
+            _ => dump_value(value, indent, self.out),
+        }
+    }
+
+    /// A message's fields, or an enum's one variant (`variant`), named by `members`.
+    fn fields(&mut self, message: Value<'_>, members: &[Member], indent: usize, variant: bool) -> Result<(), Error> {
+        let mut reader = Reader::of(message)?;
+        while !reader.is_empty() {
+            let (key, value) = reader.field()?;
+            let member = members.iter().find(|member| member.id == key.id);
+            if variant {
+                self.out.push_str(": ");
+            } else {
+                let _ = write!(self.out, "{:indent$}", "");
+            }
+            match member {
+                Some(member) => {
+                    let _ = write!(self.out, "{} {}", member.name, key_text(key));
+                }
+                None => self.out.push_str(&key_text(key)),
+            }
+            // A field's `Some` is the field written, holding what the option holds.
+            let shape = member
+                .and_then(|member| member.shape.as_ref())
+                .map(|shape| match self.descriptor.resolve(shape) {
+                    Shape::Option(inner) if !variant => inner,
+                    shape => shape,
+                });
+            match shape {
+                Some(Shape::Unit) if variant => self.out.push('\n'),
+                shape => self.value(value, shape, indent)?,
+            }
+        }
+        Ok(())
+    }
 }

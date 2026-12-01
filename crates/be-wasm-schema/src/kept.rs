@@ -3,6 +3,7 @@
 use std::fmt;
 use std::marker::PhantomData;
 
+use crate::describe::{Describer, Shape};
 use crate::wire::{Key, Reader, Value, Wire};
 use crate::{
     BUDGET_BASE, BUDGET_PER_BYTE, Budget, Decode, Encode, Error, ErrorKind, MAX_DEPTH, Writer,
@@ -211,6 +212,17 @@ impl<T: Encode> Encode for Kept<T> {
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         w.bytes(&self.raw.contents);
         Ok(())
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        T::describe(d)
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        T::examples(depth)
+            .iter()
+            .filter_map(|value| Kept::new(value).ok())
+            .collect()
     }
 }
 

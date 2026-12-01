@@ -1,11 +1,12 @@
 //! Each crate's `schema.lock`, rewritten from its `Schema` types (be-wasm-schema-lock): new
-//! members numbered, removed ones retired, and a change a frozen type cannot take refused.
+//! members numbered, removed ones retired, and a change of names or ids a frozen type cannot
+//! take refused (what its bytes may become is its frozen record's test's to check).
 
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use be_wasm_schema_lock::{FILE, Lock, Source, update};
+use be_wasm_schema_lock::{FILE, FROZEN_FILE, Lock, Source, update};
 
 use crate::{collect_rust_files, relative};
 
@@ -55,6 +56,11 @@ fn plan(root: &Path) -> Result<Vec<Planned>, Box<dyn Error>> {
         let result = Lock::parse(old.as_deref().unwrap_or_default())
             .map_err(|error| vec![error])
             .and_then(|old| update(&sources, &old));
+        if let Ok(lock) = &result {
+            failures.extend(orphaned_records(&directory, lock)?.into_iter().map(|error| {
+                format!("{}: {error}", relative(root, &directory.join(FROZEN_FILE)))
+            }));
+        }
         match result {
             Ok(lock) => planned.push(Planned {
                 path,
@@ -74,6 +80,30 @@ fn plan(root: &Path) -> Result<Vec<Planned>, Box<dyn Error>> {
         .into());
     }
     Ok(planned)
+}
+
+/// The records in the crate's `schema.frozen` (be-wasm-schema's frozen.rs) of no frozen type of
+/// the crate: a frozen type is never removed or unfrozen, so it was renamed or moved, and its
+/// record is renamed with it, from what its test prints.
+fn orphaned_records(directory: &Path, lock: &Lock) -> Result<Vec<String>, Box<dyn Error>> {
+    let text = match fs::read_to_string(directory.join(FROZEN_FILE)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    Ok(text
+        .lines()
+        .filter_map(|line| line.strip_prefix("frozen "))
+        .filter(|path| {
+            let name = path.rsplit("::").next().unwrap_or(path);
+            !lock.types.get(name).is_some_and(|entry| entry.is_frozen())
+        })
+        .map(|path| {
+            format!(
+                "a record of {path}, which is no frozen type of the crate: if it was renamed or moved, replace the record with the one its test prints"
+            )
+        })
+        .collect())
 }
 
 /// The lockfiles that are not what the source makes them.

@@ -24,7 +24,7 @@ fn fix_repository_writes_schema_lockfiles() {
     fix(&root, false).unwrap();
     let written = fs::read_to_string(&lock).unwrap();
     assert!(
-        written.contains("struct Point\n  1 x: i32\n  2 y: i32\n"),
+        written.contains("struct Point\n  1 x\n  2 y\n"),
         "{written}"
     );
     fix(&root, true).unwrap();
@@ -37,6 +37,17 @@ fn fix_repository_writes_schema_lockfiles() {
             .unwrap()
             .contains("struct Point\n  frozen from 3\n")
     );
+    // A frozen record of no frozen type is refused.
+    let frozen = root.join("crates/widget/schema.frozen");
+    fs::write(&frozen, "frozen widget::Line\n  golden 00\n").unwrap();
+    let orphaned = fix(&root, false).unwrap_err().to_string();
+    assert!(
+        orphaned.contains("a record of widget::Line, which is no frozen type of the crate"),
+        "{orphaned}"
+    );
+    fs::write(&frozen, "frozen widget::Point\n  golden 00\n").unwrap();
+    fix(&root, false).unwrap();
+    fs::remove_file(&frozen).unwrap();
     fs::write(source.join("lib.rs"), point("frozen", "    pub x: i32,\n")).unwrap();
     let refused = fix(&root, false).unwrap_err().to_string();
     assert!(

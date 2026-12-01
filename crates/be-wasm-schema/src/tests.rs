@@ -54,7 +54,7 @@ enum ShapeV1 {
 }
 
 #[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, closed)]
 enum ShapeV2 {
     #[schema(default)]
     Dot,
@@ -66,7 +66,7 @@ enum ShapeV2 {
 }
 
 #[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, closed)]
 enum ClosedShape {
     Dot,
     Circle(f64),
@@ -170,7 +170,7 @@ enum ModeV1 {
 }
 
 #[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, closed)]
 enum ModeV2 {
     Off,
     On,
@@ -320,7 +320,12 @@ fn noise(seed: u64, length: usize) -> Vec<u8> {
 mod a_canonical_decode_refuses_any_other_bytes;
 mod a_closed_enum_refuses_variants_it_does_not_know;
 mod a_field_takes_a_default_of_its_own;
+mod a_field_travels_as_another_type;
+mod a_frozen_record_reads_back_as_it_was_written;
+mod a_frozen_type_is_checked_against_its_record;
 mod a_kept_value_fails_only_whoever_asks_for_it;
+mod a_later_build_may_change_what_older_builds_still_read;
+mod a_later_build_may_not_change_what_older_builds_would_misread;
 mod a_missing_field_decodes_as_its_default;
 mod a_missing_field_with_no_default_is_an_error_naming_where;
 mod a_no_copy_field_is_read_past_but_never_written_back;
@@ -328,17 +333,24 @@ mod a_number_widens_but_never_narrows;
 mod a_reader_keeps_unknown_fields_and_writes_them_back_in_place;
 mod a_reader_refuses_what_it_must_understand_and_does_not;
 mod a_reader_skips_fields_it_does_not_know;
+mod a_type_describes_its_bytes;
+mod a_type_that_holds_itself_is_described_once;
 mod a_unit_variant_and_an_empty_message_are_a_key_alone;
 mod an_open_enum_keeps_variants_it_does_not_know;
 mod block_references_are_found_without_the_schema;
 mod borrowed_fields_point_into_the_input;
+mod bytes_are_dumped_by_their_type;
 mod bytes_travel_as_one_run;
 mod decoding_allocates_within_a_budget;
 mod deep_nesting_is_refused_both_ways_not_a_stack_overflow;
 mod every_kind_of_value_reads_back;
+mod examples_are_one_of_each_kind;
 mod fuzzed_inputs_never_panic_and_built_values_read_back;
+mod golden_bytes_must_decode_and_encode_again_as_themselves;
 mod malformed_input_is_refused;
 mod numbers_are_fixed_width_and_their_lists_are_their_memory;
+mod shapes_read_back_as_they_are_written;
+mod shared_text_and_lists_read_back;
 mod some_of_a_default_is_not_none;
 mod the_length_is_known_before_writing;
 mod the_lockfile_numbers_a_frozen_type;

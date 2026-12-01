@@ -28,29 +28,27 @@ fn the_lockfile_reads_back_as_it_was_written() {
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
-newtype Id: u64
+newtype Id
   frozen from 1
 
 struct Page
-  keeps unknown
   frozen from 4
-  1 title: &'a str
-  2 tags: BTreeMap<String, Vec<u8>> [critical, no_copy]
-  3 tries: u8 [default = 7]
+  1 title
+  2 tags
+  3 tries
 
-newtype Pairs: Vec<[u8; 4]>
+newtype Pairs
   frozen from 1
 
 enum Shape
-  open
   frozen from 4
-  1 Dot [default]
-  2 Circle(f64)
-  3 Square{}
+  1 Dot
+  2 Circle
+  3 Square
 
 struct Shape::Square
   frozen from 2
-  1 side: f64
+  1 side
 
 struct Unit
 "

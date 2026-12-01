@@ -13,10 +13,19 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
+use crate::describe::{Describer, Shape};
 use crate::wire::{ItemsReader, Key, Number, Packed, Reader, Reference, Value, Wire};
 use crate::{
-    Decode, Encode, Error, ErrorKind, ListForm, Writer, charge, charge_items, once, understood,
+    Decode, Encode, Error, ErrorKind, ListForm, Writer, charge, charge_items, example, once,
+    understood,
 };
+
+
+/// What a list, option or map holds as its example: one example a level down, or none at the
+/// last level.
+fn held<T: Encode>(depth: u32) -> Option<T> {
+    depth.checked_sub(1).and_then(example)
+}
 
 /// A list of numbers' bytes: their memory on a little-endian machine.
 fn number_bytes<T: bytemuck::NoUninit>(items: &[T], w: &mut Writer, swap: impl Fn(&T) -> T) {
@@ -92,6 +101,13 @@ macro_rules! integers {
                 w.bytes(&self.to_le_bytes());
                 Ok(())
             }
+            fn describe(_: &mut Describer) -> Shape {
+                Shape::$number
+            }
+            /// The value furthest from zero, which shows its width and sign.
+            fn examples(_: u32) -> Vec<Self> {
+                vec![if <$ty>::MIN == 0 { <$ty>::MAX } else { <$ty>::MIN }]
+            }
             fn is_absent(&self) -> bool {
                 *self == 0
             }
@@ -159,6 +175,14 @@ impl Encode for u8 {
         Ok(())
     }
 
+    fn describe(_: &mut Describer) -> Shape {
+        Shape::U8
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec![0xa5]
+    }
+
     fn is_absent(&self) -> bool {
         *self == 0
     }
@@ -201,6 +225,12 @@ macro_rules! floats {
                 let value = if self.is_nan() { <$ty>::NAN } else { *self };
                 w.bytes(&value.to_bits().to_le_bytes());
                 Ok(())
+            }
+            fn describe(_: &mut Describer) -> Shape {
+                Shape::$number
+            }
+            fn examples(_: u32) -> Vec<Self> {
+                vec![-1.5]
             }
             fn is_absent(&self) -> bool {
                 self.to_bits() == 0
@@ -290,6 +320,14 @@ impl Encode for bool {
         Ok(())
     }
 
+    fn describe(_: &mut Describer) -> Shape {
+        Shape::Bool
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec![true]
+    }
+
     fn is_absent(&self) -> bool {
         !*self
     }
@@ -340,6 +378,14 @@ impl Encode for char {
         Ok(())
     }
 
+    fn describe(_: &mut Describer) -> Shape {
+        Shape::Char
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec!['\u{1f600}']
+    }
+
     fn is_absent(&self) -> bool {
         *self == '\0'
     }
@@ -388,6 +434,12 @@ macro_rules! nonzero {
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
                 self.get().encode(w)
             }
+            fn describe(d: &mut Describer) -> Shape {
+                Shape::NonZero(Box::new(<$inner>::describe(d)))
+            }
+            fn examples(_: u32) -> Vec<Self> {
+                vec![<$ty>::MAX]
+            }
         }
         impl<'de> Decode<'de> for $ty {
             fn decode(value: Value<'de>) -> Result<Self, Error> {
@@ -419,6 +471,14 @@ impl Encode for () {
         Ok(())
     }
 
+    fn describe(_: &mut Describer) -> Shape {
+        Shape::Unit
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec![()]
+    }
+
     fn is_absent(&self) -> bool {
         true
     }
@@ -440,7 +500,7 @@ impl<'de> Decode<'de> for () {
 }
 
 macro_rules! text {
-    ($($ty:ty),*) => {$(
+    ($($ty:ty $(=> $example:expr)?),*) => {$(
         impl Encode for $ty {
             const WIRE: Wire = Wire::Bytes;
             const FROZEN: bool = true;
@@ -448,6 +508,12 @@ macro_rules! text {
                 w.bytes(self.as_bytes());
                 Ok(())
             }
+            fn describe(_: &mut Describer) -> Shape {
+                Shape::Text
+            }
+            $(fn examples(_: u32) -> Vec<Self> {
+                vec![$example]
+            })?
             fn is_absent(&self) -> bool {
                 self.is_empty()
             }
@@ -455,7 +521,12 @@ macro_rules! text {
     )*};
 }
 
-text!(str, String, &str, Cow<'_, str>);
+text!(
+    str,
+    String => "text".to_owned(),
+    &str => "text",
+    Cow<'_, str> => Cow::Borrowed("text")
+);
 
 impl<'de> Decode<'de> for &'de str {
     const OPTIONAL: bool = true;
@@ -496,13 +567,20 @@ impl<'de> Decode<'de> for Cow<'de, str> {
 }
 
 macro_rules! lists {
-    ($($ty:ty),*) => {$(
+    ($($ty:ty $(=> $example:expr)?),*) => {$(
         impl<T: Encode> Encode for $ty {
             const WIRE: Wire = T::LIST.wire();
             const FROZEN: bool = T::FROZEN;
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
                 T::encode_list(self, w)
             }
+            fn describe(d: &mut Describer) -> Shape {
+                Shape::List(Box::new(T::describe(d)))
+            }
+            $(fn examples(depth: u32) -> Vec<Self> {
+                let example: fn(u32) -> Self = $example;
+                vec![example(depth)]
+            })?
             fn is_absent(&self) -> bool {
                 self.is_empty()
             }
@@ -510,8 +588,53 @@ macro_rules! lists {
     )*};
 }
 
-// `Box<[T]>` and `Box<str>` encode as `Box<T>` does, through what they hold.
-lists!([T], Vec<T>);
+lists!(
+    [T],
+    Vec<T> => |depth| held(depth).into_iter().collect(),
+    Box<[T]> => |depth| held(depth).into_iter().collect(),
+    Arc<[T]> => |depth| held(depth).into_iter().collect(),
+    Rc<[T]> => |depth| held(depth).into_iter().collect()
+);
+
+text!(
+    Box<str> => "text".into(),
+    Arc<str> => "text".into(),
+    Rc<str> => "text".into()
+);
+
+macro_rules! shared_text {
+    ($($ty:ty),*) => {$(
+        impl<'de> Decode<'de> for $ty {
+            const OPTIONAL: bool = true;
+            fn decode(value: Value<'de>) -> Result<Self, Error> {
+                let text = <&str>::decode(value)?;
+                charge(text.len() as u64)?;
+                Ok(text.into())
+            }
+            fn absent() -> Option<Self> {
+                Some("".into())
+            }
+        }
+    )*};
+}
+
+shared_text!(Box<str>, Arc<str>, Rc<str>);
+
+macro_rules! shared_lists {
+    ($($ty:ty),*) => {$(
+        impl<'de, T: Decode<'de>> Decode<'de> for $ty {
+            const OPTIONAL: bool = true;
+            fn decode(value: Value<'de>) -> Result<Self, Error> {
+                T::decode_list(value).map(Into::into)
+            }
+            fn absent() -> Option<Self> {
+                Some(Vec::new().into())
+            }
+        }
+    )*};
+}
+
+shared_lists!(Box<[T]>, Arc<[T]>, Rc<[T]>);
 
 impl<'de, T: Decode<'de>> Decode<'de> for Vec<T> {
     const OPTIONAL: bool = true;
@@ -533,6 +656,14 @@ impl Encode for &[u8] {
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         w.bytes(self);
         Ok(())
+    }
+
+    fn describe(_: &mut Describer) -> Shape {
+        Shape::List(Box::new(Shape::U8))
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec![&[0xa5]]
     }
 
     fn is_absent(&self) -> bool {
@@ -561,6 +692,14 @@ impl Encode for Cow<'_, [u8]> {
         Ok(())
     }
 
+    fn describe(_: &mut Describer) -> Shape {
+        Shape::List(Box::new(Shape::U8))
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec![Cow::Borrowed(&[0xa5])]
+    }
+
     fn is_absent(&self) -> bool {
         self.is_empty()
     }
@@ -585,6 +724,20 @@ impl<T: Encode, const N: usize> Encode for [T; N] {
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         T::encode_list(self, w)
     }
+
+    fn describe(d: &mut Describer) -> Shape {
+        Shape::Array(Box::new(T::describe(d)), N as u32)
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        let items: Option<Vec<T>> = (0..N)
+            .map(|_| example(depth.saturating_sub(1)))
+            .collect();
+        items
+            .and_then(|items| items.try_into().ok())
+            .into_iter()
+            .collect()
+    }
 }
 
 impl<'de, T: Decode<'de>, const N: usize> Decode<'de> for [T; N] {
@@ -595,13 +748,21 @@ impl<'de, T: Decode<'de>, const N: usize> Decode<'de> for [T; N] {
     }
 }
 
+/// A pointer to a sized value, encoded as the value. A pointer to `str` or `[T]` is text or a
+/// list.
 macro_rules! pointers {
     ($($ty:ident),*) => {$(
-        impl<T: Encode + ?Sized> Encode for $ty<T> {
+        impl<T: Encode> Encode for $ty<T> {
             const WIRE: Wire = T::WIRE;
             const FROZEN: bool = T::FROZEN;
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
                 (**self).encode(w)
+            }
+            fn describe(d: &mut Describer) -> Shape {
+                T::describe(d)
+            }
+            fn examples(depth: u32) -> Vec<Self> {
+                T::examples(depth).into_iter().map($ty::new).collect()
             }
             fn is_absent(&self) -> bool {
                 (**self).is_absent()
@@ -640,6 +801,14 @@ impl<T: Encode> Encode for Option<T> {
             Some(value) => w.field(Key::new(1), value),
             None => Ok(()),
         }
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        Shape::Option(Box::new(T::describe(d)))
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        vec![held(depth)]
     }
 
     fn is_absent(&self) -> bool {
@@ -691,6 +860,12 @@ macro_rules! tuples {
                 let ($($name,)*) = self;
                 $($name.encode_field(Key::new($id), w)?;)*
                 Ok(())
+            }
+            fn describe(d: &mut Describer) -> Shape {
+                Shape::Tuple(vec![$($name::describe(d)),*])
+            }
+            fn examples(depth: u32) -> Vec<Self> {
+                (|| Some(($(example::<$name>(depth)?,)*)))().into_iter().collect()
             }
         }
         impl<'de, $($name: Decode<'de>),*> Decode<'de> for ($($name,)*) {
@@ -813,12 +988,26 @@ fn read_set<'de, T: Decode<'de>>(
     elements.finish()
 }
 
-impl<K: Encode, V: Encode> Encode for BTreeMap<K, V> {
+/// A map's example: one entry a level down, or none.
+fn map_example<K: Encode, V: Encode, M: FromIterator<(K, V)>>(depth: u32) -> Vec<M> {
+    let entry = held::<K>(depth).zip(held::<V>(depth));
+    vec![entry.into_iter().collect()]
+}
+
+impl<K: Encode + Ord, V: Encode> Encode for BTreeMap<K, V> {
     const WIRE: Wire = Wire::List;
     const FROZEN: bool = K::FROZEN && V::FROZEN;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         write_map(self.iter(), w)
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        Shape::Map(Box::new(K::describe(d)), Box::new(V::describe(d)))
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        map_example(depth)
     }
 
     fn is_absent(&self) -> bool {
@@ -840,12 +1029,20 @@ impl<'de, K: Decode<'de> + Ord, V: Decode<'de>> Decode<'de> for BTreeMap<K, V> {
     }
 }
 
-impl<K: Encode, V: Encode, S> Encode for HashMap<K, V, S> {
+impl<K: Encode + Eq + Hash, V: Encode, S: BuildHasher + Default> Encode for HashMap<K, V, S> {
     const WIRE: Wire = Wire::List;
     const FROZEN: bool = K::FROZEN && V::FROZEN;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         write_map(self.iter(), w)
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        Shape::Map(Box::new(K::describe(d)), Box::new(V::describe(d)))
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        map_example(depth)
     }
 
     fn is_absent(&self) -> bool {
@@ -869,12 +1066,20 @@ impl<'de, K: Decode<'de> + Eq + Hash, V: Decode<'de>, S: BuildHasher + Default> 
     }
 }
 
-impl<T: Encode> Encode for BTreeSet<T> {
+impl<T: Encode + Ord> Encode for BTreeSet<T> {
     const WIRE: Wire = Wire::List;
     const FROZEN: bool = T::FROZEN;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         write_set(self.iter(), w)
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        Shape::Set(Box::new(T::describe(d)))
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        vec![held(depth).into_iter().collect()]
     }
 
     fn is_absent(&self) -> bool {
@@ -896,12 +1101,20 @@ impl<'de, T: Decode<'de> + Ord> Decode<'de> for BTreeSet<T> {
     }
 }
 
-impl<T: Encode, S> Encode for HashSet<T, S> {
+impl<T: Encode + Eq + Hash, S: BuildHasher + Default> Encode for HashSet<T, S> {
     const WIRE: Wire = Wire::List;
     const FROZEN: bool = T::FROZEN;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         write_set(self.iter(), w)
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        Shape::Set(Box::new(T::describe(d)))
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        vec![held(depth).into_iter().collect()]
     }
 
     fn is_absent(&self) -> bool {
@@ -931,6 +1144,14 @@ impl Encode for Duration {
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         self.as_secs().encode_field(Key::new(1), w)?;
         self.subsec_nanos().encode_field(Key::new(2), w)
+    }
+
+    fn describe(_: &mut Describer) -> Shape {
+        Shape::Duration
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec![Duration::new(1, 999_999_999)]
     }
 
     fn is_absent(&self) -> bool {
@@ -964,6 +1185,14 @@ impl Encode for Uuid {
         Ok(())
     }
 
+    fn describe(_: &mut Describer) -> Shape {
+        Shape::Uuid
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec![Uuid::from_bytes(std::array::from_fn(|at| at as u8 + 1))]
+    }
+
     fn is_absent(&self) -> bool {
         self.is_nil()
     }
@@ -991,6 +1220,14 @@ impl Encode for Reference {
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         w.bytes(&self.0);
         Ok(())
+    }
+
+    fn describe(_: &mut Describer) -> Shape {
+        Shape::Reference
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec![Reference(std::array::from_fn(|at| 0xf0 | at as u8))]
     }
 }
 

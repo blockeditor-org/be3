@@ -35,7 +35,7 @@ pub struct FuzzRecord {
 }
 
 #[derive(Debug, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, closed)]
 pub enum FuzzShape {
     #[schema(default)]
     Dot,

@@ -7,6 +7,5 @@ fn a_new_type_is_numbered_in_source_order() {
         ids(&lock, "Person"),
         [(1, "name".into(), false), (2, "age".into(), false)]
     );
-    assert_eq!(lock.types["Person"].members[0].shape, ": String");
     assert!(!lock.types["Person"].is_frozen());
 }

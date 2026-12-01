@@ -1,0 +1,10 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_wasm_schema::frozen_example::FrozenPoint
+  golden 4300000080830100000080c7010400000074657874
+struct be_wasm_schema::frozen_example::FrozenPoint
+  1 y: i32
+  2 x: i32
+  3 label: option<text>
