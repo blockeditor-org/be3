@@ -1001,7 +1001,7 @@ impl ServerStore {
             }) {
                 return Err(ServerError::Refused(
                     ErrorCode::InvalidRequest,
-                    "a journal base names the commit published or one of its parents".into(),
+                    "a journal base names the commit published, or for a merge, a parent other than the head it goes on".into(),
                 ));
             }
             crate::limits::at_most(
@@ -1159,8 +1159,7 @@ impl ServerStore {
                 require_keeping_settings(graph, &visibility(identity), block, &references)?;
                 require_one_index(graph, block, &references)?;
                 let relinked = relinked(graph, block, &references);
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
-                let existing: Option<i64> = transaction
+                let existing: Option<i64> = database
                     .query_row(
                         "SELECT 1 FROM block_commits
                      WHERE organization_id = ?1 AND block_id = ?2 AND commit_id = ?3",
@@ -1168,6 +1167,27 @@ impl ServerStore {
                         |row| row.get(0),
                     )
                     .optional()?;
+                // A merged seal is one the merge holds: its commit object, uploaded with it,
+                // kept as long as the merge is. Checked before anything is written, so a
+                // refusal leaves the graph as it was.
+                if let Some(base) = trim
+                    .as_ref()
+                    .and_then(|asked| asked.base.commit)
+                    .filter(|base| *base != commit)
+                {
+                    let holds = match existing {
+                        None => held.contains(&base.hash()),
+                        Some(_) => commit_objects(database, &organization, block, commit)?
+                            .contains(&base.hash()),
+                    };
+                    if !holds {
+                        return Err(ServerError::Refused(
+                            ErrorCode::InvalidRequest,
+                            "a journal's base names a commit the merge does not hold".into(),
+                        ));
+                    }
+                }
+                let transaction = be_block_sqlite_schema::write_transaction(database)?;
                 if existing.is_none() {
                     store.require_holdable(graph, database, identity, &sent, "published")?;
                     let holding =
@@ -1254,32 +1274,6 @@ impl ServerStore {
                     commit,
                     &policy,
                 )?;
-                // A merge's parent its journal base names is one the merge holds: its commit
-                // object, uploaded with it, kept as long as the merge is.
-                if let Some(base) = trim
-                    .as_ref()
-                    .and_then(|asked| asked.base.commit)
-                    .filter(|base| *base != commit)
-                {
-                    let held: bool = transaction.query_row(
-                        "SELECT EXISTS (SELECT 1 FROM commit_objects
-                             WHERE organization_id = ?1 AND block_id = ?2 AND commit_id = ?3
-                               AND hash = ?4)",
-                        params![
-                            organization,
-                            block.to_string(),
-                            commit.hash().to_hex(),
-                            base.hash().to_hex()
-                        ],
-                        |row| row.get(0),
-                    )?;
-                    if !held {
-                        return Err(ServerError::Refused(
-                            ErrorCode::InvalidRequest,
-                            "a journal's base names a commit the merge does not hold".into(),
-                        ));
-                    }
-                }
                 // A seal trims the journal only as its commit wins the head, in one transaction.
                 let trimmed = match trim {
                     Some(asked) => crate::journal::rebase(
@@ -1376,7 +1370,8 @@ impl ServerStore {
 
     /// Applies retention as a commit arrives, in the publish's transaction: the plan
     /// (`be_block_commit::retention`) drops the commit the new one replaces in its slot and
-    /// whatever has aged into a wider one. The head, bookmarks, merges' parents and everything
+    /// whatever has aged into a wider one. The head, bookmarks, merges' parents, the journal's
+    /// base while the journal names it (and the merge holding a merged seal), and everything
     /// inside the organization's `history_kept_for` stay. Returns the objects no commit holds any
     /// more, to remove once the transaction commits.
     fn thin_history(
@@ -1394,6 +1389,12 @@ impl ServerStore {
             .filter(|entry| entry.parents.len() > 1)
             .flat_map(|entry| entry.parents.iter().copied())
             .collect();
+        // The journal's base stays while the journal names it, and a merged seal's merge
+        // with it, since only the merge holds a seal that never won the head.
+        let rests_on = crate::journal::base_commit(transaction, organization, block)?;
+        let holds_base = |entry: &HistoryEntry, base: CommitId| {
+            entry.commit == base || (entry.parents.len() > 1 && entry.parents.contains(&base))
+        };
         let now = be_block_commit::now_milliseconds();
         let mut received = BTreeMap::new();
         {
@@ -1423,7 +1424,10 @@ impl ServerStore {
             .map(|entry| be_block_commit::CommitSummary {
                 id: entry.commit,
                 time: entry.time,
-                pinned: entry.pinned || merged.contains(&entry.commit) || kept(entry),
+                pinned: entry.pinned
+                    || merged.contains(&entry.commit)
+                    || kept(entry)
+                    || rests_on.is_some_and(|base| holds_base(entry, base)),
             })
             .collect();
         // The head is the newest commit, which wins its slot, unless its author's clock is

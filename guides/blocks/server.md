@@ -42,7 +42,9 @@ the server are in guides/blocks/keys.md.
   day for 30 days, per week after) runs on the server as each publish arrives,
   in its transaction: the new head wins its slot, so the commit it replaces
   there is dropped with whatever has aged into a wider slot. The head,
-  bookmarks, merges' parents and everything inside the organization's
+  bookmarks, merges' parents, the commit the block's journal rests on (and for
+  a merged seal, which never won the head, the merge that holds it) while the
+  journal names it, and everything inside the organization's
   `history_kept_for` (judged by when the server received it too) stay. A
   content type whose old states are worth little has a shorter policy built
   into the server (`be_server::retention`, by the content types `be-block-graph`

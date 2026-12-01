@@ -80,6 +80,25 @@ fn head(
         .transpose()
 }
 
+/// The commit a block's journal rests on, while it has one: retention keeps it, or the merge
+/// that holds a merged seal, for as long as the journal names it (`thin_history`).
+pub fn base_commit(
+    database: &Connection,
+    organization: Uuid,
+    block: Uuid,
+) -> Result<Option<CommitId>, ServerError> {
+    database
+        .query_row(
+            "SELECT base_commit FROM block_journals WHERE organization_id = ?1 AND block_id = ?2",
+            params![organization.to_string(), block.to_string()],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .optional()?
+        .flatten()
+        .map(|commit| parse_commit(&commit))
+        .transpose()
+}
+
 /// The objects the journal's base names, in no order.
 fn base_parts(
     database: &Connection,
