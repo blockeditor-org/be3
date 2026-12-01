@@ -565,7 +565,7 @@ pub(super) fn open_block(
         .reveals
         .opened(open.id, open.at.clone(), be_host_base::host::now());
     if let Some(forwarded) = editors.served.get_mut(&handler.0) {
-        forwarded.show_block(EditorInstanceId(handler.1), open);
+        forwarded.show_block(EditorInstanceId(handler.1), open.into());
     }
 }
 

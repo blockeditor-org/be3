@@ -7,10 +7,12 @@
 //! - `members`: a block's members by name, read off its thread (`Members`).
 //! - `published`: the interfaces the host publishes its editors, and which a platform offers.
 //! - `cuts`: where a cut block reference was cut from, so a paste can move it.
+//! - `forwarded`: the host's end of an app a root guest embeds (`Forwarded`), over `serving`.
 //! - `serving`: what the host serves an app's editors of their blocks (`Serving`), reaching the
 //!   host that runs it through `ServingHost`.
 
 pub mod cuts;
+pub mod forwarded;
 pub mod heads;
 pub mod members;
 pub mod published;

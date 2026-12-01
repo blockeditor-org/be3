@@ -31,7 +31,7 @@ mod serving;
 use be_host_blocks::serving::{
     AppCatalog, EditorView, Focus, InstanceBlocks, ScreenTelling, Screens, Serving, report_statuses,
 };
-pub(crate) use serving::Outside;
+pub use serving::Outside;
 
 thread_local! {
     static LAYERS_OPENED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
