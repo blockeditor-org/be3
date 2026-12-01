@@ -380,33 +380,6 @@ Fixed items are removed as they land.
   invisible empty Text entity, as an undo step. Done: plans/deferred/canvas.md,
   step 4 (a draft written on its first keystroke), with its test.
 
-## 35. Unnamed parts
-
-- **A part only a stashed commit names (low priority).** `Peer::stash` puts a
-  commit no ref holds (no head, outbox entry or journal), so
-  `Peer::collect_unnamed`'s walk (`named_among`) never reaches it. Offline, its
-  push fails and only the stash's holder names what it reuses: a `Reused` part
-  a module's writer finished, pinned in its replica's reach, is collected once
-  the replica closes, and the stash then names objects this device no longer
-  holds. Done: a be-block-client test that stashes, offline, a commit reusing a
-  part whose `Written` is then dropped, collects, and reads the stash back
-  whole, with stashed commits walked as roots (or their objects held some other
-  way).
-- **A crash between a writer's two looks (low priority).** A part writer looks
-  for an object without the lock, notes it in the ledger, and looks again
-  (`Vault::note`). If another scope's vault puts the same object between the
-  first look and the note (claiming nothing, since nothing is noted yet), seals
-  a commit naming it, and the process crashes before the second look, the
-  ledger keeps the object noted as the first owner's, and its first collection
-  after the restart removes what the other scope's commit names. Likewise if
-  the other owner's writer, finding the first's ledger row, forgets it and the
-  first is preempted between its ledger note and its look under the lock until
-  a commit of the other's is sealed. The robust fix: one `RefsDb` serves every
-  scope, so the first collection after a restart judges what is named across
-  all scopes' refs, not only its own owner's. Done: a be-block-client test that
-  restarts with a ledger row whose object another scope's commit names, and
-  collects without removing it.
-
 ## 36. Deliveries that come with a frame
 
 An app asks no frame of its own for an `Input` delivery, since every host sends

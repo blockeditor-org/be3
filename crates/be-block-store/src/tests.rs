@@ -16,6 +16,7 @@ mod a_keyring_opens_by_the_id_sealed_bytes_carry;
 mod a_manifest_round_trips_through_the_vault;
 mod a_part_kept_across_a_rotation_is_resealed_under_the_new_key;
 mod a_part_put_by_another_owner_between_the_look_and_the_note_is_not_collected;
+mod a_part_put_by_another_owner_before_a_writer_stops_between_its_looks_is_not_collected;
 mod a_part_reused_from_the_loaded_head_is_not_sealed_again;
 mod a_part_written_in_pieces_seals_as_a_whole_write_does;
 mod a_ranged_read_only_fetches_overlapping_chunks;
@@ -92,6 +93,39 @@ impl ObjectStore for Interrupting {
 
     fn identity(&self) -> Option<Vec<u8>> {
         self.inner.identity()
+    }
+}
+
+/// A ledger in memory, as be-block-client's keeps its notes: the first note stays.
+#[derive(Default)]
+struct Kept(Mutex<std::collections::HashMap<Hash, Noted>>);
+
+impl Ledger for Kept {
+    fn noted(&self) -> Result<Vec<(Hash, Noted)>, StoreError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (*k, *v))
+            .collect())
+    }
+
+    fn note(&self, object: Hash, noted: Noted) -> Result<Option<Noted>, StoreError> {
+        let mut kept = self.0.lock().unwrap();
+        if let Some(first) = kept.get(&object) {
+            return Ok(Some(*first));
+        }
+        kept.insert(object, noted);
+        Ok(None)
+    }
+
+    fn forget(&self, objects: &[Hash]) -> Result<(), StoreError> {
+        let mut kept = self.0.lock().unwrap();
+        for object in objects {
+            kept.remove(object);
+        }
+        Ok(())
     }
 }
 

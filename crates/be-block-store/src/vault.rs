@@ -349,7 +349,8 @@ impl<S: ObjectStore> Vault<S> {
     /// when the store lacks it; one another owner noted is claimed, since this owner's writer
     /// may come to name it. Anything else is named by whoever put it. The lock is held only to
     /// pin and to note, never across the store: an object another owner put between the look
-    /// and the note was claimed by nothing, so the store is looked at again once it is noted.
+    /// and the note was claimed by nothing, so the store is looked at again once it is noted,
+    /// and the ledger keeps the note only after that (`note`).
     fn put_written(
         &self,
         key: Uuid,
@@ -500,43 +501,48 @@ impl<S: ObjectStore> Vault<S> {
         Ok(key)
     }
 
-    /// Notes `object`, which the store lacked when looked at, as this owner's: in the ledger
-    /// first, so a claim that finds it noted here forgets it there too. The ledger keeps the
-    /// first owner's note, so a crash leaves it noted as that owner's, whose commits a
-    /// collection after the restart walks; another owner's found there or here is claimed,
-    /// since this owner's writer may name it too.
+    /// Notes `object`, which the store lacked when looked at, as this owner's: in the notes
+    /// every vault shares first, then, once a second look finds the store still lacks it, in
+    /// the ledger, under the lock and only while that note stands. Another owner that put the
+    /// object between the first look and the note claimed nothing, and the second look forgets
+    /// it; one that reaches it after the note claims it, here and in the ledger alike. So no
+    /// crash leaves the ledger noting as this owner's an object another owner's commit names: one
+    /// before the row is written leaves the object noted nowhere, never collected.
     fn note(&self, object: Hash, noted: Noted) -> Result<(), StoreError> {
-        let ledger = self.store.unnamed.lock().ledger.clone();
-        let first = match &ledger {
-            Some(ledger) => ledger.note(object, noted)?,
-            None => None,
-        };
         {
             let mut notes = self.store.unnamed.lock();
-            match notes.noted.get(&object) {
-                // Another owner's writer noted it meanwhile: this owner's may name it too.
-                Some(other) if other.owner != noted.owner => {
-                    return notes.claim(&[object], noted.owner, Claim::Put);
-                }
-                // Another owner's writer noted it in the ledger and has yet to here: its row
-                // goes, and once that writer finds this owner's note here it claims it, as this
-                // one would have claimed its.
-                _ if first.is_some_and(|first| first.owner != noted.owner) => {
-                    if let Some(ledger) = &ledger {
-                        ledger.forget(&[object])?;
-                    }
-                    notes.noted.insert(object, noted);
-                }
-                _ => {
-                    notes.noted.insert(object, noted);
-                }
+            // Another owner's writer noted it meanwhile: this owner's may name it too.
+            if notes
+                .noted
+                .get(&object)
+                .is_some_and(|other| other.owner != noted.owner)
+            {
+                return notes.claim(&[object], noted.owner, Claim::Put);
             }
+            notes.noted.insert(object, noted);
         }
         // Put meanwhile by another owner, whose claim found nothing noted yet.
         if self.store.inner.has(object)? {
-            self.store.unnamed.lock().forget(&[object])?;
+            return self.store.unnamed.lock().forget(&[object]);
         }
-        Ok(())
+        let notes = self.store.unnamed.lock();
+        let Some(ledger) = &notes.ledger else {
+            return Ok(());
+        };
+        // Claimed since by another owner.
+        if notes
+            .noted
+            .get(&object)
+            .is_none_or(|kept| kept.owner != noted.owner)
+        {
+            return Ok(());
+        }
+        // A row of another owner's that these notes do not hold names no writer here: it goes,
+        // and the object is noted nowhere a restart reads.
+        match ledger.note(object, noted)? {
+            Some(first) if first.owner != noted.owner => ledger.forget(&[object]),
+            _ => Ok(()),
+        }
     }
 
     fn put_sealed(&self, key: Uuid, sealed: &[u8]) -> Result<Hash, StoreError> {

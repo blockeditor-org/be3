@@ -1,46 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use super::*;
 
-/// A ledger in memory, as be-block-client's keeps its notes: the first note stays.
-#[derive(Default)]
-struct Kept(Mutex<HashMap<Hash, Noted>>);
-
-impl Ledger for Kept {
-    fn noted(&self) -> Result<Vec<(Hash, Noted)>, StoreError> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|(k, v)| (*k, *v))
-            .collect())
-    }
-
-    fn note(&self, object: Hash, noted: Noted) -> Result<Option<Noted>, StoreError> {
-        let mut kept = self.0.lock().unwrap();
-        if let Some(first) = kept.get(&object) {
-            return Ok(Some(*first));
-        }
-        kept.insert(object, noted);
-        Ok(None)
-    }
-
-    fn forget(&self, objects: &[Hash]) -> Result<(), StoreError> {
-        let mut kept = self.0.lock().unwrap();
-        for object in objects {
-            kept.remove(object);
-        }
-        Ok(())
-    }
-}
-
-/// One owner's part writer has noted a part's objects in the ledger and not yet in the notes
-/// every vault shares when another owner's writer seals the same bytes. That one never takes
-/// the note over but forgets it, so a crash leaves the objects noted as neither owner's, and a
-/// collection after the restart removes nothing the second's commit may name; and once the
-/// first writer reaches the shared notes it finds the second's and claims them, so neither
-/// owner's collection removes what both may name.
+/// The ledger holds one owner's note of a part's objects that the notes every vault shares do
+/// not (left by something other than a writer here) when another owner's writer seals the same
+/// bytes. That one never takes the note over but forgets it, so a crash leaves the objects
+/// noted as neither owner's, and a collection after the restart removes nothing the second's
+/// commit may name; and once the first owner's writer reaches the shared notes it finds the
+/// second's and claims them, so neither owner's collection removes what both may name.
 #[test]
 fn a_writer_that_finds_another_owners_note_in_the_ledger_leaves_it_to_that_owner() {
     let store = MemoryStore::new();
