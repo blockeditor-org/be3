@@ -4459,13 +4459,8 @@ impl<S: ObjectStore> Peer<S> {
             // What it holds besides itself, and below every parent but the one it goes on, as
             // the parents stand now: one sealed again holds other objects.
             let mut chunks = self.objects_of(&made.manifest).await?;
-            for parent in parents.iter().skip(usize::from(expected.is_some())) {
-                chunks.push(parent.hash());
-                chunks.extend(
-                    self.objects_of(&self.commits.get(*parent)?.manifest)
-                        .await?,
-                );
-            }
+            let trimmed = trims.as_ref().and_then(|seal| seal.base.commit);
+            chunks.extend(self.brought_in(expected, &parents, trimmed).await?);
             let commit = made.clone().with_parents(parents.clone());
             let id = self.commits.put(key, &commit)?;
             let journal = journal
@@ -4529,6 +4524,33 @@ impl<S: ObjectStore> Peer<S> {
             self.refs.revise(summary)?;
         }
         Ok(Sealed::Sealed(id))
+    }
+
+    /// What a commit holds of the commits it brings in besides the one it goes on, `expected`:
+    /// each other parent, and `trimmed`, the seal a merge trims the journal to
+    /// (`Write::trims_journal_to`), a parent or one below it (seals made offline above it), so
+    /// the server keeps it, and the journal's base, as long as the merge. Each with its
+    /// objects.
+    pub(crate) async fn brought_in(
+        &self,
+        expected: Option<CommitId>,
+        parents: &[CommitId],
+        trimmed: Option<CommitId>,
+    ) -> Result<Vec<Hash>, ClientError> {
+        let brought = parents
+            .iter()
+            .skip(usize::from(expected.is_some()))
+            .copied()
+            .chain(trimmed.filter(|seal| !parents.contains(seal)));
+        let mut chunks = Vec::new();
+        for parent in brought {
+            chunks.push(parent.hash());
+            chunks.extend(
+                self.objects_of(&self.commits.get(parent)?.manifest)
+                    .await?,
+            );
+        }
+        Ok(chunks)
     }
 
     pub async fn publish_sealed(

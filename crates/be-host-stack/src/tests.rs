@@ -238,6 +238,8 @@ mod version_history_lists_the_commits_kept_here_with_the_head_here_current;
 mod what_is_typed_is_found_through_the_workspaces_search_index;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
 mod who_hosts_a_block_this_device_left_is_not_taken;
+mod seals_made_offline_above_a_seal_the_drain_merged_count_each_edit_once;
+mod every_seal_of_the_order_made_on_the_journals_base_trims_it;
 
 struct Editor<C: LiveEdit> {
     block: Uuid,

@@ -43,7 +43,7 @@ the server are in guides/blocks/keys.md.
   in its transaction: the new head wins its slot, so the commit it replaces
   there is dropped with whatever has aged into a wider slot. The head,
   bookmarks, merges' parents, the commit the block's journal rests on (and for
-  a merged seal, which never won the head, the merge that holds it) while the
+  a merged seal, which never won the head, the merges that hold it) while the
   journal names it, and everything inside the organization's
   `history_kept_for` (judged by when the server received it too) stay. A
   content type whose old states are worth little has a shorter policy built
@@ -853,9 +853,11 @@ Each block's journal (guides/blocks/client.md, "The journal") is two tables,
 `journal_entries` (an id unique per block), written by `be_server::journal` and
 deleted with the block. It is kept whether or not anyone is in the session, so
 what nobody sealed waits for the next holder. A seal trims it: `publish` with a
-`journal-seal` whose base names the commit published (or, for a merge, a parent other
-than the head it goes on that the merge holds: a seal that never won the head, which
-the journal then rests on; a trim with no new commit rests on the head) trims the journal to the base only
+`journal-seal` whose base names the commit published (or a commit other than the head
+it goes on that the publish holds, among the objects it carries over or uploads, never
+what the block's other commits hold: for a merge, a seal that never won the head, the
+parent it brings in or one below it under seals made offline, which the journal then
+rests on; a trim with no new commit rests on the head) trims the journal to the base only
 if the publish wins the head's compare-and-swap, in the same transaction
 (`journal::rebase`), and every participant hears which head holds which number
 (`Push::Sealed`). Content never rested on the lease, since every replica applies

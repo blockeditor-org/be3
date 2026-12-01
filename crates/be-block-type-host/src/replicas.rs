@@ -7235,16 +7235,11 @@ pub type Loads = (
 ///   server took the seal and before it trimmed the journal, `Commit::sealed_through`) and the
 ///   journal reaches it (`reaches_seal`): that journal on that commit, with `head` as the sealed
 ///   head the replica takes once it replayed it.
-/// - For the server's journal, such a seal is an ancestor of `head` along seals (the server lost
-///   the seal's rebase, and the outbox published the seal and those made on it since): the same,
-///   with that seal as the sealed head; the replica hears of `head` after. Leases from the
-///   order closed that cause, and a seal made in a made-up session of entries the server
-///   numbered trims the journal as it, or a merge over it, wins the head; the case stays for
-///   seals made offline above such a seal (plans/backlog.md, "Seals made offline above a seal
-///   the drain merged").
 /// - The server's journal otherwise: that journal on its own base, which the replica opens on
 ///   because the order goes on from there (it hears of `head` after, and its holder merges it
-///   in).
+///   in). Every seal of the server's order made on the journal's base trims the journal as it,
+///   or a merge over it, wins the head, so a head further along holds nothing of the journal's
+///   entries but through seals made offline, which count the device's own order.
 /// - This device's journal on another commit is passed over: what it numbered offline was
 ///   sealed into the commits this device keeps.
 ///
@@ -7275,53 +7270,30 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
     // A seal of another run of the order counts its sequences there.
     let restarts = be_sdk_type_guest::wire::BaseState::decode(&journal.base.state)
         .map_or(0, |state| state.restarts);
-    let mut sealed = None;
-    let mut at = head;
-    // A backstop to the stop below, which a journal started afresh (no state, so restarts read
-    // 0) under seals of a later run never meets: giving up opens on the base, as before.
-    let mut left = journal.entries.len() + SEAL_WALK;
-    while let Some(commit) = at {
-        if left == 0 {
-            break;
-        }
-        left -= 1;
-        let Some((parent, through)) = sealed_on(peer, commit) else {
-            break;
-        };
-        if journal.base.commit == parent {
-            // A seal made offline counts the device's own order: the server's numbers other
-            // entries there (another device's), so it is a head to merge on the server's
-            // journal, as `sealed_here` takes it.
-            let reaches = through.restarts == restarts
+    // A seal made offline counts the device's own order: the server's numbers other entries
+    // there (another device's), so it is a head to merge on the server's journal, as
+    // `sealed_here` takes it.
+    let sealed = head
+        .and_then(|commit| Some((commit, peer.sealed_on(commit)?)))
+        .filter(|(_, (parent, through))| {
+            journal.base.commit == *parent
+                && through.restarts == restarts
                 && !(from_server && through.offline)
                 && be_block_session::reaches_seal(
                     journal.base.sequence,
                     journal.entries.iter().map(|entry| entry.sequence),
                     through.sequence,
-                );
-            sealed = reaches.then_some((commit, parent, through.sequence));
-            break;
-        }
-        // The server's journal may still be on the base of a seal the head descends from: the
-        // server lost the seal's rebase, and the outbox published it and the seals after it
-        // (made offline). Its entries up to the seal are in the head; opened on the base, the
-        // replica would merge them in again. It is told of the head after it loads. Seals count
-        // on down the chain, those made offline on it too, so one of an earlier run, or at or
-        // before the base's number, has none made on the base below it: the walk stops there
-        // rather than read the block's history.
-        let below_base = through.restarts < restarts
-            || (through.restarts == restarts && through.sequence <= journal.base.sequence);
-        if !from_server || below_base {
-            break;
-        }
-        at = parent;
-    }
+                )
+        });
     match sealed {
-        Some((commit, parent, through)) => (
+        Some((commit, (parent, through))) => (
             Some(journal),
             kept,
             parent,
-            Some(be_sdk_type_api::SealedHead { commit, through }),
+            Some(be_sdk_type_api::SealedHead {
+                commit,
+                through: through.sequence,
+            }),
         ),
         None if from_server => {
             let base = journal.base.commit;
@@ -7329,26 +7301,6 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
         }
         None => (None, false, head, None),
     }
-}
-
-/// How many seals past the journal's entries `journal_for` reads down the head's chain at most.
-pub(crate) const SEAL_WALK: usize = 64;
-
-#[cfg(test)]
-thread_local! {
-    /// How many commits `journal_for` read as seals on this thread.
-    pub(crate) static SEALS_READ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// The commit `commit` was sealed on and how far it holds the order (`Peer::sealed_on`), each
-/// read counted in a test.
-fn sealed_on<S: be_block_store::ObjectStore>(
-    peer: &Peer<S>,
-    commit: CommitId,
-) -> Option<(Option<CommitId>, be_block_commit::SealedThrough)> {
-    #[cfg(test)]
-    SEALS_READ.with(|read| read.set(read.get() + 1));
-    peer.sealed_on(commit)
 }
 
 /// Makes this device's copy of `block`'s order the server's journal as joining answered it, or

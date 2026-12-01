@@ -202,14 +202,15 @@ impl<S: ObjectStore> Peer<S> {
             .await?;
         let expected = pending.expected.map(again);
         let parents: Vec<CommitId> = pending.parents.iter().copied().map(again).collect();
+        // A merge's journal seal may name a seal it goes over, which it holds (`brought_in`).
+        let trimmed = pending
+            .journal
+            .as_ref()
+            .and_then(|seal| seal.base.commit)
+            .filter(|base| *base != pending.commit)
+            .map(again);
         let mut chunks = self.objects_of(&manifest).await?;
-        for parent in parents.iter().skip(usize::from(expected.is_some())) {
-            chunks.push(parent.hash());
-            chunks.extend(
-                self.objects_of(&self.commits.get(*parent)?.manifest)
-                    .await?,
-            );
-        }
+        chunks.extend(self.brought_in(expected, &parents, trimmed).await?);
         // Its change stays the one it was, whatever its id becomes.
         let change = before.change_id(pending.commit);
         let commit = Commit {

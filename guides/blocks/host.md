@@ -271,14 +271,12 @@ the connection a stopping stack closed.
   restart, or when the host fell behind what the server sent) starts where
   `journal_for` says: on the server's journal, at its base, when there is one
   (the order goes on from there; the host then tells it of heads that landed
-  since, and its holder merges them in), or on a seal made on that base that the
-  journal reaches (`opening.sealed-head`): the head, or for the server's journal
-  a seal the head descends from through seals, as when the server lost a seal's
-  rebase and the outbox published it and those sealed offline on it since,
-  whose entries the head holds and merging it into the base would count again
-  (the walk stops at a merge, and is bounded by run, by the base's number, and
-  by depth; plans/backlog.md, "Seals made offline above a seal the drain merged",
-  says when it can go);
+  since, and its holder merges them in), or on the head when it is a seal made
+  on that base that the journal reaches (`opening.sealed-head`). Nothing looks
+  further down the head's seals: every seal of the server's order made on the
+  journal's base trims it as it, or a merge over it, wins the head
+  (guides/blocks/client.md, "The journal"), so above the base are only seals
+  made offline, which count the device's own order and are merged in;
   offline, on this device's journal when
   it is on the head, entries included, `journal-kept` when this device numbered
   them. This device's journal keeps the server's as joining answered it. A
