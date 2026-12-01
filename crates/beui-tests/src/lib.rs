@@ -106,6 +106,9 @@ pub fn Fixture(name: String) -> Root {
         "paste" => view! {
             <PasteFixture />
         },
+        "nested_paste" => view! {
+            <NestedPasteFixture />
+        },
         "share" => view! {
             <ShareFixture />
         },
@@ -659,6 +662,62 @@ fn PasteFixture() -> NodeId {
             </Interactive>
             <Text color={INK}>{report}</Text>
         </List>
+    }
+}
+
+/// Paste listeners around the focus: the nearest that takes the clip's format hears it, and
+/// one gone hears nothing.
+#[component]
+fn NestedPasteFixture() -> NodeId {
+    let heard = create_signal(String::from("nothing"));
+    let report = create_memo(move || format!("Heard {}", heard.get()));
+    let (outer, near, far) = (NodeRef::new(), NodeRef::new(), NodeRef::new());
+    let hear = move |who: &'static str| {
+        move |clip: beui::ClipItem| {
+            heard.set(format!("{who} {} {}", clip.format, String::from_utf8_lossy(&clip.data)));
+        }
+    };
+    on_paste(outer, vec!["text/plain".to_owned()], hear("outer"));
+    on_paste(far, vec!["text/html".to_owned()], hear("far"));
+    let kept = create_signal(true);
+    view! {
+        <Frame @node_ref=&outer>
+            <List spacing=12.0>
+                <Show value={kept}>||
+                    <NearListener at={near} on_paste={hear("near")} />
+                </Show>
+                <Frame @node_ref=&near>
+                    <Interactive @test_id="paste.nested.near" focusable=true ime=true>
+                        <Frame width=160.0 height=30.0 fill={BLUE} />
+                    </Interactive>
+                </Frame>
+                <Frame @node_ref=&far>
+                    <Interactive @test_id="paste.nested.far" focusable=true ime=true>
+                        <Frame width=160.0 height=30.0 fill={BLUE} />
+                    </Interactive>
+                </Frame>
+                <Button
+                    id="paste.nested.drop"
+                    label="Drop the near listener"
+                    on_click={Callback::new(move |()| {
+                        kept.set(false);
+                        heard.set("nothing".to_owned());
+                    })}
+                />
+                <Text color={INK}>{report}</Text>
+            </List>
+        </Frame>
+    }
+}
+
+/// A listener for plain text on `at`, for as long as it is built.
+#[component]
+fn NearListener(at: NodeRef, on_paste: Callback<beui::ClipItem>) -> NodeId {
+    beui::reactive::on_paste(at, vec!["text/plain".to_owned()], move |clip: beui::ClipItem| {
+        on_paste.call(clip)
+    });
+    view! {
+        <Frame />
     }
 }
 

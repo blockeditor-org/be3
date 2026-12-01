@@ -66,7 +66,6 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         tree_api: tree_ref,
         arrangements,
         grid_api: ComponentRef::new(),
-        icons_shown: create_memo(move || display.get() != Display::Tree),
     };
     let rows = tree.rows();
     let focused_block = editor.focused_block();

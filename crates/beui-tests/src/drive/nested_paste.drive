@@ -1,0 +1,17 @@
+# A paste travels the focus path: the nearest listener that takes the clip's format hears
+# it, one that takes another format leaves it to the next out, and a listener gone hears
+# nothing.
+clock stop
+wait 'value="Heard nothing"'
+clipboard hello
+click '#paste.nested.near'
+key ctrl+v
+wait 'value="Heard near text/plain hello"'
+click '#paste.nested.far'
+key ctrl+v
+wait 'value="Heard outer text/plain hello"'
+click '#paste.nested.drop'
+wait 'value="Heard nothing"'
+click '#paste.nested.near'
+key ctrl+v
+wait 'value="Heard outer text/plain hello"'
