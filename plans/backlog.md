@@ -477,3 +477,12 @@ Left from the review of the per-log set of awaited lowerings (crates/be-block-cl
 - No test keeps two awaited hashes through a restart (a `Refs` round trip of a set of two, then a log holding one of them is withheld); an_owner_restarted_after_it_revokes_a_member_is_withheld_a_log_without_the_revocation has only one.
 - No `Peer` test reaches the set through `answered` (a lowering a read shows landed in another log) while that log already awaits another and still has unsent ops, so `keep_awaited_held`'s wiring is tested only through `KeyBook`.
 - On a proof path, `note_log`'s retain counts a lowering that appears only as a reduced entry after the last whole entry as held, though the kept head stops at the last whole entry, so a later path could leave it out. Check it against a_lowering_shown_past_a_paths_last_whole_entry_is_not_forgotten.
+
+## 38. A page scrolled a long way paints blank
+
+In beui-demo's Tree page at 1100×800, wheeling the page to its end and settling paints the whole window blank except a sliver at the bottom (the bottom ~40px of the treemap), though `rect_of` reports the right rects. A 1000-tall window paints correctly. It reproduces without the TileGrid (on the file tree modes branch before it) and with its Scroll replaced by a Frame, so it is native paint, damage or culling of content scrolled far, not one component. Paintings compare paint ops, so look at the retained paint or cull of the scrolled subtree.
+
+## 39. Layering follow-ups
+
+- be-host's `HostChild::takes_frame` applies none of `Instances::framing`'s conditions (the content view, the first child only, `revoked`, a positive rect): set it from `framing` where `HostChild` is built (crates/be-host-runtime/src/instances.rs), so be-host's layering and geometry agree, and drop the divergence paragraph in decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md. The root's `framing` also checks that the view has a frame; `Instances::framing` does not.
+- `a_tool_bar_carried_over_an_open_editor_is_drawn_above_it` runs only under be-host's own UI; run it under the root too, as the dragged tab's ghost test does.
