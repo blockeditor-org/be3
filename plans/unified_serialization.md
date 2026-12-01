@@ -88,9 +88,8 @@ became permanent at the first freeze is done, the rest is below.
   kept as `older`, so each change to a frozen type is seen and recorded, and the descriptor it
   froze with kept as `first` (with the path it had then), which every later build is checked
   against too. First and last do not prove every pair compatible: data written by a version in
-  between is checked against a later build only through the rules' being transitive, which
-  they are for every change they allow but retiring, so checking each recorded descriptor is
-  the step to take if a pair is found that slips through. A retired member
+  between is never checked against a later build directly, only as far as the rules are
+  transitive, which nothing proves yet; checking each recorded descriptor would. A retired member
   keeps its type in the record, and decoding skips its id (a retired variant is kept as unknown,
   or refused by a closed enum), so data written before it was retired reads even when it was
   `critical`. Every change the rules allow is tested by decoding older bytes as the new type.
