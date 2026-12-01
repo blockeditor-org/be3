@@ -293,6 +293,9 @@ struct Child {
     placed: bool,
     /// Whether it takes its placer's frame over.
     framing: bool,
+    /// Whether it took input as the last settle placed it: a placer that makes it take input
+    /// promotes it, which hands it the press under way.
+    took: bool,
     /// The occluders of its placer's view placed after it, which hide it there: rects in the
     /// view's points where presses reach its placer.
     occluders: Vec<Rect>,
@@ -843,6 +846,7 @@ impl Child {
             up: false,
             placed: true,
             framing: false,
+            took: false,
             occluders,
         })
     }
@@ -1071,6 +1075,7 @@ fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[[u8; 16]]) -> Recon
         match before.remove(&child.key()) {
             Some(shown) => {
                 child.editor = shown.editor;
+                child.took = shown.took;
                 let relabelled =
                     matches!(&*child.editor.showing.borrow(), Showing::Label) && !child.previewed();
                 if relabelled {
@@ -1246,7 +1251,17 @@ impl Children {
             editor.show(settling.docks);
         }
         let cameras = CAMERAS.with_borrow_mut(std::mem::take);
-        settling.embedding.keep_cameras(cameras);
+        settling.embedding.keep_cameras(cameras, now);
+        // The press that promoted a child goes on in it, once it was asked for its new size.
+        for (within, layer, editor) in PROMOTED.with_borrow_mut(std::mem::take) {
+            if let Some(request) = editor.main.borrow().as_ref() {
+                let raster = request.metrics.raster;
+                let size = request.metrics.logical;
+                settling
+                    .embedding
+                    .hand_down(within, layer, (size.x * raster, size.y * raster));
+            }
+        }
         self.hear_told(parent, &mut docks);
         self.tell_all();
         self.hear_docks(parent, &mut docks);
@@ -1518,6 +1533,17 @@ impl Children {
                 && taking.iter().any(|(editor, view, id, _)| {
                     (*editor, *view, *id) == (child.placer, child.view, child.child)
                 });
+            let takes = child.placed && (child.framing || child.takes_input(&self.revoked));
+            if takes
+                && !child.took
+                && let Some(layer) = child.shown_layer()
+                && let Some(within) = settling.embedding.layer_bounds(layer)
+            {
+                PROMOTED.with_borrow_mut(|promoted| {
+                    promoted.push((within, layer, Rc::clone(&child.editor)));
+                });
+            }
+            child.took = takes;
             let editor = Rc::clone(&child.editor);
             editor.tab_asks.borrow_mut().clear();
             POOL.with_borrow_mut(|pool| pool.settled.push(Rc::clone(&editor)));
@@ -3166,6 +3192,9 @@ thread_local! {
     /// The cameras the editors shown in the settle under way keep (`Editor::show`), which the
     /// settle hands the embedding once every editor is shown.
     static CAMERAS: RefCell<Vec<CameraSpec>> = const { RefCell::new(Vec::new()) };
+    /// The children the settle under way promoted (`Child::took`): where each showed, its
+    /// layer, and its editor, which hears the press that promoted it (`Embedding::hand_down`).
+    static PROMOTED: RefCell<Vec<(Rect, LayerId, Rc<Editor>)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The block children each editor placed in its dock tabs' bodies (`child-placement.docks`):

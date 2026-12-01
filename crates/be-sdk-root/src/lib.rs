@@ -56,6 +56,7 @@ mod camera;
 mod children;
 mod embedded;
 mod floating;
+mod handoff;
 mod intercept;
 mod own;
 mod windows;
@@ -100,6 +101,8 @@ pub struct Embedding {
     apps: Vec<Embedded>,
     /// The cameras of the pan-and-zoom editors shown with a frame of their own (`camera`).
     cameras: camera::Cameras,
+    /// The press that promotes a child, replayed in it (`handoff`).
+    handoff: handoff::Handoff,
     windows: Windows,
     /// The block an app's editor drags out of itself, carried over the screens under the
     /// pointer until it is dropped (`Embedding::carry`).
@@ -189,6 +192,7 @@ impl Embedding {
         Self {
             apps: Vec::new(),
             cameras: camera::Cameras::default(),
+            handoff: handoff::Handoff::default(),
             windows: Windows::new(compositor),
             carried: None,
             files: None,
@@ -208,7 +212,8 @@ impl Embedding {
 
     /// Keeps a camera for each editor `specs` names (`camera`), and moves each as its editor
     /// asked since the last settle.
-    pub(crate) fn keep_cameras(&mut self, specs: Vec<camera::CameraSpec>) {
+    pub(crate) fn keep_cameras(&mut self, specs: Vec<camera::CameraSpec>, now: std::time::Duration) {
+        self.handoff.settled(now);
         let changes = self
             .apps
             .iter()
@@ -227,6 +232,24 @@ impl Embedding {
         camera::place(self.cameras.take_placed());
         // The layer holding a press an editor handed its camera hears it cancelled.
         self.forward(cancels);
+    }
+
+    /// The window's points the layer `layer` showed in, as the main window was drawn last.
+    pub(crate) fn layer_bounds(&self, layer: LayerId) -> Option<Rect> {
+        self.windows.layer(None, layer).map(Layer::bounds)
+    }
+
+    /// A child shown on `layer`, which showed `within` in the window's points, was promoted, to
+    /// be drawn `size` pixels: the press that went down there is replayed in it, and one still
+    /// held goes on to it, its placer hearing it cancelled (`handoff`).
+    pub(crate) fn hand_down(&mut self, within: Rect, layer: LayerId, size: (f32, f32)) {
+        if let Some(pointer) = self.handoff.hand(within, layer, size) {
+            let told = self.windows.hand_down(None, pointer, layer);
+            self.forward(told);
+        }
+        let windows = &self.windows;
+        let replay = self.handoff.replay(|layer| windows.layer(None, layer));
+        self.forward(replay);
     }
 
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
@@ -315,6 +338,16 @@ impl Embedding {
             if window.is_none() {
                 let windows = &self.windows;
                 delivered = self.cameras.gestures(&raw, delivered, |layer| windows.layer(None, layer));
+                let modifiers = delivered.first().map_or(input::Modifiers::NONE, |delivery| delivery.modifiers);
+                self.handoff.heard(&raw, modifiers);
+                let windows = &self.windows;
+                delivered = delivered
+                    .into_iter()
+                    .filter_map(|delivery| {
+                        self.handoff
+                            .hold(delivery, |layer| windows.layer(None, layer))
+                    })
+                    .collect();
             }
             routed.extend(delivered);
         }
@@ -1058,6 +1091,10 @@ impl Embedding {
     pub fn drew(&mut self, mut list: LayerList) -> Drawn {
         let layers = self.encode_with_kept(&mut list);
         let mut told = self.windows.drew(list);
+        // A press handed to a child that took its placer's frame is replayed once it is drawn
+        // at its new size.
+        let windows = &self.windows;
+        told.extend(self.handoff.replay(|layer| windows.layer(None, layer)));
         // A drag an app began since the last input is lifted as soon as it is heard, over the
         // layers just drawn.
         told.extend(self.lift());

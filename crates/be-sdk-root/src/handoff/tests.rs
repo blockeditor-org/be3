@@ -1,0 +1,35 @@
+use be_lib_geometry::{pos2, vec2};
+use be_lib_layers::{Affine, LayerInput, Surface};
+
+use super::*;
+
+mod a_click_ended_lately_is_replayed_in_the_child_it_promoted;
+mod a_held_press_waits_for_the_child_to_take_its_new_size;
+
+const CHILD: LayerId = LayerId(5);
+
+/// The child's layer, `size` pixels at a pixel a point, its top left at `origin` in the window.
+fn child(origin: Pos2, size: (u32, u32)) -> Layer {
+    Layer {
+        id: CHILD,
+        surface: Surface::Screen {
+            instance: 2,
+            surface: 3,
+        },
+        size,
+        transform: Affine::from_axes(vec2(1.0, 0.0), vec2(0.0, 1.0), origin),
+        clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32)),
+        corner_radius: 0.0,
+        opacity: 1.0,
+        shown: true,
+        input: LayerInput::default(),
+    }
+}
+
+fn button(at: Pos2, pressed: bool) -> Input {
+    Input::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+    }
+}
