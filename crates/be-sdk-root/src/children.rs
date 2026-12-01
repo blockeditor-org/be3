@@ -519,6 +519,7 @@ impl Editor {
         }
         for ask in self.tab_asks.borrow().iter() {
             let screen = self.tab_screen(editor, ask.tab);
+            app.note_bar(screen, docks.is_bar(editor, ask.tab));
             screens.push(tab_screen(
                 screen,
                 editor,
