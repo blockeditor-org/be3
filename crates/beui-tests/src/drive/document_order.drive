@@ -1,6 +1,10 @@
-# Nodes built out of order, one nested and one never placed, sort into document
-# order: the nested one after the node holding it, the unplaced one last.
+# Nodes built out of order, one nested, one never placed, one dropped and one
+# named twice, sort into document order: the nested one after the node holding
+# it, the duplicate beside itself, and the two not in the document last, in the
+# order given.
 clock stop
 wait 'Unsorted'
+click '#document_order.drop'
+settle
 click '#document_order.sort'
-wait 'Sorted first second inner third unplaced'
+wait 'Sorted first second inner third third dropped unplaced'

@@ -38,10 +38,10 @@ use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, Vec2};
 use std::hash::Hash;
 use std::ops::Range;
 
-/// The native core's side of [`crate::contract::Core`].
+/// The native core's side of [`crate::contract::Backend`].
 pub(crate) struct Native;
 
-impl crate::contract::Core for Native {
+impl crate::contract::Backend for Native {
     fn frame(props: crate::components::frame::FrameProps) -> beui_types::NodeId {
         frame::frame(props)
     }

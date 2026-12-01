@@ -8,7 +8,7 @@ Most things are compositions of the existing nodes (`unstyled::Picture` is a `Dr
 
 Each base node is a mechanism, and its props say only what that mechanism needs. `Interactive` takes raw input, focus, the input method, hit areas and the finger claim (decisions/beui_touch_claims_are_core_arbitration.md), not recognised gestures, which are unstyled's (`plans/beui_input_in_unstyled.md`). `Overlay` takes an anchor, placement, bounds, a level and what it blocks, not dismissal, scrims or windows (`plans/beui_layers_in_unstyled.md`). `Portal` shows a subtree it does not own somewhere else; `Replica` draws a subtree that keeps its own place and input somewhere else (a carried item's face): different mechanisms, both base.
 
-The two cores implement the base nodes behind one typed contract, a props struct per node and a `Core` trait (`plans/beui_core_contract.md`), so what a backend must provide is written down in one place.
+The two cores implement the base nodes behind one typed contract, a props struct per node and a `Backend` trait (`crates/beui-view/src/contract.rs`), so what a backend must provide is written down in one place.
 
 ## Rejected
 

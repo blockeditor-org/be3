@@ -1,7 +1,7 @@
 # beui: gesture recognition in unstyled, one finger claim in the core
 
-Depends on: plans/beui_core_contract.md, steps 1 and 2 (the trait exists; `Interactive`'s props
-struct is written by this plan).
+Depends on: none. It puts `Interactive` behind the `Backend` trait with its props struct
+(plans/beui_core_contract.md, step 1).
 
 Implements decisions/beui_behaviour_lives_in_unstyled_components.md and
 decisions/beui_touch_claims_are_core_arbitration.md for input. Today `Interactive` has 58 props

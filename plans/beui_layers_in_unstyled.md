@@ -1,7 +1,7 @@
 # beui: layer policy and text selection in unstyled
 
-Depends on: plans/beui_core_contract.md, steps 1 and 2 (`Overlay`'s props struct is written by
-this plan).
+Depends on: none. It puts `Overlay` behind the `Backend` trait with its props struct
+(plans/beui_core_contract.md, step 1).
 
 Implements decisions/beui_behaviour_lives_in_unstyled_components.md for layers. The policy of the
 layer stack (modal policies and levels, focus trapping, what dismisses, where Escape and back go,
@@ -35,7 +35,7 @@ modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds pre
 ## Steps
 
 1. Core reports (press outside, Escape, back) and the inert and focus-containment mechanisms,
-   behind the `Core` trait; unstyled `Modal` drives them, and the policy code in both cores goes.
+   behind the `Backend` trait; unstyled `Modal` drives them, and the policy code in both cores goes.
 2. Popovers, sheets, toasts and menus onto the same unstyled policy; `OverlayPresence` and
    `OverlaysWithin` move to unstyled.
 3. Scrim out of `Overlay`; `window` and `shown_in` onto `Window` (which moves to unstyled).

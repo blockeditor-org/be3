@@ -1453,8 +1453,20 @@ fn PortalFixture() -> NodeId {
     }
 }
 
-/// Nodes built out of the order they are placed in, one inside another and one never placed,
-/// sorted into document order when the button is pressed.
+/// A node that says which node it is as it is built, so a screen can name it after it is
+/// gone.
+#[component]
+fn RecordedFrame(into: std::rc::Rc<std::cell::Cell<Option<NodeId>>>) -> NodeId {
+    let node = view! {
+        <Frame width=20.0 height=20.0 fill={GREEN} />
+    };
+    into.set(Some(node));
+    node
+}
+
+/// Nodes built out of the order they are placed in, one inside another, one never placed and
+/// one dropped from the document, sorted into document order when the button is pressed, one
+/// of them named twice.
 #[component]
 fn DocumentOrderFixture() -> NodeId {
     let unplaced = view! {
@@ -1470,18 +1482,25 @@ fn DocumentOrderFixture() -> NodeId {
         <Frame width=40.0 height=20.0 fill={BLUE} />
     };
     let second = view! {
-        <Frame width=40.0 padding={Sides::all(4.0)} fill={BLUE}>{inner}</Frame>
+        <Frame width=40.0 padding={Sides::all(4.0)} fill={BLUE}>
+            {inner}
+        </Frame>
     };
-    let names = [
-        (first, "first"),
-        (second, "second"),
-        (inner, "inner"),
-        (third, "third"),
-        (unplaced, "unplaced"),
-    ];
+    let dropped = std::rc::Rc::new(std::cell::Cell::new(None));
+    let shown = create_signal(true);
     let report = create_signal("Unsorted".to_owned());
+    let recorded = dropped.clone();
     let sort = move || {
-        let mut nodes = vec![unplaced, third, inner, first, second];
+        let gone = recorded.get().expect("the dropped node was built");
+        let names = [
+            (first, "first"),
+            (second, "second"),
+            (inner, "inner"),
+            (third, "third"),
+            (unplaced, "unplaced"),
+            (gone, "dropped"),
+        ];
+        let mut nodes = vec![gone, unplaced, third, inner, first, third, second];
         sort_in_document_order(&mut nodes);
         let sorted: Vec<&str> = nodes
             .iter()
@@ -1492,8 +1511,16 @@ fn DocumentOrderFixture() -> NodeId {
     };
     view! {
         <List spacing=12.0>
-            <List direction={Direction::Horizontal} spacing=8.0>{first}{second}{third}</List>
+            <List direction={Direction::Horizontal} spacing=8.0>
+                {first}
+                {second}
+                {third}
+                <Show value={shown}>
+                    <RecordedFrame into={dropped.clone()} />
+                </Show>
+            </List>
             <Text color={INK}>{report}</Text>
+            <Button id="document_order.drop" label="Drop" on_click={move || shown.set(false)} />
             <Button id="document_order.sort" label="Sort" on_click={sort} />
         </List>
     }

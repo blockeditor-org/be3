@@ -1,7 +1,7 @@
 use std::hash::Hash;
 use std::ops::Range;
 
-use crate::contract::{Active, Core};
+use crate::contract::{Active, Backend};
 use crate::reactive::NodeId;
 use crate::types::{CaretHandle, Color, Dismiss, Rect, ScrollPosition};
 

@@ -74,10 +74,10 @@ use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, Vec2};
 use std::hash::Hash;
 use std::ops::Range;
 
-/// The HTML core's side of [`crate::contract::Core`].
+/// The HTML core's side of [`crate::contract::Backend`].
 pub(crate) struct Html;
 
-impl crate::contract::Core for Html {
+impl crate::contract::Backend for Html {
     fn frame(props: crate::components::frame::FrameProps) -> beui_types::NodeId {
         frame::frame(props)
     }
