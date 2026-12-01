@@ -609,5 +609,9 @@ pub fn authorize(saved: &[be_host_base::host_state::SavedAccount]) {
     }
 }
 
+mod book;
+
+pub use book::{Answered, Book, Request, SigningIn, account_key};
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;

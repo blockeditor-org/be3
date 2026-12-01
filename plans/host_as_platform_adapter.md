@@ -3064,8 +3064,19 @@ Each step lands on its own.
          local account's edit is watched going unsaved and back, and an edit made in the step
          a stop arrives, while the counter's type module starts, is kept by the time the stop
          answers.
-       - 5d3b. `core` and `ask-core` for accounts (the `core-view`'s `accounts` and adding one),
-         moving what `root/block_stack.rs` builds for them into a crate the stack links.
+       - 5d3b. Built: `be3:stack`'s `core` (a `core-view` of the accounts, adding one and why
+         that failed, the start of `be3:root`'s) and `ask-core` (`add-account`,
+         `check-sign-in`, `cancel-sign-in`); `account-row`, `signing-in`, `browser-sign-in`,
+         `new-account` and `server-account` moved to its `types`, which `be3:root` uses.
+         What be-host's `HostCore` kept of them moved into be-host-stack's `accounts::Book`:
+         the saved accounts, adding a local one, signing in at a server (`sign_in`, answered
+         through the caller's mailbox and taken in by `answered` and `keep`), forgetting one,
+         and the rows and the sign-in as `be3:stack`'s types (`rows`, `signing_in_view`), which
+         root/block_stack.rs now shows. HostCore keeps what switching to an account starts,
+         reauthenticating, opening the sign-in page and signing out at the server. The
+         instance keeps the device's accounts in `/data/host.sqlite3`. Opening an account,
+         choosing its organization and listing its organizations wait for 5f. Tested by
+         be-host-stack's `the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one`.
        - 5d3c. Built: the manifest's `"stack": true` (be-sdk-manifest's `AppManifest::stack`,
          which, as a root's `"root": true`, allows no editors, block types or host components,
          and not both), set by crates/be-host-stack-instance; be-sdk-root's `stack::Stack`,

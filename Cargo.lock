@@ -3665,6 +3665,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-ops",
  "be-wasm-ops-bindgen",
+ "be-wasm-password",
  "serde",
 ]
 

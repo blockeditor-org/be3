@@ -7,11 +7,11 @@
 
 use be_wasm_password::Password;
 use be_wasm_root_api::{
-    AboutHost, AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, CoreCommand,
+    AboutHost, AgentCredentials, AgentRow, AgentsArea, CoreCommand,
     CoreFailure, CoreSecret, CoreView, CoreWait, DefaultServer, DiscardReason, HostedBlock,
     Invitation, Leaving, MemberRole, NewAccount, OrganizationRow, OrganizationsArea,
     OrganizationsListed, PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal,
-    SecretCommand, SessionKind, SessionRow, SessionsArea, SetAside, SigningIn, UnlockArea,
+    SecretCommand, SessionKind, SessionRow, SessionsArea, SetAside, UnlockArea,
     UnsentEdit,
 };
 use be_wasm_root_host::Root;
@@ -337,29 +337,15 @@ fn view(core: &HostCore) -> CoreView {
             ui::Screen::Sessions => Some(CoreWait::Session),
             ui::Screen::Organization => None,
         },
-        accounts: shown
-            .accounts
-            .iter()
-            .map(|account| AccountRow {
-                key: account.key.clone(),
-                name: account.name.clone(),
-                email: account.email.clone(),
-                server: (!account.local).then(|| account.server.clone()),
-                has_last_organization: account.has_last_organization,
-                current: account.current && core.signed_in,
-                organizations: account.companies.clone(),
-            })
-            .collect(),
-        signing_in: core
-            .pending_account_request
-            .as_ref()
-            .map(|pending| SigningIn {
-                browser: pending.browser.as_ref().map(|browser| BrowserSignIn {
-                    url: browser.url.clone(),
-                    code: browser.code.clone(),
-                }),
-            }),
-        account_error: core.account_error.clone(),
+        // Listed with their companies while the root shows the accounts or the organizations.
+        accounts: core.book.rows(core.signed_in.then_some(&core.account), |account| {
+            match shown.screen {
+                ui::Screen::Accounts | ui::Screen::Organizations => core.companies(account),
+                _ => Vec::new(),
+            }
+        }),
+        signing_in: core.book.signing_in_view(),
+        account_error: core.book.error.clone(),
         organizations: OrganizationsArea {
             listed: match shown.organizations.state {
                 ui::OrganizationsState::Loading => OrganizationsListed::Loading,
@@ -424,7 +410,7 @@ fn view(core: &HostCore) -> CoreView {
         reauthenticating: core.reauth.as_ref().map(|reauth| Reauthenticating {
             key: ui::account_key(&reauth.account),
             name: reauth.account.name.clone(),
-            busy: core.pending_account_request.is_some(),
+            busy: core.book.signing_in().is_some(),
             error: reauth.error.clone(),
         }),
         discarding: core

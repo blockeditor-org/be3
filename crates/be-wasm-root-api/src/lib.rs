@@ -15,6 +15,11 @@ be_wasm_ops_bindgen::generate!({
         "uuid": [u8; 16],
         "saving-state": ::be_wasm_stack_api::SavingState,
         "sync-state": ::be_wasm_stack_api::SyncState,
+        "account-row": ::be_wasm_stack_api::AccountRow,
+        "browser-sign-in": ::be_wasm_stack_api::BrowserSignIn,
+        "signing-in": ::be_wasm_stack_api::SigningIn,
+        "server-account": ::be_wasm_stack_api::ServerAccount,
+        "new-account": ::be_wasm_stack_api::NewAccount,
         "password": ::be_wasm_password::Password,
     },
     encodings: {"uuid": ::be_wasm_ops::wire::Bytes},
@@ -26,19 +31,21 @@ be_wasm_ops_bindgen::generate!({
 });
 
 /// Defined by the stack's instance, which says them (`be3:stack`).
-pub use be_wasm_stack_api::{SavingState, SyncState};
+pub use be_wasm_stack_api::{
+    AccountRow, BrowserSignIn, NewAccount, SavingState, ServerAccount, SigningIn, SyncState,
+};
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
-    AboutHost, AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn,
+    AboutHost, AgentCredentials, AgentRow, AgentsArea, BlockCatalog,
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreFailure, CoreSecret,
     CoreView, CoreWait, DefaultServer, DiscardReason, DisplayQuestion, DisplayState, EditorApp,
     HostStatistics, HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea,
-    Leaving, LockState, MemberRole, MemberRow, MembersArea, MemoryMinutes, MemoryPoint, NewAccount,
+    Leaving, LockState, MemberRole, MemberRow, MembersArea, MemoryMinutes, MemoryPoint,
     Notice, NoticeAction, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
     OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
     PlacedContent, PowerAction, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames,
-    RoleChange, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
+    RoleChange, SecretCommand, SessionKind, SessionRow, SessionsArea, SetAside,
     ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownNotices, ShownPreview, SigningIn, StagedApp, StatisticRow, UnlockArea, UnsentEdit,
+    ShownNotices, ShownPreview, StagedApp, StatisticRow, UnlockArea, UnsentEdit,
     ViewRect, ViewSize,
 };

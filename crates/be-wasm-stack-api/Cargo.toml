@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-ops-bindgen = { path = "../be-wasm-ops-bindgen" }
+be-wasm-password = { path = "../be-wasm-password" }
 serde = { version = "1", features = ["derive"] }
 
 [lints]

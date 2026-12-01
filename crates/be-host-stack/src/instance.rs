@@ -3,24 +3,126 @@
 //! (`/data`) and its type modules spawned through the sandbox it was granted. crates/be-host-stack-instance is
 //! its module, which `Entry` alone makes; a guest that does more serves `Stack` itself.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
+use be_host_base::host_state::{HostStateStore, SavedAccount, ServerLocation};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
-use be_wasm_stack_api::{SavingState, StartConfig, SyncState, guest::exports::stack};
+use be_wasm_stack_api::{
+    CoreCommand, CoreView, NewAccount, SavingState, StartConfig, SyncState,
+    guest::exports::stack,
+};
 use uuid::Uuid;
+
+use crate::accounts::{Answered, Book, LoginEvent};
+
+/// Where the instance keeps what the device keeps beside its blocks: the accounts.
+const HOST_STATE: &str = "/data/host.sqlite3";
 
 /// `be3:stack`'s calls, answered from the stack this guest runs.
 #[derive(Clone, Default)]
-pub struct Stack(Rc<Watched>);
+pub struct Stack(Rc<Served>);
 
 #[derive(Default)]
-struct Watched {
-    /// Whether the person's changes are saved, as `saving` answers, once a step counted it
-    /// (`count`).
-    saving: RefCell<Option<SavingState>>,
-    /// The `saving` calls waiting for it to change from what they saw.
-    watching: RefCell<Vec<tokio::sync::oneshot::Sender<SavingState>>>,
+struct Served {
+    /// Whether the person's changes are saved (`saving`).
+    saving: Watch<SavingState>,
+    /// What the stack shows the person (`core`).
+    core: Watch<CoreView>,
+    /// The accounts this device keeps, once a call needed them.
+    accounts: RefCell<Option<Accounts>>,
+    /// The account the stack was started for, which the accounts show as open.
+    current: RefCell<Option<SavedAccount>>,
+    /// What the sign-in in flight said, for the next step to take in.
+    heard: Rc<RefCell<VecDeque<LoginEvent>>>,
+}
+
+struct Accounts {
+    store: HostStateStore,
+    book: Book,
+}
+
+/// A value its spawner watches: answered once a step counted it, then each time it changes.
+struct Watch<T> {
+    value: RefCell<Option<T>>,
+    /// The calls waiting for it to change from what they saw.
+    watching: RefCell<Vec<tokio::sync::oneshot::Sender<T>>>,
+}
+
+impl<T> Default for Watch<T> {
+    fn default() -> Self {
+        Self {
+            value: RefCell::new(None),
+            watching: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+/// A watched value's generation, which the watch counts.
+trait Generations: Clone + PartialEq + 'static {
+    fn generation(&self) -> u64;
+    fn at(self, generation: u64) -> Self;
+}
+
+impl Generations for SavingState {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for CoreView {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl<T: Generations> Watch<T> {
+    /// Counts `now`, a change if it differs from what it held, answering those waiting on it.
+    /// Whether it answered any.
+    fn count(&self, now: T) -> bool {
+        let mut value = self.value.borrow_mut();
+        let generation = value.as_ref().map_or(0, T::generation);
+        if value
+            .as_ref()
+            .is_some_and(|value| *value == now.clone().at(generation))
+        {
+            return false;
+        }
+        let changed = now.at(generation + 1);
+        let watching = std::mem::take(&mut *self.watching.borrow_mut());
+        let answered = !watching.is_empty();
+        for watching in watching {
+            let _ = watching.send(changed.clone());
+        }
+        *value = Some(changed);
+        answered
+    }
+
+    /// The value once it differs from the generation `seen`; `served` is held while it waits,
+    /// so the watch is answered before it goes (`count`).
+    fn get(&self, seen: u64, served: Rc<Served>) -> LocalFuture<T> {
+        if let Some(value) = &*self.value.borrow()
+            && value.generation() != seen
+        {
+            let value = value.clone();
+            return Box::pin(async move { value });
+        }
+        let (answer, answered) = tokio::sync::oneshot::channel();
+        self.watching.borrow_mut().push(answer);
+        Box::pin(async move {
+            let value = answered.await;
+            drop(served);
+            value.expect("a watch is answered before it is let go of")
+        })
+    }
 }
 
 impl Stack {
@@ -39,67 +141,137 @@ impl Stack {
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<(), String> {
         executor.step(inbound, outbound)?;
-        if self.count() {
+        // What a sign-in said, which its request posted this step.
+        be_host_base::host::deliver();
+        self.take_heard();
+        let saved = self.0.saving.count(saving_now());
+        let shown = match self.0.accounts.borrow().as_ref() {
+            Some(accounts) => self.0.core.count(self.core_now(accounts)),
+            None => false,
+        };
+        if saved || shown {
             executor.step(Vec::new(), outbound)?;
         }
         Ok(())
     }
 
-    /// Counts what the stack's last changes did to its watches, answering those waiting on
-    /// them. Whether it answered any.
-    fn count(&self) -> bool {
-        let now = saving_now();
-        let mut saving = self.0.saving.borrow_mut();
-        let generation = saving.as_ref().map_or(0, |saving| saving.generation);
-        let changed = SavingState {
-            generation: generation + 1,
-            ..now
-        };
-        if saving.as_ref().is_some_and(|saving| {
-            *saving
-                == SavingState {
-                    generation,
-                    ..changed.clone()
+    /// The accounts this device keeps, read the first time a call needs them.
+    fn accounts<R>(&self, with: impl FnOnce(&mut Accounts) -> R) -> Result<R, String> {
+        let mut accounts = self.0.accounts.borrow_mut();
+        if accounts.is_none() {
+            let store = HostStateStore::open(HOST_STATE).map_err(|error| error.to_string())?;
+            let saved = store.accounts().map_err(|error| error.to_string())?;
+            *accounts = Some(Accounts {
+                store,
+                book: Book::new(saved),
+            });
+        }
+        Ok(with(accounts.as_mut().expect("read above")))
+    }
+
+    /// What the stack shows the person now, its generation for `Watch::count` to set.
+    fn core_now(&self, accounts: &Accounts) -> CoreView {
+        CoreView {
+            generation: 0,
+            // The organizations an account belongs to come with choosing one (5f).
+            accounts: accounts
+                .book
+                .rows(self.0.current.borrow().as_ref(), |_| Vec::new()),
+            signing_in: accounts.book.signing_in_view(),
+            account_error: accounts.book.error.clone(),
+        }
+    }
+
+    /// Takes in what the sign-in in flight said: an account signed in to is kept. The page
+    /// it signs in on the root opens from `signing-in`.
+    fn take_heard(&self) {
+        let heard: Vec<_> = self.0.heard.borrow_mut().drain(..).collect();
+        for event in heard {
+            // Heard only once a call read the accounts.
+            let _ = self.accounts(|accounts| {
+                if let Some(Answered::Finished(result, request)) = accounts.book.answered(event) {
+                    match result {
+                        Ok(session) => {
+                            accounts.book.keep(&accounts.store, session, &request);
+                        }
+                        Err(error) => accounts.book.error = Some(error),
+                    }
                 }
-        }) {
-            return false;
+            });
         }
-        let watching = std::mem::take(&mut *self.0.watching.borrow_mut());
-        let answered = !watching.is_empty();
-        for watching in watching {
-            let _ = watching.send(changed.clone());
-        }
-        *saving = Some(changed);
-        answered
+    }
+
+    /// Does `command`.
+    fn ask(&self, command: CoreCommand) -> Result<(), String> {
+        let heard = Rc::clone(&self.0.heard);
+        self.accounts(|accounts| match command {
+            CoreCommand::AddAccount(NewAccount::Local(name)) => {
+                // Kept; opening it is the next step's, with its organization (5f).
+                accounts.book.add_local(&accounts.store, name);
+            }
+            CoreCommand::AddAccount(NewAccount::Server(server)) => {
+                let gateway = server
+                    .gateway
+                    .and_then(|gateway| gateway.as_str().map(str::to_owned));
+                let answers = be_host_base::host::mailbox(move |event| {
+                    heard.borrow_mut().push_back(event);
+                });
+                accounts.book.sign_in(&server.url, gateway, None, answers);
+            }
+            CoreCommand::CheckSignIn => accounts.book.check_sign_in(),
+            CoreCommand::CancelSignIn => accounts.book.cancel_sign_in(),
+        })
     }
 }
 
 impl stack::Guest for Stack {
     fn start(&self, config: StartConfig) -> LocalFuture<()> {
+        *self.0.current.borrow_mut() = Some(SavedAccount {
+            server: match config.account.local {
+                true => ServerLocation::Local,
+                false => ServerLocation::Remote(config.account.server_url.clone()),
+            },
+            id: Uuid::from_bytes(config.account.account),
+            email: config.account.email.clone(),
+            name: config.account.display_name.clone(),
+            token: String::new(),
+            last_organization_id: None,
+            authorization: None,
+        });
         start(config);
         Box::pin(async {})
     }
 
     fn stop(&self) -> LocalFuture<()> {
+        *self.0.current.borrow_mut() = None;
         Box::pin(crate::stop_and_wait())
     }
 
     fn saving(&self, seen: u64) -> LocalFuture<SavingState> {
-        if let Some(saving) = &*self.0.saving.borrow()
-            && saving.generation != seen
-        {
-            let saving = saving.clone();
-            return Box::pin(async move { saving });
+        self.0.saving.get(seen, Rc::clone(&self.0))
+    }
+
+    fn core(&self, seen: u64) -> LocalFuture<CoreView> {
+        if let Err(why) = self.accounts(|_| ()) {
+            // A device whose accounts cannot be read shows why, as adding one failed.
+            let failed = CoreView {
+                generation: seen + 1,
+                accounts: Vec::new(),
+                signing_in: None,
+                account_error: Some(why),
+            };
+            return Box::pin(async move { failed });
         }
-        let (answer, answered) = tokio::sync::oneshot::channel();
-        self.0.watching.borrow_mut().push(answer);
-        // Held while it waits, so the watch it waits on is answered before it goes (`count`).
-        let watched = Rc::clone(&self.0);
-        Box::pin(async move {
-            let saving = answered.await;
-            drop(watched);
-            saving.expect("a watch is answered before it is let go of")
-        })
+        self.0.core.get(seen, Rc::clone(&self.0))
+    }
+
+    fn ask_core(&self, command: CoreCommand) -> LocalFuture<()> {
+        if let Err(why) = self.ask(command) {
+            if let Some(accounts) = &mut *self.0.accounts.borrow_mut() {
+                accounts.book.error = Some(why);
+            }
+        }
+        Box::pin(async {})
     }
 }
 

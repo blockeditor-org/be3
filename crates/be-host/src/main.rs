@@ -613,11 +613,12 @@ struct HostCore {
     host_files_failed: Option<host::Mailbox>,
 
     client_id: Uuid,
-    accounts: Vec<Account>,
+    /// The accounts this device keeps, adding one, and why that last failed: what the block
+    /// stack's instance keeps too (be-host-stack's `accounts::Book`).
+    book: accounts::Book,
     signed_in: bool,
     add_account_open: bool,
     add_account_generation: u64,
-    pending_account_request: Option<PendingAccountRequest>,
     #[cfg(not(target_arch = "wasm32"))]
     login_session_mode: bool,
     desktop: bool,
@@ -639,7 +640,6 @@ struct HostCore {
     /// each is for, until the root's host asks the shell it embeds.
     #[cfg(not(target_os = "android"))]
     root_dialogs: Vec<(Uuid, ShellDialog)>,
-    account_error: Option<String>,
     /// A local account was just made: its stack's start says so if the browser will not keep
     /// its storage.
     tell_unkept_storage: bool,
@@ -798,15 +798,6 @@ fn request<T: Send + 'static>(
     mailbox
 }
 
-struct PendingAccountRequest {
-    _answers: host::Mailbox,
-    browser: Option<accounts::BrowserLogin>,
-    _cancel: tokio::sync::oneshot::Sender<()>,
-    check_now: tokio::sync::mpsc::UnboundedSender<()>,
-    server: ServerLocation,
-    url: String,
-    authorization: Option<String>,
-}
 
 /// An invite link being opened. Its code is held across signing in or registering, so the
 /// invitation is there to accept once an account is.
@@ -974,7 +965,7 @@ impl HostCore {
         be_host_runtime::cache_code_in(data_dir.join("code-cache"));
         let host_state = HostStateStore::open(data_dir.join("host.sqlite3"))?;
         let mut core = Self::with_state(host_state)?;
-        core.workspaces = host_files::WorkspaceCache::open(&data_dir, &core.accounts);
+        core.workspaces = host_files::WorkspaceCache::open(&data_dir, core.book.accounts());
         core.programs.keep_files_in(data_dir.join("files"));
         core.data_dir = data_dir;
         Ok(core)
@@ -1008,7 +999,6 @@ impl HostCore {
     fn with_state(host_state: HostStateStore) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let client_id = host_state.client_id()?;
         let accounts = host_state.accounts()?;
-        accounts::authorize(&accounts);
         let active = host_state.active_account()?;
         let account = active
             .and_then(|(server, id)| {
@@ -1040,11 +1030,10 @@ impl HostCore {
             #[cfg(target_arch = "wasm32")]
             host_files_failed: None,
             client_id,
-            accounts,
+            book: accounts::Book::new(accounts),
             signed_in,
             add_account_open: false,
             add_account_generation: 0,
-            pending_account_request: None,
             #[cfg(not(target_arch = "wasm32"))]
             login_session_mode: false,
             desktop: false,
@@ -1057,7 +1046,6 @@ impl HostCore {
             root_opens: Vec::new(),
             #[cfg(not(target_os = "android"))]
             root_dialogs: Vec::new(),
-            account_error: None,
             tell_unkept_storage: false,
             organization: None,
             organizations: Vec::new(),
@@ -1483,9 +1471,9 @@ impl HostCore {
             return Vec::new();
         }
         let signing_in = self
-            .pending_account_request
-            .as_ref()
-            .is_some_and(|pending| pending.browser.is_none());
+            .book
+            .signing_in()
+            .is_some_and(|signing_in| signing_in.browser.is_none());
         [
             (signing_in, "an account request is pending"),
             (
@@ -1546,7 +1534,8 @@ impl HostCore {
             None => ServerLocation::Local,
         };
         if let Some(account) = self
-            .accounts
+            .book
+            .accounts()
             .iter()
             .find(|account| account.server == server)
             .cloned()
@@ -1673,120 +1662,54 @@ impl HostCore {
         }
     }
 
-    fn account_by_key(&self, key: &str) -> Option<Account> {
-        self.accounts
-            .iter()
-            .find(|account| ui::account_key(account) == key)
-            .cloned()
+    /// The companies `account` belongs to, by name, as the device last listed them.
+    fn companies(&self, account: &SavedAccount) -> Vec<String> {
+        self.workspaces
+            .workspaces(&account.server.url(), account.id)
+            .into_iter()
+            .filter(|organization| organization.kind == be_block_protocol::OrganizationKind::Company)
+            .map(|organization| organization.name)
+            .collect()
     }
 
-    /// Signs in: as a new local account made on this device (`create_local_account`), or at the
-    /// form's server with `token` when given, and through the browser otherwise.
+    fn account_by_key(&self, key: &str) -> Option<Account> {
+        self.book.by_key(key)
+    }
+
+    /// Signs in: as a new local account made on this device, or at the form's server with
+    /// `token` when given, and through the browser otherwise.
     fn begin_account_request(&mut self, form: AccountForm, token: Option<String>) {
         if !form.remote {
-            self.create_local_account(form.display_name);
+            if let Some(saved) = self.book.add_local(&self.host_state, form.display_name) {
+                self.server_url = String::new();
+                self.add_account_open = false;
+                self.tell_unkept_storage = true;
+                self.switch_account(saved);
+            }
             return;
         }
-        let url = form.remote_url.trim().trim_end_matches('/').to_owned();
-        if url.is_empty() {
-            self.account_error = Some("a server address is required".to_owned());
-            return;
-        }
-        let server = ServerLocation::Remote(url.clone());
-        let authorization =
-            Some(form.authorization.trim().to_owned()).filter(|header| !header.is_empty());
-        be_block_client::authorize(&url, authorization.clone());
-        let requested = url.clone();
-        let default = platform::default_account_server();
-        let auth_url = default
-            .filter(|server| server.api_url == url)
-            .map(|server| server.auth_url)
-            .unwrap_or_else(|| format!("{}/auth", accounts::link_base(&url)));
-        let (answers, post) = desk().mailbox(HostCore::account_answered);
-        let (cancel, cancelled) = tokio::sync::oneshot::channel();
-        let (check_now, checks) = tokio::sync::mpsc::unbounded_channel();
-        platform::spawn_request(async move {
-            let notify = post.clone();
-            let result = if let Some(token) = token {
-                accounts::token_login(requested, token)
-                    .await
-                    .map_err(|error| error.to_string())
-            } else {
-                accounts::browser_login(
-                    requested,
-                    auth_url,
-                    move |browser| notify.send(accounts::LoginEvent::Browser(browser)),
-                    checks,
-                    Box::pin(async {
-                        let _ = cancelled.await;
-                    }),
-                )
-                .await
-            };
-            post.send(accounts::LoginEvent::Finished(result));
-        });
-        self.account_error = None;
-        self.pending_account_request = Some(PendingAccountRequest {
-            _answers: answers,
-            browser: None,
-            _cancel: cancel,
-            check_now,
-            server,
-            url,
-            authorization,
-        });
-    }
-
-    /// A local account, which has no server (guides/hosting.md, Local accounts and the default server): its id, its identity and
-    /// its one organization are made on this device, the organization under the account's own
-    /// id, and it signs in at once. Its key is kept in plaintext beside its data, as a device
-    /// that holds everything it has has nothing a phrase would protect.
-    fn create_local_account(&mut self, display_name: String) {
-        let id = Uuid::now_v7();
-        let saved = SavedAccount {
-            server: ServerLocation::Local,
-            id,
-            email: String::new(),
-            name: display_name,
-            token: String::new(),
-            last_organization_id: None,
-            authorization: None,
-        };
-        let identity = be_block_keys::RecoveryPhrase::generate()
-            .secret()
-            .to_bytes();
-        let kept = self
-            .host_state
-            .save_account(&saved)
-            .and_then(|()| self.host_state.set_identity(&saved, identity));
-        if let Err(error) = kept {
-            self.account_error = Some(error.to_string());
-            return;
-        }
-        self.accounts = self.host_state.accounts().unwrap_or_else(|error| {
-            self.account_error = Some(error.to_string());
-            Vec::new()
-        });
-        self.account_error = None;
-        self.server_url = String::new();
-        self.add_account_open = false;
-        self.tell_unkept_storage = true;
-        self.switch_account(saved);
+        self.book.sign_in(
+            &form.remote_url,
+            Some(form.authorization),
+            token,
+            desk().mailbox(HostCore::account_answered),
+        );
     }
 
     fn account_answered(&mut self, event: accounts::LoginEvent) {
-        let result = match event {
-            accounts::LoginEvent::Browser(browser) => {
+        let (result, request) = match self.book.answered(event) {
+            Some(accounts::Answered::Browser(browser)) => {
                 #[cfg(not(target_arch = "wasm32"))]
                 if !self.login_session_mode {
-                    self.account_error = platform::open_browser(&browser.url).err();
+                    self.book.error = platform::open_browser(&browser.url).err();
                 }
-                self.pending_account_request.as_mut().unwrap().browser = Some(browser);
+                #[cfg(target_arch = "wasm32")]
+                let _ = browser;
                 return;
             }
-            accounts::LoginEvent::Finished(result) => result,
+            Some(accounts::Answered::Finished(result, request)) => (result, request),
+            None => return,
         };
-        let pending = self.pending_account_request.take().unwrap();
         if self.reauth.is_some() {
             self.add_account_open = false;
             self.finish_reauth_request(result);
@@ -1794,34 +1717,13 @@ impl HostCore {
         }
         match result {
             Ok(session) => {
-                let saved = SavedAccount {
-                    server: pending.server.clone(),
-                    id: session.account,
-                    email: session.email,
-                    name: session.display_name,
-                    token: session.token,
-                    last_organization_id: self
-                        .accounts
-                        .iter()
-                        .find(|account| {
-                            account.server == pending.server && account.id == session.account
-                        })
-                        .and_then(|account| account.last_organization_id),
-                    authorization: pending.authorization.clone(),
-                };
-                if let Err(error) = self.host_state.save_account(&saved) {
-                    self.account_error = Some(error.to_string());
-                    return;
+                if let Some(saved) = self.book.keep(&self.host_state, session, &request) {
+                    self.server_url = request.url;
+                    self.add_account_open = false;
+                    self.switch_account(saved);
                 }
-                self.accounts = self.host_state.accounts().unwrap_or_else(|error| {
-                    self.account_error = Some(error.to_string());
-                    Vec::new()
-                });
-                self.server_url = pending.url;
-                self.add_account_open = false;
-                self.switch_account(saved);
             }
-            Err(error) => self.account_error = Some(error),
+            Err(error) => self.book.error = Some(error),
         }
     }
 
@@ -1829,7 +1731,7 @@ impl HostCore {
         if choose_organization {
             account.last_organization_id = None;
             if let Err(error) = self.host_state.set_last_organization(&account, None) {
-                self.account_error = Some(error.to_string());
+                self.book.error = Some(error.to_string());
             }
         }
         self.switch_account(account);
@@ -1849,21 +1751,17 @@ impl HostCore {
         // A local account has no server to sign out of.
         if account.server != ServerLocation::Local {
             #[cfg(target_arch = "wasm32")]
-            web_push::sign_out(url, token, self.accounts.len() <= 1);
+            web_push::sign_out(url, token, self.book.accounts().len() <= 1);
             #[cfg(target_os = "android")]
-            android_push::sign_out(&self.host_state, url, token, self.accounts.len() <= 1);
+            android_push::sign_out(&self.host_state, url, token, self.book.accounts().len() <= 1);
             #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
             platform::spawn_request(async move {
                 let _ = accounts::logout(url, token, None).await;
             });
         }
-
-        if let Err(error) = self.host_state.remove_account(account) {
-            self.account_error = Some(error.to_string());
+        if !self.book.forget(&self.host_state, account) {
             return;
         }
-        self.accounts
-            .retain(|saved| saved.server != account.server || saved.id != account.id);
         if self.account.server == account.server && self.account.id == account.id {
             self.signed_in = false;
         }
@@ -2133,7 +2031,7 @@ impl HostCore {
             return;
         };
         let account = reauth.account.clone();
-        if self.pending_account_request.is_some() {
+        if self.book.signing_in().is_some() {
             return;
         }
         let ServerLocation::Remote(url) = account.server else {
@@ -2181,13 +2079,7 @@ impl HostCore {
                     self.reauth = Some(reauth);
                     return;
                 }
-                if let Some(saved) = self
-                    .accounts
-                    .iter_mut()
-                    .find(|saved| saved.server == updated.server && saved.id == updated.id)
-                {
-                    *saved = updated.clone();
-                }
+                self.book.update(&updated);
                 if self.account.server == updated.server && self.account.id == updated.id {
                     self.account.token = updated.token;
                 }
@@ -2228,7 +2120,7 @@ impl HostCore {
         self.reauth = None;
         self.signed_in = false;
         if let Err(error) = self.host_state.clear_active_account() {
-            self.account_error = Some(error.to_string());
+            self.book.error = Some(error.to_string());
         }
     }
 
@@ -2305,13 +2197,8 @@ impl HostCore {
         self.keys.cancel_pairing();
         self.organization = Some(organization.clone());
         self.account.last_organization_id = Some(organization.id);
-        if let Some(saved) = self
-            .accounts
-            .iter_mut()
-            .find(|saved| saved.server == self.account.server && saved.id == self.account.id)
-        {
-            saved.last_organization_id = Some(organization.id);
-        }
+        let account = self.account.clone();
+        self.book.update(&account);
         if let Err(error) = self
             .host_state
             .set_last_organization(&self.account, Some(organization.id))
@@ -2448,7 +2335,7 @@ impl HostCore {
         self.server_url = server_url;
         self.signed_in = true;
         if let Err(error) = self.host_state.set_active_account(&self.account) {
-            self.account_error = Some(error.to_string());
+            self.book.error = Some(error.to_string());
         }
         self.resume_organization();
     }
@@ -4085,7 +3972,7 @@ impl HostCore {
     }
 
     fn warm_apps(&mut self) {
-        let opening = self.signed_in || self.pending_account_request.is_some();
+        let opening = self.signed_in || self.book.signing_in().is_some();
         if !opening || std::mem::replace(&mut self.warmed, true) {
             return;
         }
@@ -4308,40 +4195,34 @@ impl HostCore {
                 }
             }
             UiCommand::OpenAddAccount => {
-                self.account_error = None;
+                self.book.error = None;
                 self.add_account_open = true;
                 self.add_account_generation += 1;
             }
             UiCommand::SubmitAccount(form) => {
-                if self.pending_account_request.is_none() {
+                if self.book.signing_in().is_none() {
                     self.begin_account_request(form, None);
                 }
             }
             UiCommand::OpenLoginBrowser => {
                 if let Some(browser) = self
-                    .pending_account_request
-                    .as_ref()
-                    .and_then(|pending| pending.browser.as_ref())
+                    .book
+                    .signing_in()
+                    .and_then(|signing_in| signing_in.browser.as_ref())
                 {
-                    self.account_error = platform::open_browser(&browser.url).err();
+                    self.book.error = platform::open_browser(&browser.url).err();
                 }
             }
-            UiCommand::CheckLoginNow => {
-                if let Some(pending) = &self.pending_account_request {
-                    let _ = pending.check_now.send(());
-                }
-            }
+            UiCommand::CheckLoginNow => self.book.check_sign_in(),
             UiCommand::RetryAccount => {
-                self.pending_account_request = None;
-                self.account_error = None;
+                self.book.cancel_sign_in();
                 if self.reauth.is_some() {
                     self.begin_reauth_request();
                 }
             }
             UiCommand::CloseAddAccount => {
                 self.add_account_open = false;
-                self.pending_account_request = None;
-                self.account_error = None;
+                self.book.cancel_sign_in();
             }
             UiCommand::ReloadOrganizations => {
                 self.organizations_loaded = false;
@@ -4402,7 +4283,7 @@ impl HostCore {
             UiCommand::SwitchAccount | UiCommand::ManageAccounts => {
                 self.signed_in = false;
                 if let Err(error) = self.host_state.clear_active_account() {
-                    self.account_error = Some(error.to_string());
+                    self.book.error = Some(error.to_string());
                 }
             }
             UiCommand::LogOutCurrent => {
@@ -4633,21 +4514,14 @@ impl HostCore {
         };
         let listed = matches!(screen, ui::Screen::Accounts | ui::Screen::Organizations);
         let companies = |account: &SavedAccount| -> Vec<String> {
-            if !listed {
-                return Vec::new();
+            match listed {
+                true => self.companies(account),
+                false => Vec::new(),
             }
-            let url = account.server.url();
-            self.workspaces
-                .workspaces(&url, account.id)
-                .into_iter()
-                .filter(|organization| {
-                    organization.kind == be_block_protocol::OrganizationKind::Company
-                })
-                .map(|organization| organization.name)
-                .collect()
         };
         let accounts: Vec<_> = self
-            .accounts
+            .book
+            .accounts()
             .iter()
             .map(|account| {
                 ui::account_row(
@@ -4670,18 +4544,18 @@ impl HostCore {
                 unsaved: be_status.unsaved + be_status.kept,
             },
             accounts,
-            account_error: self.account_error.clone(),
+            account_error: self.book.error.clone(),
             add_account: ui::AddAccountView {
                 open: self.add_account_open,
                 generation: self.add_account_generation,
-                pending: self.pending_account_request.is_some(),
+                pending: self.book.signing_in().is_some(),
                 browser: self
-                    .pending_account_request
-                    .as_ref()
-                    .and_then(|pending| pending.browser.clone()),
+                    .book
+                    .signing_in()
+                    .and_then(|signing_in| signing_in.browser.clone()),
                 error: self
                     .add_account_open
-                    .then(|| self.account_error.clone())
+                    .then(|| self.book.error.clone())
                     .flatten(),
             },
             account: ui::account_row(&self.account, true, companies(&self.account)),
@@ -4724,7 +4598,7 @@ impl HostCore {
                 .map(|account| account.name.clone()),
             reauth: self.reauth.as_ref().map(|reauth| ui::ReauthView {
                 name: reauth.account.name.clone(),
-                busy: self.pending_account_request.is_some(),
+                busy: self.book.signing_in().is_some(),
                 error: reauth.error.clone(),
             }),
             status: ui::StatusView {
