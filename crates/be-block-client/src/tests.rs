@@ -323,6 +323,7 @@ mod an_owner_s_offline_save_while_the_server_withholds_its_revocation_is_kept_an
 mod an_owner_s_revocation_whose_write_was_lost_is_sent_again_by_the_next_read;
 mod an_administrators_revocation_on_the_organizations_authority_whose_write_was_lost_is_sent_again;
 mod a_managers_revocation_on_a_block_above_whose_write_was_lost_is_sent_again;
+mod two_lost_revocations_to_one_log_that_go_through_are_told_once;
 mod a_member_removal_whose_write_was_lost_and_is_refused_when_sent_again_is_told_to_have_not_gone_through;
 mod an_administrators_removal_whose_write_was_lost_is_sent_again_by_a_read_of_the_organization;
 mod an_administrators_removal_whose_write_was_lost_while_the_organization_moved_on_is_told_for_every_log;
@@ -1316,10 +1317,21 @@ async fn lose_first_write<T>(
     relay: &std::sync::Arc<be_block_fault_relay::Relay>,
     sending: impl std::future::Future<Output = T>,
 ) -> T {
+    lose_write(relay, |_| true, sending).await
+}
+
+/// As `lose_first_write`, holding back the first write whose ops `matching` picks.
+async fn lose_write<T>(
+    relay: &std::sync::Arc<be_block_fault_relay::Relay>,
+    matching: impl Fn(&[be_block_protocol::Op]) -> bool + Send + 'static,
+    sending: impl std::future::Future<Output = T>,
+) -> T {
     let watching = std::sync::Arc::downgrade(relay);
     let fired = std::sync::atomic::AtomicBool::new(false);
-    let mut writes = relay.count(move |method, _| {
+    let mut writes = relay.count(move |method, args| {
         let write = method == be_block_protocol::__args::SERVER_WRITE
+            && be_wasm_ops::decode::<be_block_protocol::__args::ServerWriteArgs>(args)
+                .is_some_and(|written| matching(&written.ops))
             && !fired.swap(true, std::sync::atomic::Ordering::Relaxed);
         if write && let Some(relay) = watching.upgrade() {
             relay.hold_requests(true);
