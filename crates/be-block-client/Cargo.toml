@@ -42,7 +42,13 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["loggin
 tokio-tungstenite = { version = "0.23", features = ["rustls-tls-webpki-roots"] }
 webpki-roots = "0.26"
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
+# A guest (the block stack's instance): the network is the capability its spawner grants it.
+[target.'cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))'.dependencies]
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+
+# The browser's program (wasm32-wasip1-threads, whose target has atomics), on the page's
+# WebSocket and fetch.
+[target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
 futures-channel = "0.3"
 js-sys = "0.3"
 wasm-bindgen = "0.2"
@@ -63,6 +69,8 @@ web-sys = { version = "0.3", features = [
 ] }
 
 [dev-dependencies]
+be-block-client-guest-testing = { path = "../be-block-client-guest-testing" }
+be-wasm-host = { path = "../be-wasm-host" }
 be-server = { path = "../be-server" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-block-fault-relay = { path = "../be-block-fault-relay" }

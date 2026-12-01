@@ -74,7 +74,14 @@ macOS releases must move to a Mac worker before anything ships.
 wgpu's `custom` one, so the `guest` constraint (`buck/constraints`) tells them apart and
 the facts have a plan for each. Every guest, pure or not, is built in `wasi_guest`'s plan, so a
 crate they share compiles once. `wasm32_bindgen` is the gpu shim's, wasm-bindgen code and not a
-guest. Likewise the `html` constraint makes `wasi_html` and
+guest. Code compiled for `wasi_guest` gets `--cfg be_guest` (`_core_flags` in
+buck/cargo/defs.bzl), since `target_arch = "wasm32"` alone is the browser's program too: a crate
+with a half for each says `be_guest` for the guest's and `all(target_arch = "wasm32",
+not(be_guest))` for the browser's (be-block-client's transport and clock). A Cargo.toml cannot
+read a rustc cfg, so its dependencies for a guest go under `cfg(all(target_arch = "wasm32",
+not(target_feature = "atomics")))` and the browser's under `cfg(all(target_arch = "wasm32",
+target_feature = "atomics"))`: wasm32-wasip1-threads has atomics, a guest's wasm32-wasip1 none.
+Likewise the `html` constraint makes `wasi_html` and
 `linux_x86_64_html`, whose plans are run with `RUSTFLAGS="--cfg beui_html"` over the packages
 `HTML` in `crates/be-tool-buck/src/plan.rs` names (guides/beui/core.md, Cores). Code picks a core
 with `if CORE == Core::Html`; be-tool-fix-rust-source rejects `#[cfg(beui_html)]` outside beui,

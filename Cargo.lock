@@ -1267,6 +1267,7 @@ name = "be-block-client"
 version = "0.1.0"
 dependencies = [
  "be-block",
+ "be-block-client-guest-testing",
  "be-block-commit",
  "be-block-content",
  "be-block-fault-relay",
@@ -1284,6 +1285,7 @@ dependencies = [
  "be-type-text",
  "be-type-workspace",
  "be-wasm-capabilities-api",
+ "be-wasm-host",
  "be-wasm-ops",
  "futures-channel",
  "futures-util",
@@ -1304,6 +1306,25 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "webpki-roots 0.26.11",
+]
+
+[[package]]
+name = "be-block-client-guest-testing"
+version = "0.1.0"
+dependencies = [
+ "be-block-client",
+ "be-block-content",
+ "be-block-graph",
+ "be-block-keys",
+ "be-block-store",
+ "be-lib-build-id",
+ "be-type-text",
+ "be-type-workspace",
+ "be-wasm-guest-abi",
+ "be-wasm-ops",
+ "postcard",
+ "serde",
+ "uuid",
 ]
 
 [[package]]

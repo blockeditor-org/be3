@@ -2811,6 +2811,15 @@ Each step lands on its own.
      under their own cfg (the web program's). be-block-client builds for the guest. Tested with a
      guest peer, spawned with grants, that signs into a harness server (`be-host-server`) and
      syncs a block another peer then reads.
+     Built: `--cfg be_guest` for `buck/constraints:guest`, a guest's dependencies under
+     `not(target_feature = "atomics")` (guides/buck2.md); be-block-client's `transport/guest.rs`
+     (websockets only, its `Reader` fed by a task of its own so a `next` the connection drops
+     loses nothing) and its clock's guest half, sleeping through `timers`. A guest linking SQLite
+     is linked standalone, since the base library exports none of `strspn`, `strcspn` and
+     `localtime_r`. Tested by be-block-client's `in_a_guest::tests`, which spawns
+     `be-block-client-guest-testing` with the network, timers and a directory granted, served by
+     `net::Native`: its peer signs in to a be-server on this machine as another device, keeps
+     its refs database in `/data`, makes a text block, and a native peer reads its text.
    - 5d. The stack as a guest: be-host-base and be-host-stack build for the guest, the worker on
      the guest's executor in place of tokio's `LocalSet` (only tokio's `sync` stays), its type
      modules spawned through `be3:sandbox` (granted to the stack: compiling none, spawning a

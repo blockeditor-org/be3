@@ -151,6 +151,7 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [
+                "default",
                 "store",
             ],
             "test_deps": [],

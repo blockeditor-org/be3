@@ -16,6 +16,7 @@ members = [
     "crates/be-sdk-type-testing",
     "crates/be-tool-cli",
     "crates/be-block-client",
+    "crates/be-block-client-guest-testing",
     "crates/be-block-commit",
     "crates/be-lib-dmabuf",
     "crates/be-tool-drive",
@@ -266,7 +267,7 @@ version = "0.1.0"
 license = "MIT"
 
 [workspace.lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(beui_html)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(beui_html)", "cfg(be_guest)"] }
 
 [workspace.lints.clippy]
 too_many_arguments = "allow"

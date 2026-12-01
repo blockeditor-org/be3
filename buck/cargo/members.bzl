@@ -33,6 +33,7 @@ members = [
     "crates/be-app-workspace-index",
     "crates/be-block",
     "crates/be-block-client",
+    "crates/be-block-client-guest-testing",
     "crates/be-block-commit",
     "crates/be-block-content",
     "crates/be-block-fault-relay",
