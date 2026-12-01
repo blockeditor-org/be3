@@ -124,8 +124,10 @@ impl Served {
         }
     }
 
-    /// Whether its `settled` is answered now: it stopped, or it has nothing left to do. Called
-    /// once what it sent was taken into `received` and answered to a waiting `next`.
+    /// Whether its `settled` is answered now: it stopped, or it has nothing left to do, its
+    /// self-woken follow-up steps included (`Instance::unsettled`). Called once what it sent was
+    /// taken into `received` and answered to a waiting `next`; frames left there with no `next`
+    /// are not counted, so the guest asks `next` again in the step that took the last.
     fn settled(&self) -> bool {
         self.instance.as_ref().map_or(true, |instance| instance.unsettled().is_none())
     }

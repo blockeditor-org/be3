@@ -1,0 +1,55 @@
+use std::convert::Infallible;
+
+use super::*;
+
+mod a_step_that_changes_what_granted_interfaces_do_wakes_the_spawner;
+
+/// A guest that sends nothing and never wakes itself.
+struct Quiet;
+
+impl Runnable for Quiet {
+    type Presented = Infallible;
+
+    fn start(&mut self) -> Result<Produced<Infallible>, String> {
+        Ok(Produced::sent(Vec::new(), Default::default()))
+    }
+
+    fn step(&mut self, _: Vec<Vec<u8>>) -> Result<Produced<Infallible>, String> {
+        Ok(Produced::sent(Vec::new(), Default::default()))
+    }
+
+    fn take_wake(&mut self) -> bool {
+        false
+    }
+
+    fn on_wake(&self, _: Wake) {}
+
+    fn stop(&mut self) {}
+}
+
+/// An interface whose work is whatever the test sets.
+struct Working(Arc<Mutex<Option<&'static str>>>);
+
+impl Interface for Working {
+    fn accepts(&self, _: &Started) -> bool {
+        false
+    }
+
+    fn serves(&self, _: OpId) -> bool {
+        false
+    }
+
+    fn call(&mut self, _: Started, _: &mut Connection) {}
+
+    fn canceled(&mut self, _: OpId, _: &mut Connection) {}
+
+    fn poll(&mut self, _: &mut Connection) {}
+
+    fn unsettled(&self) -> Option<&'static str> {
+        *self.0.lock().unwrap()
+    }
+
+    fn holds(&self) -> usize {
+        0
+    }
+}

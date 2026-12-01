@@ -578,6 +578,8 @@ pub(crate) struct Capable<R> {
     serving: Option<Serving>,
     /// What its interfaces are doing, as of its latest step, for its spawner's thread.
     granted: Granted,
+    /// Whether that changed in a step whose end has not been reported yet (`take_wake`).
+    changed: bool,
 }
 
 /// What an instance's granted interfaces are doing, written on its thread as each step ends and
@@ -585,7 +587,7 @@ pub(crate) struct Capable<R> {
 /// whose work ends asks for a step, which writes it again.
 pub(crate) type Granted = Arc<Mutex<Interfaces>>;
 
-#[derive(Default)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Interfaces {
     /// Why they have work left (`Interface::unsettled`), or answers wait for the instance.
     pub(crate) unsettled: Option<&'static str>,
@@ -602,6 +604,7 @@ impl<R> Capable<R> {
             guest,
             serving,
             granted,
+            changed: false,
         }
     }
 
@@ -612,13 +615,16 @@ impl<R> Capable<R> {
                 serving.inbox.step();
             }
             let interfaces = &serving.interfaces;
-            *self.granted.lock().unwrap_or_else(PoisonError::into_inner) = Interfaces {
+            let now = Interfaces {
                 unsettled: match serving.ready.is_empty() {
                     true => interfaces.iter().find_map(|interface| interface.unsettled()),
                     false => Some("answers wait for the instance's next step"),
                 },
                 holds: interfaces.iter().map(|interface| interface.holds()).sum(),
             };
+            let mut granted = self.granted.lock().unwrap_or_else(PoisonError::into_inner);
+            self.changed |= *granted != now;
+            *granted = now;
         }
         produced
     }
@@ -647,8 +653,10 @@ impl<R: Runnable> Runnable for Capable<R> {
         Ok(self.produced(produced))
     }
 
+    /// A step that changed what its interfaces are doing wakes the spawner, which reads it, even
+    /// when the step sent nothing (a quiet `Event::Ran` otherwise wakes no one).
     fn take_wake(&mut self) -> bool {
-        self.guest.take_wake()
+        self.guest.take_wake() | std::mem::take(&mut self.changed)
     }
 
     fn on_wake(&self, wake: Wake) {
@@ -795,3 +803,6 @@ mod timer {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
