@@ -2871,21 +2871,36 @@ Each step lands on its own.
          before it spawns the second.
        - 5d2b. Built: its type modules spawned through `be3:sandbox`, replacing
          `run_in_process`. be-block-type-host's guest `sandboxed` source is a `Channel` over an
-         `Instance` (frames sent answered as `Event::Stepped`, the module's own as `Event::Ran`,
-         the instance let go of with the channel); `types::staged` uses it in a guest, under a
-         tag of the module's name and the build until 5d3 hands in `NAME.sha256`. A host hands a
+         `Instance` (a step in flight from the frames sent until the instance's `settled`
+         answers, then `Event::Stepped`; the module's own frames as `Event::Ran`; the instance
+         let go of with the channel, even mid-step); `types::staged` uses it in a guest, under a
+         tag of the module's name and the build id until 5d3a hands in `NAME.sha256`, so
+         meanwhile a module rebuilt under the same build id (or none, where the guest reads
+         none) would accept a replica state an older one saved. Settledness reaches across the
+         grant: `instance.settled` is answered once the instance has nothing left to do, and
+         be-wasm-host's `Instance::unsettled` holds while an interface it was granted has work
+         left (`Interface::unsettled`, written as each of its steps ends), so a root waiting for
+         the stack to settle waits for its type modules' steps. A host hands a
          stack its apps with `discovery::Read::new` and `adopt`; a type module that declares its
          types starts as a block needs it, so a guest waits for `provided`, not `is_known`,
          before it makes one. Tested by be-host-stack's `in_a_guest::tests` (a local account,
          no harness server yet; the counter's own `:module` through
-         `be_wasm_sandbox_host::type_module_sandbox`) and be-wasm-sandbox-host's
-         `an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else`. The design:
+         `be_wasm_sandbox_host::type_module_sandbox`; a stopped stack's type module goes with it)
+         and be-wasm-sandbox-host's
+         `an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else` and
+         `a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes`.
+         While plugins are trusted, a granted sandbox bounds neither the memory a type module
+         asks for (`config.memory-limit`) nor how many it spawns. Left for later: `net` and
+         `timers` become granted `Interface`s too, so a policy for untrusted plugins hooks one
+         place. The design:
          - The sandbox is a grant like `net` (`grant.sandbox`), answered at the instance's end
            as 5a's capabilities are, so the stack's modules start without its spawner's steps:
            be-wasm-host's `Capable` takes a list of granted interfaces beside its own
-           (`capabilities::Interface`: `accepts` a start, `call`, `canceled`, `poll`), and
-           be-wasm-sandbox-host's `Server` is one, made per instance by the root's server
-           (`Capabilities::sandbox`), waking the instance through its inbox.
+           (`capabilities::Interface`: `accepts` a start, `serves` an op, which routes its
+           cancels and credits and keeps the parent of a call on its resource, `call`,
+           `canceled`, `poll`, `unsettled`, `holds`), and be-wasm-sandbox-host's `Server` is
+           one, made per instance from the root's `Capabilities::type_modules`, waking the
+           instance through its inbox. It refuses any grant (`TYPE_MODULES_ONLY`).
          - A type module is a pure guest staged beside its app: `source` gains
            `type-module({app, seed})`, which the loader maps to the manifest's `block_types`
            module (`NAME.wasm`) and the sandbox spawns as be-block-type-host's `wasm` does,

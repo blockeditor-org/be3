@@ -87,6 +87,8 @@ struct Inner {
     parent: Cell<Option<OpId>>,
     request: Cell<Option<OpId>>,
     dispatch: RefCell<Option<Dispatch>>,
+    /// Asks the guest's host for a step (`set_waker`).
+    wake: RefCell<Option<Box<dyn Fn()>>>,
     /// Which executor this is, unique in the process (`executor`).
     id: u64,
 }
@@ -138,6 +140,7 @@ impl Executor {
                 parent: Cell::new(None),
                 request: Cell::new(None),
                 dispatch: RefCell::new(Some(dispatch)),
+                wake: RefCell::new(None),
                 id: {
                     static NEXT: std::sync::atomic::AtomicU64 =
                         std::sync::atomic::AtomicU64::new(1);
@@ -165,13 +168,23 @@ impl Executor {
         }
     }
 
-    /// Runs `run` with this executor current and settles what it started. The frames that work
-    /// sends wait in the connection until the next `step` takes them, so call it before that
-    /// step, not after: after, they wait for whatever steps the guest next.
+    /// What asks the guest's host for a step: the guest's waker. Work done outside a step
+    /// (`enter`) that sends frames calls it, so a step takes them.
+    pub fn set_waker(&self, wake: impl Fn() + 'static) {
+        *self.inner.wake.borrow_mut() = Some(Box::new(wake));
+    }
+
+    /// Runs `run` with this executor current and settles what it started. Frames the work sent
+    /// go out with the next `step`, which the waker (`set_waker`) asks for.
     pub fn enter<R>(&self, run: impl FnOnce() -> R) -> R {
         let _entered = Entered::enter(&self.inner);
         let result = run();
         self.inner.settle();
+        if self.inner.connection.borrow().has_outbound()
+            && let Some(wake) = &*self.inner.wake.borrow()
+        {
+            wake();
+        }
         result
     }
 }

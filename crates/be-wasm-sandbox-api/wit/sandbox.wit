@@ -119,6 +119,13 @@ interface sandbox {
         /// at least one, or why it stopped: it could not start, trapped or
         /// panicked. Once it stopped, every later call fails the same way.
         next: async func() -> result<list<list<u8>>, string>;
+        /// Answered once it has nothing left to do with what it was sent: no frames wait for it
+        /// to start or for a step, and no step on them is in flight. What it sent is answered to
+        /// a `next` waiting first; frames no `next` waits for are the spawner's to take, not
+        /// work left. Answered at once for one that stopped. A spawner that is settled
+        /// only when its instances are (the block stack, whose type modules are instances of
+        /// their own) counts a step it sent in flight until this answers.
+        settled: async func();
     }
 }
 

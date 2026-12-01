@@ -27,6 +27,7 @@ fn an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else() {
                 &format!("type {}", be_wasm_guest_echo::APP_ID),
                 &format!("app {} {ECHO_ENTRY}", be_wasm_guest_echo::APP_ID),
                 "compile",
+                &format!("granting {}", be_wasm_guest_echo::APP_ID),
             ],
         )
         .await
@@ -37,4 +38,9 @@ fn an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else() {
     );
     assert_eq!(reports[1], format!("failed {TYPE_MODULES_ONLY}"));
     assert_eq!(reports[2], format!("failed {TYPE_MODULES_ONLY}"));
+    assert_eq!(
+        reports[3],
+        format!("failed {TYPE_MODULES_ONLY}"),
+        "an instance granted the sandbox may grant nothing, refused before the spawn"
+    );
 }

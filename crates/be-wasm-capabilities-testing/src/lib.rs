@@ -9,8 +9,13 @@
 //!   and reports what it heard back, `heard TEXT`;
 //! - `listen URL`: opens a WebSocket to URL and, without asking whether it opened, reports what
 //!   its next message is, `heard TEXT`, or that it ended, `ended` or `failed` and why;
-//! - `type APP`: spawns APP's type module through the sandbox it was granted, sends it `hello`
-//!   and reports `typed TEXT` for the frame it answered with;
+//! - `type APP`: spawns APP's type module through the sandbox it was granted, sends it `hello`,
+//!   waits for it to settle and reports `typed TEXT` for the frame it answered with;
+//! - `granting APP`: spawns APP's type module granting it timers, and reports `spawned` once it
+//!   started, or why not;
+//! - `hang APP`: spawns APP's type module, waits for it to start, sends it the echo guest's `hang`
+//!   and reports `hanging`, keeping the instance mid-step until `let-go`, which drops it and
+//!   reports `let go`;
 //! - `app APP MODULE` and `compile`: spawn a staged app's module, and compile the bytes `hello`,
 //!   reporting `spawned` and `compiled`, or why not;
 //! - `fetch URL`: GETs URL with the same header and reports `fetched STATUS BODY`;
@@ -22,7 +27,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_sandbox_api::{
     guest::sandbox::{Instance, compile},
-    sandbox::{Config, Source, StagedModule, TypeModule},
+    sandbox::{Config, Grant, Source, StagedModule, TypeModule},
 };
 use be_wasm_capabilities_api::{
     guest::{net, timers},
@@ -59,15 +64,38 @@ pub fn command(command: &str) -> Vec<u8> {
 
 type Reports = Rc<RefCell<Vec<Vec<u8>>>>;
 
+thread_local! {
+    /// The type module `hang` keeps mid-step, until `let-go`.
+    static HANGING: RefCell<Option<Instance>> = const { RefCell::new(None) };
+}
+
+/// APP's type module, spawned through the sandbox this guest was granted.
+fn type_module(app: &str) -> Instance {
+    type_module_granted(app, Vec::new())
+}
+
+fn type_module_granted(app: &str, grants: Vec<Grant>) -> Instance {
+    Instance::new(
+        Source::TypeModule(TypeModule {
+            app: app.to_owned(),
+            seed: [0; 32],
+        }),
+        Config {
+            name: format!("{app}'s types"),
+            memory_limit: 16 << 20,
+            grants,
+        },
+    )
+}
+
 pub struct Capable {
     executor: Executor,
     reports: Reports,
-    _waker: Waker,
 }
 
 impl Guest for Capable {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
-        Ok(Self {
+        let guest = Self {
             executor: Executor::new(Box::new(|_, started| match started.method {
                 SLEEP_UNDER => {
                     // Started under the spawner's op, as an editor's calls run under its editor's.
@@ -80,8 +108,10 @@ impl Guest for Capable {
                 _ => Serve::Done(Outcome::Err(OpError::Unsupported)),
             })),
             reports: Reports::default(),
-            _waker: waker,
-        })
+        };
+        // Work done outside a step (`enter`) asks for one to send its frames.
+        guest.executor.set_waker(move || waker.wake());
+        Ok(guest)
     }
 
     fn step(
@@ -150,19 +180,13 @@ async fn run(command: &str) -> Result<String, String> {
             }
         }
         ["type", app] => {
-            let instance = Instance::new(
-                Source::TypeModule(TypeModule {
-                    app: app.to_string(),
-                    seed: [0; 32],
-                }),
-                Config {
-                    name: format!("{app}'s types"),
-                    memory_limit: 16 << 20,
-                    grants: Vec::new(),
-                },
-            );
+            let instance = type_module(app);
             instance
                 .send(vec![b"hello".to_vec()])
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            instance
+                .settled()
                 .await
                 .map_err(|error| format!("{error:?}"))?;
             loop {
@@ -171,6 +195,30 @@ async fn run(command: &str) -> Result<String, String> {
                     return Ok(format!("typed {}", String::from_utf8_lossy(frame)));
                 }
             }
+        }
+        ["granting", app] => {
+            type_module_granted(app, vec![Grant::Timers])
+                .started()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            Ok("spawned".to_owned())
+        }
+        ["hang", app] => {
+            let instance = type_module(app);
+            instance
+                .started()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            instance
+                .send(vec![b"hang".to_vec()])
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            HANGING.set(Some(instance));
+            Ok("hanging".to_owned())
+        }
+        ["let-go"] => {
+            HANGING.take();
+            Ok("let go".to_owned())
         }
         ["app", app, module] => {
             let instance = Instance::new(

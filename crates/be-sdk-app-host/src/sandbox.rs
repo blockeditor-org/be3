@@ -56,6 +56,8 @@ impl Stopped {
                 let stopped: Result<Vec<Vec<u8>>, String> = Err(self.why.to_owned());
                 reply.send(connection, &stopped);
             }
+            // What stopped has nothing left to do.
+            Call::InstanceSettled { reply, .. } => reply.send(connection, &()),
         }
     }
 

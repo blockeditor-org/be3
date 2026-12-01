@@ -110,6 +110,8 @@ struct Served {
     next: Option<(OpId, Answer<Frames>)>,
     /// The guest's `started`, until it started or stopped.
     started: Option<(OpId, Answer<Result<(), String>>)>,
+    /// The guest's `settled` calls, until it settled (`Served::settled`).
+    settling: Vec<(OpId, Answer<()>)>,
 }
 
 impl Served {
@@ -120,6 +122,12 @@ impl Served {
             Ok(_) => None,
             Err(failure) => Some(Err(failure.clone())),
         }
+    }
+
+    /// Whether its `settled` is answered now: it stopped, or it has nothing left to do. Called
+    /// once what it sent was taken into `received` and answered to a waiting `next`.
+    fn settled(&self) -> bool {
+        self.instance.as_ref().map_or(true, |instance| instance.unsettled().is_none())
     }
 }
 
@@ -305,14 +313,19 @@ impl Server {
         Err(web::NO_GRANTS_YET.to_owned())
     }
 
-    /// What `asked` grants an instance, if this guest may grant it: an app may grant nothing, and
-    /// the root only what its host lets it (`with_capabilities`).
+    /// What `asked` grants an instance, if this guest may grant it: an app and an instance granted
+    /// the sandbox may grant nothing, and the root only what its host lets it
+    /// (`with_capabilities`).
     fn grants(&self, asked: Vec<api::Grant>) -> Result<sandbox::Grants, String> {
         if asked.is_empty() {
             return Ok(sandbox::Grants::default());
         }
         if self.app.is_some() {
             return Err(APPS_GRANT_NOTHING.to_owned());
+        }
+        // A type module is a pure guest, granted nothing, whatever this host lets the root grant.
+        if self.type_modules_only {
+            return Err(TYPE_MODULES_ONLY.to_owned());
         }
         let mut grants = sandbox::Grants::default();
         for grant in asked {
@@ -348,6 +361,7 @@ impl Server {
             || self.instances.values().any(|served| {
                 served.next.as_ref().is_some_and(|(waiting, _)| *waiting == op)
                     || served.started.as_ref().is_some_and(|(waiting, _)| *waiting == op)
+                    || served.settling.iter().any(|(waiting, _)| *waiting == op)
             })
     }
 
@@ -465,6 +479,7 @@ impl Server {
                         received: Vec::new(),
                         next: None,
                         started: None,
+                        settling: Vec::new(),
                     },
                 );
             }
@@ -495,6 +510,15 @@ impl Server {
                 }
                 None => reply.fail(connection, OpError::Canceled),
             },
+            Call::InstanceSettled { this, reply } => match self.instances.get_mut(&this.op()) {
+                Some(served) => {
+                    let op = reply.op();
+                    served
+                        .settling
+                        .push((op, Box::new(move |value| reply.answer(value))));
+                }
+                None => reply.fail(connection, OpError::Canceled),
+            },
         }
         self.poll(connection)
     }
@@ -514,6 +538,10 @@ impl Server {
             }
             if let Some((_, started)) = served.started {
                 let (op, outcome) = started(&Err(why.to_owned()));
+                connection.complete(op, outcome);
+            }
+            for (_, settled) in served.settling {
+                let (op, outcome) = settled(&());
                 connection.complete(op, outcome);
             }
         }
@@ -539,6 +567,9 @@ impl Server {
             if let Some((started, _)) = served.started {
                 connection.complete(started, Outcome::Err(OpError::Canceled));
             }
+            for (settled, _) in served.settling {
+                connection.complete(settled, Outcome::Err(OpError::Canceled));
+            }
             connection.complete(op, Outcome::returned(&()));
             return true;
         }
@@ -558,6 +589,11 @@ impl Server {
                 .is_some_and(|(waiting, _)| *waiting == op)
             {
                 served.started = None;
+                connection.complete(op, Outcome::Err(OpError::Canceled));
+                return true;
+            }
+            if let Some(at) = served.settling.iter().position(|(waiting, _)| *waiting == op) {
+                drop(served.settling.remove(at));
                 connection.complete(op, Outcome::Err(OpError::Canceled));
                 return true;
             }
@@ -633,6 +669,16 @@ impl Server {
                 answered = true;
             }
         }
+        for served in self.instances.values_mut() {
+            if served.settling.is_empty() || !served.settled() {
+                continue;
+            }
+            for (_, settled) in std::mem::take(&mut served.settling) {
+                let (op, outcome) = settled(&());
+                connection.complete(op, outcome);
+                answered = true;
+            }
+        }
         answered
     }
 }
@@ -678,6 +724,14 @@ impl be_wasm_host::capabilities::Interface for Granted {
 
     fn poll(&mut self, connection: &mut Connection) {
         self.server.poll(connection);
+    }
+
+    fn unsettled(&self) -> Option<&'static str> {
+        self.server.unsettled()
+    }
+
+    fn holds(&self) -> usize {
+        self.server.instances.len()
     }
 }
 
