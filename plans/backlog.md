@@ -486,3 +486,13 @@ In beui-demo's Tree page at 1100×800, wheeling the page to its end and settling
 
 - be-host's `HostChild::takes_frame` applies none of `Instances::framing`'s conditions (the content view, the first child only, `revoked`, a positive rect): set it from `framing` where `HostChild` is built (crates/be-host-runtime/src/instances.rs), so be-host's layering and geometry agree, and drop the divergence paragraph in decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md. The root's `framing` also checks that the view has a frame; `Instances::framing` does not.
 - `a_tool_bar_carried_over_an_open_editor_is_drawn_above_it` runs only under be-host's own UI; run it under the root too, as the dragged tab's ghost test does.
+
+## 40. Windows desktop picking
+
+Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/windows.md); none of it has run on real Windows yet:
+- Losing the foreground to an unpicked window is seen only at the next 1 s tick: a system-wide hook on EVENT_SYSTEM_FOREGROUND alone, whose callback compares the window with the known handles and reads nothing else, would make it immediate.
+- A launched program's window created before its process hook lands is missed until its next event: on a launch, seed its threads from CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD) filtered to the pid (needs the windows crate's ToolHelp feature).
+- A Store app's window belongs to ApplicationFrameHost.exe, so its launch shows nothing: say so, or open the picker, when a launch shows nothing within a few seconds or its process exits.
+- The system-wide EVENT_OBJECT_LOCATIONCHANGE hook (for the cursor) hears every caret, progress bar and window move in the system: hold it only while the cursor is over a shown window, or read the cursor on a frame tick.
+- No test that the picker's rows are reachable by keyboard and what they announce.
+- Picks are not remembered across restarts; placeholders offer "Pick its window" instead.
