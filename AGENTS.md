@@ -87,7 +87,7 @@ Do:
 - When done, open a pull request on GitHub. Don't watch it, subscribe to it or check on it, and don't create routines or check-in timers.
 - If a build fails because of the build server (it is down, refuses the key, or drops calls; guides/build_server.md), rerun the command once. If it fails again, stop working and ask the user how to continue.
 - To stop a process, kill its PID, or use `pkill -x NAME` to match the process name. Never `pkill -f PATTERN` or `kill $(pgrep -f PATTERN)`: each command runs as `bash -c '<the command text>'`, so the pattern also matches the shell the command runs in, and pkill kills that shell and the rest of the command with it.
-- When updating GitHub Actions workflows, write them for the current tree only. A workflow change also runs on open pull requests that lack main's changes, and breaking their CI is fine: they rebase to pick it up. Don't keep steps or fallbacks for older checkouts.
+- When updating GitHub Actions workflows, remember that the new version also runs on open pull requests whose checkout lacks main's changes. Make sure it can't misbehave on such a checkout, such as leaking a secret or pushing somewhere it shouldn't. Their CI failing is fine: don't keep steps or fallbacks so that old checkouts pass.
 
 Design principles:
 - Do not edit this list.
