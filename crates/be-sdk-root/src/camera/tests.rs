@@ -53,8 +53,6 @@ fn spec(pan: PanMode) -> CameraSpec {
         editor: EditorInstanceId(2),
         block: Some([7; 16]),
         covers: vec![CHILD],
-        followers: Vec::new(),
-        laid: None,
         placed: vec![PlacedPanner {
             instance: 3,
             editor: EditorInstanceId(4),

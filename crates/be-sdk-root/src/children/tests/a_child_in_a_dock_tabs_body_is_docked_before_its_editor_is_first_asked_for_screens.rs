@@ -8,6 +8,7 @@ fn asked(placement: ChildPlacement) -> Child {
         raster: 1.0,
         framing: None,
         space: None,
+        follows: None,
     });
     child
 }

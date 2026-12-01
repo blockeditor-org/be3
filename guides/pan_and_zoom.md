@@ -153,6 +153,13 @@ the view sent at the serial that placed it to the view it is about to send
 host's view is in the frame's points while the canvas reads the camera in its
 own, but the editor's canvas is handed the host's view less its corner (above),
 so a world point shows where the host's view puts it and the mapping holds.
+Under a root the root keeps the canvas's camera (be-sdk-root's `camera`) and does the
+same: each settle publishes where every camera looks (`camera::looking`), and a child
+taking the frame that follows the view is asked for its place mapped from the view its
+placer laid it out against to that one (`PlaceAsk::shown_placement`), its view (its whole
+place, never clipped, so its world stays put however little of it shows) and its frame's
+content alike. The view reaches it through the root's host and the content in its screen
+request, which can arrive a frame apart (plans/host_as_platform_adapter.md, 4g7g2e).
 A card needs none of that: a pan only moves its rectangle, so the host moves
 its last texture.
 
