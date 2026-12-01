@@ -3,7 +3,7 @@ use std::sync::Mutex;
 static LAST_PANIC: Mutex<Option<String>> = Mutex::new(None);
 static PREVIOUS_PANIC: Mutex<Option<String>> = Mutex::new(None);
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
 static REPORT_FILE: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 
 /// Puts be-host's hook in place: a panic outside `be_wasm_panic::contain` is the whole host's
@@ -22,14 +22,14 @@ fn hook(info: &std::panic::PanicHookInfo<'_>) {
         true => "panicked, and the panic was contained",
         false => "panicked",
     };
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     web_sys::console::error_1(&format!("be-host's thread '{name}' {what}: {report}").into());
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     eprintln!("be-host: thread '{name}' {what}: {report}");
     if contained {
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     if let Some(path) = &*lock(&REPORT_FILE) {
         let _ = std::fs::write(path, &report);
     }
@@ -40,7 +40,7 @@ pub fn summary(report: &str) -> &str {
     report.split("\n\n").next().unwrap_or(report)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
 pub fn report_in(data_dir: &std::path::Path) {
     let path = data_dir.join("last-panic.txt");
     if let Ok(report) = std::fs::read_to_string(&path) {
@@ -64,14 +64,14 @@ pub fn take_previous() -> Option<String> {
     allow(dead_code, unused_variables)
 )]
 pub fn persist(report: &str) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     if let Some(path) = &*lock(&REPORT_FILE) {
         let _ = std::fs::write(path, report);
     }
 }
 
 pub fn forget() {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     if let Some(path) = &*lock(&REPORT_FILE) {
         let _ = std::fs::remove_file(path);
     }
@@ -83,7 +83,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 fn backtrace() -> String {
     if let Ok(error) = js_sys::Reflect::get(&js_sys::global(), &"Error".into()) {
         let _ = js_sys::Reflect::set(&error, &"stackTraceLimit".into(), &64.into());
@@ -94,7 +94,7 @@ fn backtrace() -> String {
         .unwrap_or_default()
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
 fn backtrace() -> String {
     let trace = std::backtrace::Backtrace::force_capture().to_string();
     #[cfg(target_os = "android")]

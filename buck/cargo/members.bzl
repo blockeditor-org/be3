@@ -64,6 +64,7 @@ members = [
     "crates/be-host-server",
     "crates/be-host-services",
     "crates/be-host-stack",
+    "crates/be-host-stack-guest-testing",
     "crates/be-host-testing",
     "crates/be-host-tests",
     "crates/be-host-wayland",

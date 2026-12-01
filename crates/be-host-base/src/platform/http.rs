@@ -8,14 +8,14 @@ pub const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
 #[derive(Clone, Default)]
 pub struct Aborted {
     flag: Arc<AtomicBool>,
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     controller: std::rc::Rc<std::cell::RefCell<Option<web_sys::AbortController>>>,
 }
 
 impl Aborted {
     pub fn abort(&self) {
         self.flag.store(true, Ordering::Release);
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
         if let Some(controller) = self.controller.borrow_mut().take() {
             controller.abort();
         }
@@ -74,10 +74,12 @@ pub const CHUNKS_AHEAD: usize = 4;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-#[cfg(target_arch = "wasm32")]
+// A guest sends no request of this kind: its block stack reaches the network through its own
+// transport (be-block-client's), and is handed the apps it knows rather than fetching them.
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 mod web;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{Flow, send};
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub use web::{Flow, fetch, run as get, send};

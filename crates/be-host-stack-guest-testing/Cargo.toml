@@ -1,0 +1,17 @@
+[package]
+name = "be-host-stack-guest-testing"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# The guest itself, which only its module builds: the hosts' tests depend on the library natively
+# for its constants alone.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+be-host-base = { path = "../be-host-base" }
+be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+
+[lints]
+workspace = true

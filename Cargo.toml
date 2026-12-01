@@ -103,6 +103,7 @@ members = [
     "crates/be-host-programs",
     "crates/be-host-server",
     "crates/be-host-stack",
+    "crates/be-host-stack-guest-testing",
     "crates/be-host-testing",
     "crates/be-sdk-beui",
     "crates/be-sdk-database",

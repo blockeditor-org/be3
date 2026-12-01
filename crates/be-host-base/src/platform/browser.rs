@@ -1,7 +1,7 @@
 /// Why a link did not open.
 enum Unopened {
     /// The browser blocked the tab: it was opened too long after the press that led to it.
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    #[cfg_attr(any(not(target_arch = "wasm32"), be_guest), allow(dead_code))]
     Blocked,
     Failed(String),
 }
@@ -36,7 +36,7 @@ fn opening(url: &str) -> Result<(), Unopened> {
     open(url)
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 fn open(url: &str) -> Result<(), Unopened> {
     let failed = |error: &str| Unopened::Failed(error.to_owned());
     web_sys::window()
@@ -112,4 +112,13 @@ fn open(url: &str) -> Result<(), Unopened> {
     .map_err(|error: jni::errors::Error| {
         Unopened::Failed(format!("Could not open a browser: {error}."))
     })
+}
+
+/// A guest opens no link itself: its spawner will be asked to (plans/host_as_platform_adapter.md,
+/// 5f).
+#[cfg(be_guest)]
+fn open(_: &str) -> Result<(), Unopened> {
+    Err(Unopened::Failed(
+        "A link cannot be opened from here yet.".to_owned(),
+    ))
 }

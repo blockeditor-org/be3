@@ -1,0 +1,16 @@
+load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package")
+load("@root//buck/wasm:defs.bzl", "app_module")
+
+cargo_package()
+
+# The library, whose constants the hosts' tests read.
+cargo_library()
+
+# The host's crates running in a guest (plans/host_as_platform_adapter.md, 5d), staged
+# as an app (manifest.json) and linked standalone, with wasi-libc whole, as SQLite
+# needs. be-host-base's `in_a_guest::tests` spawns it with a directory granted.
+app_module(
+    name = "app",
+    libraries = [],
+    module = "host-stack",
+)

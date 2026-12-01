@@ -24,15 +24,15 @@ type Receive = Rc<dyn Fn(&mut dyn Any, Box<dyn Any + Send>)>;
 // How a letter reaches the thread that made its mailbox: one API, two transports. Natively
 // every thread shares one locked list. On the web the page takes no lock another thread takes,
 // so a worker's letter comes to the page by `postMessage` and waits in the page's own list.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
 mod letters_native;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
 use letters_native as letters;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
 pub use letters_native::{letters_posted, wait_for_letter};
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 mod letters_web;
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 use letters_web as letters;
 
 /// A letter in bytes (`Across`), which the mailbox it is for decodes as it delivers it.
@@ -131,7 +131,7 @@ impl<T: Send + serde::Serialize + serde::de::DeserializeOwned + 'static> Post<T>
         });
         Across {
             mailbox: self.mailbox,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(any(not(target_arch = "wasm32"), be_guest))]
             thread: self.thread,
             kind: PhantomData,
         }
@@ -146,7 +146,7 @@ impl<T: Send + serde::Serialize + serde::de::DeserializeOwned + 'static> Post<T>
 pub struct Across<T> {
     mailbox: u64,
     /// Natively, the thread whose letters the mailbox is among.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     thread: ThreadId,
     kind: PhantomData<fn(T)>,
 }
@@ -155,7 +155,7 @@ impl<T> Clone for Across<T> {
     fn clone(&self) -> Self {
         Self {
             mailbox: self.mailbox,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(any(not(target_arch = "wasm32"), be_guest))]
             thread: self.thread,
             kind: PhantomData,
         }
@@ -165,21 +165,21 @@ impl<T> Clone for Across<T> {
 impl<T: serde::Serialize> Across<T> {
     pub fn send(&self, value: T) {
         let bytes = postcard::to_stdvec(&value).expect("a letter encodes");
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         letters::post_bytes(self.thread, self.mailbox, bytes);
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
         letters::post_bytes(self.mailbox, bytes);
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 impl<T> serde::Serialize for Across<T> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_u64(self.mailbox)
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 impl<'de, T> serde::Deserialize<'de> for Across<T> {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(Self {
@@ -235,7 +235,7 @@ impl<C: 'static> Desk<C> {
     ) -> (Mailbox, Post<T>) {
         // A worker's letter reaches only the page on the web (`letters_web.rs`), so only the
         // page may make a mailbox there.
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
         assert!(
             !be_wasm_threads::may_wait(),
             "a worker made a mailbox: on the web only the page makes mailboxes"
