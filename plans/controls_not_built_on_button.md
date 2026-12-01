@@ -1,8 +1,6 @@
 # Controls not built on Button
 
-Depends on: none. Steps 2 to 5 start once branch claude/file-tree-modes-3 has landed on main. It adds
-`TileGrid` (`tile_grid.rs`), a third roving composite, and moves paste out of the controls
-(`on_paste`).
+Depends on: none.
 
 `unstyled::Button` (`crates/beui-components-unstyled/src/button.rs`) is one pressable control with
 one role: it is clicked, or activated with Enter or Space, and reports `on_click`. It has
@@ -74,20 +72,18 @@ when it turns true and not again while it stays true.
 
 ### 2. A roving composite item
 
-Tree (`tree.rs`), Treemap (`treemap.rs`) and TileGrid (`tile_grid.rs`) each build the same
-roving focus by hand on `Interactive`: a `focus: Signal<Option<K>>`, a selector over it for
-`focused`, a second selector for the one Tab stop, an `on_focus_change` that writes the key
-back, and an effect that moves the Tab stop when the focused item goes away. Calendar, time
-list, choice and menu do the same on Button with `usize` or date keys. Take the helper out of
-those three components, so there is one roving helper and not a second one. Put it in
-`beui-components-unstyled` as a `Roving<K>` state and an `unstyled::CompositeItem` component.
-`CompositeItem` is focusable and has its Tab stop and focus set by `Roving`. It takes `role`
-(`GridCell`, `ListBoxOption`, `Tab`, `RadioButton`, `MenuItem`, `TreeItem`, ...),
-`selected`/`toggled`, `disabled`, `label`, `on_click`, `on_activate` (double click and
-Enter, for items that open), and `on_key` for the composite's own arrow keys. Its handle has
-the same state fields as `ButtonHandle`.
+`Roving<K>` already exists (`beui-components-unstyled/src/roving.rs`, from the file tree's
+icon views): the focus signal, the focused and Tab-stop selectors, `track` (which hands the
+focus to the item now in a removed one's place), typeahead, the item nodes, `menu_of`/
+`with_menu` and `listen_pastes`. Tree and TileGrid use it. Calendar, time list, choice and menu
+still build the same roving focus by hand on Button with `usize` or date keys, and Treemap on
+`Interactive`. Add an `unstyled::CompositeItem` component on `Roving`: focusable, with its Tab
+stop and focus set by `Roving`. It takes `role` (`GridCell`, `ListBoxOption`, `Tab`,
+`RadioButton`, `MenuItem`, `TreeItem`, ...), `selected`/`toggled`, `disabled`, `label`,
+`on_click`, `on_activate` (double click and Enter, for items that open), and `on_key` for the
+composite's own arrow keys. Its handle has the same state fields as `ButtonHandle`.
 
-Move Tree, Treemap and TileGrid onto it. Then move calendar Year/Day/Month (`GridCell`),
+Move Tree and TileGrid's items onto it, and Treemap (whose roving is spatial over the rects it lays out, so it takes `CompositeItem` but not `Roving`'s index-based `track`). Then move calendar Year/Day/Month (`GridCell`),
 `time_list.rs` `TimeOption` (`ListBoxOption`) and choice.rs's options (`Tab`/`RadioButton`).
 Typeahead stays the composite's job (`typeahead.rs`). `CompositeItem` passes `on_text` through
 for it.
