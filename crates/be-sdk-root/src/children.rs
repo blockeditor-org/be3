@@ -1250,7 +1250,7 @@ impl Children {
         let cameras = CAMERAS.with_borrow_mut(std::mem::take);
         settling.embedding.keep_cameras(cameras, now);
         // The press that promoted a child goes on in it, once it was asked for its new size.
-        for (within, layer, editor) in PROMOTED.with_borrow_mut(std::mem::take) {
+        for (within, layer, editor, framing) in PROMOTED.with_borrow_mut(std::mem::take) {
             if let Some(request) = editor.main.borrow().as_ref() {
                 let raster = request.metrics.raster;
                 let size = request.metrics.logical;
@@ -1258,7 +1258,9 @@ impl Children {
                     within,
                     layer,
                     (size.x * raster, size.y * raster),
-                    editor.pans(),
+                    // Only one taking the frame is handed a new view of its world: one promoted
+                    // in place keeps its place, and so the view it laid out with.
+                    framing && editor.pans(),
                 );
             }
         }
@@ -1540,7 +1542,7 @@ impl Children {
                 && let Some(within) = settling.embedding.layer_bounds(layer)
             {
                 PROMOTED.with_borrow_mut(|promoted| {
-                    promoted.push((within, layer, Rc::clone(&child.editor)));
+                    promoted.push((within, layer, Rc::clone(&child.editor), child.framing));
                 });
             }
             child.took = takes;
@@ -3238,8 +3240,10 @@ thread_local! {
     /// settle hands the embedding once every editor is shown.
     static CAMERAS: RefCell<Vec<CameraSpec>> = const { RefCell::new(Vec::new()) };
     /// The children the settle under way promoted (`Child::took`): where each showed, its
-    /// layer, and its editor, which hears the press that promoted it (`Embedding::hand_down`).
-    static PROMOTED: RefCell<Vec<(Rect, LayerId, Rc<Editor>)>> = const { RefCell::new(Vec::new()) };
+    /// layer, its editor, which hears the press that promoted it (`Embedding::hand_down`), and
+    /// whether it took its placer's frame.
+    static PROMOTED: RefCell<Vec<(Rect, LayerId, Rc<Editor>, bool)>> =
+        const { RefCell::new(Vec::new()) };
 }
 
 /// The block children each editor placed in its dock tabs' bodies (`child-placement.docks`):

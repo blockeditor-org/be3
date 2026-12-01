@@ -557,8 +557,13 @@ impl Cameras {
                     if waiting {
                         continue;
                     }
-                    moving.insert(key, now);
+                    let before = self.view_of(key);
                     cancels.extend(self.route(key, change, &layer));
+                    // Waited on only once it moved the camera: a zoom held at its limit, or a
+                    // pan of nothing, changes no view the child would lay out with.
+                    if self.view_of(key) != before {
+                        moving.insert(key, now);
+                    }
                 }
                 Some(_) => cancels.extend(self.route(key, change, &layer)),
                 None => self.held.entry(key).or_default().hold(change),
@@ -615,6 +620,22 @@ impl Cameras {
                     .any(|(other, _)| covers.contains(&self.cameras[*other].spec.layer))
             })
             .map(|(index, placed)| (*index, Some(*placed)))
+    }
+
+    /// What the camera `key`'s editor asks of (`owner`) shows: the rect its content shows at, and
+    /// its zoom.
+    fn view_of(&self, key: (u64, EditorInstanceId)) -> Option<(Rect, f32)> {
+        let (index, _) = self.owner(key)?;
+        let camera = &self.cameras[index];
+        Some((camera.shown(), camera.viewport.zoom))
+    }
+
+    /// Forgets the presses the cameras hold on their editors' layers: one handed on to a child
+    /// promoted under it (`handoff`) is the child's, not theirs to hand to a `pan-drag`.
+    pub(crate) fn forget_presses(&mut self) {
+        for camera in &mut self.cameras {
+            camera.pressed = None;
+        }
     }
 
     /// Moves the camera `key`'s editor asks of (`owner`) as it asked.

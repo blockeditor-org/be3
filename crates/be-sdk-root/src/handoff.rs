@@ -45,6 +45,9 @@ struct Handing {
     laid: Option<Option<Rect>>,
     /// What it is to hear, its positions in the window's points.
     events: Vec<Input>,
+    /// Whether the press is still held, so the rest of it is the child's to hear after the
+    /// replay; after a click it hears what the router sends it as it comes.
+    held: bool,
     modifiers: Modifiers,
     since: Duration,
 }
@@ -217,6 +220,7 @@ impl Handoff {
             size,
             laid,
             events,
+            held: held.ended.is_none(),
             modifiers: held.modifiers,
             since: self.now,
         });
@@ -233,7 +237,10 @@ impl Handoff {
         let Some(handing) = self.handing.as_mut() else {
             return Some(delivery);
         };
-        if delivery.target != handing.layer || !of(&delivery.input, handing.pointer) {
+        if !handing.held
+            || delivery.target != handing.layer
+            || !of(&delivery.input, handing.pointer)
+        {
             return Some(delivery);
         }
         let Some(shown) = layer(handing.layer) else {
