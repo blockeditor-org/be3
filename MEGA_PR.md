@@ -103,7 +103,7 @@ Landed on 2026-11-24:
 - `authorship-1d`: one person's devices compare log heads through the account's block (bounded at 512, forward only on agreement); log-head signatures bind the organization.
 - `clippy-design`: the clippy lints that need a decision per site, fixed or allowed with a reason at each one.
 - `drag-dock-tabs`: declarative_dragging step 3 landed; the plan keeps only the cross-app step.
-- `authorship-4`: a block's log doubt shows as a bar above it, with Details and Dismiss; dismissing hides only the verdict shown, and only the workspace may dismiss. The authorship plan's open items are set aside in plans/deferred/authorship.md.
+- `authorship-4`: a block's log doubt showed as a bar above it with Details and Dismiss; that bar was removed later (see `remove-fork-doubt`). The authorship plan's open items are set aside in plans/deferred/authorship.md.
 - `keys-backlog`: keys a contact sealed to a replaced key open with retired secrets; an acceptance over the account's bound says why; offers of ownership are listed under "Offered to you" in the files pane.
 - `dialogs-dock-6`: a window of its own points at its anchor, blocks its owner across windows (a no-owner cover blocks only its own window), closes while locked, and pushes the lock state.
 - `fix-type-module-restart-count`: a restarted type module's replica takes no edit before its rejoin opens it, and gets each edit once, offline or through a second restart.
