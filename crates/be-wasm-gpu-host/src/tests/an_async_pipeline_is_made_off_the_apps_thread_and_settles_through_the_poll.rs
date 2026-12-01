@@ -81,5 +81,4 @@ fn an_async_pipeline_is_made_off_the_apps_thread_and_settles_through_the_poll() 
         Vec::<String>::new(),
         "the made pipelines are the app's, and a refused one raises nothing"
     );
-
 }
