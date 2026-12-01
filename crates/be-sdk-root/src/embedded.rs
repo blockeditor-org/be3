@@ -764,6 +764,17 @@ impl Embedded {
         self.state.borrow().contents.get(&screen).copied().flatten()
     }
 
+    /// Whether its screen `screen` holds its editor's content: its last layout said where, or
+    /// none was laid out yet, as be-host's camera reads `HostFrame::holds_content`. A
+    /// pan-and-zoom editor is handed a view only on one that does.
+    pub(crate) fn holds_content(&self, screen: ScreenId) -> bool {
+        self.state
+            .borrow()
+            .contents
+            .get(&screen)
+            .is_none_or(Option::is_some)
+    }
+
     /// Where its screen `screen`'s overlays take input (its floating chrome), in the screen's
     /// points, as its last layout said: a camera takes no gesture over them.
     pub fn floating(&self, screen: ScreenId) -> Vec<Rect> {

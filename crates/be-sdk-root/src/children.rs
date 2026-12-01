@@ -665,11 +665,11 @@ impl Editor {
         // camera, as under be-host. Its view goes with the screens asked for below.
         if let Some(ask) = main_place.filter(|ask| !ask.placement.own_frame && !docked)
             && self.pans()
-            && let Some(screen) = main.as_ref().map(|main| main.screen)
-            && let insets = app.content(screen)
-            && (ask.framing.is_some() || insets.is_some())
+            && main
+                .as_ref()
+                .is_some_and(|main| app.holds_content(main.screen))
         {
-            app.set_view(editor, placed_view(ask, insets, app.intrinsic(editor)), false);
+            app.set_view(editor, placed_view(ask, app.intrinsic(editor)), false);
         }
         app.show_editor(editor, screens);
         *self.main.borrow_mut() = main;
@@ -3201,20 +3201,9 @@ fn scaled(rect: Rect, by: f32) -> Rect {
 /// The part of its world a placed child that pans and zooms shows, as be-host's camera hands it
 /// (`Camera`'s `shown`): where its content shows in its main view, at that rect's scale over
 /// the size its content wants (`intrinsic`), or 1 with none. Its content is its place while it
-/// takes its placer's frame, else its whole view within the chrome its frame draws (`insets`,
-/// as its last layout said).
-fn placed_view(
-    ask: &PlaceAsk,
-    insets: Option<be_sdk_api::Insets>,
-    intrinsic: Option<be_lib_geometry::Vec2>,
-) -> ViewFrame {
-    let mut view = placed_content(&ask.shown_placement(), ask.framing.is_some());
-    if let (None, Some(insets)) = (&ask.framing, insets) {
-        view = Rect::from_min_max(
-            pos2(view.min.x + insets.left, view.min.y + insets.top),
-            pos2(view.max.x - insets.right, view.max.y - insets.bottom),
-        );
-    }
+/// takes its placer's frame, else its whole view (`placed_content`).
+fn placed_view(ask: &PlaceAsk, intrinsic: Option<be_lib_geometry::Vec2>) -> ViewFrame {
+    let view = placed_content(&ask.shown_placement(), ask.framing.is_some());
     let scale = intrinsic
         .filter(|intrinsic| intrinsic.x > 0.0 && intrinsic.y > 0.0)
         .map_or(1.0, |intrinsic| {
