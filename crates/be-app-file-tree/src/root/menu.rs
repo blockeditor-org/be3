@@ -34,25 +34,17 @@ pub(crate) struct RowTools {
     pub(crate) arrangements: Arrangements,
     /// The icons, while the files show them in place of the tree.
     pub(crate) grid_api: ComponentRef<TileGridApi<RowKey>>,
-    /// Whether the files show icons rather than the tree.
-    pub(crate) icons_shown: Memo<bool>,
 }
 
 impl RowTools {
     /// Moves the keyboard focus to `key` in whichever of the tree and the icons is shown,
     /// so a menu can aim a paste at it.
     pub(crate) fn focus_row(&self, key: RowKey) {
-        match self.icons_shown.get_untracked() {
-            true => {
-                if let Some(api) = self.grid_api.try_get() {
-                    api.focus(key);
-                }
-            }
-            false => {
-                if let Some(api) = self.tree_api.try_get() {
-                    api.focus(key);
-                }
-            }
+        // Only the one shown is built, and a ref holds its api only while it is.
+        if let Some(api) = self.grid_api.try_get() {
+            api.focus(key);
+        } else if let Some(api) = self.tree_api.try_get() {
+            api.focus(key);
         }
     }
 }

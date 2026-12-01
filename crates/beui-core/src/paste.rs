@@ -1,9 +1,12 @@
 //! Paste listeners. A paste travels the focus path as a key does (guides/beui_keyboard.md):
 //! from the focused node outward, the nearest listener that takes the clip's format hears it,
 //! so a collection takes pastes for whichever of its items has the focus, and any control
-//! can be wrapped in one.
+//! can be wrapped in one. A focus that types (`ime` and `on_text`: a text field) is the
+//! nearest listener for plain text, so a field inside a listener for text keeps its paste;
+//! one with `on_text` alone (a list's typeahead) gets text only that no listener takes.
 
 use std::cell::RefCell;
+use be_lib_stable_hash::HashMap;
 use std::rc::{Rc, Weak};
 
 use beui_tree::callback::Callback;
@@ -19,6 +22,13 @@ pub struct PasteListener {
     pub node: NodeRef,
     pub formats: RefCell<Vec<String>>,
     pub on_paste: Callback<ClipItem>,
+}
+
+/// One that takes a paste on the focus path.
+enum Taker {
+    /// A focus that types, for plain text.
+    Typing,
+    Listener(Rc<PasteListener>),
 }
 
 #[derive(Default)]
@@ -40,7 +50,8 @@ impl PasteListeners {
 
 impl Document {
     /// The listeners on the focus path, nearest the focus first; of two on one node, the one
-    /// made later (inner, as a component's own) first.
+    /// made later (inner, as a component's own) first. Indexed by node once, then the path
+    /// walked once: O(listeners + depth).
     fn paste_path(&self) -> Vec<Rc<PasteListener>> {
         let Some(focused) = self.focused else {
             return Vec::new();
@@ -49,29 +60,62 @@ impl Document {
         if listeners.is_empty() {
             return Vec::new();
         }
+        let mut at_node: HashMap<NodeId, Vec<Rc<PasteListener>>> = HashMap::default();
+        for listener in listeners.into_iter().rev() {
+            if let Some(node) = listener.node.try_get() {
+                at_node.entry(node).or_default().push(listener);
+            }
+        }
         let mut path = Vec::new();
         let mut at: Option<NodeId> = Some(focused);
         while let Some(node) = at {
-            path.extend(
-                listeners
-                    .iter()
-                    .rev()
-                    .filter(|listener| listener.node.try_get() == Some(node))
-                    .cloned(),
-            );
+            if let Some(here) = at_node.remove(&node) {
+                path.extend(here);
+            }
+            if at_node.is_empty() {
+                break;
+            }
             at = self.arena.parent(node);
         }
         path
     }
 
-    /// The formats a paste may bring the focus, preferred first: those of the listeners on
-    /// its path, nearest first, or plain text for a focus that only takes typed text.
+    /// Who on the focus path takes a paste, nearest first: the focused node's own listeners
+    /// (a field's preferred formats), then the focus itself for plain text if it types (a text
+    /// field), then the listeners around it.
+    fn paste_takers(&self) -> Vec<Taker> {
+        let focused = self.focused;
+        let path = self.paste_path();
+        let own = path
+            .iter()
+            .take_while(|listener| listener.node.try_get() == focused)
+            .count();
+        let mut takers: Vec<Taker> = Vec::with_capacity(path.len() + 1);
+        let mut path = path.into_iter();
+        takers.extend(path.by_ref().take(own).map(Taker::Listener));
+        if self.focus_types() {
+            takers.push(Taker::Typing);
+        }
+        takers.extend(path.map(Taker::Listener));
+        takers
+    }
+
+    /// The formats a paste may bring the focus, preferred first, from its takers
+    /// (`paste_takers`); or plain text for a focus that only takes typed text.
     pub fn paste_formats(&self) -> Vec<String> {
         let mut taken: Vec<String> = Vec::new();
-        for listener in self.paste_path() {
-            for format in listener.formats.borrow().iter() {
-                if !taken.contains(format) {
-                    taken.push(format.clone());
+        let mut add = |format: &str| {
+            if !taken.iter().any(|held| held == format) {
+                taken.push(format.to_owned());
+            }
+        };
+        for taker in self.paste_takers() {
+            match taker {
+                Taker::Typing => add(formats::TEXT),
+                Taker::Listener(listener) => {
+                    for format in listener.formats.borrow().iter() {
+                        add(format);
+                    }
                 }
             }
         }
@@ -81,15 +125,18 @@ impl Document {
         taken
     }
 
-    /// Gives `pasted` to the nearest listener on the focus path that takes its format, else,
-    /// as typing, to a focus that takes text.
+    /// Gives `pasted` to the nearest taker of its format (`paste_takers`), else, as typing, to
+    /// a focus that takes text.
     pub fn paste_focused(&mut self, pasted: ClipItem) {
-        let listener = self.paste_path().into_iter().find(|listener| {
-            listener.formats.borrow().contains(&pasted.format) && !listener.on_paste.is_empty()
+        let taker = self.paste_takers().into_iter().find(|taker| match taker {
+            Taker::Typing => pasted.format == formats::TEXT,
+            Taker::Listener(listener) => {
+                listener.formats.borrow().contains(&pasted.format) && !listener.on_paste.is_empty()
+            }
         });
-        match listener {
-            Some(listener) => listener.on_paste.call(pasted),
-            None => {
+        match taker {
+            Some(Taker::Listener(listener)) => listener.on_paste.call(pasted),
+            Some(Taker::Typing) | None => {
                 if let Some(text) = pasted.as_text() {
                     self.text_focused(&text);
                 }

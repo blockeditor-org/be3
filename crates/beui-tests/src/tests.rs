@@ -78,6 +78,7 @@ mod offset;
 mod overlay;
 mod palette;
 mod pan_zoom;
+mod nested_paste;
 mod paste;
 mod picture;
 mod pointer_lock;

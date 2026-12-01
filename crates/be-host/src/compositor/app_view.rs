@@ -679,8 +679,10 @@ pub(crate) fn AppView(
     let cursor = create_memo(move || state.with(|view| view.cursor.unwrap_or(CursorIcon::Default)));
     let handles_back = create_memo(move || state.with(|view| view.handles_back));
     let pastes = create_memo(move || state.with(|view| view.pastes.clone()));
-    // What the app takes is asked of the clipboard; the paste itself is forwarded to the app
-    // with the keys, so the listener only names the formats.
+    // Only names what the app takes, for the clipboard to be asked for it: the handler is never
+    // called. A paste reaches listeners only while the focus does not forward its input
+    // (`Event::Paste` in beui-core's `interact`), and the one focusable here is the catcher,
+    // which forwards: its paste goes to the app with its keys (`on_forward`).
     on_paste(catcher, pastes, |_: ClipItem| {});
     let clipboard_keys = create_memo(move || state.with(|view| view.clipboard_keys));
     let every_sample = create_memo(move || state.with(|view| view.every_sample));

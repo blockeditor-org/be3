@@ -1050,6 +1050,26 @@ mod web {
                 }),
             ));
         }
+        // A focus that types is the nearest taker of plain text, as natively
+        // (`beui_core::paste`): the browser types the paste into it, and no listener around it
+        // takes it. A listener on its own element still hears it.
+        let held = state.clone();
+        listeners.push(on(
+            "paste",
+            Box::new(move |event| {
+                if !held.switches.ime.get() || held.handlers.on_text.is_empty() {
+                    return;
+                }
+                let texted = event
+                    .dyn_ref::<web_sys::ClipboardEvent>()
+                    .and_then(web_sys::ClipboardEvent::clipboard_data)
+                    .and_then(|data| data.get_data("text").ok())
+                    .is_some_and(|text| !text.is_empty());
+                if texted {
+                    event.stop_propagation();
+                }
+            }),
+        ));
         listeners
     }
 
