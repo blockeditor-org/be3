@@ -767,7 +767,8 @@ Each step lands on its own.
          - The frame clock measures no composite time (`FrameClock::settle` is never called),
            so its deadline assumes the default.
          - A replaced device stops the root rather than moving it, so a replaced renderer
-           (device loss) quits be-host under `--root`; and no host ships a root.
+           (device loss) quits be-host under `--root`. Every host but Android's ships be-root
+           since 4g7g2d.
          - `--root` on the web (4g7g2c): be-host's web build runs no root yet (the web `Root`'s
            `on_wake` came with 4g7g2c3).
    - 4f. The router over the layer list:
@@ -2286,10 +2287,12 @@ Each step lands on its own.
          with 4g7b2a): the login session's lock and PAM (with its
          triggers: Super+L, idle and suspend lock through `host.lock`, since be-root's menu,
          like be-host's, has no Lock entry, and a person on the root has no other way to
-         lock), the displays' keep changes, and the clipboard and notices already wired; then, once the
-         real root passes the host tests that exercise be-host's own
-         `src/ui` today, with their paintings compared, and only then, the root
-         becomes the default and be-host's `src/ui` and `src/compositor` go, with the copies
+         lock), the displays' keep changes, and the clipboard and notices already wired; then the
+         root becomes the default (4g7g2d: sooner, its gaps fixed after, as the person decided;
+         small visual differences from be-host's own UI are accepted, so a counterpart's paintings
+         need not match be-host's), and once the web runs it too and the host tests that drive
+         be-host's own `src/ui` have counterparts, be-host's `src/ui` and `src/compositor` go,
+         with the copies
          noted above (`SlowSave`, the memory graph). With be-host's `panel_icon`
          (`src/ui/organization.rs`) gone, be-root's `panel_glyph` and be-sdk-shell's
          `panel_icon` fold into one. In parts:
@@ -2338,14 +2341,17 @@ Each step lands on its own.
            - Left: what 4g7a2 left to be-host's menu (its other debug panels; the invite's
              Share; the web's local account note). About, Close be-host and the inspector came
              with 4g7g2a, the invite's QR code and Invite member inside Members with 4g7g2b.
-         - 4g7g2. The root becomes the default, and be-host's `src/ui` and `src/compositor` go,
-           once the real root passes the host tests that exercise be-host's own UI. Surveyed:
-           the host tests that drive `src/ui` or the compositor's palette by its
-           test ids (`host.*`, `account.*`, `sessions.*`) and have no counterpart under the
-           root, each to run under the root with its paintings compared to be-host's. Each
-           counterpart (`be_root_in_place_of_the_hosts_ui_...`) does what be-host's test does,
-           first under be-host's own UI and then, restarted on its data (`restart_as_root`),
-           under the root, painting both:
+         - 4g7g2. The root becomes the default (4g7g2d), and be-host's `src/ui` and
+           `src/compositor` go once the web runs the root too (4g7g2c) and the host tests that
+           drive be-host's own UI have counterparts under the root. Surveyed: the host tests
+           that drive `src/ui` or the compositor's palette by its test ids (`host.*`,
+           `account.*`, `sessions.*`) and have no counterpart under the root, each to run under
+           the root. A counterpart's paintings need not match be-host's: small visual
+           differences are accepted, and behaviour may change where it improves. Each
+           counterpart (`be_root_in_place_of_the_hosts_ui_...`) did what be-host's test does,
+           first under be-host's own UI and then, restarted on its data, under the root,
+           painting both, until 4g7g2d dropped the be-host halves and the be-host tests they
+           mirrored:
            - 4g7g2a. Built: the first three groups below. be-root gives its account dialogs
              (`account.*`, `host.remove-account.*`), its menu's rows (`host.menu.*`), its
              organizations' join (`host.join.*`) and its sessions (`sessions.*`) be-host's
@@ -2364,24 +2370,19 @@ Each step lands on its own.
              asks for the session picker, as be-host does when its shell stops, with a toast of
              the root's own saying it stopped, unless it was killed. be-host's `--dev-workspace`
              no longer opens an organization of its own choosing after a restart resumed one.
-             - Left: Running Apps lists only the apps running; be-host's also lists the apps
-               it discovered and each runtime's surfaces and instances, which the root does not
-               know.
-             - Left: only the session's app stopping says so in a toast; a child's app that
-               stops, or that Running Apps crashes, shows its error in its place, as before,
-               since the root knows a child's app by its id and not by the name be-host's toast
-               gives it.
-             - Left: Running Apps compares the apps the root runs with what it lists each frame
-               (`settle_panels`' `running_apps`): polling, until be-sdk-root's `Embedded` says
-               when an app starts or stops.
-             - Left: the root's own menu button stays at the window's top right (4g7e1), over
-               what an app draws there (on a phone, the workspace's tab switch), which be-host's
-               paintings do not have.
-             - Left: the root focuses the server address when Another server is chosen;
-               be-host's own dialog does not.
-             - Left: the kill counterpart runs the root on a host of its own: a Running Apps
-               window be-host's UI opened is not shown when the root starts on the same data
-               (4g7e2's left item).
+             - Running Apps lists every app the host found staged (`block-catalog.apps`) beside
+               those the root runs, with how many instances run each, since 4g7g2d; and it is
+               pushed (be-sdk-root's `when_apps_change`), no longer compared each frame. Left:
+               each runtime's surfaces, which the root does not know.
+             - A child's app that stops, or that Running Apps crashes, says so in a toast as the
+               session's does, named by its app's name, since 4g7g2d (`Root::settle_apps`).
+             - The root's own menu button gives way to the session's editor while it runs, since
+               4g7g2d: the editor opens the menu from a button of its own (the files' Account
+               and settings, the desktop's Apps panel), as under be-host's own UI.
+             - The root focuses the server address when Another server is chosen; be-host's own
+               dialog does not. Kept, as the better of the two (4g7g2d).
+             - The kill counterpart runs on a host of its own since 4g7g2d, which no longer
+               starts be-host's own UI first.
            - Accounts and onboarding (4g7g2a, built): `a_local_account_needs_only_a_display_name`,
              `adding_an_account_chooses_a_local_or_custom_server`,
              `removing_a_local_account_asks_first_and_names_what_is_lost`; counterparts
@@ -2474,15 +2475,22 @@ Each step lands on its own.
                below.
              - Left: under the root the text quick open opened at a hit shows no selection,
                though its editor is told where (`editor-event.reveal`) once open; under be-host
-               the word is selected. Not found yet whether the text never puts its saved
-               position back under the root (`select_where_opened` waits for it) or the
-               keyboard, which stays on the workspace, hides it.
+               the word is selected. 4g7g2d tried keeping a child's keyboard ask waiting while a
+               surface of the root's own (the palette) has the keyboard, rather than dropping it,
+               which changed nothing, and took it out again; whether the text never puts its
+               saved position back under the root (`select_where_opened` waits for it) is not
+               found yet.
              - Left: a session window the desktop's Apps panel opens takes no keyboard under
-               the root (under be-host it does), so its counterpart presses the window's files
-               before Ctrl+Shift+P; quick open's counterparts press a control of the
-               workspace's own, since Ctrl+P from the files' filter field opens nothing.
-             - Left: taps the session's editor intercepts (`key-chord.tap`, Super alone) and the
-               intercepts of a window's editor (`hosts-windows`), which be-host also takes.
+               the root (`typing_after_a_new_session_opens_reaches_the_session` runs be-host's
+               own UI, 4g7g2d); counting the views an editor anchored as its own, tried in
+               4g7g2d, did not help. Its counterpart presses the window's files before
+               Ctrl+Shift+P; quick open's counterparts press a control of the workspace's own,
+               since Ctrl+P from the files' filter field opens nothing.
+             - Taps the session's editor intercepts (`key-chord.tap`, Super alone) reach it as
+               `input.intercepted-tap` since 4g7g2d, beside the key's own press and release, as
+               be-host's `intercept_keys` hears beui's (be-sdk-root's
+               `a_tap_of_super_alone_reaches_the_session_beside_the_key`). Left: the intercepts
+               of a window's editor (`hosts-windows`), which be-host also takes.
            - 4g7g2c. `--root` on the web, before which be-host's web build keeps its own UI and
              `src/ui` cannot go. In parts:
              - 4g7g2c1. Built: a linked root on the page. be-wasm-root-host's web `Root::load`
@@ -2592,9 +2600,112 @@ Each step lands on its own.
                    shows, now and then makes no creation; pressed again a moment later it does,
                    so the scripts that create texts under the root (the tab-switch and
                    shown-again ones) press it again while it shows.
-           With counterparts whose paintings match be-host's: the desktop shell, F6 between
-           views, the lock screen on Super+L (4g7g1), the groups 4g7g2a and 4g7g2b built, and the
-           palette. The test
+           - 4g7g2d. Built: the root is be-host's default natively. be-host runs be-root unless
+             `--root=APP` names another root or `--own-ui` asks for its own UI, which stays
+             reachable natively only for the host tests below and goes with `src/ui`; `--root`
+             alone is gone. Every host but Android's stages be-root (`:native`, `:dev`, `:apps`,
+             which CI ships, and every host test's, `apps.bzl`'s `BASE`), and the host tests'
+             code caches are made under the root, on lavapipe. The host tests run under the
+             root (`HostTest::start`, `device`; `signed_out` for its onboarding), drawn through
+             lavapipe; a counterpart starts under the root directly, its be-host half and the
+             be-host test it mirrored gone with their paintings (`restart_as_root`,
+             `drawn_device`, `root_device` and `root_with_dev_workspace` with them). Paintings
+             that differ from be-host's were accepted as they are. What it fixed on the way:
+             - The root names a pane after its app for every view but one it anchored and a
+               joined dock's bar (`Embedded::note_bar`, from the docks' `is_bar`, as be-host
+               tells them), where it used to leave untitled any view whose frame report held no
+               content: a chat in a tab, a beui demo's docked tab bodies.
+             - The Left items of 4g7g2a and the palette above: Running Apps, a child's app
+               stopping, the menu button, Another server and intercepted taps; not yet the quick
+               open's selection or the session window's keyboard. No test makes a child's app
+               stop yet, so its toast is untested.
+             - Under the root drive presses only what shows: it cannot reveal a target a scroll
+               cuts (guides/running/drive.md), so the tests that press the settings'
+               organization scroll to it first (`reach_policies`).
+             - Left: the web build keeps be-host's own UI until 4g7g2c4 runs the root there, and
+               Android, which stages no root, keeps it too; `src/ui`, `src/compositor` and
+               `--own-ui` go once both run the root and the tests below pass under it.
+             - Left: the counterparts keep their `be_root_in_place_of_the_hosts_ui_` names; they
+               take the names of the tests they replaced once `src/ui` goes.
+             - Left: these host tests still run be-host's own UI (`Options::own_ui`,
+               `HostTest::own_ui_device`), each failing under the root as noted.
+               - A canvas's own input under the root moves nothing (the wheel, a
+                 drag, a pinch, Ctrl+wheel, fit), nor does a child it shows in
+                 place take the frame as it should:
+                 `a_canvas_pans_with_the_wheel_and_drags_and_zooms_with_ctrl`,
+                 `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it`,
+                 `a_drag_across_an_empty_map_pans_it`,
+                 `a_second_finger_turns_a_pen_stroke_into_a_pinch`,
+                 `an_active_child_pans_in_the_frame_its_canvas_pans`,
+                 `fit_on_an_active_child_fits_its_content_in_its_view`,
+                 `reopening_a_block_keeps_the_view_the_person_moved`,
+                 `a_tab_keeps_its_view_through_a_resize`,
+                 `a_pan_and_zoom_editor_on_a_canvas_takes_the_frame_in_place_and_pans_with_it`,
+                 `a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside`,
+                 `a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size`,
+                 `a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back`.
+               - A canvas's tool bars and zoom bar are not in the root's tree
+                 where the tests find them:
+                 `a_canvas_tool_bar_dragged_by_its_grip_goes_where_it_is_dropped_and_stays_there`,
+                 `a_canvas_tool_bar_popped_out_lifts_out_of_its_window_and_follows_its_grip`,
+                 `the_canvas_zoom_bar_floats_at_any_corner_and_stays_there`.
+               - The keyboard does not go where be-host sends it: a text's tab
+                 clicked or Ctrl+Tabbed to, a session window the Apps panel
+                 opens, a text opened from its row on a phone, a settings page
+                 opened from its list, a control focused in the Apps panel, and a
+                 reopened text's caret. Keeping a child's keyboard ask while the
+                 root's palette had the keyboard, and counting an editor's
+                 anchored views as its own, was tried and fixed none of them, so
+                 it was not kept:
+                 `clicking_another_texts_tab_hands_it_the_caret`,
+                 `ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown`,
+                 `typing_after_a_new_session_opens_reaches_the_session`,
+                 `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back`,
+                 `a_setting_opens_from_the_settings_tab_beside_the_files`,
+                 `a_settings_page_and_the_settings_list_show_the_same_block_side_by_side`,
+                 `a_control_focused_in_the_desktops_apps_panel_reads_as_focused`,
+                 `a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret`,
+                 `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`.
+               - On a phone, the stacked editor, Back and the files offline
+                 differ:
+                 `on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage`,
+                 `on_a_phone_back_leaves_each_document_opened_from_the_files`,
+                 `on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`,
+                 `on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops`.
+               - Presenting a deck shows no playback, and notes typed after
+                 adding them do not arrive:
+                 `a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck`,
+                 `presenting_a_deck_again_and_again_adds_no_blocks`,
+                 `presenting_a_deck_fills_the_screen_until_escape`,
+                 `typing_after_adding_notes_reaches_the_notes`.
+               - The desktop's windows: Super+drag on a window's content, a
+                 window over a docked tab, and a session's per-tab actions:
+                 `a_desktop_window_moves_by_super_drag_and_keeps_its_bar_on_the_screen`,
+                 `a_window_over_a_tab_docked_on_the_desktop_draws_above_it`,
+                 `a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions`.
+               - An editor's block commands under the root (Keep hosting,
+                 `instance_heard`), and the known flake beside it:
+                 `keep_hosting_outlives_the_editor_until_stop`,
+                 `players_carry_on_with_the_next_host_once_the_first_closes_the_world`.
+               - The rest, one each: drive's `hold` reaches no app the root runs;
+                 the root steps the workspace for pointer moves over its empty
+                 part; an editor's Copy puts nothing on the clipboard; the
+                 storage page shows no count; the more card does not close on a
+                 press beside it; the picker's card and menu are not the same
+                 size in the frame that goes back; a new image's creation dialog
+                 does not close; a popup a joined demo tab places does not open:
+                 `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`,
+                 `moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app`,
+                 `unlinking_a_reference_in_a_text_puts_a_copy_in_its_place`,
+                 `the_storage_page_says_what_the_server_counts`,
+                 `the_more_card_hangs_on_its_tab_and_leaves_the_files_usable`,
+                 `going_back_from_the_add_pickers_location_page_draws_the_menu_and_its_card_in_the_same_frame`,
+                 `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`,
+                 `a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab`.
+               - The hunt counterpart's hosting laptop, for Keep hosting; its player runs the root.
+           With counterparts (whose paintings need not match be-host's since 4g7g2d): the
+           desktop shell, F6 between views, the lock screen on Super+L (4g7g1), the groups
+           4g7g2a and 4g7g2b built, and the palette. The test
            ids above are be-host's; be-root gives its controls be-host's ids as each group
            moves. src/ui's own component tests (`ui/tests`,
            `ui/lock/tests`, `ui/keep_changes/tests`, `ui/saving/tests`, `ui/onboarding/tests`,
