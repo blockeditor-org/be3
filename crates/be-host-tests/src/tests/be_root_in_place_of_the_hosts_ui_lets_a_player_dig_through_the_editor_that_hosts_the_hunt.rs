@@ -13,7 +13,9 @@ fn be_root_in_place_of_the_hosts_ui_lets_a_player_dig_through_the_editor_that_ho
     let server = server();
     let dev = server.account("Dev");
     let ada = server.account("Ada");
-    let mut laptop = HostTest::device(&dev);
+    // The laptop that hosts the hunt runs be-host's own UI: under the root its Keep hosting is
+    // not offered yet (plans/host_as_platform_adapter.md, 4g7g2d).
+    let mut laptop = HostTest::own_ui_device(&dev);
 
     // An organization whose links admit anyone with an account, as a game's would.
     create_organization(&mut laptop, "Studio");
