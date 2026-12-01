@@ -1,5 +1,18 @@
 use super::*;
 
+/// The commits this device holds that the server lacks, for `block`.
+fn pending_commits(block: Uuid) -> Vec<be_block_commit::CommitId> {
+    crate::wait_until("read the commits the server lacks", |shared| {
+        Some(
+            shared
+                .peer
+                .as_ref()
+                .map(|peer| peer.pending_commits(block))
+                .unwrap_or_default(),
+        )
+    })
+}
+
 /// How many local edits the host keeps of `block` on the device, to give its replica again.
 fn kept_edits(shared: &Shared, block: Uuid) -> usize {
     shared
@@ -63,6 +76,7 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
             .as_ref()
             .is_some_and(|peer| !peer.pending_commits(block).is_empty())
     });
+    let sealed = pending_commits(block);
     add(block, 8);
     wait_for_count(block, 15);
     // Asked to seal on its own, by its timer and a flush, it seals nothing more: the edit waits
@@ -71,6 +85,11 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     harness
         .clock
         .advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
+    assert_eq!(
+        pending_commits(block),
+        sealed,
+        "the timer seals nothing more"
+    );
     flush();
 
     resume.notify_one();
@@ -89,4 +108,6 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
             .map(|counter| counter.root().value())
     });
     assert_eq!(saved, Some(15), "each edit landed once");
+    // The join took the pause; none is left for another test's rejoin of the block.
+    be_block_type_host::replicas::clear_rejoin_pause(block);
 }

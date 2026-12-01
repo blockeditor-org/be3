@@ -60,10 +60,18 @@ pub fn pause_rejoin(
     paused: Arc<tokio::sync::Notify>,
     resume: Arc<tokio::sync::Notify>,
 ) {
+    let mut pauses = REJOIN_PAUSES.lock().unwrap_or_else(PoisonError::into_inner);
+    // A pause no rejoin took is replaced rather than kept beside it.
+    pauses.retain(|(held, _)| *held != block);
+    pauses.push((block, (paused, resume)));
+}
+
+/// Drops the pause `pause_rejoin` set for `block` if no rejoin took it, as a test ends.
+pub fn clear_rejoin_pause(block: Uuid) {
     REJOIN_PAUSES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push((block, (paused, resume)));
+        .retain(|(held, _)| *held != block);
 }
 
 async fn paused_rejoin(block: Uuid) {
@@ -5324,9 +5332,12 @@ impl<H: Host> Replicas<H> {
             return self.close_if_asked(replica);
         }
         // What its made-up session sealed while the join was on its way is a commit the server
-        // lacks, which the server's journal does not reach: as `created` asks, it joins once a
-        // drain sent that, and lets go of this join meanwhile. Commits it held before joining
-        // are its head, which the replica reconciles with on reopening.
+        // lacks until a drain sends it, whatever the seal counts: the server's journal reaches
+        // it only once it holds it (`journal_for`), a seal of only server-numbered entries
+        // being marked as counting the server's order (`server_numbered`), any other as made
+        // offline. As `created` asks, the replica joins once a drain sent that, and lets go of
+        // this join meanwhile. Commits it held before joining are its head, which the replica
+        // reconciles with on reopening.
         if open.made_up && open.sealed_joining && !peer.pending_commits(block).is_empty() {
             // The connection joined: it leaves, so it holds no lease nor hears the session.
             self.leave(shared, peer, block);
@@ -6744,6 +6755,14 @@ fn server_numbered<S: be_block_store::ObjectStore>(
     let Some(journal) = peer.sealed_journal(block) else {
         return false;
     };
+    // A seal through before the journal's base reaches none of its entries.
+    if through < journal.base.sequence {
+        return false;
+    }
+    // A base the server lacks (a seal still in the outbox) is not the server's order: a
+    // second made-up seal on it is marked offline, which is safe. The reconnect seal that
+    // sent the base holds every entry replayed through it, and the entries later ones count
+    // are numbered on this device.
     if journal
         .base
         .commit
