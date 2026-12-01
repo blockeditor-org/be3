@@ -10,7 +10,7 @@ use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
 use beui_view::types::{Key, KeyPress};
 
-use crate::button::{Button, ButtonHandle};
+use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
 use crate::scroll::{Scroll, ScrollStyle};
 use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
 use beui_view::types::Track;
@@ -36,6 +36,7 @@ struct State<K: 'static> {
     shown: Memo<Vec<K>>,
     enabled: Func<K, bool>,
     highlighted: Signal<Option<K>>,
+    roving: Roving<K>,
     active: Signal<Option<NodeId>>,
     quiet: Stored<RefCell<Option<K>>>,
     rows: Stored<RefCell<HashMap<K, NodeRef>>>,
@@ -151,7 +152,12 @@ pub fn SearchList<K>(
     #[prop(default = false)] fill_height: Prop<bool>,
     spacing: f32,
     scroll: ScrollStyle,
-    accessibility: Func<K, Node>,
+    /// Each row's accessible name.
+    row_label: Func<K, String>,
+    /// Whether a row reads as selected; else the highlighted row does.
+    row_selected: Option<Func<K, bool>>,
+    /// Whether a checkbox row is checked, or `None` for one that is not a checkbox.
+    row_toggled: Option<Func<K, Option<bool>>>,
     row: RenderFn<SearchRowHandle<K>, NodeId>,
 ) -> NodeId
 where
@@ -164,11 +170,29 @@ where
     });
     let columns = create_memo(move || columns.get().max(1));
     let gridded = create_memo(move || columns.get() > 1);
+    // The rows are `CompositeItem`s on a `Roving` whose focus is the highlight: the keyboard
+    // stays in the search field, which names the highlighted row as its active descendant.
+    let roving = Roving::new(
+        shown,
+        create_memo(|| None),
+        RovingOptions {
+            disabled: Some(Func::new(move |key: K| !enabled.call(key))),
+            focus: Some(highlighted),
+            active_descendant: true,
+            ..RovingOptions::default()
+        },
+    );
+    let accessibility = RowAccessibility {
+        label: row_label,
+        selected: row_selected,
+        toggled: row_toggled,
+    };
     let state = State {
         search: NodeRef::new(),
         shown,
         enabled,
         highlighted,
+        roving,
         active: create_signal(None),
         quiet: store(RefCell::default()),
         rows: store(RefCell::default()),
@@ -279,11 +303,26 @@ where
     list
 }
 
+/// What a search list's rows read as, besides their role.
+struct RowAccessibility<K: 'static> {
+    label: Func<K, String>,
+    selected: Option<Func<K, bool>>,
+    toggled: Option<Func<K, Option<bool>>>,
+}
+
+impl<K> Clone for RowAccessibility<K> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<K> Copy for RowAccessibility<K> {}
+
 #[component]
 fn SearchRow<K>(
     state: State<K>,
     key: K,
-    accessibility: Func<K, Node>,
+    accessibility: RowAccessibility<K>,
     row: RenderFn<SearchRowHandle<K>, NodeId>,
     highlight: Selector<Option<K>>,
 ) -> NodeId
@@ -304,29 +343,31 @@ where
         }
     });
     let highlighted = highlight.memo(Some(key.clone()));
-    let node = create_memo({
-        let key = key.clone();
-        move || {
-            let mut node = accessibility.call(key.clone());
-            if node.is_selected().is_none() {
-                node.set_selected(highlighted.get());
-            }
-            node
-        }
-    });
     let enabled = create_memo({
         let key = key.clone();
         move || state.enabled.call(key.clone())
     });
+    let RowAccessibility {
+        label,
+        selected,
+        toggled,
+    } = accessibility;
+    let (label_key, selected_key, toggled_key) = (key.clone(), key.clone(), key.clone());
     let (hover_key, click_key) = (key.clone(), key.clone());
     let built = view! {
-        <Button
+        <CompositeItem
             @node_ref={&button}
-            accessibility={node}
-            tab_stop=false
-            press_focus=false
+            roving={state.roving}
+            item_key={key.clone()}
+            role=Role::ListBoxOption
+            label={move || label.call(label_key.clone())}
+            selected={move || Some(match selected {
+                Some(selected) => selected.call(selected_key.clone()),
+                None => highlighted.get(),
+            })}
+            toggled={move || toggled.and_then(|toggled| toggled.call(toggled_key.clone()))}
             on_click={move || state.choose(click_key.clone())}
-        >|handle: ButtonHandle| {
+        >|handle: CompositeItemHandle| {
             let (hovered, pointed) = (handle.hovered, handle.pointed);
             let hover_key = hover_key.clone();
             create_effect(move || {
@@ -340,7 +381,7 @@ where
                 enabled,
                 hovered,
             })
-        }</Button>
+        }</CompositeItem>
     };
     let active = state.active;
     let own = button.get();

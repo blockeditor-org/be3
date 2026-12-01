@@ -72,16 +72,7 @@ pub fn SearchList(
         node.set_label(label.get());
         node
     });
-    let row_accessibility = move |key: String| {
-        let mut node = Node::new(Role::ListBoxOption);
-        if let Some(item) = item(&key) {
-            node.set_label(item.title);
-            if item.disabled {
-                node.set_disabled();
-            }
-        }
-        node
-    };
+    let row_label = move |key: String| item(&key).map(|item| item.title).unwrap_or_default();
     let columns = create_memo(move || columns.get().max(1));
     let tiled = create_memo(move || columns.get() > 1);
     let search_id = format!("{id}.search");
@@ -137,7 +128,7 @@ pub fn SearchList(
             fill_height
             spacing={SPACING.px()}
             scroll={scroll_style()}
-            accessibility={row_accessibility}
+            row_label
             row
         />
     }

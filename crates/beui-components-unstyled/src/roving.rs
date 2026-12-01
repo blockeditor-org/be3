@@ -38,6 +38,7 @@ pub struct Roving<K: 'static> {
     focus_disabled: bool,
     controlled: bool,
     hand_off: bool,
+    active_descendant: bool,
     follow: Callback<K>,
     /// The window's size, a page where no scroll is around the items.
     window: Memo<Vec2>,
@@ -69,6 +70,13 @@ pub struct RovingOptions<K: 'static> {
     /// carry the keyboard with them to another bar: the focus is then left to wherever the
     /// keyboard goes. It governs an item losing the keyboard, so it holds with `controlled` too.
     pub hand_off: bool,
+    /// The signal the focus lives in, where the composite's owner holds it (a search list's
+    /// highlight, which its caller binds); else the `Roving` makes its own.
+    pub focus: Option<Signal<Option<K>>>,
+    /// Whether the keyboard stays on another control (a search field) that names the focused
+    /// item as its active descendant: the items never take the keyboard, by Tab, a press or the
+    /// focus, and the focus is a highlight the composite alone moves.
+    pub active_descendant: bool,
     /// Told the item the arrow keys or typing moved the focus to, for a composite whose
     /// selection follows the focus (tabs, a radio group).
     pub follow: Callback<K>,
@@ -81,6 +89,8 @@ impl<K> Default for RovingOptions<K> {
             focus_disabled: false,
             controlled: false,
             hand_off: true,
+            focus: None,
+            active_descendant: false,
             follow: Callback::empty(),
         }
     }
@@ -135,9 +145,11 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             focus_disabled,
             controlled,
             hand_off,
+            focus,
+            active_descendant,
             follow,
         } = options;
-        let focus = create_signal(None::<K>);
+        let focus = focus.unwrap_or_else(|| create_signal(None::<K>));
         let enabled = move |key: &K| {
             focus_disabled || disabled.is_none_or(|disabled| !disabled.call(key.clone()))
         };
@@ -161,6 +173,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             focus_disabled,
             controlled,
             hand_off,
+            active_descendant,
             follow,
             window: use_viewport_size(),
         };
@@ -652,12 +665,21 @@ where
         }),
     };
     let (blur_key, focus_key) = (item_key.clone(), item_key);
+    // An active descendant's items never take the keyboard: it stays where it is.
+    let (tab_stop, focused): (Prop<bool>, Prop<bool>) = match roving.active_descendant {
+        true => (Prop::Static(false), Prop::Static(false)),
+        false => (
+            roving.tab_stops.memo(Some(focus_key.clone())).into_prop(),
+            roving.focused.memo(Some(focus_key)).into_prop(),
+        ),
+    };
     view! {
         <Interactive
             @node_ref=&built
             focusable=true
-            tab_stop={roving.tab_stops.memo(Some(focus_key.clone()))}
-            focused={roving.focused.memo(Some(focus_key))}
+            tab_stop
+            press_focus={!roving.active_descendant}
+            focused
             cursor
             on_focus_change={move |now: bool| {
                 has_focus.set(now);

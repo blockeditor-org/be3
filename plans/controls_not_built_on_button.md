@@ -122,7 +122,24 @@ the place the focus was last sent to. The menu keeps its own arrow keys (rows th
 into submenus and groups), as the treemap does. An entry's role is read once, when it is
 built: `checked` turning from `None` to `Some` does not make a plain item a checkbox item.
 
-### 4. ListRow, list box options, the combobox trigger
+### 4. ListRow, list box options, the combobox trigger (done)
+
+Done: `ListRow` is a `CompositeItem` read as a `ListBoxOption` (selected or not), with
+`on_activate` only while `activates`; as a row stands alone, its own Tab stop, each holds a
+`Roving` of one item. Its face takes a `CompositeItemHandle`. `SearchList`'s rows are
+`CompositeItem`s on a `Roving` whose focus is the highlight (`RovingOptions::focus`, the
+caller's `highlighted` signal) and whose items never take the keyboard
+(`RovingOptions::active_descendant`: no Tab stop, no focus on a press, the field names the row
+as its active descendant); `SearchList`'s raw `accessibility: Func<K, Node>` is gone, for
+`row_label`, `row_selected` (Select's chosen option; else the highlighted row reads as
+selected) and `row_toggled` (the command palette's checked items), with the role
+`ListBoxOption` and disabled rows from `enabled`. `unstyled::ComboBoxTrigger` is Select's
+trigger (role `ComboBox`, `label`, `value`, `expanded`, `disabled`, `on_click`, and `on_step`
+for Up, Down, Home and End while the list is closed), and Select's raw `accessibility` prop is
+gone. Nothing gives a Button the `ComboBox` role. Tests: beui-host's
+`a_list_row_activates_on_a_double_press_and_enter_and_reads_as_a_selected_option`; the HTML
+painting of styled list rows reads `role="option"` for `role="button"`.
+
 
 - `ListRow` (`list_row.rs`) uses `on_click_at` with `clicks >= 2` and an `on_key` Enter to
   imitate an item, and puts `selected` on a `Button` role. Rebuild it on `CompositeItem` with
