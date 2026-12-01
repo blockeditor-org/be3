@@ -520,13 +520,28 @@ impl Document {
     /// window then hands the keyboard to its shown tab), the caller focuses the window's
     /// first focusable unless the focus is inside it. Where the platform opens only the
     /// windows it placed, focusing a window moves the focus into it instead and unfocusing
-    /// leaves it where it is. The main window gets no fallback.
+    /// leaves it where it is, remembered for the window: a dock tab whose window loses the
+    /// keyboard before another takes it, and whose node goes as its tab is hidden, still has
+    /// one to give back. One given the keyboard that ends with nothing focused in it falls back
+    /// as above. The main window gets no fallback.
     fn window_focused(&mut self, window: WindowId, focused: bool) -> bool {
         if self.windows.placed.get_untracked() {
-            if focused {
-                self.move_focus_into(window);
+            match focused {
+                true => {
+                    self.move_focus_into(window);
+                    return window.is_main()
+                        || self
+                            .focused
+                            .is_some_and(|node| self.window_of(node) == window);
+                }
+                false => {
+                    if let Some(node) = self.focused.filter(|node| self.window_of(*node) == window)
+                    {
+                        self.windows.kept_focus.insert(window, node);
+                    }
+                    return true;
+                }
             }
-            return true;
         }
         let current = self.focused.filter(|node| self.window_of(*node) == window);
         match focused {
