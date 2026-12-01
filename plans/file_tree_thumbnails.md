@@ -19,8 +19,10 @@ it shows today (the thumbhash, else the icon) until one is made.
   test runs) each preview place instead opens a live editor of its own and composites its screen
   in a hole (`ChildPreview::Composited`), so there a preview is an embedded subeditor, not a
   picture. Step 1 migrates it.
-- **Block references in metadata** already exist: a defined value holding a `BlockRef` is
-  published with the block, counts for backrefs and `KnowExists`, and holds its target without
+- **Block references in metadata** are real references of the block, as content's are (the user
+  asked for this; the review confirmed it holds): they are tracked in the graph, the refs database
+  and the server, so reachability, sharing, `be sync` and export see them: a defined value
+  holding a `BlockRef` is published with the block, counts for backrefs and `KnowExists`, and holds its target without
   making it a child an app sees (`SETTINGS`, `SEARCH_INDEX`, the edit kinds). Artifacts already
   name their source with one (`ARTIFACT.source`). Nothing needs adding to metadata itself.
 - **The search index** is the precedent for a block a block holds: a fixed type under it, named
@@ -105,7 +107,12 @@ session, so it is not tried again until the content changes.
 - **Two devices at once.** The server keeps at most one thumbnail under a block, as it keeps one
   search index: a second create is refused, and the loser reads the winner's reference and
   replaces its content only if its own picture is of a newer `source`. Two replaces meet as a
-  diverged blob, which takes one side; either is a good picture.
+  diverged blob, which takes one side; either is a good picture. Until the reference is
+  published the server counts no thumbnail as held, so a race can leave an extra one: unheld,
+  it is listed nowhere, goes with its block when that is trashed, and only someone who may edit
+  the block can make one. A thumbnail or search index is never moved, to another block or to
+  Detached, where its author's Manage would outlive their access to the block; it takes no share
+  link and no ownership offer (by its type, `held_kind`).
 - **Readers without Edit** cannot write one: the server cannot check pixels, and a viewer could
   otherwise change what every reader sees of a block they cannot change. They draw it as anyone
   does and keep it local only, in the refs database (`local_thumbnails`: block, `source`, and

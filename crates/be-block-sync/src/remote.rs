@@ -43,7 +43,12 @@ pub async fn list<S: ObjectStore>(
         peer.learn(&level).await.map_err(explain)?;
         let mut directories = Vec::new();
         for summary in level {
-            if !summary.access.can_view() || (!first && !summary.held) {
+            // A block another holds by its metadata (its settings, search index, thumbnail) is
+            // no file of its own.
+            if !summary.access.can_view()
+                || (!first && !summary.held)
+                || (!first && be_block_graph::held_by_metadata(summary.content_type))
+            {
                 continue;
             }
             if plain_of(summary.content_type) == Plain::Directory {

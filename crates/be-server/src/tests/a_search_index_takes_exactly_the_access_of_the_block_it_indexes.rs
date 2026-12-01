@@ -162,6 +162,29 @@ async fn a_search_index_takes_exactly_the_access_of_the_block_it_indexes() {
             "the owner moved an index under another block: {moved:?}"
         );
     }
+    // Never detached either, where its author's Manage would outlive their access to the tree,
+    // and it takes no share link.
+    let moved = owner
+        .move_keyed(loose, BlockParent::Detached, KeySet::default())
+        .await;
+    assert!(
+        refused_with(&moved, "stays under the block it belongs to"),
+        "the owner detached an index: {moved:?}"
+    );
+    let linked = owner
+        .call(|peer| {
+            peer.write::<()>(be_block_protocol::Op::CreateShareLink {
+                link: Uuid::new_v4(),
+                block: loose,
+                sealed: vec![0; 32],
+                signed: vec![0; 32],
+            })
+        })
+        .await;
+    assert!(
+        matches!(&linked, Err(error) if error.message.contains("has no share link")),
+        "an index took a share link: {linked:?}"
+    );
     let (_, created) = create_index(&mut owner, child).await;
     assert!(
         refused_with(&created, "under a top-level block"),
