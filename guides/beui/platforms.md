@@ -225,7 +225,9 @@ nearest listener that takes it, `beui_core_html::paste`). A collection listens o
 and pastes into its focused item (a tree's `pastes` and `on_paste` take its key). The
 formats asked of the clipboard are every listener's on the path, nearest first, or
 plain text for a focus with only `on_text`, which a text paste no listener takes
-reaches as typing. `request_paste` (a Paste menu) or Ctrl+V asks
+reaches as typing. A focus that types (`ime` and `on_text`: a text field) takes plain
+text itself, after only its own node's listeners, so a field inside a listener for text
+keeps the text pasted into it (on the web it stops such a paste, which the browser types). `request_paste` (a Paste menu) or Ctrl+V asks
 `PlatformServices::paste` for the first of them the clipboard holds; Ctrl+Shift+V
 asks for plain text only. The answer enters the intake as `Input::Paste`, after
 earlier input; `Input::PastePiece`s before it, which the app protocol sends for

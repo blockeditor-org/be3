@@ -1,4 +1,3 @@
-use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 use std::rc::Rc;
@@ -6,7 +5,6 @@ use std::rc::Rc;
 use accesskit::{Node, Role};
 
 use crate::button::{Button, ButtonHandle};
-use crate::context_menu::ContextMenu;
 use crate::floating::{Edge, Floating};
 use crate::menu::MenuItem;
 use crate::menu_button::MenuButton;
@@ -14,7 +12,7 @@ use crate::menu_popup::MenuStyle;
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::reorder::{Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle};
 use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
-use crate::typeahead::Typeahead;
+use crate::keyed::{KeyedFocus, menu_of, with_menu};
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -71,11 +69,7 @@ impl<K> Clone for TreeMenus<K> {
 
 impl<K> Copy for TreeMenus<K> {}
 
-#[derive(Clone)]
-pub struct TreeRowMenu {
-    items: Run<MenuItem>,
-    style: MenuStyle,
-}
+pub use crate::keyed::TreeRowMenu;
 
 pub struct TreeRowHandle<K> {
     pub key: K,
@@ -125,7 +119,7 @@ pub struct TreeRevealHandle {
 
 struct State<K: 'static> {
     list: NodeRef,
-    nodes: Nodes<K>,
+    keyed: KeyedFocus<K>,
     keys: Memo<Vec<K>>,
     item: Func<K, TreeItem>,
     selected: Memo<Option<K>>,
@@ -139,7 +133,6 @@ struct State<K: 'static> {
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
     menu: Option<TreeMenus<K>>,
-    typeahead: Stored<RefCell<Typeahead>>,
     spacing: f32,
     parting: StoredCell<Option<ReorderHandle<K, ()>>>,
     group: Signal<Vec<K>>,
@@ -155,7 +148,6 @@ impl<K> Clone for State<K> {
 
 impl<K> Copy for State<K> {}
 
-type Nodes<K> = Stored<RefCell<HashMap<K, NodeRef>>>;
 
 /// Gives each row the tree's keyboard and `TreeItem` accessibility, and
 /// nothing more: where a pointer must land to select is the face's choice,
@@ -228,25 +220,16 @@ where
             .filter(|key| selected.get().as_ref() != Some(key))
     });
     let burial = create_selector(move || buried.get());
-    let focus = create_signal(None);
-    let focused = create_selector(move || focus.get());
-    let tab_stop = create_memo(move || {
-        let keys = keys.get();
-        let present = |key: Option<K>| key.filter(|key| keys.contains(key));
-        present(focus.get())
-            .or_else(|| present(selected.get()))
-            .or_else(|| keys.first().cloned())
-    });
-    let tab_stops = create_selector(move || tab_stop.get());
+    let keyed = KeyedFocus::new(keys, selected);
+    let (focus, focused, tab_stops) = (keyed.focus, keyed.focused, keyed.tab_stops);
     let edited = create_selector(move || editing.get());
 
     component_accessibility(Node::new(Role::Tree));
 
-    let nodes: Nodes<K> = store(RefCell::default());
     let list = NodeRef::new();
     let state = State {
         list,
-        nodes,
+        keyed,
         keys,
         item,
         selected,
@@ -260,7 +243,6 @@ where
         on_rename,
         on_cancel_edit,
         menu,
-        typeahead: store(RefCell::default()),
         spacing,
         parting: StoredCell::new(None),
         group: create_signal(Vec::new()),
@@ -268,20 +250,7 @@ where
         settling: StoredCell::new(false),
     };
     api.fill(TreeApi(state));
-    if let Some(pastes) = pastes {
-        let formats = create_memo(move || focus.get().map(|key| pastes.call(key)).unwrap_or_default());
-        beui_view::reactive::on_paste(list, formats, move |pasted: ClipItem| {
-            if let Some(key) = focus.get_untracked() {
-                on_paste.call((key, pasted));
-            }
-        });
-    }
-
-    create_effect(move || {
-        if state.focus.with(Option::is_none) {
-            state.typeahead.value().borrow_mut().clear();
-        }
-    });
+    keyed.listen_pastes(list, pastes, on_paste);
     create_effect(move || {
         keys.track();
         if state.settling.replace(false)
@@ -309,7 +278,6 @@ where
                             tab_stop={tab_stops}
                             focused={focused}
                             state={state}
-                            nodes={nodes}
                             row={row}
                             on_hover_change={on_hover_change}
                             on_drag_start={on_drag_start}
@@ -358,7 +326,6 @@ fn TreeRow<K>(
     tab_stop: Selector<Option<K>>,
     focused: Selector<Option<K>>,
     state: State<K>,
-    nodes: Nodes<K>,
     row: RenderFn<TreeRowHandle<K>, NodeId>,
     on_hover_change: Callback<(K, bool)>,
     on_drag_start: Callback<K>,
@@ -386,7 +353,7 @@ where
         row_key.clone(),
         row_key.clone(),
     );
-    let (nodes_key, cleanup_key) = (row_key.clone(), row_key.clone());
+    let nodes_key = row_key.clone();
     let (select_key, toggle_key, open_key) = (row_key.clone(), row_key.clone(), row_key.clone());
     let chosen = Callback::new(move |()| select(state, &select_key));
     let opened = Callback::new(move |()| state.on_open.call(open_key.clone()));
@@ -420,21 +387,10 @@ where
             move |finish: Finish| finish_edit(state, &key, item, finish)
         }),
     };
-    let menu = state.menu.and_then(|menus| {
-        menus
-            .menu
-            .call(row_key.clone())
-            .map(|TreeMenu { items }| TreeRowMenu {
-                items: items.into_run(),
-                style: menus.style,
-            })
-    });
+    let menu = menu_of(state.menu, &row_key);
     let has_focus = create_signal(false);
     let built = NodeRef::new();
-    nodes.value().borrow_mut().insert(nodes_key, built);
-    on_cleanup(move || {
-        nodes.try_with(|nodes| nodes.borrow_mut().remove(&cleanup_key));
-    });
+    state.keyed.hold_node(nodes_key, built);
     let face = row.call(TreeRowHandle {
         key: content_key,
         item,
@@ -450,12 +406,7 @@ where
         edit,
         menu: menu.clone(),
     });
-    let content = match menu {
-        None => face,
-        Some(TreeRowMenu { items, style }) => view! {
-            <ContextMenu items={Children::from(items)} menu=style>{face}</ContextMenu>
-        },
-    };
+    let content = with_menu(face, menu);
     view! {
         <Interactive
             @node_ref=&built
@@ -700,12 +651,7 @@ where
         let key = shown.get()?;
         keys.track();
         measure(list).track();
-        let row = state
-            .nodes
-            .value()
-            .borrow()
-            .get(&key)
-            .and_then(NodeRef::try_get)?;
+        let row = state.keyed.node_of(&key)?;
         stray_edge(
             measure(row).get()?.rect,
             measure(scroll).get()?.rect,
@@ -719,13 +665,7 @@ where
         };
         keys.track();
         measure(list).track();
-        let Some(row) = state
-            .nodes
-            .value()
-            .borrow()
-            .get(&key)
-            .and_then(NodeRef::try_get)
-        else {
+        let Some(row) = state.keyed.node_of(&key) else {
             return;
         };
         if measure(row).with(Option::is_none) {
@@ -780,11 +720,7 @@ fn track_focus<K>(state: State<K>, key: &K, has_focus: bool)
 where
     K: Clone + Eq + Hash + 'static,
 {
-    if has_focus {
-        state.focus.set(Some(key.clone()));
-    } else if state.focus.get_untracked().as_ref() == Some(key) {
-        state.focus.set(None);
-    }
+    state.keyed.track(key, has_focus);
 }
 
 fn finish_edit<K>(state: State<K>, key: &K, item: Memo<TreeItem>, finish: Finish)
@@ -889,20 +825,9 @@ fn typeahead<K>(state: State<K>, key: &K, text: &str)
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let keys = state.keys.get_untracked();
-    let Some(index) = keys.iter().position(|candidate| candidate == key) else {
-        return;
-    };
-    let matched = state
-        .typeahead
-        .value()
-        .borrow_mut()
-        .matched(text, index, keys.len(), |row| {
-            untrack(|| state.item.call(keys[row].clone())).label
-        });
-    if let Some(matched) = matched {
-        state.focus.set(Some(keys[matched].clone()));
-    }
+    state
+        .keyed
+        .typeahead(key, text, |key| state.item.call(key.clone()).label);
 }
 
 fn select<K>(state: State<K>, key: &K)
@@ -925,9 +850,7 @@ impl<K> Copy for TreeApi<K> {}
 
 impl<K: Clone + Eq + Hash + 'static> TreeApi<K> {
     pub fn row_node(&self, key: &K) -> Option<NodeId> {
-        self.0
-            .nodes
-            .with(|nodes| nodes.borrow().get(key).and_then(NodeRef::try_get))
+        self.0.keyed.node_of(key)
     }
 
     pub fn focused(&self) -> Option<K> {

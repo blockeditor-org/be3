@@ -3,7 +3,7 @@ use std::hash::Hash;
 use crate::context_menu::menu_style;
 use crate::focus_ring::FocusRing;
 use crate::frame::{ColorRole, Frame, Radius};
-use crate::scroll::Scroll;
+use crate::scroll::{Bleed, Scroll};
 use crate::tokens::{Padding, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{TileHandle, TileItem, TreeMenu};
@@ -25,15 +25,17 @@ pub struct TileFace<K> {
 /// Tiles that wrap into rows, a file manager's icons: the tree's sibling, with its props for
 /// the same things (unstyled `TileGrid` has the keys). Each tile draws `content` on a
 /// highlight that follows `selected` and the pointer, in a focus ring. It owns its `Scroll`,
-/// with `padding` inside.
+/// with `padding` inside (by default enough for the rings of the tiles at its edges) and the
+/// tree's `bleed`. `spacing`, between the tiles, is fixed when it is built.
 #[component]
 pub fn TileGrid<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::TileGridApi<K>>,
     keys: Prop<Vec<K>>,
     item: Func<K, TileItem>,
     selected: Prop<Option<K>>,
-    #[prop(default = Space::Sm)] spacing: Prop<Space>,
-    #[prop(default = Space::None)] padding: Prop<Space>,
+    #[prop(default = Space::Sm)] spacing: Space,
+    #[prop(default = Space::Xs)] padding: Prop<Space>,
+    #[prop(default = Bleed::NONE)] bleed: Bleed,
     tile_test_id: Option<Func<K, String>>,
     menu: Option<Func<K, Option<TreeMenu>>>,
     pastes: Option<Func<K, Vec<String>>>,
@@ -47,9 +49,9 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let content = content.expect("a tile grid requires a `content` builder");
-    let spacing = spacing.get_untracked().px();
+    let spacing = spacing.px();
     view! {
-        <Scroll>
+        <Scroll bleed>
             <Frame padding={padding.map(Padding::all)}>
                 <unstyled::TileGrid
                     api

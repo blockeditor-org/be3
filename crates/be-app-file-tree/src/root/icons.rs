@@ -93,7 +93,8 @@ pub(crate) fn IconGrid(
                 .map(|row| row.label.clone())
         })
     });
-    let row_of = move |key: &RowKey| rows.with(|rows| rows.iter().find(|row| row.key == *key).cloned());
+    let tree = tools.tree;
+    let row_of = move |key: &RowKey| tree.find(key);
     let item = move |key: RowKey| {
         let row = row_of(&key);
         TileItem {
