@@ -126,7 +126,12 @@ block is placed:
   into a card moves the canvas under it. Under a root (guides/apps/children.md,
   Under a root) the root tells the host where such a child's content shows and
   the size it wants (`be3:root`'s `host.place-content`), and the host hands a
-  pan-and-zoom editor its view from them (`Forwarded::set_view`). A placed child without pan and zoom
+  pan-and-zoom editor its view from them (`Forwarded::set_view`). Under a root an
+  editor with a frame of its own is shown through a camera of the root's
+  (be-sdk-root's `camera`,
+  decisions/a_roots_camera_is_the_host_camera_for_its_editors.md): it hears the
+  editor's moves (`change-view`) and takes the gestures over its content, and
+  tells the host the view with its scale (`host.place-content`'s `scale`). A placed child without pan and zoom
   is scaled by the host instead: laid out at the assigned size and rendered at
   the rectangle's scale, with input mapped back.
 

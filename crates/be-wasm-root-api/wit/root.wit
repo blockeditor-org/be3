@@ -1380,8 +1380,8 @@ interface host {
         height: f32,
     }
 
-    /// Where an editor the host opened shows its content as a child another
-    /// editor placed.
+    /// Where an editor the host opened shows its content: as a child another
+    /// editor placed, or through a camera of the root's own.
     record placed-content {
         /// The root's instance the editor is opened in, and the editor.
         instance: u64,
@@ -1392,14 +1392,19 @@ interface host {
         /// The size its content wants, as it last told the shell around it
         /// (`shell-message.intrinsic-size`), which the root hears.
         intrinsic: option<view-size>,
+        /// The scale the root's camera shows its world at, for an editor
+        /// with a frame of its own whose camera the root keeps: none for a
+        /// placed child, whose scale is its rect's over `intrinsic`.
+        scale: option<f32>,
     }
 
     /// An editor the host opened shows its content where `placed` says. A
     /// placed child keeps no camera of its own, so the host hands a
     /// pan-and-zoom editor the part of its world it shows from it
     /// (`editor-event.view-changed`): that rect, at its scale over the size
-    /// its content wants, as be-host's camera does. The root calls it once
-    /// either changed.
+    /// its content wants, as be-host's camera does. An editor with a frame
+    /// of its own is shown through the root's camera, which names the scale
+    /// itself. The root calls it once either changed.
     place-content: async func(placed: placed-content);
 
     /// Tells the editor `editor`, opened in the root's `instance`, the size

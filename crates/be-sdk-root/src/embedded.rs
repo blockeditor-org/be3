@@ -211,6 +211,9 @@ struct State {
     /// The size each editor's content wants, as it last told the shell
     /// (`shell-message.intrinsic-size`).
     intrinsics: HashMap<EditorInstanceId, be_lib_geometry::Vec2>,
+    /// What its editors asked of their cameras (`shell-message.change-view`), in order, until
+    /// its root's cameras take it (`Embedded::take_view_changes`).
+    view_changes: Vec<(EditorInstanceId, be_sdk_api::ViewChange)>,
     /// The screens showing a bar of a joined dock (`Embedded::note_bar`), which hold no content
     /// and are named no pane.
     bars: HashSet<ScreenId>,
@@ -575,6 +578,7 @@ impl Embedded {
             accepting: HashSet::default(),
             restyled: false,
             intrinsics: HashMap::default(),
+            view_changes: Vec::new(),
             bars: HashSet::default(),
             contents: HashMap::default(),
             backdrops: HashMap::default(),
@@ -1154,6 +1158,11 @@ impl Embedded {
             focused,
             full,
         ))
+    }
+
+    /// What its editors asked of their cameras since last taken (`shell-message.change-view`).
+    pub(crate) fn take_view_changes(&self) -> Vec<(EditorInstanceId, be_sdk_api::ViewChange)> {
+        std::mem::take(&mut self.state.borrow_mut().view_changes)
     }
 
     /// Notes whether its screen `screen` shows a bar of a joined dock (`Docks::is_bar`), as be-host
@@ -1946,6 +1955,13 @@ impl State {
                         // A host that stopped answering stops the root too.
                         let _ = told.await;
                     });
+                    continue;
+                }
+                // A move of its camera, which the root keeps (`camera`), with its next settle.
+                ShellMessage::ChangeView(change) => {
+                    self.view_changes.push((instance, change));
+                    self.placing = true;
+                    self.wake();
                     continue;
                 }
                 // The root's palette, asked for from the editor's menu or its own chord: the

@@ -2,6 +2,8 @@
 
 An editor with `capabilities.pan_and_zoom` keeps no offset or zoom of its own. The host hands it a camera (`editor.canvas()`, `editor.scale()`), the editor asks for moves (`pan`, `zoom`, `fit`, `reveal`), and an editor that should open showing its content declares what to fit once with `editor.keep_fitted`, after which the host does the fitting whenever it lays the frame out. Whether the camera has been moved away from its fit is kept by the host's camera, per block, for as long as be-host runs. See guides/pan_and_zoom.md.
 
+Under a root, the root plays the host's part for the editors it shows with a frame of their own: decisions/a_roots_camera_is_the_host_camera_for_its_editors.md.
+
 ## Why
 
 - The same editor code works in a tab of its own and as a card inside another editor's canvas without knowing which. "Zoom in" means the same thing whether it came from the editor's own button or a wheel over it on an infinite canvas, and a zoom a focused child asks for moves the camera the canvas is drawn through.
