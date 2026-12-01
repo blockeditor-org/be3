@@ -3037,11 +3037,13 @@ impl<S: ObjectStore> Peer<S> {
             // Landed, it is awaited in every other log it carries records to, as a write whose
             // answer arrived has it (`appended`), before it leaves their unsure rows: a read
             // of one of them that answers next judges it by what it serves, which must hold
-            // it. Noted with `unsure_rows` held, so no mark of theirs clears in between.
+            // it. Never in place of a lowering awaited there since, which is newer
+            // (`KeyBook::landed`). Noted with `unsure_rows` held, so no mark of theirs clears in
+            // between; the unsure row of a log other than this one is its own read's to clear.
             if landed {
                 for record in op.log_records() {
-                    if let Some(lowered) = self.keys.appended(record) {
-                        self.keep_awaited_held(&mut unkept, lowered);
+                    if let Some(lowered) = self.keys.landed(record) {
+                        self.keep_awaited_held(&mut unkept, lowered, lowered == log);
                     }
                 }
             }
@@ -5518,14 +5520,16 @@ impl<S: ObjectStore> Peer<S> {
     /// no mark in memory holds goes.
     pub(crate) fn keep_awaited(&self, log: Uuid) {
         let mut unkept = self.unsure_rows.lock().unwrap();
-        self.keep_awaited_held(&mut unkept, log);
+        self.keep_awaited_held(&mut unkept, log, true);
     }
 
-    /// `keep_awaited`, with `unsure_rows` held as `unkept`.
-    fn keep_awaited_held(&self, unkept: &mut HashSet<Uuid>, log: Uuid) {
+    /// `keep_awaited`, with `unsure_rows` held as `unkept`, clearing the log's unsure row once
+    /// written only when `clear`: a row of another log than the one a read answered may still
+    /// keep lowerings of its own to send, which that log's own read settles.
+    fn keep_awaited_held(&self, unkept: &mut HashSet<Uuid>, log: Uuid, clear: bool) {
         match self.refs.set_awaited(log, self.keys.awaited(log)) {
             Ok(()) => {
-                if unkept.remove(&log) && self.keys.is_unsure(log).is_none() {
+                if unkept.remove(&log) && clear && self.keys.is_unsure(log).is_none() {
                     self.clear_unsure(log);
                 }
             }
