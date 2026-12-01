@@ -65,7 +65,10 @@ async fn a_journal_base_stays_while_history_thins_past_it() {
         head = next.0;
     }
     assert_eq!(
-        phone.journal_of(block).await.and_then(|journal| journal.base.commit),
+        phone
+            .journal_of(block)
+            .await
+            .and_then(|journal| journal.base.commit),
         Some(sealed.0)
     );
     assert!(
@@ -92,7 +95,14 @@ async fn a_journal_base_stays_while_history_thins_past_it() {
         .await;
     let after = author.compose(b"after\n", minute + 6_000, Some(resealed.0));
     let _ = phone
-        .publish(&author, block, after.0, after.1, Some(resealed.0), minute + 6_000)
+        .publish(
+            &author,
+            block,
+            after.0,
+            after.1,
+            Some(resealed.0),
+            minute + 6_000,
+        )
         .await;
     assert!(
         !history(&mut phone, block).await.contains(&sealed.0),
@@ -157,10 +167,20 @@ async fn a_journal_base_stays_while_history_thins_past_it() {
         .unwrap();
     let past = author.compose(b"past the merge\n", minute + 3_000, Some(merged.0));
     let _ = phone
-        .publish(&author, block, past.0, past.1, Some(merged.0), minute + 3_000)
+        .publish(
+            &author,
+            block,
+            past.0,
+            past.1,
+            Some(merged.0),
+            minute + 3_000,
+        )
         .await;
     assert_eq!(
-        phone.journal_of(block).await.and_then(|journal| journal.base.commit),
+        phone
+            .journal_of(block)
+            .await
+            .and_then(|journal| journal.base.commit),
         Some(sealed.0)
     );
     assert!(
