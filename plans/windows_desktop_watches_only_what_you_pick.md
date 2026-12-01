@@ -18,11 +18,12 @@ window events system-wide (`SetWinEventHook`), and publishes them all as `Window
 1. **Nothing at startup.** Under `--desktop` on Windows, no enumeration, no event hook and no
    capture runs until the person asks. The desktop shell shows an empty state with a way to add
    a window or display.
-2. **Picking.** Adding a window or a display asks the person to choose one. Prefer Windows' own
-   picker (`Windows.Graphics.Capture.GraphicsCapturePicker`), which hands back only the chosen
-   item, so be-host never lists the others; enumerate only if the system picker cannot serve
-   (for example a display, or a window it cannot return), and then only while the person's own
-   picker is open, dropping the list when it closes.
+2. **Picking, in be-host's own UI.** Adding a window or a display opens be-host's own picker,
+   drawn by the shell, so it shows in VR (Space) as on a monitor. Windows' system picker
+   (`GraphicsCapturePicker`) is not used: it draws outside be-host and never reaches a headset.
+   Only pressing something that needs the list (Add window, Add display) enumerates windows or
+   monitors, and only while that picker is open: closing it drops the list and stops any hook
+   it needed to keep the list current.
 3. **Watching only what was picked.** Track each picked window (its title, bounds, closing,
    focus, popups and owned dialogs) by its own handle and process, with event hooks scoped to
    that process or window (`SetWinEventHook` with its process and thread ids) instead of
