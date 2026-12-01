@@ -41,18 +41,24 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
     let saving = stack::saving(&mut served.connection, 0);
     let first = served.answer(saving);
     assert!(!first.unsaved, "nothing is unsaved yet, got {first:?}");
-    assert_eq!(first.sync, SyncState::Saved, "a local account is saved on this device");
+    assert_eq!(
+        first.sync,
+        SyncState::Saved,
+        "a local account is saved on this device"
+    );
 
     // Watched while the count is made and kept, each watch asked as the last is answered.
     served.command(&format!("count {block} 2 2"));
     let mut seen = vec![first.clone()];
-    while !(seen.iter().any(|saving| saving.unsaved) && seen.last().is_some_and(|last| !last.unsaved))
+    while !(seen.iter().any(|saving| saving.unsaved)
+        && seen.last().is_some_and(|last| !last.unsaved))
     {
         let saving = stack::saving(&mut served.connection, seen.last().unwrap().generation);
         seen.push(served.answer(saving));
     }
     assert!(
-        seen.windows(2).all(|pair| pair[1].generation > pair[0].generation),
+        seen.windows(2)
+            .all(|pair| pair[1].generation > pair[0].generation),
         "each change is a generation of its own, got {seen:?}"
     );
     assert_eq!(served.next_report(), "counted 2");

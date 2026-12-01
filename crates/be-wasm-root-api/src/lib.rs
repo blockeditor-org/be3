@@ -37,8 +37,8 @@ pub use host::{
     Notice, NoticeAction, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
     OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
     PlacedContent, PowerAction, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames,
-    RoleChange, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea,
-    SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,
-    ShownDialog, ShownNotices, ShownPreview, SigningIn, StagedApp, StatisticRow,
-    UnlockArea, UnsentEdit, ViewRect, ViewSize,
+    RoleChange, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
+    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
+    ShownNotices, ShownPreview, SigningIn, StagedApp, StatisticRow, UnlockArea, UnsentEdit,
+    ViewRect, ViewSize,
 };

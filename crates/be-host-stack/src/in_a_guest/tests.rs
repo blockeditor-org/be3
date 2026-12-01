@@ -109,15 +109,22 @@ impl Served {
     fn turn(&mut self) {
         let calls = self.connection.take_outbound();
         if !calls.is_empty() {
-            self.instance.send(calls).expect("the guest takes its calls");
+            self.instance
+                .send(calls)
+                .expect("the guest takes its calls");
         }
         loop {
             let frames = self.instance.receive().expect("the guest runs");
             if !frames.is_empty() {
                 for frame in frames {
                     match frame.first().is_some_and(u8::is_ascii_lowercase) {
-                        true => self.reports.push_back(String::from_utf8_lossy(&frame).into_owned()),
-                        false => self.connection.receive(&frame).expect("the guest's frames decode"),
+                        true => self
+                            .reports
+                            .push_back(String::from_utf8_lossy(&frame).into_owned()),
+                        false => self
+                            .connection
+                            .receive(&frame)
+                            .expect("the guest's frames decode"),
                     }
                 }
                 while let Some(event) = self.connection.next_event() {
@@ -134,7 +141,10 @@ impl Served {
     }
 
     /// What the guest answered `ticket`, waiting for it.
-    fn answer<T, S: be_wasm_ops::wire::Decode<T>>(&mut self, ticket: be_wasm_ops::Ticket<T, S>) -> T {
+    fn answer<T, S: be_wasm_ops::wire::Decode<T>>(
+        &mut self,
+        ticket: be_wasm_ops::Ticket<T, S>,
+    ) -> T {
         loop {
             if let Some(outcome) = self.completed.remove(&ticket.op()) {
                 return ticket.decode(outcome).expect("the guest answered");

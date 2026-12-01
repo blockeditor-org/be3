@@ -31,7 +31,10 @@ fn a_step_that_changes_what_granted_interfaces_do_wakes_the_spawner() {
         Some("a type module's step is in flight")
     );
     guest.step(Vec::new()).unwrap();
-    assert!(!guest.take_wake(), "it is still under way, which the spawner knows");
+    assert!(
+        !guest.take_wake(),
+        "it is still under way, which the spawner knows"
+    );
 
     *work.lock().unwrap() = None;
     guest.step(Vec::new()).unwrap();
