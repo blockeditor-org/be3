@@ -383,8 +383,8 @@ impl State<'_> {
         }
     }
 
-    /// Holds just the hooks the current scope needs.
     // unsafe(ffi)
+    /// Holds just the hooks the current scope needs.
     fn rehook(&mut self) {
         let scope = Scope {
             everything: self.model.listing(),
@@ -506,8 +506,8 @@ fn post_cursor() {
     }
 }
 
-/// The cursor-only hook's: every other window's moves come here too, and are dropped unread.
 // unsafe(ffi)
+/// The cursor-only hook's: every other window's moves come here too, and are dropped unread.
 unsafe extern "system" fn on_cursor_event(
     _hook: HWINEVENTHOOK,
     event: u32,

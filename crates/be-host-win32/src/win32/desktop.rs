@@ -279,8 +279,8 @@ fn process(process_id: u32) -> Process {
     }
 }
 
-/// When a process started, which together with its pid names it even after the pid is reused.
 // unsafe(ffi)
+/// When a process started, which together with its pid names it even after the pid is reused.
 pub(super) fn creation_time(process: HANDLE) -> Option<u64> {
     let mut created = FILETIME::default();
     let (mut exited, mut kernel, mut user) =
