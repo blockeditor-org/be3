@@ -140,6 +140,9 @@ impl Margin {
     }
 }
 
+/// What a line hook lays out around a row's text. A hook starts the text at `left()` plus
+/// `code_lead()` from the area's left: the area measures its content width from that
+/// (`on_content_size`), not from where the text lands on screen.
 #[derive(Clone, Copy)]
 pub struct TextLine {
     pub state: TextAreaState,

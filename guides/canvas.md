@@ -137,8 +137,8 @@ into changes of the draft. The first keystroke, composition or paste writes it
 (`write_draft`, from the text area's sync) in an undo group the typing joins,
 committed once the text has laid out (`keep_draft`), so the box and its first
 typing are one step. A draft left empty when editing ends, or the canvas
-closes, leaves nothing behind; a written text left empty is removed. Peers' presence leaves out the draft, and copying a
-selection skips it.
+closes, leaves nothing behind; a written text left empty is removed. Peers'
+presence leaves out the draft, and copying a selection skips it.
 
 ## Gestures
 
