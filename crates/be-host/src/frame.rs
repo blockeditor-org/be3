@@ -35,7 +35,7 @@ struct Render {
 
 /// The clip an app copied: its ready items, and the rest rendered by the
 /// instance when a paste asks, which answer nothing once it stopped.
-fn app_clip(copied: host::CopiedClip) -> beui::Clip {
+pub(crate) fn app_clip(copied: host::CopiedClip) -> beui::Clip {
     let host::CopiedClip {
         app_id,
         instance,

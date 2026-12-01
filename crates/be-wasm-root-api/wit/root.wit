@@ -69,8 +69,10 @@ interface host {
 
     /// The clipboard calls below are the root's alone: the host trusts its
     /// own root with the person's clipboard, as it never trusts an app (an
-    /// app reads a paste only as the input the host delivers it). A root never
-    /// relays them for an app it embeds.
+    /// app reads a paste only as the input the host delivers it). What an app
+    /// it embeds copies the root relays with `tell-shell` (`copy`), which the
+    /// host puts on the clipboard as it does an app's of its own; never with
+    /// these.
     ///
     /// Puts `items` on the platform's clipboard in place of what it held:
     /// representations of the same content, richest first, each the app
@@ -1184,7 +1186,8 @@ interface host {
     /// (`picked`), its answer (`close-dialog`), whether it takes Escape
     /// itself (`handles-dismiss`), and whether it shows as a card
     /// (`show-card`); for any editor, a program window it placed it asks to
-    /// close (`close-child`, of a child whose `shown-child.window` names it).
+    /// close (`close-child`, of a child whose `shown-child.window` names it),
+    /// and what it copied (`copy`), which the host puts on the clipboard.
     /// The root acts on the rest itself, and the host drops any other.
     tell-shell: async func(instance: u64, editor: u64, messages: list<u8>);
 
