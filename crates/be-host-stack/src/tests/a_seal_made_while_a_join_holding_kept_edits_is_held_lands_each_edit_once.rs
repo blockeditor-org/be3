@@ -12,8 +12,10 @@ fn kept_edits(shared: &Shared, block: Uuid) -> usize {
 /// A block reopened offline after a crash holds an edit its journal says the server ordered,
 /// which no seal holds, and one the device kept that the server never answered. Reconnecting,
 /// its made-up session seals what it holds while its join is on its way (held here once the
-/// server answered), and an edit is made meanwhile: once the join goes on, each edit lands
-/// once, none lost and none applied twice.
+/// server answered), and an edit is made meanwhile, which waits behind the kept one; a flush
+/// then sends the seal before the replica takes the join's answer. The seal counts the server's
+/// order, so the journal the server answered reaches it: once the join goes on, each edit
+/// lands once, none lost and none applied twice.
 #[test]
 fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     let harness = Harness::relayed().on_manual_clock();
@@ -63,6 +65,13 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     });
     add(block, 8);
     wait_for_count(block, 15);
+    // Asked to seal on its own, by its timer and a flush, it seals nothing more: the edit waits
+    // behind the one kept from before the crash, which the server may hold already. The flush
+    // sends the seal, so the server's head moves past the journal its answer holds.
+    harness
+        .clock
+        .advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
+    flush();
 
     resume.notify_one();
     wait_until("rejoined and sent what this device kept", |shared| {

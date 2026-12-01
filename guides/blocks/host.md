@@ -404,10 +404,13 @@ the connection a stopping stack closed.
   joins (offline, or joining), those the server may hold already only show
   (`opening.doubtful-through`, the replica's `doubtful` layer): numbered here
   they could land twice. Edits made after the first of them wait behind it, so
-  its made-up session numbers and seals none of them while it joins: the seal
-  `reconnect` asks holds only what came before, the order this device's journal
-  replayed, and the join, opened on the server's journal beside that seal in
-  the outbox, finds each edit once (be-host-stack's
+  its made-up session numbers and seals none of them while it joins, whatever
+  asks (its timer, a flush): the seal `reconnect` asks holds only what came
+  before, the order this device's journal replayed as the server numbered it,
+  which the seal counts in the server's order (`SealedThrough::offline` false,
+  guides/blocks/client.md). The join opens on the server's journal reaching
+  that seal, whether it is still in the outbox or a drain published it after
+  the server answered (be-host-stack's
   `a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once`,
   holding the join with `pause_rejoin`). Once joined, the order says which it holds, even after
   a seal trimmed the entries that held them: the journal's base and each reload

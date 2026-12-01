@@ -349,7 +349,13 @@ arrives.
   not join on opening: it opens on that journal, seals, and joins once a drain
   sent the seal (`Replicas::created`), as a block made offline does. A seal made
   offline (`SealedThrough::offline`) counts the device's own order, so on the
-  server's journal it is a head to merge, never a seal the journal reaches.
+  server's journal it is a head to merge, never a seal the journal reaches. A
+  seal made in a made-up session that holds only entries the server numbered,
+  every one past this device's journal's base on a base the server holds
+  (`server_numbered`), counts the server's order and is not marked so: a journal
+  the server answers on that base reaches it, as a replica that sealed after a
+  crash and joins finds, rather than merging it in on top of the entries it
+  holds.
 - **A seal on its way.** The holder goes on applying the order while its seal
   waits on the server. The seal's commit records the last sequence it holds
   (`Commit::sealed_through`), and the server trims the journal to it as the
