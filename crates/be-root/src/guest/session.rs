@@ -187,6 +187,7 @@ impl Root {
                     hosted.app.show(screens);
                     let spawning = self.spawning();
                     children.settle(&hosted.app, &[*block], &mut embedding, &spawning, time);
+                    children.tell_focus(&hosted.app, hosted.editor);
                 }
             }
         }
