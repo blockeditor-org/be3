@@ -276,3 +276,7 @@ pub(crate) fn use_preference_layer(source: PreferenceSource) -> Binding<Preferen
 pub(crate) fn use_font_changes() -> Trigger {
     with_document(|document| document.watch_context())
 }
+
+pub(crate) fn sort_in_document_order(nodes: &mut [NodeId]) {
+    with_document(|document| document.sort_in_document_order(nodes));
+}

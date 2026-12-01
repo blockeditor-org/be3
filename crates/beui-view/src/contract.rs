@@ -39,6 +39,11 @@ pub(crate) trait Core {
     fn portal(props: PortalProps) -> NodeId;
     fn replica(props: ReplicaProps) -> NodeId;
     fn root(props: RootProps) -> Root;
+
+    /// Sorts `nodes` into document order: each before what it holds, and siblings in the
+    /// order their parent places them (natively the retained tree, on HTML the page's
+    /// elements). Nodes not in the document go last, in the order given.
+    fn sort_in_document_order(nodes: &mut [NodeId]);
 }
 
 #[cfg(not(beui_html))]

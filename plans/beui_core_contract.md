@@ -31,8 +31,9 @@ builds the HTML implementation as wasm (`beui-tests:web-test`) and on the host (
 3. `Interactive` and `Overlay`: `plans/beui_input_in_unstyled.md` and
    `plans/beui_layers_in_unstyled.md` write their props structs and move them behind `Core`
    (each depends on steps 1 and 2 of this plan), so this plan does not.
-4. Add "nodes in document order" to the trait if it is not there: parts that register with a
-   root (`plans/beui_unstyled_parts.md`) need it for arrow keys and typeahead.
+4. Landed: `Core::sort_in_document_order`, public as `beui::reactive::sort_in_document_order`
+   (natively by each node's path of child indices from the root, on HTML by
+   `compareDocumentPosition`), with `beui-tests`' `document_order` script on both cores.
 5. Move the node services every core gives (`crate::core::nodes`, `measure`: focus, measure
    text, reveal, and the rest `nodes::TreeNode` calls) behind `Core` too, so the contract is
    the whole of what a core provides.

@@ -60,6 +60,7 @@ mod covering;
 mod dates;
 mod described;
 mod dialogs;
+mod document_order;
 mod docking;
 mod docking_keys;
 mod drag;

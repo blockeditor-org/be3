@@ -133,4 +133,8 @@ impl crate::contract::Core for Html {
     fn root(props: crate::components::root::RootProps) -> crate::components::root::Root {
         root::root(props)
     }
+
+    fn sort_in_document_order(nodes: &mut [beui_types::NodeId]) {
+        nodes::sort_in_document_order(nodes);
+    }
 }

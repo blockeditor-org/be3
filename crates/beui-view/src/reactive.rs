@@ -25,7 +25,7 @@ pub use crate::file_saver::{FileSave, SavedFile, save_file};
 pub use crate::measure::{
     LineBox, Measured, TextGeometry, TextGeometrySignal, lay_out_text, measure, measure_text,
 };
-pub use crate::nodes::{Inspect, TreeNode};
+pub use crate::nodes::{Inspect, TreeNode, sort_in_document_order};
 pub use crate::painter::{Draw, Painter, TextBlock};
 pub use crate::types::clipboard::formats;
 pub use crate::types::keys::{KeyAt, KeyEvent, KeyInput, KeyReveal};
