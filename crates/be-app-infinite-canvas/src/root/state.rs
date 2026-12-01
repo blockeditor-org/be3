@@ -1098,8 +1098,7 @@ impl CanvasState {
                         .filter(|entity| !self.entities.redraft(entity))
                         .cloned()
                         .collect();
-                    (!entities.is_empty())
-                        .then_some(InfiniteCanvasOperation::Update { entities })
+                    (!entities.is_empty()).then_some(InfiniteCanvasOperation::Update { entities })
                 }
                 InfiniteCanvasOperation::Remove { ids } if ids.contains(&drafted) => {
                     self.entities.set_draft(None);

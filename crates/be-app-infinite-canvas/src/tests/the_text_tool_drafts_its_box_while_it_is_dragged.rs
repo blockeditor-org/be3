@@ -17,7 +17,10 @@ fn the_text_tool_drafts_its_box_while_it_is_dragged() {
 
     editor.hover(start + Vec2::new(200.0, 60.0));
     editor.up(start + Vec2::new(200.0, 60.0), PointerButton::Primary);
-    assert!(entities(&editor).is_empty(), "nothing is written until typed");
+    assert!(
+        entities(&editor).is_empty(),
+        "nothing is written until typed"
+    );
     let field = edited_text(&editor).expect("the drafted box is edited once drawn");
     let shown = editor.rect_of(&field).size();
     assert!(

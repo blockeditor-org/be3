@@ -593,7 +593,9 @@ impl Entities {
                 let held = create_memo(move || {
                     object_held
                         .with(|entity| entity.as_ref()?.view(object))
-                        .or_else(|| draft.with(|draft| draft.clone().filter(|draft| draft.id == id)))
+                        .or_else(|| {
+                            draft.with(|draft| draft.clone().filter(|draft| draft.id == id))
+                        })
                 });
                 let stored = create_memo(move || {
                     Some(entities.followed(held.get()?, |signals| signals.held))
