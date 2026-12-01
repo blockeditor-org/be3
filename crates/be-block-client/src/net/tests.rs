@@ -8,6 +8,7 @@ use super::*;
 
 mod a_granted_instance_reaches_secure_urls_anywhere_and_plain_ones_only_on_this_machine;
 mod a_request_answers_its_status_headers_and_body_up_to_its_limit;
+mod a_request_that_would_write_a_request_or_header_of_its_own_is_refused;
 mod a_socket_sends_its_headers_and_hears_what_the_server_answers;
 
 const WAIT: Duration = Duration::from_secs(30);

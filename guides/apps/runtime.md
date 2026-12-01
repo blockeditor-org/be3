@@ -121,12 +121,18 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   thread by be-wasm-host's `capabilities::Capable`, which wraps the guest the thread runs:
   of what the guest sends, frames starting a capability call, and the cancels and
   credits of those ops, go to a host connection of its own, the rest on to the spawner, so
-  the spawner never sees them. Answers arrive from other threads (a socket's, a request's,
+  the spawner never sees them. It tells them apart by the frame's kind, op and method alone
+  (`Peeked`), never decoding the arguments of what goes on. A call started under an op the
+  spawner started (an editor's call under its editor's op) is taken with no parent, since
+  the host's connection never saw that op; only a socket's own calls keep theirs, the
+  socket they name. Answers arrive from other threads (a socket's, a request's,
   the one `wasm timers` thread firing sleeps on the monotonic clock WASI reads to guests)
-  into its inbox, which asks the thread for a step of its own (`HostSteps`); such a step
+  into its inbox, which asks the thread for one step of its own however many arrive before
+  it runs (`HostSteps`); such a step
   reaches the spawner's `Worker` as `Event::Ran`, which counts as no step in flight. An instance granted
   anything has every capability call answered so; a call to a capability not granted is refused (`OpError::Denied`, and a socket that says
-  `NOT_GRANTED` when asked whether it opened). The network itself is a `Net` the host
+  `NOT_GRANTED` when asked whether it opened). A socket that did not open has ended so,
+  which a waiting `next` hears. The network itself is a `Net` the host
   plugs in (`be_wasm_capabilities_api::host`): natively be-block-client's `net::Native`,
   over the same WebSockets and requests as its own connections, `wss:` and `https:`
   anywhere and `ws:` and `http:` only to this machine. The web grants nothing yet

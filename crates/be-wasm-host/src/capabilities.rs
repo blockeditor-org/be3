@@ -65,6 +65,9 @@ enum Arrived {
 struct Inbox {
     arrived: Arc<Mutex<Vec<Arrived>>>,
     steps: Arc<OnceLock<HostSteps>>,
+    /// Whether a step was asked for that has not taken what arrived yet, so many arrivals ask for
+    /// one step.
+    asked: Arc<AtomicBool>,
 }
 
 impl Inbox {
@@ -73,7 +76,9 @@ impl Inbox {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(arrived);
-        self.step();
+        if !self.asked.swap(true, Ordering::AcqRel) {
+            self.step();
+        }
     }
 
     fn step(&self) {
@@ -83,11 +88,33 @@ impl Inbox {
     }
 
     fn take(&self) -> Vec<Arrived> {
+        // Cleared first, so what arrives while this takes asks for a step of its own.
+        self.asked.store(false, Ordering::Release);
         std::mem::take(&mut *self.arrived.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
 type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
+
+/// The start of what a frame says, as be-wasm-ops' `Frame` encodes it, variant for variant, up
+/// to the method: what `Serving::ours` reads to tell a capability call's frames apart.
+#[derive(serde::Deserialize)]
+enum Peeked {
+    Start {
+        op: OpId,
+        parent: Option<OpId>,
+        method: be_wasm_ops::MethodId,
+    },
+    /// What follows the kind is left unread.
+    Yield,
+    Complete,
+    Cancel {
+        op: OpId,
+    },
+    Credit {
+        op: OpId,
+    },
+}
 
 /// A socket as its instance holds it.
 struct Held {
@@ -175,15 +202,18 @@ impl Serving {
         }
     }
 
-    /// Whether `frame`, which the guest sent, is one of its capability calls or about one.
+    /// Whether `frame`, which the guest sent, is one of its capability calls or about one. Only
+    /// the frame's kind, op and method are read (`Peeked`), never its arguments, so a large frame
+    /// the spawner gets (an editor's snapshot) is not copied to be told apart.
     fn ours(&self, frame: &[u8]) -> bool {
-        match be_wasm_ops::decode_frame::<Frame>(frame) {
-            Ok(Frame::Start {
-                op,
-                parent,
-                method,
-                ..
-            }) => {
+        let Some(peeked) = frame
+            .get(4..)
+            .and_then(|payload| postcard::take_from_bytes::<Peeked>(payload).ok())
+        else {
+            return false;
+        };
+        match peeked.0 {
+            Peeked::Start { op, parent, method } => {
                 let started = Started {
                     op,
                     parent,
@@ -192,8 +222,33 @@ impl Serving {
                 };
                 NetCall::accepts(&started) || TimersCall::accepts(&started)
             }
-            Ok(Frame::Cancel { op } | Frame::Credit { op, .. }) => self.serves(op),
-            _ => false,
+            Peeked::Cancel { op } | Peeked::Credit { op } => self.serves(op),
+            Peeked::Yield | Peeked::Complete => false,
+        }
+    }
+
+    /// A capability call's start, with no parent unless the parent is one of its own sockets, held
+    /// or `starting` in this batch (a socket's calls are started under it, which is how they name
+    /// it). A guest may start a call
+    /// under an op its spawner started (as an editor's calls run under its editor's op), which the
+    /// host's connection never saw and would end the call for at once: the call is the
+    /// instance's own, and the guest's connection cancels it itself when that parent ends.
+    fn unparented(&self, frame: Vec<u8>, starting: &[OpId]) -> Vec<u8> {
+        match be_wasm_ops::decode_frame::<Frame>(&frame) {
+            Ok(Frame::Start {
+                op,
+                parent: Some(parent),
+                method,
+                args,
+            }) if !self.sockets.contains_key(&parent) && !starting.contains(&parent) => {
+                be_wasm_ops::encode_frame(&Frame::Start {
+                op,
+                    parent: None,
+                    method,
+                    args,
+                })
+            }
+            _ => frame,
         }
     }
 
@@ -216,8 +271,15 @@ impl Serving {
     /// spawner.
     fn route(&mut self, outbound: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
         let mut onward = Vec::with_capacity(outbound.len());
+        // The calls this batch starts, which a later frame of it may start a call under (a
+        // socket and its first calls), before `serve` holds them.
+        let mut starting = Vec::new();
         for frame in outbound {
             if self.ours(&frame) {
+                let frame = self.unparented(frame, &starting);
+                if let Ok(Frame::Start { op, .. }) = be_wasm_ops::decode_frame::<Frame>(&frame) {
+                    starting.push(op);
+                }
                 // A frame that does not decode was not taken for ours.
                 let _ = self.connection.receive(&frame);
             } else {
@@ -237,7 +299,14 @@ impl Serving {
                         continue;
                     };
                     match event {
-                        SocketEvent::Opened(opened) => held.opened = Some(opened),
+                        SocketEvent::Opened(opened) => {
+                            // One that did not open has ended so too, which a waiting `next`
+                            // hears.
+                            if let Err(failure) = &opened {
+                                held.ended.get_or_insert_with(|| Err(failure.clone()));
+                            }
+                            held.opened = Some(opened);
+                        }
                         SocketEvent::Message(message) => held.messages.push_back(message),
                         SocketEvent::Ended(ended) => held.ended = Some(ended),
                     }
@@ -407,6 +476,15 @@ impl Serving {
     }
 }
 
+impl Drop for Serving {
+    /// Its sleeps fire for no one now: the timer lets go of them at once.
+    fn drop(&mut self) {
+        for (_, canceled) in self.sleeping.values() {
+            canceled.store(true, Ordering::Release);
+        }
+    }
+}
+
 /// A guest run with what its spawner granted it: its capability calls are answered here, on its
 /// own thread, and only its other frames reach the spawner. One granted nothing passes everything
 /// through.
@@ -549,6 +627,14 @@ mod timer {
         let (timers, changed) = &*TIMERS;
         let mut held = timers.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
+            // A canceled sleep goes as soon as it is the soonest, not when it falls due.
+            while held
+                .due
+                .peek()
+                .is_some_and(|due| due.canceled.load(Ordering::Acquire))
+            {
+                held.due.pop();
+            }
             let now = crate::wasi::monotonic();
             let mut fired = Vec::new();
             while held.due.peek().is_some_and(|due| due.at <= now) {

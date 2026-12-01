@@ -10,6 +10,8 @@ be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-ops = { path = "../be-wasm-ops" }
+postcard = { version = "1", features = ["use-std"] }
+serde = { version = "1", features = ["derive"] }
 be-wasm-panic = { path = "../be-wasm-panic" }
 be-wasm-gpu-host = { path = "../be-wasm-gpu-host" }
 rustc-demangle = "0.1"

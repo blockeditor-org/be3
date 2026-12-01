@@ -264,17 +264,22 @@ impl Server {
         Err(web::NO_GRANTS_YET.to_owned())
     }
 
-    /// The directory kept for the files grant `name`, made if need be.
+    /// The directory kept for the files grant `name`, made if need be. The name is one plain
+    /// component of a path, so the directory is always one directly under the host's: no
+    /// separator, `.` or `..`, root or drive prefix (`C:`, which `join` would put in place of the
+    /// host's directory on Windows).
+    #[cfg(not(target_arch = "wasm32"))]
     fn files(&self, name: &str) -> Result<std::path::PathBuf, String> {
         let root = self
             .capabilities
             .files
             .as_ref()
             .ok_or_else(|| "this host lets its guest grant no files".to_owned())?;
-        let plain = !name.is_empty()
-            && name != "."
-            && name != ".."
-            && !name.contains(['/', '\\', '\0']);
+        let mut components = std::path::Path::new(name).components();
+        let plain = matches!(
+            (components.next(), components.next()),
+            (Some(std::path::Component::Normal(only)), None) if only == name
+        );
         if !plain {
             return Err(format!("{name:?} is not a plain directory name"));
         }
@@ -282,6 +287,11 @@ impl Server {
         std::fs::create_dir_all(&directory)
             .map_err(|error| format!("could not make {}: {error}", directory.display()))?;
         Ok(directory)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn files(&self, _: &str) -> Result<std::path::PathBuf, String> {
+        Err(web::NO_GRANTS_YET.to_owned())
     }
 
     /// Takes one of the guest's calls, then answers whatever finished since as `poll` does,

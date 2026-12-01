@@ -226,6 +226,15 @@ impl Target {
                 .map_err(|_| format!("{authority} has no valid port"))?,
             None => default,
         };
+        // What goes into the request line and the Host header as written: a space, a control
+        // character or an empty host would let a URL add a request or a header of its own.
+        let unsafe_byte = |text: &str| text.bytes().any(|byte| byte <= b' ' || byte == 0x7f);
+        if host.is_empty() || unsafe_byte(host) || host.contains(['/', '@', '[', ']']) {
+            return Err(format!("{url:?} has no valid host"));
+        }
+        if unsafe_byte(path) {
+            return Err(format!("{url:?} has spaces or control characters in its path"));
+        }
         Ok(Self {
             secure,
             host: host.to_owned(),
@@ -589,19 +598,33 @@ pub(crate) async fn request(
     limit: usize,
 ) -> Result<Vec<u8>, crate::http::Error> {
     use crate::http::Error;
-    let (status, _, answer) = exchange(method, url, headers, body, limit).await?;
+    let (status, _, answer) = send(method, url, headers, body, limit, REFUSAL_BYTES).await?;
     if (200..300).contains(&status) {
-        return Ok(answer);
+        return answer;
     }
-    let message = String::from_utf8_lossy(&answer[..answer.len().min(REFUSAL_BYTES)])
-        .trim()
-        .to_owned();
+    // A refusal too long or too broken to read is still a refusal, with nothing said why.
+    let message = answer
+        .map(|answer| String::from_utf8_lossy(&answer).trim().to_owned())
+        .unwrap_or_default();
     Err(Error::from_status(status, message))
 }
 
+/// Whether `text` is an RFC 9110 token, as a method and a header's name must be.
+fn is_token(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
+}
+
+/// The scheme and host `url` reaches over HTTP, as a request to it connects.
+pub(crate) fn destination(url: &str) -> Result<(&'static str, String), String> {
+    let target = Target::parse(url)?;
+    Ok((if target.secure { "https" } else { "http" }, target.host))
+}
+
 /// Sends one `method` request as `request` does and answers its status, headers and body,
-/// whatever the status, refusing a 2xx answer's body longer than `limit`. Another status's body
-/// is read as far as `limit` or `REFUSAL_BYTES` allows, and is empty past it.
+/// whatever the status, refusing a body longer than `limit`.
 pub(crate) async fn exchange(
     method: &str,
     url: &str,
@@ -609,7 +632,26 @@ pub(crate) async fn exchange(
     body: &[u8],
     limit: usize,
 ) -> Result<(u16, Vec<(String, String)>, Vec<u8>), crate::http::Error> {
+    let (status, headers, answer) = send(method, url, headers, body, limit, limit).await?;
+    Ok((status, headers, answer?))
+}
+
+type Answered = (u16, Vec<(String, String)>, Result<Vec<u8>, crate::http::Error>);
+
+/// Sends one `method` request and answers its status and headers, and its body read up to
+/// `limit` for a 2xx answer and `refusal_limit` for any other, or why it was not read.
+async fn send(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    limit: usize,
+    refusal_limit: usize,
+) -> Result<Answered, crate::http::Error> {
     use crate::http::Error;
+    if !is_token(method) {
+        return Err(Error::Invalid(format!("{method:?} is not a method")));
+    }
     let target = Target::parse(url).map_err(Error::Invalid)?;
     let mut head = format!(
         "{method} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
@@ -629,11 +671,7 @@ pub(crate) async fn exchange(
         {
             continue;
         }
-        let token = !name.is_empty()
-            && name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte));
-        if !token
+        if !is_token(name)
             || value
                 .bytes()
                 .any(|byte| byte == b'\r' || byte == b'\n' || byte == 0)
@@ -661,21 +699,16 @@ pub(crate) async fn exchange(
         let head = read_head(&mut stream)
             .await
             .unwrap_or_else(|Stale| Err("the server closed the connection".to_owned()))?;
-        // A refusal's body says why, read as far as it is short enough to: its status is the
-        // answer, read whole or not.
-        if !(200..300).contains(&head.status) {
-            let body = read_body(&mut stream, head.framing, head.rest, limit.max(REFUSAL_BYTES))
-                .await
-                .unwrap_or_default();
-            return Ok(Ok((head.status, head.headers, body)));
-        }
-        Ok(
-            match read_body(&mut stream, head.framing, head.rest, limit).await {
-                Ok(body) => Ok((head.status, head.headers, body)),
-                Err(BodyError::TooLarge) => Err(Error::TooLarge { limit }),
-                Err(BodyError::Failed(error)) => Err(Error::Failed(error)),
-            },
-        )
+        let limit = match (200..300).contains(&head.status) {
+            true => limit,
+            false => refusal_limit,
+        };
+        let answer = match read_body(&mut stream, head.framing, head.rest, limit).await {
+            Ok(body) => Ok(body),
+            Err(BodyError::TooLarge) => Err(Error::TooLarge { limit }),
+            Err(BodyError::Failed(error)) => Err(Error::Failed(error)),
+        };
+        Ok(Ok((head.status, head.headers, answer)))
     };
     while_moving(exchange, &moved)
         .await
