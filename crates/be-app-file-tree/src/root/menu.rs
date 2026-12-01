@@ -32,8 +32,29 @@ pub(crate) struct RowTools {
     pub(crate) renaming: Renaming,
     pub(crate) tree_api: ComponentRef<TreeApi<RowKey>>,
     pub(crate) arrangements: Arrangements,
-    /// The icon tile the focus is on or is sent to, while the files show icons.
-    pub(crate) tile_focus: Signal<Option<RowKey>>,
+    /// The icons, while the files show them in place of the tree.
+    pub(crate) grid_api: ComponentRef<TileGridApi<RowKey>>,
+    /// Whether the files show icons rather than the tree.
+    pub(crate) icons_shown: Memo<bool>,
+}
+
+impl RowTools {
+    /// Moves the keyboard focus to `key` in whichever of the tree and the icons is shown,
+    /// so a menu can aim a paste at it.
+    pub(crate) fn focus_row(&self, key: RowKey) {
+        match self.icons_shown.get_untracked() {
+            true => {
+                if let Some(api) = self.grid_api.try_get() {
+                    api.focus(key);
+                }
+            }
+            false => {
+                if let Some(api) = self.tree_api.try_get() {
+                    api.focus(key);
+                }
+            }
+        }
+    }
 }
 
 #[component]
@@ -223,8 +244,6 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
         inspect,
         inspected_from,
         renaming,
-        tree_api,
-        tile_focus,
         ..
     } = tools;
     let leavable = leavable(editor, row);
@@ -315,10 +334,7 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
     let paste = move || {
         // The paste reaches the focus, so the row the menu was opened on takes it.
         if let Some((_, shown)) = shown().filter(|(_, shown)| shown.can_add) {
-            match tree_api.try_get() {
-                Some(api) => api.focus(shown.key),
-                None => tile_focus.set(Some(shown.key)),
-            }
+            tools.focus_row(shown.key);
             be_sdk_beui::beui::reactive::request_paste();
         }
     };
