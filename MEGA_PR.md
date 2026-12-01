@@ -257,6 +257,7 @@ Landed on 2026-11-24:
 - `unified-serialization-1`: be-wasm-schema descriptors, golden bytes and lockfiles; enums open unless `#[schema(closed)]`; compatibility rules decode what they allow (newtype lists, no set widening, the root's wire fixed, retired ids skipped, first descriptors keep their path); the account block's shared heads, share links, pins, kept contact links and notifications in the one format.
 - `beui-core-contract-1`: one `Core` trait in beui-view that both cores implement, with a props struct per base node.
 - `beui-core-contract-4`: `sort_in_document_order` on both beui cores (arena paths natively, compareDocumentPosition on the web).
+- `host-adapter-5e2b2`: Serving runs an app's pass over its instances (stack changes, openings, kinds, wants, tell) and keeps the client, block types, waiting and shell state; the screen side answers through a `Screens` trait.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
