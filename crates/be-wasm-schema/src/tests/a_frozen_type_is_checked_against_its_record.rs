@@ -44,6 +44,17 @@ fn a_frozen_type_is_checked_against_its_record() {
         "{message}"
     );
 
+    // A type that moved (another path) and changed keeps its first descriptor at the path it
+    // had, and the record it asks for passes.
+    let message = verdict::<PersonV2>(Some(&record)).unwrap_err();
+    assert!(message.contains("changed in a way older builds still read"), "{message}");
+    let moved = Record::parse(&asked(&message)).unwrap();
+    assert_eq!(moved.path, "be_wasm_schema::tests::PersonV2");
+    let first = moved.first.as_ref().expect("the first descriptor");
+    assert_eq!(first.root, Shape::Named("be_wasm_schema::tests::PersonV1".into()));
+    assert_eq!(Record::parse(&moved.to_text()).unwrap(), moved);
+    assert_eq!(verdict::<PersonV2>(Some(&moved.to_text())), Ok(()));
+
     // One they could not read is refused.
     let message = verdict::<PersonV1>(Some(&again.to_text())).unwrap_err();
     assert!(message.contains("older builds could not read"), "{message}");

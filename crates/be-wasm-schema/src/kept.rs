@@ -149,6 +149,8 @@ impl UnknownVariant {
 
     /// Keeps a variant the lockfile retired, which its enum knows of even when it is marked
     /// must-understand: data written before it was retired still holds it.
+    /// It is written back without its flags (`Raw` keeps none), which an older build that
+    /// knows the variant reads as it always did.
     pub fn retired(key: Key, value: Value<'_>) -> Result<Self, Error> {
         Ok(UnknownVariant {
             id: key.id,
