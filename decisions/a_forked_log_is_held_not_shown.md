@@ -48,3 +48,6 @@ holds takes the place of one that does not.
   wake a drain.
 - A member who signs a made-up head leaves only a verdict that holds nothing, which a later
   one that holds replaces.
+- A server that shows two different accounts two logs is never held for it: neither can tell
+  the other's head from a member's lie. Only this account's own devices comparing heads, or
+  this device's own view of the log, catch a fork that holds.
