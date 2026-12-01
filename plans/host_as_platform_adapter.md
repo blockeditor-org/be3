@@ -3040,8 +3040,7 @@ Each step lands on its own.
            `type-module({app, seed})`, which the loader maps to the manifest's `block_types`
            module (`NAME.wasm`) and the sandbox spawns as be-block-type-host's `wasm` does,
            `Host::pure` with the seed, not as an app. An instance granted the sandbox may spawn
-           only type modules (as an app's spawns only its workers) and compiles nothing until
-           5d4.
+           only type modules (as an app's spawns only its workers) and compiles nothing.
          - Its session tag (`NAME.sha256`) comes in the apps the stack is handed: what the root
            hands `discovery::adopt` carries each type module's tag, read where the module is.
          - be-block-type-host gains a guest `Source` over `guest::sandbox::Instance` (a
@@ -3089,13 +3088,18 @@ Each step lands on its own.
          objects in the directory granted. Left for 5g: how the root learns the stack's app id
          (the testing root names it) and the apps and tags it hands `start`, which the host's
          catalog does not carry yet; be-host lets its root grant nothing until then.
-     - 5d4. Apps compile and spawn modules from bytes (the user's requirement): an ordinary
-       app's `be3:sandbox`, which today spawns only its own app's workers and compiles nothing
-       (`APPS_COMPILE_NOTHING`), compiles any module from bytes and spawns instances of it,
-       which talk to the app over their channels in whatever protocol the two agree on, the
-       host knowing nothing of it; natively and on the web. Still no grants for an app's
-       instances. Tested by an app that compiles a module, spawns it, and serves it an
-       interface the host does not know, natively and in Chromium.
+     - 5d4. Built: apps compile and spawn modules from bytes (the user's requirement). An
+       app's `be3:sandbox` (`Server::for_app`), which spawned only its own app's workers and
+       compiled nothing, compiles any pure guest's module from bytes and spawns instances of
+       it, which talk to the app over their channels in whatever protocol the two agree on,
+       the host knowing nothing of it; natively and on the web, where the same `Server`
+       compiles in the page. Its workers and its modules share `WORKERS` and
+       `WORKER_MEMORY_LIMIT`; still no grants for an app's instances. An instance granted the
+       sandbox (the stack) still compiles nothing (`TYPE_MODULES_ONLY`), nor does an editor
+       test's sandbox. Tested by be-wasm-sandbox-host's
+       `an_app_spawns_a_module_it_compiled_but_not_another_apps` and
+       be-wasm-root-web-testing's `an_app_compiles_a_module_and_talks_to_an_instance_of_it` in
+       Chromium, each with the pure echo guest, whose frames the host never reads.
    - 5e. The editors served by the stack: `Forwarded`'s block serving and the parts of
      `Instances` it uses (block calls, graph queries, replicas, host services, network, block
      agents, sharing, local ids in checkouts, access) move out of be-host-runtime, which links

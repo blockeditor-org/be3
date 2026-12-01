@@ -464,10 +464,12 @@ call: `be_sdk::worker::Worker` speaks the sandbox API (`be3:sandbox`,
 `crates/be-wasm-sandbox-api`) on the app's connection, which
 `be-sdk-app-host/src/wire.rs` hands to the app's `Sandbox` before the `be3:app`
 calls: be-host-runtime's `AppSandbox` over `be_wasm_sandbox_host::Server`. The
-host keeps the rule: an app spawns only its own workers and compiles nothing. An
-editor test's `BeuiTest` runs the same wire with a sandbox of its own, running
+host keeps the rule: an app spawns only its own workers, and modules it compiled
+from bytes (`be_wasm_sandbox_api::guest::sandbox::compile`, then an `instance` of
+`source.module`), which talk to it over their channels in whatever protocol the two
+agree on; at most `WORKERS` instances at once, each granted nothing. An editor test's `BeuiTest` runs the same wire with a sandbox of its own, running
 each worker the test serves in its own instance
-(`crates/be-sdk-test/src/workers.rs`).
+(`crates/be-sdk-test/src/workers.rs`), which compiles no module.
 
 ## Extending the protocol
 

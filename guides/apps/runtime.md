@@ -100,9 +100,11 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`Wire::with_sandbox`, polled with the app's frames in `Backend::receive`,
   dropped when the app stops or fails): `Server::for_app` asks the loader
   (`staged_worker`, which answers only workers, never the entry point) only for
-  the app's own id, which an empty `app` names, refuses compiles, caps each
-  worker's memory at `WORKER_MEMORY_LIMIT` and runs at most `WORKERS` at once,
-  so an app spawns only its own workers (guides/adding_an_app.md, Workers). A worker gets no gpu: a
+  the app's own id, which an empty `app` names, compiles pure guests' modules
+  from bytes, which talk to the app in whatever protocol the two agree on, caps
+  each instance's memory at `WORKER_MEMORY_LIMIT` and runs at most `WORKERS` at
+  once, workers and modules together, so an app spawns only its own workers and
+  modules it compiled (guides/adding_an_app.md, Workers). A worker gets no gpu: a
   worker computes and sends its result back as bytes, which the app uploads
   itself, so no device is handed to it, and on the web, where each worker
   would need a device of its own, it needs none. `crates/be-wasm-root-host`
