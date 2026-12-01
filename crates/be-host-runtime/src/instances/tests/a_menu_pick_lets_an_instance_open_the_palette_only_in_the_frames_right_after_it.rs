@@ -52,6 +52,7 @@ fn a_menu_pick_lets_an_instance_open_the_palette_only_in_the_frames_right_after_
         }]),
         anchored: None,
         work_area: None,
+        laid_view: None,
         backdrop: None,
     };
     instances.set_frame_reports(vec![report]);

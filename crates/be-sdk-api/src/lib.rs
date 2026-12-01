@@ -87,7 +87,7 @@ pub use types::{
     Occluder, OpenArtifact, OpenBlock, OpenCreation, OpenHost, OpenJoin, Opening, OpeningKind,
     Picture, PresentCommit, PresentedFrame, PressClaim, ScreenDamage, ScreenLayout,
     ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat, SurfaceRect, SurfaceSpec,
-    SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewPlacement, ViewSize,
+    SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame, ViewPlacement, ViewSize,
     ViewportMetrics,
 };
 pub use types::{

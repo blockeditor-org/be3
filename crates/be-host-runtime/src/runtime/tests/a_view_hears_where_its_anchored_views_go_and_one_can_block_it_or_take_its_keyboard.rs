@@ -71,6 +71,7 @@ fn commit(serial: u64, sheet: AnchoredPlacement) {
                 actions: None,
                 anchored: Some(sheet),
                 work_area: None,
+                laid_view: None,
                 backdrop: None,
             }],
             windows: Vec::new(),

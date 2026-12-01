@@ -22,6 +22,7 @@ fn report(instances: &mut Instances, view: ViewId, content: Option<be_sdk_api::I
         actions: None,
         anchored: None,
         work_area: None,
+        laid_view: None,
         backdrop: None,
     }]);
 }

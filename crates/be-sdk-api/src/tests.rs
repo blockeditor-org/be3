@@ -58,6 +58,7 @@ fn anchored_report(screen: ScreenId, placement: AnchoredPlacement) -> FrameRepor
         actions: None,
         anchored: Some(placement),
         work_area: None,
+        laid_view: None,
         backdrop: None,
     }
 }

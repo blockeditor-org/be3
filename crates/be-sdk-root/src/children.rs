@@ -1257,9 +1257,12 @@ impl Children {
             if let Some(request) = editor.main.borrow().as_ref() {
                 let raster = request.metrics.raster;
                 let size = request.metrics.logical;
-                settling
-                    .embedding
-                    .hand_down(within, layer, (size.x * raster, size.y * raster));
+                settling.embedding.hand_down(
+                    within,
+                    layer,
+                    (size.x * raster, size.y * raster),
+                    editor.pans(),
+                );
             }
         }
         self.hear_told(parent, &mut docks);

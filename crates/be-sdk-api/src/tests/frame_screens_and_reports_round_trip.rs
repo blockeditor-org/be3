@@ -119,6 +119,10 @@ fn frame_screens_and_reports_round_trip() {
             ]),
             anchored: None,
             work_area: None,
+            laid_view: Some(crate::ViewFrame {
+                view: Rect::from_min_size(Pos2::new(-40.0, 12.0), Vec2::new(800.0, 600.0)),
+                scale: 0.5,
+            }),
             backdrop: Some(crate::accessibility::Color {
                 red: 16,
                 green: 18,

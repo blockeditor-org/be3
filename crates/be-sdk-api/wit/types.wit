@@ -616,6 +616,12 @@ interface types {
         blocks-owner: bool,
     }
 
+    /// The part of an editor's world its frame shows, and at what scale.
+    record view-frame {
+        view: rect,
+        scale: f32,
+    }
+
     record frame-report {
         screen: screen-id,
         /// The content area, as insets from the view's edges, so the host
@@ -674,6 +680,13 @@ interface types {
         /// for a view that shows what is behind it (a child placed over a
         /// canvas, a bar, a translucent window).
         backdrop: option<color>,
+        /// The view the editor was handed when it laid this frame out
+        /// (`editor-event.view-changed`), for a view showing its content:
+        /// a placer whose host keeps its camera elsewhere (a root) maps the
+        /// children it places that follow its view
+        /// (`child-placement.follows-view`) from it to the view it hands the
+        /// editor next, and knows when a view it handed has been laid out.
+        laid-view: option<view-frame>,
     }
 
     record screen-window {

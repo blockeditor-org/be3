@@ -225,6 +225,9 @@ struct State {
     /// Where each screen's overlays take input (its floating chrome, dock bars), in its points,
     /// as its last layout's frame report said (`frame-report.floating`).
     floats: HashMap<ScreenId, Vec<Rect>>,
+    /// The view each screen's editor was handed when it last laid the screen out, in its points
+    /// (`frame-report.laid-view`).
+    laid_views: HashMap<ScreenId, Rect>,
     /// The opaque color each screen's view is cleared to, as its last report said
     /// (`frame-report.backdrop`), and that of the last report of a view it does not anchor, which
     /// backs a screen not reported yet (`Embedded::backdrop`), as be-host backs it.
@@ -589,6 +592,7 @@ impl Embedded {
             bars: HashSet::default(),
             contents: HashMap::default(),
             floats: HashMap::default(),
+            laid_views: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
             used: HashMap::default(),
@@ -711,6 +715,14 @@ impl Embedded {
     /// points, as its last layout said: a camera takes no gesture over them.
     pub fn floating(&self, screen: ScreenId) -> Vec<Rect> {
         self.state.borrow().floats.get(&screen).cloned().unwrap_or_default()
+    }
+
+    /// The view the editor was handed when it last laid out the screen its surface `surface`
+    /// shows, in the screen's points (`frame-report.laid-view`).
+    pub fn laid_view_on(&self, surface: u32) -> Option<Rect> {
+        let state = self.state.borrow();
+        let screen = state.surfaces.get(&surface)?.screen;
+        state.laid_views.get(&screen).copied()
     }
 
     /// The screens it was asked for last.
@@ -1723,6 +1735,7 @@ impl State {
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));
+                self.laid_views.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
                 self.bars.retain(laid_out);
                 self.actions.retain(|screen, _| laid_out(screen));
@@ -1791,6 +1804,10 @@ impl State {
                 for report in &commit.reports {
                     self.contents.insert(report.screen, report.content);
                     self.floats.insert(report.screen, report.floating.clone());
+                    match report.laid_view {
+                        Some(view) => self.laid_views.insert(report.screen, view.view),
+                        None => self.laid_views.remove(&report.screen),
+                    };
                     self.backdrops
                         .insert(report.screen, report.backdrop.clone());
                     if report.anchored.is_none() && report.backdrop.is_some() {
