@@ -675,7 +675,7 @@ impl Instances {
             .or_insert_with(|| InstanceBlocks::new(role));
         self.entries
             .entry(instance)
-            .or_insert_with(|| Instance::new())
+            .or_insert_with(Instance::new)
     }
 
     pub(super) fn report(
@@ -703,7 +703,7 @@ impl Instances {
         let entry = self
             .entries
             .entry(instance)
-            .or_insert_with(|| Instance::new());
+            .or_insert_with(Instance::new);
         if let Some(shows) = self.serving.early_shows.remove(&instance) {
             for show in shows {
                 be_sdk_api::blocks::ShowRequest::queue(&mut blocks.shows, show);

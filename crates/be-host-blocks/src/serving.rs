@@ -161,8 +161,7 @@ pub trait ServingHost {
         filter: be_sdk_api::FileFilter,
         deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
     );
-    /// What saves a file the person names: callable later, from any thread, as an export that
-    /// finishes is.
+    /// A saver that can be called later, from any thread (an export saves once it finishes).
     fn file_saver(&self) -> FileSaver;
     /// Opens a link in the person's browser.
     fn open_link(&self, url: &str) -> Result<(), String>;
