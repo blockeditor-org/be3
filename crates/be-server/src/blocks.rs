@@ -993,11 +993,12 @@ impl ServerStore {
         crate::limits::at_most("metadata", metadata.len(), MAX_METADATA_BYTES)?;
         if let Some(crate::journal::Asked { base, .. }) = &trim {
             // The commit published, or for a merge of a seal that never won the head, that seal,
-            // one of its parents (`Write::trims_journal_to`).
-            if !base
-                .commit
-                .is_some_and(|base| base == commit || parents.contains(&base))
-            {
+            // a parent the merge brings in (`Write::trims_journal_to`): never the head it goes
+            // on, and the block must hold it (checked as the publish is written).
+            if !base.commit.is_some_and(|base| {
+                base == commit
+                    || (parents.len() > 1 && Some(base) != expected && parents.contains(&base))
+            }) {
                 return Err(ServerError::Refused(
                     ErrorCode::InvalidRequest,
                     "a journal base names the commit published or one of its parents".into(),
@@ -1061,6 +1062,13 @@ impl ServerStore {
                 // else's publish goes through and trims nothing.
                 if current == Some(commit) {
                     let trimmed = match trim {
+                        // A trim with no new commit rests on the head itself.
+                        Some(asked) if asked.base.commit != Some(commit) => {
+                            return Err(ServerError::Refused(
+                                ErrorCode::InvalidRequest,
+                                "a trim with no new commit names the head as its base".into(),
+                            ));
+                        }
                         Some(asked) => match (asked.holding)() {
                             Some(_holding) => {
                                 let transaction =
@@ -1246,6 +1254,32 @@ impl ServerStore {
                     commit,
                     &policy,
                 )?;
+                // A merge's parent its journal base names is one the merge holds: its commit
+                // object, uploaded with it, kept as long as the merge is.
+                if let Some(base) = trim
+                    .as_ref()
+                    .and_then(|asked| asked.base.commit)
+                    .filter(|base| *base != commit)
+                {
+                    let held: bool = transaction.query_row(
+                        "SELECT EXISTS (SELECT 1 FROM commit_objects
+                             WHERE organization_id = ?1 AND block_id = ?2 AND commit_id = ?3
+                               AND hash = ?4)",
+                        params![
+                            organization,
+                            block.to_string(),
+                            commit.hash().to_hex(),
+                            base.hash().to_hex()
+                        ],
+                        |row| row.get(0),
+                    )?;
+                    if !held {
+                        return Err(ServerError::Refused(
+                            ErrorCode::InvalidRequest,
+                            "a journal's base names a commit the merge does not hold".into(),
+                        ));
+                    }
+                }
                 // A seal trims the journal only as its commit wins the head, in one transaction.
                 let trimmed = match trim {
                     Some(asked) => crate::journal::rebase(

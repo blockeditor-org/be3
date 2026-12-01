@@ -41,6 +41,15 @@ fn a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edi
     });
     flush_and_send();
     assert_eq!(count_of(block), Some(2));
+    // The merge the drain published over the seal and the rename.
+    let merged = runtime().block_on(async {
+        harness
+            .outside_peer()
+            .await
+            .remote_head(block)
+            .await
+            .expect("the head is read")
+    });
 
     close(block);
     wait_until("closed the counter", |shared| {
@@ -50,7 +59,12 @@ fn a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edi
     wait_until("opened the counter in its session", |shared| {
         shared.blocks.contains_key(&block) && !shared.previewed.contains(&block)
     });
-    wait_for_count(block, 2);
+    // Opened on the journal's base, the seal, and told of the merge after it loaded: it shows
+    // the merge's head once it took it, or counts on past 2 if it merged it in on top.
+    wait_until("took the merge's head", |shared| {
+        counted(shared, block).is_some_and(|count| count != 2)
+            || shared.graph.get(block).and_then(|node| node.head) == merged
+    });
     // Settled: a merge that counted the edit again would move on to 4.
     flush_and_send();
     assert_eq!(count_of(block), Some(2));
