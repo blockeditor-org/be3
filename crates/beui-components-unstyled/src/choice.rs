@@ -180,6 +180,11 @@ pub fn Choice<T>(
     kind: ChoiceKind,
     direction: Option<Direction>,
     #[prop(default = false)] wrap: bool,
+    /// Whether the focused option taken away hands the keyboard to the option now in its place
+    /// (`RovingOptions::hand_off`). Off for a dock's tab bar, whose tab carried to another bar
+    /// takes the keyboard with it.
+    #[prop(default = true)]
+    hand_off: bool,
     #[prop(default = false)] shrink: Prop<bool>,
     #[prop(default = CursorIcon::PointingHand)] cursor: CursorIcon,
     spacing: f32,
@@ -233,8 +238,7 @@ where
         selected_key,
         RovingOptions {
             follow,
-            // A tab taken away (carried to another bar) leaves the keyboard to where it went.
-            hand_off: false,
+            hand_off,
             ..RovingOptions::default()
         },
     );

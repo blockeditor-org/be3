@@ -3061,6 +3061,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                     }}
                     handle={reorder.rows}
                     kind=ChoiceKind::Tabs
+                    hand_off=false
                     cursor=CursorIcon::Default
                     direction
                     shrink={create_memo(move || entries.with(Vec::len) == 1)}

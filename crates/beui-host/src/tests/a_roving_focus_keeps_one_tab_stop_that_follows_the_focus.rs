@@ -59,6 +59,7 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
                 <List direction=Direction::Horizontal spacing=4.0>
                     <ForEach value={sent}>|key: usize|
                         <CompositeItem
+                            @test_id={format!("sent.{key}")}
                             roving={menu}
                             item_key=key
                             role=Role::MenuItem
@@ -136,4 +137,34 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
         Some(3),
         "a focus only the composite writes hands on from where it was sent"
     );
+    let holds = |harness: &mut Harness, id: &str| {
+        let node = harness.document().find_test_id(id);
+        node.is_some() && harness.document().focused_node() == node
+    };
+    assert!(holds(&mut harness, "sent.3"), "and the item handed it holds the keyboard");
+
+    with_reactive_scope(harness.document_mut(), || sent.set(vec![5, 6, 0, 1, 3]));
+    harness.frame(Vec::new());
+    with_reactive_scope(harness.document_mut(), || sent.set(vec![5, 6, 0, 1, 7]));
+    harness.frame(Vec::new());
+    harness.frame(Vec::new());
+    assert_eq!(
+        untrack(|| menu.focused()),
+        Some(7),
+        "items put in before a focus only the composite writes move its place too"
+    );
+
+    with_reactive_scope(harness.document_mut(), || sent.set(vec![10, 11, 12, 13, 14, 15, 16]));
+    harness.frame(Vec::new());
+    with_reactive_scope(harness.document_mut(), || menu.focus(Some(13)));
+    harness.frame(Vec::new());
+    with_reactive_scope(harness.document_mut(), || sent.set(vec![12, 14, 15, 16]));
+    harness.frame(Vec::new());
+    harness.frame(Vec::new());
+    assert_eq!(
+        untrack(|| menu.focused()),
+        Some(14),
+        "taken away with items before it, the focus goes to the item after it that stays"
+    );
+    assert!(holds(&mut harness, "sent.14"));
 }
