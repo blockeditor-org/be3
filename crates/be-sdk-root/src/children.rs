@@ -2348,7 +2348,8 @@ impl Children {
     pub(crate) fn placed_editors(&self) -> Vec<PlacedPanner> {
         let mut placed = Vec::new();
         for child in &self.shown {
-            let (Some((app, editor)), Some(layer)) = (child.hosted(), child.layer) else {
+            // Its layer as this settle shows it: `layer` is caught up only once it is told.
+            let (Some((app, editor)), Some(layer)) = (child.hosted(), child.shown_layer()) else {
                 continue;
             };
             if !child.previewed()
@@ -2377,7 +2378,10 @@ impl Children {
                 continue;
             };
             let screen = child.screen(editor);
-            if let (Some(_), Some(layer)) = (app.layer(screen, pos2(0.0, 0.0)), child.layer) {
+            // The layer as this settle shows it, before `layer` is caught up, when a camera asks
+            // which layers its editor's children show on.
+            let layer = child.layer.or_else(|| child.shown_layer());
+            if let (Some(_), Some(layer)) = (app.layer(screen, pos2(0.0, 0.0)), layer) {
                 screens.push((app.clone(), screen, layer));
             }
             for tab in child.editor.tabs.borrow().iter() {
