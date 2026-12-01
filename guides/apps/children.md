@@ -133,9 +133,9 @@ accepts them, else the editor showing the session's block. The root tells
 every app it embeds the host's catalog (`be3:root`'s `host.block-types`),
 which names block types and draws their icons. A child placed by its parent
 without a frame of its own keeps no camera, as under be-host (guides/pan_and_zoom.md,
-Who owns the camera): the root tells the host where its content shows and the
-size it wants (`host.place-content`), and the host hands a pan-and-zoom editor
-its view from them.
+Who owns the camera): the root hands a pan-and-zoom editor its view (its
+content's rect at that rect's scale over the size its content wants) with the
+screens it asks of its app (`Embedded::set_view`).
 
 A child is drawn where it was placed as under be-host: turned by its
 `rotation` about the middle of its place and faded by its `opacity` (its own

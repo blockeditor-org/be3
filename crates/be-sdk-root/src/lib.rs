@@ -246,9 +246,19 @@ impl Embedding {
             |layer| windows.layer(None, layer),
             |layer| laid_view(apps, windows, layer),
         );
-        camera::place(self.cameras.take_placed());
+        self.tell_views();
         // The layer holding a press an editor handed its camera hears it cancelled.
         self.forward(cancels);
+    }
+
+    /// Tells each editor whose camera moved the part of its world it shows, at once
+    /// (`Embedded::set_view`).
+    fn tell_views(&mut self) {
+        for (instance, editor, view) in self.cameras.take_placed() {
+            if let Some(app) = self.apps.iter().find(|app| app.instance() == instance) {
+                app.set_view(editor, view, true);
+            }
+        }
     }
 
     /// The window's points the layer `layer` showed in, as the main window was drawn last.
@@ -406,7 +416,7 @@ impl Embedding {
             }
             routed.extend(delivered);
         }
-        camera::place(self.cameras.take_placed());
+        self.tell_views();
         routed.splice(0..0, lifted);
         self.carry();
         self.follow_files(window, &routed);

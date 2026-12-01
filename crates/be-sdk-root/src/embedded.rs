@@ -143,6 +143,11 @@ struct State {
     /// in late (`set_drive`, `drive present late`) until the root's next frame hears it first,
     /// so a frame is drawn between the app's layout and its present.
     late: Vec<Heard>,
+    /// The part of its world each of its editors that pans and zooms shows, as the root keeps
+    /// its camera (`Embedded::set_view`), and as the app was last told it
+    /// (`editor-event.view-changed`), which goes with the screens asked for alongside it.
+    views: HashMap<EditorInstanceId, be_sdk_api::ViewFrame>,
+    told_views: HashMap<EditorInstanceId, be_sdk_api::ViewFrame>,
     /// What the app sent while the root's host holds it back (`set_drive`, `drive hold`),
     /// heard in order, after `late`, once the hold ends.
     withheld: Vec<Heard>,
@@ -417,9 +422,14 @@ impl Embedded {
     /// its other editors.
     pub fn close_editor(&self, editor: EditorInstanceId) {
         self.show_editor(editor, Vec::new());
-        // One that presented presents no more, which no host is told: it is gone, and what it
-        // says from now on is not heard.
-        self.state.borrow_mut().presenting.close(editor);
+        {
+            // One that presented presents no more, which no host is told: it is gone, and what
+            // it says from now on is not heard.
+            let mut state = self.state.borrow_mut();
+            state.presenting.close(editor);
+            state.views.remove(&editor);
+            state.told_views.remove(&editor);
+        }
         if self.state.borrow().failure.is_some() {
             return;
         }
@@ -445,6 +455,19 @@ impl Embedded {
             .filter(|screen| !floating.contains(&screen.screen))
             .collect();
         state.ask_screens();
+    }
+
+    /// Sets the part of its world the editor `editor`, which pans and zooms, shows: its view's
+    /// rect and the scale it shows its world at, as the root keeps its camera. The app is told
+    /// it (`editor-event.view-changed`) in the same batch as the screens next asked for, or at
+    /// once if `now`: be-host's runtime sends an editor's view with its screens the same way,
+    /// so the app lays the view out against the content its frame shows.
+    pub(crate) fn set_view(&self, editor: EditorInstanceId, view: be_sdk_api::ViewFrame, now: bool) {
+        let mut state = self.state.borrow_mut();
+        state.views.insert(editor, view);
+        if now {
+            state.ask_screens();
+        }
     }
 
     /// Notes where the pointer is in the root's main window, in its points.
@@ -583,6 +606,8 @@ impl Embedded {
             name: None,
             wire: Wire::default(),
             late: Vec::new(),
+            views: HashMap::default(),
+            told_views: HashMap::default(),
             withheld: Vec::new(),
             run,
             fonts,
@@ -1703,11 +1728,30 @@ impl State {
         // as it was.
         let asked = self.asked.len();
         screens[asked..].sort_by_key(|screen| screen.screen.0);
-        if self.failure.is_some() || self.run.screens == screens {
+        if self.failure.is_some() {
             return;
         }
-        self.run.screens.clone_from(&screens);
-        let send = self.run.queue([AppCall::Screens(screens).into()]);
+        // The views that changed go first, in the same batch as the screens.
+        let mut calls: Vec<Outbound> = Vec::new();
+        let mut changed: Vec<(EditorInstanceId, be_sdk_api::ViewFrame)> = self
+            .views
+            .iter()
+            .filter(|(editor, view)| self.told_views.get(editor) != Some(view))
+            .map(|(editor, view)| (*editor, view.clone()))
+            .collect();
+        changed.sort_by_key(|(editor, _)| editor.0);
+        for (editor, view) in changed {
+            self.told_views.insert(editor, view.clone());
+            calls.push(Outbound::Event(editor, EditorEvent::ViewChanged(view)));
+        }
+        if self.run.screens != screens {
+            self.run.screens.clone_from(&screens);
+            calls.push(AppCall::Screens(screens).into());
+        }
+        if calls.is_empty() {
+            return;
+        }
+        let send = self.run.queue(calls);
         self.run.pacing.need();
         self.wire.send(send);
         self.flush();
