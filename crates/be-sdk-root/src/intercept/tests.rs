@@ -56,4 +56,5 @@ fn intercepting() -> Intercepting {
 }
 
 mod a_chord_handed_to_the_focus_keeps_its_place_among_what_follows;
+mod a_tap_of_super_alone_reaches_the_session_beside_the_key;
 mod the_session_hears_only_the_modifiers_let_go_after_its_chord;
