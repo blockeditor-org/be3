@@ -75,7 +75,9 @@ fn only_the_child_framing_names_is_shown_taking_the_frame() {
 
     instances.revoke_frame_child(INSTANCE);
     assert!(
-        over(&instances).iter().all(|(_, takes, over)| !takes && !over),
+        over(&instances)
+            .iter()
+            .all(|(_, takes, over)| !takes && !over),
         "once the frame is taken back, every child lies under its placer"
     );
 }
