@@ -3205,7 +3205,23 @@ Each step lands on its own.
          picking and saving a file, opening a link), and `Instances` hands each call on
          (`instances/serving.rs`). An instance's role is held once, in its `InstanceBlocks`
          (`Serving::role`).
-     - 5e2 on: `be3:stack`'s editor calls, served from be-host-blocks in the stack's instance.
+     - 5e2. `be3:stack`'s editor calls, served from be-host-blocks in the stack's instance.
+       `Forwarded` serves them now, over far more of `Instances` than `Serving`: an instance's
+       opening and what it defers until it opens, what it was last told (`reported_*`),
+       `next_screens`' openings, `shell_call` and `debug_call`, the published interfaces,
+       dialogs, artifacts and creations, web views and `translate`, much of it in beui's
+       geometry though a forwarded instance has no screen. In slices, each landed on its own:
+       - 5e2a. The part of `Instances` a forwarded instance needs, all but its screens, splits
+         into a part with no beui (no beui geometry either: be-host-blocks' own plain types
+         or the protocol's, converted where `Instances` meets it) and moves into be-host-blocks
+         beside `Serving`; `Instances` keeps the screens, input, children, anchored views and
+         presence. Likely several commits.
+       - 5e2b. `Forwarded` (the relayed `Wire` and that part) moves into be-host-blocks.
+       - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
+         `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.
+       - 5e2d. be-host-stack's `instance::Entry` serves them through that `Forwarded`. Tested
+         with `a_blocks_editor_a_root_embeds_is_sent_its_content_through_the_root` against the
+         stack instance.
    - 5f. The core in the stack: what `HostCore` keeps of the block stack (accounts and sign-in,
      the keys and recovery, organizations, sessions, invitations, contacts, share links, the
      unsent edits, agents) and `root/block_stack.rs`'s `view`, `commands` and secrets move into
