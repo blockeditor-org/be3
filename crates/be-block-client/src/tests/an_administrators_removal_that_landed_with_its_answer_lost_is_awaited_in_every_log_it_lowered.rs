@@ -18,7 +18,10 @@ async fn an_administrators_removal_that_landed_with_its_answer_lost_is_awaited_i
         .await
         .unwrap();
     owner
-        .set_role(bob.account(), be_block_protocol::OrganizationRole::Administrator)
+        .set_role(
+            bob.account(),
+            be_block_protocol::OrganizationRole::Administrator,
+        )
         .await
         .unwrap();
     let (relay, device) = relayed_device(&harness, &owner).await;

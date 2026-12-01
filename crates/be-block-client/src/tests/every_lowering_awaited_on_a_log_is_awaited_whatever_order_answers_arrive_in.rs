@@ -29,21 +29,22 @@ fn every_lowering_awaited_on_a_log_is_awaited_whatever_order_answers_arrive_in()
         )
         .unwrap()
     };
-    let grant = |steps: &[Step], reader: &be_block_keys::RecoverySecret, id: Uuid, level: Level| -> Entry {
-        check(steps)
-            .next(
-                &creator,
-                creator_id.into_bytes(),
-                block.into_bytes(),
-                Record::Grant(Grant {
-                    grantee: id.into_bytes(),
-                    identity: reader.identity(),
-                    level,
-                    authority: Authority::Log,
-                }),
-            )
-            .unwrap()
-    };
+    let grant =
+        |steps: &[Step], reader: &be_block_keys::RecoverySecret, id: Uuid, level: Level| -> Entry {
+            check(steps)
+                .next(
+                    &creator,
+                    creator_id.into_bytes(),
+                    block.into_bytes(),
+                    Record::Grant(Grant {
+                        grantee: id.into_bytes(),
+                        identity: reader.identity(),
+                        level,
+                        authority: Authority::Log,
+                    }),
+                )
+                .unwrap()
+        };
     let (ada_id, bo_id) = (Uuid::new_v4(), Uuid::new_v4());
     let mut log: Vec<Step> = vec![root.clone().into()];
     log.push(grant(&log, &ada, ada_id, Level::View).into());
@@ -73,6 +74,9 @@ fn every_lowering_awaited_on_a_log_is_awaited_whatever_order_answers_arrive_in()
             "a log holding only the older lowering was taken"
         );
         book.note_log(block, &check(&after_a), &after_a);
-        assert!(book.awaited(block).is_empty(), "a log holding both still awaits");
+        assert!(
+            book.awaited(block).is_empty(),
+            "a log holding both still awaits"
+        );
     }
 }

@@ -41,7 +41,10 @@ async fn two_lost_revocations_to_one_log_that_go_through_are_told_once() {
         device.grant(team, carol.account(), Access::None),
     )
     .await;
-    assert!(revoked.is_err(), "carol's revocation's answer never arrived");
+    assert!(
+        revoked.is_err(),
+        "carol's revocation's answer never arrived"
+    );
     assert_eq!(
         owner.access_log(team).await.unwrap().len(),
         logged + 1,

@@ -18,7 +18,10 @@ async fn an_administrators_removal_whose_write_was_lost_while_the_organization_m
         .await
         .unwrap();
     owner
-        .set_role(bob.account(), be_block_protocol::OrganizationRole::Administrator)
+        .set_role(
+            bob.account(),
+            be_block_protocol::OrganizationRole::Administrator,
+        )
         .await
         .unwrap();
     let (relay, device) = relayed_device(&harness, &owner).await;

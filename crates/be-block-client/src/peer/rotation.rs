@@ -934,7 +934,9 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(Some(checked));
         }
         // Read once more, as a block's is (`Peer::checked_rooted`).
-        Ok(Some(Box::pin(self.checked_organization_once(false)).await?.0))
+        Ok(Some(
+            Box::pin(self.checked_organization_once(false)).await?.0,
+        ))
     }
 
     /// One read of `checked_organization`, as `Peer::checked_rooted_once` reads a block's.
@@ -942,10 +944,7 @@ impl<S: ObjectStore> Peer<S> {
         &self,
         resending: bool,
     ) -> Result<(be_block_keys::Checked, bool), ClientError> {
-        let unsure = self
-            .keys
-            .is_unsure(self.organization)
-            .filter(|_| resending);
+        let unsure = self.keys.is_unsure(self.organization).filter(|_| resending);
         // Checked on from what this device kept, as a block's is (`Peer::checked_access`).
         let (entries, checked) = self.organization_log_checked().await?;
         let checked = checked.ok_or(ClientError::Forged(self.organization))?;

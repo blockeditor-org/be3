@@ -2936,7 +2936,9 @@ impl<S: ObjectStore> Peer<S> {
         }
         // Read once more, so what is answered holds what was sent again; only once, sending
         // nothing again, so a server that keeps serving the log short reads no further here.
-        Ok(Box::pin(self.checked_rooted_once(block, pinned, false)).await?.0)
+        Ok(Box::pin(self.checked_rooted_once(block, pinned, false))
+            .await?
+            .0)
     }
 
     /// One read of `checked_rooted`, and whether it sent a lowering again that landed
@@ -5471,9 +5473,7 @@ impl<S: ObjectStore> Peer<S> {
             // a restart must still read its log first.
             if self.keys.sent(mark, settled && unsent.is_empty()) && !unkept.contains(&mark.log) {
                 self.clear_unsure(mark.log);
-            } else if settled
-                && let Err(error) = self.refs.set_unsure(mark.log, Some(unsent))
-            {
+            } else if settled && let Err(error) = self.refs.set_unsure(mark.log, Some(unsent)) {
                 tracing::warn!("an access log's unsent lowerings were not kept: {error}");
             }
         }
@@ -5494,7 +5494,8 @@ impl<S: ObjectStore> Peer<S> {
     /// once, and its log read again before each seal until it shows it (`read_logs`), rather
     /// than this device sealing on by the log it read before signing it.
     fn appended(&self, op: &be_block_protocol::Op) {
-        for log in op.log_records()
+        for log in op
+            .log_records()
             .into_iter()
             .filter_map(|record| self.keys.appended(record))
         {

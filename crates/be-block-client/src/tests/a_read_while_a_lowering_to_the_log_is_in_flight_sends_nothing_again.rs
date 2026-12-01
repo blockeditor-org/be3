@@ -11,9 +11,9 @@ async fn a_read_while_a_lowering_to_the_log_is_in_flight_sends_nothing_again() {
     let unsent = lost.tablet.kept_refs().unsent_lowerings(lost.team);
     assert_eq!(unsent.len(), 1, "the lost revocation is kept");
     let record = unsent[0].log_records()[0].clone();
-    let writes = lost.relay.count(|method, _| {
-        method == be_block_protocol::__args::SERVER_WRITE
-    });
+    let writes = lost
+        .relay
+        .count(|method, _| method == be_block_protocol::__args::SERVER_WRITE);
 
     let in_flight = lost
         .tablet

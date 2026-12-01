@@ -2034,7 +2034,11 @@ impl Refs {
     /// holds yet: none when empty.
     pub fn set_awaited(&self, log: Uuid, awaited: BTreeSet<[u8; 32]>) -> Result<(), StoreError> {
         let mut state = self.state.lock().unwrap();
-        if state.awaited.get(&log).map_or(awaited.is_empty(), |kept| *kept == awaited) {
+        if state
+            .awaited
+            .get(&log)
+            .map_or(awaited.is_empty(), |kept| *kept == awaited)
+        {
             return Ok(());
         }
         self.write(vec![match awaited.is_empty() {

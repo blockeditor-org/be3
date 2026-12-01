@@ -15,28 +15,22 @@ async fn an_owner_s_revocation_whose_write_was_lost_while_the_log_moved_on_is_to
         .grant(lost.team, lost.bob.account(), Access::Edit)
         .await
         .unwrap();
-    let writes = lost
-        .relay
-        .count(|method, args| {
-            method == be_block_protocol::__args::SERVER_WRITE
-                && be_wasm_ops::decode::<be_block_protocol::__args::ServerWriteArgs>(args)
-                    .is_some_and(|written| {
-                        written
-                            .ops
-                            .iter()
-                            .any(|op| {
-                                matches!(
-                                    op,
-                                    be_block_protocol::Op::AppendLog(
-                                        be_block_protocol::LogRecord::Grant {
-                                            access: Access::None,
-                                            ..
-                                        }
-                                    )
-                                )
+    let writes = lost.relay.count(|method, args| {
+        method == be_block_protocol::__args::SERVER_WRITE
+            && be_wasm_ops::decode::<be_block_protocol::__args::ServerWriteArgs>(args).is_some_and(
+                |written| {
+                    written.ops.iter().any(|op| {
+                        matches!(
+                            op,
+                            be_block_protocol::Op::AppendLog(be_block_protocol::LogRecord::Grant {
+                                access: Access::None,
+                                ..
                             })
+                        )
                     })
-        });
+                },
+            )
+    });
     lost.reconnect_through_relay().await;
     lost.tablet.checked_access(lost.team).await.unwrap();
     assert_eq!(

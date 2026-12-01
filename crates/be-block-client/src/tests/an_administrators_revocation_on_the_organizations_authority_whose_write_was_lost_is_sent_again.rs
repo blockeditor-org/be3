@@ -28,7 +28,11 @@ async fn an_administrators_revocation_on_the_organizations_authority_whose_write
     let (_, checked) = device.checked_access(team).await.unwrap();
     assert!(
         checked
-            .holding(be_block_keys::LogKind::Block, me, be_block_keys::Level::View)
+            .holding(
+                be_block_keys::LogKind::Block,
+                me,
+                be_block_keys::Level::View
+            )
             .is_none(),
         "the administrator holds something in the team's own log"
     );

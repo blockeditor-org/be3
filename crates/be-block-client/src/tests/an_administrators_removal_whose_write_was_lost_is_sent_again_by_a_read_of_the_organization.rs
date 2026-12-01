@@ -6,7 +6,8 @@ use super::*;
 /// follows the log, and sends it again: both logs hold it, and the person is told it went
 /// through, for each.
 #[tokio::test]
-async fn an_administrators_removal_whose_write_was_lost_is_sent_again_by_a_read_of_the_organization() {
+async fn an_administrators_removal_whose_write_was_lost_is_sent_again_by_a_read_of_the_organization()
+ {
     let harness = Harness::start().await;
     let owner = harness.owner("owner@example.com").await;
     let bob = harness.member(&owner, "bob@example.com").await;
@@ -16,7 +17,10 @@ async fn an_administrators_removal_whose_write_was_lost_is_sent_again_by_a_read_
         .await
         .unwrap();
     owner
-        .set_role(bob.account(), be_block_protocol::OrganizationRole::Administrator)
+        .set_role(
+            bob.account(),
+            be_block_protocol::OrganizationRole::Administrator,
+        )
         .await
         .unwrap();
     let (relay, device) = relayed_device(&harness, &owner).await;

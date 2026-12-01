@@ -198,14 +198,11 @@ impl Roots {
     /// (`unsure`).
     fn behind(&self, log: Uuid) -> bool {
         self.unsure.contains_key(&log)
-            || self
-                .awaited
-                .get(&log)
-                .is_some_and(|awaited| {
-                    awaited
-                        .iter()
-                        .any(|entry| !self.logs.get(&log).is_some_and(|log| log.holds(entry)))
-                })
+            || self.awaited.get(&log).is_some_and(|awaited| {
+                awaited
+                    .iter()
+                    .any(|entry| !self.logs.get(&log).is_some_and(|log| log.holds(entry)))
+            })
     }
 
     /// `key`, a key of `block`'s scope, and every key it was opened through, each with the
