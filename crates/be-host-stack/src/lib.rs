@@ -1995,7 +1995,9 @@ pub fn wait_until<T>(what: &str, read: impl Fn(&Shared) -> Option<T>) -> T {
                         "{block}: {:?}, {}, {:?}, {:?}",
                         held.graph.get(*block).and_then(|node| node.head),
                         held.holding.contains(block),
-                        held.peer.as_ref().and_then(|peer| peer.known_remote_head(*block)),
+                        held.peer
+                            .as_ref()
+                            .and_then(|peer| peer.known_remote_head(*block)),
                         held.peer.as_ref().and_then(|peer| peer.local_head(*block)),
                     ))
                     .collect::<Vec<_>>()
