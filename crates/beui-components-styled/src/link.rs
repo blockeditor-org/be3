@@ -1,5 +1,4 @@
 use crate::frame::Radius;
-use accesskit::Role;
 use beui_view::types::icons::Glyph;
 
 use crate::focus_ring::FocusRing;
@@ -19,22 +18,21 @@ pub fn Link(
     on_click: Callback<()>,
 ) -> NodeId {
     view! {
-        <unstyled::Button label glyph role=Role::Link disabled href on_click={on_click}>|handle|
+        <unstyled::Link label glyph disabled href on_click={on_click}>|handle|
             <LinkFace handle size />
-        </unstyled::Button>
+        </unstyled::Link>
     }
 }
 
 #[component]
-fn LinkFace(handle: unstyled::ButtonHandle, size: Prop<TextSize>) -> NodeId {
-    let unstyled::ButtonHandle {
+fn LinkFace(handle: unstyled::LinkHandle, size: Prop<TextSize>) -> NodeId {
+    let unstyled::LinkHandle {
         hovered,
         active,
         focused,
         disabled,
         label,
         glyph,
-        ..
     } = handle;
     let color = create_memo(move || text_color(disabled.get(), hovered.get(), active.get()));
     let underlined = create_memo(move || hovered.get() || focused.get());

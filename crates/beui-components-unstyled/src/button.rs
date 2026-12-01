@@ -52,7 +52,6 @@ pub fn Button(
     #[prop(default = false)]
     focus_request: Prop<bool>,
     #[prop(default = false)] icon_only: Prop<bool>,
-    #[prop(default = None)] href: Prop<Option<String>>,
     #[prop(default = false)] submit: bool,
     #[prop(default = CursorIcon::PointingHand)] cursor: CursorIcon,
     expanded: Option<Prop<bool>>,
@@ -164,30 +163,20 @@ pub fn Button(
         focused: focused.read_only(),
     }));
 
-    let linked = untrack(|| href.with(Option::is_some));
-    let platform = match (CORE, linked, submit) {
-        (Core::Html, true, _) => Some(true),
-        (Core::Html, false, true) => Some(false),
-        _ => None,
-    };
-    let browser_activates = platform.is_some();
-    let content_node = match platform {
-        Some(link) => Some(html_escape(move |escape| {
+    // A submit button on the HTML core is the browser's, which submits its form itself.
+    let browser_activates = CORE == Core::Html && submit;
+    let content_node = match browser_activates {
+        true => Some(html_escape(move |escape| {
             crate::form::fill_cell(escape);
             let inner: Children<HtmlNode> = content_node
                 .map(|child| escape.embed(child))
                 .into_iter()
                 .collect();
-            match link {
-                true => view! {
-                    <html::A href={move || href.get().filter(|_| !disabled.get())}>{inner}</html::A>
-                },
-                false => view! {
-                    <html::Button r#type="submit" disabled={disabled}>{inner}</html::Button>
-                },
+            view! {
+                <html::Button r#type="submit" disabled={disabled}>{inner}</html::Button>
             }
         })),
-        None => content_node,
+        false => content_node,
     };
     let (key_active_change, key_click): (Callback<bool>, Callback<()>) = match browser_activates {
         true => (Callback::empty(), Callback::empty()),
