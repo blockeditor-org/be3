@@ -48,8 +48,9 @@ fn a_kept_log_writes_only_what_was_appended() {
     let root = be_block_keys::Entry::root(&creator, creator_id, LogKind::Block, log);
     let mut steps = vec![Step::from(root.clone())];
     let mut checked = check_log(LogKind::Block, log, root.hash(), &steps, &|_| None).unwrap();
+    let secrets: Vec<_> = (0..4).map(|_| RecoveryPhrase::generate().secret()).collect();
     let grantees: Vec<([u8; 16], _)> = (0..4u8)
-        .map(|at| ([at + 2; 16], RecoveryPhrase::generate().secret().identity()))
+        .map(|at| ([at + 2; 16], secrets[at as usize].identity()))
         .collect();
 
     let refs = RefsDb::open(&path).unwrap().scope(scope.clone()).unwrap();
@@ -73,6 +74,17 @@ fn a_kept_log_writes_only_what_was_appended() {
                 }),
             )
             .unwrap();
+        // A lowering commits to a log below, kept by its place.
+        let entry = match entry.lowers {
+            true => entry.committing(
+                &creator,
+                vec![be_block_keys::Below {
+                    block: [9; 16],
+                    head: [index as u8; 32],
+                }],
+            ),
+            false => entry,
+        };
         let step = Step::from(entry);
         checked = checked
             .extend(LogKind::Block, log, std::slice::from_ref(&step), &|_| None)
@@ -82,6 +94,22 @@ fn a_kept_log_writes_only_what_was_appended() {
         refs.keep_log(block, kept(&checked, &steps)).unwrap();
         writes.push(refs.written() - before);
     }
+    // The first grantee takes a new phrase: the retirement is kept by its place too.
+    let retired = be_block_keys::Entry::retirement(
+        &secrets[0],
+        &RecoveryPhrase::generate().secret(),
+        grantees[0].0,
+        log,
+        checked.head,
+        true,
+    );
+    let step = Step::from(retired);
+    checked = checked
+        .extend(LogKind::Block, log, std::slice::from_ref(&step), &|_| None)
+        .unwrap();
+    steps.push(step);
+    refs.keep_log(block, kept(&checked, &steps)).unwrap();
+    assert!(!checked.below.is_empty() && !checked.retired.is_empty());
     let whole: u64 = encode(&kept(&checked, &steps)).len() as u64;
     let early = writes[10];
     let last = *writes.last().unwrap();

@@ -51,6 +51,7 @@ fn the_same_organization_log_listed_as_a_block_and_as_an_organization_is_proven_
         kind,
         log: organization,
         head: head.to_vec(),
+        below: Vec::new(),
     };
     let answer = RecoveryKey {
         public: None,

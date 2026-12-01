@@ -34,7 +34,7 @@ interface server {
     use sessions.{session-event};
     use logs.{entry-id, log-head, log-entry, log-page, logged, new-entry};
     use contacts.{invitation-preview, invitation-row, link, link-kind, share-link, share-link-row};
-    use keys.{key-page, key-work, recovery-key, retirement, revocation, signing-key};
+    use keys.{below, key-page, key-work, log-kind, recovery-key, retirement, revocation, signing-key};
     use members.{bound-agent, created-agent, member};
     use organizations.{organization, server-info};
     use notifications.{block-mute, notify-mode, push-endpoint};
@@ -142,6 +142,16 @@ interface server {
         /// blocks the other manages). The caller signs each revocation and
         /// sends them with the removal.
         revocations(revocations-query),
+        /// What `entry`, the caller's next entry of the `kind` log of `log`
+        /// (for an organization's own log, the organization), must commit to
+        /// (`be_block_keys::Below`): for each account it lowers or whose key it
+        /// retires, each block whose log holds a record they signed on this
+        /// log's authority, with that log's head now. Empty for an entry that
+        /// lowers and retires no one with such a record. Needs View on the
+        /// block, for a block's log, and `entry` signed by the caller and
+        /// following the log at its head, as an append would check it but for
+        /// what it commits to.
+        below(below-query),
         /// The account's recovery key, what is sealed to it and the logs it
         /// signed in. The account's own. What it keeps for itself (its
         /// contacts' records, link codes, what it pins per organization) is in
@@ -238,6 +248,12 @@ interface server {
         after: option<key-id>,
     }
 
+    record below-query {
+        kind: log-kind,
+        log: block-id,
+        entry: list<u8>,
+    }
+
     record revocations-query {
         account: account-id,
         contact: bool,
@@ -311,6 +327,7 @@ interface server {
         keys(key-page),
         key-work(key-work),
         revocations(list<revocation>),
+        below(list<below>),
         recovery-key(recovery-key),
         signing-keys(list<signing-key>),
         members(list<member>),

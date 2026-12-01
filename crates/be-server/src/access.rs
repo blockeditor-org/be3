@@ -646,11 +646,21 @@ pub(crate) fn signed_logs(
             let head = stored_head(connection, kind, organization, log)?
                 .map(|stored| stored.head)
                 .ok_or(ServerError::Corrupt)?;
+            let mut below = Vec::new();
+            for block in signed_below(connection, organization, log, &[account.into_bytes()])? {
+                if let Some(stored) = stored_head(connection, LogKind::Block, organization, block)? {
+                    below.push(be_block_protocol::Below {
+                        block,
+                        head: stored.head,
+                    });
+                }
+            }
             found.push(SignedLog {
                 organization,
                 kind: wire_kind(kind),
                 log,
                 head: head.to_vec(),
+                below,
             });
         }
     }
@@ -684,14 +694,19 @@ fn insert_entry(
     let accounts = [entry.signer, named];
     match kind {
         LogKind::Block => {
-            if let Some(above) = entry.record.authority().and_then(Authority::above) {
+            // The organization's own log stands above as the organization.
+            let above = match entry.record.authority() {
+                Some(Authority::Organization(_)) => Some(organization),
+                authority => authority.and_then(Authority::above).map(Uuid::from_bytes),
+            };
+            if let Some(above) = above {
                 connection.execute(
                     "INSERT OR IGNORE INTO access_log_authorities
                         (organization_id, above_id, block_id, signer)
                      VALUES (?1, ?2, ?3, ?4)",
                     params![
                         organization.to_string(),
-                        Uuid::from_bytes(above).to_string(),
+                        above.to_string(),
                         log.to_string(),
                         Uuid::from_bytes(entry.signer).to_string()
                     ],
@@ -885,13 +900,160 @@ fn append_stored(
             checked_stored(connection, kind, organization, log, Some(entry), &|_| None)
         }
     };
-    match checked {
-        Ok(Some(_)) => {}
+    let checked = match checked {
+        Ok(Some(checked)) => checked,
         Ok(None) => return Err(refused("the log has no root")),
         Err(NotChecked::Storage(error)) => return Err(error),
         Err(NotChecked::Refused) => return Err(refused(refusal)),
-    }
+    };
+    commits_below(
+        connection,
+        organization,
+        log,
+        &checked.lowered_at(stored.place + 1),
+        &entry.below,
+    )?;
     insert_entry(connection, kind, organization, log, stored.place + 1, entry)
+}
+
+/// The blocks whose logs hold a record one of `accounts` signed on the authority of `above` (a
+/// block, or the organization for its own log), each once.
+fn signed_below(
+    connection: &Connection,
+    organization: Uuid,
+    above: Uuid,
+    accounts: &[[u8; 16]],
+) -> Result<Vec<Uuid>, ServerError> {
+    let mut blocks = std::collections::BTreeSet::new();
+    let mut statement = connection.prepare_cached(
+        "SELECT block_id FROM access_log_authorities
+         WHERE organization_id = ?1 AND above_id = ?2 AND signer = ?3",
+    )?;
+    for account in accounts {
+        let rows: Vec<String> = statement
+            .query_map(
+                params![
+                    organization.to_string(),
+                    above.to_string(),
+                    Uuid::from_bytes(*account).to_string()
+                ],
+                |row| row.get(0),
+            )?
+            .collect::<Result<_, _>>()?;
+        for row in rows {
+            blocks.insert(crate::store::parse_uuid(&row)?);
+        }
+    }
+    Ok(blocks.into_iter().collect())
+}
+
+/// Refuses an entry of `log` (a block, or the organization) that lowers or retires `lowered`
+/// unless `below` commits to each block whose log holds a record one of them signed on its
+/// authority, at an entry of that log at or after their last such record
+/// (`be_block_keys::Below`): a record there naming a head before the entry then checks only
+/// at or before it. Refused as `BelowMoved` when a log moved past what was committed to, or
+/// was left out: the device asks `below` again and signs again.
+fn commits_below(
+    connection: &Connection,
+    organization: Uuid,
+    log: Uuid,
+    lowered: &[[u8; 16]],
+    below: &[be_block_keys::Below],
+) -> Result<(), ServerError> {
+    if lowered.is_empty() {
+        return Ok(());
+    }
+    for block in signed_below(connection, organization, log, lowered)? {
+        let entries = entries(connection, LogKind::Block, organization, block)?;
+        let rests = |entry: &Entry| {
+            lowered.contains(&entry.signer)
+                && match entry.record.authority() {
+                    Some(Authority::Organization(_)) => log == organization,
+                    authority => authority
+                        .and_then(Authority::above)
+                        .is_some_and(|above| above == log.into_bytes()),
+                }
+        };
+        let last = entries.iter().rposition(rests);
+        let committed = below.iter().any(|at| {
+            at.block == block.into_bytes()
+                && entries
+                    .iter()
+                    .position(|entry| entry.hash() == at.head)
+                    .is_some_and(|place| last.is_none_or(|last| place >= last))
+        });
+        if !committed {
+            return Err(ServerError::Refused(
+                ErrorCode::BelowMoved,
+                format!(
+                    "the entry does not commit to block {block}'s log as it is now: ask what it \
+                     commits to again"
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// What `entry`, `signer`'s next entry of the `kind` log of `log`, must commit to (`query.below`):
+/// each block whose log holds a record an account it lowers or retires signed on `log`'s
+/// authority, at its head now. Refused unless `signer` signed it and it follows the log at its
+/// head, as an append checks it, but for what it commits to.
+pub(crate) fn below(
+    connection: &Connection,
+    organization: Uuid,
+    signer: Uuid,
+    kind: LogKind,
+    log: Uuid,
+    entry: &[u8],
+) -> Result<Vec<be_block_keys::Below>, ServerError> {
+    let entry = Entry::decode(entry).map_err(|_| refused("the record does not read"))?;
+    let log = match kind {
+        LogKind::Organization => organization,
+        LogKind::Block => log,
+    };
+    if entry.signer != signer.into_bytes() || entry.log != log.into_bytes() {
+        return Err(refused("a record is signed by its caller for the log it names"));
+    }
+    let refusal = || refused("the record does not follow the log it goes in");
+    let checked = match kind {
+        LogKind::Block => stored_block_log(connection, organization, log)?,
+        LogKind::Organization => checked_organization_log(connection, organization)?,
+    }
+    .ok_or_else(refusal)?;
+    let place = checked.positions.len();
+    let appended = match kind {
+        LogKind::Block => {
+            let log_of = |kind: LogKind, log: [u8; 16]| {
+                held(connection, kind, organization, Uuid::from_bytes(log))
+            };
+            let organization_root = stored_head(
+                connection,
+                LogKind::Organization,
+                organization,
+                organization,
+            )?
+            .map(|stored| stored.root);
+            let logs = Logs::new(organization.into_bytes(), organization_root, &log_of)
+                .keeping(&CHECKED_AS_OF);
+            let outside = |asked: &Asked| be_block_keys::answer(&logs, log.into_bytes(), asked);
+            checked.extend(kind, log.into_bytes(), std::slice::from_ref(&entry), &outside)
+        }
+        LogKind::Organization => {
+            checked.extend(kind, log.into_bytes(), std::slice::from_ref(&entry), &|_| None)
+        }
+    }
+    .map_err(|_| refusal())?;
+    let mut below = Vec::new();
+    for block in signed_below(connection, organization, log, &appended.lowered_at(place))? {
+        if let Some(stored) = stored_head(connection, LogKind::Block, organization, block)? {
+            below.push(be_block_keys::Below {
+                block: block.into_bytes(),
+                head: stored.head,
+            });
+        }
+    }
+    Ok(below)
 }
 
 /// Whether every one of `records`, signed access log entries `signer` signed, is in the log of

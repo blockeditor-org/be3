@@ -93,6 +93,8 @@ pub(crate) fn query_rule(query: &Query) -> Rule {
         Query::Keys { .. }
         | Query::KeyWork
         | Query::Revocations { .. }
+        // Of a log the caller signs the next entry of (`access::below`).
+        | Query::Below { .. }
         | Query::SigningKeys(_)
         | Query::DownloadUrls { .. }
         | Query::Mutes
@@ -247,6 +249,9 @@ pub(crate) fn bound_may_read(query: &Query) -> bool {
         | Query::RecoveryKey
         | Query::Organizations
         | Query::Mailbox
+        // Only of an entry it signs that follows the log at its head: one revoking a grant of
+        // its blocks, or retiring its key.
+        | Query::Below { .. }
         // Its topic tells a block's agent only of its own blocks' keys (`put_keys`), so one
         // connected hears of a key sealed to it after it connected.
         | Query::Keys { .. }
@@ -1688,6 +1693,9 @@ impl Client {
                         .map(|(block, account)| be_block_protocol::Revocation { block, account })
                         .collect(),
                 )
+            }
+            Query::Below { kind, log, entry } => {
+                Page::Below(store.below(admitted.identity()?, kind, log, entry).await?)
             }
             Query::RecoveryKey => {
                 let account = admitted.account()?;

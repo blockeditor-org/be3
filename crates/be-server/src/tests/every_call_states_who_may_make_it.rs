@@ -57,6 +57,7 @@ fn query_case(query: &Query) -> &'static str {
         Query::Keys { .. } => "keys",
         Query::KeyWork => "key-work",
         Query::Revocations { .. } => "revocations",
+        Query::Below { .. } => "below",
         Query::RecoveryKey => "recovery-key",
         Query::SigningKeys(_) => "signing-keys",
         Query::Members => "members",
@@ -91,6 +92,7 @@ const QUERIES: &[&str] = &[
     "keys",
     "key-work",
     "revocations",
+    "below",
     "recovery-key",
     "signing-keys",
     "members",
@@ -414,6 +416,13 @@ impl TestClient {
             .read(Query::Revocations {
                 account: other,
                 contact: false,
+            })
+            .await;
+        calls
+            .read(Query::Below {
+                kind: be_block_protocol::LogKind::Block,
+                log: block,
+                entry: sealed(),
             })
             .await;
         calls

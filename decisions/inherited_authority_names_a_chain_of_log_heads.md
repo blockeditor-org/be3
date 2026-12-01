@@ -7,8 +7,8 @@ place, and each next is where the one before lay as of its head. Each log is
 checked from the root the placement under it names, never from the server's
 tree. The server takes the record only while every head is current, so the
 record checks the same way however the blocks between move later
-(guides/blocks/keys.md, "Parent records" and "Accepted limits", "Stale
-authority").
+(guides/blocks/keys.md, "Parent records", "Commitments below", and "Accepted
+limits", "Stale links between").
 
 ## Why
 

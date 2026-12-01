@@ -355,25 +355,6 @@ Fixed items are removed as they land.
   them name their `apps`. Done when a deployed `be` has read a block type and
   hosted a block from its release, or a test serves a release as the mirror does.
 
-## 26. Server protocol
-
-- **Authority names a head of its signer's choosing.** A record on authority from
-  the organization's or an ancestor's log names an entry of it (`Authority`,
-  `Link::head`), and `answer` checks the signer's right as of that entry alone:
-  a manager revoked above at place N, with a server that takes it, can append a
-  grant below naming a head before N, and devices take it (guides/blocks/keys.md,
-  "Accepted limits", "Stale authority"). So can whoever stole a key retired at
-  place N, an organization's or a block's, with the server: a record it signs
-  naming a head before N checks on the honest whole log. No signed time orders the record below
-  against the revocation above, so bounding it means choosing what a revocation
-  above does to records signed on it: refused once anything after the named head
-  lowered the signer (their honest grants then lapse with them, and are signed
-  again by a manager who holds), or a commitment in the record below to the
-  upper log's head as the server held it, checked against later entries. Done:
-  a decision on which, recorded in decisions/, and `answer` refusing a revoked
-  signer's record that names a head before the revocation, or a retired key's
-  that names a head before the retirement, with a be-block-keys test.
-
 ## 27. Unread counts
 
 - **An open block counted live, for a type that counts from its content.** A

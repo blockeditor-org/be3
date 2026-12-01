@@ -50,6 +50,7 @@ fn a_member_taking_a_new_phrase_signs_that_it_retires_a_member() {
         kind,
         log: organization,
         head: head.to_vec(),
+        below: Vec::new(),
     };
     let answer = RecoveryKey {
         public: None,

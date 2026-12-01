@@ -1249,6 +1249,21 @@ pub fn new_identity(
                 head,
                 !not_administered.contains(&(log.log, head)),
             );
+            // It commits to the logs below where the account signed on this log's authority,
+            // so a record the old key signs there after it, naming a head before, is refused.
+            let entry = match log.below.is_empty() {
+                true => entry,
+                false => entry.committing(
+                    fresh,
+                    log.below
+                        .iter()
+                        .map(|below| be_block_keys::Below {
+                            block: below.block.into_bytes(),
+                            head: below.head,
+                        })
+                        .collect(),
+                ),
+            };
             Some(be_block_protocol::Retirement {
                 organization: log.organization,
                 kind: log.kind,

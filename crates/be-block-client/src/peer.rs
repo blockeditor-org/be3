@@ -514,6 +514,11 @@ pub(crate) struct HeldLog {
 /// How many entries of the access logs a peer holds for reading again (`ServedLogs`).
 pub(crate) const SERVED_ENTRIES: usize = 1 << 16;
 
+/// How many times a write of lowerings is signed again for logs below that moved before it is
+/// left refused (`Peer::write_committing`): each try asks the server what to commit to afresh,
+/// and only a record its lowered signer appends below meanwhile moves it.
+const BELOW_TRIES: usize = 3;
+
 /// How long a read of an access log before a write may take before what was kept of it is
 /// used instead (`Peer::bounded_read`).
 const LOG_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -3106,7 +3111,7 @@ impl<S: ObjectStore> Peer<S> {
     pub(crate) async fn resend(&self, ops: Vec<be_block_protocol::Op>) -> bool {
         let mut landed = false;
         for op in ops {
-            match self.write_marked(vec![op.clone()]).await {
+            match self.write_committing(vec![op.clone()], false).await {
                 Ok(Ok(())) => {
                     landed = true;
                     self.tell_lowered(&op, true);
@@ -5428,7 +5433,87 @@ impl<S: ObjectStore> Peer<S> {
         &self,
         ops: Vec<be_block_protocol::Op>,
     ) -> Result<(), ClientError> {
-        Ok(self.write_marked(ops).await??)
+        Ok(self.write_committing(ops, true).await??)
+    }
+
+    /// `write_marked`, each lowering this account signs in `ops` first signed again committing
+    /// to the logs below the server says it must (`commit_below`) when `commit`, or once the
+    /// server refuses the write for a log below that moved (`ErrorCode::BelowMoved`). A lowering
+    /// sent again is sent first as it was, so the server still finds one that landed. Signed
+    /// again at most `BELOW_TRIES` times: a log below that keeps moving fails the write as
+    /// `BelowMoved` rather than have it spin, and nothing of it lands.
+    async fn write_committing(
+        &self,
+        mut ops: Vec<be_block_protocol::Op>,
+        mut commit: bool,
+    ) -> Result<Result<(), be_block_protocol::Error>, ClientError> {
+        let mut refused = None;
+        for _ in 0..BELOW_TRIES {
+            if commit {
+                self.commit_below(&mut ops).await?;
+            }
+            match self.write_marked(ops.clone()).await? {
+                Err(error) if error.code == ErrorCode::BelowMoved => {
+                    refused = Some(error);
+                    commit = true;
+                }
+                written => return Ok(written),
+            }
+        }
+        Ok(Err(refused.unwrap_or_else(|| {
+            be_block_protocol::Error::new(ErrorCode::BelowMoved, "the logs below kept moving")
+        })))
+    }
+
+    /// Signs again each lowering this account signed in `ops`, committing to what the server
+    /// says it must (`query.below`; guides/blocks/keys.md, "Commitments below"): the logs below
+    /// where those it lowers signed on its log's authority, at their heads now. One the server
+    /// will not answer for (an entry that follows another of the same write, not the log's head
+    /// now) is left as it is, for the write to settle.
+    pub(crate) async fn commit_below(
+        &self,
+        ops: &mut [be_block_protocol::Op],
+    ) -> Result<(), ClientError> {
+        let me = self.keys.account().into_bytes();
+        for op in ops.iter_mut() {
+            for record in op.log_records_mut() {
+                let Ok(entry) = be_block_keys::Entry::decode(record) else {
+                    continue;
+                };
+                if !entry.lowers || entry.signer != me {
+                    continue;
+                }
+                let kind = match entry.log == self.organization.into_bytes() {
+                    true => be_block_protocol::LogKind::Organization,
+                    false => be_block_protocol::LogKind::Block,
+                };
+                let asked = be_block_protocol::read::<Vec<be_block_protocol::Below>, _>(
+                    &self.connection(),
+                    Some(self.organization),
+                    be_block_protocol::Query::Below {
+                        kind,
+                        log: Uuid::from_bytes(entry.log),
+                        entry: record.clone(),
+                    },
+                )
+                .await?;
+                let Ok(below) = asked else {
+                    continue;
+                };
+                let mut below: Vec<be_block_keys::Below> = below
+                    .into_iter()
+                    .map(|below| be_block_keys::Below {
+                        block: below.block.into_bytes(),
+                        head: below.head,
+                    })
+                    .collect();
+                below.sort();
+                if below != entry.below {
+                    *record = entry.committing(self.keys.identity(), below).encode();
+                }
+            }
+        }
+        Ok(())
     }
 
     /// `write_appending`'s write, answered as the server answered it, or an error when it was

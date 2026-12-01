@@ -74,6 +74,7 @@ fn an_organization_log_served_for_a_new_phrase_is_refused_unless_its_path_proves
             kind: be_block_protocol::LogKind::Organization,
             log,
             head: head.to_vec(),
+            below: Vec::new(),
         }],
         organization_logs: path
             .map(|path| OrganizationPath {
