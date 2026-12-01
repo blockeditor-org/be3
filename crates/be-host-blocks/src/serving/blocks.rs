@@ -9,9 +9,11 @@ use be_sdk_app_host::blocks::{
 };
 use uuid::Uuid;
 
-use super::{ContentLink, EditorInstanceId, InstanceBlocks, InstanceRole, Instances, ServingHost};
+use super::{
+    ContentLink, EditorInstanceId, InstanceBlocks, InstanceRole, Serving, ServingHost, editable,
+};
 
-pub(super) type Translate<'a> = dyn FnMut(BlockIdRole, &mut [u8; 16]) + 'a;
+pub type Translate<'a> = dyn FnMut(BlockIdRole, &mut [u8; 16]) + 'a;
 
 impl InstanceBlocks {
     fn artifact_blocks(&self) -> Vec<Uuid> {
@@ -42,20 +44,20 @@ impl InstanceBlocks {
     }
 }
 
-impl Instances {
+impl Serving {
     /// What the host records as having made a block this runtime's app creates, imports or
     /// copies (`CREATED_BY`): its manifest id, never what the app says.
-    pub(super) fn created_by(&self) -> Option<String> {
-        (!self.serving.app_id.is_empty()).then(|| self.serving.app_id.clone())
+    pub fn created_by(&self) -> Option<String> {
+        (!self.app_id.is_empty()).then(|| self.app_id.clone())
     }
 
-    pub(super) fn scope(&self, instance: EditorInstanceId) -> Option<be_host_stack::Scope> {
-        let block = self.serving.blocks.get(&instance)?.role.block()?.id;
+    pub fn scope(&self, instance: EditorInstanceId) -> Option<be_host_stack::Scope> {
+        let block = self.blocks.get(&instance)?.role.block()?.id;
         let source = be_host_stack::revisions::source(block).unwrap_or(block);
         be_host_stack::with_graph(|graph| graph.scope_of(source)).flatten()
     }
 
-    pub(super) fn translated(
+    pub fn translated(
         scope: Option<be_host_stack::Scope>,
         inward: bool,
         visit: impl FnOnce(&mut Translate<'_>),
@@ -77,18 +79,141 @@ impl Instances {
 
     /// One `be3:blocks` call, through the library's dispatcher (`be_sdk_app_host::blocks`) over
     /// this runtime's `BlockStore`. Whether it changed what the host shows.
-    pub fn blocks_call(&mut self, instance: EditorInstanceId, call: Call) -> bool {
-        let dispatched = dispatch::call(self, instance, call);
+    pub fn blocks_call(
+        &mut self,
+        host: &mut impl ServingHost,
+        instance: EditorInstanceId,
+        call: Call,
+    ) -> bool {
+        let dispatched = dispatch::call(
+            &mut Store {
+                serving: self,
+                host,
+            },
+            instance,
+            call,
+        );
         match dispatched.reply {
-            Some(dispatch::Reply::Answer(op, outcome)) => {
-                self.serving.services.answers.push((op, outcome))
-            }
-            Some(dispatch::Reply::Accepted(op)) => self.serving.accepted.push(op),
+            Some(dispatch::Reply::Answer(op, outcome)) => self.services.answers.push((op, outcome)),
+            Some(dispatch::Reply::Accepted(op)) => self.accepted.push(op),
             None => {}
         }
         dispatched.changed
     }
 
+    pub fn ended(&mut self, host: &mut impl ServingHost, op: OpId) {
+        if self.fetch_ended(op) || self.preview_ended(op) {
+            return;
+        }
+        dispatch::ended(
+            &mut Store {
+                serving: self,
+                host,
+            },
+            op,
+        );
+        self.owners.remove(&op);
+    }
+
+    pub fn answers(
+        &mut self,
+        host: &mut impl ServingHost,
+        waiting: &[OpId],
+    ) -> Vec<(OpId, Vec<u8>)> {
+        dispatch::answers(
+            &mut Store {
+                serving: self,
+                host,
+            },
+            waiting,
+        )
+    }
+
+    pub fn relay(&mut self, mut send: impl FnMut(OpId, &Vec<u8>) -> bool) {
+        for instance in &self.relaying {
+            if let Some(entry) = self.blocks.get_mut(instance) {
+                entry.relay_frames(*instance, &mut send);
+            }
+        }
+    }
+
+    pub fn take_accepted(&mut self) -> Vec<OpId> {
+        std::mem::take(&mut self.accepted)
+    }
+
+    /// Asks a shell to show a block's version history, at `commit` when named.
+    pub fn show_history(
+        &mut self,
+        instance: EditorInstanceId,
+        block: Uuid,
+        commit: Option<[u8; 32]>,
+    ) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            ShowRequest::queue(
+                &mut entry.shows,
+                ShowRequest::History(be_sdk_api::blocks::HistoryRequest {
+                    block_id: block.into_bytes(),
+                    commit,
+                }),
+            );
+        }
+    }
+
+    pub fn show_panel(&mut self, instance: EditorInstanceId, panel: be_sdk_api::HostPanel) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            ShowRequest::queue(&mut entry.shows, ShowRequest::Panel(panel));
+        }
+    }
+
+    pub fn show_block(
+        &mut self,
+        host: &impl ServingHost,
+        instance: EditorInstanceId,
+        request: OpenRequest,
+    ) {
+        let request = ShowRequest::Block(request);
+        match self.blocks.get_mut(&instance) {
+            Some(entry) => ShowRequest::queue(&mut entry.shows, request),
+            None if !host.gone(instance) => {
+                ShowRequest::queue(self.early_shows.entry(instance).or_default(), request);
+            }
+            None => {}
+        }
+    }
+
+    pub fn set_artifact_states(
+        &mut self,
+        instance: EditorInstanceId,
+        states: Vec<be_sdk_api::ArtifactState>,
+    ) {
+        let scope = self.scope(instance);
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return;
+        };
+        for block in entry.artifact_blocks() {
+            let mut state = states
+                .iter()
+                .find(|state| state.block_id == block.into_bytes())
+                .cloned();
+            if let Some(state) = &mut state {
+                Self::translated(scope, false, |visit| state.visit_block_ids(visit));
+            }
+            entry
+                .held
+                .offer(Subject::Artifact(block), &BlockValue::Artifact(state));
+        }
+    }
+}
+
+/// What the dispatcher reaches of `Serving`, with the host that runs it.
+struct Store<'a, H> {
+    serving: &'a mut Serving,
+    host: &'a mut H,
+}
+
+/// be-host's blocks, to the library's dispatcher: its scope, permission and event policy, over
+/// be-host-stack.
+impl<H: ServingHost> Store<'_, H> {
     /// One `blocks.act`. Permission checks are a match on the command: version control, a
     /// parent and metadata are checked and done here; the rest go to be-host, which checks
     /// what it does.
@@ -106,11 +231,11 @@ impl Instances {
                     .get(&instance)
                     .and_then(|entry| entry.role.block())
                     .is_some_and(|own| own.id == block);
-                if !own || !self.editable(block) {
+                if !own || !editable(block) {
                     return Err(OpError::Denied);
                 }
                 if let VersionCommand::Adopt { block_id } = &command
-                    && !self.editable(Uuid::from_bytes(*block_id))
+                    && !editable(Uuid::from_bytes(*block_id))
                 {
                     return Err(OpError::Denied);
                 }
@@ -121,9 +246,7 @@ impl Instances {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return Err(OpError::Denied);
                 };
-                if !self.editable(block)
-                    || parent.block().is_some_and(|parent| !self.editable(parent))
-                {
+                if !editable(block) || parent.block().is_some_and(|parent| !editable(parent)) {
                     return Err(OpError::Denied);
                 }
                 be_host_stack::set_parent(block, parent);
@@ -131,7 +254,7 @@ impl Instances {
             }
             BlockCommand::Define { key, value } => {
                 let key = Uuid::from_bytes(key);
-                if !self.editable(block)
+                if !editable(block)
                     || key == be_block_content::LOCAL_ID.id
                     || key == be_block_content::CREATED_BY.id
                 {
@@ -165,108 +288,15 @@ impl Instances {
                 if !self.serving.blocks.contains_key(&instance) {
                     return Err(OpError::Denied);
                 }
-                self.outside
+                self.host
                     .command(&self.serving.app_id, instance, block, command);
                 Ok(true)
             }
         }
     }
-
-    pub fn ended(&mut self, op: OpId) {
-        if self.fetch_ended(op) || self.preview_ended(op) {
-            return;
-        }
-        dispatch::ended(self, op);
-        self.serving.owners.remove(&op);
-    }
-
-    pub fn answers(&mut self, waiting: &[OpId]) -> Vec<(OpId, Vec<u8>)> {
-        dispatch::answers(self, waiting)
-    }
-
-    pub fn relay(&mut self, mut send: impl FnMut(OpId, &Vec<u8>) -> bool) {
-        for instance in &self.serving.relaying {
-            if let Some(entry) = self.serving.blocks.get_mut(instance) {
-                entry.relay_frames(*instance, &mut send);
-            }
-        }
-    }
-
-    pub fn take_accepted(&mut self) -> Vec<OpId> {
-        std::mem::take(&mut self.serving.accepted)
-    }
-
-    /// Asks a shell to show a block's version history, at `commit` when named.
-    pub fn show_history(
-        &mut self,
-        instance: EditorInstanceId,
-        block: Uuid,
-        commit: Option<[u8; 32]>,
-    ) {
-        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
-            ShowRequest::queue(
-                &mut entry.shows,
-                ShowRequest::History(be_sdk_api::blocks::HistoryRequest {
-                    block_id: block.into_bytes(),
-                    commit,
-                }),
-            );
-        }
-    }
-
-    pub fn show_panel(&mut self, instance: EditorInstanceId, panel: be_sdk_api::HostPanel) {
-        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
-            ShowRequest::queue(&mut entry.shows, ShowRequest::Panel(panel));
-        }
-    }
-
-    pub fn show_block(&mut self, instance: EditorInstanceId, open: super::OpenRequest) {
-        let request = ShowRequest::Block(OpenRequest {
-            block_id: open.id.into_bytes(),
-            block_type: open.block_type.into_bytes(),
-            via: open.via.map(Uuid::into_bytes),
-            editor: open.editor.map(Uuid::into_bytes),
-            at: open.at,
-        });
-        match self.serving.blocks.get_mut(&instance) {
-            Some(entry) => ShowRequest::queue(&mut entry.shows, request),
-            None if !self.outside.gone(instance) => {
-                ShowRequest::queue(
-                    self.serving.early_shows.entry(instance).or_default(),
-                    request,
-                );
-            }
-            None => {}
-        }
-    }
-
-    pub fn set_artifact_states(
-        &mut self,
-        instance: EditorInstanceId,
-        states: Vec<be_sdk_api::ArtifactState>,
-    ) {
-        let scope = self.scope(instance);
-        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
-            return;
-        };
-        for block in entry.artifact_blocks() {
-            let mut state = states
-                .iter()
-                .find(|state| state.block_id == block.into_bytes())
-                .cloned();
-            if let Some(state) = &mut state {
-                Self::translated(scope, false, |visit| state.visit_block_ids(visit));
-            }
-            entry
-                .held
-                .offer(Subject::Artifact(block), &BlockValue::Artifact(state));
-        }
-    }
 }
 
-/// be-host's blocks, to the library's dispatcher: its scope, permission and event policy, over
-/// be-host-stack.
-impl BlockStore for Instances {
+impl<H: ServingHost> BlockStore for Store<'_, H> {
     fn held(&mut self, instance: EditorInstanceId) -> Option<&mut EditorBlocks> {
         self.serving
             .blocks
@@ -282,8 +312,8 @@ impl BlockStore for Instances {
         let mut carries = false;
         call.visit_block_ids(&mut |_, _| carries = true);
         if carries {
-            let scope = self.scope(instance);
-            Self::translated(scope, true, |visit| call.visit_block_ids(visit));
+            let scope = self.serving.scope(instance);
+            Serving::translated(scope, true, |visit| call.visit_block_ids(visit));
         }
         let preview = self
             .serving
@@ -294,7 +324,7 @@ impl BlockStore for Instances {
         if preview && call.changes() {
             return Err(OpError::Denied);
         }
-        if let Some(own) = self.hosting(instance) {
+        if let Some(own) = self.serving.hosting(instance) {
             // A host component runs unattended: it reaches only its own block and the blocks
             // below it, and shows nothing (guides/apps/host_services.md, "Host components").
             let mut outside = !call.may_be_made_by_a_host();
@@ -320,7 +350,7 @@ impl BlockStore for Instances {
         if !self.serving.blocks.contains_key(&instance) {
             return Err(OpError::Denied);
         }
-        self.outside
+        self.host
             .open_block(&self.serving.app_id, instance, request);
         Ok(true)
     }
@@ -350,7 +380,7 @@ impl BlockStore for Instances {
         let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
             return Err(OpError::Denied);
         };
-        if parent.block().is_some_and(|parent| !self.editable(parent))
+        if parent.block().is_some_and(|parent| !editable(parent))
             || (owner_only && !own_settings(parent))
             || be_host_stack::node(block).is_some()
         {
@@ -362,7 +392,10 @@ impl BlockStore for Instances {
             defined,
             ..be_block_content::BlockMetadata::default()
         };
-        metadata.put(&be_block_content::CREATED_BY, self.created_by().as_ref());
+        metadata.put(
+            &be_block_content::CREATED_BY,
+            self.serving.created_by().as_ref(),
+        );
         be_host_stack::create(block, block_type, parent, metadata, content, owner_only);
         if let Some(entry) = self.serving.blocks.get_mut(&instance) {
             entry.made.insert(block);
@@ -382,7 +415,7 @@ impl BlockStore for Instances {
             replace,
         } = written;
         let allowed = match replace {
-            true => self.editable(block),
+            true => editable(block),
             false => self
                 .serving
                 .blocks
@@ -431,7 +464,7 @@ impl BlockStore for Instances {
     }
 
     fn replica_sent(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
-        self.replica_frame(instance, block, frame)
+        self.serving.replica_frame(instance, block, frame)
     }
 
     fn replica_resumed(
@@ -476,7 +509,7 @@ impl BlockStore for Instances {
         }
         // The replica answers a resend with a snapshot, as it does an editor that lacks its
         // content, and a link not attached yet is attached, which sends one.
-        self.replica_frame(
+        self.serving.replica_frame(
             instance,
             block,
             be_sdk_type_api::encode_frame(&super::FromEditor::Resend),
@@ -504,7 +537,7 @@ impl BlockStore for Instances {
             Subject::Search(_) => entry.searches_due = true,
             Subject::Head(block) => entry.heads.watch(block),
             Subject::Artifact(_) => {
-                self.outside
+                self.host
                     .artifact_watch(&self.serving.app_id, instance, entry.artifact_blocks())
             }
             Subject::Version => entry.version_sent = None,
@@ -544,7 +577,7 @@ impl BlockStore for Instances {
                 }
             }
             Subject::Artifact(_) => {
-                self.outside
+                self.host
                     .artifact_watch(&self.serving.app_id, instance, entry.artifact_blocks())
             }
             Subject::Search(op) => {
@@ -567,12 +600,12 @@ impl BlockStore for Instances {
         {
             return Vec::new();
         }
-        let scope = self.scope(instance);
+        let scope = self.serving.scope(instance);
         let Some(entry) = self.serving.blocks.get_mut(&instance) else {
             return Vec::new();
         };
         let mut shows = std::mem::take(&mut entry.shows);
-        Self::translated(scope, false, |visit| {
+        Serving::translated(scope, false, |visit| {
             for show in &mut shows {
                 match show {
                     ShowRequest::Block(request) => request.visit_block_ids(visit),

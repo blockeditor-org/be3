@@ -242,7 +242,7 @@ the editor asks for and drops a value that is not of its subject.
 
 On the host side every `be3:blocks` call goes through one dispatcher,
 `be-sdk-app-host/src/blocks.rs` (`call`, `ended`, `answers`), over a `BlockStore`:
-be-host-runtime's `Instances` (`instances/blocks.rs`, over be-host-stack) and
+be-host-blocks' `Serving` (`serving/blocks.rs`, over be-host-stack) and
 be-sdk-test's `link.rs` (over its `ContentStore`). The dispatcher keeps each
 editor's watches and replicas (`EditorBlocks`): a store offers a `Subject` its
 latest value (`EditorBlocks::offer`), and a waiting watch is answered it only when

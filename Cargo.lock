@@ -1730,13 +1730,20 @@ dependencies = [
 name = "be-host-blocks"
 version = "0.1.0"
 dependencies = [
+ "be-block",
+ "be-block-client",
  "be-block-commit",
+ "be-block-content",
+ "be-block-graph",
  "be-host-base",
  "be-host-stack",
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",
  "be-sdk-manifest",
+ "be-sdk-type-api",
+ "be-sdk-type-guest",
+ "serde_json",
  "uuid",
 ]
 

@@ -53,7 +53,7 @@ Notes on particular calls:
   thread per request, which reads at most `http::CHUNKS_AHEAD` chunks ahead of
   what the app's stream credit has taken, so a slow app holds the download
   back rather than the host holding the body
-  (`be-host-runtime/src/instances/network.rs`); a connection, and each read
+  (`be-host-blocks/src/serving/network.rs`); a connection, and each read
   and write on it, times out after 30 seconds of silence, not the whole
   download.
 - The web is where CORS applies: `editor.host().page_origin()` (the

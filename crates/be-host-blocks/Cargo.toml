@@ -8,13 +8,20 @@ license.workspace = true
 # block stack's instance builds on it as be-host-runtime does (plans/host_as_platform_adapter.md,
 # 5e).
 [dependencies]
+be-block = { path = "../be-block" }
+be-block-client = { path = "../be-block-client" }
 be-block-commit = { path = "../be-block-commit" }
+be-block-content = { path = "../be-block-content" }
+be-block-graph = { path = "../be-block-graph" }
 be-host-base = { path = "../be-host-base" }
 be-host-stack = { path = "../be-host-stack" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-sdk-type-api = { path = "../be-sdk-type-api" }
+be-sdk-type-guest = { path = "../be-sdk-type-guest" }
+serde_json = "1"
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
 
 [lints]
