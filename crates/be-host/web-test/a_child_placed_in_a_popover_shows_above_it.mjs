@@ -4,11 +4,15 @@
 // popover's overlay canvas in #layers, not behind the host's canvas in #apps.
 export default async function (test) {
     const { drive } = test;
-    // Under a root on the page, a click settles before what the root's apps show for it does
-    // (be-host's `busy` does not yet say whether they settled there), so each press waits for
-    // its target first.
+    // Under a root on the page, what the root's apps show for a click settles after the click
+    // does (be-host's `busy` there counts only what waits between the root and its host), so each
+    // press waits for its target and for the page to settle first: a press on a view still
+    // moving into place (a picker opening) lands beside it.
     const press = async (target, ...rest) => {
-        if (test.root) await drive("wait", target);
+        if (test.root) {
+            await drive("wait", target);
+            await drive("settle");
+        }
         await drive("click", target, ...rest);
     };
     await press("#file-tree.new");
