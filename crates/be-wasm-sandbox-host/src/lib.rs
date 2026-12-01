@@ -62,7 +62,18 @@ pub struct Capabilities {
     /// Where the directories granted as files are kept, one per name: under the host's data
     /// directory.
     pub files: Option<std::path::PathBuf>,
+    /// Finds a staged app's type module by the app's id, which the root guest may spawn, and
+    /// grant an instance the sandbox to spawn (the block stack, `grant.sandbox`).
+    pub type_modules: Option<TypeModules>,
 }
+
+/// Finds a staged app's type module by the app's id, or says why there is none.
+pub type TypeModules = Arc<dyn Fn(&str) -> Result<Staged, String> + Send + Sync>;
+
+/// Why an instance granted the sandbox spawns anything but type modules and compiles nothing:
+/// the block stack starts its types and no more, until a plan gives it a reason
+/// (plans/host_as_platform_adapter.md, 5d2b).
+pub const TYPE_MODULES_ONLY: &str = "an instance granted the sandbox spawns only type modules";
 
 /// Serves one guest the sandbox. Every module it compiled stays compiled, and every instance it
 /// spawned runs, while the server is held. be-sdk-test's `Workers` serves an editor test's
@@ -85,6 +96,9 @@ pub struct Server {
     display: bool,
     /// What the guest may grant the instances it spawns: nothing unless the host says.
     capabilities: Capabilities,
+    /// Whether it serves an instance the root granted the sandbox, which spawns only type
+    /// modules (`for_type_modules`).
+    type_modules_only: bool,
 }
 
 struct Served {
@@ -125,6 +139,23 @@ impl Server {
             #[cfg(target_arch = "wasm32")]
             display: false,
             capabilities: Capabilities::default(),
+            type_modules_only: false,
+        }
+    }
+
+    /// Serves an instance the root granted the sandbox: it spawns only the type modules
+    /// `type_modules` finds, since its loader finds no app and it compiles nothing.
+    pub fn for_type_modules(wake: Wake, type_modules: TypeModules) -> Self {
+        Self {
+            type_modules_only: true,
+            capabilities: Capabilities {
+                type_modules: Some(type_modules),
+                ..Capabilities::default()
+            },
+            ..Self::new(
+                wake,
+                Box::new(|_, _| Err(TYPE_MODULES_ONLY.to_owned())),
+            )
         }
     }
 
@@ -254,6 +285,26 @@ impl Server {
         (self.apps)(own, module)
     }
 
+    /// A staged app's type module, if this guest may spawn one: the root and an instance it
+    /// granted the sandbox, never an app.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn type_module(&self, app: &str, seed: [u8; 32]) -> Result<Source, String> {
+        if self.app.is_some() {
+            return Err(format!("{app}'s type module is the block stack's to spawn, not an app's"));
+        }
+        let type_modules = self
+            .capabilities
+            .type_modules
+            .as_ref()
+            .ok_or_else(|| "this host lets its guest spawn no type module".to_owned())?;
+        type_modules(app).map(|staged| Source::Pure { staged, seed })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn type_module(&self, _: &str, _: [u8; 32]) -> Result<Source, String> {
+        Err(web::NO_GRANTS_YET.to_owned())
+    }
+
     /// What `asked` grants an instance, if this guest may grant it: an app may grant nothing, and
     /// the root only what its host lets it (`with_capabilities`).
     fn grants(&self, asked: Vec<api::Grant>) -> Result<sandbox::Grants, String> {
@@ -268,10 +319,40 @@ impl Server {
             match grant {
                 api::Grant::Net => grants.net = Some(self.net()?),
                 api::Grant::Timers => grants.timers = true,
+                api::Grant::Sandbox => grants.interfaces.push(self.sandbox_grant()?),
                 api::Grant::Files(name) => grants.files = Some(self.files(&name)?),
             }
         }
         Ok(grants)
+    }
+
+    /// The sandbox, spawning type modules only, as an interface granted an instance.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sandbox_grant(&self) -> Result<be_wasm_host::capabilities::MakeInterface, String> {
+        let type_modules = self
+            .capabilities
+            .type_modules
+            .clone()
+            .ok_or_else(|| "this host lets its guest grant no sandbox".to_owned())?;
+        Ok(Arc::new(move |wake| {
+            Box::new(Granted {
+                server: Server::for_type_modules(wake, Arc::clone(&type_modules)),
+            }) as Box<dyn be_wasm_host::capabilities::Interface>
+        }))
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn sandbox_grant(&self) -> Result<(), String> {
+        Err(web::NO_GRANTS_YET.to_owned())
+    }
+
+    /// Whether `op` is one of its: an instance it made, or a call it holds to answer.
+    pub fn serves(&self, op: OpId) -> bool {
+        self.instances.contains_key(&op)
+            || self.instances.values().any(|served| {
+                served.next.as_ref().is_some_and(|(waiting, _)| *waiting == op)
+                    || served.started.as_ref().is_some_and(|(waiting, _)| *waiting == op)
+            })
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -323,8 +404,12 @@ impl Server {
     /// answered here, not by a later `poll`.
     pub fn call(&mut self, call: Call, connection: &mut Connection) -> bool {
         match call {
-            Call::Compile { reply, .. } if self.app.is_some() => {
-                let refused: Result<ModuleId, String> = Err(APPS_COMPILE_NOTHING.to_owned());
+            Call::Compile { reply, .. } if self.app.is_some() || self.type_modules_only => {
+                let why = match self.type_modules_only {
+                    true => TYPE_MODULES_ONLY,
+                    false => APPS_COMPILE_NOTHING,
+                };
+                let refused: Result<ModuleId, String> = Err(why.to_owned());
                 reply.send(connection, &refused);
             }
             Call::Compile { reply, bytes } => {
@@ -339,9 +424,12 @@ impl Server {
             } => {
                 let app = match &source {
                     api::Source::App(staged) => Some(staged.app.clone()),
-                    api::Source::Module(_) => None,
+                    api::Source::Module(_) | api::Source::TypeModule(_) => None,
                 };
                 let source = match source {
+                    api::Source::TypeModule(api::TypeModule { app, seed }) => {
+                        self.type_module(&app, seed)
+                    }
                     api::Source::Module(api::FromBytes { module, seed }) => self
                         .modules
                         .get(&module)
@@ -550,6 +638,38 @@ impl Server {
             }
         }
         answered
+    }
+}
+
+/// The sandbox served an instance at its own end (`grant.sandbox`), as be-wasm-host's
+/// capabilities are.
+#[cfg(not(target_arch = "wasm32"))]
+struct Granted {
+    server: Server,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl be_wasm_host::capabilities::Interface for Granted {
+    fn accepts(&self, started: &be_wasm_ops::Started) -> bool {
+        Call::accepts(started)
+    }
+
+    fn serves(&self, op: OpId) -> bool {
+        self.server.serves(op)
+    }
+
+    fn call(&mut self, started: be_wasm_ops::Started, connection: &mut Connection) {
+        if let Some(call) = Call::accept(connection, started) {
+            self.server.call(call, connection);
+        }
+    }
+
+    fn canceled(&mut self, op: OpId, connection: &mut Connection) {
+        self.server.canceled(op, connection);
+    }
+
+    fn poll(&mut self, connection: &mut Connection) {
+        self.server.poll(connection);
     }
 }
 

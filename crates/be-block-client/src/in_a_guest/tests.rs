@@ -42,6 +42,7 @@ fn spawn(directory: std::path::PathBuf) -> (Instance, mpsc::Receiver<()>) {
                 net: Some(Arc::new(crate::net::Native)),
                 timers: true,
                 files: Some(directory),
+                ..Grants::default()
             },
         },
         Arc::new(move || {
