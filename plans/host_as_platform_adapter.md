@@ -2574,39 +2574,32 @@ Each step lands on its own.
                  shows (`Embedded::backdrop`), drawn rather than cleared to
                  (`:root-grown-web-host-test`); the grown script now has every clear the page
                  makes clear to magenta, WebGPU's too, since the host's canvas clears to
-                 transparent, which fixed `:grown-web-host-test`. Left: drive's `paint` reads
-                 nothing of the root on the web, nor of be-host's own UI there (a browser does
-                 not answer `paint`, beui-host-window's web `automate`), so that waits for the
-                 page answering paintings at all; the root's canvases follow its frames, not the
-                 host's present; on the web be-host's `busy` does not say whether the root's
-                 apps are settled (the native `Root::apps_unsettled`), which the web `Root` does
-                 not answer yet; the page under a root never idles, drawing every frame with
-                 nothing to do, an empty workspace too (the root's frame wants its next at once),
-                 so the shown-again script skips its idle part under a root; the children a
-                 root places get no backdrop of their own (be-host fills each child's laid box
-                 with its backdrop under it), only the session's view does. `web_host_test`'s
-                 `root` runs a page script under the root once each account signed in
-                 (`test.root` names it to the script).
+                 transparent, which fixed `:grown-web-host-test`. The page runs be-root by default
+                 (`?root=none` for be-host's own UI, and that alone where the bundle stages no
+                 be-root, as `:web-dist`, whose apps ship beside it, does not yet), idles under it
+                 (the host asks the root for no frame while one it asked for is still drawing),
+                 drive's `paint` reads the root's frame there (root/painting.rs, shared with the
+                 native window; the page's `automate` answers a painting's bytes), and be-host's
+                 `busy` there counts what waits between the root and its host
+                 (`Root::apps_unsettled`), not an app's step in flight, which in its worker
+                 outlasts the page's frames while it animates: a script waits for its target and
+                 settles before each press under a root, or a press on a view still moving into
+                 place (a picker opening, a dialog) lands beside it. With that the chat
+                 counterpart passes (`:root-own-memory-web-host-test`, 3 of 3 runs), and the
+                 picker's presses no longer need pressing again. `web_host_test` signs in on
+                 be-host's own UI and opens a root target's page again under the root; a target
+                 with no `root` tests be-host's own UI (`?root=none`). Left: the root's canvases
+                 follow its frames, not the host's present; with a text open the page under a
+                 root still draws every frame over an idle spell (an empty workspace draws none),
+                 so the shown-again script skips its idle part under a root; the children a root
+                 places get no backdrop of their own (be-host fills each child's laid box with its
+                 backdrop under it), only the session's view does; now and then, natively, a
+                 field focused in a view an app anchored shows focused in the root's tree only
+                 after a later frame (the share test checks it once it typed there).
+                 `web_host_test`'s `root` runs a page script under the root once each account
+                 signed in (`test.root` names it to the script).
                  `a_child_placed_in_a_popover_shows_above_it` passes under the root
-                 (`:root-popover-web-host-test`); left:
-                 - `two_pages_write_in_one_chat_and_neither_makes_a_file_call_or_starts_a_thread`
-                   reaches its last steps under the root but fails now and then, so its
-                   target is left out. Each press waits for its target first (as the popover
-                   script's do), since be-host's `busy` on the page does not say whether the
-                   root and its apps took a click in: counting the apps' steps in flight
-                   (`Root::apps_unsettled`, natively) keeps drive busy for minutes, since the
-                   root keeps its apps stepping, and counting what the root has yet to take
-                   in (`Connection::has_outbound`) never settles between its frames. Seen
-                   still: now and then the host menu's Contacts, pressed, leaves the menu open
-                   with the row focused and opens no dialog, on either page (both pages hear
-                   the press and release whole, with no focus change or pointer cancel
-                   between, so the root does not dismiss it for an unfocused window). Under a
-                   stopped clock, natively, a field focused in a view an app anchored now and
-                   then shows focused in the root's tree only after a later frame (the share
-                   test checks it once it typed there). The picker's Text, pressed as soon as it
-                   shows, now and then makes no creation; pressed again a moment later it does,
-                   so the scripts that create texts under the root (the tab-switch and
-                   shown-again ones) press it again while it shows.
+                 (`:root-popover-web-host-test`).
            - 4g7g2d. Built: the root is be-host's default natively. be-host runs be-root unless
              `--root=APP` names another root or `--own-ui` asks for its own UI, which stays
              reachable natively only for the host tests below and goes with `src/ui`; `--root`
@@ -2639,9 +2632,10 @@ Each step lands on its own.
              - Under the root drive presses only what shows: it cannot reveal a target a scroll
                cuts (guides/running/drive.md), so the tests that press the settings'
                organization scroll to it first (`reach_policies`).
-             - Left: the web build keeps be-host's own UI until 4g7g2c4 runs the root there, and
-               Android, which runs no root, keeps it too; `src/ui`, `src/compositor` and
-               `--own-ui` go once both run the root and the tests below pass under it.
+             - Left: the web build keeps be-host's own UI for signing in and where the bundle
+               stages no be-root (`?root=none`, 4g7g2c4), and Android, which runs no root, keeps
+               it too; `src/ui`, `src/compositor` and `--own-ui` go once both run the root and the
+               tests below pass under it.
              - Left: the counterparts keep their `be_root_in_place_of_the_hosts_ui_` names; they
                take the names of the tests they replaced once `src/ui` goes.
              - Left: these host tests still run be-host's own UI (`Options::own_ui`,
