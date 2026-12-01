@@ -1693,8 +1693,7 @@ impl frames::Guest for Root {
             // only where its button and what it opens show.
             if let Some(menu) = &*root.menu.borrow()
                 && root.core.borrow().waits_for.is_none()
-                && (root.session_app().is_none()
-                    || !matches!(menu.overlay_area(), Area::Nowhere))
+                && (root.session_app().is_none() || !matches!(menu.overlay_area(), Area::Nowhere))
             {
                 let mut layer = menu.layer(MENU_LAYER, pos2(0.0, 0.0));
                 layer.input = LayerInput {

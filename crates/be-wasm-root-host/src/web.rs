@@ -369,12 +369,17 @@ impl Root {
     /// Hands the root the host's catalog (`host.block-types`): `catalog`, be-sdk-api's `Catalog`,
     /// and `debug_templates`, its debug templates, each encoded, and `apps`, the apps it found
     /// staged, in place of the one handed before, stepped for it at once if it waits on it.
-    pub fn show_block_types(&self, catalog: Vec<u8>, debug_templates: Vec<u8>, apps: Vec<StagedApp>) {
-        let answered = self
-            .shared
-            .core
-            .borrow_mut()
-            .show_block_types(catalog, debug_templates, apps);
+    pub fn show_block_types(
+        &self,
+        catalog: Vec<u8>,
+        debug_templates: Vec<u8>,
+        apps: Vec<StagedApp>,
+    ) {
+        let answered =
+            self.shared
+                .core
+                .borrow_mut()
+                .show_block_types(catalog, debug_templates, apps);
         if answered {
             ring(self.shared.id);
         }

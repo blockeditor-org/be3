@@ -162,13 +162,11 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
                 <Frame padding={Padding::all(Space::None).top(Space::Lg)}>
                     <Text style=TextStyle::HEADING>{staged_heading}</Text>
                 </Frame>
-                <ForEach value={staged_rows}>|row: String| {
-                    view! {
-                        <Frame padding={Padding::vertical(Space::Xs)}>
-                            <Text>{row}</Text>
-                        </Frame>
-                    }
-                }</ForEach>
+                <ForEach value={staged_rows}>|row: String|
+                    <Frame padding={Padding::vertical(Space::Xs)}>
+                        <Text>{row}</Text>
+                    </Frame>
+                </ForEach>
             </Scroll>
         </Frame>
     }

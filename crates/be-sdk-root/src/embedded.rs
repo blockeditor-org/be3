@@ -2155,7 +2155,8 @@ pub(crate) fn apps_changed() {
 /// The apps the root's host found staged, as it last said (`host.block-types`): none until the
 /// root runs an app, which hears them.
 pub fn staged_apps() -> Vec<be_wasm_root_api::StagedApp> {
-    TYPES.with_borrow(|types| types.as_ref().map(|types| types.apps.clone()))
+    TYPES
+        .with_borrow(|types| types.as_ref().map(|types| types.apps.clone()))
         .unwrap_or_default()
 }
 
