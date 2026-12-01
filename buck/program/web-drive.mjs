@@ -74,8 +74,10 @@ const automate = async (words) => {
 const answer = async (words) => {
     // `paint FILE …`: the page answers the painting's bytes, asked without the file, which they
     // are written to here.
-    const file = words.find((word, index) => index > 0 && words[index - 1] === "paint");
-    const asked = file === undefined ? words : words.filter((word) => word !== file);
+    const command = words.findIndex((word) => !word.startsWith("--"));
+    const at = words[command] === "paint" ? command + 1 : -1;
+    const file = at > 0 ? words[at] : undefined;
+    const asked = file === undefined ? words : words.filter((_, index) => index !== at);
     if (file !== undefined && !file.endsWith(".paint")) {
         console.error("in a browser, paint writes FILE.paint only");
         process.exit(1);
