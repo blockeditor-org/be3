@@ -92,7 +92,10 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         }
         let taken = !keys.contains(key);
         let next = taken
-            .then(|| keys.get(self.at.get().min(keys.len().saturating_sub(1))).cloned())
+            .then(|| {
+                keys.get(self.at.get().min(keys.len().saturating_sub(1)))
+                    .cloned()
+            })
             .flatten();
         self.focus.set(next);
     }
@@ -126,7 +129,8 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             return;
         };
         let focus = self.focus;
-        let formats = create_memo(move || focus.get().map(|key| pastes.call(key)).unwrap_or_default());
+        let formats =
+            create_memo(move || focus.get().map(|key| pastes.call(key)).unwrap_or_default());
         beui_view::reactive::on_paste(at, formats, move |pasted: ClipItem| {
             if let Some(key) = focus.get_untracked() {
                 on_paste.call((key, pasted));

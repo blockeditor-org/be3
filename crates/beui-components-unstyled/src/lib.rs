@@ -28,7 +28,6 @@ pub mod floating;
 pub mod form;
 pub mod gestures;
 pub mod glide;
-mod roving;
 pub mod list_row;
 pub mod menu;
 pub mod menu_button;
@@ -43,6 +42,7 @@ pub mod popover;
 pub mod popup_trigger;
 pub mod progress;
 pub mod reorder;
+mod roving;
 pub mod rubber_band;
 pub mod scroll;
 pub mod scrollbar;
@@ -76,8 +76,6 @@ pub use back_slide::{BackSlide, SlideCurves};
 pub use banner::Banner;
 pub use beui_view::drag::DragPoint;
 pub use button::{Button, ButtonApi, ButtonHandle};
-pub use on_paste::OnPaste;
-pub use tile_grid::{TileGrid, TileGridApi, TileHandle, TileItem};
 pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
 pub use choice::{Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, ChoiceOptionHandle};
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
@@ -128,6 +126,7 @@ pub use modal::Modal;
 pub use number_input::{
     NumberDrag, NumberFaceHandle, NumberFieldHandle, NumberInput, NumberInputApi,
 };
+pub use on_paste::OnPaste;
 pub use pan_zoom::{
     MAX_SCALE, MIN_SCALE, PanZoom, PanZoomApi, PanZoomHandle, PanZoomView, ZOOM_STEP,
 };
@@ -163,6 +162,7 @@ pub use text_area::{
 };
 pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle, TextInputStyle};
 pub use text_menu::TextContextMenu;
+pub use tile_grid::{TileGrid, TileGridApi, TileHandle, TileItem};
 pub use time_list::{TimeList, TimeListApi, TimeOptionHandle, grid_columns};
 pub use toast::{TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, Toasts};
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};

@@ -8,7 +8,11 @@ use beui_view::types::ClipItem;
 /// `<OnPaste formats on_paste><Button … /></OnPaste>`; the nearest one that takes the clip's
 /// format hears it.
 #[component]
-pub fn OnPaste(formats: Prop<Vec<String>>, on_paste: Callback<ClipItem>, children: Child) -> NodeId {
+pub fn OnPaste(
+    formats: Prop<Vec<String>>,
+    on_paste: Callback<ClipItem>,
+    children: Child,
+) -> NodeId {
     let node = NodeRef::new();
     beui_view::reactive::on_paste(node, formats, move |pasted: ClipItem| on_paste.call(pasted));
     view! {

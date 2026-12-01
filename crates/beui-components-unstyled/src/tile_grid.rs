@@ -191,7 +191,9 @@ where
         active: active.read_only(),
     });
     let tile_menu = menu_of(state.menu, &tile_key);
-    let content = view! { <WithMenu face=face menu=tile_menu/> };
+    let content = view! {
+        <WithMenu face=face menu=tile_menu />
+    };
     let (blur_key, press_key, typed_key, select_key, open_key) = (
         tile_key.clone(),
         tile_key.clone(),

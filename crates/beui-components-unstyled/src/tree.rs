@@ -11,8 +11,8 @@ use crate::menu_button::MenuButton;
 use crate::menu_popup::MenuStyle;
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::reorder::{Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle};
-use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
 use crate::roving::{Roving, WithMenu, menu_of};
+use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -147,7 +147,6 @@ impl<K> Clone for State<K> {
 }
 
 impl<K> Copy for State<K> {}
-
 
 /// Gives each row the tree's keyboard and `TreeItem` accessibility, and
 /// nothing more: where a pointer must land to select is the face's choice,
@@ -406,7 +405,9 @@ where
         edit,
         menu: menu.clone(),
     });
-    let content = view! { <WithMenu face=face menu=menu/> };
+    let content = view! {
+        <WithMenu face=face menu=menu />
+    };
     view! {
         <Interactive
             @node_ref=&built
