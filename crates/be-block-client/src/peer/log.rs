@@ -505,7 +505,7 @@ impl<S: ObjectStore> Peer<S> {
                 page.entries,
                 &page.proof,
                 &page.consistency,
-            )?
+            ).await?
             else {
                 continue;
             };
@@ -554,7 +554,7 @@ impl<S: ObjectStore> Peer<S> {
             });
             if forked {
                 return Err(match &kept {
-                    Some(kept) => self.own_fork(block, &forks_head(kept), &appended.head),
+                    Some(kept) => self.own_fork(block, &forks_head(kept), &appended.head).await,
                     None => ClientError::LogForked(block),
                 });
             }
@@ -586,7 +586,7 @@ impl<S: ObjectStore> Peer<S> {
                 appended.entries,
                 &appended.proof,
                 &appended.consistency,
-            )?
+            ).await?
         {
             return self.open_entries(block, entries).await;
         }
@@ -604,7 +604,7 @@ impl<S: ObjectStore> Peer<S> {
     /// is `Tampered`, each kept as the block's verdict, and nothing of the page is kept. None,
     /// keeping nothing, when the kept head moved from `kept` meanwhile (`Refs::keep_entries`).
     #[allow(clippy::too_many_arguments)]
-    fn take_entries(
+    async fn take_entries(
         &self,
         block: Uuid,
         kept: Option<&KeptLogHead>,
@@ -631,8 +631,11 @@ impl<S: ObjectStore> Peer<S> {
             // holds it.
             let kept = forks_head(kept);
             return Err(match head.size <= kept.size {
-                true => self.own_fork(block, &kept, &head),
-                false => self.misbehaved(block, &kept, &head, crate::refs::HeadFrom::Server),
+                true => self.own_fork(block, &kept, &head).await,
+                false => {
+                    self.misbehaved(block, &kept, &head, crate::refs::HeadFrom::Server)
+                        .await
+                }
             });
         }
         let mut ids = std::collections::HashSet::with_capacity(entries.len());

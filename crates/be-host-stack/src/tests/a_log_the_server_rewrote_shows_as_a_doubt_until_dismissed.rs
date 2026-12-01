@@ -106,11 +106,14 @@ fn a_log_the_server_rewrote_shows_as_a_doubt_until_dismissed() {
     assert!(told().is_some());
 }
 
-/// The server forgets `block`'s log and keeps `entries` made-up ones in its place.
+/// The server forgets `block`'s log and keeps `entries` made-up ones in its place, at once:
+/// the running server reads the log meanwhile (this device following it again after a
+/// reconnect), and one read between the two would find a log with no tree.
 fn rewrite(harness: &Harness, block: Uuid, entries: usize) {
     let database =
         be_block_sqlite_schema::open(harness.server.directory().join("metadata.sqlite")).unwrap();
-    be_server::log::forget(&database, harness.organization, block).unwrap();
+    let transaction = be_block_sqlite_schema::write_transaction(&database).unwrap();
+    be_server::log::forget(&transaction, harness.organization, block).unwrap();
     let entries = (0..entries)
         .map(|index| be_block_protocol::NewEntry {
             id: Uuid::new_v4(),
@@ -119,7 +122,7 @@ fn rewrite(harness: &Harness, block: Uuid, entries: usize) {
         })
         .collect();
     be_server::log::append(
-        &database,
+        &transaction,
         harness.organization,
         block,
         harness.account,
@@ -127,6 +130,7 @@ fn rewrite(harness: &Harness, block: Uuid, entries: usize) {
         be_block_commit::now_milliseconds(),
     )
     .unwrap();
+    transaction.commit().unwrap();
 }
 
 /// Drops the connection and makes it again, as the worker does after the server comes back.

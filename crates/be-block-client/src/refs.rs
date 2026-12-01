@@ -2104,6 +2104,31 @@ impl Refs {
         Ok(true)
     }
 
+    /// Keeps `fork`, dismissed, in place of its block's dismissed verdict of the same kind
+    /// against a shorter head of the other side's, which the caller proved `fork`'s extends
+    /// (`Peer::keep_verdict`): the same fork, grown. Whether it was kept; not once the verdict
+    /// changed meanwhile.
+    pub fn fork_grew(&self, fork: LogFork) -> Result<bool, StoreError> {
+        let mut state = self.state.lock().unwrap();
+        let grows = state.log_forks.get(&fork.block).is_some_and(|kept| {
+            kept.dismissed
+                && fork.dismissed
+                && kept.kind == fork.kind
+                && kept.ours == fork.ours
+                && kept.theirs.size < fork.theirs.size
+        });
+        if !grows {
+            return Ok(false);
+        }
+        self.write(vec![row(
+            Table::LogForks,
+            fork.block.as_bytes().to_vec(),
+            &fork,
+        )])?;
+        state.log_forks.insert(fork.block, fork);
+        Ok(true)
+    }
+
     /// Keeps `fork` unless a fork of its block is kept already and shown, or dismissed and the
     /// same kind against the same head: whether it was kept. Written
     /// before it is held, so one the database refused is not answered as kept.
@@ -2111,8 +2136,9 @@ impl Refs {
         // Held across the write, so two found at once write and keep the same one.
         let mut state = self.state.lock().unwrap();
         // The first verdict stays while it is shown. Once dismissed, only that verdict is: one of
-        // another kind, or against another head, takes its place and shows, so dismissing never
-        // hides what the server does next.
+        // another kind, or against a head that does not extend it (`Peer::keep_verdict` keeps
+        // one that does as the same fork grown, `fork_grew`), takes its place and shows, so
+        // dismissing never hides what the server does next.
         if let Some(kept) = state.log_forks.get(&fork.block)
             && (!kept.dismissed || (kept.kind, &kept.theirs) == (fork.kind, &fork.theirs))
         {
