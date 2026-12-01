@@ -5510,8 +5510,8 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// Writes the lowering this device awaits on `log` (`KeyBook::awaited`) to the refs, or
-    /// clears it once a log checked here holds it, so a restart still withholds a log served
+    /// Writes the lowerings this device awaits on `log` (`KeyBook::awaited`) to the refs, or
+    /// clears them once a log checked here holds them all, so a restart still withholds a log served
     /// short of it. A lost append (an honest server restored from a backup made before it)
     /// leaves the log withheld here until it is appended again, which fails closed. One the
     /// refs refuse is listed in `unsure_rows`, which keeps the log's unsure row until it is

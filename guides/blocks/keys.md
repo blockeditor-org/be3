@@ -587,7 +587,7 @@ names the organization's head in its signed record (`EscrowKey::head`).
   `KeyBook::appended`) outdates the epochs before it here at once: until a log
   checked here holds it, every epoch that log judges is outdated, the log is
   read again before each seal, and one served short of it is withheld. Each
-  log awaits every such lowering until one log checked here holds them all,
+  log awaits every such lowering until a log checked here holds them all,
   not only the latest: answers arrive in any order, and a log holding one need
   not hold another. So a
   manager never seals on by the log it read before signing the lowering, even if

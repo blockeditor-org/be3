@@ -704,7 +704,7 @@ struct State {
     log_redactions: HashMap<Uuid, u64>,
     /// The first fork of each block's signed log this device found.
     log_forks: HashMap<Uuid, LogFork>,
-    /// The lowering this device appended to each log that no log it checked holds yet.
+    /// The lowerings this device appended to each log that no log it checked holds yet.
     awaited: HashMap<Uuid, BTreeSet<[u8; 32]>>,
     /// The logs this device appended a lowering to whose answer never came, until a read of
     /// each answers.
