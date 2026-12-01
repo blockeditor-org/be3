@@ -3387,7 +3387,8 @@ pub fn presented_layers() -> Vec<Layer> {
 }
 
 /// The screen an editor `editor` that presents is asked for: its main view over the whole window
-/// (`set_window`), its frame drawn with no top bar, anchoring its views anywhere in the window.
+/// (`set_window`, the root's main window, window 0, whatever window the editor showed in), its
+/// frame drawn with no top bar, anchoring its views anywhere in the window.
 fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
     let metrics = WINDOW.with(std::cell::Cell::get)?;
     let size = (metrics.logical.x, metrics.logical.y);

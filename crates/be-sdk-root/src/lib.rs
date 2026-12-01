@@ -436,7 +436,7 @@ impl Embedding {
         let compositor = self.windows.compositor();
         // While an editor presents, back stops it, as be-host's presentation overlay takes it
         // first: the root's layer answers for it.
-        if self.apps.iter().any(|app| !app.presenting().is_empty()) {
+        if self.apps.iter().any(Embedded::is_presenting) {
             return delivered;
         }
         delivered

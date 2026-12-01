@@ -2790,11 +2790,14 @@ Each step lands on its own.
                (`Children::tell_presented`, the host's `presented` through `Forwarded::tell`);
                Escape, intercepted meanwhile, and the system back stop it. Under the root:
                `presenting_a_deck_fills_the_screen_until_escape`,
-               `a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck`,
-               `presenting_a_deck_again_and_again_adds_no_blocks`. Left: the presented slide is
-               drawn at its own size in the stage (960x560 in 1440x810) where be-host fits it to
-               the stage, which shows in the second test's painting: the slide's canvas takes the
-               stage's frame and its fit reaches no camera (the frame-taking child's moves, above).
+               `presenting_a_deck_again_and_again_adds_no_blocks`. An editor closed while it
+               presents presents no more (`Embedded::close_editor`); no test closes one, since
+               nothing under the root closes a deck while it covers the window. Left: the
+               presented slide is drawn at its own size in the stage (960x560 in 1440x810) where
+               be-host fits it to the stage: the slide's canvas takes the stage's frame and its
+               fit reaches no camera (the frame-taking child's moves, above), so
+               `a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck` stays on be-host's
+               own UI until the child's view comes in its screen request.
                `typing_after_adding_notes_reaches_the_notes` is a keyboard ask into the notes tab,
                not presenting: it stays with the keyboard group, on be-host's own UI.
              - The desktop's windows (the sixth group), looked at: Super+drag on a window's
