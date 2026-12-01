@@ -15,7 +15,7 @@ fn be_root_in_place_of_the_hosts_ui_makes_a_block_its_expanded_picker_offers() {
     host.click("#picker.more");
     host.run(&["settle"]);
     host.snapshot("be_root_shows_its_pickers_card_of_every_type");
-    host.click("Button \"Chat\"");
+    host.click("ListBoxOption \"Chat\"");
     host.wait(NAME);
     host.key("Enter");
     host.gone(NAME);

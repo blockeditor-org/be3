@@ -11,7 +11,7 @@ fn the_more_card_hangs_on_its_tab_and_leaves_the_files_usable() {
     host.click("#picker.more");
     host.wait("#picker.search");
     host.type_text("check");
-    host.wait("Button \"Checklist\"");
+    host.wait("ListBoxOption \"Checklist\"");
     host.snapshot("the_more_card_hangs_on_its_tab_and_leaves_the_files_usable");
 
     host.click("TreeItem \"Canvas\"");
@@ -24,7 +24,7 @@ fn the_more_card_hangs_on_its_tab_and_leaves_the_files_usable() {
     host.click("#picker.more");
     host.wait("#picker.search");
     host.type_text("check");
-    host.click("Button \"Checklist\"");
+    host.click("ListBoxOption \"Checklist\"");
     host.gone("#picker.search");
     host.wait("GenericContainer #infinite-canvas.entity.");
     host.close();

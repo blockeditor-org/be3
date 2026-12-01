@@ -12,7 +12,7 @@ fn be_root_in_place_of_the_hosts_ui_opens_the_share_dialog_an_editor_asks_for() 
     host.click(NEW);
     host.click(NEW_IN_MY_FILES);
     host.click("#picker.more");
-    host.click("Button \"Chat\"");
+    host.click("ListBoxOption \"Chat\"");
     host.wait("TextInput \"Name\" value=\"Chat\"");
     host.key("Enter");
     host.wait("TreeItem \"Chat\"");

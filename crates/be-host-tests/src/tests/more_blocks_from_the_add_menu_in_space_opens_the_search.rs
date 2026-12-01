@@ -17,7 +17,7 @@ fn more_blocks_from_the_add_menu_in_space_opens_the_search() {
     host.key("Enter");
     host.wait("#picker.search");
     host.type_text("check");
-    host.wait("Button \"Checklist\"");
+    host.wait("ListBoxOption \"Checklist\"");
     let windows = host.run(&["windows"]);
     assert_eq!(
         windows
@@ -29,7 +29,7 @@ fn more_blocks_from_the_add_menu_in_space_opens_the_search() {
     );
     host.snapshot("more_blocks_from_the_add_menu_in_space_opens_the_search");
     host.key("Tab");
-    host.wait("Button \"Checklist\" focused");
+    host.wait("ListBoxOption \"Checklist\" focused");
     host.key("Enter");
     host.gone("#picker.search");
     host.wait("Pane \"Checklist\"");
