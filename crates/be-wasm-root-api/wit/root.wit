@@ -71,8 +71,8 @@ interface host {
     /// own root with the person's clipboard, as it never trusts an app (an
     /// app reads a paste only as the input the host delivers it). What an app
     /// it embeds copies the root relays with `tell-shell` (`copy`), which the
-    /// host puts on the clipboard as it does an app's of its own; never with
-    /// these.
+    /// host puts on the clipboard as it does a copy from one of its own apps;
+    /// never with these.
     ///
     /// Puts `items` on the platform's clipboard in place of what it held:
     /// representations of the same content, richest first, each the app

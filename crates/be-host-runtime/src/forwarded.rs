@@ -138,9 +138,13 @@ impl Forwarded {
     /// Takes what the dialog `instance` (a picker, a rename form or an Export dialog) told the
     /// shell that its placer's status says, as its root relays it (`be3:root`'s
     /// `host.tell-shell`): the block it picked, its answer, whether it takes Escape itself and
-    /// whether it shows as a card, and, for any editor, what it copied.
+    /// whether it shows as a card, and, for any editor, what it copied. The block ids they name
+    /// cross out of a checkout's local ids first, as a `Tell` be-host hears from its own apps'
+    /// does.
     pub fn shell_told(&mut self, instance: EditorInstanceId, messages: Vec<ShellMessage>) {
-        self.instances.hear_relayed_shell(instance, messages);
+        let mut told = (instance, messages);
+        self.instances.translate(&mut told, true);
+        self.instances.hear_relayed_shell(instance, told.1);
     }
 
     /// The block the dialog `instance` picked, once it did.

@@ -300,13 +300,13 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             forwarded.shell_focus(EditorInstanceId(editor), &messages);
             // Whether a block's editor presents, which the root shows and its editor is told,
             // and what any editor copied, which goes on the clipboard (`frame::app_clip`).
-            let any_editors: Vec<ShellMessage> = messages
+            let for_any_editor: Vec<ShellMessage> = messages
                 .iter()
                 .filter(|message| matches!(message, ShellMessage::Present(_) | ShellMessage::Copy(_)))
                 .cloned()
                 .collect();
-            if !any_editors.is_empty() {
-                forwarded.shell_told(EditorInstanceId(editor), any_editors);
+            if !for_any_editor.is_empty() {
+                forwarded.shell_told(EditorInstanceId(editor), for_any_editor);
             }
         }
         // Only a dialog's placer's status says the rest of what it told: a block's editor's are
