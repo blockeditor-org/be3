@@ -4356,6 +4356,11 @@ impl<S: ObjectStore> Peer<S> {
         Ok((manifest, parents, metadata))
     }
 
+    /// Seals `write` as a commit no ref names (a merge's unsaved side, `Command::Stash`), and
+    /// has the server hold its objects until a commit of `block` publishes, which the merge
+    /// naming it as a parent is (`hold`). Offline, the hold waits in the outbox, which names
+    /// the objects meanwhile, so no collection removes what only the stash names
+    /// (`collect_unnamed`): a part it reuses whose `Written` went.
     pub async fn stash(&self, block: Uuid, mut write: Write<'_>) -> Result<CommitId, ClientError> {
         let (manifest, _, metadata) = self.prepare_write(block, &mut write).await?;
         let key = self.sealing_key(block).await?;
@@ -4369,10 +4374,8 @@ impl<S: ObjectStore> Peer<S> {
         let id = self.commits.put(key, &commit)?;
         let mut objects = vec![id.hash()];
         objects.extend(self.objects_of(&commit.manifest).await?);
-        match self.push(&objects).await {
-            Err(error) if offline::unreachable(&error) => self.commits.vault().store().sync()?,
-            pushed => pushed?,
-        }
+        self.hold(block, &objects, be_block_protocol::Hold::UntilCommitted)
+            .await?;
         Ok(id)
     }
 

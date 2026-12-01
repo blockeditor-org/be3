@@ -170,11 +170,14 @@ to name. The vault keeps track of these and a collection removes them.
   other claim forgets at once, in the ledger too, so a crash before the pins go
   cannot leave noted an object another scope's kept commit names. A ledger that
   fails to forget fails the access that claimed. A writer looks for an object
-  without the lock and looks again once it noted it, forgetting it if another
-  owner put it in between. The ledger keeps an object's first note and never
-  replaces it, so a crash leaves it noted as the owner whose commits a collection
-  after the restart walks; a writer that finds another owner's note there claims
-  it. A claim forgets for good, which is a deliberate leak:
+  without the lock, notes it in the shared notes, and looks again, forgetting it
+  if another owner put it in between; only then, under the lock and while its
+  note stands, does it note it in the ledger (`Vault::note`). So a crash between
+  the looks leaves the object noted nowhere, never collected, and a ledger row is
+  never one owner's while another's commit names its object: any other owner
+  reaching it once it is noted claims it, in the ledger too. The ledger keeps an
+  object's first note; a writer that finds there another owner's note the shared
+  notes do not hold forgets it rather than take it over. A claim forgets for good, which is a deliberate leak:
   an object forgotten after a lookup saw it, or claimed by a put whose commit was
   later withdrawn, is never collected.
 - **Scopes.** Every scope's peer on a device has its own refs but shares the one
@@ -297,7 +300,9 @@ offline edit on it merges with no base. A fetch that fails is not tried again;
   `Event::Claim`) takes it at once (a terminal host takes the block from the
   viewer that opened it).
 - **Conflicts.** A merge that conflicts first stashes the holder's unsaved side
-  as a commit (`Command::Stash`), so the merge has both sides as parents, and
+  as a commit (`Command::Stash`, `Peer::stash`, held for the block until a commit
+  publishes; offline the hold waits in the outbox, which names its objects for
+  `collect_unnamed` meanwhile), so the merge has both sides as parents, and
   reports a `be_block_type_host::Conflict`; be-host keeps it per block
   (`be_host_stack::conflicts`) and shows "See both versions".
 - **Incompatible entries.** An entry this build cannot decode marks the session

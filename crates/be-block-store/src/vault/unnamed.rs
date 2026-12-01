@@ -17,9 +17,9 @@ pub trait Ledger: Send + Sync {
     /// Every object noted and not yet forgotten.
     fn noted(&self) -> Result<Vec<(Hash, Noted)>, StoreError>;
 
-    /// Notes `object` before it is put, unless it is noted already: then the note stays as it
-    /// was, and this answers it. A note is never replaced, so a crash cannot leave an object
-    /// noted as one owner's that another owner's commit names.
+    /// Notes `object` before it is put, once its writer found the store lacking it twice, the
+    /// second time with it noted in the shared notes (`Vault::note`), unless it is noted
+    /// already: then the note stays as it was, and this answers it.
     fn note(&self, object: Hash, noted: Noted) -> Result<Option<Noted>, StoreError>;
 
     fn forget(&self, objects: &[Hash]) -> Result<(), StoreError>;
