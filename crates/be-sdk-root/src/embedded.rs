@@ -708,6 +708,11 @@ impl Embedded {
         self.state.borrow().app.clone()
     }
 
+    /// The app's name in words, once its host opened an editor in it (`open_editor`).
+    pub fn name(&self) -> Option<String> {
+        self.state.borrow().name.clone()
+    }
+
     /// Stops the app, for `why`, as be-host's Running Apps panel kills or crashes one of its
     /// own: it is let go of at once, and stopped for `why` from then on (`failure`).
     pub fn stop(&self, why: String) {
@@ -1599,6 +1604,7 @@ impl State {
         match heard {
             Heard::Hello(hello) => {
                 self.started = true;
+                apps_changed();
                 // A hello before the frame that would start its session (`Embedded::frame`)
                 // came within its while.
                 if *self.run.session.state() == SessionState::Idle {
@@ -1993,6 +1999,9 @@ impl State {
     }
 
     fn fail(&mut self, failure: String) {
+        if self.failure.is_none() {
+            apps_changed();
+        }
         self.failure.get_or_insert(failure);
         self.opening.clear();
         self.wake();
@@ -2020,6 +2029,7 @@ struct Types {
     generation: u64,
     catalog: Catalog,
     debug_templates: Vec<DebugTemplate>,
+    apps: Vec<be_wasm_root_api::StagedApp>,
 }
 
 thread_local! {
@@ -2034,6 +2044,33 @@ thread_local! {
     static RELAYS: RefCell<HashMap<u64, Weak<RefCell<State>>>> = RefCell::default();
     /// Whether a task hears what the root's host sends its apps.
     static HEARING_HOST: Cell<bool> = const { Cell::new(false) };
+}
+
+thread_local! {
+    /// What `when_apps_change` was handed.
+    static APPS_CHANGE: RefCell<Option<Rc<dyn Fn()>>> = RefCell::new(None);
+}
+
+/// Calls `heard` whenever what the root's Running Apps panel lists changes: an app the root runs
+/// says hello or stops, an `Embedding` embeds or lets go of one, or the host's staged apps
+/// change (`staged_apps`). It may be called while an app's state is held, so it only notes the
+/// change and wakes the root, which reads the apps (`Embedding::apps`) with its next frame.
+pub fn when_apps_change(heard: impl Fn() + 'static) {
+    APPS_CHANGE.set(Some(Rc::new(heard)));
+}
+
+/// Says what the root's Running Apps panel lists changed (`when_apps_change`).
+pub(crate) fn apps_changed() {
+    if let Some(heard) = APPS_CHANGE.with_borrow(Clone::clone) {
+        heard();
+    }
+}
+
+/// The apps the root's host found staged, as it last said (`host.block-types`): none until the
+/// root runs an app, which hears them.
+pub fn staged_apps() -> Vec<be_wasm_root_api::StagedApp> {
+    TYPES.with_borrow(|types| types.as_ref().map(|types| types.apps.clone()))
+        .unwrap_or_default()
 }
 
 /// Relays the app `state` runs as `handle` what the root's host sends it, hearing the host
@@ -2077,7 +2114,9 @@ async fn hear_types() {
             generation: heard.generation,
             catalog,
             debug_templates,
+            apps: heard.apps,
         })));
+        apps_changed();
         let apps: Vec<Rc<RefCell<State>>> = APPS.with_borrow_mut(|apps| {
             apps.retain(|state| state.strong_count() > 0);
             apps.iter().filter_map(Weak::upgrade).collect()

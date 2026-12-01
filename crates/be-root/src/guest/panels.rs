@@ -6,7 +6,7 @@
 
 use be_lib_layers::Layer;
 use be_sdk_api::{ChildId, EditorInstanceId, HostPanel, ViewId};
-use be_sdk_root::{PanelPlace, PanelReport};
+use be_sdk_root::{Embedded, PanelPlace, PanelReport};
 use beui::Vec2;
 
 use super::*;
@@ -34,7 +34,14 @@ pub(super) struct PanelSurface {
     /// What it says to its placer: the size a menu's rows want, and whether it is done.
     report: Rc<Cell<PanelReport>>,
     /// The apps a Running Apps panel lists, once its view was made.
-    apps: Rc<Cell<Option<Signal<Vec<RunningApp>>>>>,
+    apps: Rc<Cell<Option<Signal<AppsListed>>>>,
+}
+
+/// What a Running Apps panel lists: the apps the root runs, and every app its host found staged.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct AppsListed {
+    running: Vec<RunningApp>,
+    staged: Vec<be_wasm_root_api::StagedApp>,
 }
 
 /// An app the root runs, as its Running Apps panel lists it, as be-host's lists one of its own.
@@ -42,16 +49,18 @@ pub(super) struct PanelSurface {
 pub(super) struct RunningApp {
     /// The staged app's id.
     id: String,
-    /// How it is: starting, running, or why it stopped.
+    /// How it is: starting, running, or why it stopped, and in how many instances.
     state: String,
 }
 
-/// The apps `embedding` runs, as a Running Apps panel lists them, each staged app once.
-fn running_apps(embedding: &be_sdk_root::Embedding) -> Vec<RunningApp> {
-    let mut apps: Vec<RunningApp> = Vec::new();
+/// What a Running Apps panel lists of `embedding` and the host's staged apps: each app the root
+/// runs once, with how many instances run it.
+fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
+    let mut running: Vec<(RunningApp, usize)> = Vec::new();
     for embedded in embedding.apps() {
         let id = embedded.app();
-        if apps.iter().any(|app| app.id == id) {
+        if let Some((_, instances)) = running.iter_mut().find(|(app, _)| app.id == id) {
+            *instances += 1;
             continue;
         }
         let state = match (embedded.failure(), embedded.started()) {
@@ -59,19 +68,47 @@ fn running_apps(embedding: &be_sdk_root::Embedding) -> Vec<RunningApp> {
             (None, true) => "running".to_owned(),
             (None, false) => "starting".to_owned(),
         };
-        apps.push(RunningApp { id, state });
+        running.push((RunningApp { id, state }, 1));
     }
-    apps
+    AppsListed {
+        running: running
+            .into_iter()
+            .map(|(app, instances)| match instances {
+                1 => app,
+                _ => RunningApp {
+                    state: format!("{} · {instances} instances", app.state),
+                    ..app
+                },
+            })
+            .collect(),
+        staged: be_sdk_root::staged_apps(),
+    }
 }
 
 /// The apps the root runs, as be-host's Running Apps panel shows its own: how many, and each
-/// with how it is, Kill and Crash, which `stop` asks for (`true` to crash).
+/// with how it is, Kill and Crash, which `stop` asks for (`true` to crash); then every app the
+/// host found staged, as be-host lists those it discovered.
 #[component]
-fn RunningAppsPanel(apps: Signal<Vec<RunningApp>>, stop: Callback<(String, bool)>) -> NodeId {
+fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) -> NodeId {
     let ids = create_memo(move || {
-        apps.with(|apps| apps.iter().map(|app| app.id.clone()).collect::<Vec<_>>())
+        apps.with(|apps| {
+            apps.running
+                .iter()
+                .map(|app| app.id.clone())
+                .collect::<Vec<_>>()
+        })
     });
     let running = create_memo(move || format!("Running ({})", ids.with(Vec::len)));
+    let staged = create_memo(move || apps.with(|apps| apps.staged.clone()));
+    let staged_heading = create_memo(move || format!("Staged ({})", staged.with(Vec::len)));
+    let staged_rows = create_memo(move || {
+        staged.with(|staged| {
+            staged
+                .iter()
+                .map(|app| format!("{} {} ({})", app.id, app.version, app.name))
+                .collect::<Vec<_>>()
+        })
+    });
     view! {
         <Frame padding=Space::Lg>
             <Scroll>
@@ -85,7 +122,8 @@ fn RunningAppsPanel(apps: Signal<Vec<RunningApp>>, stop: Callback<(String, bool)
                     let key = id.clone();
                     let state = create_memo(move || {
                         apps.with(|apps| {
-                            apps.iter()
+                            apps.running
+                                .iter()
                                 .find(|app| app.id == key)
                                 .map(|app| app.state.clone())
                                 .unwrap_or_default()
@@ -118,6 +156,16 @@ fn RunningAppsPanel(apps: Signal<Vec<RunningApp>>, stop: Callback<(String, bool)
                                     on_click={move || stop.call((crash.clone(), true))}
                                 />
                             </List>
+                        </Frame>
+                    }
+                }</ForEach>
+                <Frame padding={Padding::all(Space::None).top(Space::Lg)}>
+                    <Text style=TextStyle::HEADING>{staged_heading}</Text>
+                </Frame>
+                <ForEach value={staged_rows}>|row: String| {
+                    view! {
+                        <Frame padding={Padding::vertical(Space::Xs)}>
+                            <Text>{row}</Text>
                         </Frame>
                     }
                 }</ForEach>
@@ -258,15 +306,6 @@ impl Root {
                 self.panels.borrow_mut().push(panel);
             }
         }
-        let running = running_apps(&self.embedding.borrow());
-        for held in self.panels.borrow_mut().iter_mut() {
-            if let Some(apps) = held.apps.get()
-                && apps.with_untracked(|apps| *apps != running)
-            {
-                let running = running.clone();
-                held.surface.enter(|| apps.set(running));
-            }
-        }
         let mut layers = Vec::new();
         for held in self.panels.borrow_mut().iter_mut() {
             // A panel that cannot be drawn shows nothing in its place.
@@ -282,6 +321,50 @@ impl Root {
             ));
         }
         layers
+    }
+
+    /// Once what its Running Apps panels list changed (`apps_changed`, which be-sdk-root's
+    /// `when_apps_change` sets): says in a toast that an app the session's editor's children
+    /// run stopped, unless it was killed, as the session's own app says (`settle_session`), and
+    /// shows every Running Apps panel what it lists now.
+    pub(super) fn settle_apps(&self) {
+        if !self.apps_changed.take() {
+            return;
+        }
+        let session_app = self.session_app();
+        let apps: Vec<Embedded> = self.embedding.borrow().apps().to_vec();
+        self.stops_told
+            .borrow_mut()
+            .retain(|told| apps.iter().any(|app| app.instance() == *told));
+        for app in &apps {
+            let Some(why) = app.failure() else {
+                continue;
+            };
+            let instance = app.instance();
+            if !app.started()
+                || Some(instance) == session_app
+                || self.stops_told.borrow().contains(&instance)
+            {
+                continue;
+            }
+            self.stops_told.borrow_mut().push(instance);
+            let killed = {
+                let mut killed = self.killed.borrow_mut();
+                let was = killed.contains(&instance);
+                killed.retain(|killed| *killed != instance);
+                was
+            };
+            if !killed {
+                self.toast_stopped(&app.name().unwrap_or_else(|| app.app()), &why);
+            }
+        }
+        let listed = apps_listed(&self.embedding.borrow());
+        for held in self.panels.borrow_mut().iter_mut() {
+            if let Some(apps) = held.apps.get() {
+                let listed = listed.clone();
+                held.surface.enter(|| apps.set(listed));
+            }
+        }
     }
 
     /// Lets go of every panel, as when the session's editor that placed them goes.
@@ -325,9 +408,9 @@ impl Root {
         let waker = self.waker.clone();
         let statistics: Rc<Cell<Option<Shown>>> = Rc::default();
         let shown = Rc::clone(&statistics);
-        let apps: Rc<Cell<Option<Signal<Vec<RunningApp>>>>> = Rc::default();
+        let apps: Rc<Cell<Option<Signal<AppsListed>>>> = Rc::default();
         let listed = Rc::clone(&apps);
-        let first_apps = running_apps(&self.embedding.borrow());
+        let first_apps = apps_listed(&self.embedding.borrow());
         let (asked, wakes_stop) = (Rc::clone(&self.apps_asked), self.waker.clone());
         let panel = place.panel;
         let menu = self.menu_parts(id);

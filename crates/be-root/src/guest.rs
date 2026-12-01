@@ -167,6 +167,11 @@ struct Root {
     /// The apps it killed, by their instances: one stopped so says nothing of it, as be-host
     /// says nothing of an app it killed.
     killed: Rc<RefCell<Vec<u64>>>,
+    /// Whether what its Running Apps panels list changed since its last frame
+    /// (`be_sdk_root::when_apps_change`), which `settle_apps` reads.
+    apps_changed: Rc<Cell<bool>>,
+    /// The apps whose stop it said in a toast, by their instances, while they are embedded.
+    stops_told: Rc<RefCell<Vec<u64>>>,
     /// Its own toasts, which say an app it runs stopped, beside its host's notices.
     own_toasts: Rc<Cell<Option<Signal<Vec<OwnToast>>>>>,
     /// How many performance panels watch the host's statistics: the host keeps them while any
@@ -374,6 +379,12 @@ enum Asked {
 
 impl Root {
     fn new(waker: Waker) -> Self {
+        let apps_changed = Rc::new(Cell::new(true));
+        let (changed, wakes) = (Rc::clone(&apps_changed), waker.clone());
+        be_sdk_root::when_apps_change(move || {
+            changed.set(true);
+            wakes.wake();
+        });
         Self {
             embedding: Rc::new(RefCell::new(Embedding::new(ROOT_LAYER))),
             fonts: Rc::default(),
@@ -414,6 +425,8 @@ impl Root {
             panel_asked: Rc::default(),
             apps_asked: Rc::default(),
             killed: Rc::default(),
+            apps_changed,
+            stops_told: Rc::default(),
             own_toasts: Rc::default(),
             palette: Rc::default(),
             palette_asked: Rc::default(),
@@ -1569,6 +1582,7 @@ impl frames::Guest for Root {
             for (app, crash) in stops {
                 root.stop_app(&app, crash);
             }
+            root.settle_apps();
             root.settle_session(time);
             let own = root
                 .own

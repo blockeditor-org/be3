@@ -234,9 +234,20 @@ impl Root {
         self.waker.wake();
     }
 
+    /// The instance running the session's editor, while it runs.
+    pub(super) fn session_app(&self) -> Option<u64> {
+        match &*self.session.borrow() {
+            Some(Session {
+                state: Showing::Running(hosted),
+                ..
+            }) => Some(hosted.app.instance()),
+            _ => None,
+        }
+    }
+
     /// Says the app `name` stopped for `why` in a toast of its own, as be-host says one of its
     /// own did.
-    fn toast_stopped(&self, name: &str, why: &str) {
+    pub(super) fn toast_stopped(&self, name: &str, why: &str) {
         if let (Some(surface), Some(own)) = (&mut *self.toasts.borrow_mut(), self.own_toasts.get())
         {
             surface.enter(|| {
