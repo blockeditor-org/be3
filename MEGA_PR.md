@@ -254,6 +254,7 @@ Landed on 2026-11-24:
 - `canvas-text-draft-2`: an unwritten canvas text box stays local; a text area's width is measured from each row's own geometry (linear layout).
 - `file-tree-thumbnails-1`: the thumbnails plan; a root's previews are pictures their placer draws (the host offers the preview's texture to the placer, `ChildPreview::Composited` is gone); the web still waits.
 - `host-adapter-5e2b1`: Serving reports the children's statuses a root reports and keeps each instance's view and size (in be_lib_geometry types).
+- `unified-serialization-1`: be-wasm-schema descriptors, golden bytes and lockfiles; enums open unless `#[schema(closed)]`; compatibility rules decode what they allow (newtype lists, no set widening, the root's wire fixed, retired ids skipped, first descriptors keep their path); the account block's shared heads, share links, pins, kept contact links and notifications in the one format.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
