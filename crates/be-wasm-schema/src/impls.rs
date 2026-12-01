@@ -748,15 +748,19 @@ impl<'de, T: Decode<'de>, const N: usize> Decode<'de> for [T; N] {
     }
 }
 
-/// A pointer to a sized value, encoded as the value. A pointer to `str` or `[T]` is text or a
-/// list.
+/// A pointer to a sized value, encoded as the value, a list of them as a list of the values. A
+/// pointer to `str` or `[T]` is text or a list.
 macro_rules! pointers {
     ($($ty:ident),*) => {$(
         impl<T: Encode> Encode for $ty<T> {
             const WIRE: Wire = T::WIRE;
             const FROZEN: bool = T::FROZEN;
+            const LIST: ListForm = T::LIST;
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
                 (**self).encode(w)
+            }
+            fn encode_list(items: &[Self], w: &mut Writer) -> Result<(), Error> {
+                crate::encode_items(items.iter().map(|item| &**item), w)
             }
             fn describe(d: &mut Describer) -> Shape {
                 T::describe(d)
@@ -783,6 +787,12 @@ macro_rules! pointers {
             fn decode_field(value: Option<Value<'de>>) -> Result<Self, Error> {
                 charge_items::<T>(1)?;
                 T::decode_field(value).map($ty::new)
+            }
+            fn decode_list(value: Value<'de>) -> Result<Vec<Self>, Error> {
+                let items = T::decode_list(value)?;
+                charge_items::<Self>(items.len())?;
+                charge_items::<T>(items.len())?;
+                Ok(items.into_iter().map($ty::new).collect())
             }
         }
     )*};

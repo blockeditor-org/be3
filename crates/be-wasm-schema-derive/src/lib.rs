@@ -157,7 +157,10 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 }
             }
             Fields::Unit => {
-                let retired = retired(entry(&entries, &type_name));
+                let unit_entry = entry(&entries, &type_name);
+                let retired = retired(unit_entry);
+                let skipped = retired_ids(unit_entry);
+                let skipped = (!skipped.is_empty()).then(|| quote!(#(#skipped)|* => {}));
                 Body {
                     wire: quote!(#s::Wire::Message),
                     encode: quote!(Ok(())),
@@ -173,7 +176,11 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     decode: quote! {
                         let mut reader = #s::Reader::of(value)?;
                         while !reader.is_empty() {
-                            #s::understood(reader.field()?.0)?;
+                            let key = reader.field()?.0;
+                            match key.id {
+                                #skipped
+                                _ => { #s::understood(key)?; }
+                            }
                         }
                         Ok(Self)
                     },
@@ -192,7 +199,14 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     wire: quote!(<#inner as #s::Encode>::WIRE),
                     encode: quote!(#s::Encode::encode(&self.0, w)),
                     extra_encode: quote! {
+                        const LIST: #s::ListForm = <#inner as #s::Encode>::LIST;
                         fn is_absent(&self) -> bool { #s::Encode::is_absent(&self.0) }
+                        fn encode_list(
+                            items: &[Self],
+                            w: &mut #s::Writer,
+                        ) -> ::std::result::Result<(), #s::Error> {
+                            #s::encode_items(items.iter().map(|item| &item.0), w)
+                        }
                         fn encode_field(
                             &self,
                             key: #s::Key,
@@ -221,6 +235,13 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                         ) -> ::std::result::Result<Self, #s::Error> {
                             <#inner as #s::Decode<#de>>::decode_field(value).map(Self)
                         }
+                        fn decode_list(
+                            value: #s::Value<#de>,
+                        ) -> ::std::result::Result<::std::vec::Vec<Self>, #s::Error> {
+                            let items = <#inner as #s::Decode<#de>>::decode_list(value)?;
+                            #s::charge_items::<Self>(items.len())?;
+                            ::std::result::Result::Ok(items.into_iter().map(Self).collect())
+                        }
                     },
                 }
             }
@@ -238,6 +259,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 }
             };
             let mut open = false;
+            let mut unknown_case = None;
             let mut default = None;
             for variant in &data.variants {
                 let ident = &variant.ident;
@@ -247,6 +269,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     unknown_arm =
                         quote!(_ => Ok(Self::#ident(#s::UnknownVariant::new(key, value)?)),);
                     open = true;
+                    unknown_case = Some(ident);
                     continue;
                 }
                 let is_default = has_schema_word(&variant.attrs, "default");
@@ -283,7 +306,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                         quote!(<#inner as #s::Encode>::describe(d))
                     }
                     Fields::Named(fields) => {
-                        let nested = entry_named(&entries, &within);
+                        let nested = entry_named(&entries, &format!("{type_name}#{ident}"));
                         let message = Message::new(fields, nested, &within, de, frozen, &mut checks);
                         let bindings = message.bindings();
                         let encode = message.encode(&quote!());
@@ -298,7 +321,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                         });
                         examples.push(quote!(__all.extend(#example);));
                         quote! {
-                            d.define(::std::format!("{}::{}", __path, #variant_name), |d| #definition)
+                            d.define(::std::format!("{}#{}", __path, #variant_name), |d| #definition)
                         }
                     }
                 };
@@ -314,6 +337,19 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 });
             }
             variants.extend(retired(entry));
+            // A retired variant is one the enum knows of, even when it was must-understand:
+            // data written before it was retired still holds it.
+            let retired_variants = retired_ids(entry);
+            if !retired_variants.is_empty() {
+                decode_arms.push(match unknown_case {
+                    Some(case) => quote! {
+                        #(#retired_variants)|* => Ok(Self::#case(#s::UnknownVariant::retired(key, value)?)),
+                    },
+                    None => quote! {
+                        #(#retired_variants)|* => Err(#s::Error::new(#s::ErrorKind::UnknownVariant(key.id))),
+                    },
+                });
+            }
             let (optional, absent, is_absent) = match default {
                 Some(ident) => (
                     quote!(true),
@@ -451,6 +487,12 @@ fn retired(entry: &Entry) -> Vec<TokenStream> {
         .collect()
 }
 
+/// The ids of the members `entry` retired, which decoding skips: data written before they were
+/// retired still holds them, even those that were must-understand.
+fn retired_ids(entry: &Entry) -> Vec<u32> {
+    entry.retired().map(|member| member.id).collect()
+}
+
 /// The key a member is written with, flagged as its attributes say, and the flags.
 fn key(id: u32, attributes: &[syn::Attribute]) -> (TokenStream, bool, bool) {
     let critical = has_schema_word(attributes, "critical");
@@ -520,6 +562,8 @@ impl Field<'_> {
 /// The named fields of a struct or struct variant, by id.
 struct Message<'a> {
     fields: Vec<Field<'a>>,
+    /// The ids the lockfile retired, skipped when read.
+    retired: Vec<u32>,
     unknown: Option<&'a Ident>,
     de: Lifetime,
 }
@@ -575,6 +619,7 @@ impl<'a> Message<'a> {
         fields.sort_by_key(|field| field.id);
         Message {
             fields,
+            retired: retired_ids(entry),
             unknown,
             de: de.clone(),
         }
@@ -638,6 +683,8 @@ impl<'a> Message<'a> {
             let (id, slot) = (field.id, &field.slot);
             quote!(#id => #s::once(&mut #slot, #id, value)?,)
         });
+        let retired = &self.retired;
+        let skipped = (!retired.is_empty()).then(|| quote!(#(#retired)|* => {}));
         let other = match self.unknown {
             Some(_) => quote!(_ => __unknown.keep(key, value)?,),
             None => quote!(_ => { #s::understood(key)?; }),
@@ -671,6 +718,7 @@ impl<'a> Message<'a> {
                 let (key, value) = reader.field()?;
                 match key.id {
                     #(#arms)*
+                    #skipped
                     #other
                 }
             }

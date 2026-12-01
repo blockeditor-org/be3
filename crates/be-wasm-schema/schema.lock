@@ -21,6 +21,10 @@ struct ConfigLater
   1 enabled
   2 retries
 
+newtype CountV1
+
+newtype CountV2
+
 struct Drawing
   1 shape
 
@@ -98,14 +102,14 @@ enum FuzzShape
   3 Label
   4 Boxed
 
-struct FuzzShape::Label
+struct FuzzShape#Label
   1 text
   2 size
 
 enum Grown
   1 Dot
 
-struct Grown::Dot
+struct Grown#Dot
   1 radius
 
 struct HasOldSetting
@@ -136,9 +140,17 @@ struct Linked
   2 many
   3 child
 
+enum ModeCritical
+  1 Off
+  2 On
+
 enum ModeGrown
   1 Off
   2 On
+
+enum ModeRetired
+  1 Off
+  2 retired On
 
 enum ModeV1
   1 Off
@@ -169,6 +181,12 @@ struct PersonKeeping
   1 name
   2 age
 
+struct PersonRetired
+  1 name
+  2 age
+  3 retired email
+  4 tags
+
 struct PersonV1
   1 name
   2 age
@@ -190,6 +208,10 @@ struct SettingLinked
   1 name
   2 to
 
+struct SettingRetired
+  1 name
+  2 retired unit
+
 struct SettingV1
   1 name
 
@@ -206,7 +228,7 @@ enum ShapeOtherDefault
   2 Circle
   3 Square
 
-struct ShapeOtherDefault::Square
+struct ShapeOtherDefault#Square
   1 side
   2 label
 
@@ -219,7 +241,7 @@ enum ShapeV2
   2 Circle
   3 Square
 
-struct ShapeV2::Square
+struct ShapeV2#Square
   1 side
   2 label
 
@@ -234,6 +256,10 @@ struct Wide
   1 count
   2 ratio
   3 offsets
+
+newtype Wrap
+
+newtype WrapByte
 
 struct Wrapper
   1 inner

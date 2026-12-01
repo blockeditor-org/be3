@@ -46,7 +46,7 @@ enum Shape
   2 Circle
   3 Square
 
-struct Shape::Square
+struct Shape#Square
   frozen from 2
   1 side
 

@@ -147,6 +147,15 @@ impl UnknownVariant {
         })
     }
 
+    /// Keeps a variant the lockfile retired, which its enum knows of even when it is marked
+    /// must-understand: data written before it was retired still holds it.
+    pub fn retired(key: Key, value: Value<'_>) -> Result<Self, Error> {
+        Ok(UnknownVariant {
+            id: key.id,
+            raw: Raw::of(value)?,
+        })
+    }
+
     pub fn write(&self, w: &mut Writer) -> Result<(), Error> {
         self.raw.write_field(self.id, w)
     }

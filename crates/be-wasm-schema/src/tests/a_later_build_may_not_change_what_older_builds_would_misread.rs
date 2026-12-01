@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BTreeSet;
 
 fn refused<Old: Encode, New: Encode>(containing: &str) {
     let errors = compatible(&Descriptor::of::<Old>(), &Descriptor::of::<New>());
@@ -24,7 +25,31 @@ fn a_later_build_may_not_change_what_older_builds_would_misread() {
     refused::<u32, i64>("was `u32` and cannot become `i64`");
     refused::<PersonV1, Holder>("cannot become");
     refused::<SettingLinked, SettingUnlinked>("to was retired, but an older build cannot read data without it");
+    // A set's items are read by their wire type, unlike packed numbers.
+    refused_unreadable::<BTreeSet<i8>, BTreeSet<i16>>("[] was `i8` and cannot become `i16`");
+    // The outermost value has no key, so its wire type stays the same.
+    refused_unreadable::<f32, f64>("the outermost value has no key");
+    refused_unreadable::<CountV1, CountV2>("the outermost value has no key");
+    refused_unreadable::<std::num::NonZeroU32, u64>("the outermost value has no key");
 }
+
+/// Refused, and indeed unreadable: no example of `Old`, encoded, decodes as `New`.
+fn refused_unreadable<Old: Encode, New: for<'de> Decode<'de>>(containing: &str) {
+    refused::<Old, New>(containing);
+    let examples = Old::examples(frozen::EXAMPLE_DEPTH);
+    assert!(!examples.is_empty());
+    for example in examples {
+        assert!(decode::<New>(&bytes(&example)).is_err());
+    }
+}
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct CountV1(u32);
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct CountV2(u64);
 
 /// `SettingLinked` with `to` retired, as the lockfile would have it.
 struct SettingUnlinked;

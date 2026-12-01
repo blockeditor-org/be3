@@ -286,6 +286,35 @@ pub trait Encode {
     }
 }
 
+/// A list's contents as `T::LIST` says, from references to its items: what a type encoded as
+/// another (a newtype, a `Box`) writes for a list of itself, so its list is the other's. Packed
+/// numbers and bytes are the items' fixed encodings one after another, as their memory is.
+pub fn encode_items<'a, T: Encode + 'a>(
+    items: impl ExactSizeIterator<Item = &'a T>,
+    w: &mut Writer,
+) -> Result<(), Error> {
+    match T::LIST {
+        ListForm::Items => {
+            w.list_header(T::WIRE, items.len())?;
+            for item in items {
+                w.value(item)?;
+            }
+        }
+        ListForm::Bytes => {
+            for item in items {
+                item.encode(w)?;
+            }
+        }
+        ListForm::Packed(number) => {
+            w.bytes(&[number as u8]);
+            for item in items {
+                item.encode(w)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A type the format can read from bytes that live for `'de`.
 pub trait Decode<'de>: Encode + Sized {
     /// Whether a missing field of this type decodes (as `absent`). The derive checks that

@@ -30,7 +30,8 @@ became permanent at the first freeze is done, the rest is below.
 - **Fast one copy.** Numbers fixed-width little-endian, decoding from any narrower width of
   their signedness, so widening a field reads old data and an older build refuses wider data
   rather than misreading it. Packed numbers encode and decode as one copy of their memory;
-  `Vec<u8>` and the like are bytes. Lengths a fixed 4 bytes, set once the contents are written,
+  `Vec<u8>` and the like are bytes. A newtype's or a pointer's list is its field's (packed,
+  bytes or items). Lengths a fixed 4 bytes, set once the contents are written,
   so `encoded_len` is known before writing.
 - **Evolving.** Fields by id, each skippable; a missing field decodes as its type's default or
   its own `#[schema(default = ...)]`; `#[schema(unknown)]` keeps unknown fields (one pointer
@@ -69,19 +70,32 @@ became permanent at the first freeze is done, the rest is below.
   enums and newtypes by module path (with their type arguments' shapes), defined once, so a type
   alias, another crate's type, a macro's type and a hand-written impl are all seen through. A
   frozen type's descriptor and golden bytes (its `examples`, encoded: one per variant, generated
-  from the members' examples) are recorded in its crate's `schema.frozen`, and the derive adds
+  from the members' examples) are recorded in its crate's `schema.frozen` (a struct variant as
+  `Enum#Variant`, which no type's path can be), and the derive adds
   a test per frozen type without type parameters (a generic one is checked through the frozen
   types that hold it) that refuses, by rule (`compatible`), what older builds could not read or
-  would misread: a retype other than the safe ones (a number widened within its signedness
-  outside item lists, a newtype for its field, text as bytes, an array as a list, a unit variant
-  become a struct variant), a change of `critical`, `no_copy`, a default or the default variant,
+  would misread: a retype other than the safe ones (a number widened within its signedness,
+  except as a set's items, a list's items that are not packed, or the outermost value, which is
+  read with no key, so its wire type never changes; a newtype for its field, text as bytes, an
+  array as a list, a unit variant become a struct variant), a change of `critical`, `no_copy`,
+  a default or the default variant,
   an open enum closed or a closed one grown, a struct no longer keeping unknown fields, a member
   added that does not decode when missing, and a member retired that does not decode when
   missing in the older build; golden bytes that no longer decode, or, while the descriptor is
   unchanged, encode again as other bytes (the only check of a hand-written impl). A compatible
   change fails it too, printing the record to put in its place, with the golden bytes before
-  kept as `older`, so each change to a frozen type is seen and recorded. A retired member keeps
-  its type in the record. `dump_as` dumps bytes named by a type's descriptor.
+  kept as `older`, so each change to a frozen type is seen and recorded, and the descriptor it
+  froze with kept as `first`, which every later build is checked against too. A retired member
+  keeps its type in the record, and decoding skips its id (a retired variant is kept as unknown,
+  or refused by a closed enum), so data written before it was retired reads even when it was
+  `critical`. Every change the rules allow is tested by decoding older bytes as the new type.
+  `dump_as` dumps bytes named by a type's descriptor.
+- **What an older build refuses.** A widened number or a unit variant become a struct variant
+  is readable by newer builds only: an older build given the new value refuses the whole value
+  it is in (`Wire` mismatch), not just the field, unless it is held in a `Kept<T>`. So a widening
+  or a struct variant written by a newer build fails an older one that reads it back, which is
+  what refusing rather than misreading means; types read by builds of both ages hold such
+  fields as `Kept<T>` or wait to write them until older builds are gone.
 
 ## Steps
 
@@ -194,7 +208,10 @@ became permanent at the first freeze is done, the rest is below.
 - Ids of a frozen type can collide across branches: two that each add a field take the same
   id. Harmless while only builds of main write data that outlives them; a preview deployment or
   dev server that keeps data written by another branch would read it wrongly.
-- The lockfile keys types by name, since the derive cannot know its type's module path, so two
-  `Schema` types of one name in a crate are still refused; descriptors and records key by path.
+- The lockfile and frozen records key types by name, since the derive cannot know its type's
+  module path (`module_path!` expands after it, and a source file does not show the inline
+  modules around it), so two `Schema` types of one name in a crate are refused by
+  be-tool-fix-rust-source (`schema_locks.rs`), even in modules of one file; descriptors key by
+  path.
 - Small ids cost a byte of key each past id 1 (ids 2 to 127 take two); unfrozen types keep
   retired ids, so their ids only grow. Compression recovers most of it.

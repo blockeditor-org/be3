@@ -24,6 +24,25 @@ fn a_frozen_type_is_checked_against_its_record() {
     let before = Record::parse(&record).unwrap();
     assert_eq!(again.older, before.golden);
     assert_eq!(verdict::<PersonV2>(Some(&again.to_text())), Ok(()));
+    // It keeps the descriptor the type froze with, which reads back.
+    let froze = Record::parse(&renamed).unwrap().descriptor;
+    assert_eq!(again.first, Some(froze));
+    assert_eq!(Record::parse(&again.to_text()).unwrap(), again);
+
+    // A build is checked against the first descriptor as well as the last.
+    let mut widened_first = again.clone();
+    let first = widened_first.first.as_mut().unwrap();
+    let Some(Definition::Struct { fields, .. }) =
+        first.definitions.get_mut("be_wasm_schema::tests::PersonV2")
+    else {
+        panic!("a struct");
+    };
+    fields[1].shape = Some(Shape::U64);
+    let message = verdict::<PersonV2>(Some(&widened_first.to_text())).unwrap_err();
+    assert!(
+        message.contains("since it froze: be_wasm_schema::tests::PersonV2.age was `u64` and cannot become `u32`"),
+        "{message}"
+    );
 
     // One they could not read is refused.
     let message = verdict::<PersonV1>(Some(&again.to_text())).unwrap_err();

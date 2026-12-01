@@ -65,7 +65,7 @@ pub enum Definition {
         /// it is `#[schema(closed)]`.
         open: bool,
         /// A unit variant is `Shape::Unit`, a struct variant a `Shape::Named` of the enum's path
-        /// and the variant's name.
+        /// and the variant's name, `crate::module::Enum#Variant`, which no type's path can be.
         variants: Vec<Member>,
     },
     /// A struct of one unnamed field, encoded as that field.
@@ -339,14 +339,16 @@ impl Parser<'_> {
         if self.eat(token) { Ok(()) } else { self.fail() }
     }
 
-    /// A path or word: letters, digits, `_` and `::`, then any `<...>`, kept as written.
+    /// A path or word: letters, digits, `_`, `::` and a struct variant's `#`, then any `<...>`,
+    /// kept as written.
     fn name(&mut self) -> &str {
         let start = self.at;
         let bytes = self.text.as_bytes();
         while self.at < bytes.len()
             && (bytes[self.at].is_ascii_alphanumeric()
                 || bytes[self.at] == b'_'
-                || bytes[self.at] == b':')
+                || bytes[self.at] == b':'
+                || bytes[self.at] == b'#')
         {
             self.at += 1;
         }
@@ -508,8 +510,25 @@ pub fn compatible(old: &Descriptor, new: &Descriptor) -> Vec<String> {
         seen: BTreeSet::new(),
         errors: Vec::new(),
     };
-    compare.shape(&old.root, &new.root, "", false);
+    // The outermost value is read with no key, by the wire type its type names.
+    let (old_wire, new_wire) = (old.wire(&old.root), new.wire(&new.root));
+    if old_wire != new_wire {
+        compare.errors.push(format!(
+            "the type was written as {old_wire:?} and would be read as {new_wire:?}: the outermost value has no key to say which, so its wire type stays the same"
+        ));
+    }
+    compare.shape(&old.root, &new.root, "", Items::No);
     compare.errors
+}
+
+/// Whether shapes compared are a list's or set's items.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Items {
+    No,
+    /// A list's or array's: packed numbers may widen.
+    List,
+    /// A set's: written as items of their wire type, which stays the same.
+    Set,
 }
 
 struct Compare<'a> {
@@ -526,12 +545,15 @@ impl Compare<'_> {
             .push(format!("{at} was `{old}` and cannot become `{new}`"));
     }
 
-    /// Whether `new` reads what `old` wrote, `in_list` when they are a list's items.
-    fn shape(&mut self, old: &Shape, new: &Shape, at: &str, in_list: bool) {
+    /// Whether `new` reads what `old` wrote, as `items` of a list or set if they are.
+    fn shape(&mut self, old: &Shape, new: &Shape, at: &str, items: Items) {
         let (old, new) = (self.old.resolve(old), self.new.resolve(new));
-        if in_list {
+        if items != Items::No {
+            // Items are read by the wire type their list names, so it stays the same, except
+            // packed numbers, which a list of wider ones reads.
             let (old_wire, new_wire) = (self.old.wire(old), self.new.wire(new));
-            let widened = old.packs()
+            let widened = items == Items::List
+                && old.packs()
                 && new.packs()
                 && (matches!((old, new), (Shape::F32, Shape::F64))
                     || matches!(
@@ -547,24 +569,26 @@ impl Compare<'_> {
             // A shape that holds others is compared through them, as a named one may change.
             _ if old.word().is_some() && old == new => {}
             (Shape::F32, Shape::F64) => {}
-            (Shape::NonZero(a), Shape::NonZero(b)) => self.shape(a, b, at, false),
-            (Shape::NonZero(a), b) if b.integer().is_some() => self.shape(a, b, at, false),
+            (Shape::NonZero(a), Shape::NonZero(b)) => self.shape(a, b, at, Items::No),
+            (Shape::NonZero(a), b) if b.integer().is_some() => self.shape(a, b, at, Items::No),
             (Shape::Text, Shape::List(item)) if **item == Shape::U8 => {}
             (Shape::List(a), Shape::List(b)) | (Shape::Array(a, _), Shape::List(b)) => {
-                self.shape(a, b, &format!("{at}[]"), true)
+                self.shape(a, b, &format!("{at}[]"), Items::List)
             }
             (Shape::Array(a, n), Shape::Array(b, m)) if n == m => {
-                self.shape(a, b, &format!("{at}[]"), true)
+                self.shape(a, b, &format!("{at}[]"), Items::List)
             }
-            (Shape::Set(a), Shape::Set(b)) => self.shape(a, b, &format!("{at}[]"), true),
-            (Shape::Option(a), Shape::Option(b)) => self.shape(a, b, &format!("{at}?"), false),
+            (Shape::Set(a), Shape::Set(b)) => self.shape(a, b, &format!("{at}[]"), Items::Set),
+            (Shape::Option(a), Shape::Option(b)) => {
+                self.shape(a, b, &format!("{at}?"), Items::No)
+            }
             (Shape::Map(k, v), Shape::Map(l, w)) => {
-                self.shape(k, l, &format!("{at} key"), false);
-                self.shape(v, w, &format!("{at} value"), false);
+                self.shape(k, l, &format!("{at} key"), Items::No);
+                self.shape(v, w, &format!("{at} value"), Items::No);
             }
             (Shape::Tuple(a), Shape::Tuple(b)) if a.len() == b.len() => {
                 for (index, (a, b)) in a.iter().zip(b).enumerate() {
-                    self.shape(a, b, &format!("{at}.{index}"), false);
+                    self.shape(a, b, &format!("{at}.{index}"), Items::No);
                 }
             }
             (Shape::Unit, b @ (Shape::Named(_) | Shape::Option(_))) if self.new.optional(b) => {
@@ -695,7 +719,7 @@ impl Compare<'_> {
                 ));
             }
             if let (Some(a), Some(b)) = (&was.shape, &now.shape) {
-                self.shape(a, b, &at, false);
+                self.shape(a, b, &at, Items::No);
             }
         }
         for now in new.iter().filter(|now| !old.iter().any(|was| was.id == now.id)) {
