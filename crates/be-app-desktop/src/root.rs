@@ -8,6 +8,7 @@ mod layouts;
 pub(crate) mod media;
 mod notifications;
 pub(crate) mod osd;
+mod picker;
 mod popup;
 mod power;
 mod programs_panel;

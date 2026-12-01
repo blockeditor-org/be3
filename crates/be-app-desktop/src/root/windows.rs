@@ -3,8 +3,8 @@ use be_sdk_beui::beui::accesskit::{Node, Role, Toggled};
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::dock_host::unstyled::{DockArea, holding_area};
 use be_sdk_beui::beui::icons::{
-    ICON_APP_WINDOW, ICON_ARCHIVE_RESTORE, ICON_EXTERNAL_LINK, ICON_EYE, ICON_EYE_OFF,
-    ICON_MONITOR, ICON_X,
+    ICON_APP_WINDOW, ICON_ARCHIVE_RESTORE, ICON_CIRCLE_MINUS, ICON_EXTERNAL_LINK, ICON_EYE,
+    ICON_EYE_OFF, ICON_MONITOR, ICON_X,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::button::ButtonFace;
@@ -16,6 +16,7 @@ use be_sdk_shell::Workspace;
 use std::collections::HashMap;
 
 use super::bar::bar_bounds;
+use super::picker::PickButton;
 
 const CHIP_SPACING: Space = Space::Xs;
 /// The row asks for this much per chip, so a band gives it room as if every title were long; the
@@ -255,6 +256,12 @@ pub(crate) fn WindowChips(
     let kept = workspace.placeholders();
     let launches = workspace.launchable();
     let restoring = display.is_none_or(|display| display == 0);
+    let editor = workspace.editor();
+    let picks = super::picker::picks(editor);
+    let nothing = create_memo(move || match picks.get() {
+        true => "Nothing shown".to_owned(),
+        false => "No windows".to_owned(),
+    });
     let waiting = create_memo(move || restoring && launches.get() && !kept.with(Vec::is_empty));
     let widest = CHIP_WIDTH.px();
     let least = CHIP_LEAST.px();
@@ -322,8 +329,11 @@ pub(crate) fn WindowChips(
                     align=Align::Center
                     @test_id={"desktop.windows.none"}
                 >
-                    <Text size=TextSize::Sm color=TextColor::Muted>"No windows"</Text>
+                    <Text size=TextSize::Sm color=TextColor::Muted>{nothing}</Text>
                 </Frame>
+            </Show>
+            <Show value={picks}>
+                <PickButton editor />
             </Show>
         </List>
     }
@@ -419,6 +429,9 @@ fn WindowChip(
     let dismiss_id = format!("{prefix}.dismiss");
     let targets = windows.targets(chip);
     let display_prefix = prefix.clone();
+    let editor = workspace.editor();
+    let picks = super::picker::picks(editor);
+    let unpick_id = format!("{prefix}.unpick");
     view! {
         <ContextMenu
             bounds={bar_bounds()}
@@ -470,6 +483,19 @@ fn WindowChip(
                         on_click={move || windows.move_to(chip, target)}
                     />
                 </ForEach>
+                {match chip {
+                    ChipKey::Window(_, window) => Some(view! {
+                        <Show value={picks}>
+                            <MenuItem
+                                label="Stop showing"
+                                glyph=ICON_CIRCLE_MINUS
+                                @test_id={unpick_id.clone()}
+                                on_click={move || super::picker::unpick(editor, window)}
+                            />
+                        </Show>
+                    }),
+                    ChipKey::Placeholder(_) | ChipKey::Block(_) => None,
+                }}
                 {(!(waiting || display)).then(|| view! {
                     <MenuItem
                         label="Close"

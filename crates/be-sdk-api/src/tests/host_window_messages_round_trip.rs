@@ -15,7 +15,6 @@ fn host_window_messages_round_trip() {
         },
         size: Some(Vec2::new(640.0, 480.0)),
         maximized: true,
-        opens_hidden: true,
     };
     watched_round_trips::<WindowsWatch>(vec![window.clone()]);
     {

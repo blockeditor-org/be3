@@ -20,9 +20,10 @@ presses into popups, the tray, notifications, media, Wi-Fi, input devices and th
 
 - `crates/be-host-win32`: the windows and the session. `Watcher::spawn` runs a thread of its own
   (per-monitor DPI aware, COM, `SetWinEventHook` out of context, no low-level hooks). `Model` folds
-  what it reads into a `Snapshot`: entries with stable `EntryId`s, displays first (one per
-  monitor), then the windows Alt+Tab would show (owner, icon, title, program id, frame bounds,
-  popups, `Control::Elevated`), the monitors, and whether the secure desktop is up. It also lists
+  what it reads into a `Snapshot`: entries with stable `EntryId`s, displays first (one per picked
+  monitor), then the picked windows Alt+Tab would show with their dialogs (owner, icon, title,
+  program id, frame bounds, popups, `Control::Elevated`), the monitors, and whether the secure
+  desktop is up (What is watched, below). It also lists
   and launches Start Menu `.lnk` programs, matches their windows by process id
   (`Watcher::launched`), offers power actions, and closes, resizes and maximizes windows. The
   watcher's threading rules are on `Watcher`: break them and the UI thread deadlocks.
@@ -43,10 +44,36 @@ In be-host-desktop, `desktop_host/win32.rs` (`Win32`) is the `DesktopHost`, with
 `win32_overlay.rs`, all tested on Linux. Only `windows`, `programs` and `power` are published;
 `displays` stays unsupported, since the shell's display is be-host's one window.
 
+## What is watched
+
+Nothing outside be-host is listed, read or hooked until the person asks (guides/desktop.md, Which
+windows are listed). The seam is `Desktop` (be-host-win32's `lib.rs`), faked by `FakeDesktop`, and
+the tests check which of its calls each step makes.
+
+- At start the watcher holds no hook, and `Model::update` reads nothing while nothing is shown or
+  awaited (`Model::watching`).
+- `Win32::frame` tells the watcher whether a shell watches `PickableWindowsWatch`
+  (`Watcher::set_listing`). Only while it does is every window (`EnumWindows`) and monitor
+  (`EnumDisplayMonitors`) read, into `Model::pickable`, kept current by a system-wide hook. Closing
+  the picker drops the list and that hook.
+- A picked window is read by its thread (`EnumThreadWindows`), with its dialogs and popups, and
+  hooked by its process. A picked display is the only display entry. Once anything is shown, the
+  monitors are read, since clipping and a window's off-screen parts need them. A window gone
+  (destroyed, or its handle reused by another process) or unpicked stops being watched, and its
+  process's hooks go with the last of its windows (`Scope`, `scope::changes`).
+- A program launched from the Apps panel is hooked by its process as soon as the launch returns its
+  process id, and each of its windows shows as it opens. A launch with no process id (a document
+  opened in a program already running) shows nothing. Neither does a launcher whose window belongs
+  to another process. The person picks those.
+- While focus mode holds a window, foreground changes are hooked system-wide, so any window coming
+  to the front ends it.
+- Nothing picked is remembered across runs. The saved layout's tabs come back as placeholders, and
+  a window picked later of the same program fills its placeholder.
+
 ## How entries show
 
 - The watcher starts when the desktop shell is first shown (`DesktopHost::configure` with
-  `owned` set) and registers `Hotkey::DEFAULT` (Ctrl+Alt+Space). The host prints a line to stderr for each rare event and every
+  `owned` set), publishes `PicksWindowsWatch`, and registers `Hotkey::DEFAULT` (Ctrl+Alt+Space). The host prints a line to stderr for each rare event and every
   failure, since nothing else shows what a first run on a new machine did.
 - `WindowsWatch` is the snapshot's entries; `win32_map::known_window` makes the rest of each
   window's status. A window's name is its Start menu program's (`win32_map::ProgramNames`): the one
@@ -59,9 +86,8 @@ In be-host-desktop, `desktop_host/win32.rs` (`Win32`) is the `DesktopHost`, with
   another process (its shortcut targets the launcher, its window the program it starts: Electron's
   `Update.exe --processStart`, Steam, `cmd /c`) and a
   path Windows redirects (a 32-bit program's System32 is SysWOW64); without an AppUserModelID
-  such a window's chip cannot start it again. Every entry is listed `opens_hidden`,
-  since showing one captures it: the shell opens a hidden tab for each, nothing is captured or
-  focused until the person shows it from its window chip, and only then is it captured.
+  such a window's chip cannot start it again. A window picked to fill a placeholder's tab, or
+  one of the same program, takes its place (guides/desktop.md, Placeholders).
 - `WindowSurface` starts a capture when mounted, which happens only for shown entries, and stops it
   when unmounted. `before` hands the newest `Frame` to each surface. A capture `Lost::Failed`
   restarts once, then toasts (`win32_map::recovery`).

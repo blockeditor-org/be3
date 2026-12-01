@@ -2,10 +2,12 @@ use std::collections::HashMap;
 
 use super::win32_shape::Shaping;
 use be_host_win32::{
-    Entry, EntryId, EntryKind, FocusError, Hotkey, HotkeyError, Point, Program, Rect, Snapshot,
+    Entry, EntryId, EntryKind, FocusError, Hotkey, HotkeyError, Pickable, Point, Program, Rect,
+    Snapshot,
 };
 use be_sdk_api::{
-    HostImage, HostProgram, HostWindow, HostWindowId, Picture, Vec2, WindowKind, WindowOrigin,
+    HostImage, HostProgram, HostWindow, HostWindowId, PickableWindow, Picture, Vec2, WindowKind,
+    WindowOrigin,
 };
 
 use crate::known_window::KnownWindow;
@@ -231,6 +233,22 @@ pub fn entry_id(id: HostWindowId) -> EntryId {
     EntryId(id.0)
 }
 
+/// What the watcher lists as pickable, as `pickable-windows-watch` gives it.
+pub fn pickable(listed: &[Pickable]) -> Vec<PickableWindow> {
+    listed
+        .iter()
+        .map(|pickable| PickableWindow {
+            id: pickable.id,
+            kind: match pickable.kind {
+                EntryKind::Window => WindowKind::Window,
+                EntryKind::Display => WindowKind::Display,
+            },
+            title: pickable.title.clone(),
+            program_id: pickable.program_id.clone(),
+        })
+        .collect()
+}
+
 pub fn scale_at(snapshot: &Snapshot, rect: Rect) -> f32 {
     let centre = rect.centre();
     snapshot
@@ -320,8 +338,6 @@ pub fn known_window(
         size: Vec2::new(width as f32 / scale, height as f32 / scale),
         min_size: Vec2::ZERO,
         maximized: false,
-        // Showing an entry captures it, so the person picks each from the window chips.
-        opens_hidden: true,
         fullscreen,
         responding: entry.responding,
         icon: entry.icon.as_ref().map(|icon| Picture {

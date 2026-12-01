@@ -5,7 +5,6 @@ use super::*;
 /// to the shell; the host names it after its Start menu shortcut (`win32_map::ProgramNames`).
 fn windows_window(id: u64, program_id: &str, name: &str, title: &str) -> TestWindow {
     TestWindow {
-        opens_hidden: true,
         name: name.to_owned(),
         ..program_window(id, program_id, title, WindowOrigin::default())
     }

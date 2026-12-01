@@ -57,6 +57,7 @@ mod a_fullscreen_window_covers_the_bars;
 mod a_fullscreen_window_on_the_second_display_covers_only_that_displays_bars;
 mod a_held_volume_key_keeps_turning_the_volume;
 mod a_hidden_bar_stays_hidden_and_the_apps_panel_shows_it_again;
+mod a_host_that_picks_shows_only_the_windows_and_displays_picked;
 mod a_hidden_session_chosen_from_the_apps_panel_comes_back_in_front_with_the_focus;
 mod a_hidden_window_is_still_heard_and_its_programs_raise_brings_it_back;
 mod a_hidden_window_shown_again_returns_where_it_was_moved;
@@ -102,7 +103,6 @@ mod a_window_moved_to_another_display_lists_its_chip_on_that_displays_bar;
 mod a_window_on_the_second_display_keeps_its_grip_above_its_bars;
 mod a_window_that_rings_the_bell_flashes_its_chip;
 mod a_window_the_host_focuses_leads_the_window_switcher;
-mod a_window_the_host_opens_hidden_waits_in_its_chip_until_picked;
 mod a_window_with_a_dialog_hides_and_comes_back_with_it;
 mod a_windows_note_shows_in_its_tab_in_place_of_its_title;
 mod a_windows_tab_dragged_onto_a_window_on_another_display_joins_it;
@@ -223,7 +223,6 @@ struct TestWindow {
     modal: bool,
     size: Vec2,
     maximized: bool,
-    opens_hidden: bool,
     fullscreen: Option<Rect>,
     focused: bool,
     icon: Option<HostImage>,
@@ -266,7 +265,6 @@ impl TestWindow {
             origin: self.origin.clone(),
             size: (self.size.x >= 1.0 && self.size.y >= 1.0).then_some(self.size),
             maximized: self.maximized,
-            opens_hidden: self.opens_hidden,
         }
     }
 }
@@ -997,7 +995,6 @@ fn host_window(id: u64, focused: bool) -> TestWindow {
         modal: false,
         size: Vec2::new(320.0, 200.0),
         maximized: false,
-        opens_hidden: false,
         fullscreen: None,
         focused,
         icon: None,

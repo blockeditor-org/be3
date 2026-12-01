@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use be_sdk_api::{
-    ContactsWatch, EditorInstanceId, ScreenInputWatch, Watched as _, WindowsWatch,
+    ContactsWatch, EditorInstanceId, PickableWindowsWatch, ScreenInputWatch, Watched as _,
+    WindowsWatch,
     ops::{MethodId, Started},
 };
 use be_sdk_app_host::published::interface_of;
@@ -72,7 +73,10 @@ pub(super) fn offers(interface: &str, platform: Platform, desktop: bool) -> bool
 /// The shell's screen input walls the pointer and takes touches, so only the shell sets it and
 /// hears it.
 fn shell_only(open: MethodId) -> bool {
-    open == ContactsWatch::OPEN || open == WindowsWatch::OPEN || open == ScreenInputWatch::OPEN
+    open == ContactsWatch::OPEN
+        || open == WindowsWatch::OPEN
+        || open == PickableWindowsWatch::OPEN
+        || open == ScreenInputWatch::OPEN
 }
 
 fn shell_only_call(started: &Started) -> bool {
