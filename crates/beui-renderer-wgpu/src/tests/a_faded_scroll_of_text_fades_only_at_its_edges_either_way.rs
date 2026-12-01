@@ -21,7 +21,6 @@ fn a_faded_scroll_of_text_fades_only_at_its_edges_either_way() {
             view! {
                 <Root clear_color={Color32::BLACK}>
                     <Scroll @test_id="scroll" direction style={plain_scroll().fading(16.0)}>
-                        // One strip, so its text is the last thing the scroll draws.
                         <Frame
                             width={along(128.0, 32.0)}
                             height={along(32.0, 128.0)}
@@ -70,7 +69,10 @@ fn a_faded_scroll_of_text_fades_only_at_its_edges_either_way() {
             start < 128,
             "{direction:?}: scrolled, the start fades: {start}"
         );
-        assert_eq!(middle, 255, "{direction:?}: scrolled, the strip still shows");
+        assert_eq!(
+            middle, 255,
+            "{direction:?}: scrolled, the strip still shows"
+        );
         assert!(end < 128, "{direction:?}: {end}");
     }
 }

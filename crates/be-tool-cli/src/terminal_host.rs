@@ -406,7 +406,8 @@ impl Host {
         // One still writing takes over again only to name itself the host once more, which
         // another wrote over: its shell runs on, so nothing is restored (`step`).
         let ours = self.shell.is_some()
-            && (self.writing || recorded.map(|shell| shell.id) == self.record.map(|shell| shell.id));
+            && (self.writing
+                || recorded.map(|shell| shell.id) == self.record.map(|shell| shell.id));
         let mut changes = Vec::new();
         if !ours {
             let empty = document.ids(ObjectId::ROOT, Terminal::HISTORY).is_empty()
@@ -667,9 +668,9 @@ impl Claim {
 
 /// Whether the terminal names this session's client its host, or has no content yet to say.
 fn named_host<S: ObjectStore + 'static>(session: &Hosted<S>) -> bool {
-    session.content().is_none_or(|document| {
-        document.field(ObjectId::ROOT, Terminal::HOST) == session.client()
-    })
+    session
+        .content()
+        .is_none_or(|document| document.field(ObjectId::ROOT, Terminal::HOST) == session.client())
 }
 
 /// Another host holds the lease, so this one waits instead of claiming: a

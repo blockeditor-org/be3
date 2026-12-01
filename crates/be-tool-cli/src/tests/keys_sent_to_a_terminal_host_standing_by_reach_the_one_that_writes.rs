@@ -38,7 +38,9 @@ async fn hosted() {
                 "first-box" => "second-box",
                 _ => "first-box",
             };
-            let standing_by = viewer.client_of(other).expect("the other host shows itself");
+            let standing_by = viewer
+                .client_of(other)
+                .expect("the other host shows itself");
 
             // Typed to the host standing by, as a viewer that still names it would.
             let to = |message: TerminalMessage| (Some(standing_by), message.encode());
