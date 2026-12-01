@@ -29,7 +29,7 @@ impl Hosting {
             client,
             instance,
             host,
-            be_host_runtime::EditorBlock {
+            be_host_blocks::serving::EditorBlock {
                 id: block,
                 block_type,
                 view_block: None,
@@ -100,7 +100,7 @@ pub fn host_block(
             "hosting a block needs Edit on it, and this account has {access:?} on {block}"
         ));
     }
-    let editor_block = be_host_runtime::EditorBlock {
+    let editor_block = be_host_blocks::serving::EditorBlock {
         id: block,
         block_type,
         view_block: None,

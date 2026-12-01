@@ -17,9 +17,9 @@ use super::{
 };
 use crate::{compositor::ViewEditor, surfaces::HostedView};
 use be_host_base::host;
+use be_host_blocks::serving::{EditorBlock, InstanceRole};
 use be_host_runtime::{
-    ArtifactSlot, ArtifactState, CreationSlot, CreationState, EditorBlock, Heard, InstanceEvent,
-    InstanceRole,
+    ArtifactSlot, ArtifactState, CreationSlot, CreationState, Heard, InstanceEvent,
 };
 
 /// What one instance's events left for the host object that runs it, until it takes them.
