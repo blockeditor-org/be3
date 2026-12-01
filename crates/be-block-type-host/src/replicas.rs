@@ -6178,7 +6178,10 @@ impl<H: Host> Replicas<H> {
                 // dropped reply answers an earlier epoch, which the replica passes over. Its
                 // other entries go: no opening makes them again, as a stash kept in history
                 // (`Entry::Keep`) after a replacement from elsewhere dropped its edits.
-                if self.open.get(&replica).is_some_and(|open| open.epoch != epoch)
+                if self
+                    .open
+                    .get(&replica)
+                    .is_some_and(|open| open.epoch != epoch)
                     && be_sdk_type_guest::wire::Submitted::decode(&submission.payload).is_some_and(
                         |submitted| {
                             matches!(

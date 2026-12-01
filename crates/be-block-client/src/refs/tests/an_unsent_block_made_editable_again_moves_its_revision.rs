@@ -39,7 +39,8 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
         tree_size: 0,
         owner_only: false,
     };
-    refs.note(&summary(be_block_graph::Access::View, 1)).unwrap();
+    refs.note(&summary(be_block_graph::Access::View, 1))
+        .unwrap();
     let remote = CommitId::from_hash(Hash::of(b"remote"));
     refs.set_remote(block, remote, |_, _| false).unwrap();
     refs.push_publish(Pending {
@@ -58,13 +59,15 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
     assert!(refs.move_to_unsent(block, 0, None).unwrap());
     let set_aside = refs.counts().unsent_revision;
 
-    refs.note(&summary(be_block_graph::Access::View, 2)).unwrap();
+    refs.note(&summary(be_block_graph::Access::View, 2))
+        .unwrap();
     assert_eq!(
         refs.counts().unsent_revision,
         set_aside,
         "a summary that says nothing new of it leaves it"
     );
-    refs.note(&summary(be_block_graph::Access::Edit, 3)).unwrap();
+    refs.note(&summary(be_block_graph::Access::Edit, 3))
+        .unwrap();
     let editable = refs.counts().unsent_revision;
     assert_ne!(editable, set_aside, "it may be edited again");
 

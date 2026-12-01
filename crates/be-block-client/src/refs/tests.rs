@@ -10,10 +10,10 @@ mod a_key_current_again_after_a_break_is_timed_by_the_next_break;
 mod a_ledger_keeps_an_objects_first_note;
 mod a_log_fork_is_kept_across_a_reopen_and_the_first_stays;
 mod a_rewrite_of_waiting_commits_gives_way_to_a_seal_and_turns_later_seals_onto_it;
-mod discarding_puts_the_head_back_on_the_servers;
 mod an_unsent_block_made_editable_again_moves_its_revision;
-mod more_set_aside_onto_an_unsent_block_moves_its_revision;
+mod discarding_puts_the_head_back_on_the_servers;
 mod every_record_reads_back_with_each_option_none_and_some;
+mod more_set_aside_onto_an_unsent_block_moves_its_revision;
 mod what_search_let_go_is_kept_across_a_reopen;
 
 /// Writes `value` as a refs row holds it and reads it back, failing unless it reads back to the
