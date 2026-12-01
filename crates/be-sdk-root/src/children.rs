@@ -1322,7 +1322,9 @@ impl Children {
                 return None;
             }
             let (app, editor) = child.hosted()?;
-            let report = app.focus_report(editor).filter(|report| report.block_id.is_some())?;
+            let report = app
+                .focus_report(editor)
+                .filter(|report| report.block_id.is_some())?;
             Some((child, editor, report))
         });
         match inner {
@@ -2704,7 +2706,10 @@ impl Children {
                     shown_child.size,
                     pixels,
                     app.content(main_screen(editor)),
-                    child.editor.shown_content().unwrap_or_else(|| placement.rect.intersect(placement.clip)),
+                    child
+                        .editor
+                        .shown_content()
+                        .unwrap_or_else(|| placement.rect.intersect(placement.clip)),
                 ),
                 (false, true) => without(shown_child.size, &occluded),
                 (false, false) => Area::Nowhere,

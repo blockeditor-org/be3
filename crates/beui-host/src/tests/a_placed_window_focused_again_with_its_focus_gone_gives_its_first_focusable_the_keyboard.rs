@@ -20,7 +20,12 @@ fn a_placed_window_focused_again_with_its_focus_gone_gives_its_first_focusable_t
                 size={vec2(300.0, 120.0)}
                 placement={WindowPlacement::Host(HostPlacement("tab".to_owned()))}
             >|_: WindowHandle|
-                <Show value={shown} fallback={|| view! { <Frame width=10.0 height=10.0 /> }}>
+                <Show
+                    value={shown}
+                    fallback={|| view! {
+                        <Frame width=10.0 height=10.0 />
+                    }}
+                >
                     <styled::TextInput @test_id="input" value={typed} label="Notes" />
                 </Show>
             </Window>

@@ -1217,7 +1217,11 @@ impl Embedded {
     /// Tells its host where the focus is, as its shell `shell` reports it
     /// (`shell-message.focused`), once that changed: the host takes the shell's as the focus
     /// every editor it serves hears (`Forwarded::shell_focus`), as be-host's own UI does.
-    pub(crate) fn tell_focus(&self, shell: EditorInstanceId, focus: be_sdk_api::shell_types::Focus) {
+    pub(crate) fn tell_focus(
+        &self,
+        shell: EditorInstanceId,
+        focus: be_sdk_api::shell_types::Focus,
+    ) {
         let mut state = self.state.borrow_mut();
         if state.focus_told.as_ref() == Some(&focus) {
             return;
