@@ -1,5 +1,5 @@
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::app::{DialogRequest, EditorEvent, MenuChoice, ViewFrame};
+use be_sdk_api::app::{DialogRequest, EditorEvent, MenuChoice};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ArtifactDescription, AudioCommand, BlockPick, ChildContent,
     ChildId, ChildMode, ChildPlacement, ChildPlacements, ChildStatus, DialogStatus,
@@ -2698,7 +2698,7 @@ impl Instances {
                 if let Some(view) = entry.view {
                     opened.push(Outbound::Event(
                         instance,
-                        EditorEvent::ViewChanged(ViewFrame {
+                        EditorEvent::ViewChanged(be_sdk_api::ViewFrame {
                             view: view.rect,
                             scale: view.scale,
                         }),

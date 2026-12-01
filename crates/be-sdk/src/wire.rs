@@ -3,7 +3,7 @@ use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 use be_sdk_api::{
     EditorInstanceId, Fonts, Hello, HelloAccepted, InputBatch, Opening, Preferences, PresentCommit,
     ScreenId, ScreenRequest,
-    app::{DialogRequest, EditorEvent, MenuChoice, ViewFrame},
+    app::{DialogRequest, EditorEvent, MenuChoice},
     guest::{
         debug::debug,
         exports::{
@@ -275,7 +275,7 @@ impl OpenEditor {
             EditorEvent::SetEditable(editable) => {
                 wire.call(instance, move |session| session.set_editable(editable));
             }
-            EditorEvent::ViewChanged(ViewFrame { view, scale }) => {
+            EditorEvent::ViewChanged(be_sdk_api::ViewFrame { view, scale }) => {
                 wire.call(instance, move |session| session.set_view(view, scale));
             }
             EditorEvent::PresentingChanged(presenting) => {

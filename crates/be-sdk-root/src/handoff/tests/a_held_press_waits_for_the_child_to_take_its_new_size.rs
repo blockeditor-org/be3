@@ -8,10 +8,10 @@ fn a_held_press_waits_for_the_child_to_take_its_new_size() {
     handoff.heard(&Input::PointerMoved(pos2(160.0, 120.0)), Modifiers::NONE);
     // Still held: it goes on to the child, which takes its placer's frame.
     assert_eq!(
-        handoff.hand(card.bounds(), CHILD, (800.0, 600.0)),
+        handoff.hand(card.bounds(), CHILD, (800.0, 600.0), None),
         Some(Pointer::Mouse)
     );
-    assert!(handoff.replay(|_| Some(&card)).is_empty(), "not drawn at its new size yet");
+    assert!(handoff.replay(|_| Some(&card), |_| None).is_empty(), "not drawn at its new size yet");
     // What the router sends it meanwhile waits behind the replay, in the window's points.
     let moved = Delivery {
         target: CHILD,
@@ -23,16 +23,37 @@ fn a_held_press_waits_for_the_child_to_take_its_new_size() {
     assert_eq!(handoff.hold(moved, |_| Some(&card)), None);
     let frame = child(pos2(0.0, 0.0), (800, 600));
     let heard: Vec<Input> = handoff
-        .replay(|_| Some(&frame))
+        .replay(|_| Some(&frame), |_| None)
         .into_iter()
         .map(|delivery| delivery.input)
         .collect();
     assert_eq!(
         heard,
         vec![
+            Input::PointerMoved(pos2(150.0, 120.0)),
             button(pos2(150.0, 120.0), true),
             Input::PointerMoved(pos2(160.0, 120.0)),
             Input::PointerMoved(pos2(170.0, 120.0)),
         ]
     );
+}
+
+#[test]
+fn a_press_handed_to_a_child_with_a_world_waits_for_its_new_view() {
+    let frame = child(pos2(0.0, 0.0), (800, 600));
+    let before = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 100.0));
+    let mut handoff = Handoff::default();
+    handoff.heard(&button(pos2(150.0, 120.0), true), Modifiers::NONE);
+    handoff.hand(
+        Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 100.0)),
+        CHILD,
+        (800.0, 600.0),
+        Some(Some(before)),
+    );
+    assert!(
+        handoff.replay(|_| Some(&frame), |_| Some(before)).is_empty(),
+        "drawn at its new size, but with the view it had"
+    );
+    let after = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 100.0));
+    assert_eq!(handoff.replay(|_| Some(&frame), |_| Some(after)).len(), 2);
 }

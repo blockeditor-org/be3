@@ -52,6 +52,7 @@ fn a_windows_actions_are_offered_while_it_is_shown_and_again_when_shown_again() 
         }]),
         anchored: None,
         work_area: None,
+        laid_view: None,
         backdrop: None,
     };
     instances.set_frame_reports(vec![report]);

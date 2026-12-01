@@ -523,6 +523,7 @@ fn frame_report(screen: ScreenId) -> be_sdk_api::FrameReport {
         actions: None,
         anchored: None,
         work_area: None,
+        laid_view: None,
         backdrop: None,
     }
 }

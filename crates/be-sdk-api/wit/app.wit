@@ -2,7 +2,7 @@ package be3:app@0.1.0;
 
 /// What an app offers its host.
 interface app {
-    use types.{child-id, opening, present-commit, screen-id, screen-request, view-id};
+    use types.{child-id, opening, present-commit, screen-id, screen-request, view-frame, view-id};
     use be3:shared/ids@0.1.0.{block-id};
     use accessibility.{action-request};
     use shell-types.{drag-over, focus};
@@ -19,12 +19,6 @@ interface app {
         view: view-id,
         id: string,
         anchor: option<rect>,
-    }
-
-    /// The part of the editor's world its frame shows, and at what scale.
-    record view-frame {
-        view: rect,
-        scale: f32,
     }
 
     /// What the instance that draws the window does for a block it shows:

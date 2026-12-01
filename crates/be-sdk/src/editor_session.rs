@@ -1054,6 +1054,11 @@ impl EditorSession {
                 work_area: frame
                     .work_area
                     .map(|area| be_sdk_api::Insets::between(host, area)),
+                laid_view: self
+                    .host
+                    .view()
+                    .zip(self.host.view_scale())
+                    .map(|(view, scale)| be_sdk_api::ViewFrame { view, scale }),
                 backdrop: frame.backdrop,
             });
         }

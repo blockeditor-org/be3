@@ -39,6 +39,10 @@ struct Handing {
     layer: LayerId,
     /// The size, in pixels, the child is drawn at once it took what promoted it.
     size: (f32, f32),
+    /// For a child handed a view of its own world, the view it last laid out with as it was
+    /// promoted: it hears the replay once it laid out with another, the view its new place
+    /// hands it, since its world is not where the press went down before.
+    laid: Option<Option<Rect>>,
     /// What it is to hear, its positions in the window's points.
     events: Vec<Input>,
     modifiers: Modifiers,
@@ -150,7 +154,14 @@ impl Handoff {
     /// A child shown on `layer` was promoted where `within` shows it, in the window's points, to
     /// be drawn `size` pixels: the press that went down there is replayed in it. Answers the
     /// pointer still holding it, which goes on to the child.
-    pub(crate) fn hand(&mut self, within: Rect, layer: LayerId, size: (f32, f32)) -> Option<Pointer> {
+    /// `laid` is, for a child handed a view of its world, the view it last laid out with.
+    pub(crate) fn hand(
+        &mut self,
+        within: Rect,
+        layer: LayerId,
+        size: (f32, f32),
+        laid: Option<Option<Rect>>,
+    ) -> Option<Pointer> {
         let held = self.held?;
         if !within.contains(held.down)
             || held
@@ -176,7 +187,12 @@ impl Handoff {
                 pressed,
             },
         };
-        let mut events = vec![pressed(true, held.down)];
+        // A mouse's button lands where its pointer last moved: it moves there first.
+        let mut events = match held.pointer {
+            Pointer::Touch(_) => Vec::new(),
+            _ => vec![Input::PointerMoved(held.down)],
+        };
+        events.push(pressed(true, held.down));
         if held.last != held.down {
             events.push(match held.pointer {
                 Pointer::Touch(id) => Input::Touch {
@@ -195,6 +211,7 @@ impl Handoff {
             pointer: held.pointer,
             layer,
             size,
+            laid,
             events,
             modifiers: held.modifiers,
             since: self.now,
@@ -228,13 +245,21 @@ impl Handoff {
 
     /// The replay of a press handed to a child, once the child is drawn at the size it took:
     /// what it hears, in its pixels. One not drawn so within half a second is dropped.
-    pub(crate) fn replay<'a>(&mut self, layer: impl Fn(LayerId) -> Option<&'a Layer>) -> Vec<Delivery> {
+    /// `laid` answers the view the editor shown on a layer last laid out with.
+    pub(crate) fn replay<'a>(
+        &mut self,
+        layer: impl Fn(LayerId) -> Option<&'a Layer>,
+        laid: impl Fn(LayerId) -> Option<Rect>,
+    ) -> Vec<Delivery> {
         let Some(handing) = self.handing.as_ref() else {
             return Vec::new();
         };
         let drawn = layer(handing.layer).filter(|shown| {
             (shown.size.0 as f32 - handing.size.0).abs() <= SIZE_SLACK
                 && (shown.size.1 as f32 - handing.size.1).abs() <= SIZE_SLACK
+                && handing
+                    .laid
+                    .is_none_or(|before| laid(handing.layer) != before)
         });
         let Some(shown) = drawn else {
             if self.now.saturating_sub(handing.since) > LATE {

@@ -242,13 +242,19 @@ impl Embedding {
     /// A child shown on `layer`, which showed `within` in the window's points, was promoted, to
     /// be drawn `size` pixels: the press that went down there is replayed in it, and one still
     /// held goes on to it, its placer hearing it cancelled (`handoff`).
-    pub(crate) fn hand_down(&mut self, within: Rect, layer: LayerId, size: (f32, f32)) {
-        if let Some(pointer) = self.handoff.hand(within, layer, size) {
+    /// A child handed a view of its world (`pans`) hears it once it laid out with the view its
+    /// new place hands it.
+    pub(crate) fn hand_down(&mut self, within: Rect, layer: LayerId, size: (f32, f32), pans: bool) {
+        let laid = pans.then(|| laid_view(&self.apps, &self.windows, layer));
+        if let Some(pointer) = self.handoff.hand(within, layer, size, laid) {
             let told = self.windows.hand_down(None, pointer, layer);
             self.forward(told);
         }
-        let windows = &self.windows;
-        let replay = self.handoff.replay(|layer| windows.layer(None, layer));
+        let (apps, windows) = (&self.apps, &self.windows);
+        let replay = self.handoff.replay(
+            |layer| windows.layer(None, layer),
+            |layer| laid_view(apps, windows, layer),
+        );
         self.forward(replay);
     }
 
@@ -1094,7 +1100,11 @@ impl Embedding {
         // A press handed to a child that took its placer's frame is replayed once it is drawn
         // at its new size.
         let windows = &self.windows;
-        told.extend(self.handoff.replay(|layer| windows.layer(None, layer)));
+        let apps = &self.apps;
+        told.extend(self.handoff.replay(
+            |layer| windows.layer(None, layer),
+            |layer| laid_view(apps, windows, layer),
+        ));
         // A drag an app began since the last input is lifted as soon as it is heard, over the
         // layers just drawn.
         told.extend(self.lift());
@@ -1178,6 +1188,14 @@ impl Embedding {
         }
         own
     }
+}
+
+/// The view the editor shown on `layer` last laid out with (`Embedded::laid_view_on`).
+fn laid_view(apps: &[Embedded], windows: &Windows, layer: LayerId) -> Option<Rect> {
+    let (instance, surface) = app_surface(windows.layer(None, layer)?.surface)?;
+    apps.iter()
+        .find(|app| app.instance() == instance)?
+        .laid_view_on(surface)
 }
 
 /// The views one editor anchored that hang, one from another, from one of its other views.

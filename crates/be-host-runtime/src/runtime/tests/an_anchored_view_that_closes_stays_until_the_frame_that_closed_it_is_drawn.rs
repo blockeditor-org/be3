@@ -59,6 +59,7 @@ fn report(anchored: Option<AnchoredPlacement>) -> be_sdk_api::FrameReport {
         actions: None,
         anchored,
         work_area: None,
+        laid_view: None,
         backdrop: None,
     }
 }

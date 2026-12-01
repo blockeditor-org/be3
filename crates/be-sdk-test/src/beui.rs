@@ -1,4 +1,4 @@
-use be_sdk_api::app::{DialogRequest, EditorEvent, MenuChoice, ViewFrame};
+use be_sdk_api::app::{DialogRequest, EditorEvent, MenuChoice};
 use be_sdk_api::embed::debug::debug::Call as DebugCall;
 use be_sdk_api::embed::shell::Call as ShellCall;
 use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, MenuSet, ShellMessage};
@@ -847,7 +847,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         if let Some(viewport) = &mut self.viewport {
             viewport.show(view, scale, band, rect.min);
         }
-        self.tell(vec![EditorEvent::ViewChanged(ViewFrame { view, scale })]);
+        self.tell(vec![EditorEvent::ViewChanged(be_sdk_api::ViewFrame { view, scale })]);
     }
 
     pub fn move_view(&mut self, change: ViewChange) {
@@ -1229,7 +1229,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .as_mut()
             .and_then(|viewport| viewport.place(band, rect.min, intrinsic))
         {
-            inbox.push(self.told(vec![EditorEvent::ViewChanged(ViewFrame { view, scale })]));
+            inbox.push(self.told(vec![EditorEvent::ViewChanged(be_sdk_api::ViewFrame { view, scale })]));
         }
         self.clock += FRAME_INTERVAL;
         if !events.is_empty() {
@@ -1308,7 +1308,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             viewport.place(band, rect.min, intrinsic)
         });
         if let Some((view, scale)) = placed {
-            let framed = self.told(vec![EditorEvent::ViewChanged(ViewFrame { view, scale })]);
+            let framed = self.told(vec![EditorEvent::ViewChanged(be_sdk_api::ViewFrame { view, scale })]);
             self.inbox.push(framed);
         }
     }
