@@ -10,9 +10,11 @@
 //!   it answers it;
 //! - `request`: spawns a request on its executor (be-host-base's `spawn_request`), which reports
 //!   `requested` when it runs;
+//! - `apps MANIFEST`: adopts the app MANIFEST (its JSON) as the one app it knows, as its host
+//!   hands a stack the apps, and reports `adopted`;
 //! - `start ORGANIZATION`: starts be-host-stack's block stack for a local account of that
-//!   organization (no server), its data in `/data` and the counter's types in its own memory,
-//!   and reports `started`;
+//!   organization (no server), its data in `/data`, starting the type modules of the apps it
+//!   adopted through the sandbox its spawner granted it, and reports `started`;
 //! - `count BLOCK BY TO`: opens the counter block BLOCK, adds BY to it, and reports `counted TO`
 //!   once the stack's copy counts TO and nothing waits to be saved.
 

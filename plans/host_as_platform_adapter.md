@@ -2863,9 +2863,18 @@ Each step lands on its own.
          `in_a_guest::tests`: a local account's stack in `be-host-stack-guest-testing` counts on
          a counter block, and another instance on the same directory reads the count; with
          be-host-base's `spawn_request` and `set_utc_offset` exercised there too.
-       - 5d2b. Its type modules spawned through `be3:sandbox`, replacing `run_in_process`.
-         Tested by a guest stack that signs in to a harness server and opens a counter block
-         through the counter's type module. The design:
+       - 5d2b. Built: its type modules spawned through `be3:sandbox`, replacing
+         `run_in_process`. be-block-type-host's guest `sandboxed` source is a `Channel` over an
+         `Instance` (frames sent answered as `Event::Stepped`, the module's own as `Event::Ran`,
+         the instance let go of with the channel); `types::staged` uses it in a guest, under a
+         tag of the module's name and the build until 5d3 hands in `NAME.sha256`. A host hands a
+         stack its apps with `discovery::Read::new` and `adopt`; a type module that declares its
+         types starts as a block needs it, so a guest waits for `provided`, not `is_known`,
+         before it makes one. Tested by be-host-stack's `in_a_guest::tests` (a local account,
+         no harness server yet; the counter's own `:module` through
+         `be_wasm_sandbox_host::type_module_sandbox`) and be-wasm-sandbox-host's
+         `an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else`. That test takes
+         about 20 s against 0.6 s with in-process types, which wants looking into. The design:
          - The sandbox is a grant like `net` (`grant.sandbox`), answered at the instance's end
            as 5a's capabilities are, so the stack's modules start without its spawner's steps:
            be-wasm-host's `Capable` takes a list of granted interfaces beside its own

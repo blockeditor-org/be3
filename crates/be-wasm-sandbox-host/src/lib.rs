@@ -334,11 +334,7 @@ impl Server {
             .type_modules
             .clone()
             .ok_or_else(|| "this host lets its guest grant no sandbox".to_owned())?;
-        Ok(Arc::new(move |wake| {
-            Box::new(Granted {
-                server: Server::for_type_modules(wake, Arc::clone(&type_modules)),
-            }) as Box<dyn be_wasm_host::capabilities::Interface>
-        }))
+        Ok(type_module_sandbox(type_modules))
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -639,6 +635,18 @@ impl Server {
         }
         answered
     }
+}
+
+/// The sandbox an instance is granted (`grant.sandbox`), spawning the type modules
+/// `type_modules` finds and nothing else, answered at the instance's own end as be-wasm-host's
+/// capabilities are.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn type_module_sandbox(type_modules: TypeModules) -> be_wasm_host::capabilities::MakeInterface {
+    Arc::new(move |wake| {
+        Box::new(Granted {
+            server: Server::for_type_modules(wake, Arc::clone(&type_modules)),
+        }) as Box<dyn be_wasm_host::capabilities::Interface>
+    })
 }
 
 /// The sandbox served an instance at its own end (`grant.sandbox`), as be-wasm-host's

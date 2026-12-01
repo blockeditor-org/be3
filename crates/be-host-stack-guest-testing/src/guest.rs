@@ -57,10 +57,10 @@ impl Guest for HostStack {
         }
         self.executor.step(frames, outbound)?;
         if let Some(asked) = &mut self.counting {
-            // The block is made and opened once the stack's worker knows the counter's type, as
-            // a host waits for it (`is_known`) before it makes one.
+            // The block is made and opened once the stack has the counter's type from the apps
+            // it was handed (`provided`); its module starts as the block needs it.
             if let Some(by) = asked.by
-                && be_host_stack::is_known(CounterContent::CONTENT_TYPE)
+                && be_host_stack::types::provided(CounterContent::CONTENT_TYPE)
             {
                 asked.by = None;
                 self.executor.enter(|| count(asked.block, by));
@@ -83,6 +83,14 @@ impl Guest for HostStack {
 /// `counting` then holds).
 fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>, String> {
     {
+        if let Some(manifest) = command.strip_prefix("apps ") {
+            // The apps its host hands it, as a host hands them a stack it starts in a guest.
+            be_host_stack::discovery::adopt(be_host_stack::discovery::Read::new(
+                None,
+                vec![("app".to_owned(), manifest.to_owned())],
+            ));
+            return Ok(Some("adopted".to_owned()));
+        }
         let words: Vec<&str> = command.split(' ').collect();
         match words.as_slice() {
             ["keep", app] => {
@@ -99,14 +107,6 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
             }
             ["start", organization] => {
                 let organization = uuid(organization)?;
-                be_host_stack::types::run_in_process(be_host_stack::types::InProcess {
-                    sources: || {
-                        vec![be_block_type_host::modules::in_process::<
-                            be_type_example_counter::BlockTypes,
-                        >("counter")]
-                    },
-                    knows: |content_type| content_type == CounterContent::CONTENT_TYPE,
-                });
                 be_host_stack::start(be_host_stack::Config {
                     local: true,
                     server_url: String::new(),
