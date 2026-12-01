@@ -145,6 +145,9 @@ pub fn Fixture(name: String) -> Root {
         "text_rule" => view! {
             <controls::TextRuleFixture />
         },
+        "text_moved" => view! {
+            <controls::TextMovedFixture />
+        },
         "text_input" => view! {
             <TextInputFixture />
         },

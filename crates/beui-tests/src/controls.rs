@@ -361,3 +361,58 @@ fn DescribedInner(label: Memo<String>) -> NodeId {
         </List>
     }
 }
+
+/// A text area moved across its parent reports the same content width as before: the width
+/// is its rows' own extent, not where they are on screen, so a host fitting a box to it
+/// settles in one pass.
+#[component]
+pub fn TextMovedFixture() -> NodeId {
+    let document = std::sync::Arc::new(TextBuffer::new("Moved text"))
+        as std::sync::Arc<dyn beui_text_editor_core::Document>;
+    let state = TextAreaState::new(document);
+    let moves = create_signal(0_u32);
+    // The widths reported since the last move, starting with the one before it.
+    let widths = create_signal(Vec::<f32>::new());
+    let padding = create_memo(move || {
+        Padding::custom(beui::Sides::new(moves.get() as f32 * 37.0, 0.0, 0.0, 0.0))
+    });
+    let report = create_memo(move || {
+        let moves = moves.get();
+        widths.with(|widths| match widths.as_slice() {
+            [_] => format!("Moved {moves}, width held"),
+            widths => format!("Moved {moves}, widths {widths:?}"),
+        })
+    });
+    let moved = move || {
+        widths.update(|widths| {
+            let last = widths.last().copied();
+            widths.clear();
+            widths.extend(last);
+        });
+        moves.set(moves.get_untracked() + 1);
+    };
+    let reported = move |size: beui::Vec2| {
+        let width = (size.x * 4.0).round() / 4.0;
+        widths.update(|widths| {
+            if widths.last() != Some(&width) {
+                widths.push(width);
+            }
+        });
+    };
+    view! {
+        <List spacing=Space::Md>
+            <Button label="Move" @test_id="text_moved.move" on_click=moved />
+            <Frame width=Size::Custom(400.0) padding>
+                <Frame width=Size::Custom(240.0) height=Size::Custom(80.0)>
+                    <TextArea
+                        state={state}
+                        line_numbers=false
+                        find=false
+                        on_content_size=reported
+                    />
+                </Frame>
+            </Frame>
+            <Text>{report}</Text>
+        </List>
+    }
+}
