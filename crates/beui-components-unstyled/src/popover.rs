@@ -55,7 +55,6 @@ pub fn Popover(
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
     #[prop(default = 0.0)] beak: Prop<f32>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
-    accessibility: Option<Prop<Node>>,
 ) -> NodeId {
     let disabled = create_memo(move || disabled.get());
     let label = create_memo(move || label.get());
@@ -97,8 +96,7 @@ pub fn Popover(
                 glyph
                 icon_only
                 disabled={disabled}
-                accessibility={accessibility.unwrap_or_else(|| Prop::Static(Node::new(Role::Button)))}
-                content={trigger}
+                    content={trigger}
             />
         }
     });

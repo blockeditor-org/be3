@@ -1,4 +1,4 @@
-use accesskit::{Node, Role, Toggled};
+use accesskit::{HasPopup, Node, Role, Toggled};
 use beui_view::types::icons::Glyph;
 
 use beui_view::types::{CursorIcon, KeyPress, PointerPress};
@@ -56,13 +56,18 @@ pub fn Button(
     #[prop(default = CursorIcon::PointingHand)] cursor: CursorIcon,
     expanded: Option<Prop<bool>>,
     toggled: Option<Prop<bool>>,
+    /// What the button opens (a menu, a dialog), as `PopupTrigger` says it.
+    has_popup: Option<HasPopup>,
+    /// A state read out after the button's name ("Not running"), which no tooltip shows,
+    /// unlike `description`.
+    #[prop(default = String::new())]
+    status: Prop<String>,
     on_click: Callback<()>,
     on_click_at: Callback<PointerPress>,
     on_hover_move: Callback<PointerPress>,
     on_key: Callback<KeyPress, bool>,
     on_text: Callback<String>,
     on_focus_change: Callback<bool>,
-    accessibility: Option<Prop<Node>>,
 ) -> NodeId {
     let hovered = create_signal(false);
     let pointed = create_signal(false);
@@ -94,18 +99,33 @@ pub fn Button(
             },
         )
     });
-    let accessibility = accessibility.unwrap_or_else(|| Prop::Static(Node::new(role)));
+    debug_assert!(
+        matches!(
+            role,
+            Role::Button | Role::DisclosureTriangle | Role::RadioButton | Role::Switch
+        ),
+        "a Button is a button, a disclosure triangle, a radio button or a switch; other roles \
+         have components of their own (Link, CompositeItem, ComboBoxTrigger)"
+    );
+    let status = create_memo(move || status.get());
     component_accessibility(create_memo(move || {
-        let mut node = accessibility.get();
-        if node.label().is_none() && !label.with(String::is_empty) {
+        let mut node = Node::new(role);
+        if !label.with(String::is_empty) {
             node.set_label(label.get());
         }
-        if node.description().is_none() {
-            description.with(|description| {
-                if !description.is_empty() {
-                    node.set_description(description.clone());
-                }
-            });
+        let said = status.with(|status| {
+            description.with(|description| match (description.is_empty(), status.is_empty()) {
+                (true, true) => String::new(),
+                (false, true) => description.clone(),
+                (true, false) => status.clone(),
+                (false, false) => format!("{description}, {status}"),
+            })
+        });
+        if !said.is_empty() {
+            node.set_description(said);
+        }
+        if let Some(popup) = has_popup {
+            node.set_has_popup(popup);
         }
         if let Some(expanded) = expanded {
             node.set_expanded(expanded.get());
