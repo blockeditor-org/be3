@@ -11,9 +11,7 @@ use be_sdk_api::{
     DescribedAction, HostView, WindowOpen, WindowRequests,
     embed::{debug::debug::Call as DebugCall, shell::Call as ShellCall},
     ops::{OpError, Outcome},
-    shell_types::{
-        ChildCreation, ChildMenuChoice, ClipOffer, DragStart, MenuSet, ShellMessage, ViewEnd,
-    },
+    shell_types::{ChildMenuChoice, ShellMessage, ViewEnd},
 };
 use be_sdk_app_host::{accessibility::Graft, run::Descriptions};
 use beui::{ImeArea, Pos2, Rect, Vec2, pos2, vec2};
@@ -21,11 +19,11 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use super::{
-    ChildCommit, EditorAction, EditorBlock, HostAnchored, HostChild, HostChildStatus, InstanceRole,
+    EditorAction, EditorBlock, HostAnchored, HostChild, HostChildStatus, InstanceRole,
     MAX_LIVE_CHILDREN,
     calls::{self, AppCall, BlockIds, EditorAnswer, EditorCall, Outbound},
     events::InstanceEvent,
-    input::{BlockDrag, DragEvent, InputForwarder, viewport_metrics},
+    input::{DragEvent, InputForwarder, viewport_metrics},
     published::Published,
     sent::Sent,
 };
@@ -3357,32 +3355,14 @@ impl Instances {
 
     /// Takes what one `tell` carried; whether it changed what the host shows.
     fn shell_message(&mut self, instance: EditorInstanceId, message: ShellMessage) -> bool {
-        let message = match self.serving.shell_message(instance, message) {
+        let message = match self.serving.shell_message(&self.outside, instance, message) {
             Ok(changed) => return changed,
             Err(message) => message,
         };
-        let (Some(entry), Some(served)) = (
-            self.entries.get_mut(&instance),
-            self.serving.blocks.get_mut(&instance),
-        ) else {
+        let Some(entry) = self.entries.get_mut(&instance) else {
             return false;
         };
         match message {
-            ShellMessage::Details => {
-                if !super::docks::details(instance) {
-                    super::events::emit(&self.serving.app_id, instance, InstanceEvent::Details);
-                }
-            }
-            ShellMessage::Menu(MenuSet { view, items }) => match MenuEntry::nest(items.clone()) {
-                Ok(menu) => {
-                    match menu.is_empty() {
-                        true => served.state.menus.remove(&view),
-                        false => served.state.menus.insert(view, menu),
-                    };
-                    super::docks::set_menu(instance, view, items);
-                }
-                Err(_) => return false,
-            },
             ShellMessage::ChildMenuPick(ChildMenuChoice { child, id, anchor }) => {
                 let anchored = entry.anchored.iter().map(|held| &held.screen);
                 let block = entry
@@ -3403,33 +3383,6 @@ impl Instances {
                     },
                 );
             }
-            ShellMessage::Copy(ClipOffer { serial, items }) => {
-                host::copy(host::CopiedClip {
-                    app_id: self.serving.app_id.clone(),
-                    instance,
-                    serial,
-                    items,
-                });
-                return false;
-            }
-            ShellMessage::Paste => {
-                host::request_paste();
-                return false;
-            }
-            ShellMessage::DragBlock(DragStart {
-                block_id,
-                block_type,
-            }) => {
-                let drag = BlockDrag {
-                    block_id: Uuid::from_bytes(block_id),
-                    block_type: Uuid::from_bytes(block_type),
-                };
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::BlockDrag(drag),
-                );
-            }
             ShellMessage::DragAccepted(accepted) => {
                 let changed = entry.drag_accepted != accepted;
                 entry.drag_accepted = accepted;
@@ -3444,13 +3397,6 @@ impl Instances {
                 entry.intrinsic = intrinsic;
                 return changed;
             }
-            ShellMessage::LeaveFrame => {
-                super::events::emit(&self.serving.app_id, instance, InstanceEvent::Leaving);
-            }
-            ShellMessage::ReportFailure(message) => {
-                be_host_base::notices::report(message);
-                return false;
-            }
             ShellMessage::ViewStopped(ViewEnd { view, stopped }) => {
                 let Some(screen) = entry.screens.get_mut(&view) else {
                     return false;
@@ -3458,64 +3404,22 @@ impl Instances {
                 screen.stopped = Some(stopped);
             }
             ShellMessage::Present(presenting) => return self.set_presenting(instance, presenting),
-            ShellMessage::ChangeView(change) => {
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::ViewChange(change),
-                );
-            }
-            ShellMessage::Focused(focus) => {
-                let focus = Focus {
-                    block: focus.block_id.map(|block_id| {
-                        (
-                            Uuid::from_bytes(block_id),
-                            Uuid::from_bytes(focus.block_type),
-                        )
-                    }),
-                    editor: focus.editor.map(Uuid::from_bytes),
-                    via: focus.via.into_iter().map(Uuid::from_bytes).collect(),
-                };
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::Focused(focus),
-                );
-            }
-            ShellMessage::DismissChild(child) => {
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::ChildDismissed(child),
-                );
-            }
-            ShellMessage::CloseChild(child) => {
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::ChildClosed(child),
-                );
-            }
             // The runtime opens the palette before it hands the call here.
             ShellMessage::OpenPalette(_) => {}
-            ShellMessage::CommitChild(ChildCreation {
-                child,
-                parent,
-                name,
-            }) => {
-                let commit = ChildCommit {
-                    child,
-                    parent,
-                    name,
-                };
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::ChildCommitted(commit),
-                );
-            }
             // What it keeps of the instance, `Serving` takes first (`Serving::shell_message`).
-            ShellMessage::HandlesDismiss(_)
+            ShellMessage::Details
+            | ShellMessage::Menu(_)
+            | ShellMessage::Copy(_)
+            | ShellMessage::Paste
+            | ShellMessage::DragBlock(_)
+            | ShellMessage::LeaveFrame
+            | ShellMessage::ReportFailure(_)
+            | ShellMessage::ChangeView(_)
+            | ShellMessage::Focused(_)
+            | ShellMessage::DismissChild(_)
+            | ShellMessage::CloseChild(_)
+            | ShellMessage::CommitChild(_)
+            | ShellMessage::HandlesDismiss(_)
             | ShellMessage::CloseDialog(_)
             | ShellMessage::ShowCard(_)
             | ShellMessage::Picked(_)

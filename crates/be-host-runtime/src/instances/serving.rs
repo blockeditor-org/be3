@@ -2,8 +2,9 @@
 //! host (`Outside`, its `ServingHost`), and the calls be-host-runtime makes of it.
 
 use be_host_base::host;
-use be_host_blocks::serving::ServingHost;
+use be_host_blocks::serving::{ServedEvent, ServingHost};
 use be_lib_stable_hash::HashSet;
+use be_sdk_api::shell_types::{ChildCreation, ClipOffer};
 use be_sdk_api::{
     EditorInstanceId,
     embed::{blocks::Call, network::Call as NetworkCall},
@@ -26,42 +27,68 @@ pub(super) struct Outside {
 }
 
 impl ServingHost for Outside {
-    fn open_block(
-        &self,
-        app_id: &str,
-        instance: EditorInstanceId,
-        request: be_sdk_api::blocks::OpenRequest,
-    ) {
-        let open = OpenRequest {
-            id: Uuid::from_bytes(request.block_id),
-            block_type: Uuid::from_bytes(request.block_type),
-            via: request.via.map(Uuid::from_bytes),
-            editor: request.editor.map(Uuid::from_bytes),
-            at: request.at,
+    fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent) {
+        let event = match event {
+            ServedEvent::OpenBlock(request) => {
+                InstanceEvent::Action(EditorAction::OpenBlock(OpenRequest {
+                    id: Uuid::from_bytes(request.block_id),
+                    block_type: Uuid::from_bytes(request.block_type),
+                    via: request.via.map(Uuid::from_bytes),
+                    editor: request.editor.map(Uuid::from_bytes),
+                    at: request.at,
+                }))
+            }
+            ServedEvent::Command { block, command } => {
+                InstanceEvent::Action(EditorAction::Command { id: block, command })
+            }
+            ServedEvent::ArtifactWatch(blocks) => InstanceEvent::ArtifactWatch(blocks),
+            // A dock that shows the instance shows its details itself.
+            ServedEvent::Details if crate::docks::details(instance) => return,
+            ServedEvent::Details => InstanceEvent::Details,
+            ServedEvent::Menu { view, items } => {
+                crate::docks::set_menu(instance, view, items);
+                return;
+            }
+            ServedEvent::Leaving => InstanceEvent::Leaving,
+            ServedEvent::ViewChange(change) => InstanceEvent::ViewChange(change),
+            ServedEvent::Focused(focus) => InstanceEvent::Focused(focus),
+            ServedEvent::ChildDismissed(child) => InstanceEvent::ChildDismissed(child),
+            ServedEvent::ChildClosed(child) => InstanceEvent::ChildClosed(child),
+            ServedEvent::ChildCommitted(ChildCreation {
+                child,
+                parent,
+                name,
+            }) => InstanceEvent::ChildCommitted(crate::ChildCommit {
+                child,
+                parent,
+                name,
+            }),
+            ServedEvent::BlockDrag {
+                block_id,
+                block_type,
+            } => InstanceEvent::BlockDrag(crate::BlockDrag {
+                block_id,
+                block_type,
+            }),
         };
-        crate::events::emit(
-            app_id,
-            instance,
-            InstanceEvent::Action(EditorAction::OpenBlock(open)),
-        );
+        crate::events::emit(app_id, instance, event);
     }
 
-    fn command(
-        &self,
-        app_id: &str,
-        instance: EditorInstanceId,
-        block: Uuid,
-        command: be_sdk_api::BlockCommand,
-    ) {
-        crate::events::emit(
-            app_id,
+    fn copy(&self, app_id: &str, instance: EditorInstanceId, clip: ClipOffer) {
+        host::copy(host::CopiedClip {
+            app_id: app_id.to_owned(),
             instance,
-            InstanceEvent::Action(EditorAction::Command { id: block, command }),
-        );
+            serial: clip.serial,
+            items: clip.items,
+        });
     }
 
-    fn artifact_watch(&self, app_id: &str, instance: EditorInstanceId, blocks: Vec<Uuid>) {
-        crate::events::emit(app_id, instance, InstanceEvent::ArtifactWatch(blocks));
+    fn paste(&self) {
+        host::request_paste();
+    }
+
+    fn report_failure(&self, message: String) {
+        be_host_base::notices::report(message);
     }
 
     fn pick_file(

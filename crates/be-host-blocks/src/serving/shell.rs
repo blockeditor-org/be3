@@ -1,16 +1,22 @@
 //! What an instance tells the shell that the host keeps of it apart from its screens
 //! (`Serving::shell_message`).
 
-use be_sdk_api::{EditorInstanceId, shell_types::ShellMessage};
+use be_sdk_api::{
+    EditorInstanceId, MenuEntry,
+    shell_types::{DragStart, MenuSet, ShellMessage},
+};
+use uuid::Uuid;
 
-use super::Serving;
+use super::{Focus, ServedEvent, Serving, ServingHost};
 
 impl Serving {
-    /// Keeps what `message` says of `instance` apart from its screens (its dialog, card, pick
-    /// and artifact), answering whether that changed what the host shows; hands back any other
-    /// message for the host to take.
+    /// Takes what `message` says of `instance` apart from its screens: keeps its menus, dialog,
+    /// card, pick and artifact, and hands the host what it did (`ServingHost`), answering
+    /// whether that changed what the host shows; hands back a message about its screens for
+    /// the host to take.
     pub fn shell_message(
         &mut self,
+        host: &impl ServingHost,
         instance: EditorInstanceId,
         message: ShellMessage,
     ) -> Result<bool, ShellMessage> {
@@ -18,6 +24,68 @@ impl Serving {
             return Ok(false);
         };
         match message {
+            ShellMessage::Details => host.emit(&self.app_id, instance, ServedEvent::Details),
+            ShellMessage::Menu(MenuSet { view, items }) => match MenuEntry::nest(items.clone()) {
+                Ok(menu) => {
+                    match menu.is_empty() {
+                        true => served.state.menus.remove(&view),
+                        false => served.state.menus.insert(view, menu),
+                    };
+                    host.emit(&self.app_id, instance, ServedEvent::Menu { view, items });
+                }
+                Err(_) => return Ok(false),
+            },
+            ShellMessage::Copy(clip) => {
+                host.copy(&self.app_id, instance, clip);
+                return Ok(false);
+            }
+            ShellMessage::Paste => {
+                host.paste();
+                return Ok(false);
+            }
+            ShellMessage::DragBlock(DragStart {
+                block_id,
+                block_type,
+            }) => host.emit(
+                &self.app_id,
+                instance,
+                ServedEvent::BlockDrag {
+                    block_id: Uuid::from_bytes(block_id),
+                    block_type: Uuid::from_bytes(block_type),
+                },
+            ),
+            ShellMessage::LeaveFrame => host.emit(&self.app_id, instance, ServedEvent::Leaving),
+            ShellMessage::ReportFailure(message) => {
+                host.report_failure(message);
+                return Ok(false);
+            }
+            ShellMessage::ChangeView(change) => {
+                host.emit(&self.app_id, instance, ServedEvent::ViewChange(change))
+            }
+            ShellMessage::Focused(focus) => {
+                let focus = Focus {
+                    block: focus.block_id.map(|block_id| {
+                        (
+                            Uuid::from_bytes(block_id),
+                            Uuid::from_bytes(focus.block_type),
+                        )
+                    }),
+                    editor: focus.editor.map(Uuid::from_bytes),
+                    via: focus.via.into_iter().map(Uuid::from_bytes).collect(),
+                };
+                host.emit(&self.app_id, instance, ServedEvent::Focused(focus));
+            }
+            ShellMessage::DismissChild(child) => {
+                host.emit(&self.app_id, instance, ServedEvent::ChildDismissed(child))
+            }
+            ShellMessage::CloseChild(child) => {
+                host.emit(&self.app_id, instance, ServedEvent::ChildClosed(child))
+            }
+            ShellMessage::CommitChild(creation) => host.emit(
+                &self.app_id,
+                instance,
+                ServedEvent::ChildCommitted(creation),
+            ),
             ShellMessage::HandlesDismiss(handles) => {
                 let changed = served.state.dialog.handles_dismiss != handles;
                 served.state.dialog.handles_dismiss = handles;

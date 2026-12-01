@@ -136,6 +136,40 @@ impl Default for ServingMail {
     }
 }
 
+/// Something an instance did that the host acts on (`ServingHost::emit`).
+pub enum ServedEvent {
+    /// It asked the host to open a block.
+    OpenBlock(be_sdk_api::blocks::OpenRequest),
+    /// It asked the host to run a command on a block.
+    Command {
+        block: Uuid,
+        command: be_sdk_api::BlockCommand,
+    },
+    /// The artifact blocks it watches now.
+    ArtifactWatch(Vec<Uuid>),
+    /// It asked to show the details of what it shows.
+    Details,
+    /// It set a view's frame menu.
+    Menu {
+        view: be_sdk_api::ViewId,
+        items: Vec<be_sdk_api::MenuItem>,
+    },
+    /// It asked to leave the frame it is shown in.
+    Leaving,
+    /// It asked the host to move its view.
+    ViewChange(be_sdk_api::ViewChange),
+    /// Where its focus is now.
+    Focused(Focus),
+    /// The person asked to dismiss a child it shows as a dialog.
+    ChildDismissed(be_sdk_api::ChildId),
+    /// The person asked to close a child it placed.
+    ChildClosed(be_sdk_api::ChildId),
+    /// It made a block of a child it placed.
+    ChildCommitted(be_sdk_api::shell_types::ChildCreation),
+    /// It started dragging a block out of itself.
+    BlockDrag { block_id: Uuid, block_type: Uuid },
+}
+
 /// Saves a file the person names (`ServingHost::file_saver`), and hands on how that went.
 pub type FileSaver =
     Box<dyn FnOnce(be_sdk_api::SavedFile, Box<dyn FnOnce(be_sdk_api::FileSave) + Send>) + Send>;
@@ -143,23 +177,19 @@ pub type FileSaver =
 /// What the serving code (`Serving`) reaches of the host that runs it, apart from the block
 /// stack: what the host that runs it keeps (be-host-runtime's `Outside`).
 pub trait ServingHost {
-    /// The instance asked the host to open a block.
-    fn open_block(
+    /// Something `instance` did that the host acts on.
+    fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent);
+    /// It offered what it copied (`shell-message.copy`).
+    fn copy(
         &self,
         app_id: &str,
         instance: EditorInstanceId,
-        request: be_sdk_api::blocks::OpenRequest,
+        clip: be_sdk_api::shell_types::ClipOffer,
     );
-    /// The instance asked the host to run a command on a block.
-    fn command(
-        &self,
-        app_id: &str,
-        instance: EditorInstanceId,
-        block: Uuid,
-        command: be_sdk_api::BlockCommand,
-    );
-    /// The artifact blocks the instance watches now.
-    fn artifact_watch(&self, app_id: &str, instance: EditorInstanceId, blocks: Vec<Uuid>);
+    /// It asked for what the person pastes.
+    fn paste(&self);
+    /// It reported a failure for the person to see.
+    fn report_failure(&self, message: String);
     /// Asks the person to pick a file.
     fn pick_file(
         &self,
@@ -334,7 +364,7 @@ impl InstanceBlocks {
                 be_host_stack::revisions::release(block);
             }
         }
-        host.artifact_watch(app_id, instance, Vec::new());
+        host.emit(app_id, instance, ServedEvent::ArtifactWatch(Vec::new()));
         self.held.clear();
         self.shows.clear();
         self.blocks_due = true;
