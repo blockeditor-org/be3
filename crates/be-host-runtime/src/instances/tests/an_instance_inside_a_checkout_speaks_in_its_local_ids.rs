@@ -62,11 +62,11 @@ fn an_instance_inside_a_checkout_speaks_in_its_local_ids() {
         false,
     );
     let instances = placed_on(copy, TextContent::CONTENT_TYPE);
-    let scope = instances.scope(INSTANCE);
+    let scope = instances.serving.scope(INSTANCE);
 
     let mut query = BlockQuery::Block(copy.into_bytes());
     let mut answer = info(copy, checkout, vec![copy, elsewhere]);
-    Instances::translated(scope, false, |visit| {
+    Serving::translated(scope, false, |visit| {
         query.visit_block_ids(visit);
         answer.visit_block_ids(visit);
     });
@@ -84,7 +84,7 @@ fn an_instance_inside_a_checkout_speaks_in_its_local_ids() {
         owner_only: false,
     };
     let mut created = create(local);
-    Instances::translated(scope, true, |visit| created.visit_block_ids(visit));
+    Serving::translated(scope, true, |visit| created.visit_block_ids(visit));
     assert_eq!(format!("{created:?}"), format!("{:?}", create(copy)));
 
     let outside = placed_on(elsewhere, TextContent::CONTENT_TYPE);
@@ -94,7 +94,7 @@ fn an_instance_inside_a_checkout_speaks_in_its_local_ids() {
         command: be_sdk_api::BlockCommand::SetParent(BlockLocation::Block(checkout.into_bytes())),
     };
     let mut unscoped = set_parent();
-    Instances::translated(outside.scope(INSTANCE), true, |visit| {
+    Serving::translated(outside.serving.scope(INSTANCE), true, |visit| {
         unscoped.visit_block_ids(visit);
     });
     assert_eq!(

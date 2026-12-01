@@ -41,7 +41,7 @@ fn an_instance_that_stops_keeps_no_opening_waiting() {
         "the opening waits"
     );
 
-    instances.withdraw_all(INSTANCE);
+    instances.serving.withdraw_all(INSTANCE);
     assert!(
         instances.serving.services.openings.is_empty(),
         "a stopped instance's opening still waits"

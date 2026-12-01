@@ -2249,7 +2249,7 @@ Each step lands on its own.
              hands on only the close: its repaints (honoured, a root showing an artifact's
              settings never settles), a copy, a paste, the pointer grab, full screen and file
              picks are dropped under the root, and a pick's slot dropped leaves the app's pick
-             unanswered (be-host-runtime's `instances/services.rs`).
+             unanswered (be-host-blocks' `serving/services.rs`).
            - Left: no test shows a program window that minimized itself coming back when the
              desktop shows it again from its chip, under the root or under be-host.
            - 4g7e3e. Built: be-host closed with a program window open answers drive's `close`.
@@ -3131,27 +3131,19 @@ Each step lands on its own.
          fetches, the epoch, owners, early shows, accepted and relayed ops) into `Serving`
          (`Instances::serving`).
        - 5e1c. Built: what the impls in `instances/blocks.rs`, `services.rs` and `network.rs`
-         reach besides the block stack is `Serving`'s or asked through a trait, still in
-         be-host-runtime:
-         - (a) `Serving::blocks` holds each instance's `InstanceBlocks`, with its role, beside
-           `Instances::entries` (which keeps the screens): an instance taken in adds both and
-           `Instances::remove` removes both. What reads an instance's blocks alone is an
-           `InstanceBlocks` method (`offer_blocks`, `relay_frames`, `awaits_content` and the
-           like).
-         - (b) `Serving::mail` is a `host::Desk<Serving>` with the head reads, names reads,
-           service answers and fetches arrived, heard by `Serving` (`head_read`, `names_read`,
-           `service_answered`, `arrived`, with `local` and `scoped`); `Instances::mail` keeps
-           the audio changes, and `pending` and `take_answers` deliver both desks.
-         - (c) `ServingHost`, which `Outside` (the shell, its phone layout and the instances
-           gone) implements, covers what stays outside: the events (`open_block`, `command`,
-           `artifact_watch`), `pick_file`, `is_shell` and `set_phone_layout`, and `gone`.
-           Whether a block is editable and an instance's scope need nothing outside (the
-           stack and `Serving::blocks`), so they are not in it.
-       - 5e1d. (d) The impls move onto `Serving` in be-host-blocks, reaching the rest through
-         5e1c's trait; be-host-runtime's `Instances` calls them. Still on `Instances` and moving
-         with them: `editable`, `scope`, `translated`, `hosting`, `previewing`, `created_by`,
-         `can_view`, `refuse` and the answering helpers, `preview_ended`, `fetch_ended`,
-         `forget_fetches`, `act_on` and `replica_frame`.
+         reached besides the block stack became `Serving`'s or was asked through a trait, still
+         in be-host-runtime: `Serving::blocks` holds each instance's `InstanceBlocks` with its
+         role, `Serving::mail` is a `host::Desk<Serving>`, and `ServingHost` covers what stays
+         outside.
+       - 5e1d. Built: be-host-blocks' `serving` module holds `Serving`, `InstanceBlocks`,
+         `ServingHost`, `InstanceRole` and `EditorBlock` (which be-host-runtime re-exports),
+         and the impls (`serving/blocks.rs`, `services.rs`, `network.rs`). Each call that reaches
+         the host takes it as `&mut impl ServingHost`; the dispatcher's `BlockStore` is a
+         `Store` of the `Serving` and the host. be-host-runtime keeps `Outside`, its
+         `ServingHost` (the shell, its phone layout, the instances gone, emitting their events,
+         picking a file), and `Instances` hands each call on (`instances/serving.rs`).
+         Not covered by `ServingHost` yet, which the stack's instance cannot do itself:
+         `host::save_file` (services) and `platform::open_link` (network).
      - 5e2 on: `be3:stack`'s editor calls, served from be-host-blocks in the stack's instance.
    - 5f. The core in the stack: what `HostCore` keeps of the block stack (accounts and sign-in,
      the keys and recovery, organizations, sessions, invitations, contacts, share links, the
