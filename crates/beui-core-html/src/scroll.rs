@@ -99,6 +99,22 @@ pub fn reveal(node: NodeId) {
     reveal_part(node, None);
 }
 
+/// The position of the nearest scroll around `node`, not counting `node` itself.
+pub fn enclosing(node: NodeId) -> Option<ScrollPosition> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::dom::nodes_above(crate::dom::dom(node))
+            .into_iter()
+            .filter(|viewer| *viewer != node)
+            .find_map(|viewer| find(viewer)?.position())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = node;
+        None
+    }
+}
+
 /// Brings the part of `node` that `part` takes (fractions of its size) into view in the
 /// scrolls around it, or the whole node where `part` is `None`; a canvas reveals the node.
 pub fn reveal_part(node: NodeId, part: Option<Rect>) {

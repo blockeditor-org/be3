@@ -1,36 +1,43 @@
-//! `Roving<K>`: what a keyed composite of focusable items shares, the tree's rows and the tile
-//! grid's tiles (plans/controls_not_built_on_button.md, step 2, builds `CompositeItem` on it):
-//! one Tab stop at the focused item (the selected one, else the first), the focus kept on an
-//! item when the one holding it is taken away, typing to jump, each item's node, its menu, and
-//! the collection's paste listener that pastes into the focused item's key.
+//! `Roving<K>`: what a keyed composite of focusable items shares (a tree's rows, a tile grid's
+//! tiles, a calendar's cells, a list box's options, tabs and radio buttons): one Tab stop at
+//! the focused item (the selected one, else the first), the focus kept on an item when the one
+//! holding it is taken away, items that are disabled skipped, the arrow keys that walk the
+//! items, typing to jump, each item's node, its menu, and the collection's paste listener
+//! that pastes into the focused item's key. `CompositeItem` is one item.
 
 use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::hash::Hash;
 
+use accesskit::{Node, Role, Toggled};
+
 use crate::context_menu::ContextMenu;
 use crate::menu::MenuItem;
 use crate::menu_popup::MenuStyle;
-use crate::tree::{TreeMenu, TreeMenus};
 use crate::typeahead::Typeahead;
+use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::ClipItem;
+use beui_view::types::{ClipItem, CursorIcon, Key, KeyPress, PointerPress, Rect, Vec2};
 
-/// The roving focus of a keyed composite.
-pub(crate) struct Roving<K: 'static> {
+/// The roving focus of a keyed composite, which each of its `CompositeItem`s takes.
+pub struct Roving<K: 'static> {
     keys: Memo<Vec<K>>,
     /// The item that has the keyboard, or that it was sent to.
-    pub(crate) focus: Signal<Option<K>>,
+    focus: Signal<Option<K>>,
     /// Whether each item has the focus (`Interactive`'s `focused`).
-    pub(crate) focused: Selector<Option<K>>,
+    focused: Selector<Option<K>>,
     /// Which item is the Tab stop.
-    pub(crate) tab_stops: Selector<Option<K>>,
-    /// Where the focused item was among `keys`, for an item taken away to hand the focus to
+    tab_stops: Selector<Option<K>>,
+    /// Where the focused item is among `keys`, for an item taken away to hand the focus to
     /// the one now in its place.
     at: StoredCell<usize>,
     typeahead: Stored<RefCell<Typeahead>>,
     nodes: Stored<RefCell<HashMap<K, NodeRef>>>,
+    disabled: Option<Func<K, bool>>,
+    follow: Callback<K>,
+    /// The window's size, a page where no scroll is around the items.
+    window: Memo<Vec2>,
 }
 
 impl<K> Clone for Roving<K> {
@@ -41,24 +48,81 @@ impl<K> Clone for Roving<K> {
 
 impl<K> Copy for Roving<K> {}
 
-/// One item's menu, as its collection's `menu` gives it.
-#[derive(Clone)]
-pub struct TreeRowMenu {
-    pub(crate) items: Run<MenuItem>,
-    pub(crate) style: MenuStyle,
+/// What a `Roving` does beyond moving the focus.
+pub struct RovingOptions<K: 'static> {
+    /// Whether an item is disabled: never the Tab stop, and skipped by the arrow keys and
+    /// typing. Its `CompositeItem` reads as disabled and ignores presses.
+    pub disabled: Option<Func<K, bool>>,
+    /// Told the item the arrow keys or typing moved the focus to, for a composite whose
+    /// selection follows the focus (tabs, a radio group).
+    pub follow: Callback<K>,
+}
+
+impl<K> Default for RovingOptions<K> {
+    fn default() -> Self {
+        Self {
+            disabled: None,
+            follow: Callback::empty(),
+        }
+    }
+}
+
+/// How a composite's items are laid out, which says what the arrow keys do.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RovingLayout {
+    /// One column: Up and Down move an item, PageUp and PageDown a scroll's height of them.
+    Column,
+    /// One row: Left and Right move an item.
+    Row,
+    /// A line either pair of arrows walks (a radio group).
+    Line,
+    /// A grid of this many columns, filled a row at a time: Left and Right move an item, Up
+    /// and Down a row.
+    Columns(usize),
+    /// Items that wrap into rows wherever the width runs out (a tile grid): Left and Right
+    /// move an item, Up and Down to the nearest in the row above or below as laid out, PageUp
+    /// and PageDown a scroll's height of rows.
+    Wrapped,
+}
+
+/// The arrow keys a composite takes: its layout, and whether a move past either end wraps to
+/// the other (a layout that wraps has no pages). Home and End always reach the first and last
+/// item.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Navigation {
+    pub layout: RovingLayout,
+    pub wrap: bool,
+}
+
+impl Navigation {
+    pub fn new(layout: RovingLayout) -> Self {
+        Self {
+            layout,
+            wrap: false,
+        }
+    }
+
+    pub fn wrapping(layout: RovingLayout) -> Self {
+        Self { layout, wrap: true }
+    }
 }
 
 impl<K: Clone + Eq + Hash + 'static> Roving<K> {
-    pub(crate) fn new(keys: Memo<Vec<K>>, selected: Memo<Option<K>>) -> Self {
+    /// The roving focus of the items `keys` names, in order. With no item focused, the Tab
+    /// stop is `selected`, else the first item.
+    pub fn new(keys: Memo<Vec<K>>, selected: Memo<Option<K>>, options: RovingOptions<K>) -> Self {
+        let RovingOptions { disabled, follow } = options;
         let focus = create_signal(None::<K>);
+        let enabled = move |key: &K| disabled.is_none_or(|disabled| !disabled.call(key.clone()));
         let tab_stop = create_memo(move || {
-            let keys = keys.get();
-            let present = |key: Option<K>| key.filter(|key| keys.contains(key));
-            present(focus.get())
-                .or_else(|| present(selected.get()))
-                .or_else(|| keys.first().cloned())
+            keys.with(|keys| {
+                let present = |key: Option<K>| key.filter(|key| keys.contains(key) && enabled(key));
+                present(focus.get())
+                    .or_else(|| present(selected.get()))
+                    .or_else(|| keys.iter().find(|key| enabled(key)).cloned())
+            })
         });
-        let keyed = Self {
+        let roving = Self {
             keys,
             focus,
             focused: create_selector(move || focus.get()),
@@ -66,18 +130,55 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             at: StoredCell::new(0),
             typeahead: store(RefCell::default()),
             nodes: store(RefCell::default()),
+            disabled,
+            follow,
+            window: use_viewport_size(),
         };
         create_effect(move || {
             if focus.with(Option::is_none) {
-                keyed.typeahead.value().borrow_mut().clear();
+                roving.typeahead.value().borrow_mut().clear();
             }
         });
-        keyed
+        // Items put in or taken out before the focused one move it.
+        create_effect(move || {
+            keys.with(|keys| {
+                let held = focus.get_untracked();
+                if let Some(at) = held.and_then(|held| keys.iter().position(|key| *key == held)) {
+                    roving.at.set(at);
+                }
+            });
+        });
+        roving
+    }
+
+    /// The item with the keyboard, or that it was sent to, read tracked.
+    pub fn focused(&self) -> Option<K> {
+        self.focus.get()
+    }
+
+    /// Sends the keyboard to the item of `key`, or lets the composite give it up with `None`.
+    pub fn focus(&self, key: Option<K>) {
+        self.focus.set(key);
+    }
+
+    /// Whether the item of `key` is the composite's Tab stop.
+    pub fn is_tab_stop(&self, key: &K) -> Memo<bool> {
+        self.tab_stops.memo(Some(key.clone()))
+    }
+
+    /// Whether the item of `key` is disabled, read tracked.
+    pub fn is_disabled(&self, key: &K) -> bool {
+        self.disabled
+            .is_some_and(|disabled| disabled.call(key.clone()))
+    }
+
+    fn enabled(&self, key: &K) -> bool {
+        !untrack(|| self.is_disabled(key))
     }
 
     /// Hears an item's node take or lose the focus. One that loses it because it was taken
-    /// away hands it to the item now in its place (or the last), as a list a row is deleted
-    /// from keeps the keyboard.
+    /// away hands it to the enabled item now in its place (or the nearest before it), as a
+    /// list a row is deleted from keeps the keyboard.
     pub(crate) fn track(&self, key: &K, has_focus: bool) {
         let keys = self.keys.get_untracked();
         if has_focus {
@@ -91,17 +192,187 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             return;
         }
         let taken = !keys.contains(key);
-        let next = taken
-            .then(|| {
-                keys.get(self.at.get().min(keys.len().saturating_sub(1)))
-                    .cloned()
-            })
-            .flatten();
+        let next = match taken && !keys.is_empty() {
+            true => {
+                let at = self.at.get().min(keys.len() - 1);
+                // The enabled item nearest its place, after it first.
+                (at..keys.len())
+                    .chain((0..at).rev())
+                    .find(|at| self.enabled(&keys[*at]))
+                    .map(|at| keys[at].clone())
+            }
+            false => None,
+        };
         self.focus.set(next);
     }
 
-    /// Jumps to the next item whose label starts with what was typed (`Typeahead`).
-    pub(crate) fn typeahead(&self, key: &K, text: &str, label: impl Fn(&K) -> String) {
+    /// Moves the focus to `key` from the keyboard: the composite's selection follows it where
+    /// its options ask.
+    pub fn go(&self, key: K) {
+        self.focus.set(Some(key.clone()));
+        self.follow.call(key);
+    }
+
+    /// Takes the arrow keys, Home and End (and PageUp and PageDown where `navigation`'s
+    /// layout pages) on the item of `from`, moving the focus as `navigation` says. Answers
+    /// whether the key was one of them, as an `on_key` does; a press past an end without
+    /// wrapping is taken and stays.
+    pub fn navigate(&self, from: &K, press: &KeyPress, navigation: Navigation) -> bool {
+        if press.modifiers.ctrl || press.modifiers.alt {
+            return false;
+        }
+        let Some(to) = self.target(from, press.key, navigation) else {
+            return false;
+        };
+        if press.pressed && to != *from {
+            self.go(to);
+        }
+        true
+    }
+
+    /// The item `key` moves to from `from`, if `navigation` takes `key`.
+    pub fn target(&self, from: &K, key: Key, navigation: Navigation) -> Option<K> {
+        let keys = self.keys.get_untracked();
+        let index = keys.iter().position(|candidate| candidate == from)?;
+        let Navigation { layout, wrap } = navigation;
+        let (along, across) = match layout {
+            RovingLayout::Column => ((Key::ArrowUp, Key::ArrowDown), None),
+            RovingLayout::Row => ((Key::ArrowLeft, Key::ArrowRight), None),
+            RovingLayout::Line | RovingLayout::Columns(_) | RovingLayout::Wrapped => (
+                (Key::ArrowLeft, Key::ArrowRight),
+                Some((Key::ArrowUp, Key::ArrowDown)),
+            ),
+        };
+        let pages = !wrap && matches!(layout, RovingLayout::Column | RovingLayout::Wrapped);
+        let moved = match key {
+            key if key == along.0 => self.step(&keys, index, false, wrap),
+            key if key == along.1 => self.step(&keys, index, true, wrap),
+            key if across.is_some_and(|across| key == across.0 || key == across.1) => {
+                let forward = across.is_some_and(|across| key == across.1);
+                match layout {
+                    RovingLayout::Columns(columns) => self.leap(&keys, index, forward, columns),
+                    RovingLayout::Wrapped => self.beside(&keys, index, forward).unwrap_or(index),
+                    _ => self.step(&keys, index, forward, wrap),
+                }
+            }
+            Key::Home => self.edge(&keys, false).unwrap_or(index),
+            Key::End => self.edge(&keys, true).unwrap_or(index),
+            Key::PageUp if pages => self.page(&keys, index, false, layout),
+            Key::PageDown if pages => self.page(&keys, index, true, layout),
+            _ => return None,
+        };
+        Some(keys[moved].clone())
+    }
+
+    /// The next enabled item from `index` one way, wrapping past the end with `wrap`, else
+    /// `index` itself.
+    fn step(&self, keys: &[K], index: usize, forward: bool, wrap: bool) -> usize {
+        let count = keys.len();
+        let mut at = index;
+        for _ in 1..count {
+            at = match (forward, wrap) {
+                (true, _) if at + 1 < count => at + 1,
+                (false, _) if at > 0 => at - 1,
+                (true, true) => 0,
+                (false, true) => count - 1,
+                (_, false) => return index,
+            };
+            if self.enabled(&keys[at]) {
+                return at;
+            }
+        }
+        index
+    }
+
+    /// The nearest enabled item `columns` on (or back), stepping a row at a time, else `index`.
+    fn leap(&self, keys: &[K], index: usize, forward: bool, columns: usize) -> usize {
+        let columns = columns.max(1);
+        let mut at = index;
+        loop {
+            at = match forward {
+                true if at + columns < keys.len() => at + columns,
+                false if at >= columns => at - columns,
+                _ => return index,
+            };
+            if self.enabled(&keys[at]) {
+                return at;
+            }
+        }
+    }
+
+    /// The first (or with `last`, the last) enabled item.
+    fn edge(&self, keys: &[K], last: bool) -> Option<usize> {
+        match last {
+            false => keys.iter().position(|key| self.enabled(key)),
+            true => keys.iter().rposition(|key| self.enabled(key)),
+        }
+    }
+
+    /// The item a scroll's height of items (or rows) on from `index`: as many as the nearest
+    /// scroll around the item shows (the window, with none), at least one, stopping at the
+    /// ends.
+    fn page(&self, keys: &[K], index: usize, forward: bool, layout: RovingLayout) -> usize {
+        let node = self.node_of(&keys[index]);
+        let height = node
+            .and_then(|node| measure(node).get_untracked())
+            .map_or(0.0, |measured| measured.rect.height());
+        let shown = node
+            .and_then(|node| node.enclosing_scroll())
+            .map_or_else(|| self.window.get_untracked().y, |scroll| scroll.viewport);
+        let count = match height > 0.0 {
+            true => ((shown / height).floor() as usize).max(1),
+            false => 1,
+        };
+        let mut at = index;
+        for _ in 0..count {
+            let next = match layout {
+                RovingLayout::Wrapped => self.beside(keys, at, forward),
+                _ => Some(self.step(keys, at, forward, false)).filter(|next| *next != at),
+            };
+            match next {
+                Some(next) => at = next,
+                None => break,
+            }
+        }
+        at
+    }
+
+    /// The enabled item in the row above (or below) the item at `index` whose middle is
+    /// nearest its own, as laid out: items wrap at whatever width the composite has.
+    fn beside(&self, keys: &[K], index: usize, forward: bool) -> Option<usize> {
+        let rect = |key: &K| -> Option<Rect> {
+            let node = self.node_of(key)?;
+            Some(measure(node).get_untracked()?.rect)
+        };
+        let from = rect(&keys[index])?;
+        let rows = |other: Rect| match forward {
+            false => other.bottom() <= from.top() + 0.5,
+            true => other.top() >= from.bottom() - 0.5,
+        };
+        let candidates: Vec<(usize, Rect)> = keys
+            .iter()
+            .enumerate()
+            .filter(|(_, key)| self.enabled(key))
+            .filter_map(|(at, key)| Some((at, rect(key)?)))
+            .filter(|(_, other)| rows(*other))
+            .collect();
+        // The nearest row that way, then the item in it nearest across.
+        let row = candidates
+            .iter()
+            .map(|(_, other)| (other.center().y - from.center().y).abs())
+            .fold(f32::INFINITY, f32::min);
+        candidates
+            .into_iter()
+            .filter(|(_, other)| ((other.center().y - from.center().y).abs() - row).abs() < 0.5)
+            .min_by(|(_, left), (_, right)| {
+                let across = |other: &Rect| (other.center().x - from.center().x).abs();
+                across(left).total_cmp(&across(right))
+            })
+            .map(|(at, _)| at)
+    }
+
+    /// Jumps to the next enabled item whose label starts with what was typed (`Typeahead`).
+    pub fn typeahead(&self, key: &K, text: &str, label: impl Fn(&K) -> String) {
         let keys = self.keys.get_untracked();
         let Some(index) = keys.iter().position(|candidate| candidate == key) else {
             return;
@@ -110,16 +381,19 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             .typeahead
             .value()
             .borrow_mut()
-            .matched(text, index, keys.len(), |at| untrack(|| label(&keys[at])));
+            .matched(text, index, keys.len(), |at| match self.enabled(&keys[at]) {
+                true => untrack(|| label(&keys[at])),
+                false => String::new(),
+            });
         if let Some(matched) = matched {
-            self.focus.set(Some(keys[matched].clone()));
+            self.go(keys[matched].clone());
         }
     }
 
     /// Takes pastes on `at` in the formats `pastes` names for the focused item, which
     /// `on_paste` hears with its key: one listener for the collection, which the paste reaches
     /// along the focus path.
-    pub(crate) fn listen_pastes(
+    pub fn listen_pastes(
         &self,
         at: NodeRef,
         pastes: Option<Func<K, Vec<String>>>,
@@ -139,7 +413,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
     }
 
     /// Keeps `node` as the item `key`'s while the current scope lives.
-    pub(crate) fn hold_node(&self, key: K, node: NodeRef) {
+    fn hold_node(&self, key: K, node: NodeRef) {
         let nodes = self.nodes;
         nodes.value().borrow_mut().insert(key.clone(), node);
         on_cleanup(move || {
@@ -153,20 +427,208 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         });
     }
 
-    pub(crate) fn node_of(&self, key: &K) -> Option<NodeId> {
+    /// The node of the item of `key`, while it is built.
+    pub fn node_of(&self, key: &K) -> Option<NodeId> {
         self.nodes
             .with(|nodes| nodes.borrow().get(key).and_then(NodeRef::try_get))
     }
 }
 
+/// What a `CompositeItem`'s face is drawn from: the same state a `ButtonHandle` gives.
+#[derive(Clone, Copy)]
+pub struct CompositeItemHandle {
+    pub hovered: ReadSignal<bool>,
+    pub pointed: ReadSignal<bool>,
+    pub active: ReadSignal<bool>,
+    pub focused: ReadSignal<bool>,
+    pub disabled: Memo<bool>,
+    pub label: Memo<String>,
+}
+
+/// One focusable item of a composite (a grid cell, a list box option, a tab, a radio button,
+/// a tree item), whose Tab stop and focus its `Roving` sets: it takes no focus of its own.
+///
+/// A press, or Space, reports `on_click`. Enter and a second press report `on_activate`, for
+/// an item that opens, else Enter reports `on_click`. `on_key` hears keys first, for the
+/// composite's own (its `Roving::navigate`), and `on_text` what is typed, for its typeahead.
+/// The item's node has `role` and the typed state given; one its `Roving` calls disabled
+/// reads as disabled and ignores presses.
+#[component]
+pub fn CompositeItem<K>(
+    roving: Roving<K>,
+    item_key: K,
+    role: Role,
+    #[prop(default = String::new())] label: Prop<String>,
+    #[prop(default = String::new())] description: Prop<String>,
+    #[prop(default = None)] selected: Prop<Option<bool>>,
+    #[prop(default = None)] toggled: Prop<Option<bool>>,
+    #[prop(default = None)] expanded: Prop<Option<bool>>,
+    /// The item's level in a tree, from 1.
+    #[prop(default = None)]
+    level: Prop<Option<usize>>,
+    #[prop(default = None)] cursor: Prop<Option<CursorIcon>>,
+    on_click: Callback<()>,
+    on_activate: Callback<()>,
+    on_key: Callback<KeyPress, bool>,
+    on_text: Callback<String>,
+    #[prop(children)] content: Option<Render<CompositeItemHandle, NodeId>>,
+) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    let hovered = create_signal(false);
+    let pointed = create_signal(false);
+    let active = create_signal(false);
+    let has_focus = create_signal(false);
+    let label = create_memo(move || label.get());
+    let disabled = create_memo({
+        let key = item_key.clone();
+        move || roving.is_disabled(&key)
+    });
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(role);
+        label.with(|label| {
+            if !label.is_empty() {
+                node.set_label(label.clone());
+            }
+        });
+        description.with(|description| {
+            if !description.is_empty() {
+                node.set_description(description.clone());
+            }
+        });
+        if let Some(selected) = selected.get() {
+            node.set_selected(selected);
+        }
+        if let Some(toggled) = toggled.get() {
+            node.set_toggled(Toggled::from(toggled));
+        }
+        if let Some(expanded) = expanded.get() {
+            node.set_expanded(expanded);
+        }
+        if let Some(level) = level.get() {
+            node.set_level(level);
+        }
+        if disabled.get() {
+            node.set_disabled();
+        }
+        node
+    }));
+    let face = content.map(|content| {
+        content.call(CompositeItemHandle {
+            hovered: hovered.read_only(),
+            pointed: pointed.read_only(),
+            active: active.read_only(),
+            focused: has_focus.read_only(),
+            disabled,
+            label,
+        })
+    });
+    let built = NodeRef::new();
+    roving.hold_node(item_key.clone(), built);
+    let click = move || {
+        if !disabled.get_untracked() {
+            on_click.call(());
+        }
+    };
+    let activate = move || {
+        if disabled.get_untracked() {
+            return;
+        }
+        match on_activate.is_empty() {
+            true => on_click.call(()),
+            false => on_activate.call(()),
+        }
+    };
+    let keys = move |press: KeyPress| {
+        if on_key.call(press.clone()) {
+            return true;
+        }
+        let plain = !press.modifiers.ctrl && !press.modifiers.alt;
+        match press.key {
+            Key::Enter if plain && !on_activate.is_empty() => {
+                if press.pressed {
+                    activate();
+                }
+                true
+            }
+            _ => false,
+        }
+    };
+    // Space, and Enter without `on_activate`, click as on a button.
+    let key_click = match on_click.is_empty() && on_activate.is_empty() {
+        true => Callback::empty(),
+        false => Callback::new(move |()| click()),
+    };
+    let (blur_key, focus_key) = (item_key.clone(), item_key);
+    view! {
+        <Interactive
+            @node_ref=&built
+            focusable=true
+            tab_stop={roving.tab_stops.memo(Some(focus_key.clone()))}
+            focused={roving.focused.memo(Some(focus_key))}
+            cursor
+            on_focus_change={move |now: bool| {
+                has_focus.set(now);
+                roving.track(&blur_key, now);
+            }}
+            on_activate={key_click}
+            on_click_at={move |press: PointerPress| match press.clicks >= 2 && !on_activate.is_empty() {
+                true => activate(),
+                false => click(),
+            }}
+            on_key={keys}
+            on_text={on_text}
+            on_hover_change={hovered}
+            on_pointed_change={pointed}
+            on_active_change={active}
+            children={face}
+        />
+    }
+}
+
+/// A keyed collection's menus, one per item (a tree's rows, a tile grid's tiles).
+pub struct ItemMenus<K> {
+    pub(crate) style: MenuStyle,
+    pub(crate) menu: Func<K, Option<ItemMenu>>,
+}
+
+impl<K> ItemMenus<K> {
+    pub fn new(style: MenuStyle, menu: Func<K, Option<ItemMenu>>) -> Self {
+        Self { style, menu }
+    }
+}
+
+impl<K> Clone for ItemMenus<K> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<K> Copy for ItemMenus<K> {}
+
+/// What an item's menu holds, as its collection's `menu` gives it.
+pub struct ItemMenu {
+    pub items: Children<MenuItem>,
+}
+
+impl ChildValue for ItemMenu {}
+
+/// One item's menu, built: what its context menu and a More button open.
+#[derive(Clone)]
+pub struct ItemContextMenu {
+    pub(crate) items: Run<MenuItem>,
+    pub(crate) style: MenuStyle,
+}
+
 /// Item `key`'s menu, from its collection's `menu`.
 pub(crate) fn menu_of<K: Clone + 'static>(
-    menus: Option<TreeMenus<K>>,
+    menus: Option<ItemMenus<K>>,
     key: &K,
-) -> Option<TreeRowMenu> {
+) -> Option<ItemContextMenu> {
     let menus = menus?;
-    let TreeMenu { items } = menus.menu.call(key.clone())?;
-    Some(TreeRowMenu {
+    let ItemMenu { items } = menus.menu.call(key.clone())?;
+    Some(ItemContextMenu {
         items: items.into_run(),
         style: menus.style,
     })
@@ -174,10 +636,10 @@ pub(crate) fn menu_of<K: Clone + 'static>(
 
 /// `face` with `menu` as its context menu, if it has one.
 #[component]
-pub(crate) fn WithMenu(face: NodeId, menu: Option<TreeRowMenu>) -> NodeId {
+pub(crate) fn WithMenu(face: NodeId, menu: Option<ItemContextMenu>) -> NodeId {
     match menu {
         None => face,
-        Some(TreeRowMenu { items, style }) => view! {
+        Some(ItemContextMenu { items, style }) => view! {
             <ContextMenu items={Children::from(items)} menu=style>{face}</ContextMenu>
         },
     }

@@ -115,6 +115,13 @@ pub(crate) fn scroll_position(node: NodeId) -> Option<ScrollPosition> {
     with_document(|document| document.offset_position(offset_node(document, node)?))
 }
 
+pub(crate) fn enclosing_scroll(node: NodeId) -> Option<ScrollPosition> {
+    with_document(|document| match document.contains(node) {
+        true => document.enclosing_scroll(node),
+        false => None,
+    })
+}
+
 pub(crate) fn drive_offset(node: NodeId, value: f32) {
     with_document(|document| {
         if let Some(offset) = offset_node(document, node) {

@@ -7,6 +7,9 @@ use beui::unstyled::{
     DisclosureHandle, Dropdown, MenuRowHandle, PopupTriggerHandle, ScrollHandle, ScrollStyle,
     ScrollbarHandle, SliderHandle, TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
 };
+use beui::unstyled::{
+    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+};
 use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, SwatchHandle, Swatches};
 use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
@@ -14,7 +17,8 @@ use beui::unstyled::{
     NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SlideCurves, TreeRevealHandle,
     TreeRowHandle, TreeToggleHandle, emoji_completer,
 };
-use beui::{PointerPress, Pos2, TouchDrags, Vec2};
+use beui::accesskit::Role;
+use beui::{KeyPress, PointerPress, Pos2, TouchDrags, Vec2};
 
 const FACE_PADDING_HORIZONTAL: Space = Space::Xl;
 const FACE_PADDING_VERTICAL: Space = Space::Md;
@@ -43,6 +47,10 @@ const TREE_HEIGHT: Size = Size::Custom(180.0);
 const NOTE_HEIGHT: Size = Size::Custom(120.0);
 const PAD_HEIGHT: Size = Size::Custom(96.0);
 const DOT_SIZE: Size = Size::Sm;
+const LETTERS: [char; 9] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
+const GRID_COLUMNS: usize = 3;
+const CELL_SIZE: Size = Size::Custom(36.0);
+const GRID_WIDTH: Size = Size::Custom(124.0);
 const SWATCHES: [Color32; 4] = [
     Color32::from_rgb(0xE5, 0x48, 0x4D),
     Color32::from_rgb(0xFF, 0xC5, 0x3D),
@@ -382,6 +390,12 @@ pub(crate) fn SelectingPage() -> NodeId {
             >
                 <SizeRadios />
             </Sample>
+            <Sample
+                title="Composite items"
+                code={vec![LetterGrid::SOURCE, LetterFace::SOURCE]}
+            >
+                <LetterGrid />
+            </Sample>
             <Sample title="Disclosure" code={vec![DetailsDisclosure::SOURCE]}>
                 <DetailsDisclosure />
             </Sample>
@@ -517,6 +531,91 @@ fn RadioFace(handle: ChoiceOptionHandle<&'static str>) -> NodeId {
                 </Frame>
                 <Text>{label}</Text>
             </List>
+        </Frame>
+    }
+}
+
+#[sample]
+#[component]
+fn LetterGrid() -> NodeId {
+    let letters = create_memo(|| LETTERS.to_vec());
+    let picked = create_signal(Some('B'));
+    let roving = Roving::new(
+        letters,
+        create_memo(move || picked.get()),
+        RovingOptions {
+            // Vowels are taken: the arrows and Tab skip them.
+            disabled: Some(Func::new(|letter: char| "AEIOU".contains(letter))),
+            ..RovingOptions::default()
+        },
+    );
+    let chosen = create_memo(move || match picked.get() {
+        Some(letter) => format!("Picked {letter}"),
+        None => "Nothing picked".to_owned(),
+    });
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Frame width=GRID_WIDTH>
+                <List direction=Direction::Horizontal wrap=true spacing=Space::Xs>
+                    <ForEach value={letters}>|letter: char| {
+                        let selected = create_memo(move || picked.get() == Some(letter));
+                        view! {
+                            <CompositeItem
+                                roving
+                                item_key=letter
+                                role=Role::GridCell
+                                label={letter.to_string()}
+                                selected={move || Some(selected.get())}
+                                on_click={move || picked.set(Some(letter))}
+                                on_key={move |press: KeyPress| {
+                                    roving.navigate(
+                                        &letter,
+                                        &press,
+                                        Navigation::new(RovingLayout::Columns(GRID_COLUMNS)),
+                                    )
+                                }}
+                            >|handle: CompositeItemHandle|
+                                <LetterFace handle selected letter />
+                            </CompositeItem>
+                        }
+                    }</ForEach>
+                </List>
+            </Frame>
+            <Text color=TextColor::Muted>{chosen}</Text>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn LetterFace(handle: CompositeItemHandle, selected: Memo<bool>, letter: char) -> NodeId {
+    let CompositeItemHandle {
+        hovered,
+        focused,
+        disabled,
+        ..
+    } = handle;
+    let fill = create_memo(move || match (selected.get(), hovered.get(), disabled.get()) {
+        (true, _, _) => ColorRole::Accent,
+        (false, _, true) => ColorRole::None,
+        (false, true, false) => ColorRole::Hover,
+        (false, false, false) => ColorRole::Control,
+    });
+    let ink = create_memo(move || match (selected.get(), disabled.get()) {
+        (true, _) => TextColor::OnAccent,
+        (false, true) => TextColor::Muted,
+        (false, false) => TextColor::Default,
+    });
+    view! {
+        <Frame
+            width=CELL_SIZE
+            height=CELL_SIZE
+            fill={fill}
+            radius=Radius::Md
+            focus={focused}
+            align=Align::Center
+        >
+            <Text color={ink}>{letter.to_string()}</Text>
         </Frame>
     }
 }

@@ -5,6 +5,7 @@ use std::rc::Rc;
 use accesskit::{Node, Role};
 use be_lib_stable_hash::HashMap;
 
+use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -65,7 +66,7 @@ type Placed<K> = Rc<RefCell<Vec<(TreemapTileKey<K>, Rect)>>>;
 struct State<K: 'static> {
     path: Binding<Vec<TreemapItem<K>>>,
     tiles: Memo<Vec<TreemapTile<K>>>,
-    focus: Signal<Option<TreemapTileKey<K>>>,
+    roving: Roving<TreemapTileKey<K>>,
     hovered: Signal<Option<TreemapTileKey<K>>>,
     refocus: Signal<bool>,
     placed: Stored<Placed<K>>,
@@ -90,6 +91,8 @@ struct Ids<K> {
 /// Going into a tile that `opens` shows its level in the same room; the caller
 /// derives `items` from `path`, so it lists a level only once it is gone into.
 ///
+/// Each tile is a `CompositeItem` on the treemap's `Roving`, whose arrow keys are
+/// spatial over the rects laid out rather than `Roving::navigate`'s.
 /// One Tab stop, at the focused tile (else the largest). The arrow keys move to
 /// the nearest tile that way, Home and End to the largest and smallest; Enter
 /// or Space, or a press, goes into a tile that opens; Backspace or Alt+Up goes
@@ -124,7 +127,7 @@ where
     let state = State {
         path,
         tiles,
-        focus: create_signal(None),
+        roving: Roving::new(keys, create_memo(|| None), RovingOptions::default()),
         hovered: create_signal(None),
         refocus: create_signal(false),
         placed: store(Rc::default()),
@@ -139,20 +142,11 @@ where
         }
         if let Some(first) = keys.with(|keys| keys.first().cloned()) {
             state.refocus.set(false);
-            state.focus.set(Some(first));
+            state.roving.focus(Some(first));
         }
     });
-    let focused = create_selector(move || state.focus.get());
-    let tab_stop = create_memo(move || {
-        let present = state
-            .focus
-            .get()
-            .filter(|key| keys.with(|keys| keys.contains(key)));
-        present.or_else(|| keys.with(|keys| keys.first().cloned()))
-    });
-    let tab_stops = create_selector(move || tab_stop.get());
     let shown = create_memo(move || {
-        let key = state.hovered.get().or_else(|| state.focus.get())?;
+        let key = state.hovered.get().or_else(|| state.roving.focused())?;
         tiles.with(|tiles| tiles.iter().find(|tile| tile.key == key).cloned())
     });
     let gap = create_memo(move || gap.get());
@@ -189,7 +183,7 @@ where
     let path_memo = create_memo(move || path.get());
     let up = Callback::new(move |()| go_up(state));
     let climb = Callback::new(move |levels: usize| {
-        let refocus = state.focus.get_untracked().is_some();
+        let refocus = untrack(|| state.roving.focused()).is_some();
         state.path.update(|path| path.truncate(levels));
         state.refocus.set(refocus);
     });
@@ -216,8 +210,6 @@ where
                             tile_key={key}
                             state
                             describe
-                            tab_stops
-                            focused
                             tile
                         />
                     </CanvasItem>
@@ -240,8 +232,6 @@ fn TreemapTileView<K>(
     tile_key: TreemapTileKey<K>,
     state: State<K>,
     describe: Func<u64, String>,
-    tab_stops: Selector<Option<TreemapTileKey<K>>>,
-    focused: Selector<Option<TreemapTileKey<K>>>,
     tile: RenderFn<TreemapTileHandle<K>, NodeId>,
 ) -> NodeId
 where
@@ -264,19 +254,6 @@ where
             })
         }
     });
-    component_accessibility(create_memo(move || {
-        let tile = data.get();
-        let mut node = Node::new(Role::ListItem);
-        node.set_label(format!("{}, {}", tile.label, describe.call(tile.size)));
-        if tile.opens {
-            node.set_expanded(false);
-        }
-        node
-    }));
-    let has_focus = create_signal(false);
-    let hovered = create_signal(false);
-    let active = create_signal(false);
-    let built = NodeRef::new();
     let laid_out = create_signal(None::<Vec2>);
     let size = create_memo(move || laid_out.get());
     let open = Callback::new(move |()| {
@@ -293,57 +270,55 @@ where
             );
         }
     });
-    let (focus_key, press_key, hover_key) = (tile_key.clone(), tile_key.clone(), tile_key.clone());
-    let tile_key_for_focus = tile_key.clone();
-    let face = tile.call(TreemapTileHandle {
-        tile: data,
-        size,
-        focused: has_focus.read_only(),
-        hovered: hovered.read_only(),
-        active: active.read_only(),
-    });
+    let (press_key, hover_key, placed_key) = (tile_key.clone(), tile_key.clone(), tile_key.clone());
+    let has_focus = StoredCell::new(None::<ReadSignal<bool>>);
     let item = view! {
-        <Interactive
-            @node_ref=&built
-            focusable=true
-            cursor=CursorIcon::PointingHand
-            tab_stop={tab_stops.memo(Some(tile_key.clone()))}
-            focused={focused.memo(Some(tile_key))}
-            on_focus_change={move |now: bool| {
-                has_focus.set(now);
-                if now {
-                    state.focus.set(Some(focus_key.clone()));
-                } else if state.focus.get_untracked().as_ref() == Some(&focus_key) {
-                    state.focus.set(None);
-                }
+        <CompositeItem
+            roving={state.roving}
+            item_key={tile_key}
+            role=Role::ListItem
+            label={move || {
+                let tile = data.get();
+                format!("{}, {}", tile.label, describe.call(tile.size))
             }}
-            on_hover_change={move |over: bool| {
-                hovered.set(over);
+            expanded={move || data.get().opens.then_some(false)}
+            cursor=CursorIcon::PointingHand
+            on_click={open}
+            on_key={move |press: KeyPress| key_press(state, &press_key, press)}
+        >|handle: CompositeItemHandle| {
+            has_focus.set(Some(handle.focused));
+            let hovered = handle.hovered;
+            let hover_key = hover_key.clone();
+            create_effect(move || {
+                let over = hovered.get();
                 if over {
                     state.hovered.set(Some(hover_key.clone()));
                 } else if state.hovered.get_untracked().as_ref() == Some(&hover_key) {
                     state.hovered.set(None);
                 }
-            }}
-            on_active_change={move |down: bool| active.set(down)}
-            on_activate={open}
-            on_click={open}
-            on_key={move |press: KeyPress| key_press(state, &press_key, press)}
-        >
-            {face}
-        </Interactive>
+            });
+            tile.call(TreemapTileHandle {
+                tile: data,
+                size,
+                focused: handle.focused,
+                hovered: handle.hovered,
+                active: handle.active,
+            })
+        }</CompositeItem>
     };
-    let measured = measure(built.get());
-    let placed_key = tile_key_for_focus;
+    let measured = measure(item);
     create_effect(move || {
         let Some(at) = measured.get() else {
             return;
         };
         let first = laid_out.get_untracked().is_none();
         laid_out.set(Some(at.size));
-        let wanted = state.focus.get_untracked().as_ref() == Some(&placed_key);
-        if first && wanted && !has_focus.get_untracked() {
-            built.get().focus();
+        let wanted = untrack(|| state.roving.focused()).as_ref() == Some(&placed_key);
+        let holds = has_focus
+            .get()
+            .is_some_and(|focused| focused.get_untracked());
+        if first && wanted && !holds {
+            item.focus();
         }
     });
     item
@@ -372,18 +347,18 @@ fn arranged_id<K: Clone + Eq + Hash + 'static>(state: State<K>, key: &TreemapTil
 }
 
 fn go_in<K: Clone + Eq + Hash + 'static>(state: State<K>, item: TreemapItem<K>) {
-    let refocus = state.focus.get_untracked().is_some();
+    let refocus = untrack(|| state.roving.focused()).is_some();
     state.hovered.set(None);
     state.path.update(|path| path.push(item));
     state.refocus.set(refocus);
 }
 
 fn go_up<K: Clone + Eq + Hash + 'static>(state: State<K>) {
-    let had_focus = state.focus.get_untracked().is_some();
+    let had_focus = untrack(|| state.roving.focused()).is_some();
     let left = state.path.update(Vec::pop);
     state.hovered.set(None);
     if let (true, Some(left)) = (had_focus, left) {
-        state.focus.set(Some(TreemapTileKey::Item(left.key)));
+        state.roving.focus(Some(TreemapTileKey::Item(left.key)));
     }
 }
 
@@ -413,7 +388,7 @@ where
                     _ => tiles.last().map(|tile| tile.key.clone()),
                 });
                 if end.is_some() {
-                    state.focus.set(end);
+                    state.roving.focus(end);
                 }
             }
             return true;
@@ -427,7 +402,7 @@ where
             nearest(from, toward, placed.iter().filter(|(tile, _)| tile != key))
         });
         if let Some(next) = next {
-            state.focus.set(Some(next));
+            state.roving.focus(Some(next));
         }
     }
     true

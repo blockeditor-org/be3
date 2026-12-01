@@ -1,5 +1,5 @@
 use super::*;
-use crate::styled::{Text, Tree, TreeMenu, TreeRowFace};
+use crate::styled::{Text, Tree, ItemMenu, TreeRowFace};
 use crate::unstyled::TreeItem;
 
 #[test]
@@ -15,7 +15,7 @@ fn the_menu_key_opens_a_tree_rows_menu_beneath_the_row() {
                 }}
                 selected=None
                 row_test_id={|row: usize| format!("tree.{row}")}
-                menu={move |_: usize| Some(TreeMenu {
+                menu={move |_: usize| Some(ItemMenu {
                     items: view! {
                         <unstyled::MenuItem
                             label="Rename"

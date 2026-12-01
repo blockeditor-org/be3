@@ -1,15 +1,12 @@
-use std::cell::Cell;
-
 use accesskit::{Node, Role};
 
-use crate as unstyled;
-use crate::ButtonHandle;
 use crate::datetime::{Date, Weekday};
+use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
-use beui_view::types::{Key, KeyPress};
+use beui_view::types::{CursorIcon, Key, KeyPress};
 
 const WEEKS: usize = 6;
 const DAYS_PER_WEEK: usize = 7;
@@ -65,9 +62,14 @@ pub struct CalendarCellHandle {
 struct State {
     selected: Binding<Option<Date>>,
     active: Signal<Date>,
-    day_focus: Signal<Option<Date>>,
-    month_focus: Signal<Option<Date>>,
-    year_focus: Signal<Option<i32>>,
+    /// The day cells, by their place in the six weeks shown.
+    days: Roving<i64>,
+    /// The month cells, by their month's number.
+    months: Roving<u8>,
+    /// The year cells, by their place in the twenty years shown.
+    years: Roving<i32>,
+    grid_start: Memo<Date>,
+    first_year: Memo<i32>,
     mode: Signal<CalendarMode>,
     min: Memo<Option<Date>>,
     max: Memo<Option<Date>>,
@@ -77,7 +79,9 @@ struct State {
 
 /// A month of days, with grids of months and of twenty years behind the title.
 ///
-/// Each grid is one Tab stop, at its focused cell. In days, Left/Right move a
+/// Each cell is a `CompositeItem` on its grid's `Roving`, keyed by its place in the
+/// grid, so a page of another month keeps its cells. Each grid is one Tab stop, at
+/// its focused cell, else the one of the active date. In days, Left/Right move a
 /// day and Up/Down a week, crossing months; Home/End reach the start and end of
 /// the week (from `first_weekday`); Page Up/Down move a month and Shift+Page
 /// Up/Down a year, keeping the day within the month. In months, the arrows move
@@ -108,16 +112,49 @@ pub fn Calendar(
         .unwrap_or(today)
         .clamp_to(min.get_untracked(), max.get_untracked());
     let active = create_signal(starting);
-    let day_focus = create_signal(None);
-    let month_focus = create_signal(None);
-    let year_focus = create_signal(None);
+    let grid_start =
+        create_memo(move || active.get().first_of_month().start_of_week(first_weekday));
+    let first_year = create_memo(move || page_start(active.get().year));
+    let days = Roving::new(
+        create_memo(|| (0..(WEEKS * DAYS_PER_WEEK) as i64).collect()),
+        create_memo(move || Some(active.get().days() - grid_start.get().days())),
+        RovingOptions {
+            disabled: Some(Func::new(move |offset: i64| {
+                let date = grid_start.get().add_days(offset);
+                !(min.get().is_none_or(|min| date >= min) && max.get().is_none_or(|max| date <= max))
+            })),
+            ..RovingOptions::default()
+        },
+    );
+    let months = Roving::new(
+        create_memo(|| (1..=12).collect()),
+        create_memo(move || Some(active.get().month)),
+        RovingOptions {
+            disabled: Some(Func::new(move |number: u8| {
+                month_disabled(min.get(), max.get(), Date::new(active.get().year, number, 1))
+            })),
+            ..RovingOptions::default()
+        },
+    );
+    let years = Roving::new(
+        create_memo(|| (0..YEARS_PER_PAGE).collect()),
+        create_memo(move || Some(active.get().year - first_year.get())),
+        RovingOptions {
+            disabled: Some(Func::new(move |offset: i32| {
+                year_disabled(min.get(), max.get(), first_year.get() + offset)
+            })),
+            ..RovingOptions::default()
+        },
+    );
     let mode = create_signal(CalendarMode::Days);
     let state = State {
         selected,
         active,
-        day_focus,
-        month_focus,
-        year_focus,
+        days,
+        months,
+        years,
+        grid_start,
+        first_year,
         mode,
         min,
         max,
@@ -141,12 +178,23 @@ pub fn Calendar(
         if focused.get() {
             reset(state);
             state.mode.set(CalendarMode::Days);
-            state.day_focus.set(Some(state.active.get_untracked()));
+            focus_day(state, state.active.get_untracked());
+        }
+    });
+    // A day that takes the focus (a press on one outside the month) is the active date, and
+    // keeps the focus as its month's page replaces the cells.
+    create_effect(move || {
+        let Some(offset) = state.days.focused() else {
+            return;
+        };
+        let date = state.grid_start.get_untracked().add_days(offset);
+        if state.active.get_untracked() != date {
+            state.active.set(date);
+            focus_day(state, date);
         }
     });
 
     let shown_month = create_memo(move || active.get().first_of_month());
-    let first_year = create_memo(move || page_start(active.get().year));
     let label = create_memo(move || match mode.get() {
         CalendarMode::Days => shown_month.get().month_label(),
         CalendarMode::Months => shown_month.get().year.to_string(),
@@ -204,8 +252,6 @@ pub fn Calendar(
         year_toggle_name,
     });
 
-    let grid_start =
-        create_memo(move || active.get().first_of_month().start_of_week(first_weekday));
     view! {
         <List spacing>
             {header_node}
@@ -226,7 +272,6 @@ pub fn Calendar(
                             <CalendarWeek
                                 state={state}
                                 week
-                                grid_start={grid_start}
                                 spacing
                                 day={cell}
                             />
@@ -246,7 +291,6 @@ pub fn Calendar(
                             <CalendarYearRow
                                 state={state}
                                 row
-                                first_year={first_year}
                                 spacing
                                 year={cell}
                             />
@@ -262,7 +306,6 @@ pub fn Calendar(
 fn CalendarYearRow(
     state: State,
     row: usize,
-    first_year: Memo<i32>,
     spacing: f32,
     year: RenderFn<CalendarCellHandle, NodeId>,
 ) -> NodeId {
@@ -274,7 +317,6 @@ fn CalendarYearRow(
                     <CalendarYear
                         state={state}
                         offset={(row * YEAR_COLUMNS + column) as i32}
-                        first_year={first_year}
                         face={year}
                     />
                 </ListItem>
@@ -284,13 +326,8 @@ fn CalendarYearRow(
 }
 
 #[component]
-fn CalendarYear(
-    state: State,
-    offset: i32,
-    first_year: Memo<i32>,
-    face: RenderFn<CalendarCellHandle, NodeId>,
-) -> NodeId {
-    let year = create_memo(move || first_year.get() + offset);
+fn CalendarYear(state: State, offset: i32, face: RenderFn<CalendarCellHandle, NodeId>) -> NodeId {
+    let year = create_memo(move || state.first_year.get() + offset);
     let selected = create_memo(move || {
         state
             .selected
@@ -298,53 +335,29 @@ fn CalendarYear(
             .is_some_and(|selected| selected.year == year.get())
     });
     let current = create_memo(move || state.today.year == year.get());
-    let disabled = create_memo(move || {
-        let year = year.get();
-        !(Date::MIN_YEAR..=Date::MAX_YEAR).contains(&year)
-            || state.min.get().is_some_and(|min| year < min.year)
-            || state.max.get().is_some_and(|max| year > max.year)
-    });
-    let tab_stop = create_memo(move || state.active.get().year == year.get());
-    let focused = create_memo(move || state.year_focus.get() == Some(year.get()));
-    let accessibility = create_memo(move || {
-        let mut node = Node::new(Role::GridCell);
-        node.set_label(year.get().to_string());
-        node.set_selected(selected.get());
-        node
-    });
-    let focused_as = Cell::new(None);
     view! {
-        <unstyled::Button
-            tab_stop
-            focus_request={focused}
-            disabled
-            accessibility
-            on_focus_change={move |has_focus: bool| {
-                if has_focus {
-                    let year = year.get_untracked();
-                    focused_as.set(Some(year));
-                    state.year_focus.set(Some(year));
-                } else if let Some(year) = focused_as.take()
-                    && state.year_focus.get_untracked() == Some(year)
-                {
-                    state.year_focus.set(None);
-                }
-            }}
+        <CompositeItem
+            roving={state.years}
+            item_key=offset
+            role=Role::GridCell
+            label={move || year.get().to_string()}
+            selected={move || Some(selected.get())}
+            cursor=CursorIcon::PointingHand
             on_click={move || pick_year(state, year.get_untracked())}
             on_key={move |press: KeyPress| year_key(state, year.get_untracked(), press)}
-        >|button: ButtonHandle| {
+        >|cell: CompositeItemHandle| {
             face.call(CalendarCellHandle {
                 kind: CalendarMode::Years,
                 label: create_memo(move || year.get().to_string()),
                 selected,
                 marked: current,
                 outside: create_memo(|| false),
-                disabled,
-                hovered: button.hovered,
-                active: button.active,
-                focused: button.focused,
+                disabled: cell.disabled,
+                hovered: cell.hovered,
+                active: cell.active,
+                focused: cell.focused,
             })
-        }</unstyled::Button>
+        }</CompositeItem>
     }
 }
 
@@ -378,7 +391,6 @@ fn CalendarWeekday(weekday: Weekday, face: RenderFn<Weekday, NodeId>) -> NodeId 
 fn CalendarWeek(
     state: State,
     week: usize,
-    grid_start: Memo<Date>,
     spacing: f32,
     day: RenderFn<CalendarCellHandle, NodeId>,
 ) -> NodeId {
@@ -390,7 +402,6 @@ fn CalendarWeek(
                     <CalendarDay
                         state={state}
                         offset={(week * DAYS_PER_WEEK + column) as i64}
-                        grid_start={grid_start}
                         face={day}
                     />
                 </ListItem>
@@ -400,64 +411,40 @@ fn CalendarWeek(
 }
 
 #[component]
-fn CalendarDay(
-    state: State,
-    offset: i64,
-    grid_start: Memo<Date>,
-    face: RenderFn<CalendarCellHandle, NodeId>,
-) -> NodeId {
-    let date = create_memo(move || grid_start.get().add_days(offset));
+fn CalendarDay(state: State, offset: i64, face: RenderFn<CalendarCellHandle, NodeId>) -> NodeId {
+    let date = create_memo(move || state.grid_start.get().add_days(offset));
     let selected = create_memo(move || state.selected.get() == Some(date.get()));
     let today = create_memo(move || date.get() == state.today);
     let outside = create_memo(move || !date.get().same_month(state.active.get()));
-    let disabled = create_memo(move || !in_range(state, date.get()));
-    let tab_stop = create_memo(move || state.active.get() == date.get());
-    let focused = create_memo(move || state.day_focus.get() == Some(date.get()));
-    let accessibility = create_memo(move || {
-        let date = date.get();
-        let mut node = Node::new(Role::GridCell);
-        let mut label = date.label();
-        if today.get() {
-            label.push_str(", today");
-        }
-        node.set_label(label);
-        node.set_selected(selected.get());
-        node
-    });
-    let focused_as = Cell::new(None);
     view! {
-        <unstyled::Button
-            tab_stop
-            focus_request={focused}
-            disabled
-            accessibility
-            on_focus_change={move |has_focus: bool| {
-                if has_focus {
-                    let date = date.get_untracked();
-                    focused_as.set(Some(date));
-                    state.day_focus.set(Some(date));
-                    state.active.set(date);
-                } else if let Some(date) = focused_as.take()
-                    && state.day_focus.get_untracked() == Some(date)
-                {
-                    state.day_focus.set(None);
+        <CompositeItem
+            roving={state.days}
+            item_key=offset
+            role=Role::GridCell
+            label={move || {
+                let mut label = date.get().label();
+                if today.get() {
+                    label.push_str(", today");
                 }
+                label
             }}
+            selected={move || Some(selected.get())}
+            cursor=CursorIcon::PointingHand
             on_click={move || choose(state, date.get_untracked())}
             on_key={move |press: KeyPress| day_key(state, date.get_untracked(), press)}
-        >|button: ButtonHandle| {
+        >|cell: CompositeItemHandle| {
             face.call(CalendarCellHandle {
                 kind: CalendarMode::Days,
                 label: create_memo(move || date.get().day.to_string()),
                 selected,
                 marked: today,
                 outside,
-                disabled,
-                hovered: button.hovered,
-                active: button.active,
-                focused: button.focused,
+                disabled: cell.disabled,
+                hovered: cell.hovered,
+                active: cell.active,
+                focused: cell.focused,
             })
-        }</unstyled::Button>
+        }</CompositeItem>
     }
 }
 
@@ -494,56 +481,46 @@ fn CalendarMonth(state: State, number: u8, face: RenderFn<CalendarCellHandle, No
             .is_some_and(|selected| selected.same_month(month.get()))
     });
     let current = create_memo(move || state.today.same_month(month.get()));
-    let disabled = create_memo(move || {
-        let month = month.get();
-        state
-            .min
-            .get()
-            .is_some_and(|min| month.last_of_month() < min)
-            || state.max.get().is_some_and(|max| month > max)
-    });
-    let tab_stop = create_memo(move || state.active.get().month == number);
-    let focused = create_memo(move || state.month_focus.get() == Some(month.get()));
-    let accessibility = create_memo(move || {
-        let mut node = Node::new(Role::GridCell);
-        node.set_label(month.get().month_label());
-        node.set_selected(selected.get());
-        node
-    });
-    let focused_as = Cell::new(None);
     view! {
-        <unstyled::Button
-            tab_stop
-            focus_request={focused}
-            disabled
-            accessibility
-            on_focus_change={move |has_focus: bool| {
-                if has_focus {
-                    let month = month.get_untracked();
-                    focused_as.set(Some(month));
-                    state.month_focus.set(Some(month));
-                } else if let Some(month) = focused_as.take()
-                    && state.month_focus.get_untracked() == Some(month)
-                {
-                    state.month_focus.set(None);
-                }
-            }}
+        <CompositeItem
+            roving={state.months}
+            item_key=number
+            role=Role::GridCell
+            label={move || month.get().month_label()}
+            selected={move || Some(selected.get())}
+            cursor=CursorIcon::PointingHand
             on_click={move || pick_month(state, month.get_untracked())}
             on_key={move |press: KeyPress| month_key(state, number, press)}
-        >|button: ButtonHandle| {
+        >|cell: CompositeItemHandle| {
             face.call(CalendarCellHandle {
                 kind: CalendarMode::Months,
                 label: create_memo(move || month.get().month_name()[..3].to_owned()),
                 selected,
                 marked: current,
                 outside: create_memo(|| false),
-                disabled,
-                hovered: button.hovered,
-                active: button.active,
-                focused: button.focused,
+                disabled: cell.disabled,
+                hovered: cell.hovered,
+                active: cell.active,
+                focused: cell.focused,
             })
-        }</unstyled::Button>
+        }</CompositeItem>
     }
+}
+
+fn month_disabled(min: Option<Date>, max: Option<Date>, month: Date) -> bool {
+    min.is_some_and(|min| month.last_of_month() < min) || max.is_some_and(|max| month > max)
+}
+
+fn year_disabled(min: Option<Date>, max: Option<Date>, year: i32) -> bool {
+    !(Date::MIN_YEAR..=Date::MAX_YEAR).contains(&year)
+        || min.is_some_and(|min| year < min.year)
+        || max.is_some_and(|max| year > max.year)
+}
+
+/// Sends the keyboard to the day cell of `date`, in the page shown now.
+fn focus_day(state: State, date: Date) {
+    let start = state.grid_start.get_untracked();
+    state.days.focus(Some(date.days() - start.days()));
 }
 
 fn toggle_name(label: Memo<String>, choose: &'static str, open: Memo<bool>) -> Memo<String> {
@@ -551,10 +528,6 @@ fn toggle_name(label: Memo<String>, choose: &'static str, open: Memo<bool>) -> M
         true => format!("{}, back to the days", label.get()),
         false => format!("{}, {choose}", label.get()),
     })
-}
-
-fn in_range(state: State, date: Date) -> bool {
-    state.min.get().is_none_or(|min| date >= min) && state.max.get().is_none_or(|max| date <= max)
 }
 
 fn clamp(state: State, date: Date) -> Date {
@@ -608,8 +581,8 @@ fn pick_year(state: State, year: i32) {
     let date = clamp(state, Date::new(year, active.month, active.day));
     state.active.set(date);
     state.mode.set(CalendarMode::Months);
-    state.year_focus.set(None);
-    state.month_focus.set(Some(date.first_of_month()));
+    state.years.focus(None);
+    state.months.focus(Some(date.month));
 }
 
 fn year_key(state: State, year: i32, press: KeyPress) -> bool {
@@ -633,7 +606,7 @@ fn year_key(state: State, year: i32, press: KeyPress) -> bool {
         let active = state.active.get_untracked();
         let next = clamp(state, Date::new(next, active.month, active.day));
         state.active.set(next);
-        state.year_focus.set(Some(next.year));
+        state.years.focus(Some(next.year - state.first_year.get_untracked()));
     }
     true
 }
@@ -643,8 +616,8 @@ fn pick_month(state: State, month: Date) {
     let date = clamp(state, Date::new(month.year, month.month, active.day));
     state.active.set(date);
     state.mode.set(CalendarMode::Days);
-    state.month_focus.set(None);
-    state.day_focus.set(Some(date));
+    state.months.focus(None);
+    focus_day(state, date);
 }
 
 fn day_key(state: State, date: Date, press: KeyPress) -> bool {
@@ -669,7 +642,7 @@ fn day_key(state: State, date: Date, press: KeyPress) -> bool {
     if press.pressed {
         let next = clamp(state, next);
         state.active.set(next);
-        state.day_focus.set(Some(next));
+        focus_day(state, next);
     }
     true
 }
@@ -697,7 +670,7 @@ fn month_key(state: State, number: u8, press: KeyPress) -> bool {
             Date::new(active.year, number, active.day).add_months(offset),
         );
         state.active.set(next);
-        state.month_focus.set(Some(next.first_of_month()));
+        state.months.focus(Some(next.month));
     }
     true
 }

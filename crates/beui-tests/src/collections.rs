@@ -58,7 +58,7 @@ pub fn TreeFixture() -> NodeId {
                     }}
                     selected
                     row_test_id={|row: usize| format!("tree.{}", NODES[row].0)}
-                    menu={|_: usize| Some(TreeMenu {
+                    menu={|_: usize| Some(ItemMenu {
                         items: view! {
                             <MenuItem label="Rename" />
                             <MenuItem label="Delete" />

@@ -6,7 +6,7 @@ use crate::frame::{ColorRole, Frame, Radius};
 use crate::scroll::{Bleed, Scroll};
 use crate::tokens::{Padding, Space};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{TileHandle, TileItem, TreeMenu};
+use beui_components_unstyled::{TileHandle, TileItem, ItemMenu};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::ClipItem;
@@ -37,7 +37,7 @@ pub fn TileGrid<K>(
     #[prop(default = Space::Xs)] padding: Prop<Space>,
     #[prop(default = Bleed::NONE)] bleed: Bleed,
     tile_test_id: Option<Func<K, String>>,
-    menu: Option<Func<K, Option<TreeMenu>>>,
+    menu: Option<Func<K, Option<ItemMenu>>>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_select: Callback<K>,
@@ -60,7 +60,7 @@ where
                     selected
                     spacing
                     tile_test_id
-                    menu={menu.map(|menu| unstyled::TreeMenus::new(menu_style(), menu))}
+                    menu={menu.map(|menu| unstyled::ItemMenus::new(menu_style(), menu))}
                     pastes
                     on_paste={on_paste}
                     on_select={on_select}

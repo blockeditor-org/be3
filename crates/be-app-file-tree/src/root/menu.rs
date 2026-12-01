@@ -50,7 +50,7 @@ impl RowTools {
 }
 
 #[component]
-pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Option<TreeMenu> {
+pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Option<ItemMenu> {
     let row = tools.tree.row(key.clone());
     let shown = row.get_untracked()?;
     let zoom = tools.zoom;
@@ -63,7 +63,7 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Option<TreeMenu> {
     }
     match (shown.id, shown.is_workspace()) {
         (None, _) if !shown.section => None,
-        (None, _) => Some(TreeMenu {
+        (None, _) => Some(ItemMenu {
             items: Children::from([into_segment(view! {
                 <ZoomIn on_click={zoom_in} />
             })]),
@@ -92,7 +92,7 @@ fn ZoomIn(on_click: Callback<()>) -> MenuItem {
 /// Unfiled's own menu: besides zooming in, the one thing to do with the whole section is to
 /// move what nothing uses to Recently Deleted. Nothing there is deleted automatically.
 #[component]
-fn UnfiledMenu<F: Fn() + 'static>(tools: RowTools, zoom_in: F) -> TreeMenu {
+fn UnfiledMenu<F: Fn() + 'static>(tools: RowTools, zoom_in: F) -> ItemMenu {
     let RowTools { editor, tree, .. } = tools;
     let rows = tree.rows();
     let unused = create_memo(move || {
@@ -111,7 +111,7 @@ fn UnfiledMenu<F: Fn() + 'static>(tools: RowTools, zoom_in: F) -> TreeMenu {
                 .delete_block(id, block_type, BlockParent::Unfiled);
         }
     };
-    TreeMenu {
+    ItemMenu {
         items: view! {
             <ZoomIn on_click={zoom_in} />
             <MenuItem
@@ -126,7 +126,7 @@ fn UnfiledMenu<F: Fn() + 'static>(tools: RowTools, zoom_in: F) -> TreeMenu {
 }
 
 #[component]
-fn SectionMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in: F) -> TreeMenu {
+fn SectionMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in: F) -> ItemMenu {
     let RowTools {
         editor,
         picker,
@@ -174,7 +174,7 @@ fn SectionMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_
             editor.host().share_block(id);
         }
     };
-    TreeMenu {
+    ItemMenu {
         items: view! {
             <ZoomIn on_click={zoom_in} />
             <ViewMenu tools row />
@@ -227,7 +227,7 @@ fn SectionMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_
 }
 
 #[component]
-fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in: F) -> TreeMenu {
+fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in: F) -> ItemMenu {
     let RowTools {
         editor,
         tree,
@@ -358,7 +358,7 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
             inspect.set(shown.inspection);
         }
     };
-    TreeMenu {
+    ItemMenu {
         items: view! {
             <ZoomIn on_click={zoom_in} />
             <Show value={move || row.with(|row| row.as_ref().is_some_and(holds_others))}>
