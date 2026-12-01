@@ -66,7 +66,8 @@ mod windows;
 
 pub use children::{
     ALREADY_OPEN_ABOVE, Around, Children, KeyboardMove, NOT_SHOWN_YET, PanelPlace, PanelReport,
-    Spawning, child_screen, framing_screen, main_screen, preview_screen, preview_screen_of,
+    Spawning, child_screen, framing_screen, main_screen, presented_layers, preview_screen,
+    preview_screen_of, set_window,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,
@@ -416,9 +417,14 @@ impl Embedding {
     /// the topmost screen shown in `window` whose app takes it (`window-requests.handles-back`),
     /// as be-host gives it to the topmost view that handles it: unless a surface of the root's
     /// own that captures presses (a dialog or menu of its) is over it, which the root's layer
-    /// answers for.
+    /// answers for, as it does while an editor presents.
     fn hand_back(&self, window: Option<u64>, delivered: Vec<Delivery>) -> Vec<Delivery> {
         let compositor = self.windows.compositor();
+        // While an editor presents, back stops it, as be-host's presentation overlay takes it
+        // first: the root's layer answers for it.
+        if self.apps.iter().any(|app| !app.presenting().is_empty()) {
+            return delivered;
+        }
         delivered
             .into_iter()
             .map(|delivery| {

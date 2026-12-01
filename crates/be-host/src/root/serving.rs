@@ -298,6 +298,15 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         // The block the shell says has the focus is the host's.
         if let Some(forwarded) = served.get_mut(&instance) {
             forwarded.shell_focus(EditorInstanceId(editor), &messages);
+            // Whether a block's editor presents, which the root shows and its editor is told.
+            let presents: Vec<ShellMessage> = messages
+                .iter()
+                .filter(|message| matches!(message, ShellMessage::Present(_)))
+                .cloned()
+                .collect();
+            if !presents.is_empty() {
+                forwarded.shell_told(EditorInstanceId(editor), presents);
+            }
         }
         // Only a dialog's placer's status says what it told: a block's editor's are dropped.
         let dialog = editors

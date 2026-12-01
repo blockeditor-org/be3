@@ -4221,9 +4221,11 @@ impl Instances {
 
     /// Takes what a root relays of what its dialog `instance` told the shell
     /// (`Forwarded::shell_told`): the block it picked, its answer, whether it takes Escape itself
-    /// and whether it shows as a card, which its placer's status says, and the settings an
-    /// artifact's settings view edited, which its host applies once committed. Anything else is
-    /// the root's to act on, and is dropped.
+    /// and whether it shows as a card, which its placer's status says, the settings an
+    /// artifact's settings view edited, which its host applies once committed, and whether it
+    /// presents, which the root shows and the editor is told back
+    /// (`editor-event.presenting-changed`). Anything else is the root's to act on, and is
+    /// dropped.
     pub(super) fn hear_relayed_shell(
         &mut self,
         instance: EditorInstanceId,
@@ -4237,6 +4239,7 @@ impl Instances {
                     | ShellMessage::HandlesDismiss(_)
                     | ShellMessage::ShowCard(_)
                     | ShellMessage::ArtifactEdited(_)
+                    | ShellMessage::Present(_)
             ) {
                 self.shell_message(instance, message);
             }

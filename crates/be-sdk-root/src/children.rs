@@ -78,8 +78,8 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
     DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, MenuItem,
-    ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, Vec2 as ViewVec2, ViewId,
-    ViewPlacement, ViewportMetrics,
+    ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar,
+    Vec2 as ViewVec2, ViewId, ViewPlacement, ViewportMetrics,
     app::{EditorEvent, MenuChoice},
     shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
 };
@@ -316,6 +316,9 @@ struct Editor {
     /// Where its content shows in its main view and the size it wants, as the host was told
     /// last (`host.place-content`).
     told_content: Cell<Option<(Rect, Option<be_lib_geometry::Vec2>)>>,
+    /// Whether it was last told it shows within an editor that presents
+    /// (`Children::tell_presented`).
+    presented: Cell<bool>,
     /// The size it is laid out at, placed with an intrinsic size, as the host was told last
     /// (`host.assign-size`).
     told_size: Cell<Option<be_lib_geometry::Vec2>>,
@@ -393,6 +396,7 @@ impl Editor {
             nested: RefCell::new(Children::default()),
             tabs: RefCell::new(Vec::new()),
             told_content: Cell::new(None),
+            presented: Cell::new(false),
             told_size: Cell::new(None),
             asks: RefCell::new(None),
             tab_asks: RefCell::new(Vec::new()),
@@ -524,6 +528,21 @@ impl Editor {
             self.tabs.borrow_mut().clear();
             return;
         };
+        // One that presents is asked for its main view over the whole window, its frame drawn
+        // with no top bar, and for nothing else, as be-host's own UI shows it in a
+        // presentation's overlay (`PresentingSurface`).
+        if app.presents(editor)
+            && let Some(mut presented) = presented_screen(editor)
+        {
+            // Docked as it was: a view asked for anew otherwise, which its app builds again,
+            // losing what it showed (a deck's slide).
+            presented.docked = docks.docked(editor);
+            app.show_editor(editor, vec![presented.clone()]);
+            *self.main.borrow_mut() = Some(presented);
+            *self.preview.borrow_mut() = None;
+            self.told_content.set(None);
+            return;
+        }
         let docked = docks.docked(editor);
         let main = match main_place {
             Some(ask) => {
@@ -1289,11 +1308,31 @@ impl Children {
                 );
             }
         }
+        self.tell_presented(parent, false);
         self.hear_told(parent, &mut docks);
         self.tell_all();
         self.hear_docks(parent, &mut docks);
         self.docks = docks;
         sweep_apps(embedding);
+    }
+
+    /// Tells each child that shows within an editor that presents, at any depth, that it is
+    /// presented, and each that no longer does that it is not, as be-host's own UI makes every
+    /// view in a presentation's overlay presented (`set_presented`): its host words
+    /// `editor-event.presenting-changed` from it (a slide's canvas hides its tools). `above`
+    /// says whether `parent`'s editors show within one.
+    fn tell_presented(&self, parent: &Embedded, above: bool) {
+        for child in &self.shown {
+            let within = above || parent.presents(child.placer);
+            let Some((app, editor)) = child.hosted() else {
+                child.editor.presented.set(false);
+                continue;
+            };
+            if child.editor.presented.replace(within) != within {
+                tell_editor(app.instance(), editor, &EditorEvent::PresentingChanged(within));
+            }
+            child.editor.nested.borrow().tell_presented(&app, within);
+        }
     }
 
     /// Tells the host where the focus is, as be-host's shell works it out (`focus`): from what
@@ -2651,6 +2690,31 @@ impl Children {
             let Some(request) = child.request() else {
                 continue;
             };
+            // One that presents shows over the whole window, over everything, not in its place
+            // (`presented_layers`).
+            if app.presents(editor) {
+                if let Some(mut presented) = app.layer(main_screen(editor), pos2(0.0, 0.0)) {
+                    presented.input = LayerInput {
+                        hit: Area::Whole,
+                        captures: true,
+                        ..LayerInput::default()
+                    };
+                    let mut held = Vec::new();
+                    child
+                        .editor
+                        .nested
+                        .borrow()
+                        .layers(&request, presented, &mut held);
+                    // A press in a presentation leaves the keyboard with the editor presenting,
+                    // as be-host's presented views take no focus on a press: a clicked slide
+                    // leaves its keys to the deck.
+                    for layer in &mut held {
+                        layer.input.focuses = false;
+                    }
+                    PRESENTED.with_borrow_mut(|presented| presented.extend(held));
+                }
+                continue;
+            }
             let placement = &child.placement;
             let Some(mut shown_child) = app.layer(child.screen(editor), pos2(0.0, 0.0)) else {
                 continue;
@@ -3301,6 +3365,60 @@ thread_local! {
     /// whether it took its placer's frame.
     static PROMOTED: RefCell<Vec<(Rect, LayerId, Rc<Editor>, bool)>> =
         const { RefCell::new(Vec::new()) };
+    /// The layers of the editors that present, with the children each places, as the last
+    /// `Children::layers` found them (`presented_layers`).
+    static PRESENTED: RefCell<Vec<Layer>> = const { RefCell::new(Vec::new()) };
+    /// The window's metrics, as its root last said (`set_window`): an editor that presents is
+    /// asked for its main view at them.
+    static WINDOW: std::cell::Cell<Option<ViewportMetrics>> = const { std::cell::Cell::new(None) };
+}
+
+/// Tells the root's children the metrics of the window they show in: an editor that presents
+/// is asked for its main view over the whole of it.
+pub fn set_window(metrics: ViewportMetrics) {
+    WINDOW.with(|window| window.set(Some(metrics)));
+}
+
+/// The layers showing the editors that present (`shell-message.present`), with the children
+/// each places, as the layers just made found them: the root draws them over everything of the
+/// session's, filling the window, taking every press.
+pub fn presented_layers() -> Vec<Layer> {
+    PRESENTED.with_borrow_mut(std::mem::take)
+}
+
+/// The screen an editor `editor` that presents is asked for: its main view over the whole window
+/// (`set_window`), its frame drawn with no top bar, anchoring its views anywhere in the window.
+fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
+    let metrics = WINDOW.with(std::cell::Cell::get)?;
+    let size = (metrics.logical.x, metrics.logical.y);
+    Some(ScreenRequest {
+        screen: main_screen(editor),
+        instance: editor,
+        view: ViewId::MAIN,
+        placement: ViewPlacement::Parent(ParentView::Main),
+        frame: Some(FrameSpec {
+            chrome: FrameChrome::Drawn,
+            top_bar: TopBar::Hidden,
+            phone: crate::phone(),
+            ..FrameSpec::default()
+        }),
+        metrics: ViewportMetrics {
+            visible: ViewPos2::ZERO,
+            ..metrics
+        },
+        windows: false,
+        host_place: None,
+        docked: false,
+        anchor_space: Some(AnchorSpace {
+            to_host: HostTransform {
+                origin: ViewPos2::ZERO,
+                scale: ViewVec2 { x: 1.0, y: 1.0 },
+            },
+            bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0, size.1)),
+        }),
+        fit: false,
+        origin: None,
+    })
 }
 
 /// The block children each editor placed in its dock tabs' bodies (`child-placement.docks`):

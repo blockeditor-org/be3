@@ -276,6 +276,7 @@ impl Frames {
             }
             .to_owned(),
             pointer_locked: windows.locked(None).is_some(),
+            fullscreen: false,
             accessibility: None,
             host_input: Vec::new(),
         }

@@ -98,6 +98,17 @@ bodies of a joined dock's tabs and bars the outermost dock places
 (`ChildContent::DockTab`) are shown as the owning editor's views, each another
 screen of its app placed `Dock`, framed where it holds the editor's content.
 
+An editor that presents (`editor.present(true)`, `shell-message.present`) is shown by the
+root as be-host's own UI shows it: its main view over the whole window, its frame drawn with no
+top bar, asked for at the window's metrics (`be_sdk_root::set_window`) and for nothing else, its
+layers and its children's drawn over everything of the session's (`presented_layers`); the
+window goes fullscreen (`frame-done.fullscreen`), it takes the keyboard, and a press in it
+gives the keyboard to nothing else. Its host words `presenting-changed` from the `present` the
+root relays; every child within it hears it is presented (`Children::tell_presented`, which
+`Forwarded::tell` makes the host's `presented`), so a slide's canvas hides its tools. Escape,
+which the root intercepts meanwhile, and the system back stop it (`Embedded::stop_presenting`),
+and the layer that had the keyboard gets it back.
+
 A child placed as a preview runs its editor too, asked for its preview view the
 size of its place (`preview_screen`, capped as be-host caps a preview), hit
 nowhere and shown under its placer. The host tells the placer it composites

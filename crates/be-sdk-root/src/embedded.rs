@@ -219,6 +219,9 @@ struct State {
     /// Where each of its editors last said its focus is (`shell-message.focused`), which its
     /// root walks down from the session's editor to the block focused (`Children::tell_focus`).
     focus_reports: HashMap<EditorInstanceId, be_sdk_api::shell_types::Focus>,
+    /// Its editors that present (`shell-message.present`), in the order they began, which the
+    /// root shows over the whole window (`Children::presented_layers`).
+    presenting: Vec<EditorInstanceId>,
     /// The focus its root last told its host as its shell's (`Embedded::tell_focus`).
     focus_told: Option<be_sdk_api::shell_types::Focus>,
     /// The screens showing a bar of a joined dock (`Embedded::note_bar`), which hold no content
@@ -595,6 +598,7 @@ impl Embedded {
             intrinsics: HashMap::default(),
             view_changes: Vec::new(),
             focus_reports: HashMap::default(),
+            presenting: Vec::new(),
             focus_told: None,
             bars: HashSet::default(),
             contents: HashMap::default(),
@@ -1204,6 +1208,29 @@ impl Embedded {
             focused,
             full,
         ))
+    }
+
+    /// Its editors that present (`shell-message.present`), the one that began last last.
+    pub fn presenting(&self) -> Vec<EditorInstanceId> {
+        self.state.borrow().presenting.clone()
+    }
+
+    /// Whether its editor `editor` presents.
+    pub(crate) fn presents(&self, editor: EditorInstanceId) -> bool {
+        self.state.borrow().presenting.contains(&editor)
+    }
+
+    /// Stops its editor `editor` presenting, as Escape or the system back does over a
+    /// presentation: its host tells it so (`editor-event.presenting-changed`), as be-host's own
+    /// UI stops one.
+    pub fn stop_presenting(&self, editor: EditorInstanceId) {
+        let mut state = self.state.borrow_mut();
+        if !state.presenting.contains(&editor) {
+            return;
+        }
+        state.presenting.retain(|held| *held != editor);
+        drop(state);
+        self.tell_shell(editor, vec![ShellMessage::Present(false)]);
     }
 
     /// Where its editor `editor` last said its focus is (`shell-message.focused`).
@@ -2045,6 +2072,25 @@ impl State {
                 // settle and tells its host as its shell's (`Children::tell_focus`). It owes the
                 // root no frame of its own: a root that settles no children (be-sdk-root-testing)
                 // never reads it, and would owe one for ever.
+                // Whether it presents, which the root shows over the whole window with its next
+                // frame, and which its host tells it back (`editor-event.presenting-changed`).
+                ShellMessage::Present(presents) => {
+                    self.presenting.retain(|editor| *editor != instance);
+                    if presents {
+                        self.presenting.push(instance);
+                    }
+                    let told = host::tell_shell(
+                        self.instance.op(),
+                        instance.0,
+                        be_wasm_ops::encode(&vec![ShellMessage::Present(presents)]),
+                    );
+                    be_wasm_ops::guest::spawn(async move {
+                        // A host that stopped answering stops the root too.
+                        let _ = told.await;
+                    });
+                    self.wake();
+                    continue;
+                }
                 ShellMessage::Focused(focus) => {
                     self.focus_reports.insert(instance, focus);
                     continue;
