@@ -1,0 +1,11 @@
+# A field inside a listener for text keeps the text pasted into it, and the listener hears
+# nothing. Native only: the web run's paste is a synthetic paste event, which no browser
+# types into a field, so the HTML core's stop of it at the field cannot be driven there.
+clock stop
+wait 'value="Heard nothing"'
+clipboard hello
+click '#paste.nested.field'
+key ctrl+v
+wait 'value="Typed hello"'
+# The same paste would have reached the listener in the same frame.
+wait 'value="Heard nothing"'

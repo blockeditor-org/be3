@@ -227,6 +227,8 @@ where
         selected_key,
         RovingOptions {
             follow,
+            // A tab taken away (carried to another bar) leaves the keyboard to where it went.
+            hand_off: false,
             ..RovingOptions::default()
         },
     );
