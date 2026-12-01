@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 beui-components-unstyled = { path = "../beui-components-unstyled" }
+be-lib-datetime = { path = "../be-lib-datetime" }
 beui-dock = { path = "../beui-dock" }
 beui-dock-host = { path = "../beui-dock-host" }
 beui-keyboard = { path = "../beui-keyboard" }

@@ -76,6 +76,7 @@ members = [
     "crates/be-lib-build-record",
     "crates/be-lib-cbor",
     "crates/be-lib-crate-pins",
+    "crates/be-lib-datetime",
     "crates/be-lib-dmabuf",
     "crates/be-lib-failure-budget",
     "crates/be-lib-geometry",

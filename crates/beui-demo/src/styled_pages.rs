@@ -1698,7 +1698,7 @@ fn NarrowChoices() -> NodeId {
 }
 
 fn today() -> Date {
-    use_context::<Today>().map_or_else(Date::today, |Today(today)| today)
+    use_context::<Today>().map_or_else(crate::today, |Today(today)| today)
 }
 
 #[component]

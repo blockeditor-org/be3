@@ -2067,6 +2067,10 @@ name = "be-lib-crate-pins"
 version = "0.1.0"
 
 [[package]]
+name = "be-lib-datetime"
+version = "0.1.0"
+
+[[package]]
 name = "be-lib-dmabuf"
 version = "0.1.0"
 dependencies = [
@@ -2653,9 +2657,9 @@ dependencies = [
 name = "be-sdk-ui-database"
 version = "0.1.0"
 dependencies = [
+ "be-lib-datetime",
  "be-sdk-ui",
  "be-type-database",
- "beui-components-unstyled",
  "uuid",
 ]
 
@@ -2862,6 +2866,7 @@ dependencies = [
  "be-host-stack",
  "be-host-testing",
  "be-lib-build-id",
+ "be-lib-datetime",
  "be-lib-sha256",
  "be-lib-test-pause",
  "be-sdk-api",
@@ -2878,7 +2883,6 @@ dependencies = [
  "be-type-terminal",
  "be-type-text",
  "be-type-workspace",
- "beui-components-unstyled",
  "futures-util",
  "portable-pty",
  "serde_json",
@@ -3736,6 +3740,7 @@ dependencies = [
 name = "beui"
 version = "0.1.0"
 dependencies = [
+ "be-lib-datetime",
  "beui-components-styled",
  "beui-components-unstyled",
  "beui-dock",
@@ -3750,6 +3755,7 @@ name = "beui-components-styled"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-datetime",
  "be-lib-stable-hash",
  "beui-components-unstyled",
  "beui-core",
@@ -3766,6 +3772,7 @@ name = "beui-components-unstyled"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-datetime",
  "be-lib-stable-hash",
  "beui-reactive",
  "beui-text-editor-core",

@@ -17,9 +17,9 @@ write_package_value("be3.cargo", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-sdk-ui:be-sdk-ui",
                 "//crates/be-type-database:be-type-database",
-                "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -30,9 +30,9 @@ write_package_value("be3.cargo", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-sdk-ui:be-sdk-ui",
                 "//crates/be-type-database:be-type-database",
-                "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -43,9 +43,9 @@ write_package_value("be3.cargo", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-sdk-ui:be-sdk-ui",
                 "//crates/be-type-database:be-type-database",
-                "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -56,9 +56,9 @@ write_package_value("be3.cargo", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-sdk-ui:be-sdk-ui",
                 "//crates/be-type-database:be-type-database",
-                "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -69,9 +69,9 @@ write_package_value("be3.cargo", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-sdk-ui:be-sdk-ui",
                 "//crates/be-type-database:be-type-database",
-                "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -82,9 +82,9 @@ write_package_value("be3.cargo", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-sdk-ui:be-sdk-ui",
                 "//crates/be-type-database:be-type-database",
-                "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -95,9 +95,9 @@ write_package_value("be3.cargo", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-sdk-ui:be-sdk-ui",
                 "//crates/be-type-database:be-type-database",
-                "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -108,9 +108,9 @@ write_package_value("be3.cargo", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-sdk-ui:be-sdk-ui",
                 "//crates/be-type-database:be-type-database",
-                "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},

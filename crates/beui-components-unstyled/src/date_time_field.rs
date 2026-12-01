@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use accesskit::{Node, Role};
 
-use crate::datetime::{Date, DateTime, HourCycle, MONTH_NAMES, Time, days_in_month, twelve_hour};
+use be_lib_datetime::{Date, DateTime, HourCycle, MONTH_NAMES, Time, days_in_month, twelve_hour};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -469,7 +469,7 @@ fn commit(state: State, mut values: Values) {
 }
 
 fn now_value(state: State, segment: DateSegment) -> i32 {
-    let now = DateTime::now();
+    let now = crate::now();
     split(Some(now), state.cycle)[segment.index()].unwrap_or(0)
 }
 

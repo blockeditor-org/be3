@@ -98,7 +98,7 @@ macros expand to resolve. From the bottom up:
 | `beui-view` | the API both cores share: `beui::reactive`, `beui::primitives`, with a body per core |
 | `beui-documents` | the facade without the components, which `beui` re-exports; the app runtime's `beui` |
 | `beui-html` | HTML elements as components, serialized to strings or mounted as live DOM |
-| `beui-components-unstyled`, `beui-components-styled` | `beui::unstyled` (and `beui::datetime`), `beui::styled` |
+| `beui-components-unstyled`, `beui-components-styled` | `beui::unstyled`, `beui::styled` |
 | `beui-dock`, `beui-dock-host`, `beui-dock-state` | docking: what an editor declares, what lays it out and draws it, the layout model |
 | `beui-keyboard` | the on-screen keyboard |
 | `beui-inspector` | the inspector, simulated screen reader, mouse and keyboard |

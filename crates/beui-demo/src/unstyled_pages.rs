@@ -2098,7 +2098,7 @@ fn DatePresets(handle: DateTimePanelHandle) -> NodeId {
         clear,
         ..
     } = handle;
-    let start = today.get_untracked().unwrap_or_else(Date::today);
+    let start = today.get_untracked().unwrap_or_else(crate::today);
     let preset = move |label: &'static str, date: Date| {
         view! {
             <unstyled::Button on_click={move || pick.call(date)}>|handle: ButtonHandle|

@@ -17,6 +17,7 @@ write_package_value("be3.cargo", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -34,6 +35,7 @@ write_package_value("be3.cargo", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -51,6 +53,7 @@ write_package_value("be3.cargo", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -68,6 +71,7 @@ write_package_value("be3.cargo", {
         "linux-x86_64-html": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -85,6 +89,7 @@ write_package_value("be3.cargo", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -102,6 +107,7 @@ write_package_value("be3.cargo", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -119,6 +125,7 @@ write_package_value("be3.cargo", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -136,6 +143,7 @@ write_package_value("be3.cargo", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -153,6 +161,7 @@ write_package_value("be3.cargo", {
         "wasi-html": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -170,6 +179,7 @@ write_package_value("be3.cargo", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",
@@ -187,6 +197,7 @@ write_package_value("be3.cargo", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
                 "//crates/beui-text-editor-core:beui-text-editor-core",

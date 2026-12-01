@@ -35,10 +35,7 @@ fn Label() -> NodeId {
 
     assert!(error.contains("unstyled outside beui: crates/widget/src/lib.rs:1"));
     assert!(error.contains("unstyled outside beui: crates/widget/src/lib.rs:2"));
-    assert!(
-        !error.contains("unstyled outside beui: crates/widget/src/lib.rs:3"),
-        "dates are no component: {error}"
-    );
+    assert!(error.contains("unstyled outside beui: crates/widget/src/lib.rs:3"));
     assert!(
         !error.contains("unstyled outside beui: crates/widget/src/lib.rs:6"),
         "a string names nothing: {error}"

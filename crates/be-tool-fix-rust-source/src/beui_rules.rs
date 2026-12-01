@@ -352,19 +352,11 @@ fn unstyled_uses(tree: &SourceFile, source: &str, relative: &str) -> Vec<String>
         .collect();
     tokens
         .iter()
-        .enumerate()
-        .filter(|(index, token)| {
+        .filter(|token| {
             token.kind() == ra_ap_syntax::SyntaxKind::IDENT
-                && match token.text() {
-                    "unstyled" => true,
-                    // Its dates are no component.
-                    "beui_components_unstyled" => tokens
-                        .get(index + 1)
-                        .is_none_or(|next| next.text() != "datetime"),
-                    _ => false,
-                }
+                && matches!(token.text(), "unstyled" | "beui_components_unstyled")
         })
-        .map(|(_, token)| {
+        .map(|token| {
             let offset = u32::from(token.text_range().start()) as usize;
             let line = source[..offset].matches('\n').count() + 1;
             format!(

@@ -1,7 +1,7 @@
 use accesskit::{Node, Role};
 
 use crate as unstyled;
-use crate::datetime::{HourCycle, MINUTES_PER_DAY, Time};
+use be_lib_datetime::{HourCycle, MINUTES_PER_DAY, Time};
 use crate::roving::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };

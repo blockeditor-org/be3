@@ -58,7 +58,7 @@ mod bench {
                 context,
                 program: Box::new(beui_host::native::build(|| {
                     view! {
-                        <DemoRoot today={Date::today()} />
+                        <DemoRoot today={beui_demo::today()} />
                     }
                 })),
                 layers: vec![Box::new(Rc::clone(&space))],

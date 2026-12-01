@@ -11,7 +11,7 @@ use be_block_store::ObjectStore;
 use be_type_terminal::{
     Terminal, TerminalContent, TerminalHost, TerminalMessage, TerminalShell, TerminalSize,
 };
-use beui_components_unstyled::datetime::DateTime;
+use be_lib_datetime::DateTime;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;

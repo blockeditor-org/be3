@@ -4,7 +4,7 @@ use crate::anchored::AnchoredStyle;
 use crate::date_time_field::{
     DateDraft, DateSegment, DateSegmentHandle, DateTimeField, DateTimeParts,
 };
-use crate::datetime::{Date, DateTime, HourCycle, Time};
+use be_lib_datetime::{Date, DateTime, HourCycle, Time};
 use crate::popover::{Popover, PopoverHandle};
 use crate::popup_trigger::PopupTriggerHandle;
 use beui_view::primitives::*;
@@ -323,7 +323,7 @@ fn PickerPanel(
             .get()
             .map(|value| value.date)
             .or_else(|| today.get())
-            .unwrap_or_else(Date::today);
+            .unwrap_or_else(crate::today);
         match (draft.year, draft.month) {
             (None, None) => None,
             (year, month) => Some(Date::new(
@@ -370,12 +370,12 @@ fn PickerPanel(
             .get_untracked()
             .map(|value| value.date)
             .or_else(|| today.get_untracked())
-            .unwrap_or_else(Date::today);
+            .unwrap_or_else(crate::today);
         current.set(Some(DateTime::new(date, time)));
         close.call(());
     });
     let now = Callback::new(move |()| {
-        let now = DateTime::now();
+        let now = crate::now();
         let kept = current.get_untracked();
         let next = match parts {
             DateTimeParts::Date => {
