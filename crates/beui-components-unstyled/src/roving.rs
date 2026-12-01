@@ -612,10 +612,6 @@ pub fn CompositeItem<K>(
     on_text: Callback<String>,
     /// Hears the pointer move over the item, as a menu's submenu delay does.
     on_hover_move: Callback<PointerPress>,
-    /// Hear a press on the item and its drag once it has moved the drag threshold, as a tile
-    /// carried out of its grid does.
-    on_press: Callback<PointerPress>,
-    on_drag: Callback<PointerPress>,
     #[prop(children)] content: Option<Render<CompositeItemHandle, NodeId>>,
 ) -> NodeId
 where
@@ -743,8 +739,6 @@ where
             on_text={on_text}
             on_hover_change={hovered}
             on_hover_move={on_hover_move}
-            on_press={on_press}
-            on_drag={on_drag}
             on_pointed_change={pointed}
             on_active_change={active}
             children={face}
