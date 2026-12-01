@@ -410,21 +410,6 @@ impl Server {
         })
     }
 
-    /// Why frames wait between the guest and its instances, if they do: `unsettled` less an
-    /// instance's step in flight (be-wasm-sandbox-host's web `Instance::frames_unsettled`).
-    #[cfg(target_arch = "wasm32")]
-    pub fn frames_unsettled(&self) -> Option<&'static str> {
-        if !self.compiling.is_empty() {
-            return Some("a compile is under way");
-        }
-        self.instances.values().find_map(|served| {
-            if served.next.is_some() && !served.received.is_empty() {
-                return Some("an instance's frames wait for the guest that asked for them");
-            }
-            served.instance.as_ref().ok().and_then(Instance::frames_unsettled)
-        })
-    }
-
     /// Answers whatever finished since: compiles, and the frames instances sent or why they
     /// stopped. Whether it answered anything, which the guest takes in only once stepped.
     pub fn poll(&mut self, connection: &mut Connection) -> bool {

@@ -288,18 +288,6 @@ impl<C: Channel> Worker<C> {
         (self.stepping && self.carrying).then_some("a step on the host's frames is in flight")
     }
 
-    /// Why frames wait on the worker, if they do (`unsettled` less a step in flight): frames
-    /// for a step, or for the step in flight to end.
-    pub fn frames_unsettled(&self) -> Option<&'static str> {
-        if !self.ready || self.pending.is_empty() {
-            return None;
-        }
-        Some(match self.stepping {
-            true => "frames wait for the step in flight to end",
-            false => "frames wait for a step",
-        })
-    }
-
     pub fn take_received(&mut self) -> Vec<Vec<u8>> {
         std::mem::take(&mut self.received)
     }
