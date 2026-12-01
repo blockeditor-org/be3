@@ -14,8 +14,15 @@ Fixed items are removed as they land.
   Checked: wgpu 30 makes its layer through raw-window-metal 1.1, a sublayer that leaves
   `contentsGravity` at `kCAGravityResize` (its `observer.rs`), so it does stretch. Setting
   `kCAGravityTopLeft` on it, as `Surface::as_hal::<Metal>` gives its `render_layer()`, after each
-  `create_surface` (beui-renderer-wgpu `window.rs`, `present.rs`), is the likely fix; left for a
-  session with a Mac, since nothing here builds or runs macOS.
+  `create_surface` (beui-renderer-wgpu `window.rs`, `present.rs`), is the likely fix.
+  The fix is in, untested on a Mac: `keep_last_frame_at_corner` (`present.rs`) sets it in
+  `Target::attach`, which every window surface goes through (`window.rs`' attach, and the one
+  `Gpu::reopen` returns). It type-checks for macOS
+  (`./scripts/buck build //crates/beui-renderer-wgpu --target-platforms
+  root//buck/platforms:macos_arm64`) but nothing here runs it. On a Mac, check that a live
+  resize keeps the last frame at the window's corner, unstretched, with the new part showing
+  the clear colour until beui draws it, and that the window still shows after a device loss
+  and after moving to another display (each makes a surface again).
 
 ## 7. Sessions
 

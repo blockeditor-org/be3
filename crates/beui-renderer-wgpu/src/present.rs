@@ -268,6 +268,23 @@ impl Gpu {
     }
 }
 
+/// While a window is resized live, the layer wgpu makes on macOS stretches its last frame to
+/// the new size (`kCAGravityResize`, its default) until the next one is drawn. Top left keeps
+/// it at the corner as it was, as X11 does (beui-platform-winit's `backdrop.rs`).
+#[cfg(target_os = "macos")]
+fn keep_last_frame_at_corner(surface: &wgpu::Surface<'_>) {
+    // SAFETY: the layer is only read through the guard, and it is not kept past this call.
+    let Some(hal) = (unsafe { surface.as_hal::<wgpu::hal::api::Metal>() }) else {
+        return;
+    };
+    let layer = hal.render_layer().lock();
+    // SAFETY: a `CALayerContentsGravity` static, valid for the program's life.
+    layer.setContentsGravity(unsafe { objc2_quartz_core::kCAGravityTopLeft });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn keep_last_frame_at_corner(_surface: &wgpu::Surface<'_>) {}
+
 pub fn surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
     let supported = || {
         formats
@@ -384,6 +401,7 @@ impl Target {
         width: u32,
         height: u32,
     ) -> Result<(), Box<dyn Error>> {
+        keep_last_frame_at_corner(&surface);
         let mut config = surface
             .get_default_config(&gpu.adapter, width.max(1), height.max(1))
             .ok_or("the adapter does not support this surface")?;
