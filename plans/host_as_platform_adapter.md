@@ -3024,9 +3024,10 @@ Each step lands on its own.
          `an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else` and
          `a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes`.
          While plugins are trusted, a granted sandbox bounds neither the memory a type module
-         asks for (`config.memory-limit`) nor how many it spawns. Left for later: `net` and
-         `timers` become granted `Interface`s too, so a policy for untrusted plugins hooks one
-         place. The design:
+         asks for (`config.memory-limit`) nor how many it spawns. A type module that loops
+         forever blocks its channel with no deadline or failure (an existing gap). Left for
+         later: `net` and `timers` become granted `Interface`s too, so a policy for untrusted
+         plugins hooks one place. The design:
          - The sandbox is a grant like `net` (`grant.sandbox`), answered at the instance's end
            as 5a's capabilities are, so the stack's modules start without its spawner's steps:
            be-wasm-host's `Capable` takes a list of granted interfaces beside its own

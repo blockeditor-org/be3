@@ -122,7 +122,9 @@ interface sandbox {
         /// Answered once it has nothing left to do with what it was sent: no frames wait for it
         /// to start or for a step, and no step on them is in flight. What it sent is answered to
         /// a `next` waiting first; frames no `next` waits for are the spawner's to take, not
-        /// work left. Answered at once for one that stopped. A spawner that is settled
+        /// work left, so a spawner that counts them asks `next` again in the step that took the
+        /// last. Steps the instance wakes itself for to finish what it was sent are waited for
+        /// too. Answered at once for one that stopped. A spawner that is settled
         /// only when its instances are (the block stack, whose type modules are instances of
         /// their own) counts a step it sent in flight until this answers.
         settled: async func();
