@@ -4,7 +4,7 @@ use be_sdk_beui::beui::dock::{
     DockDialog, DockEntry, DockNode, DockPane, DockTab, DockWindow, TabId, use_dock_tab,
 };
 use be_sdk_beui::beui::dock_host::styled::WINDOW_CHROME;
-use be_sdk_beui::beui::dock_host::unstyled::DockSnap;
+use be_sdk_beui::beui::dock_host::styled::DockSnap;
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_EYE_OFF, ICON_FULLSCREEN, ICON_MONITOR, ICON_X,
 };
@@ -561,7 +561,7 @@ impl Workspace {
             .map(|screen| screen.translate(Pos2::ZERO - first))
             .collect();
         let held = self.on_dock_host(tab, |host, tab| host.window_rect(tab))??;
-        let at = be_sdk_beui::beui::dock_host::unstyled::holding_area(held, &screens)?;
+        let at = be_sdk_beui::beui::dock_host::styled::holding_area(held, &screens)?;
         screens.get(at).copied()
     }
 
@@ -803,7 +803,7 @@ pub fn ProgramTab(
 
 #[component]
 pub fn ProgramWindow(workspace: Workspace, tab: TabId) -> DockNode {
-    let reach = Vec2::splat(be_sdk_beui::beui::dock_host::unstyled::HANDLE_REACH);
+    let reach = Vec2::splat(be_sdk_beui::beui::dock_host::styled::HANDLE_REACH);
     let host = workspace.dock_host();
     let area = untrack(|| host.area()).size();
     let area = Rect::from_min_max(Pos2::ZERO + reach, Pos2::ZERO + area - reach);

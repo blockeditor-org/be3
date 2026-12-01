@@ -58,6 +58,28 @@ pub fn set_focus(node: Option<NodeId>) {
     crate::frame::request_frame();
 }
 
+/// Gives the focus up if `node` holds it itself, or is still waiting to take it: the page's
+/// focus goes back to its body. Focus inside `node` stays, as on the native core.
+pub fn release_focus(node: NodeId) {
+    let node = crate::document::boxed(node).unwrap_or(node);
+    WANTED.with(|wanted| {
+        if wanted.get() == Some(node) {
+            wanted.set(None);
+        }
+    });
+    #[cfg(target_arch = "wasm32")]
+    {
+        let Some(element) = crate::dom::html_element(node) else {
+            return;
+        };
+        let active = crate::dom::document().and_then(|document| document.active_element());
+        let target: &web_sys::Element = element.as_ref();
+        if active.is_some_and(|active| &active == target) {
+            let _ = element.blur();
+        }
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn wanted() -> Option<NodeId> {
     WANTED.with(Cell::get)

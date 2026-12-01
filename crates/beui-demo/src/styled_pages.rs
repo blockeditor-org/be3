@@ -4,6 +4,7 @@ use beui::Pos2;
 use beui::TextAlign;
 use beui::icons::Glyph;
 use beui::icons::{
+    ICON_CHEVRON_DOWN, ICON_CHEVRON_UP,
     ICON_A_LARGE_SMALL, ICON_CIRCLE, ICON_CIRCLE_CHECK, ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE,
     ICON_FILE_UP, ICON_FOLDER, ICON_IMAGE, ICON_INFO, ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE,
     ICON_SAVE, ICON_SQUARE, ICON_STAR, ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE,
@@ -795,6 +796,9 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Toggle button" code={vec![PinToggle::SOURCE]}>
                 <PinToggle />
             </Sample>
+            <Sample title="Pressable content" code={vec![PressableRow::SOURCE]}>
+                <PressableRow />
+            </Sample>
             <Sample title="Tool pill" code={vec![ZoomControls::SOURCE]}>
                 <ZoomControls />
             </Sample>
@@ -947,6 +951,46 @@ fn IconButtons() -> NodeId {
                 "Hover an icon button to see its label as a tooltip."
             </Text>
             <Text style=TextStyle::CAPTION>{clicked}</Text>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn PressableRow() -> NodeId {
+    let open = create_signal(false);
+    let chevron = move || match open.get() {
+        true => ICON_CHEVRON_UP,
+        false => ICON_CHEVRON_DOWN,
+    };
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Pressable
+                label="Shipping details"
+                expanded={open}
+                padding={Padding::all(Space::Md)}
+                @test_id="demo.pressable"
+                on_click={move || open.update(|open| *open = !*open)}
+            >|handle: ButtonHandle|
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <ListItem grow=1.0>
+                        <Text weight={move || match handle.hovered.get() {
+                            true => Weight::Bold,
+                            false => Weight::Normal,
+                        }}>
+                            "Shipping details"
+                        </Text>
+                    </ListItem>
+                    <Text color=TextColor::Muted>
+                        <Icon glyph={chevron} />
+                    </Text>
+                </List>
+            </Pressable>
+            <Show value={open}>
+                <Text style=TextStyle::CAPTION @test_id="demo.pressable.opened">
+                    "Ships in two days"
+                </Text>
+            </Show>
         </List>
     }
 }

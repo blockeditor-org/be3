@@ -205,7 +205,7 @@ pub(crate) fn Stage(
         over: site.over,
         ..play
     };
-    let board = beui::unstyled::drag_board();
+    let board = beui::styled::drag_board();
     let lifted = create_memo(move || {
         // The board's site serves one carry at a time: the first lifted.
         let carried = carrying::<Carried>().into_iter().next()?;
@@ -397,7 +397,7 @@ pub(crate) fn Stage(
             on_drag={on_drag}
             on_click_at={on_click_at}
             on_active_change={on_active_change}
-            on_pointer={beui::unstyled::gestures::secondary_drag(on_secondary_drag)}
+            on_pointer={beui::styled::gestures::secondary_drag(on_secondary_drag)}
         >
             <Layers @node_ref=&stage>
                 <List spacing=Space::None>

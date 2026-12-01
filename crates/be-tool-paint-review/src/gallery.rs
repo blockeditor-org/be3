@@ -1,7 +1,6 @@
 use beui::Overflow;
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled;
 use beui::{Align, Align2, Direction, ImageFit, NodeId, Vec2};
 
 use crate::Shortcuts;
@@ -129,12 +128,13 @@ fn Tile(review: Review, index: usize) -> NodeId {
     let tile_id = format!("paint_review.painting.{name}");
     let label = name.clone();
     view! {
-        <unstyled::Button
+        <Pressable
             label={label}
-            icon_only=true
+            radius=Radius::None
+            padding=TILE_PADDING
             on_click={move || review.select(index)}
             @test_id={tile_id}
-        >|handle: unstyled::ButtonHandle| {
+        >|handle: ButtonHandle| {
             let hovered = handle.hovered;
             create_effect(move || {
                 if hovered.get() {
@@ -149,60 +149,42 @@ fn Tile(review: Review, index: usize) -> NodeId {
                 }
             });
             view! {
-                <Frame
-                    padding=TILE_PADDING
-                    fill={move || match hovered.get() {
-                        true => ColorRole::Hover,
-                        false => ColorRole::None,
-                    }}
-                    border={move || {
-                        hovered
-                            .get()
-                            .then(|| Border::new(ColorRole::Accent).width(Stroke::Focus))
-                    }}
-                    focus={handle.focused}
-                >
-                    <List spacing=Space::Xs>
-                        <Frame
-                            width={Size::Custom(THUMBNAIL_WIDTH)}
-                            height={Size::Custom(THUMBNAIL_HEIGHT)}
-                            fill=ColorRole::Surface
-                            radius=Radius::Sm
-                            align=Align::Center
-                        >
-                            <Layers>
-                                <Picture image={image} fit=ImageFit::ScaleDown />
-                                <Show value={move || !notice.with(String::is_empty)}>
-                                    <Frame align=Align::Center>
-                                        <Text
-                                            style=TextStyle::CAPTION
-                                            color={color(status)}
-                                            align=beui::TextAlign::Center
-                                        >
-                                            {notice}
-                                        </Text>
-                                    </Frame>
-                                </Show>
-                            </Layers>
-                        </Frame>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                            <Text size=TextSize::Sm color={color(status)}>
-                                <Icon glyph={glyph(status).to_owned()} />
+                <List spacing=Space::Xs>
+                    <Frame
+                        width={Size::Custom(THUMBNAIL_WIDTH)}
+                        height={Size::Custom(THUMBNAIL_HEIGHT)}
+                        fill=ColorRole::Surface
+                        radius=Radius::Sm
+                        align=Align::Center
+                    >
+                        <Layers>
+                            <Picture image={image} fit=ImageFit::ScaleDown />
+                            <Show value={move || !notice.with(String::is_empty)}>
+                                <Frame align=Align::Center>
+                                    <Text
+                                        style=TextStyle::CAPTION
+                                        color={color(status)}
+                                        align=beui::TextAlign::Center
+                                    >
+                                        {notice}
+                                    </Text>
+                                </Frame>
+                            </Show>
+                        </Layers>
+                    </Frame>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+                        <Text size=TextSize::Sm color={color(status)}>
+                            <Icon glyph={glyph(status).to_owned()} />
+                        </Text>
+                        <ListItem length=THUMBNAIL_WIDTH shrink=1.0>
+                            <Text overflow=Overflow::Ellipsis family=Family::Mono size=TextSize::Sm>
+                                {name.clone()}
                             </Text>
-                            <ListItem length=THUMBNAIL_WIDTH shrink=1.0>
-                                <Text
-                                    overflow=Overflow::Ellipsis
-                                    family=Family::Mono
-                                    size=TextSize::Sm
-                                >
-                                    {name.clone()}
-                                </Text>
-                            </ListItem>
-                        </List>
+                        </ListItem>
                     </List>
-                </Frame>
+                </List>
             }
-        }</unstyled::Button>
+        }</Pressable>
     }
 }
 

@@ -8,7 +8,6 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::unstyled;
 use be_sdk_beui::beui::{Align, Direction, NodeId, NodeRef, Overflow, TextAlign};
 
 use super::gui::{Change, Edits};
@@ -170,14 +169,16 @@ pub(super) fn RuleItem(edits: Edits, group: usize, rule: usize) -> NodeId {
                     <Separator />
                 </Frame>
             })}
-            <unstyled::Button
+            <Pressable
                 label={label}
                 expanded={open}
+                radius=Radius::Lg
+                padding=ROW_PADDING
                 @test_id={format!("input-remaps.group.{group}.rule.{rule}")}
                 on_click={toggle}
-            >|handle: unstyled::ButtonHandle|
-                <RuleRowFace handle on result taps tags open />
-            </unstyled::Button>
+            >
+                <RuleRowFace on result taps tags open />
+            </Pressable>
             <Show value={open}>
                 <RuleEditor edits={edits} group={group} rule={rule} outline={outline} />
             </Show>
@@ -187,48 +188,35 @@ pub(super) fn RuleItem(edits: Edits, group: usize, rule: usize) -> NodeId {
 
 #[component]
 fn RuleRowFace(
-    handle: unstyled::ButtonHandle,
     on: Memo<Vec<Cap>>,
     result: Memo<Vec<Cap>>,
     taps: Memo<bool>,
     tags: Memo<String>,
     open: Memo<bool>,
 ) -> NodeId {
-    let fill = move || match handle.hovered.get() {
-        true => ColorRole::Hover,
-        false => ColorRole::None,
-    };
     let chevron = move || match open.get() {
         true => ICON_CHEVRON_UP,
         false => ICON_CHEVRON_DOWN,
     };
     view! {
-        <FocusRing focused={handle.focused} radius=Radius::Lg>
-            <Frame fill={fill} radius=Radius::Lg padding=ROW_PADDING>
-                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                    <Caps caps={on} />
-                    <Text color=TextColor::Muted align=TextAlign::Center>
-                        <Icon glyph=ICON_ARROW_RIGHT />
-                    </Text>
-                    <Show value={taps}>
-                        <Text style=TextStyle::CAPTION>"taps"</Text>
-                    </Show>
-                    <Caps caps={result} />
-                    <ListItem grow=1.0>
-                        <Text
-                            style=TextStyle::CAPTION
-                            overflow=Overflow::Ellipsis
-                            align=TextAlign::End
-                        >
-                            {tags}
-                        </Text>
-                    </ListItem>
-                    <Text color=TextColor::Muted align=TextAlign::Center>
-                        <Icon glyph={chevron} />
-                    </Text>
-                </List>
-            </Frame>
-        </FocusRing>
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <Caps caps={on} />
+            <Text color=TextColor::Muted align=TextAlign::Center>
+                <Icon glyph=ICON_ARROW_RIGHT />
+            </Text>
+            <Show value={taps}>
+                <Text style=TextStyle::CAPTION>"taps"</Text>
+            </Show>
+            <Caps caps={result} />
+            <ListItem grow=1.0>
+                <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis align=TextAlign::End>
+                    {tags}
+                </Text>
+            </ListItem>
+            <Text color=TextColor::Muted align=TextAlign::Center>
+                <Icon glyph={chevron} />
+            </Text>
+        </List>
     }
 }
 
@@ -631,36 +619,21 @@ fn KeyButton(
     let named = move || format!("Change {}", label.get());
     let button = NodeRef::new();
     view! {
-        <unstyled::Button
+        <Pressable
             label={named}
             disabled={disabled}
+            padding={Padding::all(Space::Xs)}
             @node_ref={&button}
             @test_id={id}
             on_click={move || pick.call(button)}
-        >|handle: unstyled::ButtonHandle| {
-            let fill = move || match handle.hovered.get() && !handle.disabled.get() {
-                true => ColorRole::Hover,
-                false => ColorRole::None,
-            };
-            view! {
-                <FocusRing focused={handle.focused}>
-                    <Frame fill={fill} radius=Radius::Md padding={Padding::all(Space::Xs)}>
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=CONTROL_SPACING
-                        >
-                            <KeyCap label={label} />
-                            <Show value={move || !handle.disabled.get()}>
-                                <Text style={TextStyle::CAPTION.color(TextColor::Accent)}>
-                                    "Change"
-                                </Text>
-                            </Show>
-                        </List>
-                    </Frame>
-                </FocusRing>
-            }
-        }</unstyled::Button>
+        >
+            <List direction=Direction::Horizontal align=Align::Center spacing=CONTROL_SPACING>
+                <KeyCap label={label} />
+                <Show value={move || !disabled.get()}>
+                    <Text style={TextStyle::CAPTION.color(TextColor::Accent)}>"Change"</Text>
+                </Show>
+            </List>
+        </Pressable>
     }
 }
 

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel};
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::unstyled::ValueDrag;
+use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::{BlockFilter, ChildTarget, ContentProjection, DragHold, Editor, PickAnchor};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_video::VideoContent;

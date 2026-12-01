@@ -12,7 +12,7 @@ use be_sdk_beui::{ContentFileReplace, Editor};
 use super::pages::{Pages, Shown, Viewport};
 use super::{filter, imported};
 use be_type_pdf::PdfContent;
-use beui::unstyled::gestures;
+use beui::styled::gestures;
 
 const PAGE_FILL: Color32 = Color32::from_rgb(255, 255, 255);
 const STAGE: &str = "stage";

@@ -356,11 +356,6 @@ Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/w
 - No test that the picker's rows are reachable by keyboard and what they announce.
 - Picks are not remembered across restarts; placeholders offer "Pick its window" instead.
 
-## 41. Styled-only imports outside beui
-
-decisions/beui_outside_crates_use_only_the_styled_layer.md says crates outside beui import nothing from `unstyled::`, but nothing checks it, and be-app-desktop, be-app-settings, be-app-file-tree and be-tool-launcher import `unstyled::Button` to make their own content pressable. Give the styled layer a supported way to make arbitrary content pressable (a styled re-export of the unstyled Button for faces, or a styled `Pressable` face), move those four crates to it, and add the check to be-tool-fix-rust-source's beui rules. Also: unstyled Button's `focus_request` gives the focus up on false only natively; make the HTML core match (beui-view/src/html/interactive.rs).
-
-
 ## 43. Layering flakes
 
 - Flake: be-host-tests `a_drag_across_an_empty_map_pans_it` failed once in verify and passed alone: the tile moved (101, 54) for a drag of (116, 63) and grew from 146 to 147, so the camera was likely still changing (a fit or zoom after load) when the drag began, or the drag lost part of its motion. Not reproduced: about 270 copies run 8 at a time beside `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it` all passed (10 at a time overloads the worker). The checklist flake was the root owing no frame for what its host relayed an app (be-sdk-root's `State::relay`), now fixed; the map may have been the same, as its load also relays.

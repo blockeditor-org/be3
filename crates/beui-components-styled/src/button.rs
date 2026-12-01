@@ -156,12 +156,26 @@ pub fn Button(
     #[prop(default = true)] tab_stop: Prop<bool>,
     #[prop(default = true)] revealed: Prop<bool>,
     #[prop(default = false)] submit: bool,
+    /// Shows the button held down while true, and says it is pressed (a window chip for the
+    /// focused window); a click still only calls `on_click`.
+    toggled: Option<Prop<bool>>,
+    /// A state read out after the name ("Not running"), as on `unstyled::Button`.
+    #[prop(default = String::new())]
+    status: Prop<String>,
+    /// A picture in place of the glyph.
+    #[prop(default = None)]
+    image: Prop<Option<Image>>,
+    /// Mutes the label, for a button standing in for something not there yet.
+    #[prop(default = false)]
+    placeholder: Prop<bool>,
     action: Option<Action>,
     on_click: Callback<()>,
     on_focus_change: Callback<bool>,
 ) -> NodeId {
     let busy = create_memo(move || busy.get());
     let disabled = create_memo(move || disabled.get() || busy.get());
+    let toggled = toggled.map(|toggled| create_memo(move || toggled.get()));
+    let pressed = move || toggled.is_some_and(|toggled| toggled.get());
     view! {
         <unstyled::Button
             label
@@ -175,10 +189,22 @@ pub fn Button(
             press_focus
             tab_stop
             submit
+            toggled={toggled.map(|toggled| Prop::dynamic(move || toggled.get()))}
+            status
             on_click={on_click}
             on_focus_change={on_focus_change}
         >|handle|
-            <ButtonFace handle variant size busy wide revealed />
+            <ButtonFace
+                handle
+                variant
+                size
+                busy
+                wide
+                revealed
+                image
+                placeholder
+                pressed={pressed}
+            />
         </unstyled::Button>
     }
 }

@@ -31,6 +31,7 @@ pub mod menu_button;
 pub mod number_input;
 pub mod picture;
 pub mod popover;
+pub mod pressable;
 pub mod progress;
 pub mod reorder;
 pub mod root;
@@ -70,6 +71,10 @@ pub use action_row::ActionRow;
 pub use back_slide::BackSlide;
 pub use banner::Banner;
 pub use beui_components_unstyled::NumberDrag;
+pub use beui_components_unstyled::{
+    Anchored, AnchoredHandle, AnchoredSheetHandle, AnchoredStyle, Board, ButtonHandle, Dropdown,
+    SUBMENU_DELAY, SheetWhen, ZOOM_STEP, drag_board, gestures, rubber_band,
+};
 pub use beui_components_unstyled::{
     ActionRole, DialogAction, DialogAnchor, DialogKind, DialogSize, provide_frame_anchor,
     use_frame_anchor,
@@ -123,6 +128,7 @@ pub use menu_button::MenuButton;
 pub use number_input::{NumberInput, NumberInputTextApi};
 pub use picture::Picture;
 pub use popover::{Popover, popover_surface};
+pub use pressable::Pressable;
 pub use progress::{INLINE_PROGRESS_WIDTH, Progress};
 pub use reorder::{LIFT_DROP, Reorder, ReorderItem};
 pub use root::Root;

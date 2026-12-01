@@ -590,7 +590,7 @@ fn SlideTile(
         }
     });
     let tile = NodeRef::new();
-    let area = be_sdk_beui::beui::unstyled::container_size();
+    let area = be_sdk_beui::beui::styled::container_size();
     create_effect(move || {
         if let Some(area) = area {
             area.track();

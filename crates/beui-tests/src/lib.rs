@@ -537,12 +537,26 @@ fn FocusFixture() -> NodeId {
         }
     };
     let report = create_memo(move || format!("Focused {}", focused.get()));
+    // `asked` is what the third square's `focused` asks; Escape on any square stops asking.
+    let asked = create_signal(false);
+    let asked_report = create_memo(move || match asked.get() {
+        true => "Asked on".to_owned(),
+        false => "Asked off".to_owned(),
+    });
+    let stop_asking = move |press: KeyPress| {
+        let stop = press.pressed && press.key == Key::Escape;
+        if stop {
+            asked.set(false);
+        }
+        stop
+    };
     view! {
         <List spacing=12.0>
             <List direction={Direction::Horizontal} spacing=12.0>
                 <Interactive
                     @test_id="focus.first"
                     focusable=true
+                    on_key={stop_asking}
                     on_focus_change={focus_on("first")}
                 >
                     <Frame width=80.0 height=40.0 fill={BLUE} />
@@ -550,12 +564,26 @@ fn FocusFixture() -> NodeId {
                 <Interactive
                     @test_id="focus.second"
                     focusable=true
+                    on_key={stop_asking}
                     on_focus_change={focus_on("second")}
                 >
                     <Frame width=80.0 height=40.0 fill={GREEN} />
                 </Interactive>
+                <Interactive
+                    @test_id="focus.asked"
+                    focusable=true
+                    focused={asked}
+                    on_key={stop_asking}
+                    on_focus_change={focus_on("asked")}
+                >
+                    <Frame width=80.0 height=40.0 fill={Color32::from_rgb(200, 80, 80)} />
+                </Interactive>
+                <Interactive @test_id="focus.ask" on_click={move || asked.set(true)}>
+                    <Frame width=80.0 height=40.0 fill={INK} />
+                </Interactive>
             </List>
             <Text color={INK}>{report}</Text>
+            <Text color={INK}>{asked_report}</Text>
         </List>
     }
 }

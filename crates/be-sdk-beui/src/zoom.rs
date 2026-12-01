@@ -1,6 +1,6 @@
 //! A pan-and-zoom editor's zoom (`capabilities.pan_and_zoom`): the frame registers
 //! `editor.zoom-in`, `editor.zoom-out`, `editor.zoom-reset` and `editor.zoom-fit` for it, by one
-//! step (`beui::unstyled::ZOOM_STEP`), and `ZoomBar` shows them. "Fit" fits what the editor
+//! step (`beui::styled::ZOOM_STEP`), and `ZoomBar` shows them. "Fit" fits what the editor
 //! keeps fitted (`Editor::keep_fitted`), or what it says fitting means (`Editor::fit_with`).
 
 use std::rc::Rc;
@@ -10,7 +10,7 @@ use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::icons::{ICON_SCAN, ICON_ZOOM_IN, ICON_ZOOM_OUT};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::ZOOM_STEP;
+use beui::styled::ZOOM_STEP;
 
 use crate::Editor;
 

@@ -34,6 +34,13 @@ const PRIMITIVE_USERS: [&str; 28] = [
     "crates\\beui-tests\\",
 ];
 
+/// Outside beui's own crates, only these name the unstyled layer: be-sdk-beui's popover of a
+/// child app, whose surface shows only once the child has drawn, on `unstyled::Popover`.
+const UNSTYLED_USERS: [&str; 2] = [
+    "crates/be-sdk-beui/src/popover.rs",
+    "crates\\be-sdk-beui\\src\\popover.rs",
+];
+
 const COMPONENT_CRATES: [&str; 10] = [
     "crates/beui-components-styled/",
     "crates/beui-components-unstyled/",
@@ -159,6 +166,14 @@ pub(crate) fn beui_violations(tree: &SourceFile, source: &str, relative: &str) -
         if !BASE_CRATES.iter().any(|base| relative.starts_with(base)) {
             violations.extend(fixed_extent_uses(tree, source, relative));
         }
+    }
+    let beui_crate = relative.starts_with("crates/beui") || relative.starts_with("crates\\beui");
+    if !beui_crate
+        && !UNSTYLED_USERS
+            .iter()
+            .any(|allowed| relative.starts_with(allowed))
+    {
+        violations.extend(unstyled_uses(tree, source, relative));
     }
     if !MACRO_NAMERS
         .iter()
@@ -323,6 +338,37 @@ fn primitive_uses(tree: &SourceFile, source: &str, relative: &str) -> Vec<String
             let line = source[..offset].matches('\n').count() + 1;
             format!(
                 "primitive outside beui: {relative}:{line} only beui's own crates use beui::primitives; import beui::styled::* instead"
+            )
+        })
+        .collect()
+}
+
+fn unstyled_uses(tree: &SourceFile, source: &str, relative: &str) -> Vec<String> {
+    let tokens: Vec<_> = tree
+        .syntax()
+        .descendants_with_tokens()
+        .filter_map(|element| element.into_token())
+        .filter(|token| !token.kind().is_trivia() && !matches!(token.text(), ":" | "::"))
+        .collect();
+    tokens
+        .iter()
+        .enumerate()
+        .filter(|(index, token)| {
+            token.kind() == ra_ap_syntax::SyntaxKind::IDENT
+                && match token.text() {
+                    "unstyled" => true,
+                    // Its dates are no component.
+                    "beui_components_unstyled" => tokens
+                        .get(index + 1)
+                        .is_none_or(|next| next.text() != "datetime"),
+                    _ => false,
+                }
+        })
+        .map(|(_, token)| {
+            let offset = u32::from(token.text_range().start()) as usize;
+            let line = source[..offset].matches('\n').count() + 1;
+            format!(
+                "unstyled outside beui: {relative}:{line} only beui's own crates use the unstyled layer; import beui::styled::* (Pressable makes content of your own pressable)"
             )
         })
         .collect()

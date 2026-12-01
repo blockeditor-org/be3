@@ -16,7 +16,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::unstyled::ValueDrag;
+use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{Pos2, Rect, Thumbhash, Vec2, pos2};
 use be_sdk_beui::{BlockFilter, ChildState, Drag, Editor, FileDrop, InteractionMode, ResizeMode};
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
@@ -558,7 +558,7 @@ struct CanvasCells {
     stroke: RefCell<Option<Stroke>>,
     drawing_tool: Cell<PixelTool>,
     /// The drag board the canvas's moves are carried on.
-    board: std::rc::Rc<beui::unstyled::Board>,
+    board: std::rc::Rc<beui::styled::Board>,
 }
 
 thread_local! {
@@ -728,7 +728,7 @@ impl CanvasState {
             stage: Cell::new(Rect::ZERO),
             stroke: RefCell::new(None),
             drawing_tool: Cell::new(PixelTool::Pencil),
-            board: beui::unstyled::drag_board(),
+            board: beui::styled::drag_board(),
         });
 
         let peers = editor.peers::<CanvasCursor>();
@@ -1634,7 +1634,7 @@ impl CanvasState {
         self.edit_text(None);
     }
 
-    pub(crate) fn board(&self) -> std::rc::Rc<beui::unstyled::Board> {
+    pub(crate) fn board(&self) -> std::rc::Rc<beui::styled::Board> {
         std::rc::Rc::clone(&self.cells.value().board)
     }
 
