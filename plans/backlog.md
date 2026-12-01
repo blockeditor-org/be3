@@ -452,10 +452,6 @@ a frame, then let the app ask nothing for any of them. Under `--own-ui`, a
 present that lands after layout also costs one spare host frame
 (`compositor::notify_after_layout`); that goes with be-host's own UI.
 
-## 37. Awaited lowerings
-
-Left from the review of the per-log set of awaited lowerings (crates/be-block-client keys.rs, refs.rs, peer.rs):
-- No `Peer` test reaches the set through `answered` (a lowering a read shows landed in another log) while that log already awaits another and still has unsent ops, so `keep_awaited_held`'s wiring is tested only through `KeyBook`.
 
 ## 40. Windows desktop picking
 
@@ -481,4 +477,9 @@ Nothing pins the commit a block's server journal rests on. A merged seal (`trims
 - The root's `framing` also requires the frame to be shown (`shows`), which `Instances::framing` does not; make them one rule or say in decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md how they differ.
 - be-host editors.rs still picks `Kind::FrameChild` from `frame_owner && in_stack`, a different idea from `takes_frame`; move it onto `takes_frame` if they mean the same.
 - beui-renderer-wgpu's `a_faded_scroll_of_text_fades_only_at_its_edges_either_way` passes without beui-vello's `end_fade` paint-transform reset, because something drawn after the text resets it; make the scroll's last primitive a glyph so it guards the GPU path as `a_fade_ending_on_a_glyph_ramps_where_its_rect_is` guards the raster one.
-- Flake: be-tool-cli `two_terminal_hosts_take_turns_and_the_second_stands_by` timed out once in verify (the viewer never read the writing host's shell) and passed alone in under a second.
+- Flakes: be-host-tests `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it` failed twice (once for the 4g7g2e builder, once in verify) and passed alone. be-tool-cli `two_terminal_hosts_take_turns_and_the_second_stands_by` timed out once in verify (the viewer never read the writing host's shell) and passed alone in under a second.
+
+## 44. Awaited lowerings: the Peer path
+
+- No `Peer` test reaches the awaited set through `answered` (a lowering a read shows landed in another log) while that log already awaits another and still has unsent ops, so `keep_awaited_held`'s wiring is tested only through `KeyBook`. A first attempt, built on the administrator-removal test with a carol revocation the server withholds and then the removal with its answer lost, hung before reaching the removal (perhaps `remove_member` blocking on the withheld team log).
+- `Roots::behind` (be-block-client keys.rs) still asks `logs[block].holds(entry)`, which counts a reduced tail past the last whole entry, while `note_log` now keeps such a lowering awaited; harmless since `last_lowering` outdates earlier epochs, but use the same rule or say why not.
