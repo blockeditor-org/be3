@@ -266,10 +266,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     pub fn close_all(&mut self) {
         self.shell = None;
         self.serving.set_shell(None);
-        let instances: Vec<EditorInstanceId> = self.serving.blocks.keys().copied().collect();
-        for instance in instances {
-            self.serving.close(&self.outside, instance);
-        }
+        self.serving.close_all(&self.outside);
     }
 
     /// Tells the editor `instance` the size it is laid out at as a child placed with an
