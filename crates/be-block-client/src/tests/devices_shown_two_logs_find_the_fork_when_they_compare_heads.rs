@@ -5,8 +5,9 @@ use super::*;
 /// device verified for its account, so the server can neither make one up nor change one. A
 /// head the server proves lies on the log this device reads, as long or shorter, agrees; one it
 /// proves does not is a fork, kept as the block's verdict with the server's root at that size
-/// as evidence, and told once. A head of the same size with another root is a fork with no
-/// proof needed, and a cut of this device's own log is kept as the same verdict.
+/// as evidence, after which every comparison answers it. A head of the same size with another root is a fork with no
+/// proof needed, and a cut of this device's own log is kept as the same verdict. A device with
+/// a verdict writes nothing more on the log: what it appends waits in its outbox.
 #[tokio::test]
 async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
     let harness = Harness::start().await;
@@ -122,7 +123,6 @@ async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
         .unwrap();
     }
     let tablet = another(&harness, &laptop).await;
-    let mut events = tablet.connection().subscribe();
     let shown = tablet.read_log(chat, 0, 10).await.unwrap().head;
     assert_eq!(shown.size, 4, "the tablet reads the rewritten log");
     let LogAgreement::Forked(fork) = tablet
@@ -162,7 +162,7 @@ async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
         "the verdict is kept"
     );
     // A longer head, or one as long with another root, cannot lie on its log either; the
-    // verdict kept stays the first, told once.
+    // verdict kept stays the first.
     for other in [signed(9, [7; 32]), signed(4, [8; 32])] {
         assert_eq!(
             tablet
@@ -172,16 +172,35 @@ async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
             LogAgreement::Forked(fork.clone())
         );
     }
-    let mut told = Vec::new();
-    while let Ok(event) = events.try_recv() {
-        if let crate::Event::LogForked(fork) = event {
-            told.push(fork);
-        }
-    }
+
+    // Nothing more is written on a log the server rewrote: what the tablet appends waits in its
+    // outbox, and a drain sends none of it.
+    assert!(tablet.log_held(chat));
+    assert!(matches!(
+        tablet
+            .append(chat, "test.app", b"held", be_block_content::Along::default())
+            .await
+            .unwrap(),
+        crate::Appended::Kept { .. }
+    ));
+    let drained = tablet.drain(|_| false).await.unwrap();
+    assert!(
+        !drained
+            .iter()
+            .any(|drained| matches!(drained, crate::Drained::Appended { .. })),
+        "a drain wrote on a forked log"
+    );
     assert_eq!(
-        told,
-        vec![fork],
-        "the fork is told once, as it is first found"
+        tablet.outbox(),
+        vec![("append", chat)],
+        "what was appended to a forked log is kept unsent"
+    );
+    assert_eq!(
+        be_server::log::head(&harness.database(), laptop.organization(), chat)
+            .unwrap()
+            .size,
+        4,
+        "the server took an entry on a forked log"
     );
 
     // A head as long with another root is a fork on a device with no verdict yet too.

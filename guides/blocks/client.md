@@ -475,11 +475,15 @@ taken unproven.
   (`ClientError::LogForked`, `HeadFrom::Server`). A proof that does not check,
   in a comparison or a read against the kept head, is `Tampered`, kept as a
   verdict of its own (`ForkKind::Misbehaved`), so one place answers whether a
-  block's log is in doubt. The first
+  block's log can be trusted. The first
   per block is kept in the refs database (`LogFork`, `Peer::log_fork`), written
-  before it is held, and told once as `Event::LogForked`; one found later
-  answers it, and a later `Agrees` leaves it. It needs the server; offline it
-  answers `Disconnected`. Heads reach a device three ways: through the
+  before it is held, and stays for good. It holds the block's log
+  (`Peer::log_held`), as if the server were unreachable for it: appends wait in
+  the outbox unsent (`Appended::Kept`; a drain skips them), a read answers what
+  was kept, a push is let go, a redaction is `Disconnected`, and a later
+  comparison answers the kept verdict without asking. Nothing tells the person
+  (decisions/a_forked_log_is_held_not_shown.md). Comparing needs the server;
+  offline it answers `Disconnected`. Heads reach a device three ways: through the
   account's own block, where each device shares its heads, signed, and compares
   those its other devices shared (`Peer::trade_account_heads`, which
   be-host-stack's worker runs as the connection comes up, one pass at a time; at most

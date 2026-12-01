@@ -4,7 +4,9 @@
 //! shows two devices two logs from the start is caught only when the devices compare heads: a
 //! device signs the head it kept with its account's key (`SignedLogHead`), so the server can
 //! neither make one up nor change one, and a device told of such a head asks the server to
-//! prove the two lie on one log. A pair it proves cannot is a fork, kept as a verdict.
+//! prove the two lie on one log. A pair it proves cannot is a fork, kept as a verdict, and
+//! a block with a verdict has its log held: the device treats the server as unreachable for
+//! it, so nothing more is written on a log the server rewrote (`Peer::log_held`).
 
 use be_block_keys::{SigningPublic, merkle};
 use be_block_protocol::{ClientId, LogHead, LogPage};
@@ -210,9 +212,10 @@ impl<S: ObjectStore> Peer<S> {
     /// check is `Tampered`, kept as a verdict of its own (`ForkKind::Misbehaved`): the server
     /// proved it misbehaves, though not what it hides. A head the server served this device
     /// that a later read does not reach is a rollback, kept as a fork of its own log
-    /// (`HeadFrom::Server`). A verdict is kept, the first per block (`Refs::found_fork`), and
-    /// told once (`Event::LogForked`); one found later answers that one. Needs the server:
-    /// offline, or for a local account, `ClientError::Disconnected`.
+    /// (`HeadFrom::Server`). A verdict is kept, the first per block (`Refs::found_fork`); once
+    /// one is, the log is held (`log_held`) and every later comparison answers it, asking the
+    /// server nothing. Needs the server: offline, or for a local account,
+    /// `ClientError::Disconnected`.
     pub async fn compare_log_head(
         &self,
         block: Uuid,
@@ -227,6 +230,9 @@ impl<S: ObjectStore> Peer<S> {
                 true => Ok(LogAgreement::Agrees),
                 false => Err(ClientError::Tampered(theirs.head.root)),
             };
+        }
+        if let Some(kept) = self.refs.log_fork(block) {
+            return Ok(LogAgreement::Forked(kept));
         }
         if self.local || !self.is_attached() {
             return Err(ClientError::Disconnected(
@@ -571,15 +577,15 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.log_fork(block)
     }
 
-    /// Every block's kept verdict, dismissed ones too.
-    pub fn log_forks(&self) -> Vec<LogFork> {
-        self.refs.log_forks()
-    }
-
-    /// The person dismissed `block`'s verdict on this device: kept, no longer shown. Whether
-    /// there was one to dismiss.
-    pub fn dismiss_log_fork(&self, block: Uuid) -> Result<bool, ClientError> {
-        Ok(self.refs.dismiss_fork(block)?)
+    /// Whether `block`'s signed log is held: this device kept a verdict on it (`log_fork`), a
+    /// fork or the server misbehaving, so it treats the server as unreachable for that log, for
+    /// good. Its entries wait in the outbox unsent, so nothing is written on a log the server
+    /// rewrote and nothing written here is lost; a read answers what this device kept, a push
+    /// of the log is let go and a redaction is not sent. Nothing is shown of it: no person can
+    /// judge a verdict better than the check that made it
+    /// (decisions/a_forked_log_is_held_not_shown.md).
+    pub fn log_held(&self, block: Uuid) -> bool {
+        self.refs.log_fork(block).is_some()
     }
 
     /// Whether `signed` is signed with a key this device verified for its account: this
@@ -675,15 +681,13 @@ impl<S: ObjectStore> Peer<S> {
             from,
             kind,
             found: self.server_now(),
-            dismissed: false,
         }
     }
 
-    /// Keeps `fork` as its block's verdict unless one is kept already, telling it once:
-    /// answers the verdict kept.
+    /// Keeps `fork` as its block's verdict unless one is kept already, which holds its log
+    /// (`log_held`): answers the verdict kept.
     fn keep_verdict(&self, fork: LogFork) -> Result<LogFork, ClientError> {
         if self.refs.found_fork(fork.clone())? {
-            self.connection().fork_found(fork.clone());
             return Ok(fork);
         }
         Ok(self.refs.log_fork(fork.block).unwrap_or(fork))

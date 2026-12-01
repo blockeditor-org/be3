@@ -1220,13 +1220,13 @@ who lost access. Cited from code by these names.
   answering a comparison with a proof that does not check, which the device keeps
   as a verdict of its own (`ForkKind::Misbehaved`: the server proved it
   misbehaves, not what it hides), or with a log that grows each time it is read
-  (`Contended`), which leaves no verdict. A verdict shows above the block as a
-  warning bar with Details and Dismiss, writing still allowed (`BlockInfo::log_doubt`,
-  guides/blocks/apps.md). The server cannot fake a `Forked` verdict, since both heads are signed by keys
-  the device verified, and it causes a `Misbehaved` one only by really answering a proof that
-  does not hold. Dismissing hides only the verdict that was shown: a later one of another
-  kind, or against another head, shows again (`Refs::found_fork`), so dismissing never lets
-  the server hide what it does next. One rule holds everywhere: a head
+  (`Contended`), which leaves no verdict. Nothing is shown of a verdict: the device holds
+  the block's log (`Peer::log_held`), treating the server as unreachable for it for good, so
+  what it appends waits unsent in its outbox rather than being written on a log the server
+  rewrote, and its reads answer what it kept
+  (decisions/a_forked_log_is_held_not_shown.md). The server cannot fake a `Forked` verdict,
+  since both heads are signed by keys the device verified, and it causes a `Misbehaved` one
+  only by really answering a proof that does not hold. One rule holds everywhere: a head
   shorter than the kept one, or of its size with another root, is a fork; a proof
   that does not check is `Tampered`. A block's signed
   log already has them per device: each device keeps the log's head it verified and takes a
