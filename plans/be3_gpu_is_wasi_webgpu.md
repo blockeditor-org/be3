@@ -65,12 +65,6 @@ textures and views (`as_webgpu`), so the shim can reach neither the shader modul
 pipeline is made from nor make a `wgpu::RenderPipeline` from the browser's. Take it once wgpu
 can do both.
 
-## 4. One poll per app
-
-Each ticketed local interface has its own `[poll]`; an app's executor would rather make one
-call per wake for all of them. wasi:webgpu is the only ticketed interface, so this waits until
-there is a second.
-
 ## Reading the pinned WIT
 
 The file is not in the repository. To read it, build its target and open the path buck2

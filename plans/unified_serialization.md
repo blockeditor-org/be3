@@ -150,7 +150,8 @@ became permanent at the first freeze is done, the rest is below.
    decisions/server_protocol_is_unversioned.md (postcard over ops frames) and
    decisions/app_libraries_are_coarse.md (postcard and serde in the base library, where
    be-wasm-schema takes their place).
-   Decide whether every protocol variant is open. Reading in place (aligned views, as rkyv or
+   Enums are open by default, since hosts, apps and servers ship separately: the derive requires
+   an unknown case unless `#[schema(closed)]` marks the few that must never grow. Reading in place (aligned views, as rkyv or
    Cap'n Proto do) stays possible later, since the format is ours; compression wins size back
    (plans/deferred/compression.md). The GPU is not in this plan: it is wasi:webgpu in the
    canonical ABI (plans/be3_gpu_is_wasi_webgpu.md, plans/a_component_model_boundary.md).
