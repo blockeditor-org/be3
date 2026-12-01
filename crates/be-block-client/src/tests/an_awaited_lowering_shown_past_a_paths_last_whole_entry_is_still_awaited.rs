@@ -65,5 +65,8 @@ fn an_awaited_lowering_shown_past_a_paths_last_whole_entry_is_still_awaited() {
         ),
         "a whole log without the lowering is taken once a path showed it past its last whole entry"
     );
-    assert_eq!(book.awaited(block), std::collections::BTreeSet::from([lowering]));
+    assert_eq!(
+        book.awaited(block),
+        std::collections::BTreeSet::from([lowering])
+    );
 }

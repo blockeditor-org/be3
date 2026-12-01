@@ -63,7 +63,10 @@ fn two_awaited_lowerings_are_kept_across_a_restart_and_a_log_holding_one_is_with
         organization: Uuid::new_v4(),
     };
     {
-        let kept = refs::RefsDb::open(&path).unwrap().scope(scope.clone()).unwrap();
+        let kept = refs::RefsDb::open(&path)
+            .unwrap()
+            .scope(scope.clone())
+            .unwrap();
         kept.set_awaited(block, both.clone()).unwrap();
     }
     let reopened = refs::RefsDb::open(&path).unwrap().scope(scope).unwrap();
