@@ -545,9 +545,11 @@ impl Editor {
         self.nested.borrow().withdraw_chrome(&app, &mut screens);
         // A pan-and-zoom editor with a frame of its own keeps a camera of the root's, over the
         // view that holds its content: a joined dock's tab, else its main view.
+        // One taking its placer's frame is placed there, docked or not: its content stays
+        // where its placer's camera puts it, as under be-host.
         let owns_camera = self.pans()
             && match main_place {
-                Some(ask) => ask.placement.own_frame || docked,
+                Some(ask) => ask.placement.own_frame || (docked && ask.framing.is_none()),
                 None => docked,
             };
         if owns_camera {
@@ -615,9 +617,10 @@ impl Editor {
         *self.main.borrow_mut() = main;
         *self.preview.borrow_mut() = preview;
         // Placed by its parent, as a card or taking its frame: an editor with a frame of its
-        // own, or whose dock joined its placer's, keeps its own camera, as under be-host.
+        // own, or whose dock joined its placer's while not taking its frame, keeps its own
+        // camera, as under be-host.
         match main_place {
-            Some(ask) if !ask.placement.own_frame && !docked => {
+            Some(ask) if !ask.placement.own_frame && (!docked || ask.framing.is_some()) => {
                 self.place_content(&app, editor, ask);
             }
             // Told afresh once placed so again.
