@@ -3,10 +3,10 @@
 // commits): the page keeps a hidden view's canvas, with what the app's worker last drew into it,
 // and shows that canvas again, rather than a fresh one that stays empty until the app answers.
 //
-// Then, with nothing left to do, the page runs no frames (not yet under a root, `test.root`;
-// guides/apps/runtime.md, Late answers and idle editors): over an idle spell it asks the
-// browser for no animation frames and the runner runs none but the few the drive commands that
-// measure it take. A page that drew nothing every frame would run hundreds.
+// Then, with nothing left to do, the page runs no frames, under a root too
+// (guides/apps/runtime.md, Late answers and idle editors): over an idle spell it asks the browser
+// for no animation frames and the runner runs none but the few the drive commands that measure it
+// take. A page that drew nothing every frame would run hundreds.
 //
 // The idle part keeps the program's clock running and waits in real time on purpose: with the
 // clock stopped, each step a `pause` takes is itself a frame, so the count would measure the
@@ -102,11 +102,6 @@ export default async function (test) {
     if (back !== marked) {
         throw new Error(`One's tab showed ${marked} screen(s) before the switch and ${back} of them after it`);
     }
-
-    // Under a root the page still draws every frame over the spell with a text open, though an
-    // empty workspace draws none (plans/host_as_platform_adapter.md, 4g7g2c4b): the idle part
-    // waits for that.
-    if (test.root) return;
 
     // A focused caret blinks for ten seconds after it last moved, asking for frames as it should
     // (CARET_BLINKS_FOR, 10.6 s, which a page cannot read); the spell starts after that. The
