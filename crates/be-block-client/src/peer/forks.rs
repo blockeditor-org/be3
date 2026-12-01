@@ -667,7 +667,7 @@ impl<S: ObjectStore> Peer<S> {
     /// at its size and with its root, of the one head it serves now (`log-page.known-root`).
     /// False when it cannot show it; the error when it cannot be reached to ask, which leaves
     /// the verdict to the next read.
-    async fn extends(
+    pub(crate) async fn extends(
         &self,
         block: Uuid,
         old: &KeptLogHead,
@@ -750,22 +750,44 @@ impl<S: ObjectStore> Peer<S> {
     /// answers the verdict kept. Against a dismissed verdict of its kind from the same head of
     /// this device's, a head the server proves extends the dismissed one is that fork grown, as
     /// the log goes on being appended to past where it parted from this device's: kept against
-    /// the longer head, still dismissed, and not told again. A server that cannot be reached to
-    /// prove it leaves nothing kept, answered as the error that kept it from being asked.
-    async fn keep_verdict(&self, fork: LogFork) -> Result<LogFork, ClientError> {
-        if let Some(kept) = self.refs.log_fork(fork.block)
-            && kept.dismissed
-            && kept.kind == fork.kind
-            && (kept.ours.size, kept.ours.root) == (fork.ours.size, fork.ours.root)
-            && (kept.theirs.size, kept.theirs.root) != (fork.theirs.size, fork.theirs.root)
-            && self.extends(fork.block, &kept.theirs, &fork.theirs).await?
-        {
-            let grown = LogFork {
-                dismissed: true,
-                ..fork
+    /// the longer head, still dismissed, and not told again; and one the server proves the
+    /// dismissed head extends is an older read of it, which changes nothing. Only against the
+    /// head proved: a verdict kept meanwhile (another read's, found while this one asked) is
+    /// judged again, and one that cannot be settled so shows, as does a head the server cannot
+    /// prove on either side. A server that cannot be reached to prove it leaves nothing kept,
+    /// answered as the error that kept it from being asked, so the next read judges again.
+    pub(crate) async fn keep_verdict(&self, fork: LogFork) -> Result<LogFork, ClientError> {
+        for _ in 0..COMPARES_WHILE_GROWING {
+            let Some(kept) = self.refs.log_fork(fork.block).filter(|kept| {
+                kept.dismissed && kept.kind == fork.kind && kept.ours.same_head(&fork.ours)
+            }) else {
+                break;
             };
-            self.refs.fork_grew(grown.clone())?;
-            return Ok(self.refs.log_fork(grown.block).unwrap_or(grown));
+            if kept.theirs.same_head(&fork.theirs) {
+                return Ok(kept);
+            }
+            let grows = fork.theirs.size > kept.theirs.size;
+            let (old, new) = match grows {
+                true => (&kept.theirs, &fork.theirs),
+                false => (&fork.theirs, &kept.theirs),
+            };
+            if !self.extends(fork.block, old, new).await? {
+                break;
+            }
+            if grows {
+                let grown = LogFork {
+                    dismissed: true,
+                    ..fork.clone()
+                };
+                if self.refs.fork_grew(grown.clone(), &kept.theirs)? {
+                    return Ok(grown);
+                }
+            } else if let Some(now) = self.refs.log_fork(fork.block)
+                && now.dismissed
+                && now.theirs.same_head(&kept.theirs)
+            {
+                return Ok(now);
+            }
         }
         if self.refs.found_fork(fork.clone())? {
             self.connection().fork_found(fork.clone());

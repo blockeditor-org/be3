@@ -1229,7 +1229,14 @@ who lost access. Cited from code by these names.
   (`Refs::found_fork`), so dismissing never lets the server hide what it does next. The forked
   log growing is not that: a later head the server proves extends the dismissed one
   (`Peer::keep_verdict`, two `known` reads against the head it serves now) keeps the verdict
-  dismissed against the longer head (`Refs::fork_grew`). One rule holds everywhere: a head
+  dismissed against the longer head (`Refs::fork_grew`), for either kind, and takes the new
+  verdict's `from` with it, so a head another device showed becomes the server's once the
+  server proves it a prefix; an older head the dismissed one extends changes nothing. Growth
+  is kept only against the head it was proved from: a verdict kept meanwhile is judged again,
+  and one that cannot be settled shows. A head the server cannot prove extends it shows the
+  doubt again; a server that cannot be reached to prove it leaves the dismissed verdict as it
+  was and the read failing, and the next read judges again. Heads are compared by size and
+  root. One rule holds everywhere: a head
   shorter than the kept one, or of its size with another root, is a fork; a proof
   that does not check is `Tampered`. A block's signed
   log already has them per device: each device keeps the log's head it verified and takes a

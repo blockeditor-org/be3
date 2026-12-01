@@ -747,6 +747,14 @@ pub struct KeptLogHead {
     pub frontier: Option<be_block_keys::merkle::Frontier>,
 }
 
+impl KeptLogHead {
+    /// Whether `other` is the same head: its size and root, whatever either keeps of its
+    /// tree's right edge (`frontier`).
+    pub fn same_head(&self, other: &KeptLogHead) -> bool {
+        (self.size, self.root) == (other.size, other.root)
+    }
+}
+
 /// A fork of a block's signed log this device found (guides/blocks/keys.md, "Forks"): the head
 /// it kept, a head the other side kept that the server could not show lies on the same log,
 /// where that head came from, and when, by the server's clock as this device estimates it.
@@ -2105,17 +2113,19 @@ impl Refs {
     }
 
     /// Keeps `fork`, dismissed, in place of its block's dismissed verdict of the same kind
-    /// against a shorter head of the other side's, which the caller proved `fork`'s extends
-    /// (`Peer::keep_verdict`): the same fork, grown. Whether it was kept; not once the verdict
-    /// changed meanwhile.
-    pub fn fork_grew(&self, fork: LogFork) -> Result<bool, StoreError> {
+    /// from the same head of this device's, while that verdict is still against `proved`, the
+    /// head the caller proved `fork`'s extends (`Peer::keep_verdict`): the same fork, grown.
+    /// Whether it was kept; not once the verdict changed meanwhile, which the caller judges
+    /// again.
+    pub fn fork_grew(&self, fork: LogFork, proved: &KeptLogHead) -> Result<bool, StoreError> {
         let mut state = self.state.lock().unwrap();
         let grows = state.log_forks.get(&fork.block).is_some_and(|kept| {
             kept.dismissed
                 && fork.dismissed
                 && kept.kind == fork.kind
-                && kept.ours == fork.ours
-                && kept.theirs.size < fork.theirs.size
+                && kept.ours.same_head(&fork.ours)
+                && kept.theirs.same_head(proved)
+                && proved.size < fork.theirs.size
         });
         if !grows {
             return Ok(false);
@@ -2140,7 +2150,7 @@ impl Refs {
         // one that does as the same fork grown, `fork_grew`), takes its place and shows, so
         // dismissing never hides what the server does next.
         if let Some(kept) = state.log_forks.get(&fork.block)
-            && (!kept.dismissed || (kept.kind, &kept.theirs) == (fork.kind, &fork.theirs))
+            && (!kept.dismissed || (kept.kind == fork.kind && kept.theirs.same_head(&fork.theirs)))
         {
             return Ok(false);
         }
