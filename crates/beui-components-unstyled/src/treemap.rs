@@ -271,7 +271,6 @@ where
         }
     });
     let (press_key, hover_key, placed_key) = (tile_key.clone(), tile_key.clone(), tile_key.clone());
-    let has_focus = StoredCell::new(None::<ReadSignal<bool>>);
     let item = view! {
         <CompositeItem
             roving={state.roving}
@@ -286,7 +285,6 @@ where
             on_click={open}
             on_key={move |press: KeyPress| key_press(state, &press_key, press)}
         >|handle: CompositeItemHandle| {
-            has_focus.set(Some(handle.focused));
             let hovered = handle.hovered;
             let hover_key = hover_key.clone();
             create_effect(move || {
@@ -314,10 +312,7 @@ where
         let first = laid_out.get_untracked().is_none();
         laid_out.set(Some(at.size));
         let wanted = untrack(|| state.roving.focused()).as_ref() == Some(&placed_key);
-        let holds = has_focus
-            .get()
-            .is_some_and(|focused| focused.get_untracked());
-        if first && wanted && !holds {
+        if first && wanted && !item.focus_is_within() {
             item.focus();
         }
     });

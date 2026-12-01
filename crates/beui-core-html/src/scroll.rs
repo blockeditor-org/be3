@@ -99,14 +99,16 @@ pub fn reveal(node: NodeId) {
     reveal_part(node, None);
 }
 
-/// The position of the nearest scroll around `node`, not counting `node` itself.
+/// The position of the nearest vertical scroll around `node`, not counting `node` itself.
 pub fn enclosing(node: NodeId) -> Option<ScrollPosition> {
     #[cfg(target_arch = "wasm32")]
     {
         crate::dom::nodes_above(crate::dom::dom(node))
             .into_iter()
             .filter(|viewer| *viewer != node)
-            .find_map(|viewer| find(viewer)?.position())
+            .filter_map(find)
+            .find(|scroller| scroller.direction.get() == Direction::Vertical)
+            .and_then(|scroller| scroller.position())
     }
     #[cfg(not(target_arch = "wasm32"))]
     {

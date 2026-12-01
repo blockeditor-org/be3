@@ -305,6 +305,14 @@ where
     let (select_key, toggle_key, open_key) = (row_key.clone(), row_key.clone(), row_key.clone());
     let chosen = Callback::new(move |()| select(state, &select_key));
     let opened = Callback::new(move |()| state.on_open.call(open_key.clone()));
+    // Enter selects and, given `on_open`, opens.
+    let activated = match state.on_open.is_empty() {
+        true => Callback::empty(),
+        false => Callback::new(move |()| {
+            chosen.call(());
+            opened.call(());
+        }),
+    };
     let expand = Callback::new(move |()| toggle(state, &toggle_key));
     let hover_key = row_key.clone();
     let hover = Callback::new(move |over: bool| {
@@ -348,6 +356,9 @@ where
                 item.expandable.then_some(item.expanded)
             }}
             level={move || Some(item.get().depth + 1)}
+            press_clicks=false
+            on_click={chosen}
+            on_activate={activated}
             on_key={move |event: KeyPress| key_press(state, &press_key, event)}
             on_text={move |text: String| typeahead(state, &typed_key, &text)}
         >|handle: CompositeItemHandle| {
@@ -727,15 +738,6 @@ where
             Some(parent) => parent,
             None => return true,
         },
-        Key::Enter | Key::Space => {
-            if press.pressed {
-                select(state, key);
-                if press.key == Key::Enter {
-                    state.on_open.call(key.clone());
-                }
-            }
-            return true;
-        }
         Key::F2 if !state.on_edit.is_empty() => {
             if press.pressed {
                 state.on_edit.call(key.clone());

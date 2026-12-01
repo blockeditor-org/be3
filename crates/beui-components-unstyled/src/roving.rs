@@ -449,7 +449,8 @@ pub struct CompositeItemHandle {
 /// a tree item), whose Tab stop and focus its `Roving` sets: it takes no focus of its own.
 ///
 /// A press, or Space, reports `on_click`. Enter and a second press report `on_activate`, for
-/// an item that opens, else Enter reports `on_click`. `on_key` hears keys first, for the
+/// an item that opens, else Enter reports `on_click`; keys act on their release, as a button's
+/// do. `on_key` hears keys first, for the
 /// composite's own (its `Roving::navigate`), and `on_text` what is typed, for its typeahead.
 /// The item's node has `role` and the typed state given; one its `Roving` calls disabled
 /// reads as disabled and ignores presses.
@@ -467,6 +468,10 @@ pub fn CompositeItem<K>(
     #[prop(default = None)]
     level: Prop<Option<usize>>,
     #[prop(default = None)] cursor: Prop<Option<CursorIcon>>,
+    /// Whether a press on the item clicks it. A tree row leaves where a press selects to its
+    /// face (`TreeRowArea`), and takes only Space and Enter here.
+    #[prop(default = true)]
+    press_clicks: bool,
     on_click: Callback<()>,
     on_activate: Callback<()>,
     on_key: Callback<KeyPress, bool>,
@@ -540,25 +545,23 @@ where
             false => on_activate.call(()),
         }
     };
+    // Which key is activating the item, for its release to click (Space) or activate (Enter).
+    let entered = StoredCell::new(false);
     let keys = move |press: KeyPress| {
         if on_key.call(press.clone()) {
             return true;
         }
-        let plain = !press.modifiers.ctrl && !press.modifiers.alt;
-        match press.key {
-            Key::Enter if plain && !on_activate.is_empty() => {
-                if press.pressed {
-                    activate();
-                }
-                true
-            }
-            _ => false,
+        if press.pressed && matches!(press.key, Key::Enter | Key::Space) {
+            entered.set(press.key == Key::Enter);
         }
+        false
     };
-    // Space, and Enter without `on_activate`, click as on a button.
     let key_click = match on_click.is_empty() && on_activate.is_empty() {
         true => Callback::empty(),
-        false => Callback::new(move |()| click()),
+        false => Callback::new(move |()| match entered.get() {
+            true => activate(),
+            false => click(),
+        }),
     };
     let (blur_key, focus_key) = (item_key.clone(), item_key);
     view! {
@@ -573,9 +576,10 @@ where
                 roving.track(&blur_key, now);
             }}
             on_activate={key_click}
-            on_click_at={move |press: PointerPress| match press.clicks >= 2 && !on_activate.is_empty() {
-                true => activate(),
-                false => click(),
+            on_click_at={move |press: PointerPress| match (press_clicks, press.clicks >= 2 && !on_activate.is_empty()) {
+                (false, _) => {}
+                (true, true) => activate(),
+                (true, false) => click(),
             }}
             on_key={keys}
             on_text={on_text}

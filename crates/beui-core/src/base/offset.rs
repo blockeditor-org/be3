@@ -642,12 +642,14 @@ impl Document {
         })
     }
 
-    /// The position of the nearest `Offset` around `node` (not `node` itself), stopping at an
-    /// overlay as `reveal_node` does: how much of what a scroll holds shows at once.
+    /// The position of the nearest vertical `Offset` around `node` (not `node` itself),
+    /// stopping at an overlay as `reveal_node` does: how much of what a scroll holds shows at
+    /// once, a page of it.
     pub fn enclosing_scroll(&self, node: NodeId) -> Option<ScrollPosition> {
         self.enclosing_viewers(node).into_iter().find_map(|viewer| {
             let offset = self.arena.made_as::<OffsetNode>(viewer)?;
-            self.offset_position(offset)
+            let vertical = self.arena.get_as::<OffsetNode>(offset).direction == Direction::Vertical;
+            vertical.then(|| self.offset_position(offset)).flatten()
         })
     }
 

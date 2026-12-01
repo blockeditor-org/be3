@@ -213,7 +213,9 @@ fn option_key(state: State, minutes: u32, press: KeyPress) -> bool {
         return false;
     }
     let columns = state.columns;
-    // Pages are the list's own: an hour in one column, four rows in a grid.
+    // Pages are the list's own: an hour in one column, four rows in a grid. Down from a time
+    // with no time below it (the last row, short of a full one) stays put, as Up and Down do
+    // in any grid of `Columns`, rather than going to the last time.
     if !matches!(press.key, Key::PageUp | Key::PageDown) {
         let layout = match columns {
             1 => RovingLayout::Column,
