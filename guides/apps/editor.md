@@ -299,7 +299,10 @@ nodes into its own tree, repairs whatever the app sent, shows each view as a
 pane named after the app with its actions, and calls back `node-action` and
 `run-action`. The grafting is be-sdk-app-host's (`accessibility::Graft`, one per
 view, on be-lib-geometry and AccessKit), so any host of the protocol shows an
-app's tree as be-host does; the host puts the pane under its own tree.
+app's tree as be-host does; the host puts the pane under its own tree. A view's tree arrives as
+changes only, so a host that leaves a pane out of its tree for a frame (a dock bar hidden
+while it is carried) grafts it whole when it comes back: be-sdk-root's `Embedding::describe`
+remembers which surfaces each window's tree held.
 
 ## Holding the pointer and sound
 

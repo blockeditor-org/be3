@@ -1163,7 +1163,8 @@ impl Embedded {
     }
 
     /// What changed of the tree its screen showing on `surface` described, placed at `placing`,
-    /// in the root's ids, the whole of it the first time: its focus only while that screen has
+    /// in the root's ids, the whole of it the first time and when `whole` (the root's tree left
+    /// it out since it was last grafted): its focus only while that screen has
     /// the keyboard. None
     /// while it described nothing, or the surface shows no screen. `placing.scale` is how many
     /// window points a pixel of the surface is drawn at, which the screen's raster turns into
@@ -1173,6 +1174,7 @@ impl Embedded {
         &self,
         surface: u32,
         placing: Placing,
+        whole: bool,
     ) -> Option<be_sdk_app_host::accessibility::Grafted> {
         let mut state = self.state.borrow_mut();
         let placement = state.surfaces.get(&surface)?;
@@ -1185,7 +1187,7 @@ impl Embedded {
             described, name, ..
         } = &mut *state;
         let graft = described.get_mut(&screen)?;
-        let full = !graft.grafted_yet();
+        let full = whole || !graft.grafted_yet();
         Some(graft.grafted(
             Placing {
                 title: name.as_deref().filter(|_| titled),
