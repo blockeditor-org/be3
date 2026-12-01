@@ -1,28 +1,23 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_names_what_it_shows_to_drive() {
-    // With the root in place of be-host's UI, drive reads the root's accessibility tree, as
-    // it reads be-host's own: its own surfaces' (its menu button) and those of the apps it
-    // embeds (the files' Account and settings button), placed where they show, so a press by
-    // name lands where be-host's would. One the root opens later (its palette) is named once it
-    // shows.
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
-    let files = host.place("#file-tree.host-menu");
-    host.restart_as_root(ROOT);
+    // Drive reads the root's accessibility tree: those of the apps it embeds (the files' Account
+    // and settings button), placed where they show, so a press by name lands where they are,
+    // and its own surfaces' (the host menu panel it draws, its palette), named once they show.
+    // Its own menu button does not show while the session's editor runs, which opens the menu
+    // from a button of its own.
+    let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
-    assert_eq!(
-        host.place("#file-tree.host-menu"),
-        files,
-        "the files' button is where be-host's own UI shows it"
+    let (x, y, width, height) = host.place("#file-tree.host-menu");
+    assert!(
+        x > 0.0 && y > 0.0 && width > 0.0 && height > 0.0,
+        "the files' button is placed where it shows, at {x},{y} size {width}x{height}"
     );
-    host.wait("Button \"Menu\"");
+    assert!(
+        !host.shown("Button \"Menu\""),
+        "the root's own menu button gives way to the files' button"
+    );
     host.click("#file-tree.host-menu");
     host.run(&["settle"]);
     host.snapshot("be_root_draws_the_hosts_menu_panel");

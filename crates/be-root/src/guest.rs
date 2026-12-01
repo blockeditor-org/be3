@@ -1650,10 +1650,14 @@ impl frames::Guest for Root {
                 };
                 layers.push(layer);
             }
-            // Its menu while an organization's blocks are open, over the rest, hit only where
-            // its button and what it opens show.
+            // Its menu while an organization's blocks are open and the session's editor, which
+            // opens the menu from a button of its own (the files' Account and settings, the
+            // desktop's Apps panel), is not running, or while it is open: over the rest, hit
+            // only where its button and what it opens show.
             if let Some(menu) = &*root.menu.borrow()
                 && root.core.borrow().waits_for.is_none()
+                && (root.session_app().is_none()
+                    || !matches!(menu.overlay_area(), Area::Nowhere))
             {
                 let mut layer = menu.layer(MENU_LAYER, pos2(0.0, 0.0));
                 layer.input = LayerInput {
