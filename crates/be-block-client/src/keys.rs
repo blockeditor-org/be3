@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::Mutex,
 };
 
@@ -111,8 +111,10 @@ struct Roots {
     /// Entries this device appended that lowered someone (`KeyBook::appended`), by the log they
     /// went to (a block's, or the organization's under its id), until a log checked here holds
     /// them: until then every epoch judged by that log is outdated, its log is read again before
-    /// the next seal, and one served short of them is withheld.
-    awaited: HashMap<Uuid, EntryHash>,
+    /// the next seal, and one served short of any of them is withheld. Every one is kept, not
+    /// only the latest: answers can arrive in any order, and a log holding one lowering need
+    /// not hold another sent before or after it.
+    awaited: HashMap<Uuid, BTreeSet<EntryHash>>,
     /// Logs this device is appending a lowering to (`KeyBook::sending`, marked before the write
     /// is sent), or appended one to whose answer never came (the connection dropped, the write
     /// was dropped, or the process ended first), until a read of the log sent after the newest
@@ -199,7 +201,11 @@ impl Roots {
             || self
                 .awaited
                 .get(&log)
-                .is_some_and(|awaited| !self.logs.get(&log).is_some_and(|log| log.holds(awaited)))
+                .is_some_and(|awaited| {
+                    awaited
+                        .iter()
+                        .any(|entry| !self.logs.get(&log).is_some_and(|log| log.holds(entry)))
+                })
     }
 
     /// `key`, a key of `block`'s scope, and every key it was opened through, each with the
@@ -1235,12 +1241,11 @@ impl KeyBook {
         };
         let mut checked = checked.clone();
         checked.last_lowering = checked.last_lowering.max(seen);
-        if roots
-            .awaited
-            .get(&block)
-            .is_some_and(|awaited| checked.holds(awaited))
-        {
-            roots.awaited.remove(&block);
+        if let Some(awaited) = roots.awaited.get_mut(&block) {
+            awaited.retain(|entry| !checked.holds(entry));
+            if awaited.is_empty() {
+                roots.awaited.remove(&block);
+            }
         }
         roots.logs.insert(block, checked.clone());
         roots.entries.insert(block, entries.to_vec());
@@ -1301,11 +1306,11 @@ impl KeyBook {
     /// newer is used, or else withheld, and nothing is taken from it.
     pub fn served(&self, block: Uuid, checked: &Checked) -> Served {
         let roots = self.roots.lock().unwrap();
-        // A log short of a lowering this device appended to it hides that lowering.
+        // A log short of any lowering this device appended to it hides that lowering.
         if roots
             .awaited
             .get(&block)
-            .is_some_and(|awaited| !checked.holds(awaited))
+            .is_some_and(|awaited| awaited.iter().any(|entry| !checked.holds(entry)))
         {
             return Served::Withheld;
         }
@@ -1366,14 +1371,23 @@ impl KeyBook {
 
     /// The lowerings this device appended in an earlier run that no log it checked held
     /// (`appended`), from the refs.
-    pub fn set_awaited(&self, awaited: impl IntoIterator<Item = (Uuid, EntryHash)>) {
-        self.roots.lock().unwrap().awaited.extend(awaited);
+    pub fn set_awaited(&self, awaited: impl IntoIterator<Item = (Uuid, BTreeSet<EntryHash>)>) {
+        let mut roots = self.roots.lock().unwrap();
+        for (log, entries) in awaited {
+            roots.awaited.entry(log).or_default().extend(entries);
+        }
     }
 
-    /// The lowering this device appended to `log` that no log checked here holds yet, to keep
-    /// with the refs (`appended`).
-    pub fn awaited(&self, log: Uuid) -> Option<EntryHash> {
-        self.roots.lock().unwrap().awaited.get(&log).copied()
+    /// The lowerings this device appended to `log` that no log checked here holds yet, to keep
+    /// with the refs (`appended`): empty when none.
+    pub fn awaited(&self, log: Uuid) -> BTreeSet<EntryHash> {
+        self.roots
+            .lock()
+            .unwrap()
+            .awaited
+            .get(&log)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// The logs this device appended a lowering to in an earlier run whose answer never came
@@ -1721,26 +1735,15 @@ impl KeyBook {
         })
     }
 
-    /// Notes `signed`, an access log entry this device signed and the server just appended: one
-    /// that lowered anyone outdates the epochs before it here at once, before any log read shows
-    /// it, so this device's next seal reads the log again and rotates rather than seal under an
-    /// epoch whom it lowered may hold, whatever key work lists. Answers the log, when it lowered.
+    /// Notes `signed`, an access log entry this device signed and the server took: one that
+    /// lowered anyone outdates the epochs before it here at once, before any log read shows it,
+    /// so this device's next seal reads the log again and rotates rather than seal under an
+    /// epoch whom it lowered may hold, whatever key work lists. Called as the write's answer
+    /// arrives, and for one whose answer was lost once a read of another log it carried records
+    /// to shows it landed (`Peer::answered`). It joins whatever else its log awaits, so the
+    /// order answers arrive in changes nothing: a log is taken only holding every one. Answers
+    /// the log, when it lowered.
     pub fn appended(&self, signed: &[u8]) -> Option<Uuid> {
-        self.await_lowering(signed, true)
-    }
-
-    /// Notes `signed`, an access log entry this device signed and sent earlier, whose answer
-    /// was lost, as landed: a read of another log it carried records to showed it there
-    /// (`Peer::answered`). Awaited like `appended`, but never in place of a lowering already
-    /// awaited on its log: that one was answered after this entry was sent (a mark older than
-    /// the send was cleared by the read this entry was signed on), so it is the newer, and a
-    /// log that holds it holds this entry too, while one that holds only this entry may still
-    /// withhold it. Answers the log, when it lowered.
-    pub fn landed(&self, signed: &[u8]) -> Option<Uuid> {
-        self.await_lowering(signed, false)
-    }
-
-    fn await_lowering(&self, signed: &[u8], replace: bool) -> Option<Uuid> {
         let entry = be_block_keys::Entry::decode(signed).ok()?;
         if !entry.lowers {
             return None;
@@ -1752,14 +1755,7 @@ impl KeyBook {
             .get(&log)
             .is_some_and(|held| held.holds(&entry.hash()))
         {
-            match replace {
-                true => {
-                    roots.awaited.insert(log, entry.hash());
-                }
-                false => {
-                    roots.awaited.entry(log).or_insert(entry.hash());
-                }
-            }
+            roots.awaited.entry(log).or_default().insert(entry.hash());
         }
         Some(log)
     }

@@ -63,12 +63,12 @@ async fn an_administrators_removal_that_landed_with_its_answer_lost_is_awaited_i
         "the organization's read settled the removal"
     );
     assert!(
-        device.keys().awaited(team).is_some(),
+        !device.keys().awaited(team).is_empty(),
         "the team's log, which the removal lowered too, does not await it"
     );
     device.checked_access(team).await.unwrap();
     assert!(
-        device.keys().awaited(team).is_none(),
+        device.keys().awaited(team).is_empty(),
         "the team's log, which holds it, still awaits it"
     );
     assert_eq!(
