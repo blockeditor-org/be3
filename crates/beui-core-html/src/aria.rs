@@ -172,8 +172,8 @@ pub(crate) fn attributes(node: &accesskit::Node, tag: Option<&str>) -> Vec<(&'st
     });
     // An `<a>` is a link only with an `href`, which a link has while it has a URL and is not
     // disabled (`unstyled::Link`); without one it is plain text, so it says it is a link.
-    let native = native
-        && (node.role() != Role::Link || (node.url().is_some() && !node.is_disabled()));
+    let native =
+        native && (node.role() != Role::Link || (node.url().is_some() && !node.is_disabled()));
     let flag = |set: bool| set.then(|| "true".to_owned());
     let boolean = |value: Option<bool>| value.map(|value| value.to_string());
     let number =

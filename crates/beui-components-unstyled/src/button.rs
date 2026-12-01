@@ -114,12 +114,14 @@ pub fn Button(
             node.set_label(label.get());
         }
         let said = status.with(|status| {
-            description.with(|description| match (description.is_empty(), status.is_empty()) {
-                (true, true) => String::new(),
-                (false, true) => description.clone(),
-                (true, false) => status.clone(),
-                (false, false) => format!("{description}, {status}"),
-            })
+            description.with(
+                |description| match (description.is_empty(), status.is_empty()) {
+                    (true, true) => String::new(),
+                    (false, true) => description.clone(),
+                    (true, false) => status.clone(),
+                    (false, false) => format!("{description}, {status}"),
+                },
+            )
         });
         if !said.is_empty() {
             node.set_description(said);

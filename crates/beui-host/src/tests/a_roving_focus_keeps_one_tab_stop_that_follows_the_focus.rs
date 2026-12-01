@@ -3,7 +3,8 @@ use crate::native::with_reactive_scope;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::unstyled::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,
+    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout,
+    RovingOptions,
 };
 use accesskit::Role;
 
@@ -141,7 +142,10 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
         let node = harness.document().find_test_id(id);
         node.is_some() && harness.document().focused_node() == node
     };
-    assert!(holds(&mut harness, "sent.3"), "and the item handed it holds the keyboard");
+    assert!(
+        holds(&mut harness, "sent.3"),
+        "and the item handed it holds the keyboard"
+    );
 
     with_reactive_scope(harness.document_mut(), || sent.set(vec![5, 6, 0, 1, 3]));
     harness.frame(Vec::new());
@@ -154,7 +158,9 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
         "items put in before a focus only the composite writes move its place too"
     );
 
-    with_reactive_scope(harness.document_mut(), || sent.set(vec![10, 11, 12, 13, 14, 15, 16]));
+    with_reactive_scope(harness.document_mut(), || {
+        sent.set(vec![10, 11, 12, 13, 14, 15, 16])
+    });
     harness.frame(Vec::new());
     with_reactive_scope(harness.document_mut(), || menu.focus(Some(13)));
     harness.frame(Vec::new());

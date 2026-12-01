@@ -69,7 +69,10 @@ pub fn ComboBoxTrigger(
     };
     let keys = move |press: KeyPress| {
         let plain = !press.modifiers.ctrl && !press.modifiers.alt;
-        let steps = matches!(press.key, Key::ArrowDown | Key::ArrowUp | Key::Home | Key::End);
+        let steps = matches!(
+            press.key,
+            Key::ArrowDown | Key::ArrowUp | Key::Home | Key::End
+        );
         if !plain || !steps || expanded.get_untracked() || disabled.get_untracked() {
             return false;
         }

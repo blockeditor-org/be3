@@ -1,7 +1,7 @@
 use crate::ChoiceOption;
 use crate::anchored::{Anchored, AnchoredHandle, AnchoredStyle};
-use crate::combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerHandle};
 use crate::choice::{keyed, option_key};
+use crate::combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerHandle};
 use crate::form::Posted;
 use crate::scroll::ScrollStyle;
 use crate::search_list::{SearchList, SearchListApi, SearchRowHandle};
@@ -10,7 +10,6 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Key, Placement, Pos2, Rect};
-
 
 pub struct SelectTriggerHandle {
     pub label: Memo<Option<String>>,

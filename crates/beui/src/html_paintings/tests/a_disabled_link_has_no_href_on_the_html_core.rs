@@ -8,7 +8,11 @@ fn a_disabled_link_has_no_href_on_the_html_core() {
             <Root>
                 <List spacing=Space::Md>
                     <Link label="Followed" href={Some("/followed".to_owned())} />
-                    <Link label="Unavailable" href={Some("/unavailable".to_owned())} disabled=true />
+                    <Link
+                        label="Unavailable"
+                        href={Some("/unavailable".to_owned())}
+                        disabled=true
+                    />
                 </List>
             </Root>
         }

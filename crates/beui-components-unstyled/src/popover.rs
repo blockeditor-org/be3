@@ -96,7 +96,7 @@ pub fn Popover(
                 glyph
                 icon_only
                 disabled={disabled}
-                    content={trigger}
+                content={trigger}
             />
         }
     });

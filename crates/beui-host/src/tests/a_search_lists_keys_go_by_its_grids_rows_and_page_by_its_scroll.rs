@@ -53,9 +53,17 @@ fn a_search_lists_keys_go_by_its_grids_rows_and_page_by_its_scroll() {
 
     harness.click(harness.center(grid.get().search()));
     harness.frame(Vec::new());
-    assert_eq!(highlighted(grid).as_deref(), Some("item00"), "the first tile starts highlighted");
+    assert_eq!(
+        highlighted(grid).as_deref(),
+        Some("item00"),
+        "the first tile starts highlighted"
+    );
     press(&mut harness, Key::ArrowDown);
-    assert_eq!(highlighted(grid).as_deref(), Some("item03"), "Down goes a row of tiles");
+    assert_eq!(
+        highlighted(grid).as_deref(),
+        Some("item03"),
+        "Down goes a row of tiles"
+    );
     press(&mut harness, Key::ArrowRight);
     press(&mut harness, Key::ArrowDown);
     assert_eq!(
@@ -73,7 +81,12 @@ fn a_search_lists_keys_go_by_its_grids_rows_and_page_by_its_scroll() {
     harness.click(harness.center(column.get().search()));
     harness.frame(Vec::new());
     assert_eq!(highlighted(column).as_deref(), Some("item00"));
-    let row = harness.rect(column.get().row(&"item00".to_owned()).expect("the first row"));
+    let row = harness.rect(
+        column
+            .get()
+            .row(&"item00".to_owned())
+            .expect("the first row"),
+    );
     let shown = (LIST_HEIGHT / row.height()).floor() as usize;
     press(&mut harness, Key::PageDown);
     assert_eq!(

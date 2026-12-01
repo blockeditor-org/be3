@@ -523,7 +523,8 @@ fn keep_place<K: Clone + Eq + Hash + 'static>(roving: Roving<K>) {
     let before: Stored<RefCell<Vec<K>>> = store(RefCell::default());
     create_effect(move || {
         keys.with(|keys| {
-            let was = before.with(|before| std::mem::replace(&mut *before.borrow_mut(), keys.clone()));
+            let was =
+                before.with(|before| std::mem::replace(&mut *before.borrow_mut(), keys.clone()));
             let Some(held) = focus.get_untracked() else {
                 return;
             };
@@ -531,7 +532,10 @@ fn keep_place<K: Clone + Eq + Hash + 'static>(roving: Roving<K>) {
                 Some(at) => Some(at),
                 None => was.iter().position(|key| *key == held).map(|old| {
                     let staying: HashSet<&K> = keys.iter().collect();
-                    was[..old].iter().filter(|key| staying.contains(key)).count()
+                    was[..old]
+                        .iter()
+                        .filter(|key| staying.contains(key))
+                        .count()
                 }),
             };
             if let Some(at) = at {

@@ -15,24 +15,20 @@ fn a_radio_group_hands_the_keyboard_on_when_its_focused_option_is_removed() {
         view! {
             <unstyled::Choice
                 options={view! {
-                    <ForEach value={values}>|value: usize| {
-                        view! {
-                            <ChoiceOption
-                                @test_id={format!("radio.{value}")}
-                                value
-                                label={format!("Option {value}")}
-                            />
-                        }
-                    }</ForEach>
+                    <ForEach value={values}>|value: usize|
+                        <ChoiceOption
+                            @test_id={format!("radio.{value}")}
+                            value
+                            label={format!("Option {value}")}
+                        />
+                    </ForEach>
                 }}
                 selected={selected}
                 kind=ChoiceKind::Radio
                 spacing=4.0
-            >|_: ChoiceOptionHandle<usize>| {
-                view! {
-                    <Frame width=80.0 height=24.0 />
-                }
-            }</unstyled::Choice>
+            >|_: ChoiceOptionHandle<usize>|
+                <Frame width=80.0 height=24.0 />
+            </unstyled::Choice>
         }
     });
     let mut harness = Harness::new(document);
@@ -42,7 +38,10 @@ fn a_radio_group_hands_the_keyboard_on_when_its_focused_option_is_removed() {
         let node = harness.document().find_test_id(id);
         node.is_some() && harness.document().focused_node() == node
     };
-    assert!(holds(&harness, "radio.1"), "Tab enters at the selected option");
+    assert!(
+        holds(&harness, "radio.1"),
+        "Tab enters at the selected option"
+    );
 
     with_reactive_scope(harness.document_mut(), || values.set(vec![0, 2]));
     harness.frame(Vec::new());

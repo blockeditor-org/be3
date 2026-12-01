@@ -93,6 +93,7 @@ pub use color_wheel::{
     ColorWheel, ColorWheelApi, ColorWheelHandle, OKLCH_TIP_CHROMA, OklchTriangle, WheelGeometry,
     WheelPoint,
 };
+pub use combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerApi, ComboBoxTriggerHandle};
 pub use command_palette::{
     CommandPalette, CommandPaletteApi, CommandRowHandle, PaletteItem, PaletteItems, PaletteScore,
 };
@@ -117,6 +118,7 @@ pub use first_fit::FirstFit;
 pub use floating::{Edge, Floating};
 pub use form::Form;
 pub use glide::{Glide, GlideApi, GlideHold, drawn_child};
+pub use link::{Link, LinkApi, LinkHandle};
 pub use list_row::ListRow;
 pub use menu::{
     MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuListApi, MenuNodes, MenuRowHandle, MenuRowKind,
@@ -153,8 +155,6 @@ pub use scrollbar::{
 pub use search_list::{
     SearchList, SearchListApi, SearchRowHandle, fuzzy_score, rank, substring_score,
 };
-pub use combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerApi, ComboBoxTriggerHandle};
-pub use link::{Link, LinkApi, LinkHandle};
 pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
 pub use sheet::{ModalSheet, Sheet, SheetGripHandle};
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};

@@ -10,7 +10,8 @@ use beui_view::types::KeyPhase;
 use beui_view::types::{Key, KeyPress};
 
 use crate::roving::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,
+    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout,
+    RovingOptions,
 };
 use crate::scroll::{Scroll, ScrollStyle};
 use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
