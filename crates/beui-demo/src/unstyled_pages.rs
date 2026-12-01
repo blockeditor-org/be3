@@ -1713,12 +1713,14 @@ fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
             <Frame width={Size::Xs}>
                 <List spacing=Space::None>
                     <unstyled::TreeToggle item={item} toggle={toggle}>|handle: TreeToggleHandle| {
-                        let marker = create_memo(move || match handle.expanded.get() {
-                            true => "-".to_owned(),
-                            false => "+".to_owned(),
+                        let glyph = create_memo(move || match handle.expanded.get() {
+                            true => beui::icons::ICON_CHEVRON_DOWN,
+                            false => beui::icons::ICON_CHEVRON_RIGHT,
                         });
                         view! {
-                            <Text color=TextColor::Muted>{marker}</Text>
+                            <Text color=TextColor::Muted>
+                                <Icon glyph={glyph} />
+                            </Text>
                         }
                     }</unstyled::TreeToggle>
                 </List>
