@@ -899,13 +899,16 @@ impl<G: Inline> Core<G> {
         if !self.forwarded.is_empty() {
             return Some("frames the root forwarded wait for the host to take them");
         }
+        // On the page the root and its apps' workers step across the page's frames, so an app
+        // that animates always has a step in flight or frames for the root to take in: there,
+        // only what waits between the root and its host counts, and what the apps owe the root
+        // says itself (`frame-done.owed`, from their pacing, which an animation owes nothing).
+        #[cfg(target_arch = "wasm32")]
+        return None;
+        #[cfg(not(target_arch = "wasm32"))]
         if self.unstepped {
             return Some("the root has yet to be stepped with what its apps or the host sent it");
         }
-        // On the page a step runs in an app's worker across the page's frames, so an animating
-        // app would always have one in flight: there, only frames waiting on it count.
-        #[cfg(target_arch = "wasm32")]
-        return self.sandbox.frames_unsettled();
         #[cfg(not(target_arch = "wasm32"))]
         self.sandbox.unsettled()
     }
