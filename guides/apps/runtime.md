@@ -527,7 +527,13 @@ be-host-runtime's `runtime.rs`), so it is asked once, at its new place;
 host routes always brings a request: whatever the app answers with a frame
 (input, an action, a change it shows) goes through `Run::send_for_frame`, which
 asks for one if it sends anything, and the rest through `Run::queue`; both hold
-it until the session runs.
+it until the session runs. So an app asks for no frame of its own for input
+(be-sdk's `Runtime::step`): its `frame-needed` would often reach the host after
+the host had sent the frame's `Draw`, while that frame is in flight, and the
+host would ask for another after it (`Pacing::need`), an empty frame the next
+input waits behind. A hover is drawn in the frame the pointer moved in and
+nothing follows it (be-host-tests'
+`a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves`).
 
 The pacing is be-sdk-app-host's (`be_sdk_app_host::pacing`), so any host of the
 protocol paces as be-host does: `Pacing` decides when one app is asked and what
