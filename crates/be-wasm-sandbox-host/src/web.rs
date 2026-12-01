@@ -355,6 +355,21 @@ impl Instance {
         self.worker.unsettled()
     }
 
+    /// Why frames wait on the instance, if they do: `unsettled` less a step in flight, which on
+    /// the page outlasts the frames that wait on it while its app animates.
+    pub fn frames_unsettled(&self) -> Option<&'static str> {
+        if self.worker.has_received() {
+            return Some("it sent frames no one took");
+        }
+        if self.failure.is_some() {
+            return None;
+        }
+        if self.worker.starting_with_frames() {
+            return Some("frames wait for it to start");
+        }
+        self.worker.frames_unsettled()
+    }
+
     /// Queues `frames` for the instance, which is stepped with them as soon as it is free.
     pub fn send(&mut self, frames: Vec<Vec<u8>>) -> Result<(), String> {
         if let Some(failure) = &self.failure {
