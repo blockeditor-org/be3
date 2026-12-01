@@ -1,0 +1,90 @@
+use std::hash::Hash;
+
+use crate::context_menu::menu_style;
+use crate::focus_ring::FocusRing;
+use crate::frame::{ColorRole, Frame, Radius};
+use crate::scroll::Scroll;
+use crate::tokens::{Padding, Space};
+use beui_components_unstyled as unstyled;
+use beui_components_unstyled::{TileHandle, TileItem, TreeMenu};
+use beui_view::reactive::NodeId;
+use beui_view::reactive::*;
+use beui_view::types::ClipItem;
+
+const TILE_PADDING: Space = Space::Xs;
+
+/// What a tile's content is drawn from.
+pub struct TileFace<K> {
+    pub key: K,
+    pub item: Memo<TileItem>,
+    pub selected: Memo<bool>,
+    pub focused: ReadSignal<bool>,
+    pub hovered: ReadSignal<bool>,
+}
+
+/// Tiles that wrap into rows, a file manager's icons: the tree's sibling, with its props for
+/// the same things (unstyled `TileGrid` has the keys). Each tile draws `content` on a
+/// highlight that follows `selected` and the pointer, in a focus ring. It owns its `Scroll`,
+/// with `padding` inside.
+#[component]
+pub fn TileGrid<K>(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::TileGridApi<K>>,
+    keys: Prop<Vec<K>>,
+    item: Func<K, TileItem>,
+    selected: Prop<Option<K>>,
+    #[prop(default = Space::Sm)] spacing: Prop<Space>,
+    #[prop(default = Space::None)] padding: Prop<Space>,
+    tile_test_id: Option<Func<K, String>>,
+    menu: Option<Func<K, Option<TreeMenu>>>,
+    pastes: Option<Func<K, Vec<String>>>,
+    on_paste: Callback<(K, ClipItem)>,
+    on_select: Callback<K>,
+    on_open: Callback<K>,
+    on_edit: Callback<K>,
+    #[prop(children)] content: Option<RenderFn<TileFace<K>, NodeId>>,
+) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    let content = content.expect("a tile grid requires a `content` builder");
+    let spacing = spacing.get_untracked().px();
+    view! {
+        <Scroll>
+            <Frame padding={padding.map(Padding::all)}>
+                <unstyled::TileGrid
+                    api
+                    keys
+                    item
+                    selected
+                    spacing
+                    tile_test_id
+                    menu={menu.map(|menu| unstyled::TreeMenus::new(menu_style(), menu))}
+                    pastes
+                    on_paste={on_paste}
+                    on_select={on_select}
+                    on_open={on_open}
+                    on_edit={on_edit}
+                >|handle: TileHandle<K>| {
+                    let TileHandle { key, item, selected, focused, hovered, .. } = handle;
+                    let fill = create_memo(move || match (selected.get(), hovered.get()) {
+                        (true, _) => ColorRole::AccentSoft,
+                        (false, true) => ColorRole::Hover,
+                        (false, false) => ColorRole::None,
+                    });
+                    let face = content.call(TileFace { key, item, selected, focused, hovered });
+                    view! {
+                        <FocusRing focused={focused} radius=Radius::Md>
+                            <Frame
+                                padding={Padding::all(TILE_PADDING)}
+                                radius=Radius::Md
+                                fill={fill}
+                            >
+                                {face}
+                            </Frame>
+                        </FocusRing>
+                    }
+                }</unstyled::TileGrid>
+            </Frame>
+        </Scroll>
+    }
+}

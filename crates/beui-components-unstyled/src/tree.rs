@@ -51,9 +51,10 @@ pub struct TreeMenu {
 
 impl ChildValue for TreeMenu {}
 
+/// A keyed collection's menus, one per item (a tree's rows, a tile grid's tiles).
 pub struct TreeMenus<K> {
-    style: MenuStyle,
-    menu: Func<K, Option<TreeMenu>>,
+    pub(crate) style: MenuStyle,
+    pub(crate) menu: Func<K, Option<TreeMenu>>,
 }
 
 impl<K> TreeMenus<K> {
