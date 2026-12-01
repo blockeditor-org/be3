@@ -629,7 +629,13 @@ impl beui::native::Program for RootShell {
         // (`frame::end`). Its frames come as the root's do, and as what it waits on wakes it
         // (`host::wake`): the repaints it asks for, which its own UI's frames answer, are not
         // the root's, which asks for its own (`next`).
-        if self.stopped.borrow().is_some() || be_host_base::host::finish().close {
+        let output = be_host_base::host::finish();
+        // What an editor the root embeds copied, which the root relays to its host as its shell
+        // would hear it (`host.tell-shell`): on the clipboard as be-host's own frame puts it.
+        if let Some(copied) = output.copied {
+            context.copy(crate::frame::app_clip(copied));
+        }
+        if self.stopped.borrow().is_some() || output.close {
             context.close_window();
             return;
         }

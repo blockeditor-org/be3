@@ -107,10 +107,7 @@ fn add_text(host: &mut HostTest, name: &str) {
 /// listed under it, and the original stays.
 #[test]
 fn unlinking_a_reference_in_a_text_puts_a_copy_in_its_place() {
-    let mut host = HostTest::start(Options {
-        own_ui: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_text(&mut host, "Source");
     add_text(&mut host, "Notes");
     let source = url_of(&mut host, "Source", 0);

@@ -4224,8 +4224,8 @@ impl Instances {
     /// and whether it shows as a card, which its placer's status says, the settings an
     /// artifact's settings view edited, which its host applies once committed, and whether it
     /// presents, which the root shows and the editor is told back
-    /// (`editor-event.presenting-changed`). Anything else is the root's to act on, and is
-    /// dropped.
+    /// (`editor-event.presenting-changed`), and what it copied, which goes on the clipboard as
+    /// an app's of be-host's own does. Anything else is the root's to act on, and is dropped.
     pub(super) fn hear_relayed_shell(
         &mut self,
         instance: EditorInstanceId,
@@ -4240,6 +4240,7 @@ impl Instances {
                     | ShellMessage::ShowCard(_)
                     | ShellMessage::ArtifactEdited(_)
                     | ShellMessage::Present(_)
+                    | ShellMessage::Copy(_)
             ) {
                 self.shell_message(instance, message);
             }

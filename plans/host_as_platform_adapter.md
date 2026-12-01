@@ -2699,13 +2699,12 @@ Each step lands on its own.
                  `keep_hosting_outlives_the_editor_until_stop`,
                  `players_carry_on_with_the_next_host_once_the_first_closes_the_world`.
                - The rest, one each: a text shown while its app is held never takes
-                 the caret (the keyboard group's Ctrl+Tab Left); an editor's Copy puts nothing on the clipboard; the
+                 the caret (the keyboard group's Ctrl+Tab Left); the
                  storage page shows no count; the more card does not close on a
                  press beside it; the picker's card and menu are not the same
                  size in the frame that goes back; a new image's creation dialog
                  does not close; a popup a joined demo tab places does not open:
                  `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`,
-                 `unlinking_a_reference_in_a_text_puts_a_copy_in_its_place`,
                  `the_storage_page_says_what_the_server_counts`,
                  `the_more_card_hangs_on_its_tab_and_leaves_the_files_usable`,
                  `going_back_from_the_add_pickers_location_page_draws_the_menu_and_its_card_in_the_same_frame`,
@@ -2829,11 +2828,14 @@ Each step lands on its own.
                  holds the text app now, but its Ctrl+Shift+Tab to One never gives One's text the
                  caret once the app catches up: the keyboard group's Ctrl+Tab Left, a tab body
                  built again with new nodes whose remembered focus is lost.
-               - An editor's Copy puts nothing on the clipboard
-                 (`unlinking_a_reference_in_a_text_puts_a_copy_in_its_place`): the root drops
-                 `shell-message.copy`, and `be3:root`'s `copy` says a root never relays it for an
-                 app it embeds; an editor's copy offers formats rendered on paste. Which way it
-                 goes is a decision to take, not taken here.
+               - An editor's Copy (built): the root relays `shell-message.copy` with
+                 `host.tell-shell`, and be-host puts it on the clipboard as it does its own apps'
+                 (`Instances::hear_relayed_shell`, `frame::app_clip` from the root's frame).
+                 `be3:root`'s own `copy` stays the root's alone. Under the root:
+                 `unlinking_a_reference_in_a_text_puts_a_copy_in_its_place`. Left: a format an
+                 editor the root embeds offers unrendered pastes as nothing, since
+                 `be_host_runtime::render_clip` reaches only be-host's own apps, not a
+                 `Forwarded` one.
                - `players_carry_on_with_the_next_host_once_the_first_closes_the_world` needs
                  `reach_policies` under the root, and then times out further on;
                  `keep_hosting_outlives_the_editor_until_stop`,

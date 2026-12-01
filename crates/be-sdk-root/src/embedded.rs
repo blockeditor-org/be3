@@ -2158,8 +2158,10 @@ impl State {
                 // Escape itself or shows as a card), which its host words that status from, the
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it, and a close of a child, which its host acts on for a
-                // program window (`shown-child.window`).
+                // program window (`shown-child.window`). And what it copied, which its host
+                // puts on the clipboard as be-host's own shell does.
                 ShellMessage::CloseChild(_)
+                | ShellMessage::Copy(_)
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)
