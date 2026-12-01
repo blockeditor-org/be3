@@ -10,7 +10,7 @@ const FRAMES: usize = 5;
 #[test]
 fn on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on() {
     // be-host's own UI until drive's `step on` and `present late` reach the root's apps
-    // (plans/host_as_platform_adapter.md, 4g7g2e): under the root what each frame shows
+    // (plans/host_as_platform_adapter.md, 4g7g2d): under the root what each frame shows
     // depends on when its apps answer.
     let mut host = HostTest::start(Options {
         own_ui: true,

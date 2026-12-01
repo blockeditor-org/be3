@@ -327,17 +327,15 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   show them: its own (be-sdk-beui-root's `BeuiSurface::painting` answers for one drawn with
   beui), and the screens of the apps it embeds when the root asks them for theirs
   (`Embedded::paintings`, which be-root does and be-sdk-root-testing does not; a test of that
-  one reads them from the window's pixels with `shot()`). The root is staged by naming its
-  package's label in `APPS`.
+  one reads them from the window's pixels with `shot()`). Every test's host stages be-root
+  (apps.bzl's `BASE`); another root is staged by naming its package's label in `APPS`.
 - Under `Options::desktop`, `HostTest::open_test_window(TITLE)` runs a program window in the
   desktop's compositor: be-tool-wayland-window (`WAYLAND_TEST_WINDOW` in the tests' environment),
   one window titled TITLE filled with one color at whatever size it is configured to (green once
   pressed and red once a key reached it, with `.pressed` or `.typed` added to its app id, which
   names its chip: a test waits for that before it snapshots), started
   with the variables `drive env` gives programs. Its window is still open as the host closes,
-  which closes it first as its session ends (`close` answers once it has); before
-  `restart_as_root` the test's programs stop, and it waits for the desktop to list no window, so
-  the root starts without their placeholders. drive's `settle` waits for a
+  which closes it first as its session ends (`close` answers once it has). drive's `settle` waits for a
   program window shown to draw what it was last configured to (be-host-wayland's
   `Compositor::busy`), so a painting of it is settled once its program answered.
 - Paintings are `drive paint` and fail on overflow (`drive overflows`) in the host or any app

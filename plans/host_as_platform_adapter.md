@@ -2179,6 +2179,13 @@ Each step lands on its own.
                lag there, as under be-host.
              - Left: one display, the root's window: a window is kept within the work area of
                the view it opened from, not of the display it is on.
+             - Left: a window carried over the desktop's bars is drawn above them under the root
+               and takes the presses there; be-host draws the bars above it, so a press on the
+               Windows bar's chip reaches the shell (the deleted
+               `a_window_dragged_over_the_desktops_bars_passes_beneath_them` asserted it, and
+               `be_root_in_place_of_the_hosts_ui_keeps_a_window_dragged_onto_the_bar_clear_of_it`
+               checks only the release). The root floats windows above the view they open from,
+               bars included, which drive's `hit` cannot see under the root.
          - 4g7e3. Program windows as tabs (`child-content.window`): the root places each as
            a `Surface::Host` layer, which the host composites and routes input to, and relays
            its status (title, icon, raised, fullscreen) to its placer. Under be-host's own UI
@@ -2594,11 +2601,21 @@ Each step lands on its own.
                stopping, the menu button, Another server and intercepted taps; not yet the quick
                open's selection or the session window's keyboard. No test makes a child's app
                stop yet, so its toast is untested.
+             - Left: a window carried over the desktop's bars passes over them under the root,
+               not beneath them as under be-host (4g7e2c's Left).
+             - Left: `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`
+               runs be-host's own UI: under the root drive's `step on` and `present late` do not
+               reach the root's apps (be-sdk-root's `Embedded`), so what each frame shows depends
+               on when they answer, and its painting changed from run to run.
+             - Left: a GPU device lost ends be-host natively, the login session included, now
+               that the root is the default (4g7g1's Left: `RootShell::renderer_replaced`).
+             - Left: `HostCore::warm_apps` never runs under the root, so no app is compiled
+               ahead of its first use.
              - Under the root drive presses only what shows: it cannot reveal a target a scroll
                cuts (guides/running/drive.md), so the tests that press the settings'
                organization scroll to it first (`reach_policies`).
              - Left: the web build keeps be-host's own UI until 4g7g2c4 runs the root there, and
-               Android, which stages no root, keeps it too; `src/ui`, `src/compositor` and
+               Android, which runs no root, keeps it too; `src/ui`, `src/compositor` and
                `--own-ui` go once both run the root and the tests below pass under it.
              - Left: the counterparts keep their `be_root_in_place_of_the_hosts_ui_` names; they
                take the names of the tests they replaced once `src/ui` goes.
@@ -2688,10 +2705,6 @@ Each step lands on its own.
                ends it, and it leaves the keyboard alone when the keyboard is already within the
                owning editor, as be-host does. Host test
                `be_root_in_place_of_the_hosts_ui_hands_a_tab_clicked_the_keyboard`.
-             - `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`
-               was flaky under the root and runs be-host's own UI: drive's `step on` and
-               `present late` do not reach the root's apps (be-sdk-root's `Embedded`), so what
-               each frame shows depends on when they answer.
              Found, not fixed yet:
              - The keyboard: switching back to a tab whose text was focused before gives the
                text's pane the keyboard but no focused node in it: every text of the app shares
