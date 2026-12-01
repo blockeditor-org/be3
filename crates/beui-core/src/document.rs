@@ -915,7 +915,11 @@ impl Document {
         while let Some(parent) = self.arena.parent(at) {
             let children = indices.entry(parent).or_insert_with(|| {
                 let children = self.arena.get(parent).children();
-                children.into_iter().enumerate().map(|(index, child)| (child, index)).collect()
+                children
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, child)| (child, index))
+                    .collect()
             });
             path.push(children.get(&at).copied().unwrap_or(usize::MAX));
             at = parent;

@@ -29,7 +29,8 @@ async fn a_thumbnail_is_never_a_file() {
     let report = sync(&peer, &checkout, code).await;
     assert_eq!(read(&checkout, "notes.md"), "kept\n");
     assert!(!checkout.join("picture.png").exists(), "{report}");
-    let unexported = std::fs::read_to_string(checkout.join(".be/unexported.txt")).unwrap_or_default();
+    let unexported =
+        std::fs::read_to_string(checkout.join(".be/unexported.txt")).unwrap_or_default();
     assert!(!unexported.contains("picture.png"), "{unexported}");
     let errors = std::fs::read_to_string(checkout.join(crate::ERRORS_FILE)).unwrap_or_default();
     assert!(!errors.contains("picture.png"), "{errors}");

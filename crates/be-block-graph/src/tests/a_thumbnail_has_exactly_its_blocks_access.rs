@@ -16,7 +16,10 @@ fn a_thumbnail_has_exactly_its_blocks_access() {
         .insert(folder, BlockNode::new(TYPE, owner, BlockParent::Root))
         .unwrap();
     graph
-        .insert(note, BlockNode::new(TYPE, owner, BlockParent::Block(folder)))
+        .insert(
+            note,
+            BlockNode::new(TYPE, owner, BlockParent::Block(folder)),
+        )
         .unwrap();
     graph
         .insert(

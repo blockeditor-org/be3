@@ -25,13 +25,13 @@ pub use organization::{
     UNFILED_TYPE, WhoMay, is_workspace_type, my_files, my_files_of, organization_settings, unfiled,
     unfiled_of,
 };
-pub use thumbnail::{
-    NestedSource, THUMBNAIL_PIXELS, ThumbnailContent, ThumbnailFile, ThumbnailHeader, ThumbnailOp,
-};
 pub use profile::{DESKTOP_EDITOR, FILES_EDITOR, RecentBlock, Recents, WORKSPACE_EDITOR};
 pub use settings::{
     Resolution, ResolutionLayers, Settings, SettingsContent, SettingsProfile,
     SettingsProfileContent, SettingsSource, holds_owner_only,
+};
+pub use thumbnail::{
+    NestedSource, THUMBNAIL_PIXELS, ThumbnailContent, ThumbnailFile, ThumbnailHeader, ThumbnailOp,
 };
 pub use workspace_settings::{
     EDIT_KINDS, Home, HomeContent, PREFERRED_EDITOR, PREFIXES, PREFIXES_TYPE, PrefixRegistry,

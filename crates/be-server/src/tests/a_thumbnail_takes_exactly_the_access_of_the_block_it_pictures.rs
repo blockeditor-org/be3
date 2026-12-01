@@ -147,9 +147,7 @@ async fn a_thumbnail_takes_exactly_the_access_of_the_block_it_pictures() {
         BlockParent::Block(folder),
         BlockParent::Detached,
     ] {
-        let moved = owner
-            .move_keyed(thumbnail, target, KeySet::default())
-            .await;
+        let moved = owner.move_keyed(thumbnail, target, KeySet::default()).await;
         assert!(
             refused_with(&moved, "stays under the block it belongs to"),
             "a thumbnail moved from under its block: {moved:?}"
@@ -165,7 +163,10 @@ async fn a_thumbnail_takes_exactly_the_access_of_the_block_it_pictures() {
         "a thumbnail took a share link: {linked:?}"
     );
     let (_, created) = create_thumbnail(&mut owner, Uuid::nil()).await;
-    assert!(created.is_err(), "a thumbnail was made under no block: {created:?}");
+    assert!(
+        created.is_err(),
+        "a thumbnail was made under no block: {created:?}"
+    );
 
     // Trashing the block takes its thumbnail with it: those who read it through the folder
     // read neither any more.
@@ -178,7 +179,10 @@ async fn a_thumbnail_takes_exactly_the_access_of_the_block_it_pictures() {
         read.is_err(),
         "a trashed block's thumbnail stayed readable through the folder: {read:?}"
     );
-    assert_eq!(owner.read_block(thumbnail).await.parent, Some(BlockParent::Block(note)));
+    assert_eq!(
+        owner.read_block(thumbnail).await.parent,
+        Some(BlockParent::Block(note))
+    );
 
     harness.stop().await;
 }

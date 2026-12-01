@@ -220,8 +220,10 @@ impl BlockNode {
 /// than its content (its settings, an edit kind, its search index, its thumbnail): never one of
 /// its children, never listed, searched or synced as a block of its own.
 pub fn held_by_metadata(content_type: Uuid) -> bool {
-    matches!(content_type, SETTINGS_TYPE | SEARCH_INDEX_TYPE | THUMBNAIL_TYPE)
-        || EDIT_KINDS.contains(&content_type)
+    matches!(
+        content_type,
+        SETTINGS_TYPE | SEARCH_INDEX_TYPE | THUMBNAIL_TYPE
+    ) || EDIT_KINDS.contains(&content_type)
 }
 
 pub fn holds_settings(content_type: Uuid, parent: BlockParent) -> bool {

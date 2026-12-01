@@ -1482,9 +1482,7 @@ fn DocumentOrderFixture() -> NodeId {
         <Frame width=40.0 height=20.0 fill={BLUE} />
     };
     let second = view! {
-        <Frame width=40.0 padding={Sides::all(4.0)} fill={BLUE}>
-            {inner}
-        </Frame>
+        <Frame width=40.0 padding={Sides::all(4.0)} fill={BLUE}>{inner}</Frame>
     };
     let dropped = std::rc::Rc::new(std::cell::Cell::new(None));
     let shown = create_signal(true);
