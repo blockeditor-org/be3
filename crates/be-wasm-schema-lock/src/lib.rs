@@ -106,7 +106,7 @@ impl Entry {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Lock {
-    /// By type name; a struct variant's fields are `Enum::Variant`.
+    /// By type name; a struct variant's fields are `Enum#Variant`, which no type's name can be.
     pub types: BTreeMap<String, Entry>,
 }
 
@@ -326,7 +326,7 @@ pub fn shape_of(ty: &syn::Type) -> String {
 /// unfrozen (or both), with const generics or more than one lifetime, a tuple struct or variant
 /// of more than one field, more than one unknown case or field, a default case that carries
 /// data, a pointer-sized integer, or an enum that says neither that it keeps unknown variants
-/// nor that it never grows. A struct variant adds an entry of its own, `Enum::Variant`, after
+/// nor that it never grows. A struct variant adds an entry of its own, `Enum#Variant`, after
 /// its enum.
 pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
     let name = input.ident.to_string();
@@ -436,7 +436,7 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
                     }
                     syn::Fields::Named(named) => {
                         let fields = fields(named, &of)?;
-                        nested.push(plain(of, Kind::Struct, fields));
+                        nested.push(plain(format!("{name}#{variant_name}"), Kind::Struct, fields));
                     }
                 }
                 members.push(variant_name);
@@ -617,8 +617,13 @@ pub fn update(sources: &[Source], old: &Lock) -> Result<Lock, Vec<String>> {
     let mut paths: BTreeMap<&str, &str> = BTreeMap::new();
     for (described, path) in &found {
         if let Some(first) = paths.insert(&described.name, path) {
+            let found = if first == *path {
+                format!("twice in {path}")
+            } else {
+                format!("in both {first} and {path}")
+            };
             errors.push(format!(
-                "{} is a Schema type in both {first} and {path}: a crate's Schema types have one name each",
+                "{} is a Schema type {found}: a crate's Schema types have one name each, as its {FILE} and {FROZEN_FILE} key them by name",
                 described.name
             ));
             continue;
@@ -627,7 +632,7 @@ pub fn update(sources: &[Source], old: &Lock) -> Result<Lock, Vec<String>> {
         lock.types.insert(described.name.clone(), entry);
     }
     for (name, entry) in &old.types {
-        let parent = name.split_once("::").map(|(parent, _)| parent);
+        let parent = name.split_once('#').map(|(parent, _)| parent);
         let gone = !lock.types.contains_key(name)
             && parent.is_none_or(|parent| !lock.types.contains_key(parent));
         if gone && entry.is_frozen() {

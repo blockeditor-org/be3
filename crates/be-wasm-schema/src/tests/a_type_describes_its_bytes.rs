@@ -40,7 +40,7 @@ fn a_type_describes_its_bytes() {
     assert!(
         descriptor
             .definitions
-            .contains_key("be_wasm_schema::tests::ShapeV2::Square")
+            .contains_key("be_wasm_schema::tests::ShapeV2#Square")
     );
     // A newtype's bytes are its field's.
     let id = Shape::Named("be_wasm_schema::tests::Id".into());

@@ -15,7 +15,11 @@
 //!   3 label: option<text>
 //! ```
 //!
-//! The check refuses a build whose descriptor older builds could not read (`compatible`), or
+//! Once the descriptor has changed, the record also keeps the one the type froze with, its
+//! definitions' lines starting `first `.
+//!
+//! The check refuses a build whose descriptor older builds could not read (`compatible`, against
+//! both the descriptor recorded and the first), or
 //! that no longer decodes every golden bytes ever recorded; while the descriptor is the one
 //! recorded, each `golden` must also encode again as itself, which is the only check of a
 //! hand-written impl's encoding. A change older builds still read fails it too, printing the
@@ -49,6 +53,10 @@ pub struct Record {
     pub older: Vec<Vec<u8>>,
     /// Rooted at `Shape::Named(path)`.
     pub descriptor: Descriptor,
+    /// The descriptor when the type froze, once it has changed since, which every later build
+    /// is checked against too: changes each compatible with the one before need not be with
+    /// the first.
+    pub first: Option<Descriptor>,
 }
 
 impl Record {
@@ -56,10 +64,22 @@ impl Record {
     pub fn parse_all(text: &str) -> Result<Vec<Record>, String> {
         let mut records = Vec::new();
         let mut current: Option<Record> = None;
+        // A definition being read, and whether it is the first descriptor's.
         let mut definition: Option<(String, Definition)> = None;
-        let finish = |current: &mut Option<Record>, definition: &mut Option<(String, Definition)>| {
+        let mut of_first = false;
+        let finish = |current: &mut Option<Record>,
+                      definition: &mut Option<(String, Definition)>,
+                      of_first: bool| {
             if let (Some(record), Some((path, done))) = (current.as_mut(), definition.take()) {
-                record.descriptor.definitions.insert(path, done);
+                let descriptor = if of_first {
+                    record.first.get_or_insert_with(|| Descriptor {
+                        root: Shape::Named(record.path.clone()),
+                        definitions: Default::default(),
+                    })
+                } else {
+                    &mut record.descriptor
+                };
+                descriptor.definitions.insert(path, done);
             }
         };
         for (number, line) in text.lines().enumerate() {
@@ -68,7 +88,7 @@ impl Record {
                 continue;
             }
             if let Some(path) = line.strip_prefix("frozen ") {
-                finish(&mut current, &mut definition);
+                finish(&mut current, &mut definition, of_first);
                 records.extend(current.take());
                 current = Some(Record {
                     path: path.to_owned(),
@@ -78,6 +98,7 @@ impl Record {
                         root: Shape::Named(path.to_owned()),
                         definitions: Default::default(),
                     },
+                    first: None,
                 });
                 continue;
             }
@@ -109,7 +130,12 @@ impl Record {
                 }
                 continue;
             }
-            finish(&mut current, &mut definition);
+            finish(&mut current, &mut definition, of_first);
+            let (line, first) = match line.strip_prefix("first ") {
+                Some(rest) => (rest, true),
+                None => (line, false),
+            };
+            of_first = first;
             let (word, rest) = line.split_once(' ').ok_or_else(|| fail("not a definition"))?;
             definition = Some(match word {
                 "struct" => (
@@ -136,7 +162,7 @@ impl Record {
                 _ => return Err(fail("not a definition")),
             });
         }
-        finish(&mut current, &mut definition);
+        finish(&mut current, &mut definition, of_first);
         records.extend(current);
         Ok(records)
     }
@@ -159,33 +185,41 @@ impl Record {
         for bytes in &self.older {
             let _ = writeln!(text, "  older {}", hex(bytes));
         }
-        for (path, definition) in &self.descriptor.definitions {
+        definitions_text(&self.descriptor, "", &mut text);
+        if let Some(first) = &self.first {
+            definitions_text(first, "first ", &mut text);
+        }
+        text
+    }
+}
+
+/// A descriptor's definitions, each line that starts one after `prefix`.
+fn definitions_text(descriptor: &Descriptor, prefix: &str, text: &mut String) {
+    for (path, definition) in &descriptor.definitions {
             match definition {
                 Definition::Struct {
                     keeps_unknown,
                     fields,
                 } => {
-                    let _ = writeln!(text, "struct {path}");
+                    let _ = writeln!(text, "{prefix}struct {path}");
                     if *keeps_unknown {
                         text.push_str("  keeps unknown\n");
                     }
                     for field in fields {
-                        member_text(field, &mut text);
+                        member_text(field, text);
                     }
                 }
                 Definition::Enum { open, variants } => {
-                    let _ = writeln!(text, "enum {path}");
+                    let _ = writeln!(text, "{prefix}enum {path}");
                     text.push_str(if *open { "  open\n" } else { "  closed\n" });
                     for variant in variants {
-                        member_text(variant, &mut text);
+                        member_text(variant, text);
                     }
                 }
                 Definition::Newtype(inner) => {
-                    let _ = writeln!(text, "newtype {path}: {inner}");
+                    let _ = writeln!(text, "{prefix}newtype {path}: {inner}");
                 }
             }
-        }
-        text
     }
 }
 
@@ -353,6 +387,7 @@ pub fn verdict<T: Encode + Decode<'static>>(recorded: Option<&str>) -> Result<()
         golden,
         older: Vec::new(),
         descriptor: now.clone(),
+        first: None,
     };
     let Some(text) = recorded else {
         return Err(format!(
@@ -363,6 +398,13 @@ pub fn verdict<T: Encode + Decode<'static>>(recorded: Option<&str>) -> Result<()
     let record = Record::parse(text)?;
     let carried = carry(&record.descriptor, &now);
     let mut errors = compatible(&record.descriptor, &carried);
+    if let Some(first) = &record.first {
+        for error in compatible(first, &carry(first, &now)) {
+            if !errors.contains(&error) {
+                errors.push(format!("since it froze: {error}"));
+            }
+        }
+    }
     for bytes in record.golden.iter().chain(&record.older) {
         if let Err(error) = decode::<T>(leaked(bytes)) {
             errors.push(format!("golden bytes {} no longer decode: {error}", hex(bytes)));
@@ -398,9 +440,15 @@ pub fn verdict<T: Encode + Decode<'static>>(recorded: Option<&str>) -> Result<()
             older.push(bytes.clone());
         }
     }
+    let first = match record.first {
+        Some(first) => Some(first),
+        None if !unchanged => Some(record.descriptor),
+        None => None,
+    };
     let updated = Record {
         older,
         descriptor: carried,
+        first,
         ..fresh
     };
     Err(format!(

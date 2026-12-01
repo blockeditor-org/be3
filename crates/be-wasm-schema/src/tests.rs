@@ -223,6 +223,15 @@ struct Opt {
 #[schema(unfrozen)]
 struct Id(u64);
 
+/// A number written as its field, alone and in lists.
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct Wrap(u32);
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct WrapByte(u8);
+
 #[derive(Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 struct Nothing;
@@ -326,6 +335,7 @@ mod a_frozen_type_is_checked_against_its_record;
 mod a_kept_value_fails_only_whoever_asks_for_it;
 mod a_later_build_may_change_what_older_builds_still_read;
 mod a_later_build_may_not_change_what_older_builds_would_misread;
+mod a_list_of_a_type_written_as_another_is_a_list_of_the_other;
 mod a_missing_field_decodes_as_its_default;
 mod a_missing_field_with_no_default_is_an_error_naming_where;
 mod a_no_copy_field_is_read_past_but_never_written_back;
