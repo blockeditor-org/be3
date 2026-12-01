@@ -269,6 +269,18 @@ pub struct Link {
     pub head: EntryHash,
 }
 
+/// A block below the log an entry is in, as of an entry of the block's own log: what an entry
+/// that lowers someone or retires a key commits to, for each block whose log holds a record
+/// resting on this log's authority by an account it lowers or retires, its head as the server
+/// held it (guides/blocks/keys.md, "Commitments below"). A record there naming a head of this
+/// log before the entry checks only at or before that head (`answer`), so a server colluding with
+/// a revoked manager, or with whoever stole a retired key, cannot place one below after it.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+pub struct Below {
+    pub block: [u8; 16],
+    pub head: EntryHash,
+}
+
 /// Whether `account`, with the keys the administrator signing verified, administers the
 /// organization.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -411,6 +423,9 @@ pub struct Entry {
     pub previous: Option<EntryHash>,
     pub lowers: bool,
     pub record: Record,
+    /// The blocks below whose records on this log's authority it commits to (`Below`): empty
+    /// unless it lowers someone or retires a key that a record below rests on.
+    pub below: Vec<Below>,
     pub signer: [u8; 16],
     #[serde(with = "serde_bytes")]
     pub signature: Vec<u8>,
@@ -422,6 +437,7 @@ struct Signed<'a> {
     previous: Option<EntryHash>,
     lowers: bool,
     record: &'a Record,
+    below: &'a [Below],
     signer: [u8; 16],
 }
 
@@ -430,6 +446,7 @@ fn signed(
     previous: Option<EntryHash>,
     lowers: bool,
     record: &Record,
+    below: &[Below],
     signer: [u8; 16],
 ) -> Vec<u8> {
     let signed = Signed {
@@ -437,6 +454,7 @@ fn signed(
         previous,
         lowers,
         record,
+        below,
         signer,
     };
     let mut bytes = ACCESS_INFO.to_vec();
@@ -459,7 +477,7 @@ impl Entry {
         use ed25519_dalek::Signer;
         let signature = secret
             .signing_key()
-            .sign(&signed(log, previous, lowers, &record, signer))
+            .sign(&signed(log, previous, lowers, &record, &[], signer))
             .to_bytes()
             .to_vec();
         Self {
@@ -467,9 +485,33 @@ impl Entry {
             previous,
             lowers,
             record,
+            below: Vec::new(),
             signer,
             signature,
         }
+    }
+
+    /// This entry signed again with `secret`, committing to `below` (`Below`): the blocks whose
+    /// records on this log's authority it must commit to, as the server answers them
+    /// (`query.below`). Signed by the key that signed it, which for a retirement is the new one.
+    pub fn committing(mut self, secret: &RecoverySecret, mut below: Vec<Below>) -> Self {
+        use ed25519_dalek::Signer;
+        below.sort();
+        below.dedup();
+        self.below = below;
+        self.signature = secret
+            .signing_key()
+            .sign(&signed(
+                self.log,
+                self.previous,
+                self.lowers,
+                &self.record,
+                &self.below,
+                self.signer,
+            ))
+            .to_bytes()
+            .to_vec();
+        self
     }
 
     /// The root of the `kind` log of `log`, made by `creator` with `secret`.
@@ -608,6 +650,7 @@ impl Entry {
                 Some(previous),
                 false,
                 &record,
+                &[],
                 account,
             ))
             .to_bytes()
@@ -617,6 +660,7 @@ impl Entry {
             previous: Some(previous),
             lowers: false,
             record,
+            below: Vec::new(),
             signer: account,
             signature,
         }
@@ -631,6 +675,7 @@ impl Entry {
                 self.previous,
                 self.lowers,
                 &self.record,
+                &self.below,
                 self.signer,
             ),
             &self.signature,
@@ -1135,6 +1180,12 @@ pub struct Checked {
     /// its grants (the creator's Manage at the root); for an organization's, administering it
     /// as Manage.
     pub levels: HashMap<[u8; 16], Vec<(usize, Level)>>,
+    /// The places at which each account's key was retired (`Record::Retirement`).
+    pub retired: HashMap<[u8; 16], Vec<usize>>,
+    /// What each entry that names any commits to of the blocks below (`Entry::below`), by
+    /// place: whole entries only, which every lowering and retirement is on a path authority is
+    /// taken from.
+    pub below: HashMap<usize, Vec<Below>>,
     /// The place of the newest entry that lowered anyone's access (a revocation, a downgrade,
     /// a closing; in an organization's log, a demotion or an administrator signed out), or the
     /// root's: an epoch named under a head before it is outdated (`outdates`). On a proof path,
@@ -1180,6 +1231,55 @@ impl Checked {
             .take_while(|(place, _)| *place <= at)
             .last()
             .map(|(_, level)| *level)
+    }
+
+    /// The places after `from` at which this log took `account` below a level it held there, or
+    /// retired its key: each must commit to the blocks below where `account` signed on this
+    /// log's authority (`Below`, `answer`).
+    pub fn lowered_after(&self, account: [u8; 16], from: usize) -> Vec<usize> {
+        let mut places: Vec<usize> = self
+            .levels
+            .get(&account)
+            .into_iter()
+            .flat_map(|changes| changes.windows(2))
+            .filter(|pair| pair[1].1 < pair[0].1 && pair[1].0 > from)
+            .map(|pair| pair[1].0)
+            .chain(
+                self.retired
+                    .get(&account)
+                    .into_iter()
+                    .flatten()
+                    .copied()
+                    .filter(|place| *place > from),
+            )
+            .collect();
+        places.sort_unstable();
+        places.dedup();
+        places
+    }
+
+    /// The accounts the entry at `place` took below a level they held, or whose key it
+    /// retired: whose records below on this log's authority it must commit to (`Below`).
+    pub fn lowered_at(&self, place: usize) -> Vec<[u8; 16]> {
+        let mut accounts: Vec<[u8; 16]> = self
+            .levels
+            .iter()
+            .filter(|(_, changes)| {
+                changes
+                    .windows(2)
+                    .any(|pair| pair[1].0 == place && pair[1].1 < pair[0].1)
+            })
+            .map(|(account, _)| *account)
+            .chain(
+                self.retired
+                    .iter()
+                    .filter(|(_, places)| places.contains(&place))
+                    .map(|(account, _)| *account),
+            )
+            .collect();
+        accounts.sort_unstable();
+        accounts.dedup();
+        accounts
     }
 
     /// Whether an epoch named under `head` is current by this log: the log reaches `head`, and
@@ -1315,6 +1415,7 @@ impl Checked {
         authority: &Authority,
         needs: Level,
         own_revocation: bool,
+        after: &[EntryHash],
         outside: &dyn Fn(&Asked) -> Option<SigningPublic>,
     ) -> Result<(), KeyError> {
         let level = self
@@ -1333,6 +1434,7 @@ impl Checked {
                     authority: other,
                     level: needs,
                     placement: placement.as_ref(),
+                    after,
                 };
                 outside(&asked).map(|signing| own.unwrap_or(signing))
             }
@@ -1395,17 +1497,37 @@ impl Checked {
         entries: &[impl Logged],
         outside: &dyn Fn(&Asked) -> Option<SigningPublic>,
     ) -> Result<Checked, KeyError> {
+        let hashes: Vec<EntryHash> = entries.iter().map(|step| step.step().hash()).collect();
+        self.extend_hashed(kind, log, entries, &hashes, outside)
+    }
+
+    /// `extend`, with `hashes` the hash of each of `entries` in turn, and after them those of
+    /// the log's entries as served past the last checked (`check_log_as_of`): a record's
+    /// `Asked::after` reaches the whole log as served, not only what is checked.
+    fn extend_hashed(
+        self,
+        kind: LogKind,
+        log: [u8; 16],
+        entries: &[impl Logged],
+        hashes: &[EntryHash],
+        outside: &dyn Fn(&Asked) -> Option<SigningPublic>,
+    ) -> Result<Checked, KeyError> {
+        if hashes.len() < entries.len() {
+            return Err(KeyError::Record);
+        }
         let mut state = self;
         let mut rest = entries;
+        let mut hashes = hashes;
         if state.positions.is_empty() {
             let (root, after) = entries.split_first().ok_or(KeyError::Record)?;
             let StepRef::Entry(root) = root.step() else {
                 return Err(KeyError::Record);
             };
             let checked = root.checked_root(kind, log)?;
-            if root.lowers || root.hash() != state.root {
+            if root.lowers || hashes[0] != state.root {
                 return Err(KeyError::Record);
             }
+            hashes = &hashes[1..];
             let pinned = state.root;
             state.head = pinned;
             state.signers = HashMap::from([(checked.creator, checked.identity.signing)]);
@@ -1428,12 +1550,13 @@ impl Checked {
         } else if state.partial {
             return Err(KeyError::Record);
         }
-        for step in rest {
+        for (index, step) in rest.iter().enumerate() {
             let step = step.step();
             if step.previous() != Some(state.head) {
                 return Err(KeyError::Record);
             }
-            let hash = step.hash();
+            let hash = hashes[index];
+            let after = &hashes[index..];
             let place = state.positions.len();
             if state.positions.insert(hash, place).is_some() {
                 return Err(KeyError::Record);
@@ -1486,6 +1609,9 @@ impl Checked {
             if entry.log != log {
                 return Err(KeyError::Record);
             }
+            if !entry.below.is_empty() {
+                state.below.insert(place, entry.below.clone());
+            }
             let own = state.signers.get(&entry.signer).copied();
             match &entry.record {
                 Record::Root(_) => return Err(KeyError::Record),
@@ -1511,6 +1637,7 @@ impl Checked {
                         return Err(KeyError::Record);
                     }
                     state.signers.insert(entry.signer, retirement.new.signing);
+                    state.retired.entry(entry.signer).or_default().push(place);
                     for (account, identity) in state
                         .grants
                         .iter_mut()
@@ -1549,7 +1676,7 @@ impl Checked {
                         &grant.authority,
                         Level::Manage,
                         own_revocation,
-                        outside,
+                        after, outside,
                     )?;
                     state.signers.insert(grant.grantee, grant.identity.signing);
                     state
@@ -1574,7 +1701,7 @@ impl Checked {
                     if kind != LogKind::Block {
                         return Err(KeyError::Record);
                     }
-                    state.granting(entry, own, &ban.authority, Level::Edit, false, outside)?;
+                    state.granting(entry, own, &ban.authority, Level::Edit, false, after, outside)?;
                     state.banned.insert(ban.account);
                     if state
                         .offered
@@ -1595,7 +1722,7 @@ impl Checked {
                         &opening.authority,
                         Level::Manage,
                         false,
-                        outside,
+                        after, outside,
                     )?;
                     if opening.level < state.open_inside {
                         state.last_lowering = state.positions.len() - 1;
@@ -1611,7 +1738,7 @@ impl Checked {
                     if kind != LogKind::Block || under_itself {
                         return Err(KeyError::Record);
                     }
-                    state.granting(entry, own, &parent.authority, Level::Edit, false, outside)?;
+                    state.granting(entry, own, &parent.authority, Level::Edit, false, after, outside)?;
                     state.placements.push((place, Some(parent.placement)));
                 }
                 Record::Owner(owner) => {
@@ -1673,7 +1800,7 @@ impl Checked {
                     if kind != LogKind::Block || !well_formed {
                         return Err(KeyError::Record);
                     }
-                    state.granting(entry, own, &link.authority, Level::Manage, false, outside)?;
+                    state.granting(entry, own, &link.authority, Level::Manage, false, after, outside)?;
                     state
                         .share_links
                         .insert(link.key, link.open.then_some(link.level));
@@ -1978,11 +2105,12 @@ pub fn check_log_as_of(
     as_of: EntryHash,
     outside: &dyn Fn(&Asked) -> Option<SigningPublic>,
 ) -> Result<Checked, KeyError> {
-    let end = entries
+    let hashes: Vec<EntryHash> = entries.iter().map(|entry| entry.step().hash()).collect();
+    let end = hashes
         .iter()
-        .position(|entry| entry.step().hash() == as_of)
+        .position(|hash| *hash == as_of)
         .ok_or(KeyError::Record)?;
-    check_log(kind, log, pinned, &entries[..=end], outside)
+    Checked::unchecked(pinned).extend_hashed(kind, log, &entries[..=end], &hashes, outside)
 }
 
 impl Checked {
@@ -2020,12 +2148,14 @@ impl Checked {
 /// What `check_log` asks `outside` of a record naming its signer's right elsewhere: whether
 /// `signer` held `level` or above in the log `authority` names, as of the entry it names, with
 /// the block's `placement` as of the record's place (where an `Authority::Inherited` is above
-/// from).
+/// from), and `after`, the hashes of the record's own log as served from the record on: an
+/// entry after the named one that lowered the signer must commit to one of them (`Below`).
 pub struct Asked<'a> {
     pub signer: [u8; 16],
     pub authority: &'a Authority,
     pub level: Level,
     pub placement: Option<&'a Placement>,
+    pub after: &'a [EntryHash],
 }
 
 /// How long an `Authority::Inherited` chain may be: more than any honest tree needs.
@@ -2041,6 +2171,7 @@ pub struct Logs<'a> {
     pub organization_root: Option<EntryHash>,
     /// A log's entries, root first, as far as the reader holds it.
     pub log: &'a dyn Fn(LogKind, [u8; 16]) -> Option<Vec<Step>>,
+    served: RefCell<HashMap<(LogKind, [u8; 16]), Option<Arc<Vec<Step>>>>>,
     checked: RefCell<HashMap<Checking, Option<Arc<Checked>>>>,
     checks: Cell<usize>,
     kept: Option<&'a CheckedAsOf>,
@@ -2095,6 +2226,7 @@ impl<'a> Logs<'a> {
             organization,
             organization_root,
             log,
+            served: RefCell::new(HashMap::new()),
             checked: RefCell::new(HashMap::new()),
             checks: Cell::new(0),
             kept: None,
@@ -2113,6 +2245,16 @@ impl<'a> Logs<'a> {
     /// checked as of it by an earlier `Logs`).
     pub fn checks(&self) -> usize {
         self.checks.get()
+    }
+
+    /// The `kind` log of `log` as served (`log`), read once for these logs.
+    fn served(&self, kind: LogKind, log: [u8; 16]) -> Option<Arc<Vec<Step>>> {
+        if let Some(found) = self.served.borrow().get(&(kind, log)) {
+            return found.clone();
+        }
+        let found = (self.log)(kind, log).map(Arc::new);
+        self.served.borrow_mut().insert((kind, log), found.clone());
+        found
     }
 
     /// The `kind` log of `log`, checked from `root` as of `head`, with what its records name
@@ -2136,10 +2278,10 @@ impl<'a> Logs<'a> {
         }
         self.checked.borrow_mut().insert(key, None);
         self.checks.set(self.checks.get() + 1);
-        let entries = (self.log)(kind, log);
+        let entries = self.served(kind, log);
         let outside = |asked: &Asked| answer(self, log, asked);
         let found = entries
-            .and_then(|entries| check_log_as_of(kind, log, root, &entries, head, &outside).ok())
+            .and_then(|entries| check_log_as_of(kind, log, root, entries.as_slice(), head, &outside).ok())
             .map(Arc::new);
         // A proof path proves less than the whole log at the same head (grants it reduces), and
         // a reader raised since is served the whole: only a whole log's answer stands for
@@ -2160,10 +2302,12 @@ impl<'a> Logs<'a> {
 /// lay as of its head, starting from where `block` lay at the record's place, each log checked
 /// from the root the placement under it names.
 pub fn answer(logs: &Logs, block: [u8; 16], asked: &Asked) -> Option<SigningPublic> {
-    let (kind, checked) = match asked.authority {
+    let (kind, above, root, checked) = match asked.authority {
         Authority::Log => return None,
         Authority::Organization(head) => (
             LogKind::Organization,
+            logs.organization,
+            logs.organization_root?,
             logs.checked_as_of(
                 LogKind::Organization,
                 logs.organization,
@@ -2186,9 +2330,10 @@ pub fn answer(logs: &Logs, block: [u8; 16], asked: &Asked) -> Option<SigningPubl
                 }
                 let checked = logs.checked_as_of(LogKind::Block, up, root, link.head)?;
                 placement = checked.placement().unwrap_or(Placement::Detached);
-                reached = Some(checked);
+                reached = Some((up, root, checked));
             }
-            (LogKind::Block, reached?)
+            let (up, root, checked) = reached?;
+            (LogKind::Block, up, root, checked)
         }
     };
     // Only the chain's last log is where the signer's right is read, so only it must hide
@@ -2202,5 +2347,48 @@ pub fn answer(logs: &Logs, block: [u8; 16], asked: &Asked) -> Option<SigningPubl
     if checked.partial && (checked.hides_lowering || checked.hides_retirement) {
         return None;
     }
-    checked.holding(kind, asked.signer, asked.level)
+    let signing = checked.holding(kind, asked.signer, asked.level)?;
+    committed_below(logs, kind, above, root, &checked, block, asked).then_some(signing)
+}
+
+/// Whether every entry of the log `answer` read the signer's right in, after the head the record
+/// names, that lowered the signer or retired their key commits to the record's own log at an
+/// entry at or after the record (`Below`, `Asked::after`): no record naming a head from before
+/// the lowering was placed below after it. That log is read as served now, which must hide no
+/// lowering or retirement, as for the head named; a server that leaves the record's log out of
+/// what a lowering commits to has the record refused, failing closed.
+fn committed_below(
+    logs: &Logs,
+    kind: LogKind,
+    above: [u8; 16],
+    root: EntryHash,
+    named: &Checked,
+    block: [u8; 16],
+    asked: &Asked,
+) -> bool {
+    let Some(head) = logs
+        .served(kind, above)
+        .and_then(|steps| steps.last().map(Step::hash))
+    else {
+        return false;
+    };
+    if head == named.head {
+        return true;
+    }
+    let Some(now) = logs.checked_as_of(kind, above, root, head) else {
+        return false;
+    };
+    if now.partial && (now.hides_lowering || now.hides_retirement) {
+        return false;
+    }
+    let Some(from) = now.positions.get(&named.head) else {
+        return false;
+    };
+    now.lowered_after(asked.signer, *from).iter().all(|place| {
+        now.below.get(place).is_some_and(|below| {
+            below
+                .iter()
+                .any(|at| at.block == block && asked.after.contains(&at.head))
+        })
+    })
 }

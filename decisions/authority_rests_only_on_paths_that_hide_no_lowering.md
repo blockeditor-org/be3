@@ -21,10 +21,9 @@ administrator (`Reduced::retires_administrator`), as the retirement signs it,
 and no path may reduce an administrator record (`Reduced::administers`), so the
 device signing the retirement cannot be shown a log that hides its account's
 promotion. This holds for records naming a head at or after the lowering or
-retirement, in an organization's log and a block's: a record naming an earlier
-head is stale authority, which a revoked manager or a stolen retired key, with
-the server, can still sign (guides/blocks/keys.md, "Accepted limits", "Stale
-authority").
+retirement, in an organization's log and a block's; a record naming an earlier
+head checks only where the lowering or retirement commits to its log
+(decisions/a_lowering_commits_to_the_logs_below.md).
 
 ## Why
 

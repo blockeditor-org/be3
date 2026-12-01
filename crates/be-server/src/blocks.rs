@@ -2377,6 +2377,45 @@ impl ServerStore {
 
     /// The blocks offered to the caller in its organization (`query.owner-offers`), not yet
     /// accepted or withdrawn, with who offered each.
+    /// What the caller's next entry of a log must commit to below it (`query.below`,
+    /// `access::below`): of a block's log, only for a caller who views the block.
+    pub async fn below(
+        &self,
+        identity: Identity,
+        kind: be_block_protocol::LogKind,
+        log: Uuid,
+        entry: Vec<u8>,
+    ) -> Result<Vec<be_block_protocol::Below>, ServerError> {
+        let kind = match kind {
+            be_block_protocol::LogKind::Block => be_block_keys::LogKind::Block,
+            be_block_protocol::LogKind::Organization => be_block_keys::LogKind::Organization,
+        };
+        self.with_graph(identity.organization, move |_, graph, database| {
+            // A block's log only of a block the caller views: the entry must follow it besides.
+            let seen = visibility(identity);
+            if kind == be_block_keys::LogKind::Block
+                && !(graph.contains(log) && seen.can_view(graph, log))
+            {
+                return Err(refusal(graph, &seen, log, "visible"));
+            }
+            Ok(crate::access::below(
+                database,
+                identity.organization,
+                identity.account,
+                kind,
+                log,
+                &entry,
+            )?
+            .into_iter()
+            .map(|below| be_block_protocol::Below {
+                block: Uuid::from_bytes(below.block),
+                head: below.head,
+            })
+            .collect())
+        })
+        .await
+    }
+
     pub async fn owner_offers(
         &self,
         identity: Identity,
@@ -2861,7 +2900,8 @@ pub(crate) const BLOCK_COLUMNS: &[(&str, &str, &str)] = &[
     (
         "access_log_authorities",
         "above_id",
-        "a row for a block below lies in the subtree forgotten with it, by its block_id",
+        "a row for a block below lies in the subtree forgotten with it, by its block_id; one \
+         naming the organization, for a record on its authority, likewise",
     ),
     (
         "block_departures",
