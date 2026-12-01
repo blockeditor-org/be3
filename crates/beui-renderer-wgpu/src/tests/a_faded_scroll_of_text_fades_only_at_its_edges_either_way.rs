@@ -55,11 +55,17 @@ fn a_faded_scroll_of_text_fades_only_at_its_edges_either_way() {
         let [start, middle, end] = shown(&mut document);
         assert_eq!(start, 255, "{direction:?}: nothing lies before the start");
         assert_eq!(middle, 255, "{direction:?}: the rows show at rest");
-        assert!(end < 128, "{direction:?}: more lies past the end, so it fades: {end}");
+        assert!(
+            end < 128,
+            "{direction:?}: more lies past the end, so it fades: {end}"
+        );
 
         document.set_scroll_offset(scroll, 4.0);
         let [start, middle, end] = shown(&mut document);
-        assert!(start < 128, "{direction:?}: scrolled, the start fades: {start}");
+        assert!(
+            start < 128,
+            "{direction:?}: scrolled, the start fades: {start}"
+        );
         assert_eq!(middle, 255, "{direction:?}: scrolled, the rows still show");
         assert!(end < 128, "{direction:?}: {end}");
     }
