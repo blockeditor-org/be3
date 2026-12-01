@@ -121,8 +121,11 @@ while its app holds the surface, until its worker reports letting it go (app.js'
 or while the list names it in a layer it does not show (the last frame the root keeps of a
 hidden view, guides/apps/runtime.md, Layout and present commits). The host's canvas shows only
 the background; the root fills its own surface, under everything, with the backdrop of the view
-its session shows. The host asks the root for frames only as its answers want them, and none
-while one it asked for is still being drawn, so an idle page draws none. Open it on a page with
+its session shows. The host asks the root for frames only as its answers want them, none while
+one it asked for is still being drawn, and one more when the root rang between frames (an app's
+answer arriving after the root's frame ended, which only a step of its next frame takes in:
+`Surfaces::rung`); a frame the root answers inline wakes no other. So an idle page draws none.
+Open it on a page with
 no other tab of the host open, since one tab holds the files. A root that fails to start or
 stops ends the host, as natively: the page is left without it, and the console (`browser.log`)
 says why (`be-host: the root APP stopped: ...`).
