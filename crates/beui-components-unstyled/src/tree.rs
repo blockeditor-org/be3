@@ -8,7 +8,7 @@ use crate::button::{Button, ButtonHandle};
 use crate::floating::{Edge, Floating};
 use crate::menu_button::MenuButton;
 use crate::popup_trigger::PopupTriggerHandle;
-use crate::reorder::{Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle};
+use crate::parting::{Parting, PartingGap, PartingItem};
 use crate::roving::{
     CompositeItem, CompositeItemHandle, ItemContextMenu, ItemMenus, Navigation, Roving,
     RovingLayout, RovingOptions, WithMenu, menu_of,
@@ -20,7 +20,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
 use beui_view::types::{CursorIcon, Key, KeyPress, PointerPress};
-use beui_view::types::{Pos2, Rect};
+use beui_view::types::{Direction, Pos2, Rect};
 
 const EDGE_BAND: f32 = 0.25;
 
@@ -106,7 +106,7 @@ struct State<K: 'static> {
     on_cancel_edit: Callback<K>,
     menu: Option<ItemMenus<K>>,
     spacing: f32,
-    parting: StoredCell<Option<ReorderHandle<K, ()>>>,
+    parting: Option<Parting<K>>,
     group: Signal<Vec<K>>,
     over: Stored<RefCell<Option<TreeDragOver<K>>>>,
     settling: StoredCell<bool>,
@@ -198,6 +198,15 @@ where
     component_accessibility(Node::new(Role::Tree));
 
     let list = NodeRef::new();
+    // Given `reorder`, the rows part among the siblings of a drop: the group its gap is in.
+    let group = create_signal(Vec::new());
+    let parting = reorder.map(|spring| {
+        Parting::new(
+            create_memo(move || group.get()),
+            spring,
+            Prop::Static(Direction::Vertical),
+        )
+    });
     let state = State {
         list,
         keyed,
@@ -214,8 +223,8 @@ where
         on_cancel_edit,
         menu,
         spacing,
-        parting: StoredCell::new(None),
-        group: create_signal(Vec::new()),
+        parting,
+        group,
         over: store(RefCell::default()),
         settling: StoredCell::new(false),
     };
@@ -224,63 +233,44 @@ where
     create_effect(move || {
         keys.track();
         if state.settling.replace(false)
-            && let Some(parted) = state.parting.get()
+            && let Some(parted) = state.parting
         {
             parted.shut();
         }
     });
 
-    let rows = move |parted: Option<ReorderHandle<K, ()>>| {
-        view! {
-            <List spacing @node_ref=&list>
-                <ForEach value={keys} handle={parted.map(|parted| parted.rows)}>|key: K| {
-                    let item = create_memo({ let key = key.clone(); move || item.call(key.clone()) });
-                    let selected = selection.memo(Some(key.clone()));
-                    let marked = burial.memo(Some(key.clone()));
-                    let editing = edited.memo(Some(key.clone()));
-                    let shown = view! {
-                        <TreeRow
-                            row_key={key.clone()}
-                            item
-                            selected
-                            marked
-                            editing
-                            state={state}
-                            row={row}
-                            on_hover_change={on_hover_change}
-                            on_drag_start={on_drag_start}
-                            on_drag_move={on_drag_move}
-                            on_drop={on_drop}
-                        />
-                    };
-                    match parted {
-                        None => shown,
-                        Some(parted) => view! {
-                            <ReorderItem reorder={parted} item={key}>|_: ReorderItemHandle| {
-                                shown
-                            }</ReorderItem>
-                        },
-                    }
-                }</ForEach>
-            </List>
-        }
-    };
-    let Some(spring) = reorder else {
-        return rows(None);
-    };
-    let group = state.group;
     view! {
-        <Reorder
-            value={group}
-            spring
-            payload={Func::new(|_: K| None::<()>)}
-            preview={|_: ()| view! {
-                <Frame />
-            }}
-        >|parted: ReorderHandle<K, ()>| {
-            state.parting.set(Some(parted));
-            rows(Some(parted))
-        }</Reorder>
+        <List spacing @node_ref=&list>
+            <ForEach value={keys} handle={parting.map(|parting| parting.rows)}>|key: K| {
+                let item = create_memo({ let key = key.clone(); move || item.call(key.clone()) });
+                let selected = selection.memo(Some(key.clone()));
+                let marked = burial.memo(Some(key.clone()));
+                let editing = edited.memo(Some(key.clone()));
+                let shown = view! {
+                    <TreeRow
+                        row_key={key.clone()}
+                        item
+                        selected
+                        marked
+                        editing
+                        state={state}
+                        row={row}
+                        on_hover_change={on_hover_change}
+                        on_drag_start={on_drag_start}
+                        on_drag_move={on_drag_move}
+                        on_drop={on_drop}
+                    />
+                };
+                match parting {
+                    None => shown,
+                    Some(parting) => view! {
+                        <PartingItem parting item={key}>
+                            {shown}
+                        </PartingItem>
+                    },
+                }
+            }</ForEach>
+        </List>
     }
 }
 
@@ -821,11 +811,11 @@ impl<K: Clone + Eq + Hash + 'static> TreeApi<K> {
         allow: impl Fn(&TreeDrop<K>) -> bool,
     ) -> Option<TreeDragOver<K>> {
         let state = self.0;
-        let parted = state.parting.get()?;
+        let parted = state.parting?;
         state.settling.set(false);
         let Some(at) = at else {
             state.over.value().borrow_mut().take();
-            parted.hover(None);
+            parted.part(None);
             return None;
         };
         let keys = state.keys.get_untracked();
@@ -851,7 +841,7 @@ impl<K: Clone + Eq + Hash + 'static> TreeApi<K> {
             }
             (None, true) => state.over.value().borrow().clone(),
             (_, false) => {
-                parted.hover(None);
+                parted.part(None);
                 None
             }
         };
@@ -862,12 +852,12 @@ impl<K: Clone + Eq + Hash + 'static> TreeApi<K> {
     pub fn drag_end(&self, settle: bool) {
         let state = self.0;
         state.over.value().borrow_mut().take();
-        let Some(parted) = state.parting.get() else {
+        let Some(parted) = state.parting else {
             return;
         };
         match settle && parted.gap.with_untracked(Option::is_some) {
             true => state.settling.set(true),
-            false => parted.hover(None),
+            false => parted.part(None),
         }
     }
 }
@@ -967,16 +957,16 @@ where
 fn part<K>(
     state: State<K>,
     keys: &[K],
-    parted: ReorderHandle<K, ()>,
+    parted: Parting<K>,
     drop: Option<&TreeDrop<K>>,
     size: f32,
 ) where
     K: Clone + Eq + Hash + 'static,
 {
     let Some((group, before)) = drop.and_then(|drop| gap_before(state, keys, drop)) else {
-        parted.hover(None);
+        parted.part(None);
         return;
     };
     state.group.set(group);
-    parted.part(Some(ReorderGap { before, size }));
+    parted.part(Some(PartingGap { before, size }));
 }
