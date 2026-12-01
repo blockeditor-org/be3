@@ -2807,6 +2807,31 @@ Each step lands on its own.
                stopped clock (`a_window_over_a_tab_docked_on_the_desktop_draws_above_it`); a
                session's tab's editors menu lacks the canvas's own actions once its painting
                matches (`a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions`).
+             - Keep hosting and the one-offs (the last groups), looked at.
+               `the_more_card_hangs_on_its_tab_and_leaves_the_files_usable` passes under the root
+               now (its painting the same picture). The rest stay on be-host's own UI:
+               - drive's commands that name an app do not reach the root's apps: `hold`
+                 ("the program runs nothing to hold":
+                 `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`), `frames`
+                 (only the window's are counted:
+                 `moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app`), as
+                 `step on` and `present late` do not (4g7g2d's Left). One way for all four: the
+                 root's `Embedded` answers them, drive reaching them through `be3:root`.
+               - An editor's Copy puts nothing on the clipboard
+                 (`unlinking_a_reference_in_a_text_puts_a_copy_in_its_place`): the root drops
+                 `shell-message.copy`, and `be3:root`'s `copy` says a root never relays it for an
+                 app it embeds; an editor's copy offers formats rendered on paste. Which way it
+                 goes is a decision to take, not taken here.
+               - `players_carry_on_with_the_next_host_once_the_first_closes_the_world` needs
+                 `reach_policies` under the root, and then times out further on;
+                 `keep_hosting_outlives_the_editor_until_stop`,
+                 `the_storage_page_says_what_the_server_counts`,
+                 `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog` (once its
+                 painting is accepted) and
+                 `a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab` time
+                 out; `going_back_from_the_add_pickers_location_page_draws_the_menu_and_its_card_in_the_same_frame`
+                 finds the card not yet at the menu's size in the frame that goes back. Not looked
+                 into further.
              - The canvas's own input (the first group of 4g7g2d's list). Built:
                - What a card placed on a canvas asks of a camera (a pan, a zoom about a point
                  of its view, its press on `pan-drag`) moves the nearest camera above it, as
