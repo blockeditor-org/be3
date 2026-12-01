@@ -441,7 +441,11 @@ where
     // The list's state, once built: the site's places and drops read it, which only a carry
     // asks for, after the list is built.
     let built = StoredCell::new(None::<Stored<State<K, P>>>);
-    let built_state = move || built.get().expect("a Reorder is carried over only once it is built");
+    let built_state = move || {
+        built
+            .get()
+            .expect("a Reorder is carried over only once it is built")
+    };
     let site = use_drop_site(
         Func::new(move |payload: P| {
             carried.with_untracked(Option::is_some)
@@ -801,9 +805,7 @@ where
         </Frame>
     };
     let glide = view! {
-        <PartingItem parting item={key} api from={from} raised={raised}>
-            {shown}
-        </PartingItem>
+        <PartingItem parting item={key} api from={from} raised={raised}>{shown}</PartingItem>
     };
     row.fill(glide);
     on_key(

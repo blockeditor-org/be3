@@ -414,7 +414,9 @@ where
     let folded_here = create_memo(move || {
         folded.with(|folded| key.with(|key| folded.as_ref().map(|(folded, _)| folded) == Some(key)))
     });
-    let spaced = create_memo(move || folded.with(|folded| folded.as_ref().is_some_and(|(_, spaced)| *spaced)));
+    let spaced = create_memo(move || {
+        folded.with(|folded| folded.as_ref().is_some_and(|(_, spaced)| *spaced))
+    });
     // A row folded out with the focus is not collapsed (which blurs it on HTML,
     // `display: none`, and leaves it unplaced natively) but drawn at no size and opacity 0,
     // its slot closing with the gap all the same.
@@ -455,9 +457,7 @@ where
         },
     });
     let inner = view! {
-        <Glide spring on={arm} within={Some(api)}>
-            {children}
-        </Glide>
+        <Glide spring on={arm} within={Some(api)}>{children}</Glide>
     };
     let row = view! {
         <Frame
@@ -477,9 +477,7 @@ where
             }}
         >
             <Glide api spring on={arm} from={from}>
-                <Frame padding={padding}>
-                    {inner}
-                </Frame>
+                <Frame padding={padding}>{inner}</Frame>
             </Glide>
         </Frame>
     };

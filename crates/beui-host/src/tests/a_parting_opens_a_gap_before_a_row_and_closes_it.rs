@@ -42,7 +42,11 @@ fn a_parting_opens_a_gap_before_a_row_and_closes_it() {
         3.0 * REORDER_ROW,
         "a drag the editor follows itself, such as the host's block drag, opens a gap"
     );
-    assert_eq!(top_of(&harness, "row.2"), REORDER_ROW, "before the row it names");
+    assert_eq!(
+        top_of(&harness, "row.2"),
+        REORDER_ROW,
+        "before the row it names"
+    );
     with_reactive_scope(harness.document_mut(), || parting.part(None));
     harness.settle();
     assert_eq!(

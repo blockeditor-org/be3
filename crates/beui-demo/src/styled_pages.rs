@@ -5085,7 +5085,10 @@ pub(crate) fn ReorderingPage() -> NodeId {
             >
                 <ReorderColumns />
             </Sample>
-            <Sample title="Rows that only part" code={vec![PartingTasks::SOURCE, ReorderChip::SOURCE]}>
+            <Sample
+                title="Rows that only part"
+                code={vec![PartingTasks::SOURCE, ReorderChip::SOURCE]}
+            >
                 <PartingTasks />
             </Sample>
         </ScrollPage>
@@ -5249,7 +5252,9 @@ fn PartingTasks() -> NodeId {
     // The row the gap opens before: one past the last opens it at the end.
     let before = create_signal(None::<usize>);
     let move_gap = move || {
-        let next = before.get_untracked().map_or(0, |at| (at + 1) % (REORDER_TASKS.len() + 1));
+        let next = before
+            .get_untracked()
+            .map_or(0, |at| (at + 1) % (REORDER_TASKS.len() + 1));
         before.set(Some(next));
         // As wide as a row, with the spacing between rows.
         let row = parting.resting(&ReorderTask(0)).unwrap_or(Rect::ZERO);

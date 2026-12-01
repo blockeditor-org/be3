@@ -316,8 +316,8 @@ where
     let selection = create_selector(move || selected.get());
     let keyed = Roving::new(keys, selected, RovingOptions::default());
     let grid = NodeRef::new();
-    let parting = reorder
-        .map(|spring| Parting::new(keys, None, spring, Prop::Static(Direction::Horizontal)));
+    let parting =
+        reorder.map(|spring| Parting::new(keys, None, spring, Prop::Static(Direction::Horizontal)));
     let state = State {
         keyed,
         item,
@@ -362,9 +362,7 @@ where
                 match parting {
                     None => shown,
                     Some(parting) => view! {
-                        <PartingItem parting item={key}>
-                            {shown}
-                        </PartingItem>
+                        <PartingItem parting item={key}>{shown}</PartingItem>
                     },
                 }
             }</ForEach>

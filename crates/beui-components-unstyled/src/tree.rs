@@ -7,8 +7,8 @@ use accesskit::{Node, Role};
 use crate::button::{Button, ButtonHandle};
 use crate::floating::{Edge, Floating};
 use crate::menu_button::MenuButton;
-use crate::popup_trigger::PopupTriggerHandle;
 use crate::parting::{Parting, PartingGap, PartingItem};
+use crate::popup_trigger::PopupTriggerHandle;
 use crate::roving::{
     CompositeItem, CompositeItemHandle, ItemContextMenu, ItemMenus, Navigation, Roving,
     RovingLayout, RovingOptions, WithMenu, menu_of,
@@ -265,9 +265,7 @@ where
                 match parting {
                     None => shown,
                     Some(parting) => view! {
-                        <PartingItem parting item={key}>
-                            {shown}
-                        </PartingItem>
+                        <PartingItem parting item={key}>{shown}</PartingItem>
                     },
                 }
             }</ForEach>
@@ -955,13 +953,8 @@ where
     Some((group, before))
 }
 
-fn part<K>(
-    state: State<K>,
-    keys: &[K],
-    parted: Parting<K>,
-    drop: Option<&TreeDrop<K>>,
-    size: f32,
-) where
+fn part<K>(state: State<K>, keys: &[K], parted: Parting<K>, drop: Option<&TreeDrop<K>>, size: f32)
+where
     K: Clone + Eq + Hash + 'static,
 {
     let Some((group, before)) = drop.and_then(|drop| gap_before(state, keys, drop)) else {
