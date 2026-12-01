@@ -76,7 +76,8 @@ became permanent at the first freeze is done, the rest is below.
   types that hold it) that refuses, by rule (`compatible`), what older builds could not read or
   would misread: a retype other than the safe ones (a number widened within its signedness,
   except as a set's items, a list's items that are not packed, or the outermost value, which is
-  read with no key, so its wire type never changes; a newtype for its field, text as bytes, an
+  read with no key, so its wire type never changes, and a frozen newtype of a number never
+  widens; a newtype for its field, text as bytes, an
   array as a list, a unit variant become a struct variant), a change of `critical`, `no_copy`,
   a default or the default variant,
   an open enum closed or a closed one grown, a struct no longer keeping unknown fields, a member
@@ -85,7 +86,11 @@ became permanent at the first freeze is done, the rest is below.
   unchanged, encode again as other bytes (the only check of a hand-written impl). A compatible
   change fails it too, printing the record to put in its place, with the golden bytes before
   kept as `older`, so each change to a frozen type is seen and recorded, and the descriptor it
-  froze with kept as `first`, which every later build is checked against too. A retired member
+  froze with kept as `first` (with the path it had then), which every later build is checked
+  against too. First and last do not prove every pair compatible: data written by a version in
+  between is checked against a later build only through the rules' being transitive, which
+  they are for every change they allow but retiring, so checking each recorded descriptor is
+  the step to take if a pair is found that slips through. A retired member
   keeps its type in the record, and decoding skips its id (a retired variant is kept as unknown,
   or refused by a closed enum), so data written before it was retired reads even when it was
   `critical`. Every change the rules allow is tested by decoding older bytes as the new type.

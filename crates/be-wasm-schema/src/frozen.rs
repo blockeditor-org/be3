@@ -15,8 +15,9 @@
 //!   3 label: option<text>
 //! ```
 //!
-//! Once the descriptor has changed, the record also keeps the one the type froze with, its
-//! definitions' lines starting `first `.
+//! Once the descriptor has changed, the record also keeps the one the type froze with: a
+//! `first root` line with the path it had then, and its definitions, their lines starting
+//! `first `.
 //!
 //! The check refuses a build whose descriptor older builds could not read (`compatible`, against
 //! both the descriptor recorded and the first), or
@@ -131,6 +132,16 @@ impl Record {
                 continue;
             }
             finish(&mut current, &mut definition, of_first);
+            // The first descriptor's root, which a type that moved names by its old path.
+            if let Some(root) = line.strip_prefix("first root ") {
+                if let Some(record) = current.as_mut() {
+                    record.first = Some(Descriptor {
+                        root: Shape::Named(root.to_owned()),
+                        definitions: Default::default(),
+                    });
+                }
+                continue;
+            }
             let (line, first) = match line.strip_prefix("first ") {
                 Some(rest) => (rest, true),
                 None => (line, false),
@@ -187,6 +198,7 @@ impl Record {
         }
         definitions_text(&self.descriptor, "", &mut text);
         if let Some(first) = &self.first {
+            let _ = writeln!(text, "first root {}", first.root);
             definitions_text(first, "first ", &mut text);
         }
         text
