@@ -617,13 +617,25 @@ names the organization's head in its signed record (`EscrowKey::head`).
   the log stays withheld. A read that sent one again reads the log once more,
   sending nothing then. One that no longer follows the log (who may open it
   changed first) cannot land: nothing is sent, and from then the log is judged
-  as served, as it is once a read finds every lowering held. An op lands whole
+  as served, as it is once a read finds every lowering held. One that does not
+  follow and cites an authority that could not be read this time (the server out
+  of reach, `Around::unread`) is not settled: it stays, with its mark, for the
+  next read. An op lands whole
   or not at all, so once one is settled (held, landed sent again, refused, or no
-  longer following) it leaves the unsure row of every log it lowers, and the
-  person, told the change failed when its answer was lost, is told how it
-  ended, for each of those logs: it went through after all, or did not and needs
+  longer following) it leaves the unsure row of every log it lowers; one a read
+  shows landed is awaited in each of those other logs first, as when a write's
+  answer arrives (`Peer::appended`), with `unsure_rows` held, so a read of one
+  of them answered next is still withheld if served without it. The person,
+  told the change failed when its answer was lost, is told how it
+  ended, for each of those logs, and for the organization when it changes who
+  is in it: it went through after all, or did not and needs
   making again (`Peer::take_lowerings`, a host notice, or a line from `be`). So
-  the person is never left believing in a revocation the server never made. Each mark has a generation, and a read captures
+  the person is never left believing in a revocation the server never made.
+  Two limits, both failing safe: what to tell is kept in memory only, so a
+  process stopped between settling and `take_lowerings` tells nothing of it;
+  and a withholding server can make a lowering that landed read as one that did
+  not (it serves the log without it and refuses it sent again), so the person
+  is told to make a change again that is already made. Each mark has a generation, and a read captures
   it before it is sent (`KeyBook::is_unsure`): a read captured under an older
   mark, or answered while a lowering to the log is in flight, clears nothing,
   as it may have been answered before that lowering landed. Until a read

@@ -684,10 +684,23 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Tells, for every log `op` lowers someone in, that the lowering it carries went through
-    /// or did not (`take_lowerings`).
+    /// or did not (`take_lowerings`), and for the organization too when it changes who is in it
+    /// (a member record, which removing a plain member lowers no one by there).
     fn tell_lowered(&self, op: &be_block_protocol::Op, went_through: bool) {
+        let mut logs = lowered_logs(op);
+        let membership = matches!(
+            op,
+            be_block_protocol::Op::AppendLog(be_block_protocol::LogRecord::Member { .. })
+                | be_block_protocol::Op::DeleteAgent {
+                    signed: Some(_),
+                    ..
+                }
+        );
+        if membership && !logs.contains(&self.organization) {
+            logs.insert(0, self.organization);
+        }
         let mut lowerings = self.lowerings.lock().unwrap();
-        for log in lowered_logs(op) {
+        for log in logs {
             lowerings.push(match went_through {
                 true => Lowering::WentThrough(log),
                 false => Lowering::DidNotGoThrough(log),
@@ -2970,7 +2983,7 @@ impl<S: ObjectStore> Peer<S> {
             .ok_or(ClientError::Forged(block))?;
         let taken = self.take_checked(block, read, checked)?;
         let resend = self.answered(block, unsure, &taken.1, |entries| {
-            around.extends(self.organization, block, &taken.1, entries)
+            around.follows(self.organization, block, &taken.1, entries)
         });
         let resent = self.resend(resend).await;
         Ok((taken, resent))
@@ -2994,30 +3007,52 @@ impl<S: ObjectStore> Peer<S> {
         log: Uuid,
         unsure: Option<u64>,
         served: &be_block_keys::Checked,
-        extends: impl Fn(&[be_block_keys::Entry]) -> bool,
+        follows: impl Fn(&[be_block_keys::Entry]) -> Option<bool>,
     ) -> Vec<be_block_protocol::Op> {
         let Some(generation) = unsure else {
             return Vec::new();
         };
-        let unkept = self.unsure_rows.lock().unwrap();
+        let mut unkept = self.unsure_rows.lock().unwrap();
         if !self.keys.answers(log, generation) {
             return Vec::new();
         }
-        let mut resend = Vec::new();
+        let (mut resend, mut unknown) = (Vec::new(), Vec::new());
         for op in self.refs.unsent_lowerings(log) {
             let entries = unsent_entries(std::slice::from_ref(&op), log);
             // One op lands whole or not at all, in every log it carries records to.
             let landed = entries.iter().all(|entry| served.holds(&entry.hash()));
-            if !landed && extends(&entries) {
-                resend.push(op);
-                continue;
+            match (landed, follows(&entries)) {
+                (false, Some(true)) => {
+                    resend.push(op);
+                    continue;
+                }
+                // Whether it still follows the log is not known, an authority it cites not
+                // read this time: it stays for the next read, its mark with it.
+                (false, None) => {
+                    unknown.push(op);
+                    continue;
+                }
+                _ => {}
+            }
+            // Landed, it is awaited in every other log it carries records to, as a write whose
+            // answer arrived has it (`appended`), before it leaves their unsure rows: a read
+            // of one of them that answers next judges it by what it serves, which must hold
+            // it. Noted with `unsure_rows` held, so no mark of theirs clears in between.
+            if landed {
+                for record in op.log_records() {
+                    if let Some(lowered) = self.keys.appended(record) {
+                        self.keep_awaited_held(&mut unkept, lowered);
+                    }
+                }
             }
             self.tell_lowered(&op, landed);
             self.forget_unsent(&op, log);
         }
-        if !resend.is_empty() {
-            // Only what is sent again stays kept: what landed, or cannot, has nothing to send.
-            if let Err(error) = self.refs.set_unsure(log, Some(resend.clone())) {
+        if !resend.is_empty() || !unknown.is_empty() {
+            // Only what is sent again, or not known yet, stays kept: what landed, or cannot,
+            // has nothing to send.
+            let kept = resend.iter().chain(&unknown).cloned().collect();
+            if let Err(error) = self.refs.set_unsure(log, Some(kept)) {
                 tracing::warn!("an access log's unsent lowerings were not kept: {error}");
             }
             return resend;
@@ -3257,8 +3292,14 @@ impl<S: ObjectStore> Peer<S> {
                     .await;
             let mut next = Vec::new();
             for (named, served) in level.into_iter().zip(served) {
-                let Ok(served) = served else {
-                    continue;
+                let served = match served {
+                    Ok(served) => served,
+                    // A log the server does not serve this reader is left out.
+                    Err(ClientError::Refused(..)) => continue,
+                    Err(_) => {
+                        around.unread.insert(named);
+                        continue;
+                    }
                 };
                 next.extend(named_blocks(&served).filter(|named| seen.insert(*named)));
                 around.held.insert(named, served);
@@ -5477,6 +5518,11 @@ impl<S: ObjectStore> Peer<S> {
     /// no mark in memory holds goes.
     pub(crate) fn keep_awaited(&self, log: Uuid) {
         let mut unkept = self.unsure_rows.lock().unwrap();
+        self.keep_awaited_held(&mut unkept, log);
+    }
+
+    /// `keep_awaited`, with `unsure_rows` held as `unkept`.
+    fn keep_awaited_held(&self, unkept: &mut HashSet<Uuid>, log: Uuid) {
         match self.refs.set_awaited(log, self.keys.awaited(log)) {
             Ok(()) => {
                 if unkept.remove(&log) && self.keys.is_unsure(log).is_none() {
@@ -5821,6 +5867,9 @@ fn grant_level(access: Access) -> be_block_keys::Level {
 struct Around {
     organization: Option<(be_block_keys::EntryHash, Vec<be_block_keys::Step>)>,
     held: HashMap<Uuid, Vec<be_block_keys::Step>>,
+    /// The logs named that could not be read this time (the server unreachable, or answering
+    /// otherwise than with a refusal): what follows from one of them is not known yet.
+    unread: HashSet<Uuid>,
     /// The peer's logs checked as of a head, which the check takes and adds to.
     kept: Option<Arc<be_block_keys::CheckedAsOf>>,
 }
@@ -5902,6 +5951,29 @@ fn lowered_logs(op: &be_block_protocol::Op) -> Vec<Uuid> {
 }
 
 impl Around {
+    /// Whether `entries` follow `block`'s log as `extends` has it, or none when they do not and
+    /// cite an authority that could not be read this time (`unread`): they may once it is.
+    fn follows(
+        &self,
+        organization: Uuid,
+        block: Uuid,
+        checked: &be_block_keys::Checked,
+        entries: &[be_block_keys::Entry],
+    ) -> Option<bool> {
+        if self.extends(organization, block, checked, entries) {
+            return Some(true);
+        }
+        let steps: Vec<be_block_keys::Step> = entries
+            .iter()
+            .cloned()
+            .map(be_block_keys::Step::Entry)
+            .collect();
+        match named_blocks(&steps).any(|named| self.unread.contains(&named)) {
+            true => None,
+            false => Some(false),
+        }
+    }
+
     /// Whether `entries`, signed for `block`'s log, follow it as `checked` checked it, with the
     /// authority their records name read from here: what an entry sent again must still do
     /// (`Peer::answered`).

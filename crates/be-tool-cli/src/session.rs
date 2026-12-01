@@ -358,7 +358,7 @@ pub fn lowerings<S: be_block_store::ObjectStore>(peer: &Peer<S>) -> Vec<String> 
             match went_through {
                 true => format!("a change to {what} went through after all"),
                 false => format!(
-                    "a change to {what} did not go through, as it changed before the change could be sent again: make the change again"
+                    "a change to {what} did not go through: look at {what} and make the change again"
                 ),
             }
         })

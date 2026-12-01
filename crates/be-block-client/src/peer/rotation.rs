@@ -968,16 +968,19 @@ impl<S: ObjectStore> Peer<S> {
         };
         // A lowering whose write went unanswered and that the log does not hold is sent again
         // when it still follows it, as a block's is (`Peer::answered`).
+        // The organization's log names no other log, so whether one follows it is known.
         let resend = self.answered(self.organization, unsure, &checked, |entries| {
-            checked
-                .clone()
-                .extend(
-                    be_block_keys::LogKind::Organization,
-                    self.organization.into_bytes(),
-                    entries,
-                    &|_| None,
-                )
-                .is_ok()
+            Some(
+                checked
+                    .clone()
+                    .extend(
+                        be_block_keys::LogKind::Organization,
+                        self.organization.into_bytes(),
+                        entries,
+                        &|_| None,
+                    )
+                    .is_ok(),
+            )
         });
         let resent = self.resend(resend).await;
         Ok((checked, resent))
