@@ -23,18 +23,20 @@ fn an_earlier_replica_of_a_block_resumes_from_a_snapshot() {
     let later = hold(&mut instances, block, block_type);
     assert_eq!(
         instances
-            .entries
+            .serving
+            .blocks
             .get(&INSTANCE)
-            .and_then(|entry| entry.blocks.held.replica(block)),
+            .and_then(|entry| entry.held.replica(block)),
         Some(later),
         "frames go to the later replica"
     );
     instances.ended(later);
     assert_eq!(
         instances
-            .entries
+            .serving
+            .blocks
             .get(&INSTANCE)
-            .and_then(|entry| entry.blocks.held.replica(block)),
+            .and_then(|entry| entry.held.replica(block)),
         Some(earlier)
     );
     be_host_stack::wait_for_frames("the earlier replica's snapshot", INSTANCE.0);

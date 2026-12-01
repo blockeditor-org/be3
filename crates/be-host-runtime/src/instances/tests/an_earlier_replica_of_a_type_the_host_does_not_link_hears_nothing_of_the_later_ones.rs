@@ -17,9 +17,10 @@ fn an_earlier_replica_of_a_type_the_host_does_not_link_hears_nothing_of_the_late
     let earlier = hold(&mut instances, block, unlinked);
     let linked = |instances: &Instances| {
         instances
-            .entries
+            .serving
+            .blocks
             .get(&INSTANCE)
-            .and_then(|entry| entry.blocks.watched.get(&block))
+            .and_then(|entry| entry.watched.get(&block))
             .map(|link| link.content_type)
     };
     assert_eq!(linked(&instances), None, "the host links no {unlinked}");
@@ -29,9 +30,10 @@ fn an_earlier_replica_of_a_type_the_host_does_not_link_hears_nothing_of_the_late
     instances.ended(later);
     assert_eq!(
         instances
-            .entries
+            .serving
+            .blocks
             .get(&INSTANCE)
-            .and_then(|entry| entry.blocks.held.replica(block)),
+            .and_then(|entry| entry.held.replica(block)),
         Some(earlier)
     );
     assert_eq!(linked(&instances), None, "the later replica's link went");
