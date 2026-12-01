@@ -4,10 +4,7 @@ use be_block_content::{BlockContent, LiveEdit};
 use be_host_base::host_state::HostStateStore;
 use be_type_example_counter::{Counter, CounterContent};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
-use be_wasm_ops::{
-    OpError, Outcome,
-    guest::{Executor, Serve},
-};
+use be_wasm_ops::guest::Executor;
 use uuid::Uuid;
 
 const HOST_STATE: &str = "/data/host.sqlite3";
@@ -19,16 +16,18 @@ thread_local! {
 
 pub struct HostStack {
     executor: Executor,
+    /// `be3:stack`, which it serves as the stack's instance does.
+    stack: be_host_stack::instance::Stack,
     /// A count asked for and not yet reached.
     counting: Option<Counting>,
 }
 
 impl Guest for HostStack {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
+        let stack = be_host_stack::instance::Stack::default();
         let guest = Self {
-            executor: Executor::new(Box::new(|_, _| {
-                Serve::Done(Outcome::Err(OpError::Unsupported))
-            })),
+            executor: stack.executor(),
+            stack,
             counting: None,
         };
         // Work done outside a step (`enter`) asks for one to send its frames.
@@ -56,18 +55,11 @@ impl Guest for HostStack {
             self.counting = counting;
             reports.extend(report);
         }
-        self.executor.step(frames, outbound)?;
-        // The block is made once the stack has the counter's type from the apps it was handed
-        // (`provided`); its module starts as the block needs it. What the count sends goes out
-        // with the step its waker asks for.
-        if let Some(asked) = &mut self.counting
-            && let Some(by) = asked.by
-            && be_host_stack::types::provided(CounterContent::CONTENT_TYPE)
-        {
-            asked.by = None;
-            let block = asked.block;
-            self.executor.enter(|| count(block, by));
-        }
+        // A count the stack can make now is made before the calls that came with it (a stop),
+        // as an editor's edit is.
+        self.count();
+        self.stack.step(&self.executor, frames, outbound)?;
+        self.count();
         if let Some(asked) = &self.counting
             && asked.by.is_none()
             && counted(asked.block) == Some(asked.to)
@@ -82,16 +74,34 @@ impl Guest for HostStack {
     }
 }
 
+impl HostStack {
+    /// Adds what the count asked for adds, once the stack has the counter's type from the apps it
+    /// was handed (`provided`): its module starts as the block needs it. What the count sends goes
+    /// out with the step its waker asks for.
+    fn count(&mut self) {
+        if let Some(asked) = &mut self.counting
+            && let Some(by) = asked.by
+            && be_host_stack::types::provided(CounterContent::CONTENT_TYPE)
+        {
+            asked.by = None;
+            let block = asked.block;
+            self.executor.enter(|| count(block, by));
+        }
+    }
+}
+
 /// Runs `command`, answering its report now, or none for one reported later (a count, which
 /// `counting` then holds).
 fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>, String> {
     {
         if let Some(manifest) = command.strip_prefix("apps ") {
-            // The apps its host hands it, as a host hands them a stack it starts in a guest.
+            // The apps its host hands it, as a host hands them a stack it starts in a guest, with
+            // a session tag for the app's type module.
             be_host_stack::discovery::adopt(be_host_stack::discovery::Read::new(
                 None,
                 vec![("app".to_owned(), manifest.to_owned())],
             ));
+            be_host_stack::types::hand_tags([("be3.counter".to_owned(), [7; 32])]);
             return Ok(Some("adopted".to_owned()));
         }
         let words: Vec<&str> = command.split(' ').collect();

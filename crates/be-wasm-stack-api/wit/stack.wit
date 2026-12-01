@@ -1,0 +1,106 @@
+package be3:stack@0.1.0;
+
+/// What the stack says of itself, defined here once: `be3:root` passes it on to the root,
+/// until the root hears it from the stack itself (plans/host_as_platform_adapter.md, 5g).
+interface types {
+    /// How the block stack's sync stands.
+    variant sync-state {
+        /// Everything is saved and sent.
+        saved,
+        /// It is connecting to its server.
+        connecting,
+        /// It is sending and receiving changes.
+        syncing,
+        /// It is offline, with this many changes waiting to be sent.
+        offline(u32),
+        /// It stopped syncing, for this reason, in words for the person.
+        failed(string),
+    }
+
+    /// Whether the person's changes are saved: what the root shows while they
+    /// are not, and when saving takes long (the slow save's toast). It changes
+    /// at the rate the person types, so it is a watch of its own rather than a
+    /// field of anything slower.
+    record saving-state {
+        /// Which change of it this is, which the next `saving` call names as
+        /// `seen`: never 0.
+        generation: u64,
+        /// Whether some change is not saved to this device yet.
+        unsaved: bool,
+        /// Counts the saves finished so far: a save that finishes while others
+        /// are still unsaved still moves it, so a wait for saving starts afresh.
+        saves: u64,
+        /// How many saved changes are not sent to the server yet; a host with
+        /// more says as many as fit.
+        unsent: u32,
+        /// How the block stack's sync with its server stands.
+        sync: sync-state,
+    }
+}
+
+/// The block stack as an instance of its own, which the root guest spawns and talks to
+/// (plans/host_as_platform_adapter.md, step 5): it keeps the person's blocks in the directory
+/// its spawner granted it (`/data`), syncs them with their server and runs their type modules
+/// through the sandbox it was granted.
+interface stack {
+    use be3:shared/ids@0.1.0.{account-id, organization-id, hash};
+    use types.{saving-state, sync-state};
+
+    /// The account whose blocks the stack keeps, in an organization of its.
+    record account {
+        /// A local account's, which has no server: its blocks are kept on this device alone,
+        /// and `server-url` and `token` are unused.
+        local: bool,
+        /// The server it syncs with.
+        server-url: string,
+        /// The account's token on that server.
+        token: string,
+        account: account-id,
+        organization: organization-id,
+        /// The seed of this device's identity, which signs what it sends.
+        identity: hash,
+        /// The account's name and address, as the blocks it makes name their maker.
+        display-name: string,
+        email: string,
+    }
+
+    /// An app staged on this device, which the stack knows the block types of.
+    record staged-app {
+        /// Its manifest's name among the staged files.
+        name: string,
+        /// The manifest's text.
+        manifest: string,
+        /// The session tag of its type module, if it has one: the hash staged beside the module
+        /// (`NAME.sha256`), which a replica's state is saved under (guides/type_modules.md).
+        type-module-tag: option<hash>,
+    }
+
+    /// What a stack starts with.
+    record start-config {
+        account: account,
+        /// The apps staged on this device.
+        apps: list<staged-app>,
+        /// The build's metadata (be-lib-build-id's `FILE`), if the stack is to know it.
+        build: option<string>,
+        /// The offset of the person's time zone from UTC, in seconds.
+        utc-offset: s32,
+    }
+
+    /// Starts the stack for `config`, stopping one already running first, as `stop` does
+    /// without waiting for it: the new one opens the store once the last one let it go.
+    start: async func(config: start-config);
+
+    /// Stops the stack: what its open blocks hold is kept on this device, and it answers once
+    /// its worker ended, so the spawner may let the instance go without losing an edit. Answers
+    /// at once when no stack runs.
+    stop: async func();
+
+    /// Whether the person's changes are saved, once it differs from the
+    /// generation `seen`: at once for any other generation, such as 0.
+    saving: async func(seen: u64) -> saving-state;
+}
+
+/// The block stack's instance.
+world stack-instance {
+    export stack;
+}

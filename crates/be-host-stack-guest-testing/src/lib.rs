@@ -1,6 +1,7 @@
 //! The host's crates running in a guest (plans/host_as_platform_adapter.md, step 5d), for their
-//! tests. Its spawner sends it commands as frames, a command's words, and hears one report frame
-//! for each, `failed` and why if it failed:
+//! tests. It serves `be3:stack` as the stack's instance does (be-host-stack's
+//! `instance::Stack`), and beside it its spawner sends it commands as frames, a command's words,
+//! and hears one report frame for each, `failed` and why if it failed:
 //!
 //! - `keep APP`: opens `host.sqlite3` in its granted directory (`/data`) through be-host-base's
 //!   `HostStateStore`, keeps APP as the one warm app, and reports `kept CLIENT`, this device's
@@ -15,6 +16,8 @@
 //! - `start ORGANIZATION`: starts be-host-stack's block stack for a local account of that
 //!   organization (no server), its data in `/data`, starting the type modules of the apps it
 //!   adopted through the sandbox its spawner granted it, and reports `started`;
+//! - `restart ORGANIZATION BLOCK`: holds the counter block BLOCK, which the stack's worker sets
+//!   about, and starts the stack again before it is done, reporting `restarted`;
 //! - `count BLOCK BY TO`: opens the counter block BLOCK, adds BY to it, and reports `counted TO`
 //!   once the stack's copy counts TO and nothing waits to be saved.
 

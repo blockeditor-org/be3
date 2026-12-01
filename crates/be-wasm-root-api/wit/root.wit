@@ -243,39 +243,9 @@ interface host {
     /// the session is locked and offers it.
     lock-power: async func(action: power-action);
 
-    /// How the block stack's sync stands.
-    variant sync-state {
-        /// Everything is saved and sent.
-        saved,
-        /// It is connecting to its server.
-        connecting,
-        /// It is sending and receiving changes.
-        syncing,
-        /// It is offline, with this many changes waiting to be sent.
-        offline(u32),
-        /// It stopped syncing, for this reason, in words for the person.
-        failed(string),
-    }
-
-    /// Whether the person's changes are saved: what the root shows while they
-    /// are not, and when saving takes long (the slow save's toast). It changes
-    /// at the rate the person types, so it is a watch of its own rather than a
-    /// field of anything slower.
-    record saving-state {
-        /// Which change of it this is, which the next `saving` call names as
-        /// `seen`: never 0.
-        generation: u64,
-        /// Whether some change is not saved to this device yet.
-        unsaved: bool,
-        /// Counts the saves finished so far: a save that finishes while others
-        /// are still unsaved still moves it, so a wait for saving starts afresh.
-        saves: u64,
-        /// How many saved changes are not sent to the server yet; a host with
-        /// more says as many as fit.
-        unsent: u32,
-        /// How the block stack's sync with its server stands.
-        sync: sync-state,
-    }
+    /// Whether the person's changes are saved, and how the block stack's sync stands, as the
+    /// stack's instance says (`be3:stack`), which defines them.
+    use be3:stack/types@0.1.0.{saving-state, sync-state};
 
     /// Whether the person's changes are saved, once it differs from the
     /// generation `seen`, as `notices` answers: at once for any other

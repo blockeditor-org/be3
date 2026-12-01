@@ -11,6 +11,7 @@ use be_wasm_host::{
 };
 
 mod a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts;
+mod the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops;
 
 const GUEST: &[u8] = include_bytes!(env!("HOST_STACK_GUEST_WASM"));
 
@@ -79,5 +80,92 @@ fn report(instance: &mut Instance, woken: &mpsc::Receiver<()>, command: &str) ->
         woken
             .recv_timeout(Duration::from_secs(120))
             .expect("the guest answers in time");
+    }
+}
+
+/// The guest spawned, spoken to through `be3:stack` as its spawner speaks to the stack's
+/// instance, beside its commands.
+struct Served {
+    instance: Instance,
+    woken: mpsc::Receiver<()>,
+    connection: be_wasm_ops::Connection,
+    reports: std::collections::VecDeque<String>,
+    completed: std::collections::HashMap<be_wasm_ops::OpId, be_wasm_ops::Outcome>,
+}
+
+impl Served {
+    fn new(directory: PathBuf) -> Self {
+        let (instance, woken) = spawn(directory);
+        Self {
+            instance,
+            woken,
+            connection: be_wasm_ops::Connection::new(be_wasm_ops::Side::Host),
+            reports: Default::default(),
+            completed: Default::default(),
+        }
+    }
+
+    /// Sends what was called and takes in what the guest sent, waiting for it to send something.
+    fn turn(&mut self) {
+        let calls = self.connection.take_outbound();
+        if !calls.is_empty() {
+            self.instance.send(calls).expect("the guest takes its calls");
+        }
+        loop {
+            let frames = self.instance.receive().expect("the guest runs");
+            if !frames.is_empty() {
+                for frame in frames {
+                    match frame.first().is_some_and(u8::is_ascii_lowercase) {
+                        true => self.reports.push_back(String::from_utf8_lossy(&frame).into_owned()),
+                        false => self.connection.receive(&frame).expect("the guest's frames decode"),
+                    }
+                }
+                while let Some(event) = self.connection.next_event() {
+                    if let be_wasm_ops::Incoming::Completed { op, outcome } = event {
+                        self.completed.insert(op, outcome);
+                    }
+                }
+                return;
+            }
+            self.woken
+                .recv_timeout(Duration::from_secs(120))
+                .expect("the guest answers in time");
+        }
+    }
+
+    /// What the guest answered `ticket`, waiting for it.
+    fn answer<T, S: be_wasm_ops::wire::Decode<T>>(&mut self, ticket: be_wasm_ops::Ticket<T, S>) -> T {
+        loop {
+            if let Some(outcome) = self.completed.remove(&ticket.op()) {
+                return ticket.decode(outcome).expect("the guest answered");
+            }
+            self.turn();
+        }
+    }
+
+    /// What the guest reports to `command`.
+    fn report(&mut self, command: &str) -> String {
+        self.command(command);
+        self.next_report()
+    }
+
+    /// Sends `command`, with the calls made since, in one step of the guest's: its report
+    /// `next_report` waits for.
+    fn command(&mut self, command: &str) {
+        let mut frames = vec![command.as_bytes().to_vec()];
+        frames.extend(self.connection.take_outbound());
+        self.instance
+            .send(frames)
+            .expect("the guest takes the command");
+    }
+
+    /// The guest's next report.
+    fn next_report(&mut self) -> String {
+        loop {
+            if let Some(report) = self.reports.pop_front() {
+                return report;
+            }
+            self.turn();
+        }
     }
 }

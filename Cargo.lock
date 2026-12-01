@@ -1917,6 +1917,7 @@ dependencies = [
  "be-wasm-host",
  "be-wasm-ops",
  "be-wasm-sandbox-host",
+ "be-wasm-stack-api",
  "futures-util",
  "imbl",
  "js-sys",
@@ -1946,6 +1947,14 @@ dependencies = [
  "be-wasm-guest-abi",
  "be-wasm-ops",
  "uuid",
+]
+
+[[package]]
+name = "be-host-stack-instance"
+version = "0.1.0"
+dependencies = [
+ "be-host-stack",
+ "be-wasm-guest-abi",
 ]
 
 [[package]]
@@ -3553,6 +3562,7 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-ops-bindgen",
  "be-wasm-password",
+ "be-wasm-stack-api",
  "serde",
 ]
 
@@ -3654,6 +3664,15 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "wgpu",
+]
+
+[[package]]
+name = "be-wasm-stack-api"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-ops",
+ "be-wasm-ops-bindgen",
+ "serde",
 ]
 
 [[package]]

@@ -41,6 +41,8 @@ mod worker;
 
 #[cfg(be_guest)]
 mod guest;
+#[cfg(be_guest)]
+pub mod instance;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
@@ -932,9 +934,18 @@ pub fn crash() {
     stop_now();
 }
 
+#[cfg(not(be_guest))]
 pub fn stop_and_wait() {
     stop();
     platform::wait_for_stopped();
+}
+
+/// Stops the stack, as `stop` does, and answers once its worker ended, having kept what open
+/// replicas held, so its spawner may let the instance go (`be3:stack`'s `stop`).
+#[cfg(be_guest)]
+pub async fn stop_and_wait() {
+    stop();
+    platform::stopped().await;
 }
 
 #[cfg(not(target_arch = "wasm32"))]

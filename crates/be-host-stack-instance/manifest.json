@@ -1,0 +1,6 @@
+{
+  "id": "be3.stack",
+  "name": "Block stack",
+  "version": "0.1.0",
+  "entry_point": "stack.wasm"
+}

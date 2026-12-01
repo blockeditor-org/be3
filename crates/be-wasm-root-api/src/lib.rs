@@ -10,9 +10,11 @@ pub use be_wasm_ops as ops;
 be_wasm_ops_bindgen::generate!({
     path: "wit",
     world: "root",
-    deps: ["../be-wasm-ops/wit"],
+    deps: ["../be-wasm-ops/wit", "../be-wasm-stack-api/wit"],
     with: {
         "uuid": [u8; 16],
+        "saving-state": ::be_wasm_stack_api::SavingState,
+        "sync-state": ::be_wasm_stack_api::SyncState,
         "password": ::be_wasm_password::Password,
     },
     encodings: {"uuid": ::be_wasm_ops::wire::Bytes},
@@ -23,6 +25,8 @@ be_wasm_ops_bindgen::generate!({
     secret: ["password"],
 });
 
+/// Defined by the stack's instance, which says them (`be3:stack`).
+pub use be_wasm_stack_api::{SavingState, SyncState};
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn,
@@ -33,8 +37,8 @@ pub use host::{
     Notice, NoticeAction, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
     OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PlacedContent,
     PowerAction, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
+    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
     ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownNotices, ShownPreview, SigningIn, StagedApp, StatisticRow, SyncState, UnlockArea,
+    ShownNotices, ShownPreview, SigningIn, StagedApp, StatisticRow, UnlockArea,
     UnsentEdit, ViewRect, ViewSize,
 };
