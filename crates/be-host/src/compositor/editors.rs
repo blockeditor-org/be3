@@ -635,7 +635,7 @@ struct Handle {
     block_type: Uuid,
     app: Option<std::sync::Arc<be_sdk_manifest::AppManifest>>,
     instance: be_sdk_api::EditorInstanceId,
-    role: be_host_runtime::InstanceRole,
+    role: be_host_blocks::serving::InstanceRole,
     pan_and_zoom: bool,
     max_zoom: Option<u32>,
     pan: PanMode,

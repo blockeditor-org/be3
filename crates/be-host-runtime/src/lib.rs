@@ -465,7 +465,7 @@ pub enum CreationState {
     Failed(String),
 }
 
-pub use be_host_blocks::serving::{EditorBlock, InstanceRole};
+use be_host_blocks::serving::{EditorBlock, InstanceRole};
 
 pub struct ArtifactSlot<'a> {
     pub app: &'a AppManifest,

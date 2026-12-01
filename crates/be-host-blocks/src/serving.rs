@@ -69,7 +69,7 @@ pub struct Serving {
     pub sharing: bool,
     pub app_id: String,
     pub services: services::Services,
-    pub fetches: network::Fetches,
+    fetches: network::Fetches,
     pub epoch: u64,
     pub owners: HashMap<be_sdk_api::ops::OpId, EditorInstanceId>,
     pub early_shows: HashMap<EditorInstanceId, Vec<be_sdk_api::blocks::ShowRequest>>,
@@ -82,14 +82,14 @@ pub struct InstanceBlocks {
     pub role: InstanceRole,
     /// Blocks it made in this run, the only ones an app whose manifest does not set `sharing`
     /// may open to anyone inside (`services::refuses_sharing`).
-    pub made: HashSet<Uuid>,
+    made: HashSet<Uuid>,
     /// An editor opened as a Join member of its block (`opening-kind.join`), given no content,
     /// only the block's host channel: one whose access crosses between Join and View is closed
     /// at the app and opened again as the other kind.
     pub joined: bool,
     pub heads: Heads,
-    pub members: Members,
-    pub revision_previews: HashMap<be_sdk_api::ops::OpId, services::RevisionPreview>,
+    members: Members,
+    revision_previews: HashMap<be_sdk_api::ops::OpId, services::RevisionPreview>,
     pub content: Option<ContentLink>,
     pub watched: HashMap<Uuid, ContentLink>,
     pub shown: be_lib_stable_hash::HashSet<(Uuid, Uuid)>,
@@ -98,12 +98,12 @@ pub struct InstanceBlocks {
     pub held: be_sdk_app_host::blocks::EditorBlocks,
     pub shows: Vec<be_sdk_api::blocks::ShowRequest>,
     /// Whether the answers to its block queries may have changed since they were offered.
-    pub blocks_due: bool,
+    blocks_due: bool,
     /// What each search watch asks (`Subject::Search`).
-    pub searches: std::collections::BTreeMap<be_sdk_api::ops::OpId, be_host_stack::SearchAsk>,
+    searches: std::collections::BTreeMap<be_sdk_api::ops::OpId, be_host_stack::SearchAsk>,
     /// Whether the answers to its searches may have changed since they were offered.
-    pub searches_due: bool,
-    pub version_sent: Option<u64>,
+    searches_due: bool,
+    version_sent: Option<u64>,
     pub stale: bool,
 }
 
@@ -112,8 +112,8 @@ pub struct ServingMail {
     pub desk: host::Desk<Serving>,
     pub head_reads: (host::Mailbox, host::Post<HeadRead>),
     pub names_reads: (host::Mailbox, host::Post<NamesRead>),
-    pub answers: (host::Mailbox, host::Post<services::Delivered>),
-    pub fetched: (host::Mailbox, host::Post<network::Arrived>),
+    answers: (host::Mailbox, host::Post<services::Delivered>),
+    fetched: (host::Mailbox, host::Post<network::Arrived>),
 }
 
 impl Default for ServingMail {
@@ -130,8 +130,7 @@ impl Default for ServingMail {
 }
 
 /// What the serving code (`Serving`) reaches of the host that runs it, apart from the block
-/// stack: what be-host-runtime keeps when the serving code moves to be-host-blocks
-/// (plans/host_as_platform_adapter.md, 5e1).
+/// stack: what the host that runs it keeps (be-host-runtime's `Outside`).
 pub trait ServingHost {
     /// The instance asked the host to open a block.
     fn open_block(
@@ -207,21 +206,21 @@ impl InstanceBlocks {
 
 pub struct ContentLink {
     pub content_type: Uuid,
-    pub attached: Option<bool>,
-    pub delivered: bool,
+    attached: Option<bool>,
+    delivered: bool,
     /// How many times the content reached the editor after it lacked it: a `Resend` says it
     /// lacks it again (an app that starts, an editor out of step), until the answer is relayed.
     pub deliveries: u64,
-    pub awaiting_preview: bool,
+    awaiting_preview: bool,
     /// Whether an earlier replica was started afresh (`BlockStore::replica_resumed`): until a
     /// snapshot reaches it, it is relayed nothing else, which the stack may have made for the
     /// replica that ended before it heard the resend.
-    pub resuming: bool,
+    resuming: bool,
     /// The gestures the editor holds open in the block, undo groups and tentative ones, by id:
     /// a link that goes commits each undo group, kept as one step, and cancels each tentative
     /// one, whose held edits leave no trace.
-    pub gestures: std::collections::BTreeMap<u64, Gesture>,
-    pub described: Option<be_block_content::Entries>,
+    gestures: std::collections::BTreeMap<u64, Gesture>,
+    described: Option<be_block_content::Entries>,
 }
 
 impl ContentLink {
