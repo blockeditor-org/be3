@@ -3293,6 +3293,10 @@ Each step lands on its own.
            and went (`roles_revision`) is be-host-blocks'; whether an instance presents, as it
            says and as its placer has it (`presenting`, `presented`), is its `InstanceState`, so
            a root's `presenting-changed` and what it relays of a `present` reach it there.
+         - 5e2b4. Built: `Forwarded<H: ServingHost>` is be-host-blocks', asking its host for
+           presence and the person's focus (`ServingHost::presence_wanted`, `focus`, `set_focus`)
+           and withdrawing a keyboard ask as `ServedEvent::KeyboardWithdrawn`;
+           be-host-runtime's `Forwarded` is it over `Outside`.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.
        - 5e2d. be-host-stack's `instance::Entry` serves them through that `Forwarded`. Tested

@@ -2,7 +2,7 @@
 //! host (`Outside`, its `ServingHost`), and the calls be-host-runtime makes of it.
 
 use be_host_base::host;
-use be_host_blocks::serving::{ServedEvent, ServingHost};
+use be_host_blocks::serving::{Focus, ServedEvent, ServingHost};
 use be_sdk_api::shell_types::{ChildCreation, ClipOffer};
 use be_sdk_api::{
     EditorInstanceId,
@@ -17,7 +17,7 @@ use crate::{EditorAction, events::InstanceEvent};
 
 /// What the serving code asks of be-host-runtime (`ServingHost`).
 #[derive(Default)]
-pub(crate) struct Outside;
+pub struct Outside;
 
 impl ServingHost for Outside {
     fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent) {
@@ -60,6 +60,7 @@ impl ServingHost for Outside {
                 InstanceEvent::Action(EditorAction::SimulateAccess { id: block, access })
             }
             ServedEvent::Closed => InstanceEvent::Closed,
+            ServedEvent::KeyboardWithdrawn => InstanceEvent::KeyboardAsked(None),
             ServedEvent::Created(created) => InstanceEvent::Created(created),
             ServedEvent::ArtifactOutcome(outcome) => InstanceEvent::ArtifactOutcome(outcome),
             ServedEvent::Rendered { request, body } => InstanceEvent::Rendered { request, body },
@@ -134,6 +135,18 @@ impl ServingHost for Outside {
 
     fn ask_phone_layout(&self, app_id: &str, instance: EditorInstanceId, on: bool) {
         crate::runtime::ask_phone_layout(app_id, instance, on);
+    }
+
+    fn presence_wanted(&self, instance: EditorInstanceId) -> bool {
+        super::presence_wanted(instance)
+    }
+
+    fn focus(&self) -> Focus {
+        crate::runtime::focus()
+    }
+
+    fn set_focus(&self, focus: Focus) {
+        crate::set_focus(focus.block, focus.editor, focus.via);
     }
 }
 

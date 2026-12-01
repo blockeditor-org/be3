@@ -11,7 +11,7 @@ Everything after that crosses `be3:root` as be-wasm-ops frames, each as it was e
 - `host.forward` carries what the app sent on the editor's ops and on the ops it started under them;
 - `host.forwarded` carries what the host answers, which the root sends the app unread.
 
-The host's end is be-host-runtime's `Forwarded`: a relayed `Wire` and `Instances`, with the
+The host's end is be-host-blocks' `Forwarded`: a relayed `Wire` and a `Serving`, with the
 app's manifest's rules, as a `Runtime` serves an app of its own. Its connection starts ops with
 be-wasm-ops' `RELAYED_BIT`, so they never meet the root's own ops on the same app. The root
 therefore routes by op id alone (be-sdk-app-host's `Wire::take_forwarded` and

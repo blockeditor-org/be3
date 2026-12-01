@@ -229,6 +229,8 @@ pub enum ServedEvent {
     },
     /// It closed.
     Closed,
+    /// Its run at the app ended, and an ask it made for the keyboard stands no more.
+    KeyboardWithdrawn,
     /// It answered a render of a copied representation asked of it (`Serving::render_clip`).
     Rendered {
         request: u64,
@@ -278,6 +280,12 @@ pub trait ServingHost {
     fn hosting(&self, block: Uuid) -> be_sdk_api::blocks::HostingHere;
     /// The shell asked the host to lay out as on a phone, or not.
     fn ask_phone_layout(&self, app_id: &str, instance: EditorInstanceId, on: bool);
+    /// Whether `instance` is to hear it is visible to others (`editor-event.presence`).
+    fn presence_wanted(&self, instance: EditorInstanceId) -> bool;
+    /// Where the person's focus is, as the host has it.
+    fn focus(&self) -> Focus;
+    /// The shell reported where the person's focus is, which becomes the host's.
+    fn set_focus(&self, focus: Focus);
 }
 
 impl Serving {
