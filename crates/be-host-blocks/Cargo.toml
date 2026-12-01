@@ -1,0 +1,21 @@
+[package]
+name = "be-host-blocks"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# What the host serves editors of blocks, apart from drawing them: no beui, wgpu or V8, so the
+# block stack's instance builds on it as be-host-runtime does (plans/host_as_platform_adapter.md,
+# 5e).
+[dependencies]
+be-block-commit = { path = "../be-block-commit" }
+be-host-base = { path = "../be-host-base" }
+be-host-stack = { path = "../be-host-stack" }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-app-host = { path = "../be-sdk-app-host" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
+uuid = { version = "1", features = ["serde", "v4", "v7"] }
+
+[lints]
+workspace = true

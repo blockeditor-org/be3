@@ -9,20 +9,20 @@ use uuid::Uuid;
 
 /// Where a block was cut from, and whether that place was its parent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Cut {
-    pub(crate) holder: Uuid,
-    pub(crate) was_parent: bool,
+pub struct Cut {
+    pub holder: Uuid,
+    pub was_parent: bool,
 }
 
 static CUTS: Mutex<BTreeMap<Uuid, Cut>> = Mutex::new(BTreeMap::new());
 
 /// Records a cut of `blocks` from `holder`, replacing the cuts before it.
-pub(crate) fn record(blocks: impl IntoIterator<Item = (Uuid, Cut)>) {
+pub fn record(blocks: impl IntoIterator<Item = (Uuid, Cut)>) {
     *CUTS.lock().unwrap_or_else(PoisonError::into_inner) = blocks.into_iter().collect();
 }
 
 /// Uses up the record of `block`'s cut, if it has one.
-pub(crate) fn take(block: Uuid) -> Option<Cut> {
+pub fn take(block: Uuid) -> Option<Cut> {
     CUTS.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&block)

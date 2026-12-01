@@ -3118,6 +3118,20 @@ Each step lands on its own.
      keep using it until step 7. Tested with be-host-runtime's
      `a_blocks_editor_a_root_embeds_is_sent_its_content_through_the_root` against the stack
      instance.
+     In slices, each landed on its own:
+     - 5e1. Moves, with no change in behaviour, into `crates/be-host-blocks` (no beui, wgpu or
+       V8), each mechanical so it rebases onto other work in instances.rs:
+       - 5e1a. Built: the leaf modules, which hold no `Instances` (`heads`, `members`,
+         `published`, `cuts`); be-host-runtime uses them from there.
+       - 5e1b. The serving state split out of the structs that also hold the screens: an
+         instance's blocks (its watches and replicas, content links, shows, searches, heads,
+         members, previews, what it made) into a struct of their own, and the app's (network,
+         block agents, sharing, its id, services, fetches, owners) into another, by renaming
+         field paths alone, still in be-host-runtime.
+       - 5e1c. `instances/blocks.rs`, `services.rs` and `network.rs` move onto those structs
+         in be-host-blocks, reaching what they need of the rest (events, the file picker,
+         editability) through a trait be-host-runtime implements.
+     - 5e2 on: `be3:stack`'s editor calls, served from be-host-blocks in the stack's instance.
    - 5f. The core in the stack: what `HostCore` keeps of the block stack (accounts and sign-in,
      the keys and recovery, organizations, sessions, invitations, contacts, share links, the
      unsent edits, agents) and `root/block_stack.rs`'s `view`, `commands` and secrets move into

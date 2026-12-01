@@ -6,9 +6,9 @@ use uuid::Uuid;
 
 use be_host_base::host;
 
-pub(super) type Head = Result<Option<StoredHead>, String>;
+pub type Head = Result<Option<StoredHead>, String>;
 
-pub(super) struct HeadRead {
+pub struct HeadRead {
     epoch: u64,
     instance: EditorInstanceId,
     block: Uuid,
@@ -17,34 +17,34 @@ pub(super) struct HeadRead {
 }
 
 impl HeadRead {
-    pub(super) fn opened(self, epoch: u64) -> Option<(EditorInstanceId, Uuid, CommitId, Head)> {
+    pub fn opened(self, epoch: u64) -> Option<(EditorInstanceId, Uuid, CommitId, Head)> {
         (self.epoch == epoch).then(|| (self.instance, self.block, self.commit, self.head.map(Some)))
     }
 }
 
 #[derive(Default)]
-pub(super) struct Heads {
+pub struct Heads {
     requested: HashMap<Uuid, Option<Option<CommitId>>>,
 }
 
 impl Heads {
-    pub(super) fn watch(&mut self, block: Uuid) {
+    pub fn watch(&mut self, block: Uuid) {
         self.requested.insert(block, None);
     }
 
-    pub(super) fn unwatch(&mut self, block: Uuid) {
+    pub fn unwatch(&mut self, block: Uuid) {
         self.requested.remove(&block);
     }
 
-    pub(super) fn follows(&self, block: Uuid) -> bool {
+    pub fn follows(&self, block: Uuid) -> bool {
         self.requested.contains_key(&block)
     }
 
-    pub(super) fn wants(&self, block: Uuid, commit: CommitId) -> bool {
+    pub fn wants(&self, block: Uuid, commit: CommitId) -> bool {
         self.requested.get(&block) == Some(&Some(Some(commit)))
     }
 
-    pub(super) fn request(
+    pub fn request(
         &mut self,
         instance: EditorInstanceId,
         epoch: u64,

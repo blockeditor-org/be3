@@ -22,17 +22,17 @@ pub use forwarded::Forwarded;
 
 pub use fonts::bundled as bundled_fonts;
 mod headless;
-mod heads;
+use be_host_blocks::heads;
 mod input;
 mod instances;
 mod layers;
-mod members;
+use be_host_blocks::members;
 pub use headless::{Headless, begin_host_frame};
 mod palette;
 mod pieces;
 mod presenter;
 mod previews;
-mod published;
+use be_host_blocks::published;
 mod runtime;
 #[cfg(not(target_arch = "wasm32"))]
 mod surface;

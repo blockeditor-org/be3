@@ -9,22 +9,22 @@ use uuid::Uuid;
 
 use be_host_base::host;
 
-pub(super) struct NamesRead {
+pub struct NamesRead {
     epoch: u64,
     instance: EditorInstanceId,
     read: Result<Vec<AccountName>, String>,
 }
 
 impl NamesRead {
-    pub(super) fn opened(self, epoch: u64) -> Option<(EditorInstanceId, NamesAnswer)> {
+    pub fn opened(self, epoch: u64) -> Option<(EditorInstanceId, NamesAnswer)> {
         (self.epoch == epoch).then_some((self.instance, self.read))
     }
 }
 
-pub(super) type NamesAnswer = Result<Vec<AccountName>, String>;
+pub type NamesAnswer = Result<Vec<AccountName>, String>;
 
 #[derive(Default)]
-pub(super) struct Members {
+pub struct Members {
     /// What the server last named, once it answered.
     named: Option<NamesAnswer>,
     /// The block's change when the server was last asked: it is asked again whenever the block
@@ -38,7 +38,7 @@ pub(super) struct Members {
 impl Members {
     /// Asks the server to name `block`'s members, unless it has, and nothing changed since that
     /// could change them. A failed ask (offline) is asked again as the graph next moves.
-    pub(super) fn request(
+    pub fn request(
         &mut self,
         instance: EditorInstanceId,
         epoch: u64,
@@ -74,13 +74,13 @@ impl Members {
         });
     }
 
-    pub(super) fn named(&mut self, read: NamesAnswer) {
+    pub fn named(&mut self, read: NamesAnswer) {
         self.asking = false;
         self.named = Some(read);
     }
 
     /// What the editor is answered, once the server named the members.
-    pub(super) fn value(&self) -> Option<BlockValue> {
+    pub fn value(&self) -> Option<BlockValue> {
         let named = self.named.as_ref()?;
         Some(BlockValue::Members(match named {
             Ok(named) => Ok(be_host_stack::app_graph::members_of(named)),

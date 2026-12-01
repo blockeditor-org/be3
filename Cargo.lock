@@ -1727,6 +1727,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-host-blocks"
+version = "0.1.0"
+dependencies = [
+ "be-block-commit",
+ "be-host-base",
+ "be-host-stack",
+ "be-lib-stable-hash",
+ "be-sdk-api",
+ "be-sdk-app-host",
+ "be-sdk-manifest",
+ "uuid",
+]
+
+[[package]]
 name = "be-host-desktop"
 version = "0.1.0"
 dependencies = [
@@ -1785,6 +1799,7 @@ dependencies = [
  "be-block-graph",
  "be-block-repository",
  "be-host-base",
+ "be-host-blocks",
  "be-host-stack",
  "be-host-testing",
  "be-lib-layers",
