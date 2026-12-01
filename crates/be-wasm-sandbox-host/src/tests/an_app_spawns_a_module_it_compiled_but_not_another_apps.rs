@@ -33,7 +33,11 @@ fn an_app_spawns_a_module_it_compiled_but_not_another_apps() {
         while !echoed.contains(&b"hello".to_vec()) {
             echoed.extend(compiled.next().await.unwrap().expect("the module runs"));
         }
-        (other.next().await.unwrap(), unstaged.receive().await, echoed)
+        (
+            other.next().await.unwrap(),
+            unstaged.receive().await,
+            echoed,
+        )
     });
     assert_eq!(
         other,

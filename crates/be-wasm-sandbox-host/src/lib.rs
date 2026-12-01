@@ -467,10 +467,9 @@ impl Server {
                     api::Source::Module(api::FromBytes { module, seed }) => self
                         .room()
                         .and_then(|()| {
-                            self.modules
-                                .get(&module)
-                                .cloned()
-                                .ok_or_else(|| "this guest compiled no module with that id".to_owned())
+                            self.modules.get(&module).cloned().ok_or_else(|| {
+                                "this guest compiled no module with that id".to_owned()
+                            })
                         })
                         .map(|module| Source::Module { module, seed }),
                     api::Source::App(staged) => {

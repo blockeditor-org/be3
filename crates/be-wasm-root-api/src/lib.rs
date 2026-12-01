@@ -36,16 +36,15 @@ pub use be_wasm_stack_api::{
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
-    AboutHost, AgentCredentials, AgentRow, AgentsArea, BlockCatalog,
-    ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreFailure, CoreSecret,
-    CoreView, CoreWait, DefaultServer, DiscardReason, DisplayQuestion, DisplayState, EditorApp,
-    HostStatistics, HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea,
-    Leaving, LockState, MemberRole, MemberRow, MembersArea, MemoryMinutes, MemoryPoint,
-    Notice, NoticeAction, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
-    PlacedContent, PowerAction, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames,
-    RoleChange, SecretCommand, SessionKind, SessionRow, SessionsArea, SetAside,
-    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownNotices, ShownPreview, StagedApp, StatisticRow, UnlockArea, UnsentEdit,
-    ViewRect, ViewSize,
+    AboutHost, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, ContactCard, ContactMismatch,
+    ContactRow, ContactsArea, CoreCommand, CoreFailure, CoreSecret, CoreView, CoreWait,
+    DefaultServer, DiscardReason, DisplayQuestion, DisplayState, EditorApp, HostStatistics,
+    HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving, LockState,
+    MemberRole, MemberRow, MembersArea, MemoryMinutes, MemoryPoint, Notice, NoticeAction,
+    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    PairingApproval, PairingRequest, PanMode, PlacedContent, PowerAction, ProfileRow,
+    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SecretCommand, SessionKind,
+    SessionRow, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
+    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, StagedApp, StatisticRow,
+    UnlockArea, UnsentEdit, ViewRect, ViewSize,
 };

@@ -77,7 +77,6 @@ pub(crate) fn take_commands() -> Vec<UiCommand> {
     COMMANDS.with(|commands| std::mem::take(&mut *commands.borrow_mut()))
 }
 
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Screen {
     Error,

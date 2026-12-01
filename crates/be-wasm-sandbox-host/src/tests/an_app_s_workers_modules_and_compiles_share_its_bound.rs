@@ -30,7 +30,11 @@ fn an_app_s_workers_modules_and_compiles_share_its_bound() {
         let mut modules = Vec::new();
         for _ in workers.len()..WORKERS {
             let instance = spawn();
-            instance.started().await.unwrap().expect("the module starts");
+            instance
+                .started()
+                .await
+                .unwrap()
+                .expect("the module starts");
             modules.push(instance);
         }
         let refused = spawn().next().await.unwrap();
@@ -38,6 +42,10 @@ fn an_app_s_workers_modules_and_compiles_share_its_bound() {
         (refused, compile)
     });
     let why = format!("be3.echo may run at most {WORKERS} instances and compiles at once");
-    assert_eq!(refused, Err(why.clone()), "a module past the bound does not start");
+    assert_eq!(
+        refused,
+        Err(why.clone()),
+        "a module past the bound does not start"
+    );
     assert_eq!(compile, Err(why), "nor does a compile");
 }

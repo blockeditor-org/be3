@@ -264,12 +264,16 @@ impl Book {
 
     /// Adding an account as the person sees it, while one is being added.
     pub fn signing_in_view(&self) -> Option<be_wasm_stack_api::SigningIn> {
-        self.signing_in.as_ref().map(|signing_in| be_wasm_stack_api::SigningIn {
-            browser: signing_in.browser.as_ref().map(|browser| be_wasm_stack_api::BrowserSignIn {
-                url: browser.url.clone(),
-                code: browser.code.clone(),
-            }),
-        })
+        self.signing_in
+            .as_ref()
+            .map(|signing_in| be_wasm_stack_api::SigningIn {
+                browser: signing_in.browser.as_ref().map(|browser| {
+                    be_wasm_stack_api::BrowserSignIn {
+                        url: browser.url.clone(),
+                        code: browser.code.clone(),
+                    }
+                }),
+            })
     }
 
     /// Holds `updated` in place of the account it keeps with the same server and id, as the

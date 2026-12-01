@@ -27,7 +27,8 @@ type Next = (OpId, Box<dyn FnOnce(&Frames) -> (OpId, Outcome)>);
 
 /// Why a test's editor may not compile a module: a test serves only the workers it names
 /// (`BeuiTest::serve_worker`), each in its own instance, which a module from bytes is not.
-const NO_COMPILES: &str = "an editor test compiles no module from bytes: it serves only the workers it names";
+const NO_COMPILES: &str =
+    "an editor test compiles no module from bytes: it serves only the workers it names";
 
 /// The workers an editor spawned (be_sdk::worker), served as the host serves an app's, but each
 /// in the test's own instance (`Hosted`), so a job is done by the time the editor next steps.

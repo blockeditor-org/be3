@@ -45,7 +45,11 @@ fn an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled() {
             }
         }
     });
-    assert_eq!(asked.as_deref(), Some("ada"), "the module asked the app back");
+    assert_eq!(
+        asked.as_deref(),
+        Some("ada"),
+        "the module asked the app back"
+    );
     assert_eq!(
         greeting,
         Ok(format!("{GREETING}Ada Lovelace")),

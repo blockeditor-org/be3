@@ -18,7 +18,10 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     let mut served = Served::new(directory.clone());
     let core = stack::core(&mut served.connection, 0);
     let first = served.answer(core);
-    assert!(first.accounts.is_empty(), "the device keeps no account yet, got {first:?}");
+    assert!(
+        first.accounts.is_empty(),
+        "the device keeps no account yet, got {first:?}"
+    );
     assert_eq!(first.signing_in, None);
 
     let asked = stack::ask_core(
@@ -77,7 +80,10 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     let core = stack::core(&mut again.connection, 0);
     let kept = again.answer(core);
     assert_eq!(
-        kept.accounts.iter().map(|account| account.name.as_str()).collect::<Vec<_>>(),
+        kept.accounts
+            .iter()
+            .map(|account| account.name.as_str())
+            .collect::<Vec<_>>(),
         ["Ada"],
         "the account is kept on the device"
     );

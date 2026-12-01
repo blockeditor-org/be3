@@ -798,7 +798,6 @@ fn request<T: Send + 'static>(
     mailbox
 }
 
-
 /// An invite link being opened. Its code is held across signing in or registering, so the
 /// invitation is there to accept once an account is.
 /// How an invite link being opened shows: whose it is and into what, and whether the account
@@ -1667,7 +1666,9 @@ impl HostCore {
         self.workspaces
             .workspaces(&account.server.url(), account.id)
             .into_iter()
-            .filter(|organization| organization.kind == be_block_protocol::OrganizationKind::Company)
+            .filter(|organization| {
+                organization.kind == be_block_protocol::OrganizationKind::Company
+            })
             .map(|organization| organization.name)
             .collect()
     }
@@ -1753,7 +1754,12 @@ impl HostCore {
             #[cfg(target_arch = "wasm32")]
             web_push::sign_out(url, token, self.book.accounts().len() <= 1);
             #[cfg(target_os = "android")]
-            android_push::sign_out(&self.host_state, url, token, self.book.accounts().len() <= 1);
+            android_push::sign_out(
+                &self.host_state,
+                url,
+                token,
+                self.book.accounts().len() <= 1,
+            );
             #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
             platform::spawn_request(async move {
                 let _ = accounts::logout(url, token, None).await;

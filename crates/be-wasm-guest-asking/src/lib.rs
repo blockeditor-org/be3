@@ -6,8 +6,9 @@
 
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::{
-    MethodId, OpError, Outcome, method_id,
+    MethodId, OpError, Outcome,
     guest::{Executor, Serve},
+    method_id,
     wire::Plain,
 };
 

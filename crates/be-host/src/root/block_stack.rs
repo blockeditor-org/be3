@@ -7,12 +7,11 @@
 
 use be_wasm_password::Password;
 use be_wasm_root_api::{
-    AboutHost, AgentCredentials, AgentRow, AgentsArea, CoreCommand,
-    CoreFailure, CoreSecret, CoreView, CoreWait, DefaultServer, DiscardReason, HostedBlock,
-    Invitation, Leaving, MemberRole, NewAccount, OrganizationRow, OrganizationsArea,
-    OrganizationsListed, PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal,
-    SecretCommand, SessionKind, SessionRow, SessionsArea, SetAside, UnlockArea,
-    UnsentEdit,
+    AboutHost, AgentCredentials, AgentRow, AgentsArea, CoreCommand, CoreFailure, CoreSecret,
+    CoreView, CoreWait, DefaultServer, DiscardReason, HostedBlock, Invitation, Leaving, MemberRole,
+    NewAccount, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingRequest,
+    ProfileRow, Reauthenticating, RecoveryArea, Refusal, SecretCommand, SessionKind, SessionRow,
+    SessionsArea, SetAside, UnlockArea, UnsentEdit,
 };
 use be_wasm_root_host::Root;
 use uuid::Uuid;
@@ -338,12 +337,13 @@ fn view(core: &HostCore) -> CoreView {
             ui::Screen::Organization => None,
         },
         // Listed with their companies while the root shows the accounts or the organizations.
-        accounts: core.book.rows(core.signed_in.then_some(&core.account), |account| {
-            match shown.screen {
+        accounts: core.book.rows(
+            core.signed_in.then_some(&core.account),
+            |account| match shown.screen {
                 ui::Screen::Accounts | ui::Screen::Organizations => core.companies(account),
                 _ => Vec::new(),
-            }
-        }),
+            },
+        ),
         signing_in: core.book.signing_in_view(),
         account_error: core.book.error.clone(),
         organizations: OrganizationsArea {

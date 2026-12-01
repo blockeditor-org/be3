@@ -13,8 +13,8 @@ cargo_test(
         "BASE_LIBRARY_WASM": "$(location //crates/be-sdk-library-base:module)",
         "CAPABILITIES_APP_WASM": "$(location //crates/be-wasm-capabilities-testing:app)",
         "ECHO_WORKER_WASM": "$(location //crates/be-sdk-worker-echo:module)",
+        "GUEST_ASKING_WASM": "$(location //crates/be-wasm-guest-asking:module)",
         "GUEST_ECHO_APP_WASM": "$(location //crates/be-wasm-guest-echo:app)",
         "GUEST_ECHO_WASM": "$(location //crates/be-wasm-guest-echo:module)",
-        "GUEST_ASKING_WASM": "$(location //crates/be-wasm-guest-asking:module)",
     }
 )

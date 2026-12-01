@@ -9,8 +9,7 @@ use be_host_base::host_state::{HostStateStore, SavedAccount, ServerLocation};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    CoreCommand, CoreView, NewAccount, SavingState, StartConfig, SyncState,
-    guest::exports::stack,
+    CoreCommand, CoreView, NewAccount, SavingState, StartConfig, SyncState, guest::exports::stack,
 };
 use uuid::Uuid;
 
@@ -239,7 +238,10 @@ impl Stack {
                 accounts.book.add_local(&accounts.store, name);
             }
             CoreCommand::AddAccount(NewAccount::Server(server)) => {
-                let gateway = match server.gateway.map(|gateway| gateway.as_str().map(str::to_owned)) {
+                let gateway = match server
+                    .gateway
+                    .map(|gateway| gateway.as_str().map(str::to_owned))
+                {
                     Some(None) => {
                         accounts.book.error = Some("the gateway token is not text".to_owned());
                         return;
