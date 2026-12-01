@@ -223,6 +223,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let content_node = NodeRef::new();
     editor.content(&content_node);
     let carrying = Carrying::default();
+    let landed_on = std::cell::RefCell::new(None::<Landing>);
     create_effect(move || {
         let target = match display.get() {
             Display::Tree => tree_ref.try_get().map(Landing::Tree),
@@ -231,6 +232,15 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                 tools.grid_api.try_get().zip(container).map(|(grid, container)| Landing::Icons(grid, container))
             }
         };
+        // A drag that moves to another landing (the files switched between the tree and the
+        // icons, or zoomed elsewhere) leaves the one it was over, if that one is still built.
+        let left = landed_on.replace(target.clone());
+        if let Some(left) = left.filter(|left| target.as_ref().is_none_or(|target| !left.same(target)))
+        {
+            if carrying.get() && left.shown() {
+                left.drag_over(None, |_| false);
+            }
+        }
         let landed = arrival(editor, held, rows, target, drag, &carrying);
         landing.set(landed);
     });
@@ -894,6 +904,15 @@ enum Landing {
 }
 
 impl Landing {
+    /// Whether this is the same landing as `other`: the tree, or the icons of one container.
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Tree(_), Self::Tree(_)) => true,
+            (Self::Icons(_, container), Self::Icons(_, other)) => container == other,
+            _ => false,
+        }
+    }
+
     fn drag_over(
         &self,
         at: Option<Pos2>,
@@ -915,6 +934,13 @@ impl Landing {
                     drop: over.drop.map(among),
                 })
             }
+        }
+    }
+
+    fn shown(&self) -> bool {
+        match self {
+            Self::Tree(tree) => tree.shown(),
+            Self::Icons(grid, _) => grid.shown(),
         }
     }
 

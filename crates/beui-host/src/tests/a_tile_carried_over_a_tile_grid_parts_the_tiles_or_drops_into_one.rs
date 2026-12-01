@@ -50,10 +50,11 @@ fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
             .expect("the tile");
         harness.rect(tile)
     };
-    let (first, second) = (tile(&harness, 0), tile(&harness, 1));
+    let resting: Vec<_> = (0..5).map(|key| tile(&harness, key)).collect();
+    let (first, second, third) = (resting[0], resting[1], resting[3]);
     assert_eq!(first.top(), second.top(), "the first two tiles share a row");
 
-    let from = tile(&harness, 4).center();
+    let from = resting[4].center();
     harness.down(from, PointerButton::Primary);
     harness.hover(from + Vec2::new(0.0, 10.0));
     harness.hover(from + Vec2::new(0.0, 20.0));
@@ -80,34 +81,49 @@ fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
         "the second tile glides a whole tile along to open a gap before it: {second:?} -> {parted:?}"
     );
     assert_eq!(tile(&harness, 0), first, "the first tile stays");
+    let moved = tile(&harness, 3);
+    assert_ne!(moved, third, "the tiles after the gap move along too");
 
-    let third = tile(&harness, 3);
-    let at = over(&mut harness, third.center());
+    let at = over(&mut harness, moved.center());
     assert_eq!(
         at,
         Some(TileDragOver {
             tile: 3,
             drop: Some(TileDrop::Into(3)),
         }),
-        "the middle of a tile that takes it goes into it"
+        "the middle of a tile that takes it, where it now is, goes into it"
     );
     harness.settle();
     assert_eq!(
-        tile(&harness, 1),
-        second,
+        (tile(&harness, 1), tile(&harness, 3)),
+        (second, third),
         "a drop into a tile parts no tiles, so the gap closes"
     );
+
     let right_of_first = Pos2::new(first.left() + first.width() * 0.9, first.center().y);
     assert_eq!(
         over(&mut harness, right_of_first).and_then(|over| over.drop),
         Some(TileDrop::Among { after: Some(0) }),
         "the right side of a tile goes after it"
     );
+    harness.settle();
+    let last = tile(&harness, 4);
+    assert_eq!(
+        over(&mut harness, Pos2::new(last.right() + 4.0, last.center().y)),
+        Some(TileDragOver {
+            tile: 4,
+            drop: Some(TileDrop::Among { after: Some(4) }),
+        }),
+        "past the last tile, along its row, goes after it"
+    );
+    harness.settle();
+    assert_eq!(tile(&harness, 3), third, "a gap after the last tile moves none before it");
 
-    let over_third = tile(&harness, 3).center();
-    over(&mut harness, over_third);
-    harness.hover(over_third);
-    harness.up(over_third, PointerButton::Primary);
+    let at = over(&mut harness, third.center());
+    assert_eq!(at.and_then(|over| over.drop), Some(TileDrop::Into(3)));
+    harness.settle();
+    harness.hover(third.center());
+    harness.up(third.center(), PointerButton::Primary);
     with_installed(harness.document_mut(), |_| api.get().drag_end(false));
     harness.settle();
     assert_eq!(
@@ -117,7 +133,7 @@ fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
     );
     assert_eq!(tile(&harness, 1), second, "nothing stays parted");
 
-    harness.click(tile(&harness, 2).center());
+    harness.click(resting[2].center());
     harness.settle();
     assert_eq!(
         selected.get_untracked(),

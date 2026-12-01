@@ -810,6 +810,11 @@ impl<K: Clone + Eq + Hash + 'static> TreeApi<K> {
         self.0.list.get()
     }
 
+    /// Whether the component is still built: an api kept past it answers nothing.
+    pub fn shown(&self) -> bool {
+        self.0.settling.try_get().is_some()
+    }
+
     pub fn drag_over(
         &self,
         at: Option<Pos2>,

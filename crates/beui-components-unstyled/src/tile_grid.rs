@@ -16,7 +16,7 @@ use crate::roving::{
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{ClipItem, Direction, Key, KeyPress, PointerPress, Pos2};
+use beui_view::types::{ClipItem, Direction, Key, KeyPress, PointerPress, Pos2, Rect};
 
 /// How far into a tile, from either side, a drop goes beside it rather than into it, where the
 /// tile takes a drop into it.
@@ -107,6 +107,11 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
         self.0.grid.get()
     }
 
+    /// Whether the component is still built: an api kept past it answers nothing.
+    pub fn shown(&self) -> bool {
+        self.0.settling.try_get().is_some()
+    }
+
     /// A drag at `at` over the grid, or gone with `None`: the tile it is over and where it
     /// would go there, the first of the places `allow` takes. Into a tile it takes, from its
     /// middle (all of it but a quarter at each side); else beside it, after the tile before
@@ -134,10 +139,7 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
             .is_some_and(|grid| grid.contains(at));
         let parted = state.parting.get();
         let found = keys.iter().enumerate().find_map(|(index, key)| {
-            let rect = match parted {
-                Some(parted) => parted.resting(key)?,
-                None => measure(state.keyed.node_of(key)?).get_untracked()?.rect,
-            };
+            let rect = tile_rect(state, parted, key)?;
             rect.contains(at).then_some((index, rect))
         });
         let over = match (found, within) {
@@ -151,6 +153,19 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
                     tile: keys[index].clone(),
                     drop,
                 })
+            }
+            // Past the last tile, along its row or below it: after it.
+            (None, true) if past_last(&keys, parted, state, at) => {
+                let last = keys.last().cloned();
+                let drop = Some(TileDrop::Among { after: last.clone() }).filter(|drop| allow(drop));
+                if let Some(parted) = parted {
+                    let size = last
+                        .as_ref()
+                        .and_then(|last| tile_rect(state, Some(parted), last))
+                        .map_or(0.0, |rect| rect.width() + state.spacing);
+                    part(&keys, parted, drop.as_ref(), size);
+                }
+                last.map(|tile| TileDragOver { tile, drop })
             }
             (None, true) => state.over.value().borrow().clone(),
             (_, false) => {
@@ -177,6 +192,31 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
             false => parted.hover(None),
         }
     }
+}
+
+/// Where a tile rests, before any gap the tiles part for moves it.
+fn tile_rect<K: Clone + Eq + Hash + 'static>(
+    state: State<K>,
+    parted: Option<ReorderHandle<K, ()>>,
+    key: &K,
+) -> Option<Rect> {
+    match parted {
+        Some(parted) => parted.resting(key),
+        None => Some(measure(state.keyed.node_of(key)?).get_untracked()?.rect),
+    }
+}
+
+/// Whether `at` is past the last tile: below its row, or on it beyond the tile's right.
+fn past_last<K: Clone + Eq + Hash + 'static>(
+    keys: &[K],
+    parted: Option<ReorderHandle<K, ()>>,
+    state: State<K>,
+    at: Pos2,
+) -> bool {
+    let Some(last) = keys.last().and_then(|last| tile_rect(state, parted, last)) else {
+        return false;
+    };
+    at.y >= last.bottom() || (at.y >= last.top() && at.x >= last.right())
 }
 
 fn resolve<K: Clone>(
@@ -380,37 +420,37 @@ where
         false => Callback::new(carried),
     };
     view! {
-        <CompositeItem
-            @test_id={named}
-            roving={state.keyed}
-            item_key={tile_key}
-            role=Role::ListBoxOption
-            label={move || item.get().label}
-            description={move || item.get().description}
-            selected={move || Some(selected.get())}
-            on_click={move || {
-                if !dragged.replace(false) {
-                    choose(state, &select_key);
+        <Interactive on_press={move |_: PointerPress| dragged.set(false)} on_drag={drags}>
+            <CompositeItem
+                @test_id={named}
+                roving={state.keyed}
+                item_key={tile_key}
+                role=Role::ListBoxOption
+                label={move || item.get().label}
+                description={move || item.get().description}
+                selected={move || Some(selected.get())}
+                on_click={move || {
+                    if !dragged.replace(false) {
+                        choose(state, &select_key);
+                    }
+                }}
+                on_activate={move || open(state, &open_key)}
+                on_key={move |press: KeyPress| key_press(state, &press_key, press)}
+                on_text={move |text: String| typeahead(state, &typed_key, &text)}
+            >|handle: CompositeItemHandle| {
+                let face = tile.call(TileHandle {
+                    key: face_key.clone(),
+                    item,
+                    selected,
+                    focused: handle.focused,
+                    hovered: handle.hovered,
+                    active: handle.active,
+                });
+                view! {
+                    <WithMenu face=face menu={tile_menu.clone()} />
                 }
-            }}
-            on_press={move |_: PointerPress| dragged.set(false)}
-            on_drag={drags}
-            on_activate={move || open(state, &open_key)}
-            on_key={move |press: KeyPress| key_press(state, &press_key, press)}
-            on_text={move |text: String| typeahead(state, &typed_key, &text)}
-        >|handle: CompositeItemHandle| {
-            let face = tile.call(TileHandle {
-                key: face_key.clone(),
-                item,
-                selected,
-                focused: handle.focused,
-                hovered: handle.hovered,
-                active: handle.active,
-            });
-            view! {
-                <WithMenu face=face menu={tile_menu.clone()} />
-            }
-        }</CompositeItem>
+            }</CompositeItem>
+        </Interactive>
     }
 }
 
