@@ -456,6 +456,19 @@ impl Root {
             .collect()
     }
 
+    /// The pictures of the children the session's editor places as previews, any number of
+    /// levels deep, each with the app and screen painting it (`Children::pictures`).
+    pub(super) fn session_pictures(&self) -> Vec<(Embedded, ScreenId, u64)> {
+        match &*self.session.borrow() {
+            Some(Session {
+                state: Showing::Running(_),
+                children,
+                ..
+            }) => children.pictures(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Does `act` with the children the session's editor places, while it runs.
     fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
         match &mut *self.session.borrow_mut() {

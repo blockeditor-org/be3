@@ -576,6 +576,19 @@ impl Root {
         self.core.sandbox.surface(instance, surface)
     }
 
+    /// Offers the instance the root spawned with the op `to` a copy of what the surface `surface`
+    /// of its instance `from` shows now, as the image `image` (be-wasm-sandbox-host's
+    /// `Sandbox::offer_surface`): the picture of a preview the host tells its placer of. Answers
+    /// its size in pixels, or None when there was nothing to copy.
+    pub fn offer_surface(&self, from: u64, surface: u32, to: u64, image: u64) -> Option<[u32; 2]> {
+        self.core.sandbox.offer_surface(from, surface, to, image)
+    }
+
+    /// Withdraws the image `image` offered to the instance with the op `to`.
+    pub fn withdraw(&self, to: u64, image: u64) {
+        self.core.sandbox.withdraw(to, image);
+    }
+
     /// Keeps what each surface an app the root spawned let go of showed while `keeps` holds it
     /// (by the instance's op and the surface), and lets go of the rest: the host calls it after
     /// each frame with the surfaces the frame's layer list names, shown or not, so a surface the

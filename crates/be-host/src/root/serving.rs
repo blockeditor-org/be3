@@ -384,6 +384,8 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             &mut editors.windows,
         ));
     }
+    views.extend(editors.unpictured.drain());
+    offer_pictures(root, &editors.shown, &mut editors.pictures);
     views.sort_unstable();
     views.dedup();
     for (instance, editor, view) in views {
@@ -396,7 +398,28 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             .map(|children| {
                 children
                     .iter()
-                    .map(|child| child_status(core, &editors.opened, served, child, by_shell))
+                    .map(|child| {
+                        let mut status =
+                            child_status(core, &editors.opened, served, child, by_shell);
+                        // A preview's picture, once offered to this placer.
+                        if let Some(picture) = &child.picture
+                            && status.preview == ChildPreview::Waiting
+                        {
+                            match editors.pictures.get(&(instance, picture.image)) {
+                                Some(size) => {
+                                    status.preview = ChildPreview::Image(PreviewImage {
+                                        image: picture.image,
+                                        width: size[0],
+                                        height: size[1],
+                                    });
+                                }
+                                None => {
+                                    editors.unpictured.insert((instance, editor, view));
+                                }
+                            }
+                        }
+                        status
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -905,6 +928,12 @@ pub(super) struct Editors {
     /// Places blocks were opened at (a search hit's), held until an editor showing the block
     /// is open.
     pub(super) reveals: crate::reveals::Reveals,
+    /// The pictures of previews offered to the apps placing them (`shown-child.picture`), by
+    /// the placer's instance and the image, with each one's size in pixels.
+    pub(super) pictures: HashMap<(u64, u64), [u32; 2]>,
+    /// The views a preview's picture could not be offered to yet, worded again each frame
+    /// until it is.
+    pub(super) unpictured: HashSet<(u64, u64, u64)>,
 }
 
 /// Forgets what the editor `editor` watched and, for a dialog, what it was opened to run
@@ -1063,6 +1092,41 @@ pub(super) fn windows_restated(
     changed
 }
 
+/// Offers each app placing a preview the picture the root names of it (`shown-child.picture`)
+/// that it was not offered yet, and withdraws those the root no longer names: each a copy of
+/// the surface showing the preview view, which the placer's app imports by the image's id.
+fn offer_pictures(
+    root: &Root,
+    shown: &HashMap<(u64, u64, u64), Vec<be_wasm_root_api::ShownChild>>,
+    pictures: &mut HashMap<(u64, u64), [u32; 2]>,
+) {
+    let mut named: HashSet<(u64, u64)> = HashSet::new();
+    for ((placer, ..), children) in shown {
+        for child in children {
+            let (Some(picture), Some(opened)) = (&child.picture, &child.shown_in) else {
+                continue;
+            };
+            let key = (*placer, picture.image);
+            named.insert(key);
+            if pictures.contains_key(&key) {
+                continue;
+            }
+            if let Some(size) =
+                root.offer_surface(opened.instance, picture.surface, *placer, picture.image)
+            {
+                pictures.insert(key, size);
+            }
+        }
+    }
+    pictures.retain(|(placer, image), _| {
+        let kept = named.contains(&(*placer, *image));
+        if !kept {
+            root.withdraw(*placer, *image);
+        }
+        kept
+    });
+}
+
 /// Said of a child the root shows nothing of and gave no reason for: one whose editor is still
 /// being opened.
 pub(super) const CHILD_OPENING: &str = "the block's editor is opening";
@@ -1071,7 +1135,7 @@ pub(super) const CHILD_OPENING: &str = "the block's editor is opening";
 /// (`host.show-children`): available once an editor shows it, with what its app's manifest
 /// says of that editor (be-host's `status_of`, for its own children). A preview is available
 /// at once, as under be-host (`preview_of`): waiting while its editor opens, then shown in its
-/// place by the root, or drawn as its block's label by its placer when its editor draws none.
+/// placer as a picture, or drawn as its block's label by its placer when its editor draws none.
 pub(super) fn child_status(
     core: &crate::HostCore,
     opened: &HashMap<(u64, u64), OpenedFor>,
@@ -1099,11 +1163,11 @@ pub(super) fn child_status(
             .as_ref()
             .and_then(|(app, editor, _)| app.editor(editor.into_bytes()))
     });
-    let preview = match (child.preview, manifest) {
-        (ShownPreview::None, _) => ChildPreview::Hosted,
-        (ShownPreview::Label, _) => ChildPreview::Label,
-        (ShownPreview::View, Some(_)) => ChildPreview::Composited,
-        (ShownPreview::View, None) => ChildPreview::Waiting,
+    let preview = match child.preview {
+        ShownPreview::None => ChildPreview::Hosted,
+        ShownPreview::Label => ChildPreview::Label,
+        // Its picture, once offered (`offer_pictures`), says it is an image.
+        ShownPreview::View => ChildPreview::Waiting,
     };
     // A dialog (a picker, a rename form, an Export dialog) is available at once, as be-host's
     // own are: its placer shows its frame while its editor opens.

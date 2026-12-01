@@ -42,9 +42,10 @@
 //! editor's content.
 //!
 //! A child placed as a preview runs its editor too, asked for its preview view
-//! (`PREVIEW_SCREEN`, `preview_screen`) and shown under its placer, which leaves a hole for it
-//! once the host says it composites it (`ChildPreview::Composited`), as a passive child is, hit
-//! nowhere. One whose editor draws no preview runs no app: its placer draws its block's label.
+//! (`PREVIEW_SCREEN`, `preview_screen`), but has no layer: its placer draws it as a picture
+//! (`Child::picture`, `shown-child.picture`), a copy of what that view's surface shows that the
+//! host offers the placer's app, named anew each time the view is presented. One whose editor
+//! draws no preview runs no app: its placer draws its block's label.
 //! Promoted (a canvas focusing its card), it keeps its editor, asked for its main view.
 //!
 //! Each child's layer is placed through its placer's (`placed_transform`): turned by its
@@ -85,7 +86,8 @@ use be_sdk_api::{
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
 use be_wasm_root_api::{
-    OpenedIn, PlacedContent, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ViewRect,
+    OpenedIn, PlacedContent, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog,
+    ShownPreview, ViewRect,
     ViewSize, guest::host,
 };
 use uuid::Uuid;
@@ -121,6 +123,19 @@ pub fn main_screen(editor: EditorInstanceId) -> ScreenId {
 pub fn preview_screen_of(editor: EditorInstanceId) -> ScreenId {
     screen_of(editor, PREVIEW_SCREEN)
 }
+
+/// The image a picture of `instance`'s `screen` is offered as, after it was presented
+/// `presents` times: new for each frame, never 0, and within the 48 bits a painting names a
+/// picture by (beui-paint-format's `preview_key`).
+fn picture_id(instance: u64, screen: ScreenId, presents: u64) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    (instance, screen.0, presents).hash(&mut hasher);
+    (hasher.finish() & PICTURE_IDS).max(1)
+}
+
+/// The bits a picture's image id may use.
+const PICTURE_IDS: u64 = (1 << 48) - 1;
 
 /// The most pixels along its longer side a preview is painted at, as be-host's
 /// `preview_scale` caps it.
@@ -990,6 +1005,21 @@ impl Child {
         }
     }
 
+    /// The picture of its editor's preview view its placer draws, while placed as a preview and
+    /// once its editor painted that view: a new image each time the editor presents it.
+    fn picture(&self) -> Option<PreviewPicture> {
+        if self.shown_preview() != ShownPreview::View {
+            return None;
+        }
+        let (app, editor) = self.hosted()?;
+        let screen = preview_screen_of(editor);
+        let (surface, presents) = app.presented(screen)?;
+        Some(PreviewPicture {
+            surface,
+            image: picture_id(app.instance(), screen, presents),
+        })
+    }
+
     /// The size its placer hears it wants, as be-host's status says: the room it took when
     /// placed to fit its content (`fitted`), else the size its editor's content wants, as it
     /// told the shell (`Embedded::intrinsic`), which a canvas fits a new card to.
@@ -1520,6 +1550,7 @@ impl Children {
                             active: takes_input(placement.mode),
                             error: None,
                             preview: ShownPreview::None,
+                            picture: None,
                             intrinsic: report.size.map(|size| ViewSize {
                                 width: size.x,
                                 height: size.y,
@@ -1556,6 +1587,7 @@ impl Children {
                             active: takes_input(placement.mode),
                             error: None,
                             preview: ShownPreview::None,
+                            picture: None,
                             intrinsic: None,
                             menu: Vec::new(),
                         },
@@ -1582,6 +1614,7 @@ impl Children {
                             active: false,
                             error: Some(NOT_SHOWN_YET.to_owned()),
                             preview: ShownPreview::None,
+                            picture: None,
                             intrinsic: None,
                             menu: Vec::new(),
                         },
@@ -1763,6 +1796,7 @@ impl Children {
                         Showing::Opening | Showing::Label | Showing::Shown { .. } => None,
                     },
                     preview: child.shown_preview(),
+                    picture: child.picture(),
                     intrinsic: child.intrinsic(),
                     menu: child.frame_menu(&self.frame_revoked),
                 });
@@ -1794,6 +1828,7 @@ impl Children {
                     active: true,
                     error: None,
                     preview: ShownPreview::None,
+                    picture: None,
                     intrinsic: None,
                     menu: Vec::new(),
                 });
@@ -2547,6 +2582,10 @@ impl Children {
             let Some((app, editor)) = child.hosted() else {
                 continue;
             };
+            // A preview has no layer: its placer's painting holds its picture (`pictures`).
+            if child.previewed() {
+                continue;
+            }
             let screen = child.screen(editor);
             if let (Some(_), Some(layer)) = (app.layer(screen, pos2(0.0, 0.0)), child.layer) {
                 screens.push((app.clone(), screen, layer));
@@ -2559,6 +2598,20 @@ impl Children {
             screens.extend(child.editor.nested.borrow().screens());
         }
         screens
+    }
+
+    /// The picture of every child shown as a preview, any number of levels deep, each with the
+    /// app and screen that paint it: what the root's paintings put where a placer drew the image
+    /// (beui-paint-format's `Painting::with_previews`).
+    pub fn pictures(&self) -> Vec<(Embedded, ScreenId, u64)> {
+        let mut pictures = Vec::new();
+        for child in &self.shown {
+            if let (Some((app, editor)), Some(picture)) = (child.hosted(), child.picture()) {
+                pictures.push((app, preview_screen_of(editor), picture.image));
+            }
+            pictures.extend(child.editor.nested.borrow().pictures());
+        }
+        pictures
     }
 
     /// Asks every child's app for a frame for the frame clock's `now` (`Embedded::frame`), any
@@ -2685,7 +2738,8 @@ impl Children {
             (editor, view) == (screen.instance, screen.view)
         };
         for child in &self.shown {
-            if !child.placed || !placed_in(child.placer, child.view) {
+            // A preview is a picture its placer draws (`Child::picture`), not a layer.
+            if !child.placed || !placed_in(child.placer, child.view) || child.previewed() {
                 continue;
             }
             let Some((app, editor)) = child.hosted() else {

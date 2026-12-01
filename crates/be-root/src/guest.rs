@@ -1,6 +1,7 @@
 //! The root itself, built for the apps' platform alone.
 
 use std::{
+    collections::HashMap,
     cell::{Cell, RefCell},
     future::Future,
     pin::pin,
@@ -2090,6 +2091,7 @@ impl paintings::Guest for Root {
             None => None,
         };
         let session = self.session_screens();
+        let pictures = self.session_pictures();
         let panels = self.panels_painted();
         let mut screens: Vec<_> = own
             .into_iter()
@@ -2118,6 +2120,28 @@ impl paintings::Guest for Root {
                     screens.push((layer.0, painting));
                 }
             }
+            // Each preview's picture, by its image, as its app painted its preview view: put
+            // where its placer drew the image, a few levels deep.
+            let mut pictured = HashMap::default();
+            for (app, screen, image) in pictures {
+                if let Some(painted) = app.paintings().await
+                    && let Ok(painted) = ScreenPaintings::decode(&painted)
+                    && let Some((_, painting)) = painted
+                        .screens
+                        .into_iter()
+                        .find(|(painted, _)| *painted == screen.0)
+                {
+                    pictured.insert(image, painting);
+                }
+            }
+            if !pictured.is_empty() {
+                screens = screens
+                    .into_iter()
+                    .map(|(layer, painting)| {
+                        (layer, with_pictures(painting, &pictured, NESTED_PICTURES))
+                    })
+                    .collect();
+            }
             ScreenPaintings {
                 screens,
                 overflows: Vec::new(),
@@ -2125,6 +2149,22 @@ impl paintings::Guest for Root {
             .encode()
         })
     }
+}
+
+/// How many levels of previews inside previews a painting shows (be-host's own
+/// `NESTED_PAINTINGS`).
+const NESTED_PICTURES: usize = 8;
+
+/// `painting` with each preview picture it draws replaced by what `pictured` says that picture
+/// painted, and theirs in turn, `depth` levels deep.
+fn with_pictures(painting: Painting, pictured: &HashMap<u64, Painting>, depth: usize) -> Painting {
+    painting.with_previews(|image| {
+        let picture = pictured.get(&image)?.clone();
+        Some(match depth {
+            0 => picture.with_previews(|_| None),
+            _ => with_pictures(picture, pictured, depth - 1),
+        })
+    })
 }
 
 pub struct Embedder {

@@ -173,6 +173,9 @@ struct State {
     pass: u64,
     /// What each screen showed when the app last painted it.
     painted: HashMap<ScreenId, ScreenPlacement>,
+    /// How many times the app presented each screen, which names each picture of a preview
+    /// anew (`Embedded::presented`).
+    presents: HashMap<ScreenId, u64>,
     /// The screen each surface showed when last painted, kept once the screen goes, so the
     /// release of a press on it still reaches the app.
     surfaces: HashMap<u32, ScreenPlacement>,
@@ -592,6 +595,7 @@ impl Embedded {
             now,
             pass: 0,
             painted: HashMap::default(),
+            presents: HashMap::default(),
             surfaces: HashMap::default(),
             windows: HashMap::default(),
             window_changes: 0,
@@ -909,6 +913,14 @@ impl Embedded {
     /// The layer showing `screen` with its top left at `origin` in its window's points, once
     /// the app painted it: the surface it painted, by handle, scaled from its pixels to the
     /// screen's points. Its id is the same every frame for the same instance and screen.
+    /// The surface its screen `screen` was last painted on, and how many times it was presented,
+    /// once it was: what a picture of a preview names (be-sdk-root's `Children`).
+    pub fn presented(&self, screen: ScreenId) -> Option<(u32, u64)> {
+        let state = self.state.borrow();
+        let surface = state.painted.get(&screen)?.surface;
+        Some((surface, state.presents.get(&screen).copied().unwrap_or_default()))
+    }
+
     pub fn layer(&self, screen: ScreenId, origin: Pos2) -> Option<Layer> {
         self.state.borrow().layer(self.instance, screen, origin)
     }
@@ -2073,6 +2085,7 @@ impl State {
                     self.run.holds.heard_painted(presented.sequence);
                     for placement in presented.painted {
                         self.surfaces.insert(placement.surface, placement.clone());
+                        *self.presents.entry(placement.screen).or_default() += 1;
                         self.painted.insert(placement.screen, placement);
                     }
                 }

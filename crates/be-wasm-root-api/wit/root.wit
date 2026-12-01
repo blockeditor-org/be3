@@ -1251,6 +1251,12 @@ interface host {
         error: option<string>,
         /// How the root shows a child placed as a preview.
         preview: shown-preview,
+        /// For a child placed as a preview whose editor painted its preview
+        /// view, the picture of it its placer draws: the host offers the
+        /// placer's app a copy of what that surface shows as this image (the
+        /// app protocol's `child-preview.image`). The root names a new image
+        /// each time the editor presents the view anew.
+        picture: option<preview-picture>,
         /// The size it wants, in its placer's view's points: for a child placed
         /// to fit its content (`child-placement.fit`), the room it took once
         /// it drew, else the size its editor's content wants, as it told the
@@ -1268,13 +1274,23 @@ interface host {
         menu: list<u8>,
     }
 
+    /// A picture of a child's preview view (`shown-child.picture`).
+    record preview-picture {
+        /// The surface of the instance `shown-child.shown-in` names that
+        /// shows the preview view, as its app presented it last.
+        surface: u32,
+        /// The image the placer's app imports it as (`import-texture`), new
+        /// for each frame the view is presented with.
+        image: u64,
+    }
+
     /// How the root shows a child placed as a preview (the app protocol's
     /// `child-mode.preview`).
     enum shown-preview {
         /// It is not placed as one: the root runs its editor where it is.
         none,
-        /// The root shows its editor's preview view in its place, under its
-        /// placer, which leaves a hole for it once told it is available.
+        /// Its editor's preview view, which its placer draws as a picture
+        /// (`shown-child.picture`) once the editor painted it.
         view,
         /// Its editor draws no preview, so its placer draws the block's
         /// name in its place.
