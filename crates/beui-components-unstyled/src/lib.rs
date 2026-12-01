@@ -12,6 +12,7 @@ pub mod color_area;
 pub mod color_input;
 pub mod color_picker;
 pub mod color_wheel;
+pub mod combo_box_trigger;
 pub mod command_palette;
 pub mod container;
 pub mod context_menu;
@@ -151,6 +152,7 @@ pub use scrollbar::{
 pub use search_list::{
     SearchList, SearchListApi, SearchRowHandle, fuzzy_score, rank, substring_score,
 };
+pub use combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerApi, ComboBoxTriggerHandle};
 pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
 pub use sheet::{ModalSheet, Sheet, SheetGripHandle};
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};

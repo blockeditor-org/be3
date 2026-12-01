@@ -1384,7 +1384,7 @@ fn OpenableFiles() -> NodeId {
                 selected={selected}
                 on_click={move || chosen.set(index)}
                 on_activate={move || opened.set(format!("Opened {name}"))}
-            >|handle: ButtonHandle|
+            >|handle: CompositeItemHandle|
                 <FileRowFace handle selected name />
             </unstyled::ListRow>
         }
@@ -1405,8 +1405,8 @@ fn OpenableFiles() -> NodeId {
 
 #[sample]
 #[component]
-fn FileRowFace(handle: ButtonHandle, selected: Memo<bool>, name: &'static str) -> NodeId {
-    let ButtonHandle {
+fn FileRowFace(handle: CompositeItemHandle, selected: Memo<bool>, name: &'static str) -> NodeId {
+    let CompositeItemHandle {
         hovered, focused, ..
     } = handle;
     let fill = create_memo(move || match (selected.get(), hovered.get()) {

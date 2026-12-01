@@ -35,7 +35,7 @@ fn a_select_opened_with_a_key_shows_the_keyboard_for_its_search() {
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(trigger)
+            .api::<unstyled::ComboBoxTriggerApi>(trigger)
             .focused()
             .get()
     );

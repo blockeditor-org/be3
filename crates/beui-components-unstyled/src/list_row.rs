@@ -1,48 +1,45 @@
-use accesskit::{Node, Role};
+use accesskit::Role;
 
-use crate::button::{Button, ButtonHandle};
+use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Key, KeyPress, PointerPress};
 
-/// A selectable row: a click reports `on_click`, and, while `activates`, a
-/// double click or Enter reports `on_activate` (Space only clicks).
+/// A selectable row: a press or Space reports `on_click`, and, while `activates`, a double
+/// press or Enter reports `on_activate`. A `CompositeItem` read as a selected or unselected
+/// list box option. A row stands alone, its own Tab stop: its `Roving` holds it alone.
 #[component]
 pub fn ListRow(
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = false)] selected: Prop<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = true)] activates: bool,
-    #[prop(children)] content: Render<ButtonHandle, NodeId>,
+    #[prop(children)] content: Render<CompositeItemHandle, NodeId>,
     on_click: Callback<()>,
     on_activate: Callback<()>,
 ) -> NodeId {
-    let selected = create_memo(move || selected.get());
-    let accessibility = create_memo(move || {
-        let mut node = Node::new(Role::Button);
-        node.set_selected(selected.get());
-        node
-    });
+    let disabled = create_memo(move || disabled.get());
+    let roving = Roving::new(
+        create_memo(|| vec![()]),
+        create_memo(|| None),
+        RovingOptions {
+            disabled: Some(Func::new(move |()| disabled.get())),
+            ..RovingOptions::default()
+        },
+    );
+    let on_activate = match activates {
+        true => on_activate,
+        false => Callback::empty(),
+    };
     view! {
-        <Button
+        <CompositeItem
+            roving
+            item_key=()
+            role=Role::ListBoxOption
             label
-            accessibility
-            disabled
+            selected={move || Some(selected.get())}
+            cursor=beui_view::types::CursorIcon::PointingHand
             on_click={on_click}
-            on_click_at={move |press: PointerPress| {
-                if press.clicks >= 2 {
-                    on_activate.call(());
-                }
-            }}
-            on_key={move |press: KeyPress| {
-                if !activates || press.key != Key::Enter {
-                    return false;
-                }
-                if press.pressed {
-                    on_activate.call(());
-                }
-                true
-            }}
+            on_activate={on_activate}
             content
         />
     }

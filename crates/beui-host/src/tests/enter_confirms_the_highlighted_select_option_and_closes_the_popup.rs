@@ -52,7 +52,7 @@ fn enter_confirms_the_highlighted_select_option_and_closes_the_popup() {
     assert!(
         harness
             .document()
-            .api::<unstyled::ButtonApi>(trigger)
+            .api::<unstyled::ComboBoxTriggerApi>(trigger)
             .focused()
             .get()
     );
