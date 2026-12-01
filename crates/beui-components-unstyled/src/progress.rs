@@ -25,9 +25,14 @@ pub struct ProgressHandle {
 pub fn Progress(
     value: Prop<Option<f32>>,
     #[prop(default = String::new())] label: Prop<String>,
+    /// The most the value goes to (past 1 for a volume boosted past full); more is held
+    /// at this.
+    #[prop(default = 1.0)]
+    most: Prop<f32>,
     #[prop(children)] content: Render<ProgressHandle, NodeId>,
 ) -> NodeId {
-    let value = create_memo(move || value.get().map(|value| value.clamp(0.0, 1.0)));
+    let most = create_memo(move || most.get().max(0.0));
+    let value = create_memo(move || value.get().map(|value| value.clamp(0.0, most.get())));
     let indeterminate = create_memo(move || value.with(Option::is_none));
     let phase = create_signal(RESTING_PHASE);
     component_accessibility(create_memo(move || {
@@ -40,7 +45,7 @@ pub fn Progress(
             Some(value) => {
                 node.set_numeric_value(value.into());
                 node.set_min_numeric_value(0.0);
-                node.set_max_numeric_value(1.0);
+                node.set_max_numeric_value(most.get().into());
             }
             None => node.set_busy(),
         }
