@@ -2782,6 +2782,24 @@ Each step lands on its own.
      - randomness: WASI `random_get` from the OS, rather than the pure guests' seeded stream.
      Tested with a guest that opens a socket and a request to a local server, sleeps on a
      driven clock and writes a file in its preopen, and is refused each when not granted.
+     Built: the WIT is `be3:capabilities` (`net`'s `socket` resource and `fetch`, read whole
+     up to a limit, and `timers.sleep-until`); `sandbox.config` gained `grants` (`net`,
+     `timers`, `files(name)`), which the root's `Server` gives as its host lets it
+     (`Server::with_capabilities`: a `Net` and the directory the files grants are kept in),
+     and which no app and no module from bytes is given. be-wasm-host's `capabilities::Capable`
+     answers them on the instance's thread, stepping it itself when an answer arrives
+     (`HostSteps`, `Event::Ran`); `Net` is be-block-client's `net::Native` natively, over its
+     own transport (`transport::native::socket` and `exchange`, which now answer any header
+     and any status). Timers count on the monotonic clock WASI reads to guests, not yet the
+     frame clock, so drive's stopped clock does not reach a granted instance: 5d brings the
+     frame clock's time across when the stack needs it. be-host does not yet let its root
+     grant anything (5g plugs `Native` and the data directory into the root's `Server`, in
+     `src/root.rs`). Tested by be-wasm-sandbox-host's
+     `a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner`,
+     `an_instance_is_refused_what_it_was_not_granted`,
+     `an_app_may_not_grant_its_workers_capabilities` and `a_module_from_bytes_is_granted_nothing`
+     (over a loopback `Net`, with `be-wasm-capabilities-testing` as the guest), and
+     be-block-client's `net::tests` against servers on this machine.
    - 5b. The same on the web: the instance's worker serves `net` with the browser's WebSocket
      and `fetch` (refusing headers the browser refuses), `timers` with `setTimeout` on the
      page's clock, and files as WASI on OPFS through sync access handles in the worker itself,

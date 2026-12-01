@@ -111,7 +111,26 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   the host's device: the root names what one presented in its layer list as
   `Surface::Screen { instance, surface }`, `instance` being the op of its
   `instance` resource, and `Root::surface` answers the texture for it, which
-  never leaves the GPU. The input remapper runs on
+  never leaves the GPU. The root's `Server` may also grant a staged app's
+  instance capabilities (`grant`s in its `config`; plans/host_as_platform_adapter.md, 5a),
+  which the host lets it give with `Server::with_capabilities`; an app's server refuses
+  every grant (`APPS_GRANT_NOTHING`) and a module from bytes is granted nothing
+  (`MODULES_ARE_GRANTED_NOTHING`). `files(name)` preopens a directory kept under the
+  host's (made if need be) as `/data` (`Host::with_files`); `net` and `timers` are
+  `be3:capabilities` (`crates/be-wasm-capabilities-api`), answered on the instance's own
+  thread by be-wasm-host's `capabilities::Capable`, which wraps the guest the thread runs:
+  of what the guest sends, frames starting a capability call, and the cancels and
+  credits of those ops, go to a host connection of its own, the rest on to the spawner, so
+  the spawner never sees them. Answers arrive from other threads (a socket's, a request's,
+  the one `wasm timers` thread firing sleeps on the monotonic clock WASI reads to guests)
+  into its inbox, which asks the thread for a step of its own (`HostSteps`); such a step
+  reaches the spawner's `Worker` as `Event::Ran`, which counts as no step in flight. An instance granted
+  anything has every capability call answered so; a call to a capability not granted is refused (`OpError::Denied`, and a socket that says
+  `NOT_GRANTED` when asked whether it opened). The network itself is a `Net` the host
+  plugs in (`be_wasm_capabilities_api::host`): natively be-block-client's `net::Native`,
+  over the same WebSockets and requests as its own connections, `wss:` and `https:`
+  anywhere and `ws:` and `http:` only to this machine. The web grants nothing yet
+  (`NO_GRANTS_YET`). The input remapper runs on
   `be_wasm_host::sandbox` (guides/desktop/login_session.md, Input remaps). In
   the browser the same `Server` answers an app from be-wasm-sandbox-host's `web`
   half: each instance is a web worker of its own (`WebGuest`), started from the

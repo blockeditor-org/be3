@@ -50,10 +50,6 @@ impl Grants {
         self.net.is_none() && !self.timers && self.files.is_none()
     }
 
-    /// Whether it grants any capability answered over the instance's frames (all but files).
-    fn answers_calls(&self) -> bool {
-        self.net.is_some() || self.timers
-    }
 }
 
 /// An answer that came back from another thread, waiting for the guest's next step.
@@ -412,8 +408,8 @@ impl Serving {
 }
 
 /// A guest run with what its spawner granted it: its capability calls are answered here, on its
-/// own thread, and only its other frames reach the spawner. With nothing to answer over frames it
-/// passes everything through.
+/// own thread, and only its other frames reach the spawner. One granted nothing passes everything
+/// through.
 pub(crate) struct Capable<R> {
     guest: R,
     serving: Option<Serving>,
@@ -421,9 +417,9 @@ pub(crate) struct Capable<R> {
 
 impl<R> Capable<R> {
     pub(crate) fn new(guest: R, grants: Grants) -> Self {
-        let serving = grants
-            .answers_calls()
-            .then(|| Serving::new(grants, Inbox::default()));
+        // Any grant at all answers every capability call here, refusing those not granted, so
+        // none reaches a spawner that may not speak them.
+        let serving = (!grants.is_empty()).then(|| Serving::new(grants, Inbox::default()));
         Self { guest, serving }
     }
 
