@@ -27,6 +27,7 @@ fn main_request() -> ScreenRequest {
         docked: false,
         anchor_space: None,
         fit: false,
+        view_frame: None,
     }
 }
 

@@ -104,6 +104,7 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
             docked: false,
             anchor_space: None,
             fit: false,
+            view_frame: None,
         }]),
         Delivery::Configure(1),
     ] {

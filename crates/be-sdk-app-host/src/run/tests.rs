@@ -131,5 +131,6 @@ fn screen_request(screen: ScreenId) -> ScreenRequest {
         docked: false,
         anchor_space: None,
         fit: false,
+        view_frame: None,
     }
 }

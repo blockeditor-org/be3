@@ -75,6 +75,7 @@ impl Floating {
             }),
             fit: false,
             origin: None,
+            view_frame: None,
         }
     }
 }

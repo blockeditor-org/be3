@@ -69,6 +69,7 @@ fn screen(screen: ScreenId, instance: EditorInstanceId) -> ScreenRequest {
         docked: false,
         anchor_space: None,
         fit: false,
+        view_frame: None,
     }
 }
 

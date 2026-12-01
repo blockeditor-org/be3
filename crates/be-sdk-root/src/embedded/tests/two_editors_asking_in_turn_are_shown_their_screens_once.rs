@@ -24,6 +24,7 @@ fn screen(editor: u64, screen: u64) -> ScreenRequest {
         anchor_space: None,
         fit: false,
         origin: None,
+        view_frame: None,
     }
 }
 

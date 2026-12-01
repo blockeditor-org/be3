@@ -1175,6 +1175,7 @@ fn screen() -> ScreenRequest {
         anchor_space: None,
         fit: false,
         origin: None,
+        view_frame: None,
     }
 }
 
