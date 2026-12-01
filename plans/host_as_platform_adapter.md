@@ -2822,8 +2822,29 @@ Each step lands on its own.
                  Not looked into yet.
                - `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it` failed once (its
                  zoom-in moved nothing) and passed run alone.
-             - The other groups of 4g7g2d's list (from the canvas tool bars on) are not
-               looked at yet.
+             - The canvas tool bars and zoom bar (the second group). Under the root a bar
+               dragged by its grip goes where it is dropped and paints there (docked along the
+               left edge, in the band the workspace draws), but its accessibility tree is gone
+               from then on, so `#infinite-canvas.dock` / `#editor.zoom_bar` are not found: the
+               root's grafts of the canvas's bar screens are kept and the root still grafts each
+               of them, but no description reaches it for the moved bar after the drop (the
+               updates it holds have the root node only). While carried the workspace places
+               the bar at the origin, 449x40, then in the band. Not found yet whether the app
+               describes the bar's view anew when it moves (be-sdk's `merge_tree`, a view
+               remounted) or the root's `Graft` drops what an update replaces. These still run
+               be-host's own UI:
+               `a_canvas_tool_bar_dragged_by_its_grip_goes_where_it_is_dropped_and_stays_there`,
+               `a_canvas_tool_bar_popped_out_lifts_out_of_its_window_and_follows_its_grip`,
+               `the_canvas_zoom_bar_floats_at_any_corner_and_stays_there`.
+             - A correction for the first group's Left: be-host also hands a frame-taking child
+               its place (`view_rect ∩ clip`) as its view, and routes its moves to the camera
+               above (`CameraOwner`): measured under `--own-ui`, an inner canvas's new text asks
+               the outer camera Pan(0,-37) then Pan(0,-24) and stops, where under the root it
+               asks (5.5,-37), (3.7,-24) again every frame, its laid view moving with each pan.
+               So the root's placed view for a frame-taking child, or how it moves, differs from
+               be-host's Camera (`shown = content`, `scale` = its width over the intrinsic
+               width), which is where to look.
+             - The other groups of 4g7g2d's list (from the keyboard on) are not looked at yet.
            With counterparts (whose paintings need not match be-host's since 4g7g2d): the
            desktop shell, F6 between views, the lock screen on Super+L (4g7g1), the groups
            4g7g2a and 4g7g2b built, and the palette. The test
