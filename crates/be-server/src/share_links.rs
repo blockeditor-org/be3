@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use be_block::LinkSharing;
-use be_block_graph::{Access, BlockGraph, BlockNode};
+use be_block_graph::{Access, BlockGraph};
 use be_block_keys::{Admits, Level, SigningPublic};
 use be_block_protocol::{
     ErrorCode, KeyKind, LinkAdmits, OrganizationKind, OrganizationRole, ShareLink, ShareLinkRow,
@@ -188,7 +188,7 @@ impl ServerStore {
             if graph.owner_only_root(block).is_some()
                 || graph
                     .get(block)
-                    .is_some_and(BlockNode::takes_parent_access)
+                    .is_some_and(|node| crate::blocks::held_kind(node.content_type).is_some())
             {
                 return Err(refused(
                     "this block is shared with no one, so it has no share link",

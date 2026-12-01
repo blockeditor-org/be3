@@ -33,6 +33,24 @@ async fn create_thumbnail(
     (block, response)
 }
 
+fn refused_with<T: std::fmt::Debug>(response: &Result<T, Error>, message: &str) -> bool {
+    matches!(response, Err(error) if error.code == ErrorCode::InvalidRequest && error.message.contains(message))
+}
+
+/// Asks for a share link to `block`, with a record the server never reads if it refuses first.
+async fn share_link(client: &mut TestClient, block: Uuid) -> Result<(), Error> {
+    client
+        .call(|peer| {
+            peer.write::<()>(be_block_protocol::Op::CreateShareLink {
+                link: Uuid::new_v4(),
+                block,
+                sealed: vec![0; 32],
+                signed: vec![0; 32],
+            })
+        })
+        .await
+}
+
 async fn refer(
     client: &mut TestClient,
     block: Uuid,
@@ -122,18 +140,45 @@ async fn a_thumbnail_takes_exactly_the_access_of_the_block_it_pictures() {
         "a block took a second thumbnail: {created:?}"
     );
 
-    // It stays under the block it pictures, even when its owner moves it.
-    for target in [other, folder] {
+    // It stays under the block it pictures, even when its owner moves it, and is never
+    // detached, where its author's Manage would outlive their access to the block.
+    for target in [
+        BlockParent::Block(other),
+        BlockParent::Block(folder),
+        BlockParent::Detached,
+    ] {
         let moved = owner
-            .move_keyed(thumbnail, BlockParent::Block(target), KeySet::default())
+            .move_keyed(thumbnail, target, KeySet::default())
             .await;
         assert!(
-            matches!(&moved, Err(error) if error.message.contains("stays under the block it belongs to")),
-            "a thumbnail moved under another block: {moved:?}"
+            refused_with(&moved, "stays under the block it belongs to"),
+            "a thumbnail moved from under its block: {moved:?}"
         );
     }
+    let moved = editor
+        .move_keyed(thumbnail, BlockParent::Detached, KeySet::default())
+        .await;
+    assert!(moved.is_err(), "its author detached a thumbnail: {moved:?}");
+    let linked = share_link(&mut owner, thumbnail).await;
+    assert!(
+        matches!(&linked, Err(error) if error.message.contains("has no share link")),
+        "a thumbnail took a share link: {linked:?}"
+    );
     let (_, created) = create_thumbnail(&mut owner, Uuid::nil()).await;
     assert!(created.is_err(), "a thumbnail was made under no block: {created:?}");
+
+    // Trashing the block takes its thumbnail with it: those who read it through the folder
+    // read neither any more.
+    let trashed = owner
+        .move_keyed(note, BlockParent::Detached, KeySet::default())
+        .await;
+    assert!(matches!(trashed, Ok(())), "{trashed:?}");
+    let read = viewer.try_read_block(thumbnail).await;
+    assert!(
+        read.is_err(),
+        "a trashed block's thumbnail stayed readable through the folder: {read:?}"
+    );
+    assert_eq!(owner.read_block(thumbnail).await.parent, Some(BlockParent::Block(note)));
 
     harness.stop().await;
 }

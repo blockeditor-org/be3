@@ -302,7 +302,7 @@ fn require_descends(expected: Option<CommitId>, parents: &[CommitId]) -> Result<
 
 /// What a block of `content_type` that belongs to its parent is called, as a refusal names it:
 /// a search index or a thumbnail (`BlockNode::takes_parent_access`), else None.
-fn held_kind(content_type: Uuid) -> Option<&'static str> {
+pub(crate) fn held_kind(content_type: Uuid) -> Option<&'static str> {
     match content_type {
         SEARCH_INDEX_TYPE => Some("search index"),
         THUMBNAIL_TYPE => Some("thumbnail"),
@@ -1717,12 +1717,13 @@ impl ServerStore {
                 ));
             }
             let node = graph.get(block).ok_or(ServerError::Corrupt)?;
-            if let Some(kind) = held_kind(node.content_type)
-                && parent != BlockParent::Detached
-            {
+            if let Some(kind) = held_kind(node.content_type) {
                 // It belongs to the block it was made under, and takes that block's access:
                 // moving a search index under another block would read that tree's text as the
                 // new parent's, and a thumbnail would show the old block as the new one.
+                // Detached, it would take no parent's access, and its author's Manage would
+                // outlive their access to the block: it goes only with its block (trashed with
+                // it, or dropped from its references).
                 if node.parent != parent {
                     return Err(ServerError::Refused(
                         ErrorCode::InvalidRequest,
@@ -2345,7 +2346,7 @@ impl ServerStore {
             require_manage(graph, &visibility(identity), block)?;
             let fixed = node.owner_only
                 || graph.owner_only_root(block).is_some()
-                || node.takes_parent_access()
+                || held_kind(node.content_type).is_some()
                 || node.is_edit_kind()
                 || node.unfiled()
                 || be_block::holds_owner_only(node.content_type);

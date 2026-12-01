@@ -17,6 +17,7 @@ mod a_file_name_must_work_on_every_system;
 mod a_folder_is_written_as_files_and_directories;
 mod a_rename_on_disk_moves_the_same_block;
 mod a_skipped_block_is_never_deleted_or_replaced;
+mod a_thumbnail_is_never_a_file;
 mod a_type_that_merges_by_parts_merges_edits_on_both_sides;
 mod deletions_reach_the_other_side;
 mod edits_on_both_sides_merge_and_clashes_keep_both;
