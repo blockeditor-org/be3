@@ -608,15 +608,22 @@ names the organization's head in its signed record (`EscrowKey::head`).
   (`Peer::answered`). A lowering the log holds landed. One it does not hold
   never did, or the server withholds it: when it still follows the log as
   served (its previous entry is the head, and its signer may make it there,
-  `Checked::extend`), the op is sent again, and the mark stays until that write
+  `Checked::extend`, with the authority its records cite read too, the
+  organization's log for an administrator's revocation in a block they hold
+  nothing in), the op is sent again, and the mark stays until that write
   settles (`Peer::resend`); the server answers an op whose records its logs
   hold already as done (`be_server::access::holds_records`), so one that landed
   meanwhile lands once, and a withholding server gets the lowering awaited, so
-  the log stays withheld. One that no longer follows the log (someone changed
-  it first) cannot land: nothing is sent, the person is told the change did not
-  go through (`Peer::take_unlowered`, a host notice), and from then the log is
-  judged as served, as it is once a read finds every lowering held. So the person
-  is never left believing in a revocation the server never made. Each mark has a generation, and a read captures
+  the log stays withheld. A read that sent one again reads the log once more,
+  sending nothing then. One that no longer follows the log (who may open it
+  changed first) cannot land: nothing is sent, and from then the log is judged
+  as served, as it is once a read finds every lowering held. An op lands whole
+  or not at all, so once one is settled (held, landed sent again, refused, or no
+  longer following) it leaves the unsure row of every log it lowers, and the
+  person, told the change failed when its answer was lost, is told how it
+  ended, for each of those logs: it went through after all, or did not and needs
+  making again (`Peer::take_lowerings`, a host notice, or a line from `be`). So
+  the person is never left believing in a revocation the server never made. Each mark has a generation, and a read captures
   it before it is sent (`KeyBook::is_unsure`): a read captured under an older
   mark, or answered while a lowering to the log is in flight, clears nothing,
   as it may have been answered before that lowering landed. Until a read

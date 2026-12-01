@@ -355,6 +355,19 @@ pub enum Reconciled {
     },
 }
 
+/// How a lowering this device made ended, once its write's answer was lost and a read settled
+/// it (`Peer::take_lowerings`), by a log it lowered someone in: a block's, or the
+/// organization's under its id.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Lowering {
+    /// It went through after all: the write landed, or sent again, it did.
+    WentThrough(Uuid),
+    /// It did not go through: by the time a read showed it missing, who may open the log had
+    /// changed, so it no longer followed it, or the server refused it sent again. Whom it
+    /// lowered keeps what they had; the person makes the change again.
+    DidNotGoThrough(Uuid),
+}
+
 /// Keys arrived: what was found missing is asked for again, and a search under way as they
 /// did asks once more (`Peer::arrivals`).
 fn keys_arrived(tried: &Mutex<HashSet<Uuid>>, arrived: &std::sync::atomic::AtomicU64) {
@@ -443,10 +456,9 @@ pub struct Peer<S: ObjectStore> {
     /// answers sends again each op the log as served does not hold (`resend`). A row the refs
     /// failed to clear outlives its need, which costs a read and nothing more.
     unsure_rows: Mutex<HashSet<Uuid>>,
-    /// The logs a lowering this device made did not go through to, found when a read showed it
-    /// missing and it no longer followed the log as served (`answered`), or its log refused it
-    /// when sent again (`resend`): for the host to tell the person (`take_unlowered`).
-    unlowered: Mutex<Vec<Uuid>>,
+    /// What became of each lowering this device made whose write went unanswered, once a read
+    /// settled it (`answered`, `resend`): for the host to tell the person (`take_lowerings`).
+    lowerings: Mutex<Vec<Lowering>>,
     /// How far this device's clock reads past `now_milliseconds` (`local_now`): a test's fast
     /// clock, beside a server in the same process that reads the true one.
     #[cfg(test)]
@@ -661,12 +673,26 @@ impl<S: ObjectStore> Peer<S> {
         std::mem::take(&mut *self.settled_here.lock().unwrap())
     }
 
-    /// The logs (a block's, or the organization's under its id) a lowering this device made
-    /// did not go through to, since this was last asked: its write's answer was lost, and by
-    /// the time a read showed it missing, someone had changed the log first, so it was not sent
-    /// again. Whom it lowered keeps what they had; the person makes the change again.
-    pub fn take_unlowered(&self) -> Vec<Uuid> {
-        std::mem::take(&mut *self.unlowered.lock().unwrap())
+    /// What became of each lowering this device made whose write's answer was lost, by every
+    /// log it lowered someone in, since this was last asked, each once: the person was told the
+    /// change failed, so is told how it ended (`Lowering`).
+    pub fn take_lowerings(&self) -> Vec<Lowering> {
+        let mut seen = HashSet::new();
+        let mut taken = std::mem::take(&mut *self.lowerings.lock().unwrap());
+        taken.retain(|lowering| seen.insert(*lowering));
+        taken
+    }
+
+    /// Tells, for every log `op` lowers someone in, that the lowering it carries went through
+    /// or did not (`take_lowerings`).
+    fn tell_lowered(&self, op: &be_block_protocol::Op, went_through: bool) {
+        let mut lowerings = self.lowerings.lock().unwrap();
+        for log in lowered_logs(op) {
+            lowerings.push(match went_through {
+                true => Lowering::WentThrough(log),
+                false => Lowering::DidNotGoThrough(log),
+            });
+        }
     }
 
     fn assemble(
@@ -753,7 +779,7 @@ impl<S: ObjectStore> Peer<S> {
             log_reads: Mutex::new(HashSet::new()),
             withheld_drains: Mutex::new(HashMap::new()),
             unsure_rows: Mutex::new(HashSet::new()),
-            unlowered: Mutex::new(Vec::new()),
+            lowerings: Mutex::new(Vec::new()),
             #[cfg(test)]
             clock_ahead: std::sync::atomic::AtomicI64::new(0),
             #[cfg(test)]
@@ -1166,7 +1192,7 @@ impl<S: ObjectStore> Peer<S> {
             let Ok(read) = self.served_access_held(Some(escrowed.block)).await else {
                 continue;
             };
-            let Ok(around) = self.logs_around(escrowed.block, &read.steps).await else {
+            let Ok(around) = self.logs_around(escrowed.block, &[&read.steps]).await else {
                 continue;
             };
             let kept = self
@@ -2891,10 +2917,38 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         pinned: be_block_keys::EntryHash,
     ) -> Result<(Vec<be_block_keys::Step>, be_block_keys::Checked), ClientError> {
-        let unsure = self.keys.is_unsure(block);
+        let (taken, resent) = Box::pin(self.checked_rooted_once(block, pinned, true)).await?;
+        if !resent {
+            return Ok(taken);
+        }
+        // Read once more, so what is answered holds what was sent again; only once, sending
+        // nothing again, so a server that keeps serving the log short reads no further here.
+        Ok(Box::pin(self.checked_rooted_once(block, pinned, false)).await?.0)
+    }
+
+    /// One read of `checked_rooted`, and whether it sent a lowering again that landed
+    /// (`answered`, `resend`): only with `resending`, else it leaves any unsure mark for the
+    /// next read to answer.
+    async fn checked_rooted_once(
+        &self,
+        block: Uuid,
+        pinned: be_block_keys::EntryHash,
+        resending: bool,
+    ) -> Result<((Vec<be_block_keys::Step>, be_block_keys::Checked), bool), ClientError> {
+        let unsure = self.keys.is_unsure(block).filter(|_| resending);
         let read = self.served_access_held(Some(block)).await?;
-        let around = match cites(&read.steps) {
-            true => self.logs_around(block, &read.steps).await?,
+        // The authority an entry sent again cites is read too, though the log as served cites
+        // none: an administrator's revocation in a block they hold nothing in names the
+        // organization's log (`authority_outside`).
+        let unsent: Vec<be_block_keys::Step> = match unsure {
+            Some(_) => unsent_entries(&self.refs.unsent_lowerings(block), block)
+                .into_iter()
+                .map(be_block_keys::Step::Entry)
+                .collect(),
+            None => Vec::new(),
+        };
+        let around = match cites(&read.steps) || cites(&unsent) {
+            true => self.logs_around(block, &[&read.steps, &unsent]).await?,
             false => Around::default(),
         };
         // Checked on from what this device kept, when the log still reaches it: only the
@@ -2918,11 +2972,8 @@ impl<S: ObjectStore> Peer<S> {
         let resend = self.answered(block, unsure, &taken.1, |entries| {
             around.extends(self.organization, block, &taken.1, entries)
         });
-        if self.resend(block, resend).await {
-            // Read once more, so what is answered holds what was sent again.
-            return Box::pin(self.checked_rooted(block, pinned)).await;
-        }
-        Ok(taken)
+        let resent = self.resend(resend).await;
+        Ok((taken, resent))
     }
 
     /// Notes that a read of `log` answered, serving it as `served`: when it was unsure of a
@@ -2933,7 +2984,8 @@ impl<S: ObjectStore> Peer<S> {
     /// not hold never did (or the server withholds it): when it still follows the log as
     /// served (`extends`: its previous entry is the head, and its signer may make it there) it
     /// is answered for sending again (`resend`), and the mark stays until that write settles;
-    /// when it does not, it cannot land, and the person is told (`take_unlowered`). With none
+    /// when it does not, it cannot land. Either way, the person is told how it ended, for every
+    /// log it lowered (`take_lowerings`), and it leaves those logs' unsure rows. With none
     /// to send again the mark goes, and from now the log is judged by what it serves
     /// (`KeyBook::answered`). A read sent before the mark, or before a newer one, may have been
     /// answered before the append landed, so it settles nothing.
@@ -2953,19 +3005,15 @@ impl<S: ObjectStore> Peer<S> {
         }
         let mut resend = Vec::new();
         for op in self.refs.unsent_lowerings(log) {
-            let entries: Vec<be_block_keys::Entry> = op
-                .log_records()
-                .into_iter()
-                .filter_map(|record| be_block_keys::Entry::decode(record).ok())
-                .filter(|entry| entry.log == log.into_bytes())
-                .collect();
-            if entries.iter().all(|entry| served.holds(&entry.hash())) {
+            let entries = unsent_entries(std::slice::from_ref(&op), log);
+            // One op lands whole or not at all, in every log it carries records to.
+            let landed = entries.iter().all(|entry| served.holds(&entry.hash()));
+            if !landed && extends(&entries) {
+                resend.push(op);
                 continue;
             }
-            match extends(&entries) {
-                true => resend.push(op),
-                false => self.unlowered.lock().unwrap().push(log),
-            }
+            self.tell_lowered(&op, landed);
+            self.forget_unsent(&op, log);
         }
         if !resend.is_empty() {
             // Only what is sent again stays kept: what landed, or cannot, has nothing to send.
@@ -2982,20 +3030,39 @@ impl<S: ObjectStore> Peer<S> {
         Vec::new()
     }
 
-    /// Sends again `ops`, each carrying a lowering to `log` whose write went unanswered and that
-    /// a read showed missing (`answered`), each in a write of its own that marks the log unsure
+    /// Drops `op`, settled, from the unsure rows of the logs it lowered other than `log`
+    /// (which the caller rewrites), with `unsure_rows` held. Each row stays, so its mark is
+    /// still answered by a read.
+    fn forget_unsent(&self, op: &be_block_protocol::Op, log: Uuid) {
+        for other in lowered_logs(op).into_iter().filter(|other| *other != log) {
+            let mut unsent = self.refs.unsent_lowerings(other);
+            if !unsent.contains(op) {
+                continue;
+            }
+            unsent.retain(|kept| kept != op);
+            if let Err(error) = self.refs.set_unsure(other, Some(unsent)) {
+                tracing::warn!("an access log's unsent lowerings were not kept: {error}");
+            }
+        }
+    }
+
+    /// Sends again `ops`, each carrying a lowering whose write went unanswered and that a read
+    /// showed missing (`answered`), each in a write of its own that marks its logs unsure
     /// afresh (`write_appending`): the server answers one it holds already as appended. One
-    /// the server refuses did not go through, and the person is told (`take_unlowered`); one
-    /// whose answer is lost again stays kept for the next read. Answers whether any landed,
-    /// so the caller reads the log again.
-    pub(crate) async fn resend(&self, log: Uuid, ops: Vec<be_block_protocol::Op>) -> bool {
+    /// that lands went through, one the server refuses did not, and the person is told either
+    /// way, for every log it lowered (`take_lowerings`); one whose answer is lost again stays
+    /// kept for the next read. Answers whether any landed, so the caller reads the log again.
+    pub(crate) async fn resend(&self, ops: Vec<be_block_protocol::Op>) -> bool {
         let mut landed = false;
         for op in ops {
-            match self.write_marked(vec![op]).await {
-                Ok(Ok(())) => landed = true,
+            match self.write_marked(vec![op.clone()]).await {
+                Ok(Ok(())) => {
+                    landed = true;
+                    self.tell_lowered(&op, true);
+                }
                 Ok(Err(refused)) => {
                     tracing::warn!("a lowering sent again was refused: {refused}");
-                    self.unlowered.lock().unwrap().push(log);
+                    self.tell_lowered(&op, false);
                 }
                 Err(error) => tracing::info!("a lowering sent again went unanswered: {error}"),
             }
@@ -3167,7 +3234,7 @@ impl<S: ObjectStore> Peer<S> {
     async fn logs_around(
         &self,
         block: Uuid,
-        entries: &[be_block_keys::Step],
+        entries: &[&[be_block_keys::Step]],
     ) -> Result<Around, ClientError> {
         let mut around = Around {
             kept: Some(Arc::clone(&self.checked_as_of)),
@@ -3178,7 +3245,9 @@ impl<S: ObjectStore> Peer<S> {
             around.organization = Some((pinned, entries));
         }
         let mut seen = HashSet::from([block]);
-        let mut level: Vec<Uuid> = named_blocks(entries)
+        let mut level: Vec<Uuid> = entries
+            .iter()
+            .flat_map(|entries| named_blocks(entries))
             .filter(|named| seen.insert(*named))
             .collect();
         while !level.is_empty() && around.held.len() < be_block_keys::MAX_ANCESTRY {
@@ -5805,6 +5874,31 @@ fn named_blocks(entries: &[be_block_keys::Step]) -> impl Iterator<Item = Uuid> +
             _ => Vec::new(),
         })
         .map(|link| Uuid::from_bytes(link.block))
+}
+
+/// The entries `ops` carry to `log`'s log, decoded: what a lowering sent again appends there.
+fn unsent_entries(ops: &[be_block_protocol::Op], log: Uuid) -> Vec<be_block_keys::Entry> {
+    ops.iter()
+        .flat_map(be_block_protocol::Op::log_records)
+        .filter_map(|record| be_block_keys::Entry::decode(record).ok())
+        .filter(|entry| entry.log == log.into_bytes())
+        .collect()
+}
+
+/// The logs `op` carries a lowering to, each once: those its write marks unsure
+/// (`KeyBook::sending`). One op can lower several: a member record and its revocations in each
+/// block, say.
+fn lowered_logs(op: &be_block_protocol::Op) -> Vec<Uuid> {
+    let mut logs = Vec::new();
+    for record in op.log_records() {
+        if let Ok(entry) = be_block_keys::Entry::decode(record)
+            && entry.lowers
+            && !logs.contains(&Uuid::from_bytes(entry.log))
+        {
+            logs.push(Uuid::from_bytes(entry.log));
+        }
+    }
+    logs
 }
 
 impl Around {

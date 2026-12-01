@@ -2198,23 +2198,19 @@ impl Session<'_> {
         if !self.tasks.0.syncing() {
             self.replicas.created((peer, shared));
         }
+        // How each lowering whose write's answer was lost ended, once a read settled it
+        // (`Peer::take_lowerings`): the person was told it failed, so is told it went through
+        // after all, or, when it did not, that whom it lowered keeps what they had and the change
+        // needs making again.
+        for lowering in peer.take_lowerings() {
+            let (message, went_through) = lowering_notice(peer, lowering);
+            crate::seen::notice(match went_through {
+                true => crate::seen::Notice::Report(message),
+                false => crate::seen::Notice::Refused(message),
+            });
+        }
         // Heads the server moved on to, by whatever read learned them (`Peer::take_moved_heads`):
         // an open block's replica takes each unless it has it.
-        // A lowering whose write went unanswered, and that someone else's change to its log
-        // overtook before it could be sent again (`Peer::take_unlowered`): whom it lowered keeps
-        // what they had, so the person is told to make the change again.
-        for log in peer.take_unlowered() {
-            let message = match log == peer.organization() {
-                true => "A change to who is in the organization did not go through, as someone else changed it first. Look at its members and make the change again.".to_owned(),
-                false => {
-                    let named = named_block(peer, log);
-                    format!(
-                        "A change to who may open {named} did not go through, as someone else changed it first. Look at who may open {named} and make the change again."
-                    )
-                }
-            };
-            crate::seen::notice(crate::seen::Notice::Refused(message));
-        }
         for (block, head) in peer.take_moved_heads() {
             // One this device published past since is no news: the replica holds a descendant.
             if !peer.superseded(block, head) {
@@ -2730,6 +2726,30 @@ fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
         Some(name) => format!("“{name}”"),
         None => format!("block {block}"),
     }
+}
+
+/// What the person is told of how `lowering` ended (`Peer::take_lowerings`), and whether it
+/// went through.
+fn lowering_notice(peer: &Peer<Store>, lowering: be_block_client::Lowering) -> (String, bool) {
+    let (log, went_through) = match lowering {
+        be_block_client::Lowering::WentThrough(log) => (log, true),
+        be_block_client::Lowering::DidNotGoThrough(log) => (log, false),
+    };
+    let message = match (log == peer.organization(), went_through) {
+        (true, true) => "A change to who is in the organization went through after all.".to_owned(),
+        (true, false) => "A change to who is in the organization did not go through, as its members changed before it could be sent again. Look at its members and make the change again.".to_owned(),
+        (false, true) => format!(
+            "A change to who may open {} went through after all.",
+            named_block(peer, log)
+        ),
+        (false, false) => {
+            let named = named_block(peer, log);
+            format!(
+                "A change to who may open {named} did not go through, as who may open it changed before it could be sent again. Look at who may open {named} and make the change again."
+            )
+        }
+    };
+    (message, went_through)
 }
 
 fn set_draining(shared: &Arc<Mutex<Shared>>, draining: bool) {

@@ -341,6 +341,30 @@ async fn identity(
     }
 }
 
+/// What `be` tells the person, on standard error, of how each lowering whose write's answer was
+/// lost ended since this was last asked (`Peer::take_lowerings`), as be-host does in a notice.
+pub fn lowerings<S: be_block_store::ObjectStore>(peer: &Peer<S>) -> Vec<String> {
+    peer.take_lowerings()
+        .into_iter()
+        .map(|lowering| {
+            let (log, went_through) = match lowering {
+                be_block_client::Lowering::WentThrough(log) => (log, true),
+                be_block_client::Lowering::DidNotGoThrough(log) => (log, false),
+            };
+            let what = match log == peer.organization() {
+                true => "who is in the organization".to_owned(),
+                false => format!("who may open block {}", crate::blocks::short_of(log)),
+            };
+            match went_through {
+                true => format!("a change to {what} went through after all"),
+                false => format!(
+                    "a change to {what} did not go through, as it changed before the change could be sent again: make the change again"
+                ),
+            }
+        })
+        .collect()
+}
+
 pub fn explain(error: ClientError) -> String {
     match error {
         ClientError::Refused(_, message) => message,

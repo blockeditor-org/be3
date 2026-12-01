@@ -391,7 +391,7 @@ impl<S: ObjectStore> Peer<S> {
             .into_iter()
             .any(|(_, kept)| kept.block == block && !kept.made && kept.root == root);
         let around = match cites(entries) {
-            true => self.logs_around(block, entries).await?,
+            true => self.logs_around(block, &[entries]).await?,
             false => Around::default(),
         };
         // Checked on from what this device kept of a log from this root (an earlier run's, or
