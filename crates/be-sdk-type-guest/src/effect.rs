@@ -78,6 +78,8 @@ pub(crate) enum Effect {
     },
     Submit {
         replica: ReplicaId,
+        /// The opening that made it (`Opened::epoch`).
+        epoch: u64,
         submission: be_block_session::Submission,
     },
     /// Keeps the submissions of edits carried over a restart, not sent yet (`host.keep-carried`).

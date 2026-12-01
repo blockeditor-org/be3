@@ -616,6 +616,9 @@ pub struct PendingCounts {
     pub commits: usize,
     pub blocks: usize,
     pub unsent: usize,
+    /// Moves on whenever what `Peer::unsent` lists may have changed, not only how many blocks it
+    /// lists: more of a block set aside, or its kept edits changing, keep the count.
+    pub unsent_revision: u64,
 }
 
 /// What a catch-up of a root's search index listed of a block (`Peer::changed_page`): its root,
@@ -675,6 +678,10 @@ struct State {
     signers: HashMap<Uuid, Vec<KnownSigner>>,
     outbox: BTreeMap<u64, Op>,
     unsent: BTreeMap<Uuid, Unsent>,
+    /// Bumped whenever what `Peer::unsent` lists may have changed: a block set aside, more of
+    /// one set aside, restored or discarded, or the kept edits of one set aside changing
+    /// (`PendingCounts::unsent_revision`).
+    unsent_revision: u64,
     journals: HashMap<Uuid, Journaled>,
     /// What edits made here announce, by block and key, until sent and for a while after.
     announcements: HashMap<Uuid, BTreeMap<String, Waiting>>,
@@ -1021,6 +1028,7 @@ impl State {
                 self.outbox.insert(sequence, decode(value)?);
             }
             Table::Unsent => {
+                self.unsent_revision += 1;
                 self.unsent.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Workspaces => {}
@@ -2409,6 +2417,9 @@ impl Refs {
             return Ok(false);
         }
         if state.open_edits.get(&block) != Some(&edits) {
+            if state.unsent.contains_key(&block) {
+                state.unsent_revision += 1;
+            }
             state.open_edits.insert(block, edits.clone());
             rows.push(row(Table::OpenEdits, block.as_bytes().to_vec(), &edits));
         }
@@ -3171,6 +3182,7 @@ impl Refs {
             commits,
             blocks: blocks.len(),
             unsent: state.unsent.len(),
+            unsent_revision: state.unsent_revision,
         }
     }
 
@@ -3217,6 +3229,7 @@ impl Refs {
                     value: None,
                 });
             }
+            state.unsent_revision += 1;
             let unsent = state.unsent.entry(block).or_insert(Unsent {
                 head,
                 since,
@@ -3263,6 +3276,7 @@ impl Refs {
             let Some(unsent) = state.unsent.remove(&block) else {
                 return Ok(false);
             };
+            state.unsent_revision += 1;
             let mut rows = vec![Row {
                 table: Table::Unsent,
                 key: block.as_bytes().to_vec(),
@@ -3362,6 +3376,7 @@ impl Refs {
             let Some(unsent) = state.unsent.remove(&block) else {
                 return Ok(None);
             };
+            state.unsent_revision += 1;
             rows.push(Row {
                 table: Table::Unsent,
                 key: block.as_bytes().to_vec(),

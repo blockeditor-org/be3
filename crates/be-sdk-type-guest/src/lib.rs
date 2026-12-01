@@ -973,6 +973,7 @@ impl Module {
             }
             Effect::Submit {
                 replica,
+                epoch,
                 submission,
             } => {
                 let counter = submission.id.counter;
@@ -983,7 +984,7 @@ impl Module {
                     barrier: submission.barrier,
                     payload: submission.payload,
                 };
-                let pending = ops::with_parent(replica, || host::submit(submission));
+                let pending = ops::with_parent(replica, || host::submit(epoch, submission));
                 self.answer_later(replica, pending, move |submitted| Input::Submitted {
                     counter,
                     outcome: match submitted {

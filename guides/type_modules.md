@@ -258,7 +258,12 @@ host owes a replica (the WIT documents each call):
   `held` once the server numbered it, `kept` when this device numbered it
   offline, `failed` (it may go again once the replica reopens), or `refused`
   when this account may not edit the block, which the replica gives up as one
-  the order passed over; every replica hears what is numbered through
+  the order passed over. A submission carries the opening that made it
+  (`epoch`): one an earlier opening made that the host hears only after it
+  opened the replica again (the module runs apart, so the two cross) goes
+  unanswered and is never sent, as the opening gave its edits again and the
+  new replica submits them under its own counters, which the server could not
+  tell from the first. Every replica hears what is numbered through
   `replica.sequenced`, in order, its own too. The host keeps what it hears in
   this device's journal, and opens a replica again (rejoining) when it fell
   behind what the server sent.

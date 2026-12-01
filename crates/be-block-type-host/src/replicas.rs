@@ -6129,7 +6129,18 @@ impl<H: Host> Replicas<H> {
                     }
                 }
             }
-            Call::Submit { reply, submission } => {
+            Call::Submit {
+                reply,
+                epoch,
+                submission,
+            } => {
+                // Made by the replica before this opening, and heard only after it: the opening
+                // gave its edits again (`reopen_joined`, `restart`), so this one submits them,
+                // under its own counters. Sent as well, the edit would land twice. Its dropped
+                // reply answers an earlier epoch, which the replica passes over.
+                if self.open.get(&replica).is_some_and(|open| open.epoch != epoch) {
+                    return false;
+                }
                 let submission = be_block_session::Submission {
                     id: be_block_session::OpId {
                         origin: submission.origin,
