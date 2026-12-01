@@ -321,6 +321,12 @@ mod an_owner_restarted_after_it_revokes_a_member_is_withheld_a_log_without_the_r
 mod an_owner_s_offline_save_after_its_revocation_s_answer_was_lost_is_never_sent_under_the_old_epoch;
 mod an_owner_s_offline_save_after_its_revocation_was_dropped_unanswered_stays_unsent_across_a_restart;
 mod an_owner_s_offline_save_while_the_server_withholds_its_revocation_is_kept_and_sent_once_served;
+mod an_owner_s_revocation_whose_write_was_lost_is_sent_again_by_the_next_read;
+mod an_owner_s_revocation_whose_write_was_lost_is_sent_again_after_a_restart;
+mod an_owner_s_revocation_whose_write_was_lost_while_the_log_moved_on_is_told_to_have_not_gone_through;
+mod an_owner_whose_refs_refuse_a_cleared_awaited_row_keeps_the_log_unsure_though_a_read_answers;
+mod a_lowering_sent_again_once_the_server_holds_it_is_answered_as_appended;
+mod an_administrator_whose_refs_refused_a_demotion_s_awaited_row_keeps_the_organization_unsure_until_it_is_kept;
 mod an_owner_s_save_after_it_revokes_a_member_is_sealed_under_a_new_epoch;
 mod an_owner_s_save_after_it_revokes_a_member_rotates_though_key_work_lists_no_rotation;
 mod an_owner_s_save_after_its_revocation_s_answer_was_lost_reads_the_log_again;
@@ -1022,12 +1028,25 @@ enum Lose {
     /// The write is dropped while its answer waits at the relay (the app quit, the task was
     /// aborted), and the device restarts offline from what it kept, as after the process died.
     Dropped,
+    /// The relay holds the write itself, then cuts the connection: the server never takes it.
+    RequestCut,
+    /// The relay holds the write itself, which is dropped meanwhile, and the device restarts
+    /// offline from what it kept: the server never takes it.
+    RequestDropped,
+}
+
+impl Lose {
+    /// Whether the relay holds the write rather than its answer, so the server never takes it.
+    fn request(self) -> bool {
+        matches!(self, Lose::RequestCut | Lose::RequestDropped)
+    }
 }
 
 /// An owner's second device connected through a fault relay, keeping its refs, with a team the
 /// owner granted `bob` View in and a note in it the device saved once (so it checked and kept
-/// the team's log), and the relay; then the device revokes bob, the server takes it, and the
-/// relay holds the answer, so the device never learns whether it landed (`KeyBook::sending`).
+/// the team's log), and the relay; then the device revokes bob, and the relay holds the answer
+/// (the server takes it) or the write itself (the server never does, `Lose::request`), so the
+/// device never learns whether it landed (`KeyBook::sending`).
 struct LostRevocation {
     harness: Harness,
     bob: Peer<MemoryStore>,
@@ -1039,6 +1058,11 @@ struct LostRevocation {
     relay: std::sync::Arc<be_block_fault_relay::Relay>,
     /// The owner's token, to sign the device in again.
     token: String,
+    /// How many entries the team's log held before the revocation.
+    logged: usize,
+    /// The device's refs and store, to restart it from.
+    refs: refs::RefsDb,
+    store: MemoryStore,
 }
 
 impl LostRevocation {
@@ -1047,10 +1071,27 @@ impl LostRevocation {
     }
 
     async fn losing(lose: Lose) -> Self {
+        Self::losing_after(lose, false).await
+    }
+
+    /// As `losing`, and with `carol_first` the owner granted carol View in the team too, and the
+    /// device revoked her, answered, keeping her revocation awaited in its refs; then the refs
+    /// refuse awaited rows, so the read the device signs bob's revocation on cannot clear it.
+    async fn losing_after(lose: Lose, carol_first: bool) -> Self {
         let harness = Harness::start().await;
         let admin = harness.owner("admin@example.com").await;
         let bob = harness.member(&admin, "bob@example.com").await;
+        let carol = match carol_first {
+            true => Some(harness.member(&admin, "carol@example.com").await),
+            false => None,
+        };
         let team = workspace(&admin, "Team").await;
+        if let Some(carol) = &carol {
+            admin
+                .grant(team, carol.account(), Access::View)
+                .await
+                .unwrap();
+        }
         let note = admin
             .create::<TextContent>(BlockParent::Block(team))
             .await
@@ -1088,36 +1129,56 @@ impl LostRevocation {
             .published();
         assert_eq!(text(&bob, note).await, "before");
         bob.refresh_keys(None).await.unwrap();
+        if let Some(carol) = &carol {
+            tablet
+                .grant(team, carol.account(), Access::None)
+                .await
+                .unwrap();
+            refs.refuse(refs::Table::Awaited, true);
+        }
 
         let logged = admin.access_log(team).await.unwrap().len();
         // The first write the device sends from here (the revocation) holds every answer after
-        // it, so the server takes it and its answer never arrives.
+        // it, so the server takes it and its answer never arrives; or holds it and every request
+        // after it, so the server never takes it.
         let watching = std::sync::Arc::downgrade(&relay);
-        let _writes = relay.count(move |method, _| {
-            if method == be_block_protocol::__args::SERVER_WRITE
-                && let Some(relay) = watching.upgrade()
-            {
-                relay.hold_answers(true);
+        let fired = std::sync::atomic::AtomicBool::new(false);
+        let mut writes = relay.count(move |method, _| {
+            let write = method == be_block_protocol::__args::SERVER_WRITE
+                && !fired.swap(true, std::sync::atomic::Ordering::Relaxed);
+            if write && let Some(relay) = watching.upgrade() {
+                match lose.request() {
+                    true => relay.hold_requests(true),
+                    false => relay.hold_answers(true),
+                }
             }
-            false
+            write
         });
         let held = relay.held();
+        let lost = async {
+            match lose.request() {
+                true => {
+                    let _ = writes.wait_for(|writes| *writes > 0).await;
+                }
+                false => relay.held_beyond(held).await,
+            }
+        };
         let tablet = match lose {
-            Lose::Cut => {
+            Lose::Cut | Lose::RequestCut => {
                 let (revoked, ()) =
                     tokio::join!(tablet.grant(team, bob.account(), Access::None), async {
-                        relay.held_beyond(held).await;
+                        lost.await;
                         relay.cut();
                     });
                 assert!(revoked.is_err(), "the revocation's answer never arrived");
                 tablet
             }
-            Lose::Dropped => {
+            Lose::Dropped | Lose::RequestDropped => {
                 tokio::select! {
                     _ = tablet.grant(team, bob.account(), Access::None) => {
                         panic!("the revocation's answer arrived")
                     }
-                    () = relay.held_beyond(held) => {}
+                    () = lost => {}
                 }
                 // Its refs are kept by the server it signed in to: the relay's address.
                 let config = PeerConfig {
@@ -1127,19 +1188,23 @@ impl LostRevocation {
                 let account = tablet.account();
                 drop(tablet);
                 relay.cut();
-                Peer::cached(config, account, store).unwrap()
+                Peer::cached(config, account, store.clone()).unwrap()
             }
         };
         relay.hold_answers(false);
+        relay.hold_requests(false);
         assert_eq!(
             admin.access_log(team).await.unwrap().len(),
-            logged + 1,
-            "the server took the revocation"
+            logged + usize::from(!lose.request()),
+            "the server took the revocation only when its answer was what was lost"
         );
         let token = admin.token();
         drop(admin);
         Self {
             token,
+            logged,
+            refs,
+            store,
             harness,
             bob,
             team,
@@ -1155,6 +1220,41 @@ impl LostRevocation {
         self.harness
             .reconnect(&self.tablet, self.token.clone())
             .await;
+    }
+
+    /// The device connected again through the relay, which can count what it sends.
+    async fn reconnect_through_relay(&self) {
+        let (connection, signed_in) = Connection::connect(
+            &self.relay.url(),
+            &Clock::real(),
+            &Credentials::Token(self.token.clone()),
+        )
+        .await
+        .expect("the server signs the device in");
+        self.tablet
+            .attach(connection, signed_in.token)
+            .await
+            .unwrap();
+    }
+
+    /// The device restarted offline from what it kept, beside it, as after the app quit.
+    fn restarted(&self) -> Peer<MemoryStore> {
+        let config = PeerConfig {
+            url: self.relay.url(),
+            ..self.harness.config(&self.tablet, &self.refs)
+        };
+        Peer::cached(config, self.tablet.account(), self.store.clone()).unwrap()
+    }
+
+    /// How many entries the team's log holds now, as another device of the owner reads it.
+    async fn logged_now(&self) -> usize {
+        self.harness
+            .second(&self.tablet)
+            .await
+            .access_log(self.team)
+            .await
+            .unwrap()
+            .len()
     }
 
     /// Whether bob, revoked, holds the key the device's head of the note is sealed under.

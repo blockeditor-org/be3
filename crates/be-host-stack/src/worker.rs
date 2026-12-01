@@ -2185,6 +2185,21 @@ impl Session<'_> {
         }
         // Heads the server moved on to, by whatever read learned them (`Peer::take_moved_heads`):
         // an open block's replica takes each unless it has it.
+        // A lowering whose write went unanswered, and that someone else's change to its log
+        // overtook before it could be sent again (`Peer::take_unlowered`): whom it lowered keeps
+        // what they had, so the person is told to make the change again.
+        for log in peer.take_unlowered() {
+            let message = match log == peer.organization() {
+                true => "A change to who is in the organization did not go through, as someone else changed it first. Look at its members and make the change again.".to_owned(),
+                false => {
+                    let named = named_block(peer, log);
+                    format!(
+                        "A change to who may open {named} did not go through, as someone else changed it first. Look at who may open {named} and make the change again."
+                    )
+                }
+            };
+            crate::seen::notice(crate::seen::Notice::Refused(message));
+        }
         for (block, head) in peer.take_moved_heads() {
             // One this device published past since is no news: the replica holds a descendant.
             if !peer.superseded(block, head) {

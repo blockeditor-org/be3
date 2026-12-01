@@ -1397,6 +1397,17 @@ impl KeyBook {
             .map(|unsure| unsure.generation)
     }
 
+    /// Whether a read of `log`, sent while it was marked `unsure` as `generation`, answers the
+    /// mark (`answered`): it was not marked again since, and no lowering to it is in flight.
+    pub fn answers(&self, log: Uuid, generation: u64) -> bool {
+        self.roots
+            .lock()
+            .unwrap()
+            .unsure
+            .get(&log)
+            .is_some_and(|unsure| unsure.generation == generation && unsure.sending == 0)
+    }
+
     /// Notes that a read of `log`, sent while it was marked `unsure` as `generation`, answered:
     /// from now it is judged by the log checked, unless it was marked again since (a lowering
     /// sent after the read was), or a lowering to it is still in flight. Answers whether the

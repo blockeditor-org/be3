@@ -894,6 +894,47 @@ fn append_stored(
     insert_entry(connection, kind, organization, log, stored.place + 1, entry)
 }
 
+/// Whether every one of `records`, signed access log entries `signer` signed, is in the log of
+/// `organization` it names already: an op that appends them landed before, and is sent again
+/// because its answer was lost. None at all, or one another account signed, is not.
+pub(crate) fn holds_records(
+    connection: &Connection,
+    organization: Uuid,
+    signer: Uuid,
+    records: &[&Vec<u8>],
+) -> Result<bool, ServerError> {
+    if records.is_empty() {
+        return Ok(false);
+    }
+    for record in records {
+        let Ok(entry) = Entry::decode(record) else {
+            return Ok(false);
+        };
+        if entry.signer != signer.into_bytes() {
+            return Ok(false);
+        }
+        let log = Uuid::from_bytes(entry.log);
+        let held: bool = match log == organization {
+            true => connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM organization_log
+                     WHERE organization_id = ?1 AND entry = ?2)",
+                params![organization.to_string(), entry.encode()],
+                |row| row.get(0),
+            )?,
+            false => connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM access_log
+                     WHERE organization_id = ?1 AND block_id = ?2 AND entry = ?3)",
+                params![organization.to_string(), log.to_string(), entry.encode()],
+                |row| row.get(0),
+            )?,
+        };
+        if !held {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// The level `block`'s log grants `account`, if it names them (for anyone inside, its last
 /// opening).
 pub(crate) fn granted_level(
