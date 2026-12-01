@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck() {
-    // be-host's own UI until the root fits the presented slide to its stage
+    // be-host's own UI until the presented slide sits where be-host puts it
     // (plans/host_as_platform_adapter.md, Presenting's Left).
     let mut host = HostTest::start(Options {
         own_ui: true,
