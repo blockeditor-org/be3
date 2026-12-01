@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -27,10 +28,17 @@ use crate::events::{
     EVENT_OBJECT_CREATE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_DESKTOPSWITCH,
     EVENT_SYSTEM_FOREGROUND, is_any_window_event, is_cursor_event,
 };
+use crate::scope::{Hook, Scope, changes};
 use crate::{
     Cursor, EndReason, EntryId, Event, FocusError, FocusEvent, FocusMode, Focused, Handle, Hotkey,
-    HotkeyError, Launch, Model, Output, Point, Snapshot,
+    HotkeyError, Launch, Model, Output, Pickable, Point, Snapshot,
 };
+
+/// The window events hooked for a process, or for every process.
+const WINDOW_EVENTS: [(u32, u32); 2] = [
+    (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_DESKTOPSWITCH),
+    (EVENT_OBJECT_CREATE, EVENT_OBJECT_UNCLOAKED),
+];
 
 const WM_REFRESH: u32 = WM_APP + 1;
 const WM_CURSOR: u32 = WM_APP + 2;
@@ -42,10 +50,14 @@ enum Request {
     Release,
     Host(Option<Handle>),
     Hotkey(Option<Hotkey>),
+    Listing(bool),
+    Pick(u64, Option<u64>),
+    Unpick(EntryId),
 }
 
 struct Shared {
     snapshot: Mutex<Arc<Snapshot>>,
+    pickable: Mutex<Arc<Vec<Pickable>>>,
     focused: Mutex<Option<Focused>>,
     cursor: Mutex<Option<Cursor>>,
     events: Mutex<Vec<FocusEvent>>,
@@ -68,9 +80,13 @@ struct State<'a> {
     host: Option<Handle>,
     hotkey: Option<Hotkey>,
     own_process: u32,
+    hooks: BTreeMap<Hook, Vec<HWINEVENTHOOK>>,
 }
 
-/// The thread that watches Windows' windows and monitors and carries out requests on them.
+/// The thread that watches the Windows windows and displays the person picked and carries out
+/// requests on them. It reads and hooks nothing of other programs until something is picked or
+/// launched, or a picker lists what can be picked (`set_listing`); then it hooks only the
+/// processes of what is shown (`Scope`).
 ///
 /// be-host's UI thread answers its windows' messages only between frames, and may wait on this
 /// thread, so this thread never sends a message to one of be-host's own windows: it reads no
@@ -87,6 +103,7 @@ impl Watcher {
     pub fn spawn(wake: impl Fn() + Send + Sync + 'static) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             snapshot: Mutex::new(Arc::new(Snapshot::default())),
+            pickable: Mutex::new(Arc::new(Vec::new())),
             focused: Mutex::new(None),
             cursor: Mutex::new(None),
             events: Mutex::new(Vec::new()),
@@ -113,6 +130,27 @@ impl Watcher {
 
     pub fn snapshot(&self) -> Arc<Snapshot> {
         self.shared.snapshot.lock().expect("snapshot lock").clone()
+    }
+
+    /// What can be picked, listed only while `set_listing(true)`.
+    pub fn pickable(&self) -> Arc<Vec<Pickable>> {
+        self.shared.pickable.lock().expect("pickable lock").clone()
+    }
+
+    /// Lists every window and display that can be picked, and keeps the list current, while a
+    /// picker is open; closing it drops the list and the hooks that kept it.
+    pub fn set_listing(&self, open: bool) {
+        self.request(Request::Listing(open));
+    }
+
+    /// Shows what the listing numbered `id`, answering `launch`.
+    pub fn pick(&self, id: u64, launch: Option<u64>) {
+        self.request(Request::Pick(id, launch));
+    }
+
+    /// Stops showing an entry.
+    pub fn unpick(&self, id: EntryId) {
+        self.request(Request::Unpick(id));
     }
 
     pub fn launched(&self, launch: Launch) {
@@ -191,23 +229,6 @@ fn run(shared: &Shared, ready: &mpsc::Sender<io::Result<u32>>) {
             return;
         }
     };
-    let hooks: Vec<HWINEVENTHOOK> = [
-        (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_DESKTOPSWITCH),
-        (EVENT_OBJECT_CREATE, EVENT_OBJECT_UNCLOAKED),
-    ]
-    .into_iter()
-    .map(|(first, last)| unsafe {
-        SetWinEventHook(
-            first,
-            last,
-            None,
-            Some(on_win_event),
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT,
-        )
-    })
-    .collect();
     let timer = unsafe { SetTimer(None, 0, TICK_MS, None) };
     let _ = ready.send(Ok(thread_id));
 
@@ -219,6 +240,7 @@ fn run(shared: &Shared, ready: &mpsc::Sender<io::Result<u32>>) {
         host: None,
         hotkey: None,
         own_process: unsafe { GetCurrentProcessId() },
+        hooks: BTreeMap::new(),
     };
     state.refresh(&[]);
     loop {
@@ -264,8 +286,8 @@ fn run(shared: &Shared, ready: &mpsc::Sender<io::Result<u32>>) {
     if state.hotkey.is_some() {
         focus::unregister();
     }
-    for hook in hooks {
-        let _ = unsafe { UnhookWinEvent(hook) };
+    for hooks in std::mem::take(&mut state.hooks).into_values() {
+        unhook(hooks);
     }
     if timer != 0 {
         let _ = unsafe { KillTimer(None, timer) };
@@ -285,6 +307,21 @@ impl State<'_> {
                 }
             }
             Request::Release => self.release(EndReason::Released),
+            Request::Listing(true) => self.model.open_listing(),
+            Request::Listing(false) => {
+                self.model.close_listing();
+                *self.shared.pickable.lock().expect("pickable lock") = Arc::new(Vec::new());
+                (self.shared.wake)();
+            }
+            Request::Pick(id, launch) => {
+                self.model.pick(id, launch);
+            }
+            Request::Unpick(id) => {
+                if self.mode.focused().is_some_and(|focused| focused.entry == id) {
+                    self.release(EndReason::Released);
+                }
+                self.model.unpick(id);
+            }
             Request::Host(window) => self.host = window,
             Request::Hotkey(hotkey) => {
                 if self.hotkey.take().is_some() {
@@ -323,13 +360,57 @@ impl State<'_> {
             changed = true;
             changed |= self.read_cursor();
         }
+        if self.model.list(&self.desktop) {
+            *self.shared.pickable.lock().expect("pickable lock") = self.model.pickable();
+            changed = true;
+        }
         let snapshot = self.model.snapshot();
         let foreground = focus::foreground(&snapshot, self.own_process);
         let out = self.mode.step(&snapshot, foreground, events);
         changed |= !out.events.is_empty();
         self.output(out);
+        self.rehook();
         if changed {
             (self.shared.wake)();
+        }
+    }
+
+    /// Holds just the hooks the current scope needs.
+    // unsafe(ffi)
+    fn rehook(&mut self) {
+        let scope = Scope {
+            everything: self.model.listing(),
+            foreground: self.mode.focused().is_some(),
+            processes: self.model.processes(),
+        };
+        let held: BTreeSet<Hook> = self.hooks.keys().copied().collect();
+        let (dropped, added) = changes(&held, &scope);
+        for hook in dropped {
+            if let Some(hooks) = self.hooks.remove(&hook) {
+                unhook(hooks);
+            }
+        }
+        for hook in added {
+            let (process, ranges): (u32, &[(u32, u32)]) = match hook {
+                Hook::Everything => (0, &WINDOW_EVENTS),
+                Hook::Process(process) => (process, &WINDOW_EVENTS),
+                Hook::Foreground => (0, &[(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND)]),
+            };
+            let hooks = ranges
+                .iter()
+                .map(|&(first, last)| unsafe {
+                    SetWinEventHook(
+                        first,
+                        last,
+                        None,
+                        Some(on_win_event),
+                        process,
+                        0,
+                        WINEVENT_OUTOFCONTEXT,
+                    )
+                })
+                .collect();
+            self.hooks.insert(hook, hooks);
         }
     }
 
@@ -371,6 +452,13 @@ impl State<'_> {
         }
         *current = cursor;
         true
+    }
+}
+
+// unsafe(ffi)
+fn unhook(hooks: Vec<HWINEVENTHOOK>) {
+    for hook in hooks {
+        let _ = unsafe { UnhookWinEvent(hook) };
     }
 }
 

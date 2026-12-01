@@ -11,6 +11,7 @@ pub mod model;
 pub mod monitors;
 pub mod power;
 pub mod programs;
+pub mod scope;
 
 #[cfg(windows)]
 mod win32;
@@ -24,7 +25,8 @@ pub use focus::{
 pub use hotkey::{Hotkey, HotkeyError, Modifiers};
 pub use integrity::{Control, InputDesktop, IntegrityLevel};
 pub use launches::{Launch, Launches, Origin};
-pub use model::{Entry, EntryId, EntryKind, Model, Popup, Snapshot};
+pub use model::{Entry, EntryId, EntryKind, Model, Pickable, Popup, Snapshot};
+pub use scope::{Hook, Scope};
 pub use monitors::Monitor;
 pub use power::{PowerAction, PowerAvailability};
 pub use programs::{Program, Shortcut};
@@ -174,8 +176,15 @@ pub struct Process {
     pub integrity: Option<IntegrityLevel>,
 }
 
+/// What be-host reads of Windows' windows and monitors, faked in tests. Only a picker's listing
+/// reads every window (`windows`) and monitor; shown windows are read by their threads.
 pub trait Desktop {
+    /// Every top-level window: only while a picker lists what can be picked.
     fn windows(&self) -> Vec<RawWindow>;
+    /// The top-level windows of these threads.
+    fn thread_windows(&self, threads: &[u32]) -> Vec<RawWindow>;
+    /// One window, if it still exists.
+    fn window(&self, window: Handle) -> Option<RawWindow>;
     fn title(&self, window: Handle) -> String;
     fn process(&self, process_id: u32) -> Process;
     fn icon(&self, window: Handle) -> Option<Arc<Image>>;

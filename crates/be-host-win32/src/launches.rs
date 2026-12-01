@@ -93,6 +93,13 @@ impl Launches {
         });
     }
 
+    /// The processes of the programs launched, whose windows are shown as they open.
+    pub fn processes(&self) -> impl Iterator<Item = u32> + '_ {
+        self.started
+            .iter()
+            .filter_map(|started| started.launch.process_id)
+    }
+
     pub fn len(&self) -> usize {
         self.started.len()
     }

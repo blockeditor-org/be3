@@ -21,7 +21,7 @@ fn a_launch_gives_its_windows_their_origin() {
         7,
     ));
     desktop.add(window(1, "Paint"));
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let origin = model.snapshot().entries[0].origin.clone();
     assert_eq!(origin.program.as_deref(), Some("Accessories/Paint"));
     assert_eq!(origin.launch, Some(7));
@@ -33,17 +33,17 @@ fn a_launch_gives_its_windows_their_origin() {
         8,
     ));
     desktop.add(window(2, "Browser"));
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let origin = model.snapshot().entries[1].origin.clone();
     assert_eq!(origin.launch, Some(8));
 
     desktop.add(window(3, "Unlaunched"));
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let origin = model.snapshot().entries[2].origin.clone();
     assert_eq!(origin.program, None);
     assert_eq!(origin.command, ["C:\\Program Files\\App103\\app.exe"]);
 
     model.launched(launch(Some(103), "Late", "C:\\late.exe", 9));
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     assert_eq!(model.snapshot().entries[2].origin.launch, Some(9));
 }

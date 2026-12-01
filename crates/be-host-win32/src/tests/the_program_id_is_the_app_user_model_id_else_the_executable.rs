@@ -10,7 +10,7 @@ fn the_program_id_is_the_app_user_model_id_else_the_executable() {
         "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".to_owned(),
     );
     let mut model = Model::new();
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let ids: Vec<String> = model
         .snapshot()
         .entries

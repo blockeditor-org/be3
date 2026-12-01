@@ -35,10 +35,10 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GCLP_HICON, GCLP_HICONSM, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassLongPtrW,
+    EnumThreadWindows, EnumWindows, GCLP_HICON, GCLP_HICONSM, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassLongPtrW,
     GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, HICON, ICON_BIG, ICON_SMALL,
-    ICON_SMALL2, IsHungAppWindow, IsIconic, IsWindowVisible, IsZoomed, MONITORINFOF_PRIMARY,
+    ICON_SMALL2, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible, IsZoomed, MONITORINFOF_PRIMARY,
     SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_GETICON, WS_CHILD, WS_EX_APPWINDOW,
     WS_EX_DLGMODALFRAME, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
@@ -94,6 +94,29 @@ impl Desktop for Win32Desktop {
             )
         };
         handles.into_iter().map(raw_window).collect()
+    }
+
+    // unsafe(ffi)
+    fn thread_windows(&self, threads: &[u32]) -> Vec<RawWindow> {
+        let mut handles: Vec<HWND> = Vec::new();
+        for &thread in threads {
+            let _ = unsafe {
+                EnumThreadWindows(
+                    thread,
+                    Some(collect_window),
+                    LPARAM(&mut handles as *mut Vec<HWND> as isize),
+                )
+            };
+        }
+        handles.into_iter().map(raw_window).collect()
+    }
+
+    // unsafe(ffi)
+    fn window(&self, window: Handle) -> Option<RawWindow> {
+        let window = hwnd(window);
+        unsafe { IsWindow(Some(window)) }
+            .as_bool()
+            .then(|| raw_window(window))
     }
 
     fn title(&self, window: Handle) -> String {

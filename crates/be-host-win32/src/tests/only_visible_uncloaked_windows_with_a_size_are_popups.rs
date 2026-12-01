@@ -45,7 +45,7 @@ fn only_visible_uncloaked_windows_with_a_size_are_popups() {
         desktop.add(window);
     }
     let mut model = Model::new();
-    model.update(&desktop, &[]);
+    update_all(&mut model, &desktop, &[]);
     let snapshot = model.snapshot();
     assert_eq!(titles(&snapshot), ["main"]);
     let popups: Vec<Handle> = snapshot.entries[0]
