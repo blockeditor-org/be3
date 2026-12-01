@@ -1,5 +1,5 @@
-//! What a keyed collection of focusable items shares, the tree's rows and the tile grid's
-//! tiles: one Tab stop at the focused item (the selected one, else the first), the focus kept
+//! `Roving<K>`: what a keyed composite of focusable items shares, the tree's rows and the tile
+//! grid's tiles (plans/controls_not_built_on_button.md, step 2, builds `CompositeItem` on it): one Tab stop at the focused item (the selected one, else the first), the focus kept
 //! on an item when the one holding it is taken away, typing to jump, each item's node, its
 //! menu, and the collection's paste listener that pastes into the focused item's key.
 
@@ -16,8 +16,8 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::ClipItem;
 
-/// The focus of a keyed collection.
-pub(crate) struct KeyedFocus<K: 'static> {
+/// The roving focus of a keyed composite.
+pub(crate) struct Roving<K: 'static> {
     keys: Memo<Vec<K>>,
     /// The item that has the keyboard, or that it was sent to.
     pub(crate) focus: Signal<Option<K>>,
@@ -32,13 +32,13 @@ pub(crate) struct KeyedFocus<K: 'static> {
     nodes: Stored<RefCell<HashMap<K, NodeRef>>>,
 }
 
-impl<K> Clone for KeyedFocus<K> {
+impl<K> Clone for Roving<K> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<K> Copy for KeyedFocus<K> {}
+impl<K> Copy for Roving<K> {}
 
 /// One item's menu, as its collection's `menu` gives it.
 #[derive(Clone)]
@@ -47,7 +47,7 @@ pub struct TreeRowMenu {
     pub(crate) style: MenuStyle,
 }
 
-impl<K: Clone + Eq + Hash + 'static> KeyedFocus<K> {
+impl<K: Clone + Eq + Hash + 'static> Roving<K> {
     pub(crate) fn new(keys: Memo<Vec<K>>, selected: Memo<Option<K>>) -> Self {
         let focus = create_signal(None::<K>);
         let tab_stop = create_memo(move || {
