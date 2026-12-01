@@ -2375,7 +2375,11 @@ impl Children {
             let (Some((app, editor)), Some(layer)) = (child.hosted(), child.shown_layer()) else {
                 continue;
             };
+            // One taking its placer's frame is left out until the root maps a child that follows
+            // its placer's view as the camera moves (plans/host_as_platform_adapter.md, 4g7g2e):
+            // its view would lag the camera its own moves go to, and it would ask again.
             if !child.previewed()
+                && !child.framing
                 && child.editor.pans()
                 && let Some(request) = child.request()
             {
