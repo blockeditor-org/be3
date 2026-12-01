@@ -185,6 +185,8 @@ pub trait Desktop {
     fn thread_windows(&self, threads: &[u32]) -> Vec<RawWindow>;
     /// One window, if it still exists.
     fn window(&self, window: Handle) -> Option<RawWindow>;
+    /// When a running process started (its creation time); none once it has exited.
+    fn process_started(&self, process_id: u32) -> Option<u64>;
     fn title(&self, window: Handle) -> String;
     fn process(&self, process_id: u32) -> Process;
     fn icon(&self, window: Handle) -> Option<Arc<Image>>;

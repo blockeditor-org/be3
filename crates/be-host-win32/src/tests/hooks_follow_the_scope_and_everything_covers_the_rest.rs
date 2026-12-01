@@ -6,11 +6,12 @@ fn hooks_follow_the_scope_and_everything_covers_the_rest() {
     let none = BTreeSet::new();
     let shown = Scope {
         processes: [7, 9].into(),
+        cursor: true,
         ..Scope::default()
     };
     assert_eq!(
         crate::scope::changes(&none, &shown),
-        (vec![], vec![Hook::Process(7), Hook::Process(9)])
+        (vec![], vec![Hook::Process(7), Hook::Process(9), Hook::Cursor])
     );
     let picking = Scope {
         everything: true,
@@ -19,7 +20,7 @@ fn hooks_follow_the_scope_and_everything_covers_the_rest() {
     assert_eq!(
         crate::scope::changes(&shown.hooks(), &picking),
         (
-            vec![Hook::Process(7), Hook::Process(9)],
+            vec![Hook::Process(7), Hook::Process(9), Hook::Cursor],
             vec![Hook::Everything]
         ),
         "a picker hooks every process, which covers the shown ones"

@@ -1,6 +1,8 @@
 //! Which window events the watcher hooks (`SetWinEventHook`): none until something is shown or
 //! listed, then only the processes of what is shown, everything only while a picker lists what
-//! can be picked, and the foreground system-wide only while focus mode needs to see it leave.
+//! can be picked, the foreground system-wide only while focus mode needs to see it leave, and
+//! the cursor's moves system-wide while anything is shown, since Windows reports them from its
+//! own input processing rather than from the process under the cursor.
 
 use std::collections::BTreeSet;
 
@@ -10,6 +12,8 @@ pub struct Scope {
     pub everything: bool,
     /// Focus mode handed a window the cursor, so any window coming to the front ends it.
     pub foreground: bool,
+    /// Something is shown, so the cursor's moves are followed (they name no window).
+    pub cursor: bool,
     /// The processes whose windows are shown or awaited.
     pub processes: BTreeSet<u32>,
 }
@@ -23,6 +27,8 @@ pub enum Hook {
     Foreground,
     /// Every window event of one process.
     Process(u32),
+    /// Only the cursor's moves, of every process; their window is never read.
+    Cursor,
 }
 
 impl Scope {
@@ -34,6 +40,9 @@ impl Scope {
         let mut hooks: BTreeSet<Hook> = self.processes.iter().map(|&p| Hook::Process(p)).collect();
         if self.foreground {
             hooks.insert(Hook::Foreground);
+        }
+        if self.cursor {
+            hooks.insert(Hook::Cursor);
         }
         hooks
     }

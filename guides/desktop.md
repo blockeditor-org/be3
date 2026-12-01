@@ -152,7 +152,9 @@ keyboard when the parent is pressed.
 **Popups** of a toplevel are a `Window` of role `WindowRole::Popup` placed `Over` the window the
 toplevel is in, opened again whenever their corner moves.
 
-**Placeholders.** A program tab with no window draws "X is not running" with Open and Dismiss.
+**Placeholders.** A program tab with no window draws "X is not running" with Open and Dismiss;
+where the host picks, "X is not shown" with Pick its window first (be-sdk-shell's
+`window_picker::PickableList`, which the desktop's Add button shows too).
 Open launches with the tab's key as the launch id (`ProgramAction::Launch { launch: Some(key) }`),
 so the window fills that tab. A window whose program cannot be started again leaves no
 placeholder. When `PowerAvailability` says the session is ending, closing windows leave

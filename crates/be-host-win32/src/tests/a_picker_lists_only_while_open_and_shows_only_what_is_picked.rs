@@ -60,9 +60,14 @@ fn a_picker_lists_only_while_open_and_shows_only_what_is_picked() {
     let scope = Scope {
         everything: model.listing(),
         foreground: false,
+        cursor: model.watching(),
         processes: model.processes(),
     };
-    assert_eq!(scope.hooks(), [Hook::Process(102)].into(), "hooked by its process alone");
+    assert_eq!(
+        scope.hooks(),
+        [Hook::Process(102), Hook::Cursor].into(),
+        "hooked by its process alone, and by the cursor's moves, which name no window"
+    );
 
     model.open_listing();
     model.list(&desktop);

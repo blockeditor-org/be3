@@ -6,6 +6,9 @@ const UNCLAIMED_KEPT: usize = 32;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Launch {
     pub process_id: Option<u32>,
+    /// When that process started (`Desktop::process_started`), so a pid Windows reuses after it
+    /// exits is never taken for it.
+    pub started: Option<u64>,
     pub program: Option<String>,
     pub command: Vec<String>,
     pub launch: Option<u64>,
@@ -90,6 +93,16 @@ impl Launches {
                     .launch
                     .process_id
                     .is_some_and(|process| processes.contains(&process))
+        });
+    }
+
+    /// Drops each launch whose process has exited, or whose pid now names another process.
+    pub fn retain_alive(&mut self, alive: impl Fn(u32, Option<u64>) -> bool) {
+        self.started.retain(|started| {
+            started
+                .launch
+                .process_id
+                .is_none_or(|process| alive(process, started.launch.started))
         });
     }
 

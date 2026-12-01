@@ -25,7 +25,7 @@ use super::desktop::Win32Desktop;
 use super::focus::{self, HOTKEY_ID};
 use super::{Com, handle, hwnd};
 use crate::events::{
-    EVENT_OBJECT_CREATE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_DESKTOPSWITCH,
+    EVENT_OBJECT_CREATE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_DESKTOPSWITCH,
     EVENT_SYSTEM_FOREGROUND, is_any_window_event, is_cursor_event,
 };
 use crate::scope::{Hook, Scope, changes};
@@ -364,6 +364,14 @@ impl State<'_> {
             *self.shared.pickable.lock().expect("pickable lock") = self.model.pickable();
             changed = true;
         }
+        if !self.model.watching() && self.mode.focused().is_none() {
+            // Nothing shown: no other program's window is read, not even the foreground.
+            self.rehook();
+            if changed {
+                (self.shared.wake)();
+            }
+            return;
+        }
         let snapshot = self.model.snapshot();
         let foreground = focus::foreground(&snapshot, self.own_process);
         let out = self.mode.step(&snapshot, foreground, events);
@@ -381,6 +389,7 @@ impl State<'_> {
         let scope = Scope {
             everything: self.model.listing(),
             foreground: self.mode.focused().is_some(),
+            cursor: self.model.watching(),
             processes: self.model.processes(),
         };
         let held: BTreeSet<Hook> = self.hooks.keys().copied().collect();
@@ -391,23 +400,39 @@ impl State<'_> {
             }
         }
         for hook in added {
-            let (process, ranges): (u32, &[(u32, u32)]) = match hook {
-                Hook::Everything => (0, &WINDOW_EVENTS),
-                Hook::Process(process) => (process, &WINDOW_EVENTS),
-                Hook::Foreground => (0, &[(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND)]),
+            let (process, ranges, callback): (u32, &[(u32, u32)], WinEventProc) = match hook {
+                Hook::Everything => (0, &WINDOW_EVENTS, on_win_event),
+                Hook::Process(process) => (process, &WINDOW_EVENTS, on_win_event),
+                Hook::Foreground => (
+                    0,
+                    &[(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND)],
+                    on_win_event,
+                ),
+                Hook::Cursor => (
+                    0,
+                    &[(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE)],
+                    on_cursor_event,
+                ),
             };
-            let hooks = ranges
+            let hooks: Vec<HWINEVENTHOOK> = ranges
                 .iter()
                 .map(|&(first, last)| unsafe {
                     SetWinEventHook(
                         first,
                         last,
                         None,
-                        Some(on_win_event),
+                        Some(callback),
                         process,
                         0,
                         WINEVENT_OUTOFCONTEXT,
                     )
+                })
+                .filter(|hook| {
+                    let held = !hook.0.is_null();
+                    if !held {
+                        eprintln!("be-host: Windows refused to report window events ({hook:?})");
+                    }
+                    held
                 })
                 .collect();
             self.hooks.insert(hook, hooks);
@@ -471,6 +496,32 @@ fn queue(event: Event) {
     }
 }
 
+type WinEventProc = unsafe extern "system" fn(HWINEVENTHOOK, u32, HWND, i32, i32, u32, u32);
+
+// unsafe(ffi)
+fn post_cursor() {
+    if !CURSOR_POSTED.replace(true) {
+        let _ =
+            unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_CURSOR, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+/// The cursor-only hook's: every other window's moves come here too, and are dropped unread.
+// unsafe(ffi)
+unsafe extern "system" fn on_cursor_event(
+    _hook: HWINEVENTHOOK,
+    event: u32,
+    _window: HWND,
+    object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if is_cursor_event(event, object) {
+        post_cursor();
+    }
+}
+
 // unsafe(ffi)
 unsafe extern "system" fn on_win_event(
     _hook: HWINEVENTHOOK,
@@ -482,11 +533,7 @@ unsafe extern "system" fn on_win_event(
     _time: u32,
 ) {
     if is_cursor_event(event, object) {
-        if !CURSOR_POSTED.replace(true) {
-            let _ = unsafe {
-                PostThreadMessageW(GetCurrentThreadId(), WM_CURSOR, WPARAM(0), LPARAM(0))
-            };
-        }
+        post_cursor();
         return;
     }
     let whole = is_any_window_event(event)

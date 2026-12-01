@@ -8,7 +8,9 @@ use windows::Win32::Devices::Display::{
     DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo,
     GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
 };
-use windows::Win32::Foundation::{ERROR_SUCCESS, HANDLE, HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{
+    ERROR_SUCCESS, FILETIME, HANDLE, HWND, LPARAM, RECT, STILL_ACTIVE, WPARAM,
+};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
@@ -28,7 +30,8 @@ use windows::Win32::System::StationsAndDesktops::{
     OpenInputDesktop, UOI_NAME,
 };
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
+    GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, GetProcessTimes, OpenProcess,
+    OpenProcessToken, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -128,6 +131,19 @@ impl Desktop for Win32Desktop {
 
     fn process(&self, process_id: u32) -> Process {
         process(process_id)
+    }
+
+    // unsafe(ffi)
+    fn process_started(&self, process_id: u32) -> Option<u64> {
+        let process =
+            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id) }.ok()?;
+        let process = Owned(process);
+        let mut code = 0u32;
+        unsafe { GetExitCodeProcess(process.0, &mut code) }.ok()?;
+        if code != STILL_ACTIVE.0 as u32 {
+            return None;
+        }
+        creation_time(process.0)
     }
 
     fn icon(&self, window: Handle) -> Option<Arc<Image>> {
@@ -261,6 +277,16 @@ fn process(process_id: u32) -> Process {
         exe,
         integrity: integrity(process.0),
     }
+}
+
+/// When a process started, which together with its pid names it even after the pid is reused.
+// unsafe(ffi)
+pub(super) fn creation_time(process: HANDLE) -> Option<u64> {
+    let mut created = FILETIME::default();
+    let (mut exited, mut kernel, mut user) =
+        (FILETIME::default(), FILETIME::default(), FILETIME::default());
+    unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
+    Some((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
 }
 
 // unsafe(ffi)

@@ -42,6 +42,9 @@ pub struct FakeDesktop {
     pub reads: RefCell<Vec<Read>>,
     /// How many times every window was listed, and every monitor.
     pub listings: Cell<usize>,
+    /// Processes that exited; every other is running, started at 0 unless `started` says.
+    pub exited: RefCell<std::collections::HashSet<u32>>,
+    pub started: RefCell<HashMap<u32, u64>>,
     pub monitor_listings: Cell<usize>,
 }
 
@@ -94,6 +97,13 @@ impl Desktop for FakeDesktop {
             .filter(|window| threads.contains(&window.thread_id))
             .cloned()
             .collect()
+    }
+
+    fn process_started(&self, process_id: u32) -> Option<u64> {
+        if self.exited.borrow().contains(&process_id) {
+            return None;
+        }
+        Some(self.started.borrow().get(&process_id).copied().unwrap_or(0))
     }
 
     fn window(&self, window: Handle) -> Option<RawWindow> {

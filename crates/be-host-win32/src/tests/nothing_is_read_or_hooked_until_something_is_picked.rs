@@ -31,6 +31,7 @@ fn nothing_is_read_or_hooked_until_something_is_picked() {
     let scope = Scope {
         everything: model.listing(),
         foreground: false,
+        cursor: model.watching(),
         processes: model.processes(),
     };
     assert!(scope.hooks().is_empty(), "and nothing is hooked");
