@@ -212,9 +212,12 @@ Fixed items are removed as they land.
   None failed locally: 0 of 40 each under `stress --apart --parallel 6` on a 4-core, 15 GB VM
   (at 12 at a time the kernel kills hosts for memory, about 1.3 GB each, which is all those
   runs show). The seventh, `shows_an_artifacts_settings`, failed 1 of 40 there with "the
-  painting is not settled" after Apply, and 0 of 120 since be-host counts an artifact being
-  made again as busy (`own_busy`). What the CI logs of the branch show is only that the second
-  run failed. Done: the next failure's second-run log read (from the buck-out of the verify
+  painting is not settled" at the painting after Apply, while be-host made the image again:
+  it then asked for a repaint every frame and did not count the work as busy. It passed 0 of
+  120 once be-host counts an artifact being made again as busy (`own_busy`) and stopped
+  asking, and 0 of 160 with only the busy count taken out again, so which change, if either,
+  it was is not shown. What the CI logs of the branch show is only that the second run
+  failed. Done: the next failure's second-run log read (from the buck-out of the verify
   that saw it, `paintings-again`), and its cause fixed at its source.
 - **A replica waiting for its head's objects, under whole-crate load.**
   be-host-stack's `a_block_whose_replica_waits_for_its_heads_objects_does_not_export` failed
