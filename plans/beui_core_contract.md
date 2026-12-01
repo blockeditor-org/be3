@@ -34,6 +34,8 @@ builds the HTML implementation as wasm (`beui-tests:web-test`) and on the host (
 4. Landed: `Core::sort_in_document_order`, public as `beui::reactive::sort_in_document_order`
    (natively by each node's path of child indices from the root, on HTML by
    `compareDocumentPosition`), with `beui-tests`' `document_order` script on both cores.
-5. Move the node services every core gives (`crate::core::nodes`, `measure`: focus, measure
-   text, reveal, and the rest `nodes::TreeNode` calls) behind `Core` too, so the contract is
-   the whole of what a core provides.
+5. Landed: `measure`, `scrolled_by` and every `TreeNode` service (`node_*`) are on `Core`.
+   Left on the per-core modules: handles with a private per-core field (`TextGeometry`,
+   `Painter`, `Timer`), which would need associated types, and the hooks and helpers
+   `reactive.rs`, `actions.rs`, `window.rs`, `animation.rs` and `escape.rs` call. Move those
+   when a change to one of them next breaks a core.
