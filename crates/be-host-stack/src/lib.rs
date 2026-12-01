@@ -1563,6 +1563,8 @@ pub fn duplicate(from: Uuid, to: Uuid) -> Option<Uuid> {
     }
     let mut metadata = source.metadata.clone();
     metadata.remove(&be_block_content::ARTIFACT);
+    // The source's thumbnail stays its own: the copy draws one of its own.
+    metadata.remove(&be_block_content::THUMBNAIL);
     let references = source.contents();
     let author = account().unwrap_or_default();
     edit(vec![Edit::Node(Node {

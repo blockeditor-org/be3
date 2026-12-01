@@ -34,7 +34,7 @@ use std::{
 use be_block_client::{ListedBlock, Peer, Write};
 use be_block_commit::CommitId;
 use be_block_content::{BlockContent, BlockMetadata, SEARCH_INDEX, be_block_model::BlockRef};
-use be_block_graph::{Access, BlockParent, EDIT_KINDS, SEARCH_INDEX_TYPE, SETTINGS_TYPE};
+use be_block_graph::{Access, BlockParent, SEARCH_INDEX_TYPE};
 use be_block_search_index::{AsyncRead, MERGE_BYTES, SavedParts, SearchIndexContent};
 use be_block_store::{ObjectStore, PartRef, PartWriter, Vault, Written};
 use be_lib_search::{Batch, DocId, Put, Query, Text};
@@ -1019,9 +1019,7 @@ fn place(graph: &Graph, block: Uuid) -> Place {
         let Some(node) = graph.get(current) else {
             return Place::Unknown;
         };
-        let held_by_metadata = node.content_type == SEARCH_INDEX_TYPE
-            || node.content_type == SETTINGS_TYPE
-            || EDIT_KINDS.contains(&node.content_type);
+        let held_by_metadata = be_block_graph::held_by_metadata(node.content_type);
         match node.parent {
             Some(BlockParent::Block(_)) if held_by_metadata => return Place::Skip,
             Some(BlockParent::Block(parent)) => current = parent,
@@ -2292,9 +2290,7 @@ async fn catch_up(
             .filter(|summary| {
                 summary.id != root
                     && summary.access.can_view()
-                    && summary.content_type != SEARCH_INDEX_TYPE
-                    && summary.content_type != SETTINGS_TYPE
-                    && !EDIT_KINDS.contains(&summary.content_type)
+                    && !be_block_graph::held_by_metadata(summary.content_type)
             })
             .map(|summary| {
                 (

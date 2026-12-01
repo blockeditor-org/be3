@@ -96,6 +96,13 @@ pub const SETTINGS: MetaKey<BlockRef> =
 pub const SEARCH_INDEX: MetaKey<BlockRef> =
     MetaKey::defined(0x6be3_6d65_7461_4900_8a1e_7365_6172_0001, "search_index");
 
+/// The block's thumbnail (plans/file_tree_thumbnails.md): a block of
+/// `be_block_graph::THUMBNAIL_TYPE` under it holding a picture of it. Held by its block like
+/// `SEARCH_INDEX`, so never listed among its children, and named once in the block's life: a new
+/// picture replaces the thumbnail's content, never this.
+pub const THUMBNAIL: MetaKey<BlockRef> =
+    MetaKey::defined(0x6be3_6d65_7461_5400_8a1e_7468_756d_0002, "thumbnail");
+
 /// The manifest id of the app that made the block, set by the host when an app creates one
 /// and never by the app itself.
 pub const CREATED_BY: MetaKey<String> =

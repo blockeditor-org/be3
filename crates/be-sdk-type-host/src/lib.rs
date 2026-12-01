@@ -1,6 +1,7 @@
 use be_block::{
     DisplaySettingsContent, HomeContent, OfflineSettingsContent, OrganizationPoliciesContent,
     PrefixRegistryContent, SettingsContent, SettingsProfileContent, TagContent, TagsContent,
+    ThumbnailContent,
 };
 use be_block_input::{InputRemapperContent, InputSettingsContent};
 use be_block_repository::{CheckoutContent, RepositoryContent};
@@ -21,4 +22,5 @@ be_sdk_type_guest::be_block_types![
     OrganizationPoliciesContent,
     OfflineSettingsContent,
     SearchIndexContent { merge_parts },
+    ThumbnailContent,
 ];

@@ -26,6 +26,11 @@ pub const ANYONE_INSIDE: Uuid = Uuid::from_u128(0x616e_796f_6e65_2d69_6e73_6964_
 /// keeps few of its old states (be-server's `retention`).
 pub const SEARCH_INDEX_TYPE: Uuid = Uuid::from_u128(0x7365_6172_6368_2d69_6e64_6578_2d30_3031);
 
+/// A block's thumbnail (plans/file_tree_thumbnails.md): a picture of the block it lies under,
+/// named by that block's `THUMBNAIL` metadata. It takes exactly its parent's access, as a search
+/// index does (`BlockNode::takes_parent_access`), and the server keeps few of its old states.
+pub const THUMBNAIL_TYPE: Uuid = Uuid::from_u128(0x7468_756d_626e_6169_6c2d_6265_3364_3031);
+
 pub const PREFIXES_TYPE: Uuid = Uuid::from_u128(0x7072_6566_6978_6573_2d6b_696e_642d_3031);
 
 pub const TAGS_TYPE: Uuid = Uuid::from_u128(0x7461_6773_2d6b_696e_642d_6265_3364_3031);
@@ -185,6 +190,19 @@ impl BlockNode {
         self.content_type == SEARCH_INDEX_TYPE && matches!(self.parent, BlockParent::Block(_))
     }
 
+    /// A thumbnail under the block it pictures: its access is exactly its parent's.
+    pub fn is_thumbnail(&self) -> bool {
+        self.content_type == THUMBNAIL_TYPE && matches!(self.parent, BlockParent::Block(_))
+    }
+
+    /// A block that belongs to its parent and takes exactly its access, whatever its own grants
+    /// and authorship say (a search index, a thumbnail): it takes no grants or share links of its
+    /// own, never leaves its parent for another, is never offered to another owner, and counts
+    /// for no one's access to what holds it.
+    pub fn takes_parent_access(&self) -> bool {
+        self.is_search_index() || self.is_thumbnail()
+    }
+
     pub fn is_open_inside(&self) -> bool {
         self.grants
             .get(&ANYONE_INSIDE)
@@ -193,9 +211,17 @@ impl BlockNode {
 
     pub fn sets_access(&self) -> bool {
         !self.is_block_settings()
-            && !self.is_search_index()
+            && !self.takes_parent_access()
             && self.grants.keys().any(|account| *account != ANYONE_INSIDE)
     }
+}
+
+/// Whether a block of `content_type` under a block belongs to it, named by its metadata rather
+/// than its content (its settings, an edit kind, its search index, its thumbnail): never one of
+/// its children, never listed, searched or synced as a block of its own.
+pub fn held_by_metadata(content_type: Uuid) -> bool {
+    matches!(content_type, SETTINGS_TYPE | SEARCH_INDEX_TYPE | THUMBNAIL_TYPE)
+        || EDIT_KINDS.contains(&content_type)
 }
 
 pub fn holds_settings(content_type: Uuid, parent: BlockParent) -> bool {
@@ -225,7 +251,7 @@ pub fn created_access(
 /// a block is capped by its parent (Manage only if the parent has it, else at
 /// most View), an edit kind at its parent's access or View, whichever is
 /// higher, and anything below either has exactly its parent's access, whatever
-/// its own grants say. A search index has exactly its parent's access too.
+/// its own grants say. A search index and a thumbnail have exactly their parent's access too.
 fn level_below(
     node: &BlockNode,
     account: Uuid,
@@ -247,7 +273,7 @@ fn level_below_open(
     parent_viewable: bool,
     in_settings: bool,
 ) -> Access {
-    if node.is_search_index() {
+    if node.takes_parent_access() {
         return parent;
     }
     let granted = node.grants.get(&account).copied().unwrap_or_default();
@@ -935,7 +961,7 @@ impl BlockGraph {
             let Some(node) = self.blocks.get(&current) else {
                 return false;
             };
-            if node.is_block_settings() || node.is_edit_kind() || node.is_search_index() {
+            if node.is_block_settings() || node.is_edit_kind() || node.takes_parent_access() {
                 return false;
             }
             match node.parent.block() {
@@ -960,7 +986,7 @@ impl BlockGraph {
             let Some(node) = self.blocks.get(&block) else {
                 continue;
             };
-            if node.is_block_settings() || node.is_edit_kind() || node.is_search_index() {
+            if node.is_block_settings() || node.is_edit_kind() || node.takes_parent_access() {
                 continue;
             }
             viewers.insert(node.author);
@@ -1120,7 +1146,7 @@ impl BlockGraph {
                 viewers.extend(self.inside_viewers(owner));
             }
             in_settings = in_settings || node.holds_settings();
-            if in_settings || node.is_search_index() {
+            if in_settings || node.takes_parent_access() {
                 continue;
             }
             viewers.insert(node.author);

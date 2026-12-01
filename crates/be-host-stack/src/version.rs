@@ -473,6 +473,8 @@ fn scope(checkout: Uuid) -> Scope {
 fn stripped(metadata: &BlockMetadata) -> BlockMetadata {
     let mut metadata = metadata.clone();
     metadata.remove(&be_block_content::LOCAL_ID);
+    // A snapshot keeps no thumbnail: each checkout's blocks draw their own.
+    metadata.remove(&be_block_content::THUMBNAIL);
     metadata
 }
 
@@ -2053,6 +2055,10 @@ fn scan(
         .into_iter()
         .filter_map(|real| {
             let node = graph.get(real)?;
+            // A thumbnail is no part of what a snapshot keeps: each block draws its own.
+            if node.content_type == be_block_graph::THUMBNAIL_TYPE {
+                return None;
+            }
             let local = graph.to_local(scope, real);
             let parent = match real == root {
                 true => None,
