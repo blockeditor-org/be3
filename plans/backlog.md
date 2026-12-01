@@ -297,3 +297,7 @@ Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/w
 ## 44. Canvas text width flickers at a phone's edge
 
 On a phone, zoomed in, tapping text at the left edge then text at the right edge makes the edited box's width go 48→60→48→64→48→54→48→50→48 over several frames before it settles: the fitted box and the measured content feed each other (be-app-infinite-canvas `root/text.rs` grows the box, `fit_edited_text` fits it again). Make the fit a function of the content alone, so one measure settles it.
+
+## 45. A palette Move that can never lift
+
+beui's `Interactive` lists "Move" (`drag.move`) in the command palette for any source given `drag`, whether or not that drag can ever start a carry (interactive.rs `finish`), so a source whose payload is always none offers a Move that does nothing. List it only while the source can lift (a `draggable` signal, or a check before the entry is listed).

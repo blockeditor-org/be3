@@ -245,6 +245,7 @@ Landed on 2026-11-24:
 - `host-adapter-5e2a2`: an instance's state lives in Serving's per-instance entry; Serving holds everything of a forwarded instance but its screens.
 - `canvas-text-draft`: a new canvas text box is a local draft until its first keystroke writes it, so an untouched box leaves nothing and peers see nothing; one undo removes the box and its typing.
 - `reorder-parts-only`: Parting, one primitive that opens and closes a gap between rows, shared by Reorder, Tree and TileGrid; moves reach the glides through a memo, so no effect order is relied on; tree rows and tiles lose an inert drag wrapper. Visual: the Reordering demo page gains a Parting sample.
+- `host-adapter-5e2a3`: a pass's opening and telling of each instance is Serving::tell (be-host-blocks serving/telling.rs), with what only the screens know handed in.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
