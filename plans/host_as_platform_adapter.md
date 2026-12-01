@@ -2678,7 +2678,22 @@ Each step lands on its own.
      `"stack": true` in its manifest (as a root's `"root": true`), exporting `be3:stack`'s
      first calls (`saving`, `core` with accounts only). Tested by a root that spawns it with
      its grants, signs into a harness server, opens a block whose type module the stack spawned,
-     and sees `saving` settle.
+     and sees `saving` settle. In slices (surveyed: of be-host-base, be-host-stack uses
+     `host::{wake, clock, changed}`, `notices`, `host_state` and `platform::http`; their
+     browser code is `be-host-stack/src/web.rs` and be-host-base's `platform/{web, http/web,
+     browser, utc_offset}.rs`, `panic_guard.rs` and `host/letters_web.rs`):
+     - 5d1. be-host-base builds for the guest: one thread's mailboxes and letters (as native's
+       on one thread, no page and workers), `platform::http` over `net.fetch`, the UTC offset
+       and default server handed in rather than read, opening a link refused until 5f carries
+       it to the root, and a panic guard of the guest's. Tested by a guest that keeps
+       `host.sqlite3` in its `/data` through `HostStateStore` and reads it back after a restart.
+     - 5d2. be-host-stack's worker as a guest: a `guest.rs` platform beside `native.rs` and
+       `web.rs` that runs `worker::serve` on the guest's executor with its objects and refs in
+       `/data`, its type modules spawned through `be3:sandbox` (the `types` staged source) and
+       its apps handed in `Start`. Tested by a guest stack that signs in to a harness server
+       and opens a counter block through the counter's type module.
+     - 5d3. `crates/be-stack`, the entry, and `be3:stack`'s first calls (`saving`, `core` with
+       accounts), tested by a root that spawns it.
    - 5e. The editors served by the stack: `Forwarded`'s block serving and the parts of
      `Instances` it uses (block calls, graph queries, replicas, host services, network, block
      agents, sharing, local ids in checkouts, access) move out of be-host-runtime, which links
