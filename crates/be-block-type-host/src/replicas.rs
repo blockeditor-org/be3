@@ -1455,13 +1455,13 @@ pub struct Replicas<H: Host> {
     /// let go: a test's window between a join and its answer.
     #[cfg(test)]
     holding_rejoins: bool,
-    /// How many submissions the modules make from here on are held (`hold_submissions`), and
-    /// those held, by module and replica, until let go (`release_submissions`): a test's
-    /// stand-in for a submission still on its way from a module that runs apart.
+    /// Which calls the modules make from here on are held, and how many (`hold_calls`), and
+    /// those held, by module and replica, until let go (`release_calls`): a test's stand-in for
+    /// a call still on its way from a module that runs apart.
     #[cfg(test)]
-    holding_submissions: usize,
+    holding_calls: Option<(HeldCall, usize)>,
     #[cfg(test)]
-    held_submissions: Vec<(usize, ReplicaId, Call)>,
+    held_calls: Vec<(usize, ReplicaId, Call)>,
     /// Blocks opened here while their creation waited in the outbox: they join their session
     /// once it is sent (`created`).
     uncreated: HashSet<Uuid>,
@@ -1482,6 +1482,14 @@ pub struct Replicas<H: Host> {
     #[cfg(test)]
     pub(crate) heads_told: usize,
     host: std::marker::PhantomData<fn() -> H>,
+}
+
+/// The kind of call a test holds (`Replicas::hold_calls`).
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum HeldCall {
+    Submit,
+    Publish,
 }
 
 pub type Ctx<'a, H> = (&'a Arc<Peer<<H as Host>::Store>>, &'a Arc<Mutex<H>>);
@@ -1542,9 +1550,9 @@ impl<H: Host> Replicas<H> {
             #[cfg(test)]
             holding_rejoins: false,
             #[cfg(test)]
-            holding_submissions: 0,
+            holding_calls: None,
             #[cfg(test)]
-            held_submissions: Vec::new(),
+            held_calls: Vec::new(),
             uncreated: HashSet::new(),
             holding: HashSet::new(),
             publishes: HashMap::new(),
@@ -2555,25 +2563,37 @@ impl<H: Host> Replicas<H> {
         self.holding_rejoins = holding;
     }
 
-    /// Holds the next `count` submissions the modules make, until `release_submissions`.
+    /// Holds the next `count` calls of the kind `which` the modules make, until `release_calls`.
     #[cfg(test)]
-    pub(crate) fn hold_submissions(&mut self, count: usize) {
-        self.holding_submissions = count;
+    pub(crate) fn hold_calls(&mut self, which: HeldCall, count: usize) {
+        self.holding_calls = Some((which, count));
     }
 
-    /// How many submissions are held (`hold_submissions`).
+    /// How many calls are held (`hold_calls`).
     #[cfg(test)]
-    pub(crate) fn held_submissions(&self) -> usize {
-        self.held_submissions.len()
+    pub(crate) fn held_calls(&self) -> usize {
+        self.held_calls.len()
     }
 
-    /// Hands on the submissions held (`hold_submissions`) as the host hears them now, after
-    /// whatever happened to their replicas meanwhile.
+    /// Hands on the calls held (`hold_calls`) as the host hears them now, after whatever
+    /// happened to their replicas meanwhile.
     #[cfg(test)]
-    pub(crate) async fn release_submissions(&mut self, ctx: Ctx<'_, H>) {
-        for (module, replica, call) in std::mem::take(&mut self.held_submissions) {
+    pub(crate) async fn release_calls(&mut self, ctx: Ctx<'_, H>) {
+        for (module, replica, call) in std::mem::take(&mut self.held_calls) {
             Box::pin(self.act(ctx, module, replica, call)).await;
         }
+    }
+
+    /// Of `block`'s open replica: how many of its own publishes are unanswered, and why its
+    /// last one failed; and how many publishes of any replica are unanswered.
+    #[cfg(test)]
+    pub(crate) fn publishing_of(&self, block: Uuid) -> Option<(usize, Option<String>, usize)> {
+        let open = self.open.get(self.blocks.get(&block)?)?;
+        Some((
+            open.publishing,
+            open.publish_error.clone(),
+            self.publishes.len(),
+        ))
     }
 
     /// Whether a join's answer for `block`'s replica is held (`hold`).
@@ -3672,10 +3692,11 @@ impl<H: Host> Replicas<H> {
         let Some(open) = self.open.get_mut(&replica) else {
             return;
         };
-        open.publish_error = result.as_ref().err().cloned();
+        // An earlier opening's publish neither fails nor clears this one's.
         if open.epoch != epoch {
             return;
         }
+        open.publish_error = result.as_ref().err().cloned();
         if delivered
             && let Ok(PublishOutcome::Published(head) | PublishOutcome::Kept(head)) = result
             && open.status.head != Some(head)
@@ -6162,9 +6183,18 @@ impl<H: Host> Replicas<H> {
                 }
             }
             #[cfg(test)]
-            call @ Call::Submit { .. } if self.holding_submissions > 0 => {
-                self.holding_submissions -= 1;
-                self.held_submissions.push((module, replica, call));
+            call if self.holding_calls.is_some_and(|(which, count)| {
+                count > 0
+                    && match which {
+                        HeldCall::Submit => matches!(call, Call::Submit { .. }),
+                        HeldCall::Publish => matches!(call, Call::Publish { .. }),
+                    }
+            }) =>
+            {
+                if let Some((_, count)) = &mut self.holding_calls {
+                    *count -= 1;
+                }
+                self.held_calls.push((module, replica, call));
                 false
             }
             Call::Submit {
@@ -6490,8 +6520,12 @@ impl<H: Host> Replicas<H> {
                 let shared = Arc::clone(shared);
                 // Asked by an earlier opening, and heard only after this one: still published,
                 // as it holds what that opening sealed, but answered as that opening's, which
-                // this one neither waits for nor reports (`answer_publish`).
-                if open.epoch == epoch {
+                // this one neither waits for nor reports (`answer_publish`). Not counted in
+                // `publishing`, it does not hold this opening's own seal back: the two may race,
+                // and the loser is rejected and merges, which is safe if wasted, and was so
+                // before as well.
+                let current = open.epoch == epoch;
+                if current {
                     open.publishing += 1;
                 }
                 let local = made_up || self.keeping || !peer.pending_commits(block).is_empty();
@@ -6501,7 +6535,8 @@ impl<H: Host> Replicas<H> {
                 // with it as a head holding none of its entries.
                 let offline = made_up
                     && sealed_through.is_none_or(|through| !server_numbered(peer, block, through));
-                let bookmark = self.bookmarks.remove(&block);
+                // A bookmark asked of this opening goes on its own seal.
+                let bookmark = current.then(|| self.bookmarks.remove(&block)).flatten();
                 let publishing = Arc::new(Publishing::default());
                 self.published += 1;
                 let publish = self.published;

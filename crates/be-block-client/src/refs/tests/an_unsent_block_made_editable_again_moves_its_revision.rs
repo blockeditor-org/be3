@@ -8,7 +8,8 @@ use super::*;
 /// A block set aside as this account lost access to it, whose summary then says it may edit it
 /// again, moves `unsent_revision` though nothing more is set aside: the unsent list offers to
 /// restore it (`UnsentBlock::offerable`) only once the host reads it again. Its kept edits
-/// changing move it too.
+/// changing, going aside or being dropped move it too; forgetting it does nothing, as a block set
+/// aside is not forgotten.
 #[test]
 fn an_unsent_block_made_editable_again_moves_its_revision() {
     let path = std::env::temp_dir().join(format!("be-client-refs-{}.sqlite3", Uuid::new_v4()));
@@ -75,9 +76,17 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
     let kept = refs.counts().unsent_revision;
     assert_ne!(kept, editable, "it keeps edits");
     refs.set_aside(block).unwrap();
-    assert_ne!(
-        refs.counts().unsent_revision,
-        kept,
-        "its kept edits went aside"
-    );
+    let aside = refs.counts().unsent_revision;
+    assert_ne!(aside, kept, "its kept edits went aside");
+
+    refs.keep_open_edits(block, OpenEdits::default()).unwrap();
+    let kept = refs.counts().unsent_revision;
+    refs.drop_local_edits(block).unwrap();
+    let dropped = refs.counts().unsent_revision;
+    assert_ne!(dropped, kept, "its kept edits were dropped");
+
+    // Forgetting keeps a block set aside, its summary and kept edits with it.
+    assert_eq!(refs.forget(&[block].into_iter().collect()).unwrap(), 0);
+    assert!(refs.summary(block).is_some(), "still known");
+    assert_eq!(refs.counts().unsent_revision, dropped, "nothing of it changed");
 }

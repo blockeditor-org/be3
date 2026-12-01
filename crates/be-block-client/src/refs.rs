@@ -943,7 +943,9 @@ impl State {
         let (access, metadata) = (summary.access, summary.metadata.clone());
         let old = self.summaries.insert(id, summary);
         // What the unsent list says of it, whether it may be edited again and its name, is read
-        // from its summary.
+        // from its summary. Not caught: metadata kept sealed under a key that arrives later
+        // opens to a name with the same bytes here, so the list shows it only at its next
+        // change.
         if old
             .as_ref()
             .is_none_or(|old| old.access != access || old.metadata != metadata)
