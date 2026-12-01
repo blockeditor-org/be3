@@ -30,6 +30,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
 
     let placed = editor.placed();
     let canvas = editor.canvas();
+    let canvas_rect = editor.canvas_rect();
     let device = editor.pixels_per_point();
     let (waker, rendered) = editor.woken();
     create_effect(move || {
@@ -41,7 +42,13 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
             payload,
             &performance,
             waker.clone(),
-            viewport(placed.get(), canvas.get(), size, device.get()),
+            viewport(
+                placed.get(),
+                canvas_rect.get().min,
+                canvas.get(),
+                size,
+                device.get(),
+            ),
         );
     });
 
@@ -332,7 +339,7 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
             payload,
             &performance,
             waker.clone(),
-            viewport(placed.get(), None, size, device.get()),
+            viewport(placed.get(), placed.get().min, None, size, device.get()),
         );
     });
     let content = NodeRef::new();
@@ -345,9 +352,10 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
 }
 
 /// What of the page shows in `content`, the content's rect in the frame's points. `view` is
-/// in the page canvas's own points, and the canvas fills the content from its corner.
+/// in the page canvas's own points, and `canvas_corner` is where that canvas is laid out.
 fn viewport(
     content: Rect,
+    canvas_corner: Pos2,
     view: Option<CanvasView>,
     page_size: Vec2,
     pixels_per_point: f32,
@@ -355,7 +363,7 @@ fn viewport(
     let page_rect = match view {
         Some(view) => view
             .rect_to_screen(Rect::from_min_size(Pos2::ZERO, page_size))
-            .translate(content.min.to_vec2()),
+            .translate(canvas_corner.to_vec2()),
         None => fitted(content, page_size),
     };
     Viewport {

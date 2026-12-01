@@ -34,9 +34,15 @@ the canvas again through the node ref (`follow_canvases` in
 moved, hands the new view at once, so the document lays it out again before it
 paints or takes a press: a sidebar appearing beside the canvas, as on taking the
 frame, leaves the world where the host's camera shows it. A point the pointer
-gives is in the canvas's points once the canvas's corner is taken off it; an
-editor whose canvas fills its content from the content's corner takes off
-`editor.placed()`'s corner (the PDF, the map).
+gives is in the canvas's points once the canvas's corner is taken off it, and
+`editor.canvas_rect()` is that corner's rect: it changes in the same layout as
+`editor.canvas()`, so a conversion never mixes a new camera with an old corner
+(the PDF, the map, the games). Don't take off `editor.placed()` or
+`content_rect()`'s corner: those follow the content, which reports a frame
+later, and don't fold a measured rect's corner into a view either. A layer drawn
+over the canvas with no view of its own is in the canvas's points when it starts
+at the canvas's corner; subtract `canvas_rect()`'s corner from rects in the
+frame's points to draw them there.
 
 ## Fitting
 

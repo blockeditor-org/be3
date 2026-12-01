@@ -242,16 +242,16 @@ impl MapState {
             return None;
         }
         let view = self.editor.canvas().get_untracked()?;
-        let corner = self.editor.placed().get_untracked().min.to_vec2();
+        let corner = self.editor.canvas_rect().get_untracked().min.to_vec2();
         Some(CanvasView::new(view.origin + corner, view.scale))
     }
 
     /// The camera the map's canvas is handed: the anchored one, in the canvas's own points.
     pub(crate) fn camera(&self) -> Option<CanvasView> {
         self.editor.canvas().track();
-        self.editor.placed().track();
+        self.editor.canvas_rect().track();
         self.anchor.track();
-        let corner = self.editor.placed().get_untracked().min.to_vec2();
+        let corner = self.editor.canvas_rect().get_untracked().min.to_vec2();
         self.anchored_camera()
             .map(|camera| CanvasView::new(camera.origin - corner, camera.scale))
     }
