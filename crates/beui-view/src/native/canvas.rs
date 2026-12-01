@@ -16,7 +16,15 @@ use std::time::Duration;
 const RASTER_SETTLE: Duration = Duration::from_millis(150);
 
 pub(crate) fn canvas(props: CanvasProps) -> NodeId {
-    let CanvasProps { view, width, height, scrolls_across, arrangement, on_reveal, children } = props;
+    let CanvasProps {
+        view,
+        width,
+        height,
+        scrolls_across,
+        arrangement,
+        on_reveal,
+        children,
+    } = props;
     let canvas = with_document(Document::create_canvas);
     with_document(|document| {
         document.set_canvas_scrolls_across(canvas, scrolls_across);
@@ -59,7 +67,17 @@ pub(crate) fn canvas(props: CanvasProps) -> NodeId {
 }
 
 pub(crate) fn canvas_item(props: CanvasItemProps) -> CanvasItem {
-    let CanvasItemProps { x, y, width, height, arranged, clip, pointer, scales, children } = props;
+    let CanvasItemProps {
+        x,
+        y,
+        width,
+        height,
+        arranged,
+        clip,
+        pointer,
+        scales,
+        children,
+    } = props;
     let item = with_document(|document| {
         let item = document.create_canvas_item();
         if let Some(child) = children {

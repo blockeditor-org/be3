@@ -7,7 +7,12 @@ use beui_core_html::document::{create, set_style};
 use beui_core_html::tree::{GridKind, host};
 
 pub(crate) fn grid(props: GridProps) -> NodeId {
-    let GridProps { columns, column_spacing, row_spacing, children } = props;
+    let GridProps {
+        columns,
+        column_spacing,
+        row_spacing,
+        children,
+    } = props;
     let grid = create("Grid", "div");
     set_style(grid, "display", Some("grid".to_owned()));
     set_style(grid, "align-content", Some("start".to_owned()));

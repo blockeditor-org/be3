@@ -3,6 +3,7 @@
 //! hands them to [`Active`], the core this build chose (`--cfg beui_html`), so a change to
 //! a node's props, or a core missing a node, fails to compile on both cores at once.
 
+use crate::components::canvas::{CanvasItem, CanvasItemProps, CanvasProps};
 use crate::components::drawing::DrawingProps;
 use crate::components::frame::FrameProps;
 use crate::components::grid::GridProps;
@@ -14,7 +15,6 @@ use crate::components::replica::ReplicaProps;
 use crate::components::root::{Root, RootProps};
 use crate::components::text::{TextItem, TextItemProps, TextProps};
 use crate::components::virtual_list::VirtualListProps;
-use crate::components::canvas::{CanvasItem, CanvasItemProps, CanvasProps};
 use crate::reactive::NodeId;
 use std::hash::Hash;
 

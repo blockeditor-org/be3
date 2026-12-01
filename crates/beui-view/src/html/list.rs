@@ -8,7 +8,14 @@ use beui_core_html::tree::{ListKind, host};
 use super::bind;
 
 pub(crate) fn list(props: ListProps) -> NodeId {
-    let ListProps { direction, align, justify, wrap, spacing, children } = props;
+    let ListProps {
+        direction,
+        align,
+        justify,
+        wrap,
+        spacing,
+        children,
+    } = props;
     let list = create("List", "div");
     set_style(list, "display", Some("flex".to_owned()));
     bind(direction, move |direction| {

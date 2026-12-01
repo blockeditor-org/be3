@@ -5,7 +5,14 @@ use beui_core::current::with_document;
 use beui_types::NodeId;
 
 pub(crate) fn offset(props: OffsetProps) -> NodeId {
-    let OffsetProps { offset, direction, fit, follow_end, on_change, children } = props;
+    let OffsetProps {
+        offset,
+        direction,
+        fit,
+        follow_end,
+        on_change,
+        children,
+    } = props;
     let node = with_document(|document| {
         let node = document.create_offset(children);
         document.set_offset_fits(node, fit);

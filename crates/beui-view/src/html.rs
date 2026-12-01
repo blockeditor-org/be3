@@ -104,7 +104,9 @@ impl crate::contract::Core for Html {
         text::text(props)
     }
 
-    fn text_item(props: crate::components::text::TextItemProps) -> crate::components::text::TextItem {
+    fn text_item(
+        props: crate::components::text::TextItemProps,
+    ) -> crate::components::text::TextItem {
         text::text_item(props)
     }
 
@@ -112,7 +114,9 @@ impl crate::contract::Core for Html {
         canvas::canvas(props)
     }
 
-    fn canvas_item(props: crate::components::canvas::CanvasItemProps) -> crate::components::canvas::CanvasItem {
+    fn canvas_item(
+        props: crate::components::canvas::CanvasItemProps,
+    ) -> crate::components::canvas::CanvasItem {
         canvas::canvas_item(props)
     }
 

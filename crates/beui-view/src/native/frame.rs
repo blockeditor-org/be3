@@ -26,7 +26,24 @@ fn bind<T: Clone + 'static>(
 }
 
 pub(crate) fn frame(props: FrameProps) -> NodeId {
-    let FrameProps { width, height, aspect_ratio, padding, align, fill, radius, outline, translate, rotate, opacity, fade_edges, raised, collapsed, accessibility_hidden, children } = props;
+    let FrameProps {
+        width,
+        height,
+        aspect_ratio,
+        padding,
+        align,
+        fill,
+        radius,
+        outline,
+        translate,
+        rotate,
+        opacity,
+        fade_edges,
+        raised,
+        collapsed,
+        accessibility_hidden,
+        children,
+    } = props;
     let frame = with_document(|document| {
         let frame = document.create_frame();
         document.set_frame_child(frame, children);

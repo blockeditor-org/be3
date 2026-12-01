@@ -26,7 +26,22 @@ use beui_types::TextAlign;
 use std::rc::Rc;
 
 pub(crate) fn text(props: TextProps) -> NodeId {
-    let TextProps { font, line_height, color, align, vertical_align, overflow, underline, line_padding, hang, marks, glyphs, carets, on_truncated, children } = props;
+    let TextProps {
+        font,
+        line_height,
+        color,
+        align,
+        vertical_align,
+        overflow,
+        underline,
+        line_padding,
+        hang,
+        marks,
+        glyphs,
+        carets,
+        on_truncated,
+        children,
+    } = props;
     let (string, children) = match children.into_only() {
         Ok(TextChild::Span(span)) if span.is_plain() => (span.text, Children::default()),
         Ok(child) => (

@@ -41,7 +41,22 @@ fn decorated<T: PartialEq + Default>(prop: &Prop<T>) -> bool {
 }
 
 pub(crate) fn text(props: TextProps) -> NodeId {
-    let TextProps { font, line_height, color, align, vertical_align, overflow, underline, line_padding, hang, marks, glyphs, carets, on_truncated, children } = props;
+    let TextProps {
+        font,
+        line_height,
+        color,
+        align,
+        vertical_align,
+        overflow,
+        underline,
+        line_padding,
+        hang,
+        marks,
+        glyphs,
+        carets,
+        on_truncated,
+        children,
+    } = props;
     let node = create("Text", "div");
     let model = TextModel::new(node);
     let held = model.clone();

@@ -6,7 +6,14 @@ use beui_core::document::Document;
 use beui_types::NodeId;
 
 pub(crate) fn list(props: ListProps) -> NodeId {
-    let ListProps { direction, align, justify, wrap, spacing, children } = props;
+    let ListProps {
+        direction,
+        align,
+        justify,
+        wrap,
+        spacing,
+        children,
+    } = props;
     let list = with_document(|document| document.create_list(direction.get_untracked(), 0.0));
     create_binding(move || {
         let direction = direction.get();

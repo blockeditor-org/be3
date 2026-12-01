@@ -6,7 +6,12 @@ use beui_core::document::Document;
 use beui_types::NodeId;
 
 pub(crate) fn grid(props: GridProps) -> NodeId {
-    let GridProps { columns, column_spacing, row_spacing, children } = props;
+    let GridProps {
+        columns,
+        column_spacing,
+        row_spacing,
+        children,
+    } = props;
     let grid = with_document(Document::create_grid);
     create_effect(move || {
         let columns = columns.get();

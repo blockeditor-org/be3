@@ -7,7 +7,14 @@ use beui_core_html::document::{append, create, set_placed_style, set_style};
 use super::bind;
 
 pub(crate) fn offset(props: OffsetProps) -> NodeId {
-    let OffsetProps { offset, direction, fit, follow_end, on_change, children } = props;
+    let OffsetProps {
+        offset,
+        direction,
+        fit,
+        follow_end,
+        on_change,
+        children,
+    } = props;
     let node = create("Offset", "div");
     for (property, value) in [
         ("display", "flex"),

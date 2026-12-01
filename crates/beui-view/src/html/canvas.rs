@@ -13,7 +13,15 @@ use beui_core_html::tree::{CanvasKind, host};
 use super::bind;
 
 pub(crate) fn canvas(props: CanvasProps) -> NodeId {
-    let CanvasProps { view, width, height, scrolls_across, arrangement, on_reveal, children } = props;
+    let CanvasProps {
+        view,
+        width,
+        height,
+        scrolls_across,
+        arrangement,
+        on_reveal,
+        children,
+    } = props;
     let _ = scrolls_across;
     let canvas = create("Canvas", "div");
     for (property, value) in [("position", "relative"), ("overflow", "hidden")] {
@@ -51,7 +59,17 @@ pub(crate) fn canvas(props: CanvasProps) -> NodeId {
 }
 
 pub(crate) fn canvas_item(props: CanvasItemProps) -> CanvasItem {
-    let CanvasItemProps { x, y, width, height, arranged, clip, pointer, scales, children } = props;
+    let CanvasItemProps {
+        x,
+        y,
+        width,
+        height,
+        arranged,
+        clip,
+        pointer,
+        scales,
+        children,
+    } = props;
     let item = create("CanvasItem", "div");
     set_style(item, "position", Some("absolute".to_owned()));
     set_style(item, "display", Some("grid".to_owned()));

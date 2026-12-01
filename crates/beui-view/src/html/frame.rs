@@ -22,7 +22,24 @@ fn bind_extent(node: NodeId, extent: Prop<Extent>, properties: [&'static str; 3]
 }
 
 pub(crate) fn frame(props: FrameProps) -> NodeId {
-    let FrameProps { width, height, aspect_ratio, padding, align, fill, radius, outline, translate, rotate, opacity, fade_edges, raised, collapsed, accessibility_hidden, children } = props;
+    let FrameProps {
+        width,
+        height,
+        aspect_ratio,
+        padding,
+        align,
+        fill,
+        radius,
+        outline,
+        translate,
+        rotate,
+        opacity,
+        fade_edges,
+        raised,
+        collapsed,
+        accessibility_hidden,
+        children,
+    } = props;
     let frame = create("Frame", "div");
     // Collapsed, it leaves the layout altogether: no size, and no gap in a list.
     bind(collapsed, move |collapsed| {
