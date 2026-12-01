@@ -198,11 +198,19 @@ unavailable.
 ## Drawing order
 
 A child is drawn under the app's own surface with its space cut out, so
-anything drawn after it (a handle, a drag ghost, a menu) covers it. A
-translucent child cannot composite that way; place it with
-`layer=ChildLayer::Above`, which composites over the app's pixels and cannot
-be drawn over. An overlay of the editor's covers children painted beneath it
-for drawing and for the pointer, but not the children inside it.
+anything drawn after it (a handle, a drag ghost, a dock's ghost of where a
+carried tab lands, a carried tool bar, a menu) covers it. Active, live and
+in-place children are drawn this way too, under be-host's own UI as under a
+root, so feedback an editor draws over its children needs no layer of its
+own: draw it after them. Only two kinds of child go over the app's pixels
+(decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md).
+One is a child that takes the frame (below), which gives the frame back at
+any press in its placer, so it is no longer over when the placer's own drag
+starts. The other is a translucent child, which cannot composite under a hole:
+place it with `layer=ChildLayer::Above`, which composites over the app's
+pixels and cannot be drawn over. An overlay of the editor's covers children
+painted beneath it for drawing and for the pointer, but not the children
+inside it.
 
 ## Modes
 

@@ -2077,7 +2077,7 @@ fn ViewChildren(
             view.children
                 .iter()
                 .filter(|child| child.anchored.is_none())
-                .filter(|child| (child.is_below() && !child.frame_owner) == below)
+                .filter(|child| child.is_over_placer() != below)
                 .map(|child| child.child)
                 .collect::<Vec<ChildId>>()
         })
