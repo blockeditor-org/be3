@@ -333,6 +333,7 @@ impl Forwarded {
             }
         }
         let next = self.instances.next_screens(host::pass());
+        let dbg_opened = next.opened.len();
         let mut messages: Vec<Outbound> = next.opened;
         messages.extend(self.instances.drive_web_views());
         for message in &mut messages {
@@ -345,6 +346,7 @@ impl Forwarded {
         let waiting = self.wire.waiting();
         let answers = self.instances.answers(&waiting);
         let accepted = self.instances.take_accepted();
+        let (dbg_answers, dbg_accepted) = (answers.len(), accepted.len());
         let wire = &mut self.wire;
         self.instances
             .relay(|replica, frame| wire.relay(replica, frame));
@@ -360,7 +362,18 @@ impl Forwarded {
         for send in accepted {
             self.wire.accepted(send);
         }
-        self.wire.take_outbound()
+        let out = self.wire.take_outbound();
+        if !out.is_empty() {
+            eprintln!(
+                "RELAYDBG pass {} forwarded step: {} frames; opened {}, answers {}, accepted {}",
+                host::pass(),
+                out.len(),
+                dbg_opened,
+                dbg_answers,
+                dbg_accepted
+            );
+        }
+        out
     }
 
     fn heard(&mut self, heard: Heard) {
