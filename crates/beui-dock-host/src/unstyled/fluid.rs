@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use beui_components_unstyled::drag_board;
-use beui_components_unstyled::{DragPoint, ReorderGap};
+use beui_components_unstyled::{DragPoint, PartingGap};
 use beui_view::drag::{Candidate, DragSpec, closest, custom};
 use beui_view::measure::measure;
 use beui_view::primitives::*;
@@ -415,7 +415,7 @@ impl State {
 
     /// Parts the dock too while `leaf`'s tab bar parts for a carried tab or pane from
     /// elsewhere, as dropping it there would leave the dock (its old pane closing).
-    pub(super) fn part_for_bar(&self, leaf: LeafId, gap: Memo<Option<ReorderGap<Entry>>>) {
+    pub(super) fn part_for_bar(&self, leaf: LeafId, gap: Memo<Option<PartingGap<Entry>>>) {
         let dock = *self;
         let before = create_memo(move || gap.with(|gap| gap.as_ref().map(|gap| gap.before)));
         create_effect(move || {

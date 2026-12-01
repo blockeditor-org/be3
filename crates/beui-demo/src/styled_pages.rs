@@ -5085,6 +5085,9 @@ pub(crate) fn ReorderingPage() -> NodeId {
             >
                 <ReorderColumns />
             </Sample>
+            <Sample title="Rows that only part" code={vec![PartingTasks::SOURCE, ReorderChip::SOURCE]}>
+                <PartingTasks />
+            </Sample>
         </ScrollPage>
     }
 }
@@ -5226,6 +5229,63 @@ fn ReorderColumn(column: usize, columns: Signal<Vec<Vec<ReorderCard>>>) -> NodeI
                 </List>
             </Reorder>
         </Frame>
+    }
+}
+
+#[sample]
+#[component]
+fn PartingTasks() -> NodeId {
+    let tasks = create_memo(|| {
+        (0..REORDER_TASKS.len())
+            .map(ReorderTask)
+            .collect::<Vec<_>>()
+    });
+    let parting = Parting::new(tasks, Movement::Settle.spring(), Prop::Static(Direction::Vertical));
+    // The row the gap opens before: one past the last opens it at the end.
+    let before = create_signal(None::<usize>);
+    let move_gap = move || {
+        let next = before.get_untracked().map_or(0, |at| (at + 1) % (REORDER_TASKS.len() + 1));
+        before.set(Some(next));
+        parting.part(Some(PartingGap {
+            before: tasks.with_untracked(|tasks| tasks.get(next).copied()),
+            size: 48.0,
+        }));
+    };
+    let close = move || {
+        before.set(None);
+        parting.part(None);
+    };
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Text style=TextStyle::CAPTION>
+                "A tree or a tile grid parts its rows like this for a drag the host carries: the gap moves on a spring and nothing is carried."
+            </Text>
+            <List direction=Direction::Horizontal wrap=true spacing=ROW_SPACING>
+                <Button
+                    @test_id="demo.parting.move"
+                    label="Move the gap"
+                    variant=ButtonVariant::Secondary
+                    on_click={move_gap}
+                />
+                <Button
+                    @test_id="demo.parting.close"
+                    label="Close it"
+                    variant=ButtonVariant::Secondary
+                    on_click={close}
+                />
+            </List>
+            <Frame width=REORDER_LIST_WIDTH>
+                <List spacing=Space::Xs>
+                    <ForEach value={tasks} handle={parting.rows}>|task: ReorderTask|
+                        <PartingItem parting item=task>
+                            <Frame @test_id={format!("demo.parting.task.{}", task.0)}>
+                                <ReorderChip label={REORDER_TASKS[task.0].to_owned()} />
+                            </Frame>
+                        </PartingItem>
+                    </ForEach>
+                </List>
+            </Frame>
+        </List>
     }
 }
 

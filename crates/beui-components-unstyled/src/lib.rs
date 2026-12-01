@@ -37,6 +37,7 @@ pub mod modal;
 pub mod number_input;
 pub mod on_paste;
 pub mod pan_zoom;
+pub mod parting;
 pub mod picture;
 pub mod pointer_lock;
 pub mod popover;
@@ -133,14 +134,13 @@ pub use on_paste::OnPaste;
 pub use pan_zoom::{
     MAX_SCALE, MIN_SCALE, PanZoom, PanZoomApi, PanZoomHandle, PanZoomView, ZOOM_STEP,
 };
+pub use parting::{Parting, PartingGap, PartingItem};
 pub use picture::Picture;
 pub use pointer_lock::{PointerLock, PointerLockHandle};
 pub use popover::{Popover, PopoverApi, PopoverHandle};
 pub use popup_trigger::{PopupTrigger, PopupTriggerHandle};
 pub use progress::{Progress, ProgressHandle};
-pub use reorder::{
-    Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove,
-};
+pub use reorder::{Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
 pub use roving::{
     CompositeItem, CompositeItemApi, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus,
     Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,

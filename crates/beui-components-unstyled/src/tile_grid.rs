@@ -8,7 +8,7 @@ use std::hash::Hash;
 
 use accesskit::{Node, Role};
 
-use crate::reorder::{Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle};
+use crate::parting::{Parting, PartingGap, PartingItem};
 use crate::roving::{
     CompositeItem, CompositeItemHandle, ItemMenus, Navigation, Roving, RovingLayout, RovingOptions,
     WithMenu, menu_of,
@@ -66,7 +66,7 @@ struct State<K: 'static> {
     keys: Memo<Vec<K>>,
     spacing: f32,
     on_drag_start: Callback<K>,
-    parting: StoredCell<Option<ReorderHandle<K, ()>>>,
+    parting: Option<Parting<K>>,
     over: Stored<RefCell<Option<TileDragOver<K>>>>,
     settling: StoredCell<bool>,
 }
@@ -126,8 +126,8 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
         state.settling.set(false);
         let Some(at) = at else {
             state.over.value().borrow_mut().take();
-            if let Some(parted) = state.parting.get() {
-                parted.hover(None);
+            if let Some(parted) = state.parting {
+                parted.part(None);
             }
             return None;
         };
@@ -137,7 +137,7 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
             .try_get()
             .and_then(|grid| measure(grid).get_untracked().map(|measured| measured.rect))
             .is_some_and(|grid| grid.contains(at));
-        let parted = state.parting.get();
+        let parted = state.parting;
         let found = keys.iter().enumerate().find_map(|(index, key)| {
             let rect = tile_rect(state, parted, key)?;
             rect.contains(at).then_some((index, rect))
@@ -173,7 +173,7 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
             (None, true) => state.over.value().borrow().clone(),
             (_, false) => {
                 if let Some(parted) = parted {
-                    parted.hover(None);
+                    parted.part(None);
                 }
                 None
             }
@@ -187,12 +187,12 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
     pub fn drag_end(&self, settle: bool) {
         let state = self.0;
         state.over.value().borrow_mut().take();
-        let Some(parted) = state.parting.get() else {
+        let Some(parted) = state.parting else {
             return;
         };
         match settle && parted.gap.with_untracked(Option::is_some) {
             true => state.settling.set(true),
-            false => parted.hover(None),
+            false => parted.part(None),
         }
     }
 }
@@ -200,7 +200,7 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
 /// Where a tile rests, before any gap the tiles part for moves it.
 fn tile_rect<K: Clone + Eq + Hash + 'static>(
     state: State<K>,
-    parted: Option<ReorderHandle<K, ()>>,
+    parted: Option<Parting<K>>,
     key: &K,
 ) -> Option<Rect> {
     match parted {
@@ -212,7 +212,7 @@ fn tile_rect<K: Clone + Eq + Hash + 'static>(
 /// Whether `at` is past the last tile: below its row, or on it beyond the tile's right.
 fn past_last<K: Clone + Eq + Hash + 'static>(
     keys: &[K],
-    parted: Option<ReorderHandle<K, ()>>,
+    parted: Option<Parting<K>>,
     state: State<K>,
     at: Pos2,
 ) -> bool {
@@ -250,12 +250,12 @@ fn resolve<K: Clone>(
 
 fn part<K: Clone + Eq + Hash + 'static>(
     keys: &[K],
-    parted: ReorderHandle<K, ()>,
+    parted: Parting<K>,
     drop: Option<&TileDrop<K>>,
     size: f32,
 ) {
     let Some(TileDrop::Among { after }) = drop else {
-        parted.hover(None);
+        parted.part(None);
         return;
     };
     let next = match after {
@@ -263,12 +263,12 @@ fn part<K: Clone + Eq + Hash + 'static>(
         Some(after) => match keys.iter().position(|key| key == after) {
             Some(at) => at + 1,
             None => {
-                parted.hover(None);
+                parted.part(None);
                 return;
             }
         },
     };
-    parted.part(Some(ReorderGap {
+    parted.part(Some(PartingGap {
         before: keys.get(next).cloned(),
         size,
     }));
@@ -316,6 +316,8 @@ where
     let selection = create_selector(move || selected.get());
     let keyed = Roving::new(keys, selected, RovingOptions::default());
     let grid = NodeRef::new();
+    let parting = reorder
+        .map(|spring| Parting::new(keys, spring, Prop::Static(Direction::Horizontal)));
     let state = State {
         keyed,
         item,
@@ -327,7 +329,7 @@ where
         keys,
         spacing,
         on_drag_start,
-        parting: StoredCell::new(None),
+        parting,
         over: store(RefCell::default()),
         settling: StoredCell::new(false),
     };
@@ -338,55 +340,35 @@ where
     create_effect(move || {
         keys.track();
         if state.settling.replace(false)
-            && let Some(parted) = state.parting.get()
+            && let Some(parted) = state.parting
         {
             parted.shut();
         }
     });
-    let tiles = move |parted: Option<ReorderHandle<K, ()>>| {
-        view! {
-            <List @node_ref=&grid direction=Direction::Horizontal wrap=true spacing>
-                <ForEach value={keys} handle={parted.map(|parted| parted.rows)}>|key: K| {
-                    let item = create_memo({ let key = key.clone(); move || item.call(key.clone()) });
-                    let shown = view! {
-                        <Tile
-                            tile_key={key.clone()}
-                            item
-                            selected={selection.memo(Some(key.clone()))}
-                            named={tile_test_id.call(key.clone())}
-                            state
-                            tile
-                        />
-                    };
-                    match parted {
-                        None => shown,
-                        Some(parted) => view! {
-                            <ReorderItem reorder={parted} item={key}>|_: ReorderItemHandle| {
-                                shown
-                            }</ReorderItem>
-                        },
-                    }
-                }</ForEach>
-            </List>
-        }
-    };
-    let Some(spring) = reorder else {
-        return tiles(None);
-    };
-    // The tiles carried are the host's drag, not the `Reorder`'s: it only parts them.
     view! {
-        <Reorder
-            value={keys}
-            spring
-            direction=Direction::Horizontal
-            payload={Func::new(|_: K| None::<()>)}
-            preview={|_: ()| view! {
-                <Frame />
-            }}
-        >|parted: ReorderHandle<K, ()>| {
-            state.parting.set(Some(parted));
-            tiles(Some(parted))
-        }</Reorder>
+        <List @node_ref=&grid direction=Direction::Horizontal wrap=true spacing>
+            <ForEach value={keys} handle={parting.map(|parting| parting.rows)}>|key: K| {
+                let item = create_memo({ let key = key.clone(); move || item.call(key.clone()) });
+                let shown = view! {
+                    <Tile
+                        tile_key={key.clone()}
+                        item
+                        selected={selection.memo(Some(key.clone()))}
+                        named={tile_test_id.call(key.clone())}
+                        state
+                        tile
+                    />
+                };
+                match parting {
+                    None => shown,
+                    Some(parting) => view! {
+                        <PartingItem parting item={key}>
+                            {shown}
+                        </PartingItem>
+                    },
+                }
+            }</ForEach>
+        </List>
     }
 }
 

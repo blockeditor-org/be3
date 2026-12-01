@@ -93,7 +93,9 @@ pub use beui_components_unstyled::{
 pub use beui_components_unstyled::{GlideApi, GlideHold};
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
 pub use beui_components_unstyled::{PaletteItem, PaletteItems, PaletteScore};
-pub use beui_components_unstyled::{ReorderGap, ReorderHandle, ReorderItemHandle, ReorderMove};
+pub use beui_components_unstyled::{
+    Parting, PartingGap, PartingItem, ReorderHandle, ReorderItemHandle, ReorderMove,
+};
 pub use beui_components_unstyled::{TREEMAP_MOST_TILES, TreemapItem, TreemapTile, TreemapTileKey};
 pub use beui_components_unstyled::{emoji_completer, search_emoji};
 pub use beui_view::primitives::{
