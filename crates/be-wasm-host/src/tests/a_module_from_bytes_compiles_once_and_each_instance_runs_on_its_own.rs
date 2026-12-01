@@ -23,6 +23,7 @@ fn a_module_from_bytes_compiles_once_and_each_instance_runs_on_its_own() {
         name: name.to_owned(),
         memory_limit: 16 << 20,
         display: None,
+        grants: Default::default(),
     };
     let mut one = sandbox::spawn(
         sandbox::Source::Module {

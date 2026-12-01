@@ -1,0 +1,15 @@
+load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package")
+load("@root//buck/wasm:defs.bzl", "app_module")
+
+cargo_package()
+
+# The library, whose constants be-wasm-sandbox-host's tests read.
+cargo_library()
+
+# The guest as a staged app (manifest.json), linked against the base library and
+# given WASI, which be-wasm-sandbox-host's tests spawn with capabilities granted.
+app_module(
+    name = "app",
+    libraries = ["//crates/be-sdk-library-base:module"],
+    module = "capabilities",
+)

@@ -363,6 +363,7 @@ enum Framing {
 /// An answer's status line and headers, and the bytes read past them.
 struct Head {
     status: u16,
+    headers: Vec<(String, String)>,
     session: Option<String>,
     more: bool,
     close: bool,
@@ -462,6 +463,14 @@ async fn read_head(stream: &mut Box<dyn Io>) -> Result<Result<Head, String>, Sta
         || matches!(framing, Framing::ToEnd);
     Ok(Ok(Head {
         status: parsed.code.unwrap_or_default(),
+        headers: parsed
+            .headers
+            .iter()
+            .filter_map(|header| {
+                let value = std::str::from_utf8(header.value).ok()?;
+                Some((header.name.to_owned(), value.trim().to_owned()))
+            })
+            .collect(),
         session: header(SESSION_HEADER),
         more: header(MORE_HEADER).is_some(),
         close,
@@ -580,6 +589,27 @@ pub(crate) async fn request(
     limit: usize,
 ) -> Result<Vec<u8>, crate::http::Error> {
     use crate::http::Error;
+    let (status, _, answer) = exchange(method, url, headers, body, limit).await?;
+    if (200..300).contains(&status) {
+        return Ok(answer);
+    }
+    let message = String::from_utf8_lossy(&answer[..answer.len().min(REFUSAL_BYTES)])
+        .trim()
+        .to_owned();
+    Err(Error::from_status(status, message))
+}
+
+/// Sends one `method` request as `request` does and answers its status, headers and body,
+/// whatever the status, refusing a 2xx answer's body longer than `limit`. Another status's body
+/// is read as far as `limit` or `REFUSAL_BYTES` allows, and is empty past it.
+pub(crate) async fn exchange(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    limit: usize,
+) -> Result<(u16, Vec<(String, String)>, Vec<u8>), crate::http::Error> {
+    use crate::http::Error;
     let target = Target::parse(url).map_err(Error::Invalid)?;
     let mut head = format!(
         "{method} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
@@ -631,21 +661,21 @@ pub(crate) async fn request(
         let head = read_head(&mut stream)
             .await
             .unwrap_or_else(|Stale| Err("the server closed the connection".to_owned()))?;
-        let status = head.status;
-        if (200..300).contains(&status) {
-            return Ok(
-                match read_body(&mut stream, head.framing, head.rest, limit).await {
-                    Ok(body) => Ok(body),
-                    Err(BodyError::TooLarge) => Err(Error::TooLarge { limit }),
-                    Err(BodyError::Failed(error)) => Err(Error::Failed(error)),
-                },
-            );
+        // A refusal's body says why, read as far as it is short enough to: its status is the
+        // answer, read whole or not.
+        if !(200..300).contains(&head.status) {
+            let body = read_body(&mut stream, head.framing, head.rest, limit.max(REFUSAL_BYTES))
+                .await
+                .unwrap_or_default();
+            return Ok(Ok((head.status, head.headers, body)));
         }
-        let message = match read_body(&mut stream, head.framing, head.rest, REFUSAL_BYTES).await {
-            Ok(body) => String::from_utf8_lossy(&body).trim().to_owned(),
-            Err(_) => String::new(),
-        };
-        Ok(Err(Error::from_status(status, message)))
+        Ok(
+            match read_body(&mut stream, head.framing, head.rest, limit).await {
+                Ok(body) => Ok((head.status, head.headers, body)),
+                Err(BodyError::TooLarge) => Err(Error::TooLarge { limit }),
+                Err(BodyError::Failed(error)) => Err(Error::Failed(error)),
+            },
+        )
     };
     while_moving(exchange, &moved)
         .await

@@ -1283,6 +1283,7 @@ dependencies = [
  "be-type-image",
  "be-type-text",
  "be-type-workspace",
+ "be-wasm-capabilities-api",
  "be-wasm-ops",
  "futures-channel",
  "futures-util",
@@ -3301,6 +3302,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-wasm-capabilities-api"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-ops",
+ "be-wasm-ops-bindgen",
+ "serde",
+]
+
+[[package]]
+name = "be-wasm-capabilities-testing"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-capabilities-api",
+ "be-wasm-guest-abi",
+ "be-wasm-ops",
+]
+
+[[package]]
 name = "be-wasm-dylink"
 version = "0.1.0"
 dependencies = [
@@ -3405,6 +3424,7 @@ version = "0.1.0"
 dependencies = [
  "be-sdk-api",
  "be-sdk-type-api",
+ "be-wasm-capabilities-api",
  "be-wasm-dylink",
  "be-wasm-gpu-abi",
  "be-wasm-gpu-host",
@@ -3573,6 +3593,8 @@ version = "0.1.0"
 dependencies = [
  "be-sdk-worker",
  "be-sdk-worker-echo",
+ "be-wasm-capabilities-api",
+ "be-wasm-capabilities-testing",
  "be-wasm-dylink",
  "be-wasm-guest-echo",
  "be-wasm-guest-host",

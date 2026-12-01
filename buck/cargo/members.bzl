@@ -175,6 +175,8 @@ members = [
     "crates/be-type-text",
     "crates/be-type-video",
     "crates/be-type-workspace",
+    "crates/be-wasm-capabilities-api",
+    "crates/be-wasm-capabilities-testing",
     "crates/be-wasm-dylink",
     "crates/be-wasm-gpu-abi",
     "crates/be-wasm-gpu-convert",

@@ -1,5 +1,5 @@
 #[cfg(not(target_arch = "wasm32"))]
-mod native;
+pub(crate) mod native;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

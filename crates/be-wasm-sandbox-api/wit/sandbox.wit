@@ -59,12 +59,29 @@ interface sandbox {
         app(staged-module),
     }
 
+    /// What an instance may do beside its frames, answered by the host at the instance's own
+    /// end of its channel (`be3:capabilities`, plans/host_as_platform_adapter.md, step 5a). Only
+    /// the root guest may grant them, and only to a staged app's module, which has WASI; an
+    /// instance spawned with a grant this guest may not give does not start, and says why from
+    /// `next`.
+    variant grant {
+        /// `be3:capabilities/net`: WebSockets and HTTP.
+        net,
+        /// `be3:capabilities/timers`: sleeping on the host's monotonic clock.
+        timers,
+        /// A directory the host keeps for the instance under its own, by this name (a plain name:
+        /// no separators, `.` or `..`), made if need be and preopened to it as `/data`.
+        files(string),
+    }
+
     /// How an instance runs.
     record config {
         /// Its thread's name, which logs and the host's reports show.
         name: string,
         /// The most bytes its memory may hold.
         memory-limit: u64,
+        /// What it may do beside its frames.
+        grants: list<grant>,
     }
 
     /// An instance of a source. Dropping it stops it, even in the middle of a

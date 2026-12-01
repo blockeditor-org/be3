@@ -1,0 +1,69 @@
+package be3:capabilities@0.1.0;
+
+/// The network an instance its spawner granted `net` reaches (plans/host_as_platform_adapter.md,
+/// step 5a). The host answers it at the instance's own end of its channel, never through its
+/// spawner. Natively any header may be sent (a proxy's credential among them); the browser sends
+/// only those a page may.
+interface net {
+    record header {
+        name: string,
+        value: string,
+    }
+
+    /// A WebSocket, carrying binary messages. Dropping it closes it.
+    resource socket {
+        /// Opens a WebSocket to `url` (`wss:`, or `ws:` to a loopback host), sending `headers` with
+        /// its handshake. Whether it opened is `opened`'s.
+        constructor(url: string, headers: list<header>);
+        /// Answered once it opened, or why it could not.
+        opened: async func() -> result<_, string>;
+        /// Sends one binary message, answered once it is handed to the connection.
+        send: async func(message: list<u8>) -> result<_, string>;
+        /// The next binary message, none once the socket closed, or why it failed. Pings are
+        /// answered by the host.
+        next: async func() -> result<option<list<u8>>, string>;
+    }
+
+    /// An HTTP request (`https:`, or `http:` to a loopback host), its answer read whole.
+    record request {
+        method: string,
+        url: string,
+        headers: list<header>,
+        body: list<u8>,
+        /// The most bytes of the answer's body read: a longer answer fails as `too-large`.
+        limit: u64,
+        /// Whether a browser sends its cookies for the URL's origin with it; ignored elsewhere,
+        /// where there are none.
+        cookies: bool,
+    }
+
+    record response {
+        status: u16,
+        headers: list<header>,
+        body: list<u8>,
+    }
+
+    variant failure {
+        /// The answer's body was longer than the request's limit.
+        too-large,
+        /// The URL or a header cannot be sent.
+        invalid(string),
+        /// The server could not be reached or stopped answering.
+        failed(string),
+    }
+
+    fetch: async func(request: request) -> result<response, failure>;
+}
+
+/// Sleeping, for an instance its spawner granted `timers`.
+interface timers {
+    /// Answered once the host's monotonic clock, the one WASI's monotonic clock reads to the
+    /// instance, reaches `at` nanoseconds: at once if it already has.
+    sleep-until: async func(at: u64);
+}
+
+/// What an instance may be granted beside its frames.
+world granted {
+    import net;
+    import timers;
+}

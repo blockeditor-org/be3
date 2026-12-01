@@ -1,0 +1,6 @@
+{
+  "id": "be3.capabilities-testing",
+  "name": "Capabilities testing",
+  "version": "0.1.0",
+  "entry_point": "capabilities.wasm"
+}

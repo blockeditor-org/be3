@@ -25,7 +25,8 @@ use std::{
 
 use be_wasm_guest_host::{Deadline, Wake, Worker, thread::Threaded};
 
-use crate::{App, Code, Host, PresentedTexture, Presenting, Stored, engine};
+pub use crate::capabilities::Grants;
+use crate::{App, Code, Host, PresentedTexture, Presenting, Stored, capabilities::Capable, engine};
 
 /// A module, by the SHA-256 of the bytes it was compiled from.
 pub type ModuleId = [u8; 32];
@@ -175,6 +176,8 @@ pub struct Config {
     /// The device a staged app draws on: the host's, so what it presents never leaves the GPU.
     /// None gives it no display, so its gpu calls fail. A module from bytes never has one.
     pub display: Option<(wgpu::Device, wgpu::Queue)>,
+    /// What it may do beside its frames (capabilities.rs): only a staged app may be granted any.
+    pub grants: Grants,
 }
 
 /// What an instance runs.
@@ -217,6 +220,11 @@ impl Staged {
 
 const NO_DISPLAY: &str = "an app spawned in the sandbox has no display";
 
+/// Why a module from bytes may not be granted anything: a pure guest has no WASI for files, and
+/// what else it may do its spawner serves it over its frames.
+pub const MODULES_ARE_GRANTED_NOTHING: &str =
+    "only a staged app's module may be granted capabilities, not a module from bytes";
+
 /// An instance of a source on a thread and isolate of its own. Dropping it stops it, even
 /// mid-step, by terminating its isolate.
 pub struct Instance {
@@ -238,20 +246,29 @@ pub struct Instance {
 /// staged app that cannot be read or linked starts, and stops at once saying why.
 pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, String> {
     let waiting = Arc::new(AtomicBool::new(false));
+    let grants = config.grants;
     let host = match &source {
+        Source::Module { .. } if !grants.is_empty() => return Err(MODULES_ARE_GRANTED_NOTHING.to_owned()),
         Source::Module { seed, .. } => Host::pure()?.with_seed(*seed),
         Source::App(_) => match config.display {
             Some((device, queue)) => Host::new(device, queue)?,
             None => Host::on_demand(|| Err(NO_DISPLAY.to_owned()))?,
         },
     };
+    let host = match &grants.files {
+        Some(directory) => host.with_files(directory.clone()),
+        None => host,
+    };
     let channel = host.with_memory_limit(config.memory_limit).spawn(
         config.name,
-        move |host| match source {
-            Source::Module { module, .. } => {
-                App::new(host, Code::Compiled(module.compiled), &no_library).map(Presenting)
-            }
-            Source::App(staged) => staged.load(host).map(Presenting),
+        move |host| {
+            let guest = match source {
+                Source::Module { module, .. } => {
+                    App::new(host, Code::Compiled(module.compiled), &no_library)
+                }
+                Source::App(staged) => staged.load(host),
+            };
+            guest.map(|guest| Capable::new(Presenting(guest), grants))
         },
         wake,
         Arc::clone(&waiting),

@@ -44,6 +44,7 @@ fn config() -> Config {
     Config {
         name: "worker".to_owned(),
         memory_limit: 1 << 20,
+        grants: Vec::new(),
     }
 }
 

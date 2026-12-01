@@ -498,6 +498,7 @@ async fn an_instance_of_a_module_from_bytes_is_held_to_its_memory_limit() -> Res
                     Config {
                         name: "echo".to_owned(),
                         memory_limit,
+                        grants: Vec::new(),
                     },
                 )
             };
@@ -550,6 +551,7 @@ async fn a_guest_compiles_a_module_and_talks_to_an_instance_of_it() -> Result<St
                 Config {
                     name: "echo".to_owned(),
                     memory_limit: 16 << 20,
+                    grants: Vec::new(),
                 },
             );
             instance
@@ -611,6 +613,7 @@ async fn a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively() -> Res
                 Config {
                     name: "pure wasi".to_owned(),
                     memory_limit: 16 << 20,
+                    grants: Vec::new(),
                 },
             );
             instance

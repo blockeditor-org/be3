@@ -24,6 +24,8 @@ wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["OffscreenCanvas"] }
 
 [dev-dependencies]
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+be-wasm-capabilities-testing = { path = "../be-wasm-capabilities-testing" }
 be-sdk-worker = { path = "../be-sdk-worker" }
 be-sdk-worker-echo = { path = "../be-sdk-worker-echo" }
 be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
