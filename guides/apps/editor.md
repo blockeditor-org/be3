@@ -46,7 +46,10 @@ own, as in app tests. Intercepting actions reach an
 instance whatever has the keyboard (guides/beui_keyboard.md); be-host honours
 them for the shell's frame only. The system Back gesture reaches an app's
 `on_back` handlers: the host sends it to the last screen it drew that has one,
-so an editor's open sheet closes before the workspace leaves the file.
+so an editor's open sheet closes before the workspace leaves the file. Under a root, the
+root's router hands it to the topmost screen whose window asks for it
+(`window-requests.handles-back`), unless a surface of the root's own that captures presses is
+over it (`Embedding::hand_back`).
 
 A pick, and `use_frame_anchor()`, carry the rectangle the menu belongs to (the
 tab, or the child's rect on a canvas), so a dialog opened from the menu, a
