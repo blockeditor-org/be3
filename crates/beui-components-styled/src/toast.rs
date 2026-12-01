@@ -1,5 +1,4 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use accesskit::{Node, Role};
 
 use crate::button::ButtonSize;
 use crate::button::{Button, ButtonVariant};
@@ -9,7 +8,7 @@ use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::tokens::{Movement, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    Edge, Picture, Pressable, TOAST_DURATION, Toast, ToastAction, ToastHandle,
+    Edge, Picture, TOAST_DURATION, Toast, ToastAction, ToastHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -90,7 +89,7 @@ fn ToastsHidden(hidden: Memo<usize>, on_more: Callback<()>) -> NodeId {
     match on_more.is_empty() {
         true => card,
         false => view! {
-            <Pressable @test_id="toasts.more.open" on_click={on_more}>{card}</Pressable>
+            <unstyled::Button @test_id="toasts.more.open" on_click={on_more}>{card}</unstyled::Button>
         },
     }
 }
@@ -128,16 +127,10 @@ fn ToastCard(handle: ToastHandle) -> NodeId {
         false => (TextSize::Base, TextColor::Default),
     };
     let title_color = TextColor::Default;
-    let mut named = Node::new(Role::Button);
-    match titled {
-        true => {
-            named.set_label(title.clone());
-            if said {
-                named.set_description(message.clone());
-            }
-        }
-        false => named.set_label(message.clone()),
-    }
+    let (name, detail) = match titled {
+        true => (title.clone(), message.clone()),
+        false => (message.clone(), String::new()),
+    };
     let mark = match pictured {
         true => view! {
             <ToastPicture image />
@@ -188,13 +181,14 @@ fn ToastCard(handle: ToastHandle) -> NodeId {
     };
     let body = match activates {
         true => view! {
-            <Pressable
+            <unstyled::Button
                 @test_id={format!("toast.{id}.activate")}
-                accessibility={named}
+                label={name}
+                description={detail}
                 on_click={activate}
             >
                 {content}
-            </Pressable>
+            </unstyled::Button>
         },
         false => content,
     };

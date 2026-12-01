@@ -147,12 +147,14 @@ pub fn Button(
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] busy: Prop<bool>,
     #[prop(default = false)] wide: Prop<bool>,
-    #[prop(default = false)] focused: Prop<bool>,
+    /// As on `unstyled::Button`: takes the focus when it becomes true, and gives it up
+    /// when it becomes false while the button holds it.
+    #[prop(default = false)]
+    focus_request: Prop<bool>,
     #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = true)] press_focus: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
     #[prop(default = true)] revealed: Prop<bool>,
-    #[prop(default = None)] href: Prop<Option<String>>,
     #[prop(default = false)] submit: bool,
     action: Option<Action>,
     on_click: Callback<()>,
@@ -168,11 +170,10 @@ pub fn Button(
             icon_only
             action
             disabled
-            focused
+            focus_request
             capture_presses
             press_focus
             tab_stop
-            href
             submit
             on_click={on_click}
             on_focus_change={on_focus_change}

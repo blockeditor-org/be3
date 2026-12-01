@@ -1,4 +1,4 @@
-use accesskit::{Node, Role};
+use accesskit::{Node, Role, Toggled};
 use beui_view::types::icons::Glyph;
 
 use beui_view::types::{CursorIcon, KeyPress, PointerPress};
@@ -43,22 +43,25 @@ pub fn Button(
     #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
     #[prop(default = true)] press_focus: Prop<bool>,
-    #[prop(default = false)] focused: Prop<bool>,
+    /// Takes the focus when it becomes true (or starts true), and gives it up when it
+    /// becomes false while the button holds it. Only a change acts: a `true` held
+    /// while the person moves the focus away does not take it back.
+    #[prop(default = false)]
+    focus_request: Prop<bool>,
     #[prop(default = false)] icon_only: Prop<bool>,
     #[prop(default = None)] href: Prop<Option<String>>,
     #[prop(default = false)] submit: bool,
     #[prop(default = CursorIcon::PointingHand)] cursor: CursorIcon,
     expanded: Option<Prop<bool>>,
+    toggled: Option<Prop<bool>>,
     on_click: Callback<()>,
     on_click_at: Callback<PointerPress>,
-    on_press: Callback<PointerPress>,
     on_hover_move: Callback<PointerPress>,
     on_key: Callback<KeyPress, bool>,
     on_text: Callback<String>,
     on_focus_change: Callback<bool>,
     accessibility: Option<Prop<Node>>,
 ) -> NodeId {
-    let focus_request = focused;
     let hovered = create_signal(false);
     let pointed = create_signal(false);
     let active = create_signal(false);
@@ -73,6 +76,7 @@ pub fn Button(
     let glyph = create_memo(move || glyph.get());
     let icon_only = create_memo(move || icon_only.get());
     let expanded = expanded.map(|expanded| create_memo(move || expanded.get()));
+    let toggled = toggled.map(|toggled| create_memo(move || toggled.get()));
     let description = create_memo(move || description.get());
     let tooltip = create_memo(move || {
         let quiet = !icon_only.get() || expanded.is_some_and(|expanded| expanded.get());
@@ -103,6 +107,9 @@ pub fn Button(
         }
         if let Some(expanded) = expanded {
             node.set_expanded(expanded.get());
+        }
+        if let Some(toggled) = toggled {
+            node.set_toggled(Toggled::from(toggled.get()));
         }
         if disabled.get() {
             node.set_disabled();
@@ -203,7 +210,6 @@ pub fn Button(
             key_active
             on_click={click}
             on_click_at={click_at}
-            on_press={on_press}
             on_hover_change={hovered}
             on_hover_move={on_hover_move}
             on_pointed_change={pointed}

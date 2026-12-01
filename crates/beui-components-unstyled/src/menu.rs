@@ -553,7 +553,7 @@ fn MenuBackRow(
             label={title}
             role=Role::MenuItem
             tab_stop={focused.memo(Focus::Back)}
-            focused={focused.memo(Focus::Back)}
+            focus_request={focused.memo(Focus::Back)}
             on_focus_change={move |has_focus: bool| lose_focus(state, Focus::Back, has_focus)}
             content
             on_click={move || state.parent.leave()}
@@ -736,7 +736,7 @@ fn MenuTile(
             accessibility
             disabled={item.disabled}
             tab_stop={focused.memo(at)}
-            focused={focused.memo(at)}
+            focus_request={focused.memo(at)}
             on_focus_change={move |has_focus: bool| lose_focus(state, at, has_focus)}
             content
             on_click={move || choose(state, &chosen)}
@@ -801,7 +801,7 @@ fn MenuRow(
                 accessibility
                 disabled={unavailable}
                 tab_stop={focused.memo(at)}
-                focused={focused.memo(at)}
+                focus_request={focused.memo(at)}
                 on_focus_change={move |has_focus: bool| lose_focus(state, at, has_focus)}
                 content
                 on_click={move || {

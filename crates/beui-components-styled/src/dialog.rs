@@ -339,7 +339,7 @@ fn ActionButton(handle: DialogBodyHandle, index: usize, id: Memo<String>) -> Nod
             variant={variant(action.role)}
             disabled={action.disabled}
             busy={action.busy}
-            focused={focused}
+            focus_request={focused}
             @test_id={named(id, action.name)}
             on_click={move || run.call(index)}
         />

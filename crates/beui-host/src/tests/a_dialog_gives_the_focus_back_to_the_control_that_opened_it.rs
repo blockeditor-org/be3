@@ -27,7 +27,7 @@ fn a_dialog_gives_the_focus_back_to_the_control_that_opened_it() {
                     @node_ref=&target
                     variant=ButtonVariant::Secondary
                     label="Elsewhere"
-                    focused={aimed}
+                    focus_request={aimed}
                 />
                 <Dialog open={open} title="Rename" on_dismiss={move || open.set(false)}>
                     <List spacing=8.0>

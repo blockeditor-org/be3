@@ -39,7 +39,6 @@ pub mod picture;
 pub mod pointer_lock;
 pub mod popover;
 pub mod popup_trigger;
-pub mod pressable;
 pub mod progress;
 pub mod reorder;
 pub mod rubber_band;
@@ -131,7 +130,6 @@ pub use picture::Picture;
 pub use pointer_lock::{PointerLock, PointerLockHandle};
 pub use popover::{Popover, PopoverApi, PopoverHandle};
 pub use popup_trigger::{PopupTrigger, PopupTriggerHandle};
-pub use pressable::Pressable;
 pub use progress::{Progress, ProgressHandle};
 pub use reorder::{
     Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove,

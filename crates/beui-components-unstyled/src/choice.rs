@@ -264,7 +264,7 @@ where
                 <unstyled::Button
                     cursor
                     tab_stop={tab_stop}
-                    focused={focus_here}
+                    focus_request={focus_here}
                     accessibility={move || {
                         let mut node = Node::new(match kind {
                             ChoiceKind::Tabs => Role::Tab,

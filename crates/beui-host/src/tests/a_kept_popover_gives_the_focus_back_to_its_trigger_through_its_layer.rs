@@ -15,7 +15,7 @@ fn a_kept_popover_gives_the_focus_back_to_its_trigger_through_its_layer() {
                 <unstyled::Button
                     @node_ref=&inside
                     label="Apply"
-                    focused={handle.shown}
+                    focus_request={handle.shown}
                 >|_: unstyled::ButtonHandle|
                     <Text>"Apply"</Text>
                 </unstyled::Button>

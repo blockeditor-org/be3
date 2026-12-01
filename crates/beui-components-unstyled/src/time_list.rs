@@ -190,7 +190,7 @@ fn TimeOption(
     view! {
         <unstyled::Button
             tab_stop
-            focused
+            focus_request={focused}
             accessibility
             on_focus_change={move |has_focus: bool| {
                 if has_focus {

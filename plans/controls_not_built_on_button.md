@@ -13,7 +13,9 @@ node, and nothing else should go back onto Button.
 
 ## What Button keeps
 
-`content`, `label`, `description`, `glyph`, `icon_only`, `action`, `disabled`, `role` (static,
+`api`/`ButtonApi` (no caller passes `api`, but ~30 beui-host tests read the state through
+`document.api::<unstyled::ButtonApi>(node)`, the test handle every component has; see
+guides/beui/components.md, Handles), `content`, `label`, `description`, `glyph`, `icon_only`, `action`, `disabled`, `role` (static,
 one of `Button`, `DisclosureTriangle`, `RadioButton`, `Switch`; default `Button`), `expanded`,
 `toggled` (new; for `TileButton`'s radio and toggle tiles), `capture_presses`, `tab_stop`,
 `press_focus`, a focus request (below), `submit`, `on_click`, `on_click_at` (only the context
@@ -35,8 +37,7 @@ Renaming the prop on `Interactive` and the other components is a separate change
 
 ## What is deleted
 
-- `api` / `ButtonApi`: 0 callers.
-- `on_press`: 0 Button callers.
+- `on_press`: 0 Button callers (done).
 - `cursor`: only choice.rs passes it, and choice.rs moves to the composite item.
 - `href`: only `styled::Link` uses it, and Link becomes its own component. The styled
   Button's `href` has 0 callers.
@@ -46,9 +47,19 @@ Renaming the prop on `Interactive` and the other components is a separate change
 
 ## Steps
 
-### 1. Dead props, one way to set the role
+### 1. Dead props, one way to set the role (done)
 
-Delete `api`/`ButtonApi`, `on_press` and the styled Button's `href`. Add `toggled`. Move each
+Done: `on_press` and the styled Button's `href` are gone, Button has `toggled`, `focused` is
+`focus_request` on both Buttons, and `Pressable` is gone (toast.rs, beui-demo's Pressing page
+sample and be-tool-launcher's image moved to `unstyled::Button`). The styled calendar's
+`HeaderToggle` now gets `month_toggle_name`/`year_toggle_name` (a `Memo<String>`, read as the
+button's name while the face shows the plain month or year label) in place of a `Memo<Node>`.
+Kept against the original text: `api`/`ButtonApi` (above). Left for step 5: be-app-desktop's
+window chip (`root/windows.rs`) passes `accessibility` to set `toggled` and a description that
+must not become a tooltip, and `PopupTrigger` passes one to add `has_popup`; both move when
+`accessibility` goes.
+
+Original step: delete `on_press` and the styled Button's `href`. Add `toggled`. Move each
 caller that passes `accessibility` only to set the role or the expanded or toggled state onto
 `role`, `expanded` or `toggled`: disclosure.rs, tree.rs's `TreeToggle`, `TileButton`, and the
 styled calendar's `HeaderToggle`. Rename `focused` to `focus_request` on both Buttons and their

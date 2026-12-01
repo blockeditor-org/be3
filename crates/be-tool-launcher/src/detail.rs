@@ -485,8 +485,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
             model.view_image(number, &url);
         }
     };
-    let mut accessibility = beui::accesskit::Node::new(beui::accesskit::Role::Button);
-    accessibility.set_label(format!("Enlarge {described}"));
+    let enlarge_label = format!("Enlarge {described}");
     view! {
         <List spacing=Space::Xs>
             <Show value={waiting}>|| {
@@ -500,7 +499,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
             <Show value={failed}>
                 <Link label={missing.clone()} on_click={open.clone()} />
             </Show>
-            <Pressable on_click={enlarge} accessibility>
+            <beui::unstyled::Button label={enlarge_label} on_click={enlarge}>
                 <Picture
                     image={move || match image.get() {
                         Loaded::Ready(image) => Some(image),
@@ -508,7 +507,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
                     }}
                     radius=Radius::Md
                 />
-            </Pressable>
+            </beui::unstyled::Button>
         </List>
     }
 }
