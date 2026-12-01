@@ -448,9 +448,10 @@ the compositor. Neither the compositor nor any app knows about VR.
 The block stack runs on its own thread, as it does natively today (`be-host-stack/src/worker.rs`,
 the peer's loop). The root guest spawns it through the sandbox API as an instance of its own, with
 its own memory, so nothing is shared between it and the compositor: they talk only through messages,
-the commands and change notices they use today (`ChangeWatch`). Neither ever spins. The block
-stack's thread waits with `memory.atomic.wait`, which a Web Worker allows, and the compositor's main
-thread never waits. The web's stack worker (`web/be-worker.js`) already has a memory of its own and
+the commands and change notices they use today (`ChangeWatch`). Neither ever spins or waits:
+the block stack is a single-threaded guest (decisions/guests_are_single_threaded.md) whose
+executor yields when it has nothing to do and is stepped again when one of its ops answers (a
+frame, a socket, a timer), as every guest is, and the compositor's main thread never waits. The web's stack worker (`web/be-worker.js`) already has a memory of its own and
 talks to the page by messages, and the page takes only std's locks, which it never finds held
 (decisions/the_web_page_never_waits.md); this step makes that worker an instance the root guest
 spawns, natively too. The host does not know what the instance is; it only serves the capabilities
@@ -2576,6 +2577,122 @@ Each step lands on its own.
            `ui/organization/tests`) go with it, their cases covered by be-root's tests.
 5. The block stack as an instance the root guest spawns, behind capabilities, building on the
    web's stack worker with a memory of its own, and sending smaller updates.
+
+   Surveyed (December 2026). The stack is already split into a worker and a reader that share
+   nothing: the worker (`worker::serve`, an async loop) owns the `Peer`, the replicas and the
+   type modules and hands its `Seen` over as postcard updates; the reader (`be_host_stack`'s
+   free functions over its copy, `Stack::catch_up`) answers be-host's synchronous reads and
+   sends `Command`s as bytes. Natively both run in be-host's process (a `be-host-be` thread with
+   a current-thread tokio runtime; `native.rs`); on the web the worker runs in
+   `web/be-worker.js`, a worker of be-host's own wasm32-wasip1-threads program with a shared
+   memory of its own, joined to the page by a `MessagePort` (`web.rs`'s `ToWorker` and
+   `ToPage`). Every `cfg(target_arch = "wasm32")` half of be-block-client, be-host-base and
+   be-host-stack is browser code over wasm-bindgen and web-sys, so a wasm32-wasip1 guest,
+   which is `wasm32` too, would pick them up and could not load. Files already reach SQLite
+   (bundled rusqlite on every target, `unix-none` VFS on WASI) and the object store through
+   WASI; randomness through WASI `random_get`; the clock through `be_block_client::Clock`,
+   whose real half is tokio's or `setTimeout`. be-server already left be-host
+   (`be-host-server` is a test dependency), and local accounts run on `Peer::local`. Type modules
+   are pure guests be-block-type-host spawns as be-wasm-host V8 instances or `WebGuest` workers,
+   which is what `be3:sandbox`'s `module` source does. Under `--root`, be-host runs the stack
+   with its core (`HostCore`) and serves the root `core`, `ask-core`, `make-secret`, `saving`
+   (never filled), `block-types`, `find-blocks`, `block-names`, `open-block`, `editor-of` and the
+   editor calls (`open-editor`, `forward`, `forwarded`, `tell-shell`, `close-editor`,
+   `show-children`, `tell-editor`, `show-panel`, `place-content`, `assign-size`, `dock`), the
+   editors through be-host-runtime's `Forwarded` (a relayed `Wire` and an `Instances`, whose
+   `BlockStore` reads the stack's copy synchronously).
+
+   The shape (decisions/the_block_stack_instance_serves_its_editors.md): the stack instance is a
+   staged guest of be-host's own, flagged as the stack, that runs the worker and the reader on
+   one executor, its core (accounts, keys, organizations, sessions) and `Forwarded`'s block
+   serving. It exports `be3:stack`, which takes over every block-stack call `be3:root`'s `host`
+   has now, with the same shapes, and the root reaches it over the instance's channel rather
+   than the host. The root keeps relaying an editor's frames structurally, to the stack now
+   rather than the host, so `Wire`'s forwarding stays and only its other end moves; the stack
+   keeps every per-app rule. `Seen` never crosses: what crosses is `core-view`, `saving` and
+   the editors' frames, whose content is already the block's own operations after a snapshot.
+
+   In sub-steps, each landing on its own with tests:
+   - 5a. Capabilities a sandbox instance is granted, natively: `be3:capabilities`
+     (`crates/be-wasm-capabilities-api`), served by the host at the instance's own end of its
+     channel (the sandbox's worker for it), never through the spawner's steps, so a socket's
+     frame wakes the instance without waiting on a root frame. Granted in the spawn's config
+     (`grants`), each refused to an instance not granted it, and only the root's sandbox may
+     grant (an app's workers get none):
+     - `net`: a `socket` resource (WebSocket: `connect(url, headers)`, `send`, `next`) and a
+       `request` resource (HTTP: head, then the body as a stream), with any header natively
+       (the proxy credential) and https and wss only but to a loopback host;
+     - `timers`: `sleep-until(clock micros)` on the host's frame clock, so drive's stopped and
+       hurried clock reach the stack as every guest;
+     - files: a WASI preopen of a directory the host names under the data directory (`files`
+       grant), so SQLite and the object store keep their synchronous calls, with the data
+       directory's lock staying the host's;
+     - randomness: WASI `random_get` from the OS, rather than the pure guests' seeded stream.
+     Tested with a guest that opens a socket and a request to a local server, sleeps on a
+     driven clock and writes a file in its preopen, and is refused each when not granted.
+   - 5b. The same on the web: the instance's worker serves `net` with the browser's WebSocket
+     and `fetch` (refusing headers the browser refuses), `timers` with `setTimeout` on the
+     page's clock, and files as WASI on OPFS through sync access handles in the worker itself,
+     which a dedicated worker may take synchronously, so no `files.js` round trip and no shared
+     memory. Tested in Chromium as 4d's root is.
+   - 5c. The block client over the capabilities. A rustc cfg for the guest platform
+     (`be_guest`, set as `beui_html` is from `buck/constraints:guest`) picks a third backend in
+     be-block-client's `transport` and `clock`, over `be3:capabilities`; the browser halves move
+     under their own cfg (the web program's). be-block-client builds for the guest. Tested with a
+     guest peer, spawned with grants, that signs into a harness server (`be-host-server`) and
+     syncs a block another peer then reads.
+   - 5d. The stack as a guest: be-host-base and be-host-stack build for the guest, the worker on
+     the guest's executor in place of tokio's `LocalSet` (only tokio's `sync` stays), its type
+     modules spawned through `be3:sandbox` (granted to the stack: compiling none, spawning a
+     staged app's type module by id, a `types` source the loader maps to `NAME.wasm` and its
+     `NAME.sha256` tag), and the apps it knows handed in its `Start` as the web's are
+     (`discovery::Read`). Inside the instance, the reader takes the worker's updates on the same
+     executor, as natively. A new crate, `crates/be-stack`, is the entry: a staged module with
+     `"stack": true` in its manifest (as a root's `"root": true`), exporting `be3:stack`'s
+     first calls (`saving`, `core` with accounts only). Tested by a root that spawns it with
+     its grants, signs into a harness server, opens a block whose type module the stack spawned,
+     and sees `saving` settle.
+   - 5e. The editors served by the stack: `Forwarded`'s block serving and the parts of
+     `Instances` it uses (block calls, graph queries, replicas, host services, network, block
+     agents, sharing, local ids in checkouts, access) move out of be-host-runtime, which links
+     beui, wgpu and V8, into a crate both build on, and `be3:stack` gains `editor-of`,
+     `open-editor`, `forward`, `forwarded` and the other editor calls. be-host-runtime's own apps
+     keep using it until step 7. Tested with be-host-runtime's
+     `a_blocks_editor_a_root_embeds_is_sent_its_content_through_the_root` against the stack
+     instance.
+   - 5f. The core in the stack: what `HostCore` keeps of the block stack (accounts and sign-in,
+     the keys and recovery, organizations, sessions, invitations, contacts, share links, the
+     unsent edits, agents) and `root/block_stack.rs`'s `view`, `commands` and secrets move into
+     a crate the stack links, so `be3:stack` answers all of `core`, `ask-core` and
+     `make-secret`. The host-applied settings (input remaps, displays, the device profile) and
+     what the stack shows (notices, notifications, push tokens, opening a URL) cross from the
+     stack to the root and on to the host's own capabilities, since the host no longer reads
+     the stack.
+   - 5g. The root spawns the stack: be-root spawns `be-stack` at start with its grants and talks
+     `be3:stack` to it; `be3:root` loses the calls `be3:stack` took; be-host under `--root` runs
+     no block stack, no `HostCore` core and no `Forwarded`, and keeps only the data directory's
+     lock and the capabilities. drive's `synced` and `offline` reach the stack through the root.
+     decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md is rewritten as
+     the stack serving them. The host tests under the root pass unchanged. This touches
+     be-host's `src/root*.rs` and its host tests, so it waits for the root to be the default
+     (4g7g2). The web's `?root=` spawns the same instance in a worker (5b) in place of
+     `be-worker.js`'s stack.
+   - 5h. Smaller updates. Within the instance, the reader reads the worker's `Seen` on its own
+     thread, so the postcard handover and its diff (`seen::publish`, `Handover`) go for the
+     guest and only native be-host keeps them until step 7. Across to the root, `core-view` is
+     sent only when an area changed and split into a watch per area, as 4g6 split out `saving`,
+     so a keystroke sends no account or session. Measured: the bytes crossing per keystroke in a
+     large text block, which must not grow with the block.
+   - 5i. Without a UI: an entry of the root that spawns only the stack and starts no surface,
+     for Android's push (`device_push::receiving`, its RFC 8291 decryption moving into the stack)
+     and background sync. Its memory is measured and recorded here.
+
+   Left for step 7: be-host-stack's native thread, tokio runtime, rustls, tungstenite and
+   ureq path and its browser path (`web.rs`, `be-worker.js`, `be_worker_run`, `host_files.rs`'s
+   keeper, which the stack's own files replace) go from be-host; be-host-runtime's `Forwarded`
+   and its block serving go with be-host's own apps; `HostCore`'s core part goes. The CLIs (`be`,
+   `be sync`) and be-server's tests keep be-block-client's native backend, so each build has one
+   transport, but the crate keeps a native one for programs that are not guests.
 6. Space as a guest, offscreen windows, and the host's OpenXR part, with late latching.
 7. Strip the host: drop beui's widgets, text and fonts, the block stack, be-server and audio
    decoding. Update guides/apps/runtime.md, guides/desktop.md, guides/running/web.md,
