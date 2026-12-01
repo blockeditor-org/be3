@@ -596,17 +596,27 @@ names the organization's head in its signed record (`EscrowKey::head`).
   a backup made before it) leaves the block withheld on this device, its
   saves there refused, until a log holding the lowering is served: it fails
   closed. A write carrying a lowering marks its log unsure before it is sent,
-  kept with the refs (`KeyBook::sending`, `refs::Table::Unsure`; a mark the refs
-  refuse sends nothing), and drops the log this run checked: as while awaiting,
+  kept with the refs together with the op that carries it (`KeyBook::sending`,
+  `refs::Table::Unsure`, `Refs::unsent_lowerings`; a mark the refs refuse sends
+  nothing), and drops the log this run checked: as while awaiting,
   every epoch it judges is outdated, the log is read again before each seal,
   and nothing under its scope is rotated. The write's answer settles the mark
   (`KeyBook::sent`): once the server took it, it is awaited instead; once it
   refused it, nothing landed. With no answer (the connection dropped, the write
   was dropped, the process stopped while it was out) the mark stays, across a
   restart too, until a read of the log sent after it answers
-  (`KeyBook::answered`), whether or not that log holds the lowering: one
-  without it means the append never landed, or the server withholds it, as it
-  could by refusing the append. Each mark has a generation, and a read captures
+  (`Peer::answered`). A lowering the log holds landed. One it does not hold
+  never did, or the server withholds it: when it still follows the log as
+  served (its previous entry is the head, and its signer may make it there,
+  `Checked::extend`), the op is sent again, and the mark stays until that write
+  settles (`Peer::resend`); the server answers an op whose records its logs
+  hold already as done (`be_server::access::holds_records`), so one that landed
+  meanwhile lands once, and a withholding server gets the lowering awaited, so
+  the log stays withheld. One that no longer follows the log (someone changed
+  it first) cannot land: nothing is sent, the person is told the change did not
+  go through (`Peer::take_unlowered`, a host notice), and from then the log is
+  judged as served, as it is once a read finds every lowering held. So the person
+  is never left believing in a revocation the server never made. Each mark has a generation, and a read captures
   it before it is sent (`KeyBook::is_unsure`): a read captured under an older
   mark, or answered while a lowering to the log is in flight, clears nothing,
   as it may have been answered before that lowering landed. Until a read

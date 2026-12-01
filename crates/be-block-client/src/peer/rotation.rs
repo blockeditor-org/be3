@@ -936,22 +936,36 @@ impl<S: ObjectStore> Peer<S> {
         self.keep_unkept(self.organization);
         // Kept as a block's is (`KeyBook::note_log`): one short of what was kept is withheld,
         // and changes nothing here.
-        match self.keys.served(self.organization, &checked) {
-            crate::keys::Served::Take => {}
-            crate::keys::Served::Stale(newer) => {
-                self.answered(self.organization, unsure);
-                return Ok(Some(newer.0));
+        let checked = match self.keys.served(self.organization, &checked) {
+            crate::keys::Served::Take => {
+                if let Some(kept) = self.keys.note_log(self.organization, &checked, &entries) {
+                    let _ = self.refs.keep_log(self.organization, kept);
+                }
+                self.keep_awaited(self.organization);
+                self.keys.set_organization(Some(&checked));
+                checked
             }
+            crate::keys::Served::Stale(newer) => newer.0,
             crate::keys::Served::Withheld => {
                 return Err(ClientError::Withheld(self.organization));
             }
+        };
+        // A lowering whose write went unanswered and that the log does not hold is sent again
+        // when it still follows it, as a block's is (`Peer::answered`).
+        let resend = self.answered(self.organization, unsure, &checked, |entries| {
+            checked
+                .clone()
+                .extend(
+                    be_block_keys::LogKind::Organization,
+                    self.organization.into_bytes(),
+                    entries,
+                    &|_| None,
+                )
+                .is_ok()
+        });
+        if self.resend(self.organization, resend).await {
+            return Box::pin(self.checked_organization()).await;
         }
-        if let Some(kept) = self.keys.note_log(self.organization, &checked, &entries) {
-            let _ = self.refs.keep_log(self.organization, kept);
-        }
-        self.keep_awaited(self.organization);
-        self.keys.set_organization(Some(&checked));
-        self.answered(self.organization, unsure);
         Ok(Some(checked))
     }
 

@@ -1914,6 +1914,13 @@ impl Client {
                 "a guest of this organization holds only what links shared with it: it makes no blocks and grants nothing".into(),
             ));
         }
+        // An op sent again after its answer was lost: what it appends the logs hold already, so
+        // it is done, and nothing of it is done twice.
+        if let Some(identity) = admitted.identity
+            && self.connection.store.holds_records(identity, &op).await?
+        {
+            return Ok(Done::Nothing);
+        }
         let connection = &mut self.connection;
         match op {
             Op::CreateBlock {
