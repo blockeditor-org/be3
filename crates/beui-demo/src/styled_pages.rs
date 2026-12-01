@@ -974,10 +974,12 @@ fn PressableRow() -> NodeId {
             >|handle: ButtonHandle|
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <ListItem grow=1.0>
-                        <Text weight={move || match handle.hovered.get() {
-                            true => Weight::Bold,
-                            false => Weight::Normal,
-                        }}>
+                        <Text
+                            weight={move || match handle.hovered.get() {
+                                true => Weight::Bold,
+                                false => Weight::Normal,
+                            }}
+                        >
                             "Shipping details"
                         </Text>
                     </ListItem>
