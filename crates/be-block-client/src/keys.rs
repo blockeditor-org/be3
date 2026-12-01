@@ -1238,14 +1238,6 @@ impl KeyBook {
         };
         let mut checked = checked.clone();
         checked.last_lowering = checked.last_lowering.max(seen);
-        if let Some(awaited) = roots.awaited.get_mut(&block) {
-            awaited.retain(|entry| !checked.holds(entry));
-            if awaited.is_empty() {
-                roots.awaited.remove(&block);
-            }
-        }
-        roots.logs.insert(block, checked.clone());
-        roots.entries.insert(block, entries.to_vec());
         // Kept up to the last entry served whole: on a proof path, reduced entries after it
         // may be a tail the server made up, which no honest log reaches, and keeping its head
         // would leave every later log withheld here. A whole entry's place the server cannot
@@ -1257,6 +1249,17 @@ impl KeyBook {
                 .unwrap_or(0),
             false => entries.len().saturating_sub(1),
         };
+        // A lowering awaited stays so until the head kept holds it: one shown only past the
+        // last whole entry is not held by it, and a whole log served later without it must
+        // still be withheld.
+        if let Some(awaited) = roots.awaited.get_mut(&block) {
+            awaited.retain(|entry| !entries[..=upto].iter().any(|step| step.hash() == *entry));
+            if awaited.is_empty() {
+                roots.awaited.remove(&block);
+            }
+        }
+        roots.logs.insert(block, checked.clone());
+        roots.entries.insert(block, entries.to_vec());
         let kept = crate::refs::KeptLog {
             head: entries[upto].hash(),
             place: upto as u64,

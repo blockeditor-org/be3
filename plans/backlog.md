@@ -455,9 +455,7 @@ present that lands after layout also costs one spare host frame
 ## 37. Awaited lowerings
 
 Left from the review of the per-log set of awaited lowerings (crates/be-block-client keys.rs, refs.rs, peer.rs):
-- No test keeps two awaited hashes through a restart (a `Refs` round trip of a set of two, then a log holding one of them is withheld); an_owner_restarted_after_it_revokes_a_member_is_withheld_a_log_without_the_revocation has only one.
 - No `Peer` test reaches the set through `answered` (a lowering a read shows landed in another log) while that log already awaits another and still has unsent ops, so `keep_awaited_held`'s wiring is tested only through `KeyBook`.
-- On a proof path, `note_log`'s retain counts a lowering that appears only as a reduced entry after the last whole entry as held, though the kept head stops at the last whole entry, so a later path could leave it out. Check it against a_lowering_shown_past_a_paths_last_whole_entry_is_not_forgotten.
 
 ## 38. A page scrolled a long way paints blank
 
