@@ -1,10 +1,10 @@
 use super::*;
+use crate::ClipItem;
 use crate::clipboard::formats;
 use crate::primitives::Text;
 use crate::reactive::*;
-use crate::styled::*;
 use crate::styled::Frame;
-use crate::ClipItem;
+use crate::styled::*;
 
 /// A tile grid is one Tab stop with the arrows inside it: Left and Right go along, Up and Down
 /// to the nearest tile of the row above or below as the tiles wrapped, Enter opens, and a
@@ -48,8 +48,13 @@ fn a_tile_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
         harness.center(tile)
     };
     let (first, fourth) = (tile(&harness, 0), tile(&harness, 3));
-    assert!(fourth.y > first.y, "the tiles wrap into rows: {first:?} {fourth:?}");
-    let per_row = (0..7).take_while(|key| tile(&harness, *key).y == first.y).count();
+    assert!(
+        fourth.y > first.y,
+        "the tiles wrap into rows: {first:?} {fourth:?}"
+    );
+    let per_row = (0..7)
+        .take_while(|key| tile(&harness, *key).y == first.y)
+        .count();
     assert!(per_row > 1, "several tiles share a row");
 
     let open_after = |harness: &mut Harness, keys: &[Key]| {
@@ -62,14 +67,22 @@ fn a_tile_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
     };
     harness.click(tile(&harness, 1));
     harness.frame(Vec::new());
-    assert_eq!(open_after(&mut harness, &[]), 1, "Enter opens the tile with the focus");
+    assert_eq!(
+        open_after(&mut harness, &[]),
+        1,
+        "Enter opens the tile with the focus"
+    );
     assert_eq!(open_after(&mut harness, &[Key::ArrowRight]), 2);
     assert_eq!(
         open_after(&mut harness, &[Key::ArrowLeft, Key::ArrowDown]),
         1 + per_row,
         "Down goes to the tile beneath, in the next row"
     );
-    assert_eq!(open_after(&mut harness, &[Key::ArrowUp]), 1, "and Up comes back");
+    assert_eq!(
+        open_after(&mut harness, &[Key::ArrowUp]),
+        1,
+        "and Up comes back"
+    );
     assert_eq!(
         open_after(&mut harness, &[Key::PageDown]),
         6,
@@ -98,5 +111,9 @@ fn a_tile_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
         1,
         "a tile that takes no paste hears none: text pasted there is typed, as a jump"
     );
-    assert_eq!(open_after(&mut harness, &[]), 3, "typing jumped to the tile it names");
+    assert_eq!(
+        open_after(&mut harness, &[]),
+        3,
+        "typing jumped to the tile it names"
+    );
 }

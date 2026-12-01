@@ -85,6 +85,18 @@ composite's own arrow keys. Its handle has the same state fields as `ButtonHandl
 
 Move Tree and TileGrid's items onto it, and Treemap (whose roving is spatial over the rects it lays out, so it takes `CompositeItem` but not `Roving`'s index-based `track`). Then move calendar Year/Day/Month (`GridCell`),
 `time_list.rs` `TimeOption` (`ListBoxOption`) and choice.rs's options (`Tab`/`RadioButton`).
+What `Roving` lacks for those composites, to add here: disabled items that the Tab stop,
+typeahead and navigation skip; shared navigation (next, previous, first, last, optional wrap,
+and the grid's `beside`) instead of each collection's own arrow keys; focus following the
+selection as an option; its menu types (`TreeMenus`, `TreeMenu`, `TreeRowMenu`, in tree.rs)
+renamed collection-neutral and moved to roving.rs; `at` kept current when items before the
+focused one are inserted or removed (it is recorded only when an item takes the focus);
+PageUp/PageDown sized by the enclosing Scroll's viewport (a context the unstyled Scroll
+provides from its `position.viewport`, falling back to the window) rather than the window,
+for TileGrid and Tree alike (Tree has none yet). The beui-tests `nested_paste` fixture should
+gain a typing field inside the text listener, so the HTML core's stop of a text paste at a
+typing element is covered on both cores.
+
 Typeahead stays the composite's job (`typeahead.rs`). `CompositeItem` passes `on_text` through
 for it.
 

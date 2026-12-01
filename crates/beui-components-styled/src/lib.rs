@@ -56,10 +56,10 @@ pub mod text_area;
 pub mod text_input;
 pub mod theme;
 pub mod tile_button;
+pub mod tile_grid;
 pub mod toast;
 pub mod tokens;
 pub mod tool_pill;
-pub mod tile_grid;
 pub mod tooltip;
 pub mod tree;
 pub mod treemap;
@@ -158,11 +158,11 @@ pub use theme::{
     define_themed_colors, provide_density, use_density, use_theme,
 };
 pub use tile_button::TileButton;
+pub use tile_grid::{TileFace, TileGrid};
 pub use toast::Toasts;
 pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke};
 pub use tool_pill::ToolPill;
 pub use tooltip::{TOOLTIP_PLACEMENT, Tooltip};
-pub use tile_grid::{TileFace, TileGrid};
 pub use tree::{Tree, TreeRowFace};
 pub use treemap::Treemap;
 

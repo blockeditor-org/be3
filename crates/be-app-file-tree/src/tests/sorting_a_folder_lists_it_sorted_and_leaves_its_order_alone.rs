@@ -4,7 +4,12 @@ use super::*;
 
 fn order(fixture: &Fixture, blocks: &[Uuid]) -> Vec<Uuid> {
     let mut shown = blocks.to_vec();
-    shown.sort_by(|left, right| fixture.row(*left).top().total_cmp(&fixture.row(*right).top()));
+    shown.sort_by(|left, right| {
+        fixture
+            .row(*left)
+            .top()
+            .total_cmp(&fixture.row(*right).top())
+    });
     shown
 }
 
@@ -25,7 +30,11 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
     fixture.settle();
     expand(&mut fixture, &listed, inside);
     let ids = [roadmap.id, budget.id, notes.id];
-    assert_eq!(order(&fixture, &ids), ids, "at first, the folder's own order");
+    assert_eq!(
+        order(&fixture, &ids),
+        ids,
+        "at first, the folder's own order"
+    );
     fixture.test.take_block_commands();
 
     fixture.open_menu(folder);
@@ -36,9 +45,7 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
         [budget.id, notes.id, roadmap.id],
         "by name, whatever the case"
     );
-    fixture
-        .test
-        .snapshot("a_folder_s_children_sorted_by_name");
+    fixture.test.snapshot("a_folder_s_children_sorted_by_name");
 
     fixture.lift(roadmap.id);
     let above_budget = across(fixture.row(budget.id), 0.1);
@@ -76,7 +83,11 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
     fixture.open_menu(folder);
     fixture.click_item("View");
     fixture.click_item("Block order");
-    assert_eq!(order(&fixture, &ids), ids, "and the folder's order comes back");
+    assert_eq!(
+        order(&fixture, &ids),
+        ids,
+        "and the folder's order comes back"
+    );
     fixture.lift(roadmap.id);
     let above_budget = across(fixture.row(budget.id), 0.1);
     assert_eq!(

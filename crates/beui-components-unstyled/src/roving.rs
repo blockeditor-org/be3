@@ -1,7 +1,8 @@
 //! `Roving<K>`: what a keyed composite of focusable items shares, the tree's rows and the tile
-//! grid's tiles (plans/controls_not_built_on_button.md, step 2, builds `CompositeItem` on it): one Tab stop at the focused item (the selected one, else the first), the focus kept
-//! on an item when the one holding it is taken away, typing to jump, each item's node, its
-//! menu, and the collection's paste listener that pastes into the focused item's key.
+//! grid's tiles (plans/controls_not_built_on_button.md, step 2, builds `CompositeItem` on it):
+//! one Tab stop at the focused item (the selected one, else the first), the focus kept on an
+//! item when the one holding it is taken away, typing to jump, each item's node, its menu, and
+//! the collection's paste listener that pastes into the focused item's key.
 
 use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
@@ -168,7 +169,8 @@ pub(crate) fn menu_of<K: Clone + 'static>(
 }
 
 /// `face` with `menu` as its context menu, if it has one.
-pub(crate) fn with_menu(face: NodeId, menu: Option<TreeRowMenu>) -> NodeId {
+#[component]
+pub(crate) fn WithMenu(face: NodeId, menu: Option<TreeRowMenu>) -> NodeId {
     match menu {
         None => face,
         Some(TreeRowMenu { items, style }) => view! {

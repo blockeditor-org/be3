@@ -27,7 +27,12 @@ fn a_text_block_s_children_list_and_sort_like_a_folder_s() {
     };
     fixture.test.catalog(Catalog {
         types: vec![
-            kind(WorkspaceContent::CONTENT_TYPE, "Workspace", holds, Press::Zoom),
+            kind(
+                WorkspaceContent::CONTENT_TYPE,
+                "Workspace",
+                holds,
+                Press::Zoom,
+            ),
             kind(FolderContent::CONTENT_TYPE, "Folder", holds, Press::Zoom),
             kind(text_type, "Text", holds, Press::Open),
             kind(image_type, "Image", ChildOperations::default(), Press::Open),

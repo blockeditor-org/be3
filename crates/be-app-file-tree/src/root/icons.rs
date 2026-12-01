@@ -98,7 +98,10 @@ pub(crate) fn IconGrid(
     let item = move |key: RowKey| {
         let row = row_of(&key);
         TileItem {
-            label: row.as_ref().map(|row| row.label.clone()).unwrap_or_default(),
+            label: row
+                .as_ref()
+                .map(|row| row.label.clone())
+                .unwrap_or_default(),
             description: row.map(|row| row_kind(editor, &row)).unwrap_or_default(),
         }
     };
@@ -141,9 +144,12 @@ pub(crate) fn IconGrid(
                         create_memo(move || editing.with(|editing| editing.as_ref() == Some(&key)))
                     };
                     view! {
-                        <Show value={renamed} fallback={move || view! {
-                            <TileFace editor row shape />
-                        }}>
+                        <Show
+                            value={renamed}
+                            fallback={move || view! {
+                                <TileFace editor row shape />
+                            }}
+                        >
                             <TileRename tools row key={key.clone()} shape />
                         </Show>
                     }
@@ -279,10 +285,7 @@ fn TileRename(tools: RowTools, row: Memo<Option<Row>>, key: RowKey, shape: Shape
         }
     };
     view! {
-        <Frame
-            width={Size::Custom(shape.width)}
-            height={Size::Custom(shape.height)}
-        >
+        <Frame width={Size::Custom(shape.width)} height={Size::Custom(shape.height)}>
             <List align=Align::Center justify=Justify::Center spacing=Space::Xs>
                 <TilePicture row shape />
                 <TextInput

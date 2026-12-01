@@ -5,8 +5,8 @@
 //! nearest listener for plain text, so a field inside a listener for text keeps its paste;
 //! one with `on_text` alone (a list's typeahead) gets text only that no listener takes.
 
-use std::cell::RefCell;
 use be_lib_stable_hash::HashMap;
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use beui_tree::callback::Callback;

@@ -48,9 +48,7 @@ fn a_block_s_children_show_as_small_or_large_icons() {
         "small icons lay the children out side by side, {first:?} then {second:?}"
     );
     assert_ne!(first, tree_row);
-    fixture
-        .test
-        .snapshot("a_folder_s_children_as_small_icons");
+    fixture.test.snapshot("a_folder_s_children_as_small_icons");
 
     show(&mut fixture, "Large icons");
     let large = fixture.row(plans);
@@ -58,9 +56,7 @@ fn a_block_s_children_show_as_small_or_large_icons() {
         large.width() > first.width() && large.height() > first.height(),
         "large icons are bigger cards than small ones"
     );
-    fixture
-        .test
-        .snapshot("a_folder_s_children_as_large_icons");
+    fixture.test.snapshot("a_folder_s_children_as_large_icons");
 
     fixture.test.take_opens();
     fixture.test.click(format!("file-tree.{plans}.row"));

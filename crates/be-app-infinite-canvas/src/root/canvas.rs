@@ -191,7 +191,9 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
         })
     });
     let pastes = [formats::CANVAS_ITEMS, formats::BLOCKS, formats::PNG].map(str::to_owned);
-    on_paste(surface, pastes.to_vec(), move |pasted: ClipItem| state.take_paste(pasted));
+    on_paste(surface, pastes.to_vec(), move |pasted: ClipItem| {
+        state.take_paste(pasted)
+    });
     view! {
         <Interactive
             @node_ref=&surface

@@ -12,7 +12,7 @@ use crate::menu_popup::MenuStyle;
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::reorder::{Reorder, ReorderGap, ReorderHandle, ReorderItem, ReorderItemHandle};
 use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
-use crate::roving::{Roving, menu_of, with_menu};
+use crate::roving::{Roving, WithMenu, menu_of};
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -406,7 +406,7 @@ where
         edit,
         menu: menu.clone(),
     });
-    let content = with_menu(face, menu);
+    let content = view! { <WithMenu face=face menu=menu/> };
     view! {
         <Interactive
             @node_ref=&built

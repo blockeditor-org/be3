@@ -28,7 +28,11 @@ fn a_folder_picked_is_made_empty_in_its_place_by_no_editor() {
     let [made] = made.as_slice() else {
         panic!("one block is made, not {made:?}");
     };
-    let info = fixture.test.store().block(*made).expect("the folder is stored");
+    let info = fixture
+        .test
+        .store()
+        .block(*made)
+        .expect("the folder is stored");
     assert_eq!(info.block_type, FolderContent::CONTENT_TYPE);
     assert_eq!(
         info.parent,

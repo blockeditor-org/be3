@@ -10,9 +10,15 @@ fn the_tile_grid_sample_moves_between_tiles_and_takes_a_paste() {
 
     test.click("demo.tiles.0");
     test.frame(Vec::new());
-    assert!(focused(&test, "demo.tiles.0"), "a press focuses and selects a tile");
+    assert!(
+        focused(&test, "demo.tiles.0"),
+        "a press focuses and selects a tile"
+    );
     press_key(&mut test, beui::Key::ArrowRight);
-    assert!(focused(&test, "demo.tiles.1"), "the arrows move along the tiles");
+    assert!(
+        focused(&test, "demo.tiles.1"),
+        "the arrows move along the tiles"
+    );
 
     test.frame(vec![beui::Input::Paste(beui::ClipItem::text("a note"))]);
     assert_eq!(

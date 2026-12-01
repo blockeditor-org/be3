@@ -3820,11 +3820,17 @@ fn DiskTiles() -> NodeId {
                     view! {
                         <Frame width=TILE_WIDTH>
                             <List align=Align::Center spacing=Space::Xs>
-                                <Text size=TextSize::Xl2 color=TextColor::Muted align=TextAlign::Center>
-                                    <Icon glyph={match DISK[at].3 {
-                                        true => ICON_FOLDER,
-                                        false => ICON_FILE,
-                                    }} />
+                                <Text
+                                    size=TextSize::Xl2
+                                    color=TextColor::Muted
+                                    align=TextAlign::Center
+                                >
+                                    <Icon
+                                        glyph={match DISK[at].3 {
+                                            true => ICON_FOLDER,
+                                            false => ICON_FILE,
+                                        }}
+                                    />
                                 </Text>
                                 <Text align=TextAlign::Center>{DISK[at].0}</Text>
                                 <Text style=TextStyle::CAPTION align=TextAlign::Center>

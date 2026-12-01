@@ -195,7 +195,10 @@ impl Forwarded {
             if let ShellMessage::Focused(focus) = message {
                 crate::set_focus(
                     focus.block_id.map(|block_id| {
-                        (Uuid::from_bytes(block_id), Uuid::from_bytes(focus.block_type))
+                        (
+                            Uuid::from_bytes(block_id),
+                            Uuid::from_bytes(focus.block_type),
+                        )
                     }),
                     focus.editor.map(Uuid::from_bytes),
                     focus.via.iter().copied().map(Uuid::from_bytes).collect(),

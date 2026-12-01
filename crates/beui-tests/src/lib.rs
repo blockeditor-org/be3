@@ -647,17 +647,16 @@ fn PasteFixture() -> NodeId {
         target,
         vec!["text/html".to_owned(), "text/plain".to_owned()],
         move |clip: beui::ClipItem| {
-            pasted.set(format!("{} {}", clip.format, String::from_utf8_lossy(&clip.data)));
+            pasted.set(format!(
+                "{} {}",
+                clip.format,
+                String::from_utf8_lossy(&clip.data)
+            ));
         },
     );
     view! {
         <List spacing=12.0>
-            <Interactive
-                @node_ref=&target
-                @test_id="paste.target"
-                focusable=true
-                ime=true
-            >
+            <Interactive @node_ref=&target @test_id="paste.target" focusable=true ime=true>
                 <Frame width=160.0 height=30.0 fill={BLUE} />
             </Interactive>
             <Text color={INK}>{report}</Text>
@@ -674,7 +673,11 @@ fn NestedPasteFixture() -> NodeId {
     let (outer, near, far) = (NodeRef::new(), NodeRef::new(), NodeRef::new());
     let hear = move |who: &'static str| {
         move |clip: beui::ClipItem| {
-            heard.set(format!("{who} {} {}", clip.format, String::from_utf8_lossy(&clip.data)));
+            heard.set(format!(
+                "{who} {} {}",
+                clip.format,
+                String::from_utf8_lossy(&clip.data)
+            ));
         }
     };
     on_paste(outer, vec!["text/plain".to_owned()], hear("outer"));
@@ -713,9 +716,11 @@ fn NestedPasteFixture() -> NodeId {
 /// A listener for plain text on `at`, for as long as it is built.
 #[component]
 fn NearListener(at: NodeRef, on_paste: Callback<beui::ClipItem>) -> NodeId {
-    beui::reactive::on_paste(at, vec!["text/plain".to_owned()], move |clip: beui::ClipItem| {
-        on_paste.call(clip)
-    });
+    beui::reactive::on_paste(
+        at,
+        vec!["text/plain".to_owned()],
+        move |clip: beui::ClipItem| on_paste.call(clip),
+    );
     view! {
         <Frame />
     }

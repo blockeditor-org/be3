@@ -1,8 +1,8 @@
 use super::*;
+use crate::ClipItem;
 use crate::clipboard::formats;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::ClipItem;
 
 /// A focus that types is the nearest listener for plain text: a field inside a listener that
 /// takes text (and blocks) types the text pasted into it, and only what it does not take goes
@@ -44,7 +44,11 @@ fn a_text_field_inside_a_paste_listener_keeps_the_text_pasted_into_it() {
         Input::Paste(ClipItem::text("words")),
         Input::Paste(ClipItem::new(formats::BLOCKS.to_owned(), vec![1])),
     ]);
-    assert_eq!(typed.get_untracked(), ["words"], "the field types the text pasted into it");
+    assert_eq!(
+        typed.get_untracked(),
+        ["words"],
+        "the field types the text pasted into it"
+    );
     assert_eq!(
         outer.get_untracked(),
         [formats::BLOCKS.to_owned()],

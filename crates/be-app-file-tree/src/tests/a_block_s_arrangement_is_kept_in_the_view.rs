@@ -25,7 +25,9 @@ fn a_block_s_arrangement_is_kept_in_the_view() {
     reopened.test.click("file-tree.back");
     reopened.settle();
     assert!(
-        reopened.test.shown("file-tree.00000000-0000-0000-0000-000000000004.chevron"),
+        reopened
+            .test
+            .shown("file-tree.00000000-0000-0000-0000-000000000004.chevron"),
         "above it, the files are a tree"
     );
 }

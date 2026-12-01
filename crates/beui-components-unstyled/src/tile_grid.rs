@@ -6,7 +6,7 @@ use std::hash::Hash;
 
 use accesskit::{Node, Role};
 
-use crate::roving::{Roving, menu_of, with_menu};
+use crate::roving::{Roving, WithMenu, menu_of};
 use crate::tree::TreeMenus;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -190,7 +190,8 @@ where
         hovered: hovered.read_only(),
         active: active.read_only(),
     });
-    let content = with_menu(face, menu_of(state.menu, &tile_key));
+    let tile_menu = menu_of(state.menu, &tile_key);
+    let content = view! { <WithMenu face=face menu=tile_menu/> };
     let (blur_key, press_key, typed_key, select_key, open_key) = (
         tile_key.clone(),
         tile_key.clone(),

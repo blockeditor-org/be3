@@ -27,7 +27,10 @@ fn a_folder_opened_from_elsewhere_is_revealed_open_and_selected() {
     });
     fixture.settle();
     // What each folder holds is listed once the files ask, as they open it.
-    for (folder, inside) in [(listed.id, vec![inner.clone()]), (inner_folder, vec![report.clone()])] {
+    for (folder, inside) in [
+        (listed.id, vec![inner.clone()]),
+        (inner_folder, vec![report.clone()]),
+    ] {
         fixture
             .host
             .set_blocks(be_sdk_beui::BlockQuery::References(folder), inside);

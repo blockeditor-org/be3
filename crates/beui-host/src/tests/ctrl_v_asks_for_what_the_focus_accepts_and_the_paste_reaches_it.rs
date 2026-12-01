@@ -11,9 +11,11 @@ fn ctrl_v_asks_for_what_the_focus_accepts_and_the_paste_reaches_it() {
     let forwarded = create_signal(Vec::new());
     let document = build_node(move || {
         let (image, forwarding) = (NodeRef::new(), NodeRef::new());
-        on_paste(image, vec![formats::PNG.to_owned()], move |paste: ClipItem| {
-            heard.update(|heard| heard.push(paste.format))
-        });
+        on_paste(
+            image,
+            vec![formats::PNG.to_owned()],
+            move |paste: ClipItem| heard.update(|heard| heard.push(paste.format)),
+        );
         on_paste(
             forwarding,
             vec![formats::TEXT.to_owned(), formats::PNG.to_owned()],

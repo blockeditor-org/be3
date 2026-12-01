@@ -1,7 +1,6 @@
 use beui::Overflow;
 use std::collections::HashSet;
 
-use be_sdk_beui::{BlockParent, DropAction};
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
 use be_sdk_beui::be_block_content::{BlockMetadata, Root};
 use be_sdk_beui::be_sdk_ui::BlockTypes;
@@ -11,6 +10,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, Color32, NodeId, Rect};
 use be_sdk_beui::{AccountRole, BlockFilter, Drag, Editor, Press, RoleWatch, phone_layout};
+use be_sdk_beui::{BlockParent, DropAction};
 use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
@@ -253,83 +253,83 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                 </Show>
                                 <ListItem grow=1.0>
                                     <Dynamic value={display}>|shown: Display| {
-                                    if shown != Display::Tree {
-                                        return view! {
-                                            <IconGrid
-                                                tools
-                                                display={shown}
-                                                focus
-                                                shown={shown_keys}
-                                                selected={focused}
-                                                on_open={open}
-                                            />
-                                        };
-                                    }
-                                    view! {
-                                    <Tree
-                                        api=tree_ref
-                                        keys={shown_keys}
-                                        item={item}
-                                        selected={focused}
-                                        ancestors={move |key: RowKey| ancestors(&key)}
-                                        spacing=Space::Xs2
-                                        padding=PADDING
-                                        row_test_id={move |key: RowKey| row_test_id(&key)}
-                                        reveal_test_id={"file-tree.reveal".to_owned()}
-                                        outline={outline}
-                                        menu={move |key: RowKey| view! {
-                                            <RowMenu tools key />
-                                        }}
-                                        editing={renaming.editing()}
-                                        reorder=true
-                                        pastes={move |key: RowKey| {
-                                            let folder = rows.with_untracked(|rows| {
-                                                rows.iter().any(|row| row.key == key && row.can_add)
-                                            });
-                                            match folder {
-                                                true => vec![formats::BLOCKS.to_owned()],
-                                                false => Vec::new(),
-                                            }
-                                        }}
-                                        on_paste={move |(key, pasted): (RowKey, ClipItem)| {
-                                            let row = tree.rows().with_untracked(|rows| {
-                                                rows.iter().find(|row| row.key == key).cloned()
-                                            });
-                                            paste_into(editor, row, pasted)
-                                        }}
-                                        on_select={open}
-                                        on_expand={expand}
-                                        on_reveal={reveal}
-                                        on_drag_start={start}
-                                        on_edit={move |key: RowKey| renaming.start(key)}
-                                        on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
-                                        on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                                        leading={move |face: TreeRowFace<RowKey>| view! {
-                                            <RowGlyph row={tree.row(face.key)} />
-                                        }}
-                                    >|face: TreeRowFace<RowKey>| {
-                                        let row = tree.row(face.key.clone());
-                                        let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
-                                        if workspace {
+                                        if shown != Display::Tree {
                                             return view! {
-                                                <SectionRow
-                                                    editor={editor}
-                                                    row={row}
-                                                    face={face}
-                                                    filter={filter}
+                                                <IconGrid
+                                                    tools
+                                                    display={shown}
+                                                    focus
+                                                    shown={shown_keys}
+                                                    selected={focused}
+                                                    on_open={open}
                                                 />
                                             };
                                         }
                                         view! {
-                                            <TreeRow
-                                                editor={editor}
-                                                row={row}
-                                                face={face}
-                                                filter={filter}
-                                            />
+                                            <Tree
+                                                api=tree_ref
+                                                keys={shown_keys}
+                                                item={item}
+                                                selected={focused}
+                                                ancestors={move |key: RowKey| ancestors(&key)}
+                                                spacing=Space::Xs2
+                                                padding=PADDING
+                                                row_test_id={move |key: RowKey| row_test_id(&key)}
+                                                reveal_test_id={"file-tree.reveal".to_owned()}
+                                                outline={outline}
+                                                menu={move |key: RowKey| view! {
+                                                    <RowMenu tools key />
+                                                }}
+                                                editing={renaming.editing()}
+                                                reorder=true
+                                                pastes={move |key: RowKey| {
+                                                    let folder = rows.with_untracked(|rows| {
+                                                        rows.iter().any(|row| row.key == key && row.can_add)
+                                                    });
+                                                    match folder {
+                                                        true => vec![formats::BLOCKS.to_owned()],
+                                                        false => Vec::new(),
+                                                    }
+                                                }}
+                                                on_paste={move |(key, pasted): (RowKey, ClipItem)| {
+                                                    let row = tree.rows().with_untracked(|rows| {
+                                                        rows.iter().find(|row| row.key == key).cloned()
+                                                    });
+                                                    paste_into(editor, row, pasted)
+                                                }}
+                                                on_select={open}
+                                                on_expand={expand}
+                                                on_reveal={reveal}
+                                                on_drag_start={start}
+                                                on_edit={move |key: RowKey| renaming.start(key)}
+                                                on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
+                                                on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
+                                                leading={move |face: TreeRowFace<RowKey>| view! {
+                                                    <RowGlyph row={tree.row(face.key)} />
+                                                }}
+                                            >|face: TreeRowFace<RowKey>| {
+                                                let row = tree.row(face.key.clone());
+                                                let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
+                                                if workspace {
+                                                    return view! {
+                                                        <SectionRow
+                                                            editor={editor}
+                                                            row={row}
+                                                            face={face}
+                                                            filter={filter}
+                                                        />
+                                                    };
+                                                }
+                                                view! {
+                                                    <TreeRow
+                                                        editor={editor}
+                                                        row={row}
+                                                        face={face}
+                                                        filter={filter}
+                                                    />
+                                                }
+                                            }</Tree>
                                         }
-                                    }</Tree>
-                                    }
                                     }</Dynamic>
                                 </ListItem>
                             </List>

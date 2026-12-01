@@ -38,20 +38,21 @@ mod web {
     pub(super) fn listen(listener: Rc<PasteListener>) {
         let attached: RefCell<Option<(web_sys::EventTarget, Listener)>> = RefCell::default();
         crate::frame::on_layout(Rc::new(move || {
-            let wanted: Option<web_sys::EventTarget> =
-                listener.node.try_get().and_then(crate::dom::dom).map(Into::into);
+            let wanted: Option<web_sys::EventTarget> = listener
+                .node
+                .try_get()
+                .and_then(crate::dom::dom)
+                .map(Into::into);
             let mut attached = attached.borrow_mut();
             if attached.as_ref().map(|(held, _)| held) == wanted.as_ref() {
                 return false;
             }
             *attached = wanted.map(|wanted| {
                 let listener = Rc::clone(&listener);
-                let listening = crate::dom::listen(
-                    &wanted,
-                    "paste",
-                    false,
-                    move |event: web_sys::Event| take(&listener, &event),
-                );
+                let listening =
+                    crate::dom::listen(&wanted, "paste", false, move |event: web_sys::Event| {
+                        take(&listener, &event)
+                    });
                 (wanted, listening)
             });
             false
@@ -168,5 +169,4 @@ mod web {
         reader.set_onloadend(Some(on_load.unchecked_ref()));
         let _ = reader.read_as_array_buffer(&file);
     }
-
 }

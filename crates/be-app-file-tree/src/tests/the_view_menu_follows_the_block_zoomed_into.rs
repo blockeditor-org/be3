@@ -17,9 +17,10 @@ fn the_view_menu_follows_the_block_zoomed_into() {
     my_files(&mut fixture, vec![listed]);
     fixture.settle();
     fixture.test.click(format!("file-tree.{outer}.row"));
-    fixture
-        .host
-        .set_blocks(be_sdk_beui::BlockQuery::References(outer), vec![held.clone()]);
+    fixture.host.set_blocks(
+        be_sdk_beui::BlockQuery::References(outer),
+        vec![held.clone()],
+    );
     fixture.settle();
     fixture.test.click("file-tree.view");
     fixture.settle();
@@ -27,9 +28,10 @@ fn the_view_menu_follows_the_block_zoomed_into() {
     let large = fixture.row(inner);
 
     fixture.test.click(format!("file-tree.{inner}.row"));
-    fixture
-        .host
-        .set_blocks(be_sdk_beui::BlockQuery::References(inner), vec![draft.clone()]);
+    fixture.host.set_blocks(
+        be_sdk_beui::BlockQuery::References(inner),
+        vec![draft.clone()],
+    );
     fixture.settle();
     assert_eq!(fixture.test.label("file-tree.here"), "Inner");
     let tree_row = fixture.row(draft.id);
@@ -37,7 +39,10 @@ fn the_view_menu_follows_the_block_zoomed_into() {
     fixture.settle();
     fixture.click_item("Small icons");
     let small = fixture.row(draft.id);
-    assert_ne!(small, tree_row, "the block zoomed into now shows as small icons");
+    assert_ne!(
+        small, tree_row,
+        "the block zoomed into now shows as small icons"
+    );
     assert!(small.width() < large.width());
 
     fixture.test.click("file-tree.back");

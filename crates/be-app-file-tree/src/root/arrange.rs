@@ -129,10 +129,12 @@ impl Sort {
             Self::Name => blocks.sort_by_cached_key(name),
             Self::Kind => blocks.sort_by_cached_key(|block| (kind(block), name(block))),
             Self::Created => blocks.sort_by_key(|block| Reverse(block.id)),
-            Self::Size => blocks.sort_by(|left, right| match right.tree_size.cmp(&left.tree_size) {
-                Ordering::Equal => name(left).cmp(&name(right)),
-                unequal => unequal,
-            }),
+            Self::Size => {
+                blocks.sort_by(|left, right| match right.tree_size.cmp(&left.tree_size) {
+                    Ordering::Equal => name(left).cmp(&name(right)),
+                    unequal => unequal,
+                })
+            }
         }
     }
 }

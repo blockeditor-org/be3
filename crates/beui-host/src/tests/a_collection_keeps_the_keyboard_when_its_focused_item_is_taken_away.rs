@@ -60,12 +60,20 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
     rows.set(vec![0, 2, 3]);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
-    assert_eq!(enter(&mut harness), "row 2", "the row now in the taken row's place has the keyboard");
+    assert_eq!(
+        enter(&mut harness),
+        "row 2",
+        "the row now in the taken row's place has the keyboard"
+    );
 
     harness.click(center(&harness, "tile.3"));
     harness.frame(Vec::new());
     tiles.set(vec![0, 1, 2]);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
-    assert_eq!(enter(&mut harness), "tile 2", "the last tile taken hands the keyboard to the one before");
+    assert_eq!(
+        enter(&mut harness),
+        "tile 2",
+        "the last tile taken hands the keyboard to the one before"
+    );
 }

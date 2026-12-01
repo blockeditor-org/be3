@@ -23,7 +23,11 @@ fn a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files() {
     fixture.settle();
 
     assert_eq!(fixture.shown(), vec![opened], "the folder takes no tab");
-    assert_eq!(fixture.focused(), Some(folder), "it is the focus the files show");
+    assert_eq!(
+        fixture.focused(),
+        Some(folder),
+        "it is the focus the files show"
+    );
     assert_eq!(fixture.host.focused_block().via, vec![holder]);
 
     let second = Uuid::new_v4();

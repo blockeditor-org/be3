@@ -18,9 +18,11 @@ fn a_paste_travels_the_focus_path_to_the_nearest_listener_that_takes_it() {
             vec![formats::BLOCKS.to_owned(), formats::TEXT.to_owned()],
             move |paste: ClipItem| heard.update(|heard| heard.push(("outer", paste.format))),
         );
-        on_paste(inner, vec![formats::TEXT.to_owned()], move |paste: ClipItem| {
-            heard.update(|heard| heard.push(("inner", paste.format)))
-        });
+        on_paste(
+            inner,
+            vec![formats::TEXT.to_owned()],
+            move |paste: ClipItem| heard.update(|heard| heard.push(("inner", paste.format))),
+        );
         view! {
             <Frame @node_ref=&outer>
                 <Canvas>
@@ -57,7 +59,10 @@ fn a_paste_travels_the_focus_path_to_the_nearest_listener_that_takes_it() {
     ]);
     assert_eq!(
         heard.get_untracked(),
-        [("inner", formats::TEXT.to_owned()), ("outer", formats::BLOCKS.to_owned())],
+        [
+            ("inner", formats::TEXT.to_owned()),
+            ("outer", formats::BLOCKS.to_owned())
+        ],
         "the nearest listener that takes a format hears it; one it does not take goes further out"
     );
 

@@ -3,7 +3,6 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use be_sdk_beui::be_block_content::BlockContent;
-use be_type_workspace::FolderContent;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockTypes, TemplateCategory, TemplateEntry};
 use be_sdk_beui::beui::icons::{ICON_BOXES, ICON_USERS};
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry};
@@ -12,6 +11,7 @@ use be_sdk_beui::{
     BlockFilter, BlockInfo, BlockParent, BlockPick, BlockQuery, ChildId, CreationProgress, Failure,
     PickedBlock, PickerRequest, label_glyph,
 };
+use be_type_workspace::FolderContent;
 use uuid::Uuid;
 
 const SHARED: Uuid = Uuid::nil();

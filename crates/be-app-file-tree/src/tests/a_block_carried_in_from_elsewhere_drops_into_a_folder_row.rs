@@ -26,7 +26,9 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
         Some(true),
         "a folder takes it"
     );
-    fixture.test.snapshot("a_block_carried_in_from_elsewhere_over_a_folder_row");
+    fixture
+        .test
+        .snapshot("a_block_carried_in_from_elsewhere_over_a_folder_row");
     fixture.test.drag_block(folder, carried, PLAIN, true);
     fixture.settle();
     assert_eq!(
@@ -74,11 +76,8 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
         "a block from another folder moves out of it"
     );
 
-    let mut loose = be_sdk_beui::BlockInfo::new(
-        Uuid::from_u128(11),
-        PLAIN,
-        be_sdk_beui::BlockParent::Root,
-    );
+    let mut loose =
+        be_sdk_beui::BlockInfo::new(Uuid::from_u128(11), PLAIN, be_sdk_beui::BlockParent::Root);
     loose.set_name("Loose");
     let files = files_workspace(&fixture.host, &[listed.clone(), notes.clone()]);
     fixture
