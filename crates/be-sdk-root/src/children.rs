@@ -87,8 +87,7 @@ use be_sdk_api::{
 use be_sdk_app_host::docks::{DockedChild, Docks};
 use be_wasm_root_api::{
     OpenedIn, PlacedContent, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ViewRect,
-    ViewSize, guest::host,
+    ShownPreview, ViewRect, ViewSize, guest::host,
 };
 use uuid::Uuid;
 

@@ -166,7 +166,13 @@ fn ring(id: u64) {
 impl Root {
     /// Offers no picture: the page's sandbox draws each app in a worker of its own and hands no
     /// surface to another yet, so a preview under a root on the web shows as waiting.
-    pub fn offer_surface(&self, _from: u64, _surface: u32, _to: u64, _image: u64) -> Option<[u32; 2]> {
+    pub fn offer_surface(
+        &self,
+        _from: u64,
+        _surface: u32,
+        _to: u64,
+        _image: u64,
+    ) -> Option<[u32; 2]> {
         None
     }
 

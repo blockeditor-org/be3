@@ -378,9 +378,7 @@ fn PreviewPicture(
 ) -> NodeId {
     let drawing = create_memo(move || match preview.get() {
         ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
-        ChildPreview::Hosted
-        | ChildPreview::Waiting
-        | ChildPreview::Label => None,
+        ChildPreview::Hosted | ChildPreview::Waiting | ChildPreview::Label => None,
     });
     let target = create_memo(move || match placed.get() {
         Some(SubregionContent::Block(target)) => Some(target),

@@ -1,8 +1,8 @@
 //! The root itself, built for the apps' platform alone.
 
 use std::{
-    collections::HashMap,
     cell::{Cell, RefCell},
+    collections::HashMap,
     future::Future,
     pin::pin,
     rc::Rc,

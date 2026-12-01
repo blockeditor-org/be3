@@ -247,7 +247,13 @@ impl Server {
     /// (guides/apps/children.md, Under a root). Answers the picture's size in pixels, or None
     /// when there is nothing to copy: no display, no such surface, or no such instance to take it.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn offer_surface(&self, from: OpId, surface: u32, to: OpId, image: u64) -> Option<[u32; 2]> {
+    pub fn offer_surface(
+        &self,
+        from: OpId,
+        surface: u32,
+        to: OpId,
+        image: u64,
+    ) -> Option<[u32; 2]> {
         let (device, queue) = self.display.as_ref()?;
         let shown = &self.surface(from, surface)?.texture;
         let target = self.instances.get(&to)?.instance.as_ref().ok()?;

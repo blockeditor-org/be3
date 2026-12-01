@@ -918,7 +918,10 @@ impl Embedded {
     pub fn presented(&self, screen: ScreenId) -> Option<(u32, u64)> {
         let state = self.state.borrow();
         let surface = state.painted.get(&screen)?.surface;
-        Some((surface, state.presents.get(&screen).copied().unwrap_or_default()))
+        Some((
+            surface,
+            state.presents.get(&screen).copied().unwrap_or_default(),
+        ))
     }
 
     pub fn layer(&self, screen: ScreenId, origin: Pos2) -> Option<Layer> {
