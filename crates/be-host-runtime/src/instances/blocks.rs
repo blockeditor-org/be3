@@ -17,7 +17,8 @@ pub(super) type Translate<'a> = dyn FnMut(BlockIdRole, &mut [u8; 16]) + 'a;
 impl Instance {
     fn artifact_blocks(&self) -> Vec<Uuid> {
         let mut blocks: Vec<Uuid> = self
-            .blocks.held
+            .blocks
+            .held
             .watching()
             .filter_map(|watched| match watched {
                 Subject::Artifact(block) => Some(block),
@@ -81,7 +82,9 @@ impl Instances {
     pub fn blocks_call(&mut self, instance: EditorInstanceId, call: Call) -> bool {
         let dispatched = dispatch::call(self, instance, call);
         match dispatched.reply {
-            Some(dispatch::Reply::Answer(op, outcome)) => self.serving.services.answers.push((op, outcome)),
+            Some(dispatch::Reply::Answer(op, outcome)) => {
+                self.serving.services.answers.push((op, outcome))
+            }
             Some(dispatch::Reply::Accepted(op)) => self.serving.accepted.push(op),
             None => {}
         }
@@ -232,7 +235,10 @@ impl Instances {
         match self.entries.get_mut(&instance) {
             Some(entry) => ShowRequest::queue(&mut entry.blocks.shows, request),
             None if !self.gone.contains(&instance) => {
-                ShowRequest::queue(self.serving.early_shows.entry(instance).or_default(), request);
+                ShowRequest::queue(
+                    self.serving.early_shows.entry(instance).or_default(),
+                    request,
+                );
             }
             None => {}
         }
@@ -256,7 +262,8 @@ impl Instances {
                 Self::translated(scope, false, |visit| state.visit_block_ids(visit));
             }
             entry
-                .blocks.held
+                .blocks
+                .held
                 .offer(Subject::Artifact(block), &BlockValue::Artifact(state));
         }
     }
@@ -266,7 +273,9 @@ impl Instances {
 /// be-host-stack.
 impl BlockStore for Instances {
     fn held(&mut self, instance: EditorInstanceId) -> Option<&mut EditorBlocks> {
-        self.entries.get_mut(&instance).map(|entry| &mut entry.blocks.held)
+        self.entries
+            .get_mut(&instance)
+            .map(|entry| &mut entry.blocks.held)
     }
 
     fn holder(&self, op: OpId) -> Option<EditorInstanceId> {
@@ -418,7 +427,8 @@ impl BlockStore for Instances {
             return true;
         }
         let kept = entry
-            .blocks.watched
+            .blocks
+            .watched
             .get(&block)
             .is_some_and(|link| link.content_type == content_type);
         if !kept {
@@ -427,7 +437,10 @@ impl BlockStore for Instances {
                 link.detach(instance, &self.serving.app_id, block, &shown);
                 entry.blocks.shown.retain(|(on, _)| *on != block);
             }
-            entry.blocks.watched.insert(block, ContentLink::new(content_type));
+            entry
+                .blocks
+                .watched
+                .insert(block, ContentLink::new(content_type));
         }
         entry.blocks.stale = true;
         true
@@ -526,7 +539,8 @@ impl BlockStore for Instances {
     ) -> bool {
         if let Some(entry) = self.entries.get_mut(&instance) {
             entry
-                .blocks.searches
+                .blocks
+                .searches
                 .insert(op, be_host_stack::SearchAsk { text, within });
         }
         self.watch_opened(instance, op, Subject::Search(op))
@@ -539,7 +553,8 @@ impl BlockStore for Instances {
         match subject {
             Subject::Head(block) => {
                 if !entry
-                    .blocks.held
+                    .blocks
+                    .held
                     .watching()
                     .any(|watched| watched == Subject::Head(block))
                 {

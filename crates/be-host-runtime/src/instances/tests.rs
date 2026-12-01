@@ -385,7 +385,8 @@ fn replica_of(instances: &mut Instances, block: Uuid) -> Option<OpId> {
     }
     let own = entry.role.block().filter(|own| own.id == block)?;
     let content_type = entry
-        .blocks.content
+        .blocks
+        .content
         .as_ref()
         .map_or(own.block_type, |link| link.content_type);
     Some(hold(instances, block, content_type))

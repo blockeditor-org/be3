@@ -53,7 +53,8 @@ fn deliveries(instances: &Instances, [own, watched]: [Uuid; 2]) -> (u64, u64) {
     assert_eq!(entry.role.block().map(|block| block.id), Some(own));
     let own = entry.blocks.content.as_ref().expect("its block is linked");
     let watched = entry
-        .blocks.watched
+        .blocks
+        .watched
         .get(&watched)
         .expect("the block it holds is linked");
     (own.deliveries, watched.deliveries)

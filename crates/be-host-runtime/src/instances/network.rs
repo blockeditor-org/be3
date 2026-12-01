@@ -124,7 +124,8 @@ impl Instances {
             Call::OpenUrl { reply, .. }
                 if self.previewing(instance) || self.hosting(instance).is_some() =>
             {
-                self.serving.services
+                self.serving
+                    .services
                     .answers
                     .push(reply.answer(&Err(Failure::Denied)));
             }
@@ -163,13 +164,15 @@ impl Instances {
             }
             Call::FetchResponse { this, reply } => {
                 let Some(fetching) = self.serving.fetches.held.get_mut(&this.op()) else {
-                    self.serving.services
+                    self.serving
+                        .services
                         .answers
                         .push((reply.into_op(), Outcome::Err(OpError::Canceled)));
                     return;
                 };
                 if let Some(earlier) = fetching.asked.replace(reply) {
-                    self.serving.services
+                    self.serving
+                        .services
                         .answers
                         .push((earlier.into_op(), Outcome::Err(OpError::Canceled)));
                 }
@@ -177,13 +180,15 @@ impl Instances {
             }
             Call::FetchBody { this, stream } => {
                 let Some(fetching) = self.serving.fetches.held.get_mut(&this.op()) else {
-                    self.serving.services
+                    self.serving
+                        .services
                         .answers
                         .push((stream.op(), Outcome::Err(OpError::Canceled)));
                     return;
                 };
                 if let Some(earlier) = fetching.body.replace(stream.op()) {
-                    self.serving.services
+                    self.serving
+                        .services
                         .answers
                         .push((earlier, Outcome::Err(OpError::Canceled)));
                 }
@@ -251,11 +256,17 @@ impl Instances {
     /// The app dropped a fetch, or gave up on its response or body: the request stops.
     /// Answers whether `op` was one.
     pub(super) fn fetch_ended(&mut self, op: OpId) -> bool {
-        let fetch = self.serving.fetches.held.iter().find_map(|(fetch, fetching)| {
-            let asked = fetching.asked.as_ref().map(Reply::op);
-            (*fetch == op || asked == Some(op) || fetching.body == Some(op)).then_some(*fetch)
-        });
-        let Some(fetching) = fetch.and_then(|fetch| self.serving.fetches.held.remove(&fetch)) else {
+        let fetch = self
+            .serving
+            .fetches
+            .held
+            .iter()
+            .find_map(|(fetch, fetching)| {
+                let asked = fetching.asked.as_ref().map(Reply::op);
+                (*fetch == op || asked == Some(op) || fetching.body == Some(op)).then_some(*fetch)
+            });
+        let Some(fetching) = fetch.and_then(|fetch| self.serving.fetches.held.remove(&fetch))
+        else {
             return false;
         };
         fetching.cancel(&mut self.serving.services.answers);
@@ -264,7 +275,8 @@ impl Instances {
 
     pub fn forget_fetches(&mut self, instance: Option<EditorInstanceId>) {
         let ended: Vec<OpId> = self
-            .serving.fetches
+            .serving
+            .fetches
             .held
             .iter()
             .filter(|(_, fetching)| instance.is_none_or(|instance| fetching.instance == instance))

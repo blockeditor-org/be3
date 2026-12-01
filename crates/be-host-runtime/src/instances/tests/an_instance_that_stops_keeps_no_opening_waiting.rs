@@ -35,7 +35,11 @@ fn an_instance_that_stops_keeps_no_opening_waiting() {
             access: AccessLevel::View,
         },
     });
-    assert_eq!(instances.serving.services.openings.len(), 1, "the opening waits");
+    assert_eq!(
+        instances.serving.services.openings.len(),
+        1,
+        "the opening waits"
+    );
 
     instances.withdraw_all(INSTANCE);
     assert!(

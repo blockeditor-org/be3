@@ -162,7 +162,8 @@ impl Instances {
                 return true;
             }
             let asked = entry
-                .blocks.revision_previews
+                .blocks
+                .revision_previews
                 .values_mut()
                 .find(|preview| preview.asked.as_ref().map(Reply::op) == Some(op));
             if let Some(preview) = asked {
@@ -394,7 +395,8 @@ impl Instances {
                     return;
                 };
                 entry
-                    .blocks.revision_previews
+                    .blocks
+                    .revision_previews
                     .insert(op, RevisionPreview::default());
                 self.serving.owners.insert(op, instance);
                 self.work(instance, op);
@@ -874,7 +876,8 @@ impl Instances {
 
     pub(super) fn withdraw_all(&mut self, instance: EditorInstanceId) {
         let ops: Vec<OpId> = self
-            .serving.services
+            .serving
+            .services
             .serving
             .iter()
             .filter(|(_, work)| work.instance == instance)
@@ -884,7 +887,8 @@ impl Instances {
             self.withdraw(op);
         }
         // An instance that stops waits on no opening.
-        self.serving.services
+        self.serving
+            .services
             .openings
             .retain(|opening| opening.answering.instance != instance);
         self.forget_fetches(Some(instance));
@@ -903,7 +907,8 @@ impl Instances {
         let live = delivered.epoch == self.serving.epoch
             && self.entries.contains_key(&delivered.instance)
             && self
-                .serving.services
+                .serving
+                .services
                 .serving
                 .get(&delivered.op)
                 .is_some_and(|work| work.instance == delivered.instance);
