@@ -29,6 +29,14 @@ tags 4: [2
 ]
 "
     );
+    // Bytes are bytes, even where they read as text.
+    let blob = Blob {
+        data: b"text".to_vec(),
+    };
+    assert_eq!(
+        dump_as::<Blob>(&bytes(&blob)).unwrap(),
+        "data 1: 4 bytes 74657874\n"
+    );
     // What the type does not know is dumped as it is.
     assert_eq!(
         dump_as::<PersonV1>(&bytes(&person_v2())).unwrap(),

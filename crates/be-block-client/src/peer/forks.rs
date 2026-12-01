@@ -110,7 +110,8 @@ pub(crate) const KEPT_HEADS: usize = 512;
 /// A head of a block's signed log as the account's block keeps it (`AccountBlock::log_heads`):
 /// the head, the account's signature over it, and when a device shared it, in milliseconds,
 /// which orders what goes past `KEPT_HEADS` and which a device shares first.
-#[derive(Clone, Debug, serde::Deserialize, Eq, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct SharedHead {
     pub(crate) size: u64,
     pub(crate) root: [u8; 32],
@@ -119,12 +120,12 @@ pub(crate) struct SharedHead {
 }
 
 impl SharedHead {
-    fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a shared head always encodes")
+    pub(crate) fn encode(&self) -> Vec<u8> {
+        be_wasm_schema::encode(self).expect("a shared head always encodes")
     }
 
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+    pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
+        be_wasm_schema::decode(bytes).ok()
     }
 }
 
