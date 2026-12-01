@@ -422,7 +422,7 @@ impl Model {
             self.launches.retain_alive(|process, started| {
                 desktop
                     .process_started(process)
-                    .is_some_and(|now| started.is_none_or(|started| started == now))
+                    .is_some_and(|now| started == Some(now))
             });
         }
         if !self.watching() {

@@ -96,7 +96,12 @@ fn shell_execute(file: &OsStr, parameters: Option<&str>) -> io::Result<(Option<u
     let process_id = unsafe { GetProcessId(info.hProcess) };
     let started = super::desktop::creation_time(info.hProcess);
     let _ = unsafe { CloseHandle(info.hProcess) };
-    Ok(((process_id != 0).then_some(process_id), started))
+    // Without its start time a pid cannot be told from the next process to get it, so such a
+    // launch is not followed by its process at all.
+    match (process_id, started) {
+        (0, _) | (_, None) => Ok((None, None)),
+        (process_id, started) => Ok((Some(process_id), started)),
+    }
 }
 
 // unsafe(ffi)
