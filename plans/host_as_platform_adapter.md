@@ -2753,18 +2753,34 @@ Each step lands on its own.
                `reopening_a_block_keeps_the_view_the_person_moved` and
                `on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage`.
              Found, not fixed yet:
-             - The keyboard: switching back to a tab whose text was focused before gives the
-               text's pane the keyboard but no focused node in it: every text of the app shares
-               one document, whose focus stays on the other text. Not found yet whether the
-               root asks for a new screen for a tab shown again (`Editor::tab_screen`), which
-               leaves the app's view no focus to restore, or drops the `Focus` of a screen it
-               has yet to paint (`Embedded::input`'s `shown`). Tab inside a session's window
-               reaches the window's workspace but not the files it places (Tab between
-               surfaces, 4g7d2's Left). A settings page opened from its list is focused but not
-               selected. Accessibility actions (drive's `a11y ... focus`) do not reach the root.
-               The quick open's selection and the caret kept across a restart go through the
-               text's saved position (`keep_position`, `select_where_opened`), not checked yet
-               under the root.
+             - The keyboard (the third group). Built: a window an app's platform placed (its
+               views) that loses the keyboard remembers its focus, and one focused again with
+               nothing focused in it falls back to its first focusable, as a window the host opens
+               does; a focused view that closes tells its window it lost the keyboard
+               (be-sdk-beui-platform). Under the root, which tells the tab it leaves before the
+               one it enters, a text tab shown again got the keyboard with nothing focused. And
+               the root tells every editor where the focus is (`editor-event.focus-changed`),
+               walking the editors' reports from the session's editor inward as be-host's shell
+               does (`Children::tell_focus`, made each app's focus by `Forwarded::tell`): it
+               dropped them, so a settings list never marked the page beside it. Under the root:
+               `clicking_another_texts_tab_hands_it_the_caret`,
+               `a_setting_opens_from_the_settings_tab_beside_the_files`,
+               `a_settings_page_and_the_settings_list_show_the_same_block_side_by_side`.
+               Left, still on be-host's own UI:
+               - `ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown`: the first
+                 Ctrl+Shift+Tab hands One its caret, the next Ctrl+Tab gives Two's view the
+                 keyboard but its rebuilt body focuses its ScrollView, its first focusable: the
+                 text's focus is remembered by node (the window's, the dock's
+                 `remember_focus`), and a tab body built again each time it shows has new nodes.
+               - `typing_after_a_new_session_opens_reaches_the_session`: Tab inside a session's
+                 window reaches its workspace but not the files it places (Tab between surfaces,
+                 4g7d2's Left).
+               - `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back`,
+                 `a_control_focused_in_the_desktops_apps_panel_reads_as_focused`,
+                 `a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret`,
+                 `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`: not looked
+                 into yet. Accessibility actions (drive's `a11y ... focus`) still do not reach the
+                 root.
              - The canvas's own input (the first group of 4g7g2d's list). Built:
                - What a card placed on a canvas asks of a camera (a pan, a zoom about a point
                  of its view, its press on `pan-drag`) moves the nearest camera above it, as
