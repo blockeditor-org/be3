@@ -467,6 +467,11 @@ pub(crate) struct Cameras {
     remembered: HashMap<[u8; 16], Viewport>,
     /// What editors asked of a camera not kept yet.
     held: HashMap<(u64, EditorInstanceId), Held>,
+    /// The placed editors whose last move a camera took, with the view each had laid out with
+    /// then: a view handed through the root's host reaches it a frame or more later, so a move
+    /// it asks before it laid out with another (a reveal asked again) is dropped rather than
+    /// moving its placer's camera twice.
+    awaiting: HashMap<(u64, EditorInstanceId), Option<Rect>>,
     /// What to tell the host since last taken (`take_placed`).
     placed: Vec<PlacedContent>,
     /// Whether Space is held: a drag over a camera's content pans it then.
@@ -488,6 +493,7 @@ impl Cameras {
         changes: Vec<(u64, EditorInstanceId, ViewChange)>,
         live: &[u64],
         layer: impl Fn(LayerId) -> Option<&'a Layer>,
+        laid: impl Fn(LayerId) -> Option<Rect>,
     ) -> Vec<Delivery> {
         let mut kept = Vec::with_capacity(specs.len());
         for spec in specs {
@@ -535,13 +541,31 @@ impl Cameras {
                 cancels.extend(self.route(key, change, &layer));
             }
         }
+        // What each placed editor laid out with now; its moves in this batch go through.
+        let mut moving: HashMap<(u64, EditorInstanceId), Option<Rect>> = HashMap::new();
         for (instance, editor, change) in changes {
             let key = (instance, editor);
             match self.owner(key) {
+                Some((_, Some(placed)))
+                    if matches!(change, ViewChange::Pan(_) | ViewChange::Zoom { .. }) =>
+                {
+                    let now = laid(placed.layer);
+                    // One that says no view it laid out with is not waited for.
+                    let waiting = now.is_some()
+                        && !moving.contains_key(&key)
+                        && self.awaiting.get(&key).is_some_and(|then| *then == now);
+                    if waiting {
+                        continue;
+                    }
+                    moving.insert(key, now);
+                    cancels.extend(self.route(key, change, &layer));
+                }
                 Some(_) => cancels.extend(self.route(key, change, &layer)),
                 None => self.held.entry(key).or_default().hold(change),
             }
         }
+        self.awaiting.extend(moving);
+        self.awaiting.retain(|(instance, _), _| live.contains(instance));
         self.held.retain(|(instance, _), _| live.contains(instance));
         self.settled();
         cancels

@@ -225,10 +225,16 @@ impl Embedding {
             })
             .collect();
         let live: Vec<u64> = self.apps.iter().map(Embedded::instance).collect();
-        let windows = &self.windows;
+        let (apps, windows) = (&self.apps, &self.windows);
         let cancels = self
             .cameras
-            .keep(specs, changes, &live, |layer| windows.layer(None, layer));
+            .keep(
+                specs,
+                changes,
+                &live,
+                |layer| windows.layer(None, layer),
+                |layer| laid_view(apps, windows, layer),
+            );
         camera::place(self.cameras.take_placed());
         // The layer holding a press an editor handed its camera hears it cancelled.
         self.forward(cancels);
