@@ -2,7 +2,8 @@ use super::*;
 
 /// A lowering this device appended that a proof path shows only as a reduced entry past its
 /// last whole entry is still awaited: the kept head stops at the last whole entry, so a whole
-/// log served later without the lowering must still be withheld.
+/// log served later without the lowering must still be withheld, and the log is still behind
+/// it, so every epoch it judges stays outdated.
 #[test]
 fn an_awaited_lowering_shown_past_a_paths_last_whole_entry_is_still_awaited() {
     let creator = RecoveryPhrase::generate().secret();
@@ -57,6 +58,10 @@ fn an_awaited_lowering_shown_past_a_paths_last_whole_entry_is_still_awaited() {
     let book = crate::KeyBook::new(reader_id, Uuid::new_v4(), reader, Keyring::new());
     book.set_awaited([(block, std::collections::BTreeSet::from([lowering]))]);
     book.note_log(block, &check(&path), &path);
+    assert!(
+        book.awaiting(block),
+        "a log holding the lowering only past its last whole entry is not behind it"
+    );
     let without = &whole[..3];
     assert!(
         matches!(
