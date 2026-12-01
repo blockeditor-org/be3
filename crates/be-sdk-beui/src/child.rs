@@ -386,13 +386,27 @@ fn PreviewPicture(
         Some(SubregionContent::Block(target)) => Some(target),
         _ => None,
     });
+    let waiting = create_memo(move || preview.get() == ChildPreview::Waiting);
     view! {
         <Layers>
+            <Show value={waiting}>
+                <WaitingForPicture />
+            </Show>
             <Drawing draw={move || draw_gpu(drawing.get())} />
             <Show value={move || preview.get() == ChildPreview::Label}>
                 <PreviewLabel editor={editor} target={target} />
             </Show>
         </Layers>
+    }
+}
+
+/// Leaves the view it is in waiting while it is shown: a preview whose picture has not come
+/// (`crate::loading::Loads`).
+#[component]
+fn WaitingForPicture() -> NodeId {
+    crate::loading::Loads::hold();
+    view! {
+        <Frame />
     }
 }
 

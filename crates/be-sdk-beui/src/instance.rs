@@ -50,6 +50,8 @@ struct Parts<A: BeuiRoot> {
     views: RefCell<Views<A>>,
     generation: beui::reactive::OwnedSignal<u64>,
     docked: Rc<DockedTabs>,
+    /// What the preview view still waits for (`crate::loading::Loads`).
+    preview_loads: crate::loading::Loads,
 }
 
 struct Views<A: BeuiRoot> {
@@ -180,7 +182,9 @@ impl<A: BeuiRoot> Parts<A> {
         let Some(editor) = self.views.borrow().preview.as_deref().copied() else {
             return empty();
         };
+        let loads = self.preview_loads.clone();
         RenderFn::new(move |_: WindowHandle| {
+            beui::reactive::provide_context(loads.clone());
             beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::None>
                     <A::Preview editor />
@@ -239,6 +243,7 @@ impl<A: BeuiRoot> Parts<A> {
             work_area: document.work_area(window),
             fitted: document.fitted_window_size(window),
             shows_through: false,
+            loading: false,
         }
     }
 
@@ -322,6 +327,7 @@ impl<A: BeuiRoot> Parts<A> {
             work_area: document.work_area(window),
             fitted,
             shows_through: shows_through(editor.as_ref()),
+            loading: false,
         };
         (report, views.chrome.exit().take())
     }
@@ -534,7 +540,10 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 if let Some(editor) = self.views.borrow().preview.as_deref() {
                     editor.end_frame(document, window);
                 }
-                Report::default()
+                Report {
+                    loading: self.preview_loads.loading(),
+                    ..Report::default()
+                }
             }
             ViewPlacement::Anchored => Report::default(),
             ViewPlacement::Host(_) | ViewPlacement::Dock => {
@@ -601,6 +610,7 @@ impl<A: BeuiRoot> BeuiInstance<A> {
                 views: RefCell::new(Views::empty()),
                 generation: beui::reactive::OwnedSignal::new(0),
                 docked: Rc::default(),
+                preview_loads: crate::loading::Loads::default(),
             }),
             host,
             keeps_accessibility: false,

@@ -30,6 +30,7 @@ fn a_frame_says_which_host_state_it_was_laid_out_against() {
                 scale_factor_millis: 2000,
                 raster_millis: 2000,
             }],
+            loading: vec![ScreenId(2)],
         }),
     };
     round_trips(&presented);

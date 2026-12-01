@@ -189,6 +189,7 @@ impl Surfaces {
                 sequence,
                 damage,
                 painted,
+                loading: ran.loading.clone(),
             });
         }
         Ok(PresentCommit {

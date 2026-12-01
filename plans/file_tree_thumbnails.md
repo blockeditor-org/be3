@@ -85,7 +85,8 @@ session, so it is not tried again until the content changes.
   asked. A render opens the block's editor for its preview view only, unplaced, at the
   thumbnail's size, and waits for a frame whose view is settled: a new `frame-report.settled`
   (nothing the view shows is still loading; be-sdk-beui sets it once the preview's `Loaded`
-  boundary revealed and no child preview it places is still `Waiting`), within `RENDER_TIMEOUT`
+  boundary revealed and no child preview it places is still `Waiting`; built as
+  `presented-frame.loading`), within `RENDER_TIMEOUT`
   (10 s). The host then reads that screen back from the GPU (the one place a picture leaves the
   GPU, since it is stored), closes the editor, encodes it off the frame, and writes it. An app
   started only for renders stops as an idle app does today.
@@ -155,9 +156,11 @@ the block's size, as storage does.
    counts) and a day of its old states. `be_block_graph::held_by_metadata` is what search skips.
    Block files leave it out and drop the reference; duplicates and version snapshots drop it.
    Left to step 4, where it is used: `Node::content` in the mirror.
-3. **Settled frames.** `frame-report.settled`, set by be-sdk-beui from the preview's `Loaded`
-   boundary and its child previews. Tests: a be-sdk-beui test whose preview settles once its
-   projection answers and its child preview has its picture.
+3. Built: **loading frames.** `presented-frame.loading` lists the screens painted while their
+   view still waited for something it shows. be-sdk-beui counts it for the preview view
+   (`loading::Loads`: each `LoadingPane` shown, each child preview still `Waiting`), be-sdk
+   carries it through `Frame::loading`, and be-sdk-root's `Embedded::loading(screen)` reads it.
+   The plan's `frame-report.settled` became this, since a preview view sends no frame report.
 4. **Rendering and the cache.** be-host-stack's `thumbnails` (read the current thumbnail, decode,
    write shared or local, the failure memory) and the scheduler under the root (the queue,
    `RENDERS_AT_ONCE`, cancelling a queued render whose places all left, readback, encode).

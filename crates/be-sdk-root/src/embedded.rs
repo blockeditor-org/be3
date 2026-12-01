@@ -168,6 +168,9 @@ struct State {
     /// How many times the app presented each screen, which names each picture of a preview
     /// anew (`Embedded::presented`).
     presents: HashMap<ScreenId, u64>,
+    /// The screens whose last frame was painted while their view still waited for something it
+    /// shows (`presented-frame.loading`).
+    loading: HashSet<ScreenId>,
     /// The screen each surface showed when last painted, kept once the screen goes, so the
     /// release of a press on it still reaches the app.
     surfaces: HashMap<u32, ScreenPlacement>,
@@ -580,6 +583,7 @@ impl Embedded {
             pass: 0,
             painted: HashMap::default(),
             presents: HashMap::default(),
+            loading: HashSet::default(),
             surfaces: HashMap::default(),
             windows: HashMap::default(),
             window_changes: 0,
@@ -889,6 +893,12 @@ impl Embedded {
         let state = self.state.borrow();
         let surface = state.painted.get(&screen)?.surface;
         Some((surface, state.presents.get(&screen).copied().unwrap_or_default()))
+    }
+
+    /// Whether its screen `screen` was last painted while its view still waited for something
+    /// it shows: a picture of it to keep (a thumbnail) waits for a frame that did not.
+    pub fn loading(&self, screen: ScreenId) -> bool {
+        self.state.borrow().loading.contains(&screen)
     }
 
     pub fn layer(&self, screen: ScreenId, origin: Pos2) -> Option<Layer> {
@@ -1943,6 +1953,12 @@ impl State {
                 );
                 if let Some(presented) = commit.presented {
                     self.run.holds.heard_painted(presented.sequence);
+                    for placement in &presented.painted {
+                        match presented.loading.contains(&placement.screen) {
+                            true => self.loading.insert(placement.screen),
+                            false => self.loading.remove(&placement.screen),
+                        };
+                    }
                     for placement in presented.painted {
                         self.surfaces.insert(placement.surface, placement.clone());
                         *self.presents.entry(placement.screen).or_default() += 1;

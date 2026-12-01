@@ -21,6 +21,8 @@ pub(crate) struct Ran {
     pub(crate) animating: bool,
     pub(crate) input_waiting: bool,
     pub(crate) painting: Vec<ScreenPlacement>,
+    /// The screens of `painting` painted while what they show still waited for something.
+    pub(crate) loading: Vec<be_sdk_api::ScreenId>,
 }
 
 impl Panes {
@@ -42,6 +44,7 @@ impl Panes {
             false => HashSet::default(),
         };
         let mut painting = Vec::new();
+        let mut loading = Vec::new();
         let now = crate::clock::frame_now();
         let settling = std::mem::take(&mut self.settling);
         self.previews.keep(|surface| {
@@ -64,6 +67,7 @@ impl Panes {
                 animating,
                 input_waiting,
                 painting,
+                loading,
             };
         }
         let shown: Vec<(ScreenPlacement, u32)> = layout
@@ -105,6 +109,9 @@ impl Panes {
                     if placement.view == ViewId::PREVIEW {
                         self.previews.painted(placement.surface, now, fresh);
                     }
+                    if frame.loading {
+                        loading.push(placement.screen);
+                    }
                     painting.push(*placement);
                 }
                 (true, false) => {
@@ -118,6 +125,7 @@ impl Panes {
             animating,
             input_waiting,
             painting,
+            loading,
         }
     }
 

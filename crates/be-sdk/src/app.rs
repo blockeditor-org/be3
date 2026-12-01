@@ -189,6 +189,8 @@ pub struct Frame {
     pub fitted: Option<Vec2>,
     /// The opaque color the view is cleared to; see `FrameReport::backdrop`.
     pub backdrop: Option<be_sdk_api::accessibility::Color>,
+    /// What the view shows still waits for something (`presented-frame.loading`).
+    pub loading: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
