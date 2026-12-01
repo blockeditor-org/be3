@@ -448,7 +448,11 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   down owes its hello or its going and wants a frame by `FRAME_TIMEOUT`; one
   that runs and draws owes a frame due or in flight, and wants one at once
   while one is due or it animates, or when its pacing says; one with no
-  surface or that closed wants and owes nothing. A `FrameNeeded` heard later
+  surface or that closed wants and owes nothing. What the root's host forwards
+  an app (`host.forwarded`: a screen its host asked anew, an answer) is a frame
+  due, as `Run::send_for_frame`'s messages are, so the root owes it until the
+  app draws it: a host waiting for its root to settle never ends between the
+  relay and the app's own `FrameNeeded`. A `FrameNeeded` heard later
   in the same step, after the frame was done, is not in `frame-done`: be-root
   compares `Embedding::wants` after every step with what its apps wanted when
   its last frame was done, and wakes its host when they want a frame sooner or
