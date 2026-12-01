@@ -599,6 +599,13 @@ impl Cameras {
         };
         // Where the input is in the window: a finger's own, else the mouse's.
         let at = touch.or(self.pointer);
+        // A pointer that left the window, or a window that lost the focus, ends what it held,
+        // since its release may never come.
+        match raw {
+            Input::PointerLeft => self.let_go(false),
+            Input::Focus(false) | Input::PointersCancelled => self.let_go(true),
+            _ => {}
+        }
         let mut out = Vec::with_capacity(routed.len());
         let mut moved = false;
         for delivery in routed {
@@ -843,6 +850,23 @@ impl Cameras {
         }
     }
 
+    /// Ends the mouse's pans, and with `all` every pointer's and the fingers' pinches.
+    fn let_go(&mut self, all: bool) {
+        for camera in &mut self.cameras {
+            if camera
+                .dragging
+                .is_some_and(|(pointer, _)| all || pointer == Pointer::Mouse)
+            {
+                camera.dragging = None;
+            }
+            if all {
+                camera.pressed = None;
+                camera.fingers.clear();
+                camera.pinching = false;
+            }
+        }
+    }
+
     /// Keeps track of a press an editor holds on the layer its camera shows, as `delivery`
     /// starts, moves or ends it.
     fn note_press<'a>(
@@ -851,16 +875,36 @@ impl Cameras {
         at: Option<Pos2>,
         layer: &impl Fn(LayerId) -> Option<&'a Layer>,
     ) {
-        let Some(camera) = self.cameras.iter_mut().find(|camera| {
-            camera.spec.layer == delivery.target
-                || camera
-                    .spec
-                    .placed
+        // Its own layer's camera, else that of the nearest editor placing it, as `owner` finds
+        // the camera its asks go to.
+        let own = self
+            .cameras
+            .iter()
+            .position(|camera| camera.spec.layer == delivery.target);
+        let Some(index) = own.or_else(|| {
+            let placing: Vec<usize> = self
+                .cameras
+                .iter()
+                .enumerate()
+                .filter(|(_, camera)| {
+                    camera
+                        .spec
+                        .placed
+                        .iter()
+                        .any(|placed| placed.layer == delivery.target)
+                })
+                .map(|(index, _)| index)
+                .collect();
+            placing.iter().copied().find(|index| {
+                let covers = &self.cameras[*index].spec.covers;
+                !placing
                     .iter()
-                    .any(|placed| placed.layer == delivery.target)
+                    .any(|other| covers.contains(&self.cameras[*other].spec.layer))
+            })
         }) else {
             return;
         };
+        let camera = &mut self.cameras[index];
         let now = at.and_then(|at| camera.local(at, layer(camera.spec.layer)?));
         let (pointer, heard, phase) = match &delivery.input {
             Input::PointerButton {

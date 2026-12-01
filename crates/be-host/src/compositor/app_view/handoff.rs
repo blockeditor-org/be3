@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use beui::reactive::*;
 use beui::{
-    Forwarded, ForwardedInput, Modifiers, NodeId, PointerButton, PointerEvent, PointerId,
+    Forwarded, ForwardedInput, Modifiers, NodeId, PointerButton, PointerEvent,
     PointerPhase, Rect, Vec2,
 };
 use uuid::Uuid;
@@ -165,16 +165,15 @@ impl Held {
         events
     }
 
+    /// The press cancelled where its placer heard it last, for every pointer: a mouse that only
+    /// left would keep its press held there.
     fn cancel(&self) -> Forwarded {
-        match self.down.pointer {
-            PointerId::Mouse => Forwarded::Left,
-            _ => Forwarded::Pointer {
-                event: PointerEvent {
-                    phase: PointerPhase::Cancel,
-                    ..self.last
-                },
-                over: None,
+        Forwarded::Pointer {
+            event: PointerEvent {
+                phase: PointerPhase::Cancel,
+                ..self.last
             },
+            over: None,
         }
     }
 }

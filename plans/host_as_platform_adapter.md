@@ -2742,8 +2742,9 @@ Each step lands on its own.
                `floating` (`Embedded::floating`), the pointer read in the window and mapped into
                the camera's layer whichever layer the router delivered to (Ctrl and the wheel
                over a card anchored right), the editor's press cancelled on `pan-drag` (a
-               touch's `cancel`; `pointers-cancelled` for the mouse, where be-host sends
-               `pointer-left`, which leaves a held press held in beui), a finger's press tracked
+               touch's `cancel`; `pointers-cancelled` for the mouse, as be-host's camera and
+               hand-off now cancel it too, where they sent `pointer-left`, which left the
+               press held in beui), a finger's press tracked
                for `pan-drag`, `capabilities.pan` followed (`host.editor-of`'s new `pan`), a
                `change-view` before the camera shows held as be-host's `HeldChanges` holds it,
                and a block's view remembered when it moves or goes rather than on every settle.
