@@ -32,9 +32,6 @@ textures and views (`as_webgpu`), so the shim can reach neither the shader modul
 pipeline is made from nor make a `wgpu::RenderPipeline` from the browser's. Take it once wgpu
 can do both.
 
-A pipeline asked for on a lost device, or made as its device was lost, is refused as internal;
-WebGPU resolves it with an invalid pipeline instead. Do the same.
-
 ## 3. One poll per app
 
 Each ticketed local interface has its own `[poll]`; an app's executor would rather make one
