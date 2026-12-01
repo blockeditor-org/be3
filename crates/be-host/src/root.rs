@@ -77,10 +77,11 @@ use std::{
 use std::collections::{HashMap, HashSet};
 
 use be_host_base::notices;
+use be_host_blocks::serving::HostChildStatus;
 use be_host_blocks::serving::{EditorBlock, InstanceRole};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_host_desktop::window_body::WindowStatus;
-use be_host_runtime::{Forwarded, HostChildStatus};
+use be_host_runtime::Forwarded;
 use be_lib_layers::LayerList;
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;

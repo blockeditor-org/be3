@@ -544,7 +544,7 @@ pub(super) fn place_content(editors: &mut Editors, placed: be_wasm_root_api::Pla
     });
     forwarded.set_view(
         EditorInstanceId(placed.editor),
-        be_host_runtime::EditorView { rect, scale },
+        be_host_blocks::serving::EditorView { rect, scale },
     );
 }
 

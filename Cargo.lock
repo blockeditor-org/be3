@@ -1738,6 +1738,7 @@ dependencies = [
  "be-block-graph",
  "be-host-base",
  "be-host-stack",
+ "be-lib-geometry",
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",

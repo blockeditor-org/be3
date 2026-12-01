@@ -291,5 +291,17 @@ impl Serving {
             .published
             .report(instance, host.is_shell(instance), published, &mut reported);
         out.extend(reported);
+        if blocks.state.view != blocks.state.reported_view {
+            blocks.state.reported_view = blocks.state.view;
+            if let Some(view) = blocks.state.view {
+                out.push(Outbound::Event(
+                    instance,
+                    EditorEvent::ViewChanged(be_sdk_api::ViewFrame {
+                        view: view.rect,
+                        scale: view.scale,
+                    }),
+                ));
+            }
+        }
     }
 }

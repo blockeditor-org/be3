@@ -3261,6 +3261,10 @@ Each step lands on its own.
            `ServedEvent::SimulateAccess`). Left for 5e2b: the children's statuses a root reports
            (`HostChildStatus`), and an instance's view and size (`set_view`, `resized`).
        - 5e2b. `Forwarded` (the relayed `Wire` and that part) moves into be-host-blocks.
+         - 5e2b1. Built: the children's statuses a root reports (`HostChildStatus`,
+           `report_statuses`, `Serving::set_forwarded_statuses`) and an instance's view and size
+           (`EditorView`, `Serving::set_view`, `resized`, told in `Serving::tell`) are
+           be-host-blocks', in `be_lib_geometry`'s types; be-host names them from there.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.
        - 5e2d. be-host-stack's `instance::Entry` serves them through that `Forwarded`. Tested

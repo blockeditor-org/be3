@@ -13,7 +13,7 @@ use beui::{
     Forwarded, ForwardedInput, NodeId, PointerId, PointerPhase, Pos2, Rect, Vec2, pos2, vec2,
 };
 
-use be_host_runtime::HostChildStatus;
+use be_host_blocks::serving::HostChildStatus;
 use be_sdk_window_stack::{Gesture as Kind, Host, Stacked};
 
 const SHRINK_TO: f32 = 160.0;

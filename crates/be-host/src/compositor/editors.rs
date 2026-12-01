@@ -26,9 +26,10 @@ use crate::editors::app::{AppPicker, InstanceSource};
 use crate::editors::{AppEditor, Chrome, EditorRegistry, PendingCreation, editor_access_ceiling};
 use crate::surfaces::{ConflictNotice, HostedSurface, HostedView, StaleBlock, SurfaceId};
 use crate::ui::HostPanelSurface;
+use be_host_blocks::serving::HostChildStatus;
 use be_host_desktop::host_item::{HostItem, HostItemFace};
 use be_host_desktop::window_body::WindowStatus;
-use be_host_runtime::{ChildCommit, HostChild, HostChildStatus, HostContent};
+use be_host_runtime::{ChildCommit, HostChild, HostContent};
 use beui::{Align, Direction, Placement};
 
 const CHILD_UNAVAILABLE: &str = "the block is already open above this editor";

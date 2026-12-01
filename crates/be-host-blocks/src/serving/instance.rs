@@ -14,7 +14,9 @@ use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
 use std::sync::Arc;
 use uuid::Uuid;
 
-use super::{Focus, InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost};
+use be_lib_geometry::Vec2;
+
+use super::{EditorView, Focus, InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost};
 
 /// How many of the app's layout commits a frame menu pick lets it open the host's palette
 /// for: the pick runs in the app's next frame, which asks in that frame's answers.
@@ -389,5 +391,37 @@ impl Serving {
                 false
             }
         }
+    }
+
+    /// Where the host placed `instance`'s view, which it hears at the next pass.
+    pub fn set_view(&mut self, instance: EditorInstanceId, view: EditorView) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.state.view = Some(view);
+        }
+    }
+
+    /// The size `instance` was last told it has.
+    pub fn assigned_size(&self, instance: EditorInstanceId) -> Option<Vec2> {
+        self.blocks.get(&instance)?.state.reported_size
+    }
+
+    /// Tells `instance` the size it has, once it changes.
+    pub fn resized(&mut self, instance: EditorInstanceId, size: Vec2) -> Vec<Outbound> {
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return Vec::new();
+        };
+        if entry.state.reported_size.is_some_and(|reported| {
+            (reported.x - size.x).abs() < 0.01 && (reported.y - size.y).abs() < 0.01
+        }) {
+            return Vec::new();
+        }
+        entry.state.reported_size = Some(size);
+        vec![Outbound::Event(
+            instance,
+            EditorEvent::Resized(Vec2 {
+                x: size.x,
+                y: size.y,
+            }),
+        )]
     }
 }

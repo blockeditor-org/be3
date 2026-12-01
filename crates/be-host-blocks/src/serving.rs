@@ -16,6 +16,7 @@ use crate::members::{Members, NamesRead};
 use crate::published::Published;
 
 mod blocks;
+mod children;
 mod instance;
 mod network;
 mod services;
@@ -24,8 +25,9 @@ mod state;
 mod telling;
 
 pub use blocks::Translate;
+pub use children::{HostChildStatus, report_statuses};
 pub use instance::MENU_PICK_COMMITS;
-pub use state::{ArtifactState, Focus, InstanceState};
+pub use state::{ArtifactState, EditorView, Focus, InstanceState};
 pub use telling::Telling;
 
 #[derive(Clone, Copy)]
@@ -390,6 +392,8 @@ impl InstanceBlocks {
         self.shows.clear();
         self.blocks_due = true;
         self.version_sent = None;
+        self.state.reported_view = None;
+        self.state.reported_size = None;
         for link in self.content.iter_mut().chain(self.watched.values_mut()) {
             link.delivered = false;
         }

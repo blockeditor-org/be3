@@ -8,7 +8,7 @@ use beui::{NodeId, Pos2, Rect, ScrollGesture, Vec2, ZoomGesture, vec2};
 use uuid::Uuid;
 
 use super::super::app_view::PanDrag;
-use be_host_runtime::EditorView;
+use be_host_blocks::serving::EditorView;
 
 type Key = (String, EditorInstanceId);
 

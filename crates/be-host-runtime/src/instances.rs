@@ -3,9 +3,8 @@ use be_sdk_api::app::{EditorEvent, MenuChoice};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ArtifactDescription, AudioCommand, BlockPick, ChildContent,
     ChildId, ChildMode, ChildPlacement, ChildPlacements, ChildStatus, DialogStatus,
-    EditorInstanceId, FrameReport, FrameSpec, MenuEntry, Occluder, ScreenId, ScreenLayout,
-    ScreenRequest, ScreenWindow, Stopped, View, ViewAnchor, ViewId, ViewPlacement, ViewSize,
-    ViewportMetrics,
+    EditorInstanceId, FrameReport, FrameSpec, Occluder, ScreenId, ScreenLayout, ScreenRequest,
+    ScreenWindow, Stopped, View, ViewAnchor, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
 };
 use be_sdk_api::{
     DescribedAction, HostView, WindowOpen, WindowRequests,
@@ -30,7 +29,8 @@ use be_host_base::host;
 mod serving;
 
 use be_host_blocks::serving::{
-    ContentLink, Focus, InstanceBlocks, Serving, ServingHost, Telling, own_content_type,
+    ContentLink, EditorView, Focus, InstanceBlocks, Serving, ServingHost, Telling,
+    own_content_type, report_statuses,
 };
 use serving::Outside;
 
@@ -148,9 +148,6 @@ struct Instance {
     drag_accepted: bool,
     intrinsic: Option<Vec2>,
     audio: Option<Box<dyn super::audio::AudioPlayer>>,
-    reported_size: Option<Vec2>,
-    view: Option<EditorView>,
-    reported_view: Option<EditorView>,
     views: Sent<EditorView>,
     presenting: bool,
     presented: bool,
@@ -162,12 +159,6 @@ pub(super) type OpenRequest = crate::BlockOpen;
 pub(super) struct Held {
     pub(super) rect: Rect,
     pub(super) drawn: (u32, u32),
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub struct EditorView {
-    pub rect: Rect,
-    pub scale: f32,
 }
 
 impl Instance {
@@ -183,9 +174,6 @@ impl Instance {
             drag_accepted: false,
             intrinsic: None,
             audio: None,
-            reported_size: None,
-            view: None,
-            reported_view: None,
             views: Sent::default(),
             presenting: false,
             presented: false,
@@ -223,10 +211,8 @@ fn forget_opened(
     blocks.state.reported_focus = None;
     blocks.state.reported_editable = None;
     blocks.state.reported_hosting = None;
-    entry.reported_view = None;
     blocks.state.reported_presenting = false;
     blocks.state.published.forget_reported();
-    entry.reported_size = None;
     for screen in entry.screens.values_mut() {
         screen.stopped = None;
         // The new runner hears everything afresh, its views without the keyboard: a screen
@@ -1445,9 +1431,7 @@ impl Instances {
     }
 
     pub(super) fn set_view(&mut self, instance: EditorInstanceId, view: EditorView) {
-        if let Some(entry) = self.entries.get_mut(&instance) {
-            entry.view = Some(view);
-        }
+        self.serving.set_view(instance, view)
     }
 
     pub(super) fn presenting(&self, instance: EditorInstanceId) -> bool {
@@ -1475,26 +1459,11 @@ impl Instances {
     }
 
     pub(super) fn assigned_size(&self, instance: EditorInstanceId) -> Option<Vec2> {
-        self.entries.get(&instance)?.reported_size
+        self.serving.assigned_size(instance)
     }
 
     pub(super) fn resized(&mut self, instance: EditorInstanceId, size: Vec2) -> Vec<Outbound> {
-        let Some(entry) = self.entries.get_mut(&instance) else {
-            return Vec::new();
-        };
-        if entry.reported_size.is_some_and(|reported| {
-            (reported.x - size.x).abs() < 0.01 && (reported.y - size.y).abs() < 0.01
-        }) {
-            return Vec::new();
-        }
-        entry.reported_size = Some(size);
-        vec![Outbound::Event(
-            instance,
-            EditorEvent::Resized(Vec2 {
-                x: size.x,
-                y: size.y,
-            }),
-        )]
+        self.serving.resized(instance, size)
     }
 
     pub(super) fn menu(&self, instance: EditorInstanceId) -> Vec<be_sdk_api::MenuEntry> {
@@ -1851,18 +1820,6 @@ impl Instances {
                 &mut channel_news,
                 &mut opened,
             );
-            if entry.view != entry.reported_view {
-                entry.reported_view = entry.view;
-                if let Some(view) = entry.view {
-                    opened.push(Outbound::Event(
-                        instance,
-                        EditorEvent::ViewChanged(be_sdk_api::ViewFrame {
-                            view: view.rect,
-                            scale: view.scale,
-                        }),
-                    ));
-                }
-            }
             screens.extend(regions);
         }
         NextScreens { opened, screens }
@@ -2593,15 +2550,8 @@ impl Instances {
         region: ViewId,
         statuses: Vec<HostChildStatus>,
     ) -> Vec<Outbound> {
-        let Some(entry) = self.serving.blocks.get_mut(&instance) else {
-            return Vec::new();
-        };
-        let reported = entry.state.forwarded_statuses.entry(region).or_default();
-        let told = report_statuses(instance, region, reported, statuses);
-        if reported.is_empty() {
-            entry.state.forwarded_statuses.remove(&region);
-        }
-        told
+        self.serving
+            .set_forwarded_statuses(instance, region, statuses)
     }
 
     pub(super) fn picked(&self, instance: EditorInstanceId) -> Option<BlockPick> {
@@ -2661,7 +2611,7 @@ impl Instances {
                     },
                     opened: served.state.opened,
                     intrinsic: entry.intrinsic,
-                    view: entry.view.map(|view| view.rect),
+                    view: served.state.view.map(|view| view.rect),
                     artifact: matches!(role, InstanceRole::Artifact(..)).then(|| {
                         super::ArtifactStatus {
                             data: served.state.artifact.data.len(),
@@ -3407,60 +3357,6 @@ fn through(rect: Rect, laid_view: EditorView, view: EditorView) -> Rect {
 /// The statuses of the children an instance placed in its view `region` that changed since
 /// those `reported`, which it keeps for the next time: the message that tells the editor, if
 /// any did. A child left out of `statuses` is no longer reported.
-fn report_statuses(
-    instance: EditorInstanceId,
-    region: ViewId,
-    reported: &mut HashMap<ChildId, ChildStatus>,
-    statuses: Vec<HostChildStatus>,
-) -> Vec<Outbound> {
-    let mut changed = Vec::new();
-    let live: HashSet<ChildId> = statuses.iter().map(|status| status.child).collect();
-    for status in statuses {
-        let status = ChildStatus {
-            instance,
-            view: region,
-            child: status.child,
-            available: status.available,
-            intrinsic: status.intrinsic.map(|size| Vec2 {
-                x: size.x,
-                y: size.y,
-            }),
-            active: status.active,
-            interaction: status.interaction,
-            capabilities: status.capabilities,
-            resize: status.resize,
-            error: status.error,
-            menu: MenuEntry::flatten(&status.menu),
-            creation: status.creation,
-            preview: status.preview,
-            dialog: status.dialog,
-            picked: status.picked.clone(),
-            card: status.card,
-            title: status.title,
-            icon: status.icon,
-            group: status.group,
-            raised: status.raised,
-            rung: status.rung,
-            minimized: status.minimized,
-            fullscreen: status.fullscreen,
-            notice: status.notice,
-            menu_asked: status.menu_asked,
-        };
-        if reported.get(&status.child) == Some(&status) {
-            continue;
-        }
-        reported.insert(status.child, status.clone());
-        changed.push(status);
-    }
-    reported.retain(|child, _| live.contains(child));
-    match changed.is_empty() {
-        true => Vec::new(),
-        false => vec![Outbound::Editor(
-            instance,
-            EditorCall::ChildStatuses(changed),
-        )],
-    }
-}
 
 fn followed_clip(child: &ChildPlacement, laid_view: EditorView, view: EditorView) -> Rect {
     let clip = child.clip;

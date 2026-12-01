@@ -15,6 +15,7 @@ be-block-content = { path = "../be-block-content" }
 be-block-graph = { path = "../be-block-graph" }
 be-host-base = { path = "../be-host-base" }
 be-host-stack = { path = "../be-host-stack" }
+be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }

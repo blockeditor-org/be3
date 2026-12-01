@@ -29,12 +29,12 @@ use be_host_blocks::serving::Focus;
 use be_sdk_api::app::{EditorEvent, MenuChoice};
 
 use super::{
-    ArtifactSlot, ArtifactState, CreationSlot, CreationState, EditorBlock, HostAnchored, HostChild,
-    HostChildStatus, InstanceRole, RuntimeStatus, SurfaceStatus,
+    ArtifactSlot, ArtifactState, CreationSlot, CreationState, EditorBlock, EditorView,
+    HostAnchored, HostChild, HostChildStatus, InstanceRole, RuntimeStatus, SurfaceStatus,
     backend::{Availability, Backend, Deadline, Frame, ShownFrame},
     calls::{AppCall, EditorAnswer, EditorCall, Heard, Outbound},
     input::{BlockDrag, DragEvent},
-    instances::{DragKind, EditorView, Instances, Placement},
+    instances::{DragKind, Instances, Placement},
     presenter::{
         self, AnchoredBlits, AnchoredDrawing, AnchoredSource, Blit, Piece, PresenterState,
         PresenterStatus, Quad, Shared, ViewDrawing,

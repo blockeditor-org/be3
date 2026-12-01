@@ -1,6 +1,7 @@
 //! What the host keeps of an instance apart from its screens and its blocks
 //! (`InstanceState`), with no beui, so a forwarded instance is served without them.
 
+use be_lib_geometry::{Rect, Vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     ArtifactDescription, BlockPick, ChildId, ChildStatus, DialogStatus, ViewId, WebViewId,
@@ -43,6 +44,12 @@ pub struct InstanceState {
     pub next_render: u64,
     /// The web views it asked for, which the host cannot show yet (`Serving::drive_web_views`).
     pub unshown_web_views: Vec<WebViewId>,
+    /// Where its view is, as the host last placed it (`Serving::set_view`).
+    pub view: Option<EditorView>,
+    /// Where it was last told its view is (`editor-event.view-changed`).
+    pub reported_view: Option<EditorView>,
+    /// The size it was last told it has (`editor-event.resized`).
+    pub reported_size: Option<Vec2>,
 }
 
 #[derive(Default)]
@@ -61,4 +68,11 @@ pub struct Focus {
     /// The editor the block is shown with when one was asked for by id.
     pub editor: Option<Uuid>,
     pub via: Vec<Uuid>,
+}
+
+/// Where an instance's view is, in the host's points, and the scale it is drawn at.
+#[derive(Clone, Copy, PartialEq)]
+pub struct EditorView {
+    pub rect: Rect,
+    pub scale: f32,
 }

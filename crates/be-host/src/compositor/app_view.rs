@@ -23,13 +23,13 @@ use uuid::Uuid;
 
 use super::anchored::AnchoredViews;
 use crate::surfaces::CrashNotice;
-use be_host_blocks::serving::InstanceRole;
+use be_host_blocks::serving::{EditorView, InstanceRole};
 use be_host_desktop::carrier::{Carried, Carrier, Carry};
 use be_host_desktop::host_item::HostItem;
 use be_host_desktop::host_item::HostItemFace;
 use be_host_desktop::occlusion::{Occlusion, occlusion};
 use be_host_runtime::{
-    self, BlockDrag, EditorView, HostChild, InstanceEvent, Piece, PlacedView, ViewPlace, ViewSlot,
+    self, BlockDrag, HostChild, InstanceEvent, Piece, PlacedView, ViewPlace, ViewSlot,
 };
 use beui::native::draw_gpu;
 use beui::reactive::toggle_keyboard;

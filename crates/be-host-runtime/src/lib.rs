@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-use be_sdk_api::{
-    ChildId, ChildLayer, ChildMode, EditorCapabilities, EditorInstanceId, InteractionMode,
-    ResizeMode, ScreenId, ViewId,
-};
+use be_sdk_api::{ChildId, ChildLayer, ChildMode, EditorInstanceId, ScreenId, ViewId};
 use be_sdk_manifest::AppManifest;
 use beui::{Rect, Vec2};
 use uuid::Uuid;
@@ -47,7 +44,7 @@ pub use be_wasm_host::memories as wasm_memories;
 pub use description::describe;
 pub use events::{Heard, InstanceEvent, listen};
 pub use input::{BlockDrag, read_dropped};
-pub use instances::{EditorView, roles_revision, set_hosting};
+pub use instances::{roles_revision, set_hosting};
 #[cfg(target_arch = "wasm32")]
 pub use layers::canvas_style;
 pub(crate) use palette::host_draws_palette;
@@ -304,33 +301,6 @@ impl HostChild {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct HostChildStatus {
-    pub child: ChildId,
-    pub available: bool,
-    pub intrinsic: Option<Vec2>,
-    pub active: bool,
-    pub interaction: InteractionMode,
-    pub capabilities: EditorCapabilities,
-    pub resize: ResizeMode,
-    pub error: Option<String>,
-    pub menu: Vec<be_sdk_api::MenuEntry>,
-    pub creation: Option<be_sdk_api::CreationProgress>,
-    pub preview: be_sdk_api::ChildPreview,
-    pub dialog: be_sdk_api::DialogStatus,
-    pub picked: Option<be_sdk_api::BlockPick>,
-    pub card: bool,
-    pub title: Option<String>,
-    pub icon: Option<be_sdk_api::Picture>,
-    pub group: Option<String>,
-    pub raised: u64,
-    pub rung: u64,
-    pub minimized: u64,
-    pub fullscreen: bool,
-    pub notice: Option<String>,
-    pub menu_asked: Option<be_sdk_api::MenuAsk>,
-}
-
 #[derive(Clone, Debug)]
 pub struct ChildCommit {
     pub child: ChildId,
@@ -465,7 +435,7 @@ pub enum CreationState {
     Failed(String),
 }
 
-use be_host_blocks::serving::{EditorBlock, InstanceRole};
+use be_host_blocks::serving::{EditorBlock, EditorView, HostChildStatus, InstanceRole};
 
 pub struct ArtifactSlot<'a> {
     pub app: &'a AppManifest,
