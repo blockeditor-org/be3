@@ -55,8 +55,11 @@ its own restores: the old screen goes into history behind a faint `Restored sess
 line and a new shell starts. After the shell exits, the next key starts another. A host that
 held the lease before (by having joined first, say) can still write after another's claim
 took it, its edits sent before it heard of the claim but ordered after the new writer's, and
-name itself `Terminal::host` again; so the writer takes over again whenever the document names
-another host, or viewers would type to one standing by.
+name itself `Terminal::host` again; so the writer names itself again whenever the document
+names another host (keeping its running shell and screen, with no restore line). Viewers may
+still type to the host the document named a moment before: a host that does not write passes
+what it is sent on to the terminal host holding the lease, and keeps it while it holds the
+lease itself but has yet to take over (`Host::pass_held`), so no key is lost in a handover.
 
 ## Input
 
