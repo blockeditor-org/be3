@@ -706,9 +706,10 @@ impl Serving {
             }
             Call::SetPhoneLayout { reply, on } => {
                 let answering = self.answering(instance, reply);
-                match host.is_shell(instance) {
+                match self.is_shell(instance) {
                     true => {
-                        host.set_phone_layout(&self.app_id, instance, on);
+                        host.ask_phone_layout(&self.app_id, instance, on);
+                        self.phone_layout = on;
                         answering.send(Ok(()));
                     }
                     false => answering

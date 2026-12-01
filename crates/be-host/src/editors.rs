@@ -8,7 +8,7 @@ use be_sdk_manifest::{AppManifest, EditorManifest, ShellRequest};
 use uuid::Uuid;
 
 use crate::surfaces::HostedView;
-use be_host_runtime::AppCatalog;
+use be_host_blocks::serving::AppCatalog;
 
 pub(crate) use self::app::AppEditor;
 

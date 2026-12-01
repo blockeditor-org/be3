@@ -8,6 +8,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_app_host::blocks::Subject;
+use be_sdk_app_host::calls::Outbound;
 use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
 use uuid::Uuid;
 
@@ -19,6 +20,7 @@ mod blocks;
 mod children;
 mod instance;
 mod network;
+mod pass;
 mod services;
 mod shell;
 mod state;
@@ -27,8 +29,16 @@ mod telling;
 pub use blocks::Translate;
 pub use children::{HostChildStatus, report_statuses};
 pub use instance::MENU_PICK_COMMITS;
+pub use pass::{ScreenTelling, Screens};
 pub use state::{ArtifactState, EditorView, Focus, InstanceState};
 pub use telling::Telling;
+
+/// The block types an app is told of, with the debug templates.
+#[derive(Clone, Debug, Default)]
+pub struct AppCatalog {
+    pub catalog: be_sdk_api::Catalog,
+    pub debug_templates: Vec<be_sdk_api::DebugTemplate>,
+}
 
 #[derive(Clone, Copy)]
 pub struct EditorBlock {
@@ -74,6 +84,23 @@ pub struct Serving {
     pub mail: ServingMail,
     /// Where the person's focus is, which each instance hears when it changes.
     focus: Focus,
+    /// The device its instances open for (`Serving::connect`).
+    client: Option<Uuid>,
+    /// The app's block types, which it hears once, and again with the programs' editors.
+    block_types: Option<std::sync::Arc<AppCatalog>>,
+    /// The programs' editors, due to the app with its block types when they change.
+    program_editors: be_host_base::program_editors::Hearing,
+    /// What the host stack changed since the last pass.
+    stack_changes: be_host_stack::ChangeWatch,
+    /// The messages for each instance not taken in yet, held until it is.
+    waiting: HashMap<EditorInstanceId, Vec<Outbound>>,
+    /// The instances that closed, which nothing waits for.
+    gone: HashSet<EditorInstanceId>,
+    /// The shell among its instances, which alone hears some interfaces.
+    shell: Option<EditorInstanceId>,
+    /// Whether the shell said it lays out as on a phone (`set-phone-layout`), as a root's host
+    /// hears it of the root's shell (`Forwarded::phone_layout`).
+    phone_layout: bool,
     /// What the host publishes its editors (`Published`).
     published: Published,
     pub network: Vec<String>,
@@ -233,15 +260,81 @@ pub trait ServingHost {
     fn host_draws_palette(&self) -> bool;
     /// Whether this device hosts `block` (`editor-event.hosting`).
     fn hosting(&self, block: Uuid) -> be_sdk_api::blocks::HostingHere;
-    /// Whether `instance` is the shell.
-    fn is_shell(&self, instance: EditorInstanceId) -> bool;
-    /// The shell said whether it lays out as on a phone.
-    fn set_phone_layout(&mut self, app_id: &str, instance: EditorInstanceId, on: bool);
-    /// Whether `instance` closed.
-    fn gone(&self, instance: EditorInstanceId) -> bool;
+    /// The shell asked the host to lay out as on a phone, or not.
+    fn ask_phone_layout(&self, app_id: &str, instance: EditorInstanceId, on: bool);
 }
 
 impl Serving {
+    /// The device `client_id` its instances open for, and the app's block types, kept from the
+    /// first instance taken in.
+    pub fn connect(&mut self, client_id: Uuid, block_types: &std::sync::Arc<AppCatalog>) {
+        self.client = Some(client_id);
+        if self.block_types.is_none() {
+            self.block_types = Some(std::sync::Arc::clone(block_types));
+        }
+    }
+
+    /// Holds each of `messages` for an instance not taken in yet until it is, and drops one for
+    /// an instance that closed; hands back the rest.
+    pub fn hold_unreported(&mut self, messages: Vec<Outbound>) -> Vec<Outbound> {
+        let mut passed = Vec::with_capacity(messages.len());
+        for message in messages {
+            match message.instance() {
+                Some(instance) if !message.closes() && !self.blocks.contains_key(&instance) => {
+                    if !self.gone.contains(&instance) {
+                        self.waiting.entry(instance).or_default().push(message);
+                    }
+                }
+                _ => passed.push(message),
+            }
+        }
+        passed
+    }
+
+    /// The messages held for instances taken in since.
+    pub fn take_reported(&mut self) -> Vec<Outbound> {
+        if self.waiting.is_empty() {
+            return Vec::new();
+        }
+        let reported: Vec<EditorInstanceId> = self
+            .waiting
+            .keys()
+            .copied()
+            .filter(|instance| self.blocks.contains_key(instance))
+            .collect();
+        reported
+            .into_iter()
+            .flat_map(|instance| self.waiting.remove(&instance).unwrap_or_default())
+            .collect()
+    }
+
+    /// Forgets what waits for `instance`, which closed and is waited for no more.
+    pub fn forget_closed(&mut self, instance: EditorInstanceId) {
+        self.waiting.remove(&instance);
+        self.gone.insert(instance);
+    }
+
+    /// Which of its instances is the shell; whether that changed. A new shell lays out as on a
+    /// phone only once it says so.
+    pub fn set_shell(&mut self, shell: Option<EditorInstanceId>) -> bool {
+        if self.shell == shell {
+            return false;
+        }
+        self.shell = shell;
+        self.phone_layout = false;
+        true
+    }
+
+    /// Whether `instance` is the shell.
+    pub fn is_shell(&self, instance: EditorInstanceId) -> bool {
+        self.shell == Some(instance)
+    }
+
+    /// Whether the shell said it lays out as on a phone.
+    pub fn phone_layout(&self) -> bool {
+        self.phone_layout
+    }
+
     /// What `instance` is opened as, while it is open.
     pub fn role(&self, instance: EditorInstanceId) -> Option<InstanceRole> {
         self.blocks.get(&instance).map(|blocks| blocks.role)

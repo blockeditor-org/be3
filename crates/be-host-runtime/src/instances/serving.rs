@@ -3,7 +3,6 @@
 
 use be_host_base::host;
 use be_host_blocks::serving::{ServedEvent, ServingHost};
-use be_lib_stable_hash::HashSet;
 use be_sdk_api::shell_types::{ChildCreation, ClipOffer};
 use be_sdk_api::{
     EditorInstanceId,
@@ -16,15 +15,9 @@ use uuid::Uuid;
 use super::{Instances, OpenRequest};
 use crate::{EditorAction, events::InstanceEvent};
 
-/// What `Instances` keeps that the serving code asks of it (`ServingHost`).
+/// What the serving code asks of be-host-runtime (`ServingHost`).
 #[derive(Default)]
-pub(super) struct Outside {
-    pub(super) shell: Option<EditorInstanceId>,
-    /// Whether the shell said it lays out as on a phone (`set-phone-layout`), as a root's host
-    /// hears it of the root's shell (`Forwarded::phone_layout`).
-    pub(super) phone_layout: bool,
-    pub(super) gone: HashSet<EditorInstanceId>,
-}
+pub(super) struct Outside;
 
 impl ServingHost for Outside {
     fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent) {
@@ -138,17 +131,8 @@ impl ServingHost for Outside {
         super::hosting_of(block)
     }
 
-    fn is_shell(&self, instance: EditorInstanceId) -> bool {
-        self.shell == Some(instance)
-    }
-
-    fn set_phone_layout(&mut self, app_id: &str, instance: EditorInstanceId, on: bool) {
+    fn ask_phone_layout(&self, app_id: &str, instance: EditorInstanceId, on: bool) {
         crate::runtime::ask_phone_layout(app_id, instance, on);
-        self.phone_layout = on;
-    }
-
-    fn gone(&self, instance: EditorInstanceId) -> bool {
-        self.gone.contains(&instance)
     }
 }
 
@@ -196,7 +180,7 @@ impl Instances {
             editor: open.editor.map(Uuid::into_bytes),
             at: open.at,
         };
-        self.serving.show_block(&self.outside, instance, request);
+        self.serving.show_block(instance, request);
     }
 
     pub fn set_artifact_states(

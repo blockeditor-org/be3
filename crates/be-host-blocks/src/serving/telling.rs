@@ -286,10 +286,12 @@ impl Serving {
             ));
         }
         let mut reported = Vec::new();
-        blocks
-            .state
-            .published
-            .report(instance, host.is_shell(instance), published, &mut reported);
+        blocks.state.published.report(
+            instance,
+            self.shell == Some(instance),
+            published,
+            &mut reported,
+        );
         out.extend(reported);
         if blocks.state.view != blocks.state.reported_view {
             blocks.state.reported_view = blocks.state.view;

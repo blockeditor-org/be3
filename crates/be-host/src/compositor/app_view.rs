@@ -54,7 +54,7 @@ pub(crate) struct ViewEditor {
     pub(crate) app: Arc<AppManifest>,
     pub(crate) role: InstanceRole,
     pub(crate) instance: EditorInstanceId,
-    pub(crate) block_types: Arc<be_host_runtime::AppCatalog>,
+    pub(crate) block_types: Arc<be_host_blocks::serving::AppCatalog>,
     pub(crate) client_id: Uuid,
 }
 

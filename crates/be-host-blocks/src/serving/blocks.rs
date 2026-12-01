@@ -166,16 +166,11 @@ impl Serving {
         }
     }
 
-    pub fn show_block(
-        &mut self,
-        host: &impl ServingHost,
-        instance: EditorInstanceId,
-        request: OpenRequest,
-    ) {
+    pub fn show_block(&mut self, instance: EditorInstanceId, request: OpenRequest) {
         let request = ShowRequest::Block(request);
         match self.blocks.get_mut(&instance) {
             Some(entry) => ShowRequest::queue(&mut entry.shows, request),
-            None if !host.gone(instance) => {
+            None if !self.gone.contains(&instance) => {
                 ShowRequest::queue(self.early_shows.entry(instance).or_default(), request);
             }
             None => {}

@@ -11,7 +11,7 @@ use super::*;
 /// they are pushed to it.
 #[derive(Default)]
 pub(super) struct HandedTypes {
-    types: Option<std::sync::Arc<be_host_runtime::AppCatalog>>,
+    types: Option<std::sync::Arc<be_host_blocks::serving::AppCatalog>>,
     programs: be_host_base::program_editors::Hearing,
 }
 

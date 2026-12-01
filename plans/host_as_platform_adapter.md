@@ -3265,6 +3265,13 @@ Each step lands on its own.
            `report_statuses`, `Serving::set_forwarded_statuses`) and an instance's view and size
            (`EditorView`, `Serving::set_view`, `resized`, told in `Serving::tell`) are
            be-host-blocks', in `be_lib_geometry`'s types; be-host names them from there.
+         - 5e2b2. Built: the app's pass over its instances is `Serving::pass` (what the stack
+           changed, the block types with the programs' editors, an editor whose access crossed
+           Join opening again as the other kind, each instance's wants, opening and telling),
+           asking the screens (`Screens`) what only they know, and an app's restart is
+           `Serving::reopen`; `Serving` holds the device, the block types (`AppCatalog`), the
+           waiting messages, the instances gone, the shell and its phone layout, so
+           `ServingHost` keeps only `ask_phone_layout` of the last.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.
        - 5e2d. be-host-stack's `instance::Entry` serves them through that `Forwarded`. Tested

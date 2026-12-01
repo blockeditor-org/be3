@@ -133,12 +133,6 @@ pub enum EditorAction {
     },
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct AppCatalog {
-    pub catalog: be_sdk_api::Catalog,
-    pub debug_templates: Vec<be_sdk_api::DebugTemplate>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct HostChild {
     pub child: ChildId,
@@ -435,7 +429,7 @@ pub enum CreationState {
     Failed(String),
 }
 
-use be_host_blocks::serving::{EditorBlock, EditorView, HostChildStatus, InstanceRole};
+use be_host_blocks::serving::{AppCatalog, EditorBlock, EditorView, HostChildStatus, InstanceRole};
 
 pub struct ArtifactSlot<'a> {
     pub app: &'a AppManifest,

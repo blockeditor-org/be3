@@ -125,7 +125,7 @@ impl Hosts {
     pub(crate) fn step(
         &mut self,
         types: &HostedTypes,
-        catalog: &Arc<be_host_runtime::AppCatalog>,
+        catalog: &Arc<be_host_blocks::serving::AppCatalog>,
         client_id: Uuid,
         graph_changed: bool,
     ) {

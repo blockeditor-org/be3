@@ -29,8 +29,7 @@ use be_host_base::host;
 mod serving;
 
 use be_host_blocks::serving::{
-    ContentLink, EditorView, Focus, InstanceBlocks, Serving, ServingHost, Telling,
-    own_content_type, report_statuses,
+    AppCatalog, EditorView, Focus, InstanceBlocks, ScreenTelling, Screens, Serving, report_statuses,
 };
 use serving::Outside;
 
@@ -89,19 +88,12 @@ fn hosting_of(block: Uuid) -> be_sdk_api::blocks::HostingHere {
 #[derive(Default)]
 pub(super) struct Instances {
     entries: HashMap<EditorInstanceId, Instance>,
-    connection: Option<Connection>,
     next_screen: u64,
     announced: HashSet<ScreenId>,
-    block_types: Option<Arc<crate::AppCatalog>>,
-    /// The programs' editors, due to the app with its block types when they change.
-    program_editors: be_host_base::program_editors::Hearing,
-    /// What the host stack changed since the last screens.
-    stack_changes: be_host_stack::ChangeWatch,
     mail: Mail,
     mailed: Vec<Outbound>,
     /// What the serving code reaches of the rest (`ServingHost`).
     outside: Outside,
-    waiting: HashMap<EditorInstanceId, Vec<Outbound>>,
     serial: u64,
     heard: beui::Heard,
     /// Whether its editors are those a root guest embeds, whose screens the root draws and asks
@@ -124,10 +116,6 @@ impl Default for Mail {
             audio_changes: desk.mailbox(Instances::audio_changed),
         }
     }
-}
-
-struct Connection {
-    client_id: Uuid,
 }
 
 struct Instance {
@@ -179,47 +167,6 @@ impl Instance {
             presented: false,
         }
     }
-}
-
-/// Forgets what a run of the app had of `entry` once the app no longer has it open (it
-/// restarted, or the instance was closed there to open as another kind), so it is opened
-/// again and sent its content, blocks, keyboard focus and children's statuses afresh.
-fn forget_opened(
-    app_id: &str,
-    heard: &beui::Heard,
-    instance: EditorInstanceId,
-    entry: &mut Instance,
-    blocks: &mut InstanceBlocks,
-    host: &impl ServingHost,
-) {
-    blocks.state.opened = false;
-    for request in blocks.state.renders.drain() {
-        super::events::emit(
-            app_id,
-            instance,
-            InstanceEvent::Rendered {
-                request,
-                body: None,
-            },
-        );
-    }
-    blocks.state.deferred.clear();
-    // The new run's editor counts its asks afresh, and an ask the old one made stands no more.
-    entry.keyboard_ask = 0;
-    entry.asked_child = None;
-    super::events::emit(app_id, instance, InstanceEvent::KeyboardAsked(None));
-    blocks.state.reported_focus = None;
-    blocks.state.reported_editable = None;
-    blocks.state.reported_hosting = None;
-    blocks.state.reported_presenting = false;
-    blocks.state.published.forget_reported();
-    for screen in entry.screens.values_mut() {
-        screen.stopped = None;
-        // The new runner hears everything afresh, its views without the keyboard: a screen
-        // that had it keeps it, and hears so once it is announced again (`Instances::announce`).
-        screen.input = InputForwarder::new(heard.clone(), screen.input.focused());
-    }
-    blocks.forget_run(host, app_id, instance);
 }
 
 #[derive(Clone, Copy)]
@@ -426,6 +373,100 @@ impl Holes {
     }
 }
 
+/// The screens of an app's instances, as a pass over them asks (`Screens`).
+struct PassScreens<'a> {
+    entries: &'a mut HashMap<EditorInstanceId, Instance>,
+    announced: &'a mut HashSet<ScreenId>,
+    heard: &'a beui::Heard,
+    forwarded: bool,
+    pass: u64,
+    /// The screens the instance the pass is at asks for, until it is told.
+    pending: Vec<ScreenRequest>,
+    /// The screens of the instances the pass told.
+    told: Vec<ScreenRequest>,
+}
+
+impl Screens for PassScreens<'_> {
+    fn forget_run(&mut self, app_id: &str, instance: EditorInstanceId) {
+        let Some(entry) = self.entries.get_mut(&instance) else {
+            return;
+        };
+        for screen in entry.screens.values() {
+            self.announced.remove(&screen.request.screen);
+        }
+        // The new run's editor counts its asks afresh, and an ask the old one made stands no more.
+        entry.keyboard_ask = 0;
+        entry.asked_child = None;
+        super::events::emit(app_id, instance, InstanceEvent::KeyboardAsked(None));
+        for screen in entry.screens.values_mut() {
+            screen.stopped = None;
+            // The new runner hears everything afresh, its views without the keyboard: a screen
+            // that had it keeps it, and hears so once it is announced again (`Instances::announce`).
+            screen.input = InputForwarder::new(self.heard.clone(), screen.input.focused());
+        }
+    }
+
+    fn telling(
+        &mut self,
+        instance: EditorInstanceId,
+        role: InstanceRole,
+        opened: bool,
+    ) -> Option<ScreenTelling> {
+        let entry = self.entries.get_mut(&instance)?;
+        let pass = self.pass;
+        let docked = super::docks::docked(instance);
+        let mut regions: Vec<_> = entry
+            .screens
+            .values()
+            .filter_map(|screen| {
+                let shown = (screen.mounted > 0 || screen.last_seen >= pass)
+                    && screen.request.metrics.pixel_width > 0
+                    && screen.request.metrics.pixel_height > 0;
+                let frame = screen.request.view.is_main();
+                let mut request = screen.request.clone();
+                request.docked = frame && docked;
+                match (shown, screen.kept) {
+                    (true, _) => Some(request),
+                    (false, Some(kept)) if request.docked => Some(ScreenRequest {
+                        metrics: kept,
+                        ..request
+                    }),
+                    (false, _) => None,
+                }
+            })
+            .collect();
+        // A window or dock view the app is no longer asked to draw is gone from the app's
+        // views, which forget what they described then and send it again if shown again.
+        entry.actions.retain(|view, _| {
+            view.is_main()
+                || regions.iter().any(|request| request.view == *view)
+                || entry.anchored.iter().any(|held| held.view == *view)
+        });
+        if regions.is_empty() && matches!(role, InstanceRole::Editor(..)) && !self.forwarded {
+            return None;
+        }
+        regions.sort_by_key(|request| request.screen.0);
+        self.pending = regions;
+        let screen_statuses: Vec<ChildStatus> = match opened {
+            true => Vec::new(),
+            false => entry
+                .screens
+                .values()
+                .flat_map(|screen| screen.reported_statuses.values().cloned())
+                .collect(),
+        };
+        Some(ScreenTelling {
+            screen_statuses,
+            presence: presence_wanted(instance),
+            presenting: entry.presenting || entry.presented,
+        })
+    }
+
+    fn told(&mut self, _instance: EditorInstanceId) {
+        self.told.append(&mut self.pending);
+    }
+}
+
 pub(super) struct NextScreens {
     pub(super) opened: Vec<Outbound>,
     pub(super) screens: Vec<ScreenRequest>,
@@ -495,34 +536,11 @@ impl Instances {
     }
 
     pub(super) fn hold_unreported(&mut self, messages: Vec<Outbound>) -> Vec<Outbound> {
-        let mut passed = Vec::with_capacity(messages.len());
-        for message in messages {
-            match message.instance() {
-                Some(instance) if !message.closes() && !self.entries.contains_key(&instance) => {
-                    if !self.outside.gone.contains(&instance) {
-                        self.waiting.entry(instance).or_default().push(message);
-                    }
-                }
-                _ => passed.push(message),
-            }
-        }
-        passed
+        self.serving.hold_unreported(messages)
     }
 
     pub(super) fn take_reported(&mut self) -> Vec<Outbound> {
-        if self.waiting.is_empty() {
-            return Vec::new();
-        }
-        let reported: Vec<EditorInstanceId> = self
-            .waiting
-            .keys()
-            .copied()
-            .filter(|instance| self.entries.contains_key(instance))
-            .collect();
-        reported
-            .into_iter()
-            .flat_map(|instance| self.waiting.remove(&instance).unwrap_or_default())
-            .collect()
+        self.serving.take_reported()
     }
 
     pub(super) fn gate(&mut self, messages: Vec<Outbound>) -> Vec<Outbound> {
@@ -571,8 +589,7 @@ impl Instances {
 
     pub(super) fn remove(&mut self, instance: EditorInstanceId) -> bool {
         self.serving.withdraw_all(instance);
-        self.waiting.remove(&instance);
-        self.outside.gone.insert(instance);
+        self.serving.forget_closed(instance);
         self.serving.early_shows.remove(&instance);
         let blocks = self.serving.blocks.remove(&instance);
         let entry = self.entries.remove(&instance);
@@ -610,10 +627,6 @@ impl Instances {
         self.serving.is_open(instance)
     }
 
-    fn connect(&mut self, client_id: Uuid) {
-        self.connection = Some(Connection { client_id });
-    }
-
     /// Takes `instance` in as an editor of `role` a root guest embeds (`Forwarded`): it opens
     /// at the next pass (`next_screens`), and is served with no screen of the host's.
     pub(super) fn open_forwarded(
@@ -621,13 +634,10 @@ impl Instances {
         instance: EditorInstanceId,
         role: InstanceRole,
         client_id: Uuid,
-        block_types: &Arc<crate::AppCatalog>,
+        block_types: &Arc<AppCatalog>,
     ) {
         self.forwarded = true;
-        self.connect(client_id);
-        if self.block_types.is_none() {
-            self.block_types = Some(Arc::clone(block_types));
-        }
+        self.serving.connect(client_id, block_types);
         self.take_in(instance, role);
     }
 
@@ -647,17 +657,14 @@ impl Instances {
         shown: View,
         client_id: Uuid,
         role: InstanceRole,
-        block_types: &Arc<crate::AppCatalog>,
+        block_types: &Arc<AppCatalog>,
         frame: Option<FrameSpec>,
         size: Vec2,
         visible: Rect,
         scale_factor: f32,
         pass: u64,
     ) -> ScreenId {
-        self.connect(client_id);
-        if self.block_types.is_none() {
-            self.block_types = Some(Arc::clone(block_types));
-        }
+        self.serving.connect(client_id, block_types);
         let blocks = self
             .serving
             .blocks
@@ -704,7 +711,7 @@ impl Instances {
         shown: View,
         client_id: Uuid,
         role: InstanceRole,
-        block_types: &Arc<crate::AppCatalog>,
+        block_types: &Arc<AppCatalog>,
     ) {
         // A view mounted again keeps the frame it was last placed with until its next placing,
         // so a child taking that frame keeps it meanwhile (`framing`).
@@ -1502,13 +1509,10 @@ impl Instances {
         &mut self,
         instance: EditorInstanceId,
         client_id: Uuid,
-        block_types: &Arc<crate::AppCatalog>,
+        block_types: &Arc<AppCatalog>,
         role: InstanceRole,
     ) -> bool {
-        self.connect(client_id);
-        if self.block_types.is_none() {
-            self.block_types = Some(Arc::clone(block_types));
-        }
+        self.serving.connect(client_id, block_types);
         self.take_in(instance, role);
         self.serving
             .blocks
@@ -1520,7 +1524,7 @@ impl Instances {
         &mut self,
         instance: EditorInstanceId,
         client_id: Uuid,
-        block_types: &Arc<crate::AppCatalog>,
+        block_types: &Arc<AppCatalog>,
         editor: Uuid,
         block: EditorBlock,
         source: Uuid,
@@ -1528,10 +1532,7 @@ impl Instances {
         data: &[u8],
         resync: bool,
     ) -> Vec<Outbound> {
-        self.connect(client_id);
-        if self.block_types.is_none() {
-            self.block_types = Some(Arc::clone(block_types));
-        }
+        self.serving.connect(client_id, block_types);
         let role = InstanceRole::Artifact(editor, block, source);
         self.entries.entry(instance).or_insert_with(Instance::new);
         let entry = self.serving.blocks.entry(instance).or_insert_with(|| {
@@ -1610,69 +1611,8 @@ impl Instances {
         self.serving.app_id = app_id;
     }
 
-    /// Forgets what the old run had of its instances when the app restarts (`Runtime::restart`),
-    /// so the new run is sent their content, blocks, keyboard focus and children's statuses
-    /// again. What they described goes in `Run::restart` (`Descriptions`).
-    /// Opens an editor again as a Join member (`opening-kind.join`, no content) once its
-    /// block's access fell to Join, or as an ordinary editor once it rose from it: closed at the
-    /// app if it was open there, with all an app's close ends (its services, waiting
-    /// messages, early shows, the screens it announced) forgotten, as `remove` forgets them,
-    /// but the instance kept, so the next pass opens it again.
-    fn switch_kind(&mut self, instance: EditorInstanceId) -> Vec<Outbound> {
-        let Some(served) = self.serving.blocks.get(&instance) else {
-            return Vec::new();
-        };
-        let InstanceRole::Editor(_, block) = served.role else {
-            return Vec::new();
-        };
-        let joined = be_host_stack::access(block.id) == be_block_graph::Access::Join;
-        if joined == served.joined {
-            return Vec::new();
-        }
-        let was_open = served.state.opened;
-        let mut closed = Vec::new();
-        if was_open {
-            closed.push(Outbound::Close(instance));
-            self.serving.withdraw_all(instance);
-            self.waiting.remove(&instance);
-            self.serving.early_shows.remove(&instance);
-            self.serving.owners.retain(|_, owner| *owner != instance);
-        }
-        let (Some(entry), Some(blocks)) = (
-            self.entries.get_mut(&instance),
-            self.serving.blocks.get_mut(&instance),
-        ) else {
-            return closed;
-        };
-        if was_open {
-            for screen in entry.screens.values() {
-                self.announced.remove(&screen.request.screen);
-            }
-            forget_opened(
-                &self.serving.app_id,
-                &self.heard,
-                instance,
-                entry,
-                blocks,
-                &self.outside,
-            );
-        }
-        let shown = blocks.shown_on(block.id);
-        if let Some(link) = blocks.content.as_mut() {
-            link.detach(instance, &self.serving.app_id, block.id, &shown);
-        }
-        blocks.shown.retain(|(on, _)| *on != block.id);
-        blocks.joined = joined;
-        blocks.content = match joined {
-            true => None,
-            false => own_content_type(block).map(ContentLink::new),
-        };
-        closed
-    }
-
     pub(super) fn reopen(&mut self) {
         self.heard.forget();
-        self.program_editors.again();
         self.announced.clear();
         debug_assert!(
             self.entries
@@ -1680,22 +1620,16 @@ impl Instances {
                 .all(|instance| self.serving.blocks.contains_key(instance)),
             "every instance is served"
         );
-        for (instance, entry) in &mut self.entries {
-            if let Some(blocks) = self.serving.blocks.get_mut(instance) {
-                forget_opened(
-                    &self.serving.app_id,
-                    &self.heard,
-                    *instance,
-                    entry,
-                    blocks,
-                    &self.outside,
-                );
-            }
-        }
-        self.serving.forget_services();
-        self.serving.owners.clear();
-        self.serving.accepted.clear();
-        self.serving.epoch += 1;
+        let mut screens = PassScreens {
+            entries: &mut self.entries,
+            announced: &mut self.announced,
+            heard: &self.heard,
+            forwarded: self.forwarded,
+            pass: 0,
+            pending: Vec::new(),
+            told: Vec::new(),
+        };
+        self.serving.reopen(&self.outside, &mut screens);
     }
 
     pub(super) fn next_screens(&mut self, pass: u64) -> NextScreens {
@@ -1705,124 +1639,20 @@ impl Instances {
         // the watchers of it, and a pass between the two reads it without hearing of it.
         #[cfg(test)]
         be_host_stack::take_updates_in_frame();
-        let client = self
-            .connection
-            .as_ref()
-            .map(|connection| connection.client_id)
-            .map(|client_id| (client_id, be_host_stack::identity().unwrap_or_default()));
-        let mut instances: Vec<_> = self.entries.keys().copied().collect();
-        instances.sort_by_key(|instance| instance.0);
-        let changes = self.stack_changes.take();
-        self.serving.touch(&changes);
-        let graph_moved = changes.graph;
-        if graph_moved {
-            self.serving.settle_openings();
+        let mut screens = PassScreens {
+            entries: &mut self.entries,
+            announced: &mut self.announced,
+            heard: &self.heard,
+            forwarded: self.forwarded,
+            pass: pass,
+            pending: Vec::new(),
+            told: Vec::new(),
+        };
+        let opened = self.serving.pass(&self.outside, &mut screens);
+        NextScreens {
+            opened,
+            screens: screens.told,
         }
-        let contacts_moved = changes.contacts;
-        // What each joined block's host channel did, taken once in this pass for every editor
-        // that joins it.
-        let mut channel_news: HashMap<Uuid, Vec<be_sdk_api::blocks::ChannelEvent>> =
-            HashMap::default();
-        let mut opened = Vec::new();
-        let mut screens = Vec::new();
-        let forwarded = self.forwarded;
-        self.serving.relaying.clear();
-        if let Some(block_types) = &self.block_types
-            && let Some(program_editors) = self.program_editors.take()
-        {
-            let debug_templates = block_types.debug_templates.clone();
-            let mut block_types = block_types.catalog.clone();
-            block_types.editors.extend(program_editors);
-            opened.push(Outbound::App(AppCall::BlockTypes(block_types)));
-            opened.push(Outbound::App(AppCall::DebugTemplates(debug_templates)));
-        }
-        // An editor whose block's access crossed between Join and View opens again as the
-        // other kind: closed at the app first, once, before anything else is sent it.
-        for instance in &instances {
-            opened.extend(self.switch_kind(*instance));
-        }
-        for instance in instances {
-            let (Some(entry), Some(blocks)) = (
-                self.entries.get_mut(&instance),
-                self.serving.blocks.get_mut(&instance),
-            ) else {
-                continue;
-            };
-            if let InstanceRole::Editor(_, block) = blocks.role {
-                be_host_stack::want_channel(
-                    be_host_stack::Owner::Editor(instance.0),
-                    blocks.joined.then_some(block.id),
-                );
-            }
-            be_host_stack::want(be_host_stack::Owner::Editor(instance.0), blocks.wants());
-            be_host_stack::want_searches(
-                be_host_stack::Owner::Editor(instance.0),
-                blocks.search_asks(),
-            );
-            be_host_stack::want_versions(
-                be_host_stack::Owner::Editor(instance.0),
-                blocks.versions_wanted(),
-            );
-            let docked = super::docks::docked(instance);
-            let mut regions: Vec<_> = entry
-                .screens
-                .values()
-                .filter_map(|screen| {
-                    let shown = (screen.mounted > 0 || screen.last_seen >= pass)
-                        && screen.request.metrics.pixel_width > 0
-                        && screen.request.metrics.pixel_height > 0;
-                    let frame = screen.request.view.is_main();
-                    let mut request = screen.request.clone();
-                    request.docked = frame && docked;
-                    match (shown, screen.kept) {
-                        (true, _) => Some(request),
-                        (false, Some(kept)) if request.docked => Some(ScreenRequest {
-                            metrics: kept,
-                            ..request
-                        }),
-                        (false, _) => None,
-                    }
-                })
-                .collect();
-            // A window or dock view the app is no longer asked to draw is gone from the app's
-            // views, which forget what they described then and send it again if shown again.
-            entry.actions.retain(|view, _| {
-                view.is_main()
-                    || regions.iter().any(|request| request.view == *view)
-                    || entry.anchored.iter().any(|held| held.view == *view)
-            });
-            if regions.is_empty() && matches!(blocks.role, InstanceRole::Editor(..)) && !forwarded {
-                continue;
-            }
-            regions.sort_by_key(|request| request.screen.0);
-            let Some((client_id, (account, organization))) = client else {
-                continue;
-            };
-            let screen_statuses: Vec<ChildStatus> = match blocks.state.opened {
-                true => Vec::new(),
-                false => entry
-                    .screens
-                    .values()
-                    .flat_map(|screen| screen.reported_statuses.values().cloned())
-                    .collect(),
-            };
-            self.serving.tell(
-                &self.outside,
-                Telling {
-                    instance,
-                    client: (client_id, account, organization),
-                    graph_moved,
-                    contacts_moved,
-                    screen_statuses,
-                    presence: presence_wanted(instance),
-                    presenting: entry.presenting || entry.presented,
-                },
-                &mut channel_news,
-                &mut opened,
-            );
-            screens.extend(regions);
-        }
-        NextScreens { opened, screens }
     }
 
     pub(super) fn configure(&mut self, messages: &[Outbound]) -> Option<AppCall> {
@@ -3106,8 +2936,7 @@ impl Instances {
         instance: EditorInstanceId,
         started: be_sdk_api::ops::Started,
     ) -> bool {
-        self.serving
-            .published_call(&self.outside, instance, started)
+        self.serving.published_call(instance, started)
     }
 
     pub(super) fn shell_call(&mut self, call: ShellCall) -> bool {
@@ -3313,11 +3142,11 @@ impl Instances {
     }
 
     pub(super) fn publish(&mut self, open: be_sdk_api::ops::MethodId, value: Arc<Vec<u8>>) -> bool {
-        self.serving.publish(&self.outside, open, value)
+        self.serving.publish(open, value)
     }
 
     pub(super) fn watches_published(&self, open: be_sdk_api::ops::MethodId) -> bool {
-        self.serving.watches_published(&self.outside, open)
+        self.serving.watches_published(open)
     }
 
     pub(super) fn take_calls(&mut self, accept: &mut dyn FnMut(&be_sdk_api::ops::Started) -> bool) {
@@ -3325,17 +3154,12 @@ impl Instances {
     }
 
     pub(super) fn set_shell(&mut self, shell: Option<EditorInstanceId>) -> bool {
-        if self.outside.shell == shell {
-            return false;
-        }
-        self.outside.shell = shell;
-        self.outside.phone_layout = false;
-        true
+        self.serving.set_shell(shell)
     }
 
     /// Whether the shell said it lays out as on a phone.
     pub(super) fn phone_layout(&self) -> bool {
-        self.outside.phone_layout
+        self.serving.phone_layout()
     }
 
     pub(super) fn set_focus(&mut self, focus: Focus) -> bool {

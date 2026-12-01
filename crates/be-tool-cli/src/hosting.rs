@@ -25,7 +25,7 @@ impl Hosting {
         let instance = EditorInstanceId(1);
         if let be_host_runtime::CreationState::Failed(error) = be_host_runtime::host(
             &app,
-            &Arc::new(be_host_runtime::AppCatalog::default()),
+            &Arc::new(be_host_blocks::serving::AppCatalog::default()),
             client,
             instance,
             host,
@@ -105,7 +105,7 @@ pub fn host_block(
         block_type,
         view_block: None,
     };
-    let catalog = Arc::new(be_host_runtime::AppCatalog::default());
+    let catalog = Arc::new(be_host_blocks::serving::AppCatalog::default());
     let mut instances = 0;
     // The component running, and whether its app has opened it yet.
     let mut running: Option<(EditorInstanceId, bool)> = None;

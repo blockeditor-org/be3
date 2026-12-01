@@ -175,12 +175,11 @@ impl Serving {
     /// not call it, and answered either way. Whether it was queued.
     pub fn published_call(
         &mut self,
-        host: &impl ServingHost,
         instance: EditorInstanceId,
         started: be_sdk_api::ops::Started,
     ) -> bool {
         let op = started.op;
-        let shell = host.is_shell(instance);
+        let shell = self.is_shell(instance);
         let role = self.role(instance);
         let queued = self.blocks.get_mut(&instance).is_some_and(|entry| {
             let preview = role
@@ -197,16 +196,12 @@ impl Serving {
     }
 
     /// Whether any instance watches the published interface `open`.
-    pub fn watches_published(
-        &self,
-        host: &impl ServingHost,
-        open: be_sdk_api::ops::MethodId,
-    ) -> bool {
+    pub fn watches_published(&self, open: be_sdk_api::ops::MethodId) -> bool {
         self.blocks.iter().any(|(instance, entry)| {
             entry
                 .state
                 .published
-                .watches(open, host.is_shell(*instance))
+                .watches(open, self.shell == Some(*instance))
         })
     }
 
@@ -305,14 +300,9 @@ impl Serving {
     }
 
     /// The host publishes `value` on `open`: whether any instance watches it.
-    pub fn publish(
-        &mut self,
-        host: &impl ServingHost,
-        open: be_sdk_api::ops::MethodId,
-        value: Arc<Vec<u8>>,
-    ) -> bool {
+    pub fn publish(&mut self, open: be_sdk_api::ops::MethodId, value: Arc<Vec<u8>>) -> bool {
         self.published.insert(open, value);
-        self.watches_published(host, open)
+        self.watches_published(open)
     }
 
     /// Answers each web view an instance asked for that it cannot be shown one yet.
