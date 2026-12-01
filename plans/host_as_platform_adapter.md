@@ -2678,6 +2678,40 @@ Each step lands on its own.
                  `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`,
                  `a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab`.
                - The hunt counterpart's hosting laptop, for Keep hosting; its player runs the root.
+           - 4g7g2e. Moving the own-UI tests of 4g7g2d to the root, group by group, fixing
+             each gap at its source. Built so far:
+             - A keyboard ask naming a joined dock's tab body (a text's own tab in the
+               workspace's dock, a session's window on the desktop) moves the keyboard into the
+               owning editor's view there. It was dropped: the body is placed in a settle the
+               docks do not show it in yet, so it was neither a body nor a shown child
+               (`Children::keyboard`, `unresolved_bodies`). It waits for the docks now; a press
+               ends it, and it leaves the keyboard alone when the keyboard is already within the
+               owning editor, as be-host does. Host test
+               `be_root_in_place_of_the_hosts_ui_hands_a_tab_clicked_the_keyboard`.
+             - `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`
+               was flaky under the root and runs be-host's own UI: drive's `step on` and
+               `present late` do not reach the root's apps (be-sdk-root's `Embedded`), so what
+               each frame shows depends on when they answer.
+             Found, not fixed yet:
+             - The keyboard: switching back to a tab whose text was focused before gives the
+               text's pane the keyboard but no focused node in it: every text of the app shares
+               one document, whose focus stays on the other text. Not found yet whether the
+               root asks for a new screen for a tab shown again (`Editor::tab_screen`), which
+               leaves the app's view no focus to restore, or drops the `Focus` of a screen it
+               has yet to paint (`Embedded::input`'s `shown`). Tab inside a session's window
+               reaches the window's workspace but not the files it places (Tab between
+               surfaces, 4g7d2's Left). A settings page opened from its list is focused but not
+               selected. Accessibility actions (drive's `a11y ... focus`) do not reach the root.
+               The quick open's selection and the caret kept across a restart go through the
+               text's saved position (`keep_position`, `select_where_opened`), not checked yet
+               under the root.
+             - The camera: the root keeps none for an editor with a frame of its own (a canvas
+               in a tab), so its wheel, drags, pinches and fit move nothing; be-host's is
+               `compositor/editors/camera.rs`. The root hears the editor's `change-view` (its
+               shell messages, `Embedded::take_told`), knows the content area (the frame
+               report) and routes the gestures, so the camera can be the root's, telling the
+               host the view through `host.place-content` with the camera's scale.
+             - The other groups of 4g7g2d's list are not looked at yet.
            With counterparts (whose paintings need not match be-host's since 4g7g2d): the
            desktop shell, F6 between views, the lock screen on Super+L (4g7g1), the groups
            4g7g2a and 4g7g2b built, and the palette. The test
