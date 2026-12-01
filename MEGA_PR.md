@@ -258,6 +258,8 @@ Landed on 2026-11-24:
 - `beui-core-contract-1`: one `Core` trait in beui-view that both cores implement, with a props struct per base node.
 - `beui-core-contract-4`: `sort_in_document_order` on both beui cores (arena paths natively, compareDocumentPosition on the web).
 - `host-adapter-5e2b2`: Serving runs an app's pass over its instances (stack changes, openings, kinds, wants, tell) and keeps the client, block types, waiting and shell state; the screen side answers through a `Screens` trait.
+- `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
+- `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
