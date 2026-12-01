@@ -233,20 +233,6 @@ async fn staged(name: &str, module: &str) -> Source {
     be_block_type_host::modules::web(name, module.to_owned(), staged_tag(module).await)
 }
 
-/// A guest's staged type module, which starts through the sandbox its spawner granted it
-/// (plans/host_as_platform_adapter.md, 5d2b). Its session tag is the module's hash
-/// (guides/type_modules.md), which the guest cannot read: until its host hands the tags in with the
-/// apps (5d3), the module's name and the build stand in, which devices of one build share.
-#[cfg(all(not(test), be_guest))]
-async fn staged(name: &str, module: &str) -> Source {
-    let tag = be_block_type_host::modules::tag_of(
-        format!(
-            "{module} {}",
-            be_lib_build_id::current().unwrap_or_default()
-        )
-        .as_bytes(),
-    );
-    be_block_type_host::modules::sandboxed(name, name.to_owned(), Ok(tag))
 #[cfg(be_guest)]
 thread_local! {
     /// The session tag of each app's type module, by the app's id (`hand_tags`).
