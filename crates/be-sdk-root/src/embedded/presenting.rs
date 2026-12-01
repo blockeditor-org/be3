@@ -1,0 +1,72 @@
+//! Which of an app's editors present (`shell-message.present`), which the root shows over the
+//! whole window (`Children::presented_layers`), kept apart from the app's wire so what closes
+//! an editor or stops the app ends its presenting whatever arrives after.
+
+use be_lib_stable_hash::HashSet;
+use be_sdk_api::EditorInstanceId;
+
+/// The editors that present, in the order they began, and those closed, whose word no longer
+/// counts.
+#[derive(Debug, Default)]
+pub(crate) struct Presenting {
+    order: Vec<EditorInstanceId>,
+    /// The editors the root closed (`Embedded::close_editor`): what they tell the shell after
+    /// is not heard, since the app may say it before it handles the close, or a hold may keep
+    /// it till after.
+    closed: HashSet<EditorInstanceId>,
+    /// Whether the app stopped: none of its editors presents from then on.
+    failed: bool,
+}
+
+impl Presenting {
+    /// Takes the editor `editor`'s word that it presents or no longer does: whether to relay it
+    /// to the root's host, none for an editor closed or an app that stopped.
+    pub(crate) fn hear(&mut self, editor: EditorInstanceId, presents: bool) -> bool {
+        if self.failed || self.closed.contains(&editor) {
+            return false;
+        }
+        self.order.retain(|held| *held != editor);
+        if presents {
+            self.order.push(editor);
+        }
+        true
+    }
+
+    /// Stops the editor `editor` presenting, as Escape or the system back does: whether it
+    /// presented, so its host is told it stops.
+    pub(crate) fn stop(&mut self, editor: EditorInstanceId) -> bool {
+        let presented = self.order.contains(&editor);
+        self.order.retain(|held| *held != editor);
+        presented
+    }
+
+    /// The editor `editor` closed: it presents no more, and nothing it says after is heard.
+    pub(crate) fn close(&mut self, editor: EditorInstanceId) {
+        self.order.retain(|held| *held != editor);
+        self.closed.insert(editor);
+    }
+
+    /// The app stopped: none of its editors presents.
+    pub(crate) fn fail(&mut self) {
+        self.order.clear();
+        self.failed = true;
+    }
+
+    /// Whether the editor `editor` was closed (`close`).
+    pub(crate) fn closed(&self, editor: EditorInstanceId) -> bool {
+        self.closed.contains(&editor)
+    }
+
+    pub(crate) fn presents(&self, editor: EditorInstanceId) -> bool {
+        self.order.contains(&editor)
+    }
+
+    pub(crate) fn any(&self) -> bool {
+        !self.order.is_empty()
+    }
+
+    /// The editor that began presenting last, drawn over the others.
+    pub(crate) fn last(&self) -> Option<EditorInstanceId> {
+        self.order.last().copied()
+    }
+}

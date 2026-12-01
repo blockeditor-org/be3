@@ -36,6 +36,7 @@ use be_sdk_app_host::{
 use be_wasm_root_api::{Shown, ShownBlock, guest::host};
 
 use crate::floating::{self, Floating};
+use presenting::Presenting;
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
     sandbox::{Config, Source, StagedModule},
@@ -226,9 +227,9 @@ struct State {
     /// Where each of its editors last said its focus is (`shell-message.focused`), which its
     /// root walks down from the session's editor to the block focused (`Children::tell_focus`).
     focus_reports: HashMap<EditorInstanceId, be_sdk_api::shell_types::Focus>,
-    /// Its editors that present (`shell-message.present`), in the order they began, which the
-    /// root shows over the whole window (`Children::presented_layers`).
-    presenting: Vec<EditorInstanceId>,
+    /// Its editors that present (`shell-message.present`), which the root shows over the whole
+    /// window (`Children::presented_layers`), and those it closed, whose word no longer counts.
+    presenting: Presenting,
     /// The focus its root last told its host as its shell's (`Embedded::tell_focus`).
     focus_told: Option<be_sdk_api::shell_types::Focus>,
     /// The screens showing a bar of a joined dock (`Embedded::note_bar`), which hold no content
@@ -413,11 +414,9 @@ impl Embedded {
     /// its other editors.
     pub fn close_editor(&self, editor: EditorInstanceId) {
         self.show_editor(editor, Vec::new());
-        // One that presented presents no more, which no host is told: it is gone.
-        self.state
-            .borrow_mut()
-            .presenting
-            .retain(|held| *held != editor);
+        // One that presented presents no more, which no host is told: it is gone, and what it
+        // says from now on is not heard.
+        self.state.borrow_mut().presenting.close(editor);
         if self.state.borrow().failure.is_some() {
             return;
         }
@@ -612,7 +611,7 @@ impl Embedded {
             intrinsics: HashMap::default(),
             view_changes: Vec::new(),
             focus_reports: HashMap::default(),
-            presenting: Vec::new(),
+            presenting: Presenting::default(),
             focus_told: None,
             bars: HashSet::default(),
             contents: HashMap::default(),
@@ -819,7 +818,11 @@ impl Embedded {
                 state.fail(format!("its module did not load within {LOAD_TIMEOUT:?}"));
             }
             state.run.session.tick(millis(now));
-            // What a late present or a hold kept is heard as the frame starts.
+            // What a late present or a hold kept is heard as the frame starts, after what it
+            // asked its host meanwhile goes on.
+            if !state.held() {
+                state.forward();
+            }
             state.take_in(Vec::new(), false);
             state.failed_session();
             state.flush();
@@ -885,7 +888,11 @@ impl Embedded {
             state.now,
         );
         match state.read_owed().is_empty() {
-            true => wants,
+            true => Wants {
+                // What it owes is what `owes` words, so the two agree.
+                owed: !state.owes().is_empty(),
+                ..wants
+            },
             false => Wants {
                 next: Some(state.now),
                 owed: true,
@@ -896,20 +903,7 @@ impl Embedded {
     /// What the app owes the root now, each in words, as be-host words what its own apps owe
     /// it (drive's `state`): empty when `wants` owes nothing.
     pub fn owes(&self) -> Vec<&'static str> {
-        let state = self.state.borrow();
-        if state.failure.is_some() || state.held() {
-            return Vec::new();
-        }
-        let mut owes = match state.run.session.state() {
-            SessionState::Idle | SessionState::Starting => vec!["is starting"],
-            SessionState::ShuttingDown => vec!["is shutting down"],
-            SessionState::Running if state.draws() && state.run.pacing.drawing() => {
-                vec!["is drawing a frame"]
-            }
-            _ => Vec::new(),
-        };
-        owes.extend(state.read_owed());
-        owes
+        self.state.borrow().owes()
     }
 
     /// The layer showing `screen` with its top left at `origin` in its window's points, once
@@ -1242,36 +1236,28 @@ impl Embedded {
         ))
     }
 
-    /// Its editors that present (`shell-message.present`), the one that began last last.
-    pub fn presenting(&self) -> Vec<EditorInstanceId> {
-        self.state.borrow().presenting.clone()
-    }
-
-    /// Whether any of its editors presents (`presenting`).
+    /// Whether any of its editors presents (`shell-message.present`).
     pub fn is_presenting(&self) -> bool {
-        !self.state.borrow().presenting.is_empty()
+        self.state.borrow().presenting.any()
     }
 
     /// The editor of it that began presenting last, which is drawn over the others.
     pub fn presenting_last(&self) -> Option<EditorInstanceId> {
-        self.state.borrow().presenting.last().copied()
+        self.state.borrow().presenting.last()
     }
 
     /// Whether its editor `editor` presents.
     pub(crate) fn presents(&self, editor: EditorInstanceId) -> bool {
-        self.state.borrow().presenting.contains(&editor)
+        self.state.borrow().presenting.presents(editor)
     }
 
     /// Stops its editor `editor` presenting, as Escape or the system back does over a
     /// presentation: its host tells it so (`editor-event.presenting-changed`), as be-host's own
     /// UI stops one.
     pub fn stop_presenting(&self, editor: EditorInstanceId) {
-        let mut state = self.state.borrow_mut();
-        if !state.presenting.contains(&editor) {
+        if !self.state.borrow_mut().presenting.stop(editor) {
             return;
         }
-        state.presenting.retain(|held| *held != editor);
-        drop(state);
         self.tell_shell(editor, vec![ShellMessage::Present(false)]);
     }
 
@@ -1784,7 +1770,10 @@ impl State {
                 return;
             }
         }
-        self.forward();
+        // While held, what it asks its host waits too, so it overtakes nothing held.
+        if !self.held() {
+            self.forward();
+        }
         self.take_in(heard, presents_late());
         self.failed_session();
         self.flush();
@@ -1796,9 +1785,17 @@ impl State {
     /// starts), everything from the first present on is kept again, for the next frame to
     /// hear. While the root's host holds the app back, nothing it sends is heard (`withheld`):
     /// be-host's runtime takes in its own apps' the same way.
+    /// Its hello, its shutting down and an unanswered failure are heard at once even while held,
+    /// as be-host hears them (guides/running/drive.md), so an instance spawned during a hold
+    /// starts. What is held for an instance that ends is dropped with it.
     fn take_in(&mut self, received: Vec<Heard>, late: bool) {
         if self.held() {
-            self.withheld.extend(received);
+            for heard in received {
+                match heard {
+                    Heard::Hello(_) | Heard::ShutDown | Heard::Unanswered(_) => self.heard(heard),
+                    heard => self.withheld.push(heard),
+                }
+            }
             return;
         }
         let mut heard = std::mem::take(&mut self.late);
@@ -1814,6 +1811,23 @@ impl State {
         for heard in heard {
             self.heard(heard);
         }
+    }
+
+    /// What the app owes the root now, each in words (`Embedded::owes`).
+    fn owes(&self) -> Vec<&'static str> {
+        if self.failure.is_some() || self.held() {
+            return Vec::new();
+        }
+        let mut owes = match self.run.session.state() {
+            SessionState::Idle | SessionState::Starting => vec!["is starting"],
+            SessionState::ShuttingDown => vec!["is shutting down"],
+            SessionState::Running if self.draws() && self.run.pacing.drawing() => {
+                vec!["is drawing a frame"]
+            }
+            _ => Vec::new(),
+        };
+        owes.extend(self.read_owed());
+        owes
     }
 
     /// What the app sent that the root owes a frame now to read, each in words: children it
@@ -2121,6 +2135,11 @@ impl State {
     /// Keeps what an editor told the shell that its root reads: the size its content wants,
     /// which a change of owes the root a frame (`placing`), whose settle hands it on.
     fn hear_tell(&mut self, instance: EditorInstanceId, messages: Vec<ShellMessage>) {
+        // What an editor the root closed says after, before its app handled the close or kept
+        // by a hold, is for no editor the root shows.
+        if self.presenting.closed(instance) {
+            return;
+        }
         for message in messages {
             let size = match message {
                 ShellMessage::IntrinsicSize(size) => size,
@@ -2171,9 +2190,8 @@ impl State {
                 // Whether it presents, which the root shows over the whole window with its next
                 // frame, and which its host tells it back (`editor-event.presenting-changed`).
                 ShellMessage::Present(presents) => {
-                    self.presenting.retain(|editor| *editor != instance);
-                    if presents {
-                        self.presenting.push(instance);
+                    if !self.presenting.hear(instance, presents) {
+                        continue;
                     }
                     let told = host::tell_shell(
                         self.instance.op(),
@@ -2342,6 +2360,7 @@ impl State {
         }
         self.failure.get_or_insert(failure);
         self.opening.clear();
+        self.presenting.fail();
         self.wake();
     }
 
@@ -2768,6 +2787,8 @@ fn release_frames_kept(run: &mut Run<()>, painted: &mut HashMap<ScreenId, Screen
         }
     }
 }
+
+mod presenting;
 
 #[cfg(test)]
 mod tests;

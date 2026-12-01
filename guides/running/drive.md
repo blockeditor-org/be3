@@ -181,7 +181,8 @@ see the program part way through something. On a session command (`settle`, `clo
 `present`), `--no-settle` answers after one frame rather than once the program settles; `paint`, which
 paints the settled frame, under `--no-settle` paints the next frame as it is, or the first one
 after that the program has answered the painting in (be-host under a root, which asks its root
-for what its surfaces painted: `Program::painting_pending`). With the clock
+for what its surfaces painted: `Program::painting_pending`). A root that never answers makes it
+time out, busy naming "owes a painting". With the clock
 stopped and `step on`, a test steps frame by frame with commands (The clock, below). A command gives up after 30 s
 (`--timeout=SECONDS`) and names what kept the program busy.
 
