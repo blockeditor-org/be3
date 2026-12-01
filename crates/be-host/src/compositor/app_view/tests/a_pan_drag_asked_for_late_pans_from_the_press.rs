@@ -4,7 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 fn mouse(phase: PointerPhase, x: f32, y: f32) -> Forwarded {
     Forwarded::Pointer {
         event: PointerEvent {
-            pointer: PointerId::Mouse,
+            pointer: beui::PointerId::Mouse,
             window: beui::WindowId::MAIN,
             phase,
             pos: pos2(x, y),
@@ -51,7 +51,20 @@ fn a_pan_drag_asked_for_late_pans_from_the_press() {
     );
     steering.steer(input(vec![mouse(PointerPhase::Move, 115.0, 107.0)]), pan);
     steering.steer(input(vec![mouse(PointerPhase::Move, 130.0, 114.0)]), pan);
-    assert!(steering.take_over(pan).is_some());
+    let cancel = steering.take_over(pan).expect("the editor's press is taken over");
+    assert!(
+        matches!(
+            cancel.events[..],
+            [Forwarded::Pointer {
+                event: PointerEvent {
+                    phase: PointerPhase::Cancel,
+                    ..
+                },
+                ..
+            }]
+        ),
+        "the editor hears its press cancelled, not just the pointer leaving, which would keep it held"
+    );
     let left = steering.steer(input(vec![mouse(PointerPhase::Move, 145.0, 121.0)]), pan);
     assert!(
         left.events.is_empty(),

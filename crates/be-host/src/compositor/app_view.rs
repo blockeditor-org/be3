@@ -16,7 +16,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{
     Align, CursorIcon, Dismiss, Forwarded, ForwardedInput, ImeCursor, LayerPolicy, Modifiers,
-    NodeId, OverlayAnchor, Placement, PointerButton, PointerEvent, PointerId, PointerPhase, Pos2,
+    NodeId, OverlayAnchor, Placement, PointerButton, PointerEvent, PointerPhase, Pos2,
     Rect, Vec2, WindowId, WindowPlacement, WindowReport, drag, native::Region, pos2,
 };
 use uuid::Uuid;
@@ -222,15 +222,15 @@ impl Steering {
         }
         let held = PointerEvent { pos: at, ..pressed };
         self.panning = Some(held);
-        let cancel = match held.pointer {
-            PointerId::Mouse => Forwarded::Left,
-            _ => Forwarded::Pointer {
-                event: PointerEvent {
-                    phase: PointerPhase::Cancel,
-                    ..held
-                },
-                over: None,
+        // Cancelled, for the mouse too: a pointer that left with its button held keeps its
+        // press, which the editor would hold until its next click (beui's intake turns a mouse
+        // cancel with a button held into `PointersCancelled`).
+        let cancel = Forwarded::Pointer {
+            event: PointerEvent {
+                phase: PointerPhase::Cancel,
+                ..held
             },
+            over: None,
         };
         Some(ForwardedInput {
             events: vec![cancel],
