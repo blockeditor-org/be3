@@ -291,7 +291,9 @@ fn update_paintings(buck2: &Path, targets: &[String], name: String) -> Result<bo
         let Some((target, directory)) = line.trim_end_matches('\r').split_once('\t') else {
             continue;
         };
-        if report(target, Path::new(directory)) {
+        let (passed, stale) = report(target, Path::new(directory));
+        failed |= stale;
+        if passed {
             failed_before.remove(target);
         } else {
             failed = true;
@@ -360,49 +362,43 @@ fn named(call: &[&str]) -> Option<String> {
         })
 }
 
-fn report(target: &str, directory: &Path) -> bool {
+/// Prints a test's record and accepts the paintings it changed
+/// (be-lib-paint-accept): whether it passed and wrote them, and whether any
+/// were stale, which fails the command without running the test again.
+fn report(target: &str, directory: &Path) -> (bool, bool) {
     let status = std::fs::read_to_string(directory.join("status")).unwrap_or_default();
     let passed = status.trim() == "0";
     println!("\n{target} {}:", if passed { "passed" } else { "failed" });
     let log = std::fs::read(directory.join("log")).unwrap_or_default();
     println!("{}", String::from_utf8_lossy(&log).trim_end());
-    let mut accepted = passed;
-    let mut paintings: Vec<_> = std::fs::read_dir(directory.join("changed"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension()
-                .is_some_and(|extension| extension == "paint")
-        })
-        .collect();
-    paintings.sort();
     let package = target
         .split_once("//")
         .map_or(target, |(_, label)| label)
         .split(':')
         .next()
         .unwrap_or_default();
-    let snapshots = repository().join(package).join("snapshots");
-    for painting in paintings {
-        let Some(name) = painting.file_name() else {
-            continue;
-        };
-        let mut why = painting.clone().into_os_string();
-        why.push(".why");
-        let why = std::fs::read_to_string(why).unwrap_or_default();
-        let to = snapshots.join(name);
-        let name = format!("{package}/snapshots/{}", name.to_string_lossy());
-        match std::fs::create_dir_all(&snapshots).and_then(|()| std::fs::copy(&painting, &to)) {
-            Ok(_) => println!("Accepted {name}: {}", why.trim_end()),
+    let found = be_lib_paint_accept::accept(&repository().join(package), directory);
+    let mut accepted = passed;
+    for painting in &found.changed {
+        let name = format!(
+            "{package}/snapshots/{}",
+            painting.to.file_name().unwrap_or_default().to_string_lossy()
+        );
+        match painting.write() {
+            Ok(()) => println!("Accepted {name}: {}", painting.why),
             Err(error) => {
                 println!("Could not write {name}: {error}");
                 accepted = false;
             }
         }
     }
-    accepted
+    for painting in &found.stale {
+        println!(
+            "Left {package}/snapshots/{} as it is: it changed after its test compared it; run ./scripts/test --update again.",
+            painting.file_name().unwrap_or_default().to_string_lossy()
+        );
+    }
+    (accepted, !found.stale.is_empty())
 }
 
 fn crates_with(name: &str) -> BTreeSet<String> {

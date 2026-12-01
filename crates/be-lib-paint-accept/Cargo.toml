@@ -1,0 +1,12 @@
+[package]
+name = "be-lib-paint-accept"
+description = "Accepting the paintings a test's compare kept: those whose accepted painting is still the one it compared with"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-sha256 = { path = "../be-lib-sha256" }
+
+[lints]
+workspace = true

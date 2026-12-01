@@ -137,7 +137,8 @@ jobs:
           # release builds, four for Windows and macOS, are made only when a
           # pull request changes one of these (guides/bootstrap.md).
           BOOTSTRAP_INPUTS: >-
-            crates/be-tool-bootstrap crates/be-lib-prompt crates/be-lib-crate-pins crates/be-lib-build-record Cargo.lock
+            crates/be-tool-bootstrap crates/be-lib-prompt crates/be-lib-crate-pins crates/be-lib-build-record
+            crates/be-lib-git crates/be-lib-paint-accept crates/be-lib-sha256 Cargo.lock
             buck/cargo buck/platforms buck/sysroot buck/toolchains buck/tools
             third-party/rust scripts/internal/pins .buckconfig
         run: |

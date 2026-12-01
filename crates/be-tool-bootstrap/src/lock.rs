@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
-use sha2::{Digest as _, Sha256};
+use be_lib_sha256::{Digest as _, Sha256};
 
 use crate::download::download_verified;
 use crate::pins::Pins;
@@ -151,11 +151,7 @@ pub fn inputs(repository: &Path, version: &str) -> Result<String> {
         add(file, &read(repository, file)?);
     }
     add("downloads", &read(repository, DOWNLOADS)?);
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(be_lib_sha256::finish(hasher))
 }
 
 fn read(repository: &Path, file: &str) -> Result<String> {
