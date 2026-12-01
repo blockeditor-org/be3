@@ -4309,10 +4309,14 @@ where
             Some((kept.clone(), carried))
         }) {
             let shown = C::encode_operation(&carried) == C::encode_operation(operation);
+            // A large one goes by its part, which waits to be put.
+            let Some(payload) = self.kept_payload(&kept) else {
+                return;
+            };
             let Some((_, _, weight, through, _)) = self.unsent.pop_front() else {
                 return;
             };
-            self.send_kept(kept, carried, weight, through, shown);
+            self.send_kept(kept, payload, carried, weight, through, shown);
             return;
         }
         let payload = match self.payload_of(C::encode_operation(operation)) {
@@ -4377,12 +4381,13 @@ where
         });
     }
 
-    /// Submits again, as it was and under its id, an earlier opening's submission of the local
-    /// edits through `through`, shown as what it holds (`operation`) from now on: rebuilt unless
-    /// it is `shown` already.
+    /// Submits again, under its id and as `payload` (`kept_payload`), an earlier opening's
+    /// submission of the local edits through `through`, shown as what it holds (`operation`)
+    /// from now on: rebuilt unless it is `shown` already.
     fn send_kept(
         &mut self,
         kept: KeptSubmission,
+        payload: Payload,
         operation: C::Op,
         weight: u64,
         through: u64,
@@ -4396,12 +4401,12 @@ where
         {
             self.report();
         }
-        let Some(Submitted { entry, .. }) = Submitted::decode(&kept.payload) else {
-            return;
-        };
-        let Entry::Operation(payload) = entry.clone() else {
-            return;
-        };
+        let entry = Entry::Operation(payload.clone());
+        let encoded = Submitted {
+            through: kept.through,
+            entry: entry.clone(),
+        }
+        .encode();
         self.in_flight = weight;
         let id = OpId {
             origin: self.origin,
@@ -4427,9 +4432,21 @@ where
                 id,
                 base: self.applied,
                 barrier: false,
-                payload: kept.payload,
+                payload: encoded,
             },
         });
+    }
+
+    /// What a kept submission of a carried edit goes as: the edit inline, or past what an
+    /// entry carries inline the part its bytes are put as, none until that part is put
+    /// (`payload_of`). Putting the same bytes under the same key makes the same part, so the
+    /// copy an opening before a crash sent goes as this one does, under the same id.
+    fn kept_payload(&mut self, kept: &KeptSubmission) -> Option<Payload> {
+        match Submitted::decode(&kept.payload)?.entry {
+            Entry::Operation(Payload::Inline(bytes)) => self.payload_of(bytes),
+            Entry::Operation(payload) => Some(payload),
+            _ => None,
+        }
     }
 
     /// A submission of `entry`, holding the local edits through `through`, based on what this
@@ -5828,14 +5845,13 @@ where
     /// Makes the submission of each edit just carried over a restart, which goes in turn, and
     /// has the host keep them: opened again after a stop, a replica is given the edits again as
     /// typed, made on content the restart replaced, and sends what each submission holds
-    /// instead (`flush`). One that goes by a part is not made ahead, as its part is not put yet.
+    /// instead (`flush`). Each is kept holding the carried edit inline, however large: one that
+    /// goes by a part goes as the part its bytes are put as when it goes (`kept_payload`), the
+    /// same part whichever opening puts them.
     fn keep_carried(&mut self) {
         let mut kept = Vec::new();
         for (operation, _, _, through, held) in &mut self.unsent {
             let bytes = C::encode_operation(operation);
-            if bytes.len() > largest_inline() {
-                continue;
-            }
             self.counter += 1;
             let submission = KeptSubmission {
                 counter: self.counter,

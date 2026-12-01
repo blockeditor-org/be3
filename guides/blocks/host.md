@@ -325,8 +325,10 @@ the connection a stopping stack closed.
   as sent: one waiting behind it was made on content the restart replaced, so
   given again as typed it would apply nowhere. Carried live, what waits is the
   carried edit already, so what editors are shown stays; given again as typed,
-  the replica rebuilds what it shows. A carried edit that goes by a part is not
-  made ahead, its part not put yet. A kept submission by a part goes under its
+  the replica rebuilds what it shows. A carried edit too large to go inline is kept
+  holding its bytes inline all the same, and goes as the part they are put as
+  (`kept_payload`), which the same bytes under the same key make again, so a
+  copy sent before a crash and the one sent after it are one submission. A kept submission by a part goes under its
   id only if they encode to its payload again; otherwise they go as a new
   submission. One the order numbers meanwhile takes the edits it holds out of
   what waits; one it passes

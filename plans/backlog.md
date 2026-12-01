@@ -54,15 +54,6 @@ Fixed items are removed as they land.
   counts exactly what was made through it, or the walk removed with a test that
   shows every seal on the journal's base trims it.
 
-- **A large edit carried over a restart is lost across a crash.** A replica makes
-  and has the host keep the submission of each edit it carries over a restart of
-  the order (`Replica::keep_carried`), but not of one that goes by a part, whose
-  part is not put yet: given again as typed after a stop, it was made on content
-  the restart replaced and applies nowhere. Done: a carried edit by a part is
-  kept too (its part put first, or its carried bytes kept), and a
-  be-block-type-host test restarts the text type with a large paste queued
-  behind one in flight and finds both applied after a crash.
-
 ## 12. Large folders
 
 - **A listing read again is applied whole in memory.** A listing now writes only the
