@@ -88,5 +88,9 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
     // Forgetting keeps a block set aside, its summary and kept edits with it.
     assert_eq!(refs.forget(&[block].into_iter().collect()).unwrap(), 0);
     assert!(refs.summary(block).is_some(), "still known");
-    assert_eq!(refs.counts().unsent_revision, dropped, "nothing of it changed");
+    assert_eq!(
+        refs.counts().unsent_revision,
+        dropped,
+        "nothing of it changed"
+    );
 }

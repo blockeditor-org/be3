@@ -74,13 +74,9 @@ fn a_publish_heard_after_its_replica_rejoined_answers_the_earlier_opening() {
         .await;
 
         replicas.hold_rejoins(false);
-        step_until_replicas(
-            &peer,
-            &shared,
-            &mut replicas,
-            "rejoined",
-            |replicas, _| !replicas.joining(),
-        )
+        step_until_replicas(&peer, &shared, &mut replicas, "rejoined", |replicas, _| {
+            !replicas.joining()
+        })
         .await;
         replicas.failing_seals = 1;
         replicas.release_calls((&peer, &shared)).await;
