@@ -1377,13 +1377,18 @@ impl Instances {
         role: InstanceRole,
         block_types: &Arc<crate::AppCatalog>,
     ) {
+        // A view mounted again keeps the frame it was last placed with until its next placing,
+        // so a child taking that frame keeps it meanwhile (`framing`).
+        let frame = self
+            .screen_mut(instance, shown.id)
+            .and_then(|screen| screen.request.frame.clone());
         self.report(
             instance,
             shown,
             client_id,
             role,
             block_types,
-            None,
+            frame,
             Vec2::ZERO,
             Rect::ZERO,
             1.0,

@@ -476,11 +476,3 @@ decisions/beui_outside_crates_use_only_the_styled_layer.md says crates outside b
 ## 42. A journal base held against retention
 
 Nothing pins the commit a block's server journal rests on. A merged seal (`trims_journal_to`) is held only through the merge's `commit_objects` rows, and an ordinary older seal only through its own `block_commits` row; when later publishes that don't seal move the head on, `thin_history` can drop the merge (or the seal) while the journal still rests on it, and a replica opening the block then can't load its base. Pin the journal's base commit (and its objects) for as long as the journal names it, with a be-server test that thins history past a sealed base. Also in be-server blocks.rs: check a merged seal's base before the write transaction (`held.contains(&base.hash())` for a new commit) so a refusal doesn't reload the graph, and make the refusal's text ("names the commit published or one of its parents") say the rule as it is (a merge's parent other than the head it goes on).
-
-## 43. Layering and fade loose ends
-
-- `Instances::mount` reports a view with `frame: None` (be-host-runtime instances.rs), so remounting a view already reported clears `request.frame` until its next report, and for that pass a framing child loses `takes_frame` and lies under its placer. Keep the reported frame across a remount, with a test.
-- The root's `framing` also requires the frame to be shown (`shows`), which `Instances::framing` does not; make them one rule or say in decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md how they differ.
-- be-host editors.rs still picks `Kind::FrameChild` from `frame_owner && in_stack`, a different idea from `takes_frame`; move it onto `takes_frame` if they mean the same.
-- beui-renderer-wgpu's `a_faded_scroll_of_text_fades_only_at_its_edges_either_way` passes without beui-vello's `end_fade` paint-transform reset, because something drawn after the text resets it; make the scroll's last primitive a glyph so it guards the GPU path as `a_fade_ending_on_a_glyph_ramps_where_its_rect_is` guards the raster one.
-- Flake: be-tool-cli `two_terminal_hosts_take_turns_and_the_second_stands_by` timed out once in verify (the viewer never read the writing host's shell) and passed alone in under a second.

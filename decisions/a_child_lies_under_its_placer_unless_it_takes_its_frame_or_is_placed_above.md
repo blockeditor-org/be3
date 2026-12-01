@@ -10,6 +10,13 @@ of its own (every workspace tab's editor) lies under its placer too. be-sdk-root
 (`Children::layers`) and be-host's compositor (`HostChild::is_over_placer`) apply the rule, each
 taking the child that takes the frame from the same rule (`framing` in each) that sizes it.
 
+The two `framing`s differ in one way. The root's also waits until the child shows its screen
+(`shows`): the root draws nothing of a child but its app's screen, so a placer whose child took
+the frame before its app drew would show no chrome at all meanwhile. be-host draws the child's
+place itself (`Kind::FrameChild`) from the moment it takes the frame, whether or not its app has
+drawn yet, and be-host-runtime's `Instances` knows only the placer's app, not whether the child's
+has drawn; so its `framing` hands the frame over as soon as the child is placed.
+
 ## Why
 
 - The punch already orders an app's drawing against its children: nothing new in the protocol, no

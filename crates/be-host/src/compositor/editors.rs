@@ -1768,7 +1768,9 @@ fn HostedChild(
             match child.mode {
                 ChildMode::Preview => Kind::Preview,
                 _ if child.frame_owner && child.own_frame => Kind::OwnFrame,
-                _ if child.frame_owner && in_stack => Kind::FrameChild,
+                // One that takes its placer's frame (`HostChild::takes_frame`), drawn in the
+                // tab's stack of frames, which holds it once its placer is there too.
+                _ if child.takes_frame && in_stack => Kind::FrameChild,
                 _ => Kind::Embedded,
             }
         })();
