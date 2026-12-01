@@ -933,6 +933,7 @@ impl frames::Guest for Root {
             };
             let mut embedding = root.embedding.borrow_mut();
             let wants = embedding.wants();
+            let owes = embedding.owes();
             let drawn = embedding.drew(list);
             // The lock screen, or else the dialog, drawn for the first time takes the focus.
             let focus = match (&mut *root.lock.borrow_mut(), &mut *root.dialog.borrow_mut()) {
@@ -1004,7 +1005,7 @@ impl frames::Guest for Root {
             FrameDone {
                 layers: drawn.layers,
                 next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
-                owed: wants.owed,
+                owes,
                 ime: ime.map(|area| area.encode()),
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),

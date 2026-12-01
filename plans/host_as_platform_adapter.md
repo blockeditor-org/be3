@@ -2625,10 +2625,6 @@ Each step lands on its own.
                stop yet, so its toast is untested.
              - Left: a window carried over the desktop's bars passes over them under the root,
                not beneath them as under be-host (4g7e2c's Left).
-             - Left: `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`
-               runs be-host's own UI: under the root drive's `step on` and `present late` do not
-               reach the root's apps (be-sdk-root's `Embedded`), so what each frame shows depends
-               on when they answer, and its painting changed from run to run.
              - Left: a GPU device lost ends be-host natively, the login session included, now
                that the root is the default (4g7g1's Left: `RootShell::renderer_replaced`).
              - Left: `HostCore::warm_apps` never runs under the root, so no app is compiled
@@ -2702,15 +2698,13 @@ Each step lands on its own.
                  `instance_heard`), and the known flake beside it:
                  `keep_hosting_outlives_the_editor_until_stop`,
                  `players_carry_on_with_the_next_host_once_the_first_closes_the_world`.
-               - The rest, one each: drive's `hold` reaches no app the root runs;
-                 the root steps the workspace for pointer moves over its empty
-                 part; an editor's Copy puts nothing on the clipboard; the
+               - The rest, one each: a text shown while its app is held never takes
+                 the caret (the keyboard group's Ctrl+Tab Left); an editor's Copy puts nothing on the clipboard; the
                  storage page shows no count; the more card does not close on a
                  press beside it; the picker's card and menu are not the same
                  size in the frame that goes back; a new image's creation dialog
                  does not close; a popup a joined demo tab places does not open:
                  `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`,
-                 `moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app`,
                  `unlinking_a_reference_in_a_text_puts_a_copy_in_its_place`,
                  `the_storage_page_says_what_the_server_counts`,
                  `the_more_card_hangs_on_its_tab_and_leaves_the_files_usable`,
@@ -2789,9 +2783,6 @@ Each step lands on its own.
                (`Embedding::hand_back`). Under the root:
                `on_a_phone_back_leaves_each_document_opened_from_the_files`,
                `on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops`.
-               Left: `on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`
-               ("no frame held an app's present for the next one": drive's `present late` does
-               not reach the root's apps, as 4g7g2d's step-on Left).
              - Presenting (the fifth group). Built: an editor that presents is shown by the
                root over the whole window (its main view asked for at the window's metrics,
                `presented_layers` drawn over the session's), fullscreen (`frame-done.fullscreen`,
@@ -2815,13 +2806,23 @@ Each step lands on its own.
              - Keep hosting and the one-offs (the last groups), looked at.
                `the_more_card_hangs_on_its_tab_and_leaves_the_files_usable` passes under the root
                now (its painting the same picture). The rest stay on be-host's own UI:
-               - drive's commands that name an app do not reach the root's apps: `hold`
-                 ("the program runs nothing to hold":
-                 `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`), `frames`
-                 (only the window's are counted:
-                 `moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app`), as
-                 `step on` and `present late` do not (4g7g2d's Left). One way for all four: the
-                 root's `Embedded` answers them, drive reaching them through `be3:root`.
+               - drive's commands that name an app reach the root's apps (built): `frame-request`
+                 carries `held` and `presents-late`, which be-sdk-root's `Embedded` answers as
+                 be-host's runtime does (`set_drive`: what a held app sends is withheld and it
+                 counts as settled; a present that comes as its host takes them late is kept for
+                 the root's next frame); `frames` and `hold` list the root's apps beside be-host's
+                 (be-wasm-root-host's `take_app_steps`, `apps`); `frame-done.owed` became `owes`,
+                 what the root owes in words, which be-host's busy list shows; and drive's
+                 `--no-settle` `paint` waits for a painting the program has yet to answer
+                 (`Program::painting_pending`), which under the root comes a frame later, so the
+                 first frame recorded was blank. Under the root:
+                 `moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app`,
+                 `on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`,
+                 `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`.
+                 Left: `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
+                 holds the text app now, but its Ctrl+Shift+Tab to One never gives One's text the
+                 caret once the app catches up: the keyboard group's Ctrl+Tab Left, a tab body
+                 built again with new nodes whose remembered focus is lost.
                - An editor's Copy puts nothing on the clipboard
                  (`unlinking_a_reference_in_a_text_puts_a_copy_in_its_place`): the root drops
                  `shell-message.copy`, and `be3:root`'s `copy` says a root never relays it for an

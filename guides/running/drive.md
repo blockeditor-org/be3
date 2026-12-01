@@ -179,7 +179,9 @@ Every input command waits until the program settles, then prints the tree's chan
 `+` lines (`--changes=N|all|0`). `--no-settle` answers after the frame that took the input, to
 see the program part way through something. On a session command (`settle`, `clock`, `hurry`,
 `present`), `--no-settle` answers after one frame rather than once the program settles; `paint`, which
-paints the settled frame, under `--no-settle` paints the next frame as it is. With the clock
+paints the settled frame, under `--no-settle` paints the next frame as it is, or the first one
+after that the program has answered the painting in (be-host under a root, which asks its root
+for what its surfaces painted: `Program::painting_pending`). With the clock
 stopped and `step on`, a test steps frame by frame with commands (The clock, below). A command gives up after 30 s
 (`--timeout=SECONDS`) and names what kept the program busy.
 
@@ -257,7 +259,8 @@ again. With the clock stopped:
 `drive present late` has be-host take in what each app presents only at the next frame's
 poll, rather than as it settles the frame the app laid out in: a frame is then drawn between
 an app's layout and its present, as one is when a present misses its frame's deadline, which a
-stopped clock never lets happen (guides/apps/runtime.md, Layout and present commits). Busy names
+stopped clock never lets happen (guides/apps/runtime.md, Layout and present commits). The root
+takes in its own apps' presents the same way (`frame-request.presents-late`). Busy names
 the app whose present is held. `drive present now` takes them in as they come again.
 
 `drive hold APP` has be-host hold back what the app `APP` (its id, such as `be3.text`) sends,
@@ -265,6 +268,7 @@ as though it were slow to answer: its layouts, presents and calls wait, its last
 shown, and it counts as settled. Its hello, its stopping and a crash are still heard at once.
 A name that is not a running app's id is an error that lists the ids it could be, so `hold` can't hold an app before it starts. The host goes
 on without it, sending it input and views. `drive hold off` hands over what it held, in order (guides/apps/runtime.md).
+The root holds back an app of its own the same way (`frame-request.held`).
 
 A driven program takes shortcuts a person never sees so that it settles sooner: be-host seals
 edits at once instead of after the usual pause (`Context::hurried`). `drive hurry off` turns

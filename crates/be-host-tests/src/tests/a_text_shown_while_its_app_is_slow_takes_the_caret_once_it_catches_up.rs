@@ -5,6 +5,8 @@ use super::*;
 /// once the app catches up, its caret is in that text and typing lands there.
 #[test]
 fn a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up() {
+    // be-host's own UI until a text tab shown again keeps its text's focus under the root
+    // (plans/host_as_platform_adapter.md, the keyboard group's Left).
     let mut host = HostTest::start(Options {
         own_ui: true,
         ..Options::default()

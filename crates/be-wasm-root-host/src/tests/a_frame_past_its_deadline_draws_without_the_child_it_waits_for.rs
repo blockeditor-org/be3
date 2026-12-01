@@ -16,6 +16,8 @@ fn a_frame_past_its_deadline_draws_without_the_child_it_waits_for() {
                 window: window(),
                 describe: false,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             started,
         )

@@ -18,6 +18,8 @@ fn drawn(root: &mut Root, time: u64) -> Vec<Layer> {
                 window: window(),
                 describe: false,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             Instant::now() + PATIENT,
         )

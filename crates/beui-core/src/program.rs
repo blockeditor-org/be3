@@ -117,6 +117,13 @@ pub trait Program: std::any::Any {
 
     fn request_painting(&mut self) {}
 
+    /// Whether a painting asked for (`request_painting`) has yet to be answered: a program that
+    /// paints what something else draws (be-host under a root) answers a frame or more later.
+    /// drive takes the painting only once answered, even under `--no-settle`.
+    fn painting_pending(&self) -> bool {
+        false
+    }
+
     fn other_frames(&mut self) -> Vec<(String, FrameTimes)> {
         Vec::new()
     }

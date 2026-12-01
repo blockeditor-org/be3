@@ -303,6 +303,12 @@ fn no_library(identity: &str) -> Result<Vec<u8>, String> {
 }
 
 impl Instance {
+    /// How many steps it finished since last asked, and the longest one's wall time, as
+    /// be-host's runtimes count their apps' (`drive frames`).
+    pub fn take_stepped(&mut self) -> (u64, std::time::Duration) {
+        self.worker.take_stepped()
+    }
+
     /// Whether it started: its module is loaded and linked, and it steps from now on, as its
     /// latest `receive` heard.
     pub fn started(&self) -> bool {

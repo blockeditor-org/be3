@@ -14,6 +14,8 @@ fn drawn(root: &mut Root, time: u64) -> Vec<be_lib_layers::Layer> {
                 window: window(),
                 describe: false,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             Instant::now() + PATIENT,
         )

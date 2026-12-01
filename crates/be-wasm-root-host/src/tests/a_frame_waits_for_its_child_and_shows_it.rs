@@ -14,6 +14,8 @@ fn a_frame_waits_for_its_child_and_shows_it() {
                     window: window(),
                     describe: false,
                     phone: false,
+                    held: None,
+                    presents_late: false,
                 },
                 Instant::now() + PATIENT,
             )

@@ -415,6 +415,17 @@ impl Root {
         self.core.app_of(instance)
     }
 
+    /// The staged apps the root's instances run: what `drive hold` may name.
+    pub fn apps(&self) -> Vec<String> {
+        self.core.apps()
+    }
+
+    /// The steps the root's apps finished since last asked, and the longest's wall time, by
+    /// app: what `drive frames` counts for each.
+    pub fn take_app_steps(&mut self) -> Vec<(String, u64, Duration)> {
+        self.core.take_app_steps()
+    }
+
     /// Why the apps the root spawned have something in flight, if they do
     /// (`Core::apps_unsettled`).
     pub fn apps_unsettled(&self) -> Option<&'static str> {

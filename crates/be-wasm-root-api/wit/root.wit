@@ -1444,6 +1444,15 @@ interface frames {
         /// embeds with its frame (`frame-spec.phone`), as be-host tells its
         /// own.
         phone: bool,
+        /// The staged app (by its id) whose instances' frames the root takes
+        /// in nothing of, counting them settled, until this names it no longer,
+        /// then all of it in order: as though it were slow to answer
+        /// (`drive hold`), as be-host holds its own apps.
+        held: option<string>,
+        /// Whether the root takes in what an app presents only at its next
+        /// frame, so a frame is drawn between an app's layout and its present
+        /// (`drive present late`), as be-host takes in its own apps'.
+        presents-late: bool,
     }
 
     /// A window's size, in points, and the pixels a point is drawn at: a
@@ -1465,12 +1474,14 @@ interface frames {
         /// at once if it is not after this frame's, and none while it wants no frame until its
         /// input or something it spawned wakes it, which wakes its host too. A host that draws
         /// only on demand draws that frame; one that draws every frame may ignore it. Wanting a
-        /// frame is not owing one (`owed`).
+        /// frame is not owing one (`owes`).
         next: option<u64>,
-        /// Whether the root owes work now: something it spawned is starting, or has a frame
-        /// due or in flight. A frame it wants only later, or for an animation, is not owed, so
-        /// a host waiting for its root to settle waits only while this is set.
-        owed: bool,
+        /// What the root owes now, each in words for a host to show why it waits (drive's
+        /// `state`), and empty for nothing: something it spawned is starting, has a frame due
+        /// or in flight, or a present held for its next frame. A frame it wants only later, or
+        /// for an animation, is not owed, so a host waiting for its root to settle waits only
+        /// while this names something.
+        owes: list<string>,
         /// The input method's area in the host's one window, in its points: the field
         /// the focused surface edits, as be-lib-ui-types' `ImeArea` in its encoding
         /// (`ImeArea::encode`). None while no surface edits text; the host shows the

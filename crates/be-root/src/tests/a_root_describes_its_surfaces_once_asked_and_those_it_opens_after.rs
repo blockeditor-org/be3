@@ -20,6 +20,8 @@ fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) {
                 window: window(),
                 describe: true,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             Instant::now() + PATIENT,
         )

@@ -620,6 +620,17 @@ impl Root {
         self.shared.core.borrow().app_of(instance)
     }
 
+    /// The staged apps the root's instances run: what `drive hold` may name.
+    pub fn apps(&self) -> Vec<String> {
+        self.shared.core.borrow().apps()
+    }
+
+    /// The steps the root's apps finished since last asked, and the longest's wall time, by
+    /// app: what `drive frames` counts for each.
+    pub fn take_app_steps(&self) -> Vec<(String, u64, std::time::Duration)> {
+        self.shared.core.borrow_mut().take_app_steps()
+    }
+
     /// Shows the root whether the host asks the person to keep display settings that just
     /// changed (`host.displays`): the question, or none. If the root waits on it and it changed,
     /// it is stepped for it.
@@ -755,7 +766,7 @@ impl Root {
 
     /// Why the apps the root spawned have something in flight, if they do (`Core::apps_unsettled`):
     /// on the page, frames waiting between the root and its host. What its apps owe the root its
-    /// frames say (`frame-done.owed`). Its host is woken as these are taken (`on_wake`), so a
+    /// frames say (`frame-done.owes`). Its host is woken as these are taken (`on_wake`), so a
     /// driver waiting on it hears of the change rather than asking again.
     pub fn apps_unsettled(&self) -> Option<&'static str> {
         self.shared.core.borrow().apps_unsettled()

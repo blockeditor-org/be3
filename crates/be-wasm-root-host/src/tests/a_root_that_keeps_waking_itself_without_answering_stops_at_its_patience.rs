@@ -13,6 +13,8 @@ fn a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience() {
             window: window(),
             describe: false,
             phone: false,
+            held: None,
+            presents_late: false,
         },
         Instant::now(),
     );
@@ -30,6 +32,8 @@ fn a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience() {
                 window: window(),
                 describe: false,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             Instant::now() + PATIENT
         )

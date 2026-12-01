@@ -21,6 +21,8 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
                 window: window(),
                 describe: false,
                 phone: false,
+                held: None,
+                presents_late: false,
             },
             Instant::now() + PATIENT,
         )
@@ -53,6 +55,8 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
             window: window(),
             describe: false,
             phone: false,
+            held: None,
+            presents_late: false,
         },
         Instant::now() + PATIENT,
     )
@@ -79,6 +83,8 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
             window: window(),
             describe: false,
             phone: false,
+            held: None,
+            presents_late: false,
         },
         Instant::now() + PATIENT,
     )
