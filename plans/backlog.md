@@ -374,17 +374,6 @@ Fixed items are removed as they land.
   signer's record that names a head before the revocation, or a retired key's
   that names a head before the retirement, with a be-block-keys test.
 
-- **A relay refused while an editor rotates is lost.** A viewer whose epoch a
-  lowering outdated, relaying in the block's session while an editor's
-  rotation is under way, finds no newer epoch, may not rotate, and is refused
-  (`Locked`); be-block-type-host's `Replicas::relay` records the error and
-  drops the message, so what the module showed (a terminal host's presence)
-  never reaches the session. Locking the block there, as a locked read does,
-  has the keys reopen the replica, but the session still never heard the host
-  in be-tool-cli's `a_terminal_host_without_edit_access_holds_no_other_host_off`
-  with a bound agent lowered to View, which is why `Setup::agent_with` makes an
-  unbound one. Done: that test with a bound agent lowered to View.
-
 ## 27. Unread counts
 
 - **An open block counted live, for a type that counts from its content.** A

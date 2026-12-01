@@ -143,7 +143,11 @@ Design records: `decisions/deterministic_seal_nonce.md`,
   fine, so nothing would reopen the replica to give it again. One whose replica
   reopened meanwhile is dropped, since the reopening gave its edits again: its
   reply answers `Unanswered`, which the reopened replica ignores as from an
-  earlier opening. So a grant may reach
+  earlier opening. A message a replica's module relays to its session that is
+  refused the same way (a viewer whose epoch a lowering outdated, while an
+  editor's rotation is under way, may not rotate itself) is held, with every
+  later message of that replica behind it, and relayed again in order by
+  `unlock` (`HeldRelay`); a replica opened again or closed drops them. So a grant may reach
   a device before its key: a share's seal, a key a share link's opener seals to
   itself, or a seal key work asks of another editor all unlock it.
 - **Moving and sharing.** `Peer::set_parent` into another scope rewraps the

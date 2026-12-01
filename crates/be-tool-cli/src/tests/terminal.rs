@@ -61,13 +61,17 @@ impl Setup {
         Arc::new(connect_live(&settings).await.unwrap())
     }
 
-    /// A terminal host's peer signed in as an agent not bound to the block, which is shared
-    /// with it at `access`.
+    /// A terminal host's peer signed in as an agent bound to the block, then lowered to
+    /// `access`: a lowering outdates the key it was sealed, while its maker's other devices may
+    /// be rotating.
     pub async fn agent_with(&self, access: Access) -> Arc<Peer<FileStore>> {
-        let (settings, account, identity) = agent(&self.harness, &self.owner, None).await;
-        self.owner
-            .peer()
-            .share(self.block, account, access, &identity)
+        let (settings, account, identity) =
+            agent(&self.harness, &self.owner, Some(self.block)).await;
+        let peer = self.owner.peer();
+        peer.seal_share(self.block, account, &identity.public)
+            .await
+            .unwrap();
+        peer.share(self.block, account, access, &identity)
             .await
             .unwrap();
         Arc::new(connect_live(&settings).await.unwrap())
