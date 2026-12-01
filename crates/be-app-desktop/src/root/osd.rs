@@ -168,7 +168,7 @@ fn LevelBar(value: ReadSignal<f32>, label: Memo<String>, fill: Memo<ColorRole>) 
             label={said}
             width=BAR_WIDTH
             fill
-            past_full={be_sdk_beui::MediaLevel::LOUDEST}
+            most={be_sdk_beui::MediaLevel::LOUDEST}
         />
     }
 }

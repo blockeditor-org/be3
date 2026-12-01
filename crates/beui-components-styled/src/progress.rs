@@ -25,16 +25,18 @@ pub fn Progress(
     #[prop(default = Length::FILL)] width: Prop<Length>,
     #[prop(default = ColorRole::Accent)] fill: Prop<ColorRole>,
     #[prop(default = ColorRole::Track)] track: Prop<ColorRole>,
-    /// Lets the value pass 1, up to this (a volume boosted past full): the part past 1
-    /// shows in the warning colour, and while the value is past 1 the bar ends at this.
-    past_full: Option<f32>,
+    /// The most the value goes to, as on the unstyled `Progress`. Past 1 (a volume boosted
+    /// past full) the part of the value past 1 shows in the warning colour, and while the
+    /// value is past 1 the bar ends at this.
+    #[prop(default = 1.0)]
+    most: Prop<f32>,
 ) -> NodeId {
-    let most = past_full.unwrap_or(1.0).max(1.0);
+    let most = create_memo(move || most.get().max(1.0));
     view! {
         <Bare value label most>|handle: ProgressHandle| {
             let ProgressHandle { value, phase } = handle;
             let spans = create_memo(move || match value.get() {
-                Some(value) => value_spans(value, past_full),
+                Some(value) => value_spans(value, most.get()),
                 None => {
                     let phase = phase.get();
                     (phase * (1.0 - SEGMENT), SEGMENT, 0.0, (1.0 - phase) * (1.0 - SEGMENT))
@@ -43,11 +45,6 @@ pub fn Progress(
             let share = move |span: fn(Spans) -> f32| {
                 create_memo(move || span(spans.get()) + SLIVER)
             };
-            let past = past_full.map(|_| view! {
-                <ListItem grow={share(|spans| spans.2)}>
-                    <Frame fill=ColorRole::Warning radius=Radius::Full />
-                </ListItem>
-            });
             let (width, fill, track) = (width, fill, track);
             view! {
                 <Frame width height=HEIGHT fill=track radius=Radius::Full>
@@ -56,7 +53,11 @@ pub fn Progress(
                         <ListItem grow={share(|spans| spans.1)}>
                             <Frame fill radius=Radius::Full />
                         </ListItem>
-                        {past}
+                        <Show value={move || most.get() > 1.0}>
+                            <ListItem grow={share(|spans| spans.2)}>
+                                <Frame fill=ColorRole::Warning radius=Radius::Full />
+                            </ListItem>
+                        </Show>
                         <Spacer grow={share(|spans| spans.3)} />
                     </List>
                 </Frame>
@@ -65,13 +66,13 @@ pub fn Progress(
     }
 }
 
-fn value_spans(value: f32, past_full: Option<f32>) -> Spans {
-    match past_full {
-        Some(most) if value > 1.0 => {
+fn value_spans(value: f32, most: f32) -> Spans {
+    match value > 1.0 && most > 1.0 {
+        true => {
             let (full, past) = (1.0 / most, (value - 1.0) / most);
             (0.0, full, past, (1.0 - full - past).max(0.0))
         }
-        _ => (0.0, value, 0.0, 1.0 - value),
+        false => (0.0, value, 0.0, 1.0 - value),
     }
 }
 
