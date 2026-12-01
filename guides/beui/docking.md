@@ -298,7 +298,8 @@ dropped into another pane moves there through its `Kept`, built once, and an app
 at its new size once, never unplaced on the way (a window resized mid-carry resizes its panels only then too); its
 docked tool bars are the pane's and move with it. The carried tab is drawn the size of where it
 would rest (`shaped`), under the pointer but inside its surface (`DockGhost`, the `preview` face with
-`opening`), and glides into that rest on release. A pane keeps showing the tab it shows until the
+`opening`), and glides into that rest on release. The tree canvas draws it after its panes, so it lies
+over the editors placed in them (guides/apps/children.md, Drawing order). A pane keeps showing the tab it shows until the
 drop. The carried tab is listed once: as its bar's preview while it floats, as the opening over a place.
 A group is a tab holding a dock tree of its own (`Entry::Group`); the tree tidies itself after every
 change (a one-tab group becomes the tab). A pinned group is never tidied away and admits only its

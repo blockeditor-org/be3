@@ -1,0 +1,43 @@
+use super::*;
+
+/// A canvas's tool bar carried by its grip over the text open beside it is drawn over the text:
+/// the workspace, whose dock the canvas's joined, draws the carried bar after the editors it
+/// places, and be-host's own compositor keeps a live tab's editor under the workspace's pixels
+/// (guides/apps/children.md, Drawing order).
+#[test]
+fn a_tool_bar_carried_over_an_open_editor_is_drawn_above_it() {
+    let mut host = HostTest::start(Options {
+        own_ui: true,
+        ..Options::default()
+    });
+    add_to_my_files(&mut host, "Canvas");
+    add_to_my_files(&mut host, "Text");
+    host.run(&["drag", "Tab \"Text\"", "1090,400"]);
+    host.run(&["settle"]);
+    // The panes glide into the layout the drop made on the stopped clock: the settle
+    // spring (stiffness 500, damping ratio 0.75) swings a 600-point move past its place once and
+    // lands within a quarter point in about half a second, so a second is twice that.
+    host.pause(1000);
+    let text = host.place("Pane \"Text\"");
+    let grip = host.place("#infinite-canvas.dock.grip");
+    let start = (grip.0 + grip.2 / 2.0, grip.1 + grip.3 / 2.0);
+    let to = (text.0 + text.2 * 0.3, text.1 + text.3 * 0.5);
+    host.run(&["down", "#infinite-canvas.dock.grip"]);
+    for step in 1..=4 {
+        let share = step as f32 / 4.0;
+        let x = start.0 + (to.0 - start.0) * share;
+        let y = start.1 + (to.1 - start.1) * share;
+        host.run(&["move", &format!("{x},{y}")]);
+    }
+    host.run(&["settle"]);
+    host.pause(600);
+    let bar = host.place("#infinite-canvas.dock");
+    assert!(
+        bar.0 + bar.2 > text.0 && bar.1 > text.1 && bar.1 < text.1 + text.3,
+        "the carried bar {bar:?} lies over the text {text:?}"
+    );
+    host.snapshot("a_tool_bar_carried_over_an_open_editor_is_drawn_above_it");
+    host.run(&["key", "Escape"]);
+    host.run(&["up"]);
+    host.close();
+}
