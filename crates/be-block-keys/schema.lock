@@ -9,6 +9,18 @@ struct ContactCard
   4 display_name
   5 email
 
+enum PairingMessage
+  1 Request
+  2 Reply
+
+struct PairingMessage#Reply
+  1 message
+  2 sealed
+
+struct PairingMessage#Request
+  1 message
+  2 device
+
 newtype RecoveryPublic
 
 newtype SigningPublic

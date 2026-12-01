@@ -866,28 +866,31 @@ impl RecoverySecret {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// What two devices pairing send each other through the server, which neither hashes nor signs:
+/// the SPAKE2 messages as they are, and the reply's secret sealed under the key they agree.
+/// Open, since the devices may run different builds: one a device does not know is ignored.
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub enum PairingMessage {
     Request {
-        #[serde(with = "serde_bytes")]
         message: Vec<u8>,
         device: String,
     },
     Reply {
-        #[serde(with = "serde_bytes")]
         message: Vec<u8>,
-        #[serde(with = "serde_bytes")]
         sealed: Vec<u8>,
     },
+    #[schema(unknown)]
+    Other(be_wasm_schema::UnknownVariant),
 }
 
 impl PairingMessage {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a pairing message always encodes")
+        be_wasm_schema::encode(self).expect("a pairing message always encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, KeyError> {
-        postcard::from_bytes(bytes).map_err(|_| KeyError::Pairing)
+        be_wasm_schema::decode(bytes).map_err(|_| KeyError::Pairing)
     }
 }
 

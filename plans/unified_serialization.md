@@ -114,7 +114,8 @@ became permanent at the first freeze is done, the rest is below.
    `KeptKind` until the protocol moves), what a notification seals (`Notification`), and contacts: the card a link seals (be-block-keys'
    `ContactCard`, with its keys `RecoveryPublic` and `SigningPublic`) and what the account's
    block keeps of one (`OwnContact`, `KeptContact`). Those also still in be-host-stack's serde
-   state keep serde beside `Schema` until it moves; the signed `NameCard` stays postcard. A
+   state keep serde beside `Schema` until it moves; the signed `NameCard` stays postcard. And what pairing devices send each other
+   (`PairingMessage`), an open enum, as devices may run different builds. A
    moved type inside a row still on serde travels as its bytes (be-block-client's refs.rs
    `schema_bytes`). An imported log entry (`ExportedEntry::sealed`) stays postcard: its hash is
    what its importer signs. What the model needs, which
