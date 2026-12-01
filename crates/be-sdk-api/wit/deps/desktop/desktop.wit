@@ -64,11 +64,6 @@ interface windows {
         /// first frame. A shell opens such a window filling its area, at
         /// `size` once restored.
         maximized: bool,
-        /// A shell opens the window hidden, for the person to show from its
-        /// list of windows: a host that captures windows (Windows) sets it,
-        /// since showing one starts capturing it; a compositor (Linux) shows
-        /// its windows at once.
-        opens-hidden: bool,
     }
 
     resource windows-watch {
@@ -88,6 +83,44 @@ interface windows {
         constructor();
         next: async func() -> list<open-program>;
     }
+
+    /// Answered only where the host shows no window or display until the person picks it
+    /// (Windows, where be-host owns none of them): true there. A shell then offers to add a
+    /// window or display (`pickable-windows-watch`, `pick`) and to stop showing one (`unpick`).
+    /// Where every program window is the host's own (a compositor), each is listed as it opens.
+    resource picks-windows-watch {
+        constructor();
+        next: async func() -> bool;
+    }
+
+    /// A window or display the host could show, in `pickable-windows-watch`.
+    record pickable-window {
+        /// The host's number for it while the watch is open.
+        id: u64,
+        kind: window-kind,
+        /// The window's title, or the display's name.
+        title: string,
+        /// As a `host-window`'s, so a shell can match a tab kept for its program.
+        program-id: string,
+    }
+
+    /// What can be picked: every window and display the host could show and does not yet,
+    /// displays first. The host looks for them only while some shell watches this, keeping the
+    /// list current; once none does it drops the list and stops whatever kept it, so open it
+    /// with `watch_while`, only while a picker shows. Answered where `picks-windows-watch` is.
+    resource pickable-windows-watch {
+        constructor();
+        next: async func() -> list<pickable-window>;
+    }
+
+    /// Shows the window or display numbered `id` in the open `pickable-windows-watch`, listing
+    /// it in `windows-watch`. A window answers `launch` as its `origin.launch`, so it fills the
+    /// tab kept under that launch id. Dropped once the watch has closed.
+    pick: async func(id: u64, launch: option<u64>);
+
+    /// Stops showing `window`, a window or display the host shows because it was picked or
+    /// its program was launched from the shell: it leaves `windows-watch`, with its dialogs.
+    unpick: async func(window: host-window-id);
 
     /// Whether the system keeps Super's chords for itself, as Windows does, so the
     /// shell's window keys use Ctrl+Alt in their place; answered only where it does.

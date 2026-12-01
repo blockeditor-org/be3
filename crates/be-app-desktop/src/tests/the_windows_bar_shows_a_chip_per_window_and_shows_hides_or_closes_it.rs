@@ -9,7 +9,6 @@ fn monitor_entry(id: u64, name: &str) -> TestWindow {
         program_id: String::new(),
         name: String::new(),
         size: Vec2::new(2560.0, 1440.0),
-        opens_hidden: true,
         ..host_window(id, false)
     }
 }
@@ -40,7 +39,10 @@ fn the_windows_bar_shows_a_chip_per_window_and_shows_hides_or_closes_it() {
     });
     fixture.settle();
     assert!(fixture.window_rect(1).is_some(), "a window is drawn");
-    assert!(fixture.window_rect(3).is_none(), "a display opens hidden");
+    assert!(
+        fixture.window_rect(3).is_some(),
+        "and so is a display, which the person picked to see"
+    );
     let block = fixture.test.test_ids();
     let block = block
         .iter()

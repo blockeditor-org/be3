@@ -70,6 +70,11 @@ struct Host {
     watcher: Arc<Watcher>,
     secure: bool,
     listed: bool,
+    /// Whether a shell's picker is open (`PickableWindowsWatch` watched), as last told the
+    /// watcher.
+    listing: bool,
+    /// The pickable list last published.
+    pickable: Arc<Vec<be_host_win32::Pickable>>,
 }
 
 thread_local! {
@@ -186,6 +191,17 @@ impl DesktopHost for Win32 {
             }
             Some(newly)
         });
+        let pickable = watcher.pickable();
+        let republish = HOST.with_borrow_mut(|host| {
+            let host = host.as_mut()?;
+            (!Arc::ptr_eq(&host.pickable, &pickable))
+                .then(|| std::mem::replace(&mut host.pickable, pickable.clone()))
+        });
+        if republish.is_some() && HOST.with_borrow(|host| host.as_ref().is_some_and(|host| host.listing)) {
+            be_host_base::watches::publish::<be_sdk_api::PickableWindowsWatch>(
+                &win32_map::pickable(&pickable),
+            );
+        }
         if newly_secure == Some(true) {
             eprintln!("be-host: Windows switched to the secure desktop");
             be_host_base::notices::report(win32_map::SECURE_DESKTOP.to_owned());
@@ -577,6 +593,7 @@ impl DesktopHost for Win32 {
         if !Win32::running() {
             return;
         }
+        pick_requests();
         let available = POWER.get().unwrap_or_else(|| {
             let available = win32_map::power_availability(be_host_win32::power_availability());
             POWER.set(Some(available));
@@ -617,7 +634,48 @@ fn spawn() {
         watcher,
         secure: false,
         listed: false,
+        listing: false,
+        pickable: Arc::new(Vec::new()),
     }));
+    // Nothing shows until the person picks it: the shell offers its picker.
+    be_host_base::watches::publish::<be_sdk_api::PicksWindowsWatch>(&true);
+}
+
+/// Lists what can be picked only while a shell's picker watches the list, and carries out the
+/// picks and unpicks the shell asks for.
+fn pick_requests() {
+    let Some(watcher) = watcher() else {
+        return;
+    };
+    // A row picked closes the picker, so its pick arrives with the watch closing: the watcher
+    // hears it while the listing still holds what it numbered, and drops one that came late.
+    for (id, launch) in be_host_base::watches::take_calls(be_sdk_api::requested::pick_window) {
+        watcher.pick(id, launch);
+    }
+    let listing = be_host_base::watches::watched::<be_sdk_api::PickableWindowsWatch>();
+    let changed = HOST.with_borrow_mut(|host| {
+        let host = host.as_mut()?;
+        (host.listing != listing).then(|| host.listing = listing)
+    });
+    if changed.is_some() {
+        eprintln!(
+            "be-host: {} listing Windows' windows and displays to pick from",
+            match listing {
+                true => "started",
+                false => "stopped",
+            }
+        );
+        watcher.set_listing(listing);
+        if !listing {
+            be_host_base::watches::publish::<be_sdk_api::PickableWindowsWatch>(&Vec::new());
+        }
+    }
+    for window in be_host_base::watches::take_calls(be_sdk_api::requested::unpick_window) {
+        let id = entry_id(window);
+        // A shown entry's captures stop as its tab goes; its popups' with it.
+        eprintln!("be-host: stopped showing entry {}", id.0);
+        watcher.unpick(id);
+    }
 }
 
 fn hotkey_refused(error: &be_host_win32::HotkeyError) {

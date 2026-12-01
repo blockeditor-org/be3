@@ -135,7 +135,7 @@ pub use desktop::{
     tray::{HostTrayItem, TrayClick, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle},
     types::HostImage,
     wifi::{WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus},
-    windows::{HostWindow, OpenProgram, WindowKind, WindowOrigin},
+    windows::{HostWindow, OpenProgram, PickableWindow, WindowKind, WindowOrigin},
 };
 pub use desktop_types::TrayMenuEntry;
 pub use guest::account::{
@@ -156,7 +156,9 @@ pub use guest::desktop::{
     screen_lock::ScreenLockedWatch,
     tray::TrayWatch,
     wifi::WifiWatch,
-    windows::{OpenProgramsWatch, SuperKeptWatch, WindowsWatch},
+    windows::{
+        OpenProgramsWatch, PickableWindowsWatch, PicksWindowsWatch, SuperKeptWatch, WindowsWatch,
+    },
 };
 
 mod accesskit_mirror;
