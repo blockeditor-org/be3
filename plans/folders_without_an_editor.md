@@ -8,6 +8,14 @@ every block with children gets it, not only folders.
 
 ## 1. Delete the folder app
 
+The folder app holds editors only (`folder` and `workspace`, each `edits` a type). The folder,
+workspace, view and file block types, with their children rules (`add`, `delete`, `replace`,
+`reorder`), are declared by be-app-workspace (workspace-ui) and built by `crates/be-type-workspace`,
+and stay. Before the app goes, check that the file tree already does what its editor did for a
+person, and add what it lacks there: dropping files and blocks onto a folder
+(`be-app-workspace-index/src/root/drop.rs`), renaming an entry in place from its row menu, and
+adding and reordering entries.
+
 - Delete `crates/be-app-workspace-index` (its `folder` and `workspace` editors) and every place
   that stages, names or tests it: BUCK and apps.bzl lists, the dev workspace's apps, host tests,
   be-root and workspace-ui code that asks for it, and the guides that name it
