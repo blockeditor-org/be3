@@ -246,11 +246,17 @@ def _be_test_impl(ctx: AnalysisContext) -> list[Provider]:
     info = TestRunInfo(flakes = flakes, runs = runs, **fields)
     command = cmd_args(launcher, "--", info.command, hidden = info.hidden)
     sub_targets["command"] = [_command(ctx, info)]
-    remote = not (ctx.attrs.local or LOCAL_BUILD)
-    return [
+    providers = [
         info,
         DefaultInfo(default_outputs = ctx.attrs.harness[DefaultInfo].default_outputs, sub_targets = sub_targets),
-    ] + inject_test_run_info(
+    ]
+    if ctx.attrs.parts:
+        # buck2 test runs a run_apart test as its parts, which be_test names in
+        # its tests attribute, each as a test of its own, side by side: all
+        # of them in one process outlast buck2 test's time limit.
+        return providers
+    remote = not (ctx.attrs.local or LOCAL_BUILD)
+    return providers + inject_test_run_info(
         ctx,
         ExternalRunnerTestInfo(
             command = [command],
@@ -306,5 +312,7 @@ _be_test = rule(
 # A test, which ./scripts/verify runs ([tests] or [app-tests],
 # buck/dev/verify.bxl) wherever it is, on its default_target_platform if it
 # names one: a crate's :test, a part of one (part_of, its :test), or any other.
+# A test with parts is no test of its own under buck2 test, which runs its
+# parts instead (the tests attribute, which buck2 test follows).
 def be_test(name, part_of = None, **kwargs):
-    _be_test(name = name, **kwargs)
+    _be_test(name = name, tests = list(kwargs.get("parts", {}).values()), **kwargs)
