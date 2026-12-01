@@ -25,8 +25,9 @@ fn kept_edits(shared: &Shared, block: Uuid) -> usize {
 /// A block reopened offline after a crash holds an edit its journal says the server ordered,
 /// which no seal holds, and one the device kept that the server never answered. Reconnecting,
 /// its made-up session seals what it holds while its join is on its way (held here once the
-/// server answered), and an edit is made meanwhile, which waits behind the kept one; a flush
-/// then sends the seal before the replica takes the join's answer. The seal counts the server's
+/// server answered), and an edit is made meanwhile, which waits behind the kept one; the seal
+/// reaches the server (as the connection allows, or by a flush) before the replica takes the
+/// join's answer. The seal counts the server's
 /// order, so the journal the server answered reaches it: once the join goes on, each edit
 /// lands once, none lost and none applied twice.
 #[test]
@@ -77,20 +78,35 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
             .is_some_and(|peer| !peer.pending_commits(block).is_empty())
     });
     let sealed = pending_commits(block);
+    let seal = *sealed.last().expect("a seal waits");
     add(block, 8);
     wait_for_count(block, 15);
     // Asked to seal on its own, by its timer and a flush, it seals nothing more: the edit waits
-    // behind the one kept from before the crash, which the server may hold already. The flush
-    // sends the seal, so the server's head moves past the journal its answer holds.
+    // behind the one kept from before the crash, which the server may hold already. The seal
+    // itself may go to the server at any time, the connection being up (the drain the
+    // reconnection started may take it), so what is read is that the device made nothing past
+    // it, not whether it still waits.
     harness
         .clock
         .advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
-    assert_eq!(
-        pending_commits(block),
-        sealed,
-        "the timer seals nothing more"
+    let (head, waiting) = crate::wait_until("read what the device made", |shared| {
+        let peer = shared.peer.as_ref()?;
+        Some((peer.local_head(block), peer.pending_commits(block)))
+    });
+    assert_eq!(head, Some(seal), "the timer seals nothing more");
+    assert!(
+        waiting.iter().all(|commit| sealed.contains(commit)),
+        "the timer seals nothing more: {waiting:?} waits beside {sealed:?}"
     );
+    // The flush sends the seal if it still waits, so the server's head moves past the journal
+    // its answer holds before the join goes on.
     flush();
+    wait_until("the server took the seal", |shared| {
+        shared
+            .peer
+            .as_ref()
+            .is_some_and(|peer| peer.known_remote_head(block) == Some(seal))
+    });
 
     resume.notify_one();
     wait_until("rejoined and sent what this device kept", |shared| {
