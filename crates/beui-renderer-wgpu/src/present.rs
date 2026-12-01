@@ -268,6 +268,7 @@ impl Gpu {
     }
 }
 
+// unsafe(ffi)
 /// While a window is resized live, the layer wgpu makes on macOS stretches its last frame to
 /// the new size (`kCAGravityResize`, its default) until the next one is drawn. Top left keeps
 /// it at the corner as it was, as X11 does (beui-platform-winit's `backdrop.rs`).

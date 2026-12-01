@@ -663,7 +663,11 @@ fn FlightItem(id: ItemId, motion: Motion, canvas_rect: ReadSignal<Rect>) -> Canv
         // A flight is in the frame's points; the overlay canvas is the table canvas's.
         let corner = canvas_rect.get().min.to_vec2();
         flight
-            .with(|flight| flight.as_ref().map(|flight| flight.rect(now).translate(-corner)))
+            .with(|flight| {
+                flight
+                    .as_ref()
+                    .map(|flight| flight.rect(now).translate(-corner))
+            })
             .unwrap_or(Rect::ZERO)
     });
     let draw = move || {

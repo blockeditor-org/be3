@@ -62,7 +62,12 @@ fn a_canvas_that_moves_after_the_first_frame_has_its_items_right_in_that_frame()
     let item = Rect::from_min_size(pos2(120.0, 90.0), Vec2::new(40.0, 20.0));
     assert_eq!(test.rect_of("moving.item"), item);
 
-    BAR_SHOWN.with(|shown| shown.get().expect("the editor built its bar signal").set(true));
+    BAR_SHOWN.with(|shown| {
+        shown
+            .get()
+            .expect("the editor built its bar signal")
+            .set(true)
+    });
     test.step(Vec::new());
 
     assert_eq!(
