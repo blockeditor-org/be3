@@ -57,6 +57,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         renaming,
         tree_api: tree_ref,
         arrangements,
+        tile_focus: create_signal(None),
     };
     let rows = tree.rows();
     let focused_block = editor.focused_block();

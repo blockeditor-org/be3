@@ -117,11 +117,12 @@ impl Sort {
     /// keep the container's order.
     pub(crate) fn apply(self, blocks: &mut [BlockInfo], types: &dyn BlockTypes) {
         let name = |block: &BlockInfo| block.label(types).name.to_lowercase();
+        // A kind with no name sorts after every named one.
         let kind = |block: &BlockInfo| {
             types
                 .display_name(block.block_type)
-                .unwrap_or_default()
-                .to_lowercase()
+                .map(str::to_lowercase)
+                .map_or((true, String::new()), |name| (false, name))
         };
         match self {
             Self::BlockOrder => {}
@@ -180,9 +181,18 @@ impl Arrangements {
         Self { by_container }
     }
 
-    /// Every container's arrangement but the default ones, as they change.
-    pub(crate) fn all(&self) -> HashMap<Uuid, Arrangement> {
-        self.by_container.get()
+    /// The containers listed sorted and their sorts, as they change: a display chosen changes
+    /// no row.
+    pub(crate) fn sorts(&self) -> Memo<HashMap<Uuid, Sort>> {
+        let by_container = self.by_container;
+        create_memo(move || {
+            by_container.with(|all| {
+                all.iter()
+                    .filter(|(_, arranged)| arranged.sort != Sort::BlockOrder)
+                    .map(|(id, arranged)| (*id, arranged.sort))
+                    .collect()
+            })
+        })
     }
 
     /// Container `id`'s arrangement, as it changes.
@@ -219,20 +229,25 @@ impl Arrangements {
 #[component]
 pub(crate) fn ArrangeItems(
     arrangements: Arrangements,
-    id: Uuid,
+    id: Memo<Option<Uuid>>,
     on_display: Callback<Display>,
 ) -> Children<MenuItem> {
+    // The container is read as it is chosen, so a menu kept while the files zoom from one
+    // block to another acts on the one zoomed into.
+    let arranged = move || id.get().map(|id| arrangements.of(id)).unwrap_or_default();
     let displays = view! {
         <ForEach value={move || Display::ALL.to_vec()}>|display: Display|
             <MenuItem
                 label={display.label()}
                 glyph={display.glyph()}
                 radio=true
-                checked={move || Some(arrangements.of(id).display == display)}
+                checked={move || Some(arranged().display == display)}
                 @test_id={format!("file-tree.display.{}", display.named())}
                 on_click={move || {
-                    arrangements.show(id, display);
-                    on_display.call(display);
+                    if let Some(id) = id.get_untracked() {
+                        arrangements.show(id, display);
+                        on_display.call(display);
+                    }
                 }}
             />
         </ForEach>
@@ -244,9 +259,13 @@ pub(crate) fn ArrangeItems(
                 glyph={sort.glyph()}
                 radio=true
                 separated={sort == Sort::BlockOrder}
-                checked={move || Some(arrangements.of(id).sort == sort)}
+                checked={move || Some(arranged().sort == sort)}
                 @test_id={format!("file-tree.sort.{}", sort.named())}
-                on_click={move || arrangements.sort(id, sort)}
+                on_click={move || {
+                    if let Some(id) = id.get_untracked() {
+                        arrangements.sort(id, sort);
+                    }
+                }}
             />
         </ForEach>
     };

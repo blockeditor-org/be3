@@ -263,8 +263,8 @@ fn Location(zoom: Zoom, focus: ReadSignal<Focus>, arrangements: Arrangements) ->
                 </Text>
             </ListItem>
             <Spacer />
-            <Show value={id}>|id: ReadSignal<Uuid>|
-                <ViewButton arrangements id={id.get_untracked()} />
+            <Show value={move || id.with(Option::is_some)}>
+                <ViewButton arrangements id />
             </Show>
         </List>
     }
@@ -300,8 +300,11 @@ fn CrumbFace(handle: unstyled::ButtonHandle) -> NodeId {
 /// How the block zoomed into lists its children, chosen from a menu whose button shows the
 /// display it has.
 #[component]
-fn ViewButton(arrangements: Arrangements, id: Uuid) -> NodeId {
-    let glyph = create_memo(move || Some(arrangements.of(id).display.glyph()));
+fn ViewButton(arrangements: Arrangements, id: Memo<Option<Uuid>>) -> NodeId {
+    let glyph = create_memo(move || {
+        let display = id.get().map(|id| arrangements.of(id).display);
+        Some(display.unwrap_or_default().glyph())
+    });
     view! {
         <MenuButton
             label="View"
