@@ -30,6 +30,9 @@ const LONGEST_RETRY: Duration = Duration::from_secs(30);
 /// lock between hosts, and a claim takes it at once, so a host first waits on a new holder's
 /// presence to say whether it is another host before taking the lease from it.
 pub(crate) const CLAIM_INTERVAL: Duration = Duration::from_secs(3);
+/// The most messages a host keeps while it holds the lease but has yet to take over
+/// (`Host::held`): the oldest go first.
+const MOST_HELD: usize = 256;
 /// How long a host waits on a new holder whose presence has not arrived before claiming
 /// anyway: every replica sends its presence to each client it sees join, so this is only for
 /// one that never does. It is also how long it leaves the lease to another host before it by
@@ -446,13 +449,20 @@ impl Host {
     }
 
     fn answer<S: ObjectStore + 'static>(&mut self, session: &mut Hosted<S>) -> Result<(), String> {
+        // Only a member that may edit types into the shell, and only what such a member sent is
+        // passed on: a host passing a message on sends it as itself (`pass_held`).
+        let editors = session.editors();
         self.held.extend(
             session
                 .take_messages()
                 .into_iter()
-                .filter(|message| message.channel == TerminalMessage::ID)
+                .filter(|message| {
+                    message.channel == TerminalMessage::ID && editors.contains(&message.from)
+                })
                 .map(|message| message.payload),
         );
+        let over = self.held.len().saturating_sub(MOST_HELD);
+        self.held.drain(..over);
         self.pass_held(session)
     }
 
@@ -468,7 +478,8 @@ impl Host {
         if self.held.is_empty() {
             return Ok(());
         }
-        if self.writing {
+        // It may have lost the lease in the wake that brought these, before `step` heard it.
+        if self.writing && session.is_holder() {
             for payload in std::mem::take(&mut self.held) {
                 if let Some(decoded) = TerminalMessage::decode(&payload) {
                     self.receive(session, decoded)?;
