@@ -8,7 +8,7 @@ use beui_view::types::Track;
 use beui_view::types::icons::Glyph;
 use beui_view::types::{Key, KeyPress, PointerPress, Pos2};
 
-use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
+use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingFocus, RovingOptions};
 use crate::typeahead::Typeahead;
 use beui_view::measure::measure;
 use beui_view::primitives::*;
@@ -391,7 +391,7 @@ pub(crate) fn MenuList(
         RovingOptions {
             disabled: Some(Func::new(move |at: Focus| stop_disabled(rows, at))),
             focus_disabled: true,
-            controlled: true,
+            focus: RovingFocus::Controlled,
             ..RovingOptions::default()
         },
     );

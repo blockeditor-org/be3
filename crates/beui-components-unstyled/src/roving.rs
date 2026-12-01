@@ -60,23 +60,13 @@ pub struct RovingOptions<K: 'static> {
     /// Whether a disabled item still takes the focus, as a menu's does: the Tab stop, the
     /// arrows and the hand-off reach it, though it still ignores presses and typing skips it.
     pub focus_disabled: bool,
-    /// Whether only the composite writes the focus (`focus`, `go`, `navigate`, `typeahead`): an
-    /// item that takes the keyboard on its own (a press on it, Tab onto it, the keyboard handed
-    /// back to it as a submenu closes) does not move it. A menu's, whose pointer and keys say
-    /// which item has it. It governs an item taking the keyboard; `hand_off` one losing it.
-    pub controlled: bool,
+    /// Who writes the focus.
+    pub focus: RovingFocus<K>,
     /// Whether the focused item taken away hands the focus to the enabled item now in its place
     /// (on by default), as a list a row is deleted from keeps the keyboard. Off for tabs, which
     /// carry the keyboard with them to another bar: the focus is then left to wherever the
-    /// keyboard goes. It governs an item losing the keyboard, so it holds with `controlled` too.
+    /// keyboard goes. It governs an item losing the keyboard, whoever writes the focus.
     pub hand_off: bool,
-    /// The signal the focus lives in, where the composite's owner holds it (a search list's
-    /// highlight, which its caller binds); else the `Roving` makes its own.
-    pub focus: Option<Signal<Option<K>>>,
-    /// Whether the keyboard stays on another control (a search field) that names the focused
-    /// item as its active descendant: the items never take the keyboard, by Tab, a press or the
-    /// focus, and the focus is a highlight the composite alone moves.
-    pub active_descendant: bool,
     /// Told the item the arrow keys or typing moved the focus to, for a composite whose
     /// selection follows the focus (tabs, a radio group).
     pub follow: Callback<K>,
@@ -87,14 +77,35 @@ impl<K> Default for RovingOptions<K> {
         Self {
             disabled: None,
             focus_disabled: false,
-            controlled: false,
+            focus: RovingFocus::Items,
             hand_off: true,
-            focus: None,
-            active_descendant: false,
             follow: Callback::empty(),
         }
     }
 }
+
+/// Who writes a composite's focus.
+pub enum RovingFocus<K: 'static> {
+    /// The items too: one that takes the keyboard (a press on it, Tab onto it) moves the focus
+    /// to it, as well as the composite (`focus`, `go`, `navigate`, `typeahead`).
+    Items,
+    /// The composite alone: an item that takes the keyboard on its own (a press, Tab, the
+    /// keyboard handed back to it as a submenu closes) does not move the focus. A menu's,
+    /// whose pointer and keys say which item has it.
+    Controlled,
+    /// The composite alone, into the owner's signal, as a highlight: the keyboard stays on
+    /// another control (a search field) that names the highlighted item as its active
+    /// descendant, and the items never take it, by Tab, a press or the focus.
+    ActiveDescendant(Signal<Option<K>>),
+}
+
+impl<K> Clone for RovingFocus<K> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<K> Copy for RovingFocus<K> {}
 
 /// How a composite's items are laid out, which says what the arrow keys do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -143,13 +154,15 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         let RovingOptions {
             disabled,
             focus_disabled,
-            controlled,
+            focus: writes,
             hand_off,
-            focus,
-            active_descendant,
             follow,
         } = options;
-        let focus = focus.unwrap_or_else(|| create_signal(None::<K>));
+        let (focus, controlled, active_descendant) = match writes {
+            RovingFocus::Items => (create_signal(None::<K>), false, false),
+            RovingFocus::Controlled => (create_signal(None::<K>), true, false),
+            RovingFocus::ActiveDescendant(highlight) => (highlight, true, true),
+        };
         let enabled = move |key: &K| {
             focus_disabled || disabled.is_none_or(|disabled| !disabled.call(key.clone()))
         };
@@ -182,29 +195,10 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
                 roving.typeahead.value().borrow_mut().clear();
             }
         });
-        // Where the focused item is, however the focus got there (an item taking it, `focus`,
-        // `go`) and as items are put in or taken out before it. A focused item taken away
-        // takes the place of the first item after it that stays, counting only the items
-        // before it that stay too.
-        let before: Stored<RefCell<Vec<K>>> = store(RefCell::default());
-        create_effect(move || {
-            let held = focus.get();
-            keys.with(|keys| {
-                let found = held
-                    .as_ref()
-                    .and_then(|held| keys.iter().position(|key| key == held));
-                let was = before.with(|before| std::mem::replace(&mut *before.borrow_mut(), keys.clone()));
-                let at = found.or_else(|| {
-                    let held = held.as_ref()?;
-                    let old = was.iter().position(|key| key == held)?;
-                    let staying: HashSet<&K> = keys.iter().collect();
-                    Some(was[..old].iter().filter(|key| staying.contains(key)).count())
-                });
-                if let Some(at) = at {
-                    roving.at.set(at);
-                }
-            });
-        });
+        // An active descendant's items never hold the keyboard, so none hands it on.
+        if !active_descendant {
+            keep_place(roving);
+        }
         roving
     }
 
@@ -505,6 +499,44 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
     }
 }
 
+/// Keeps `roving`'s `at` where the focused item is, however the focus got there (an item
+/// taking it, `focus`, `go`), and as items are put in or taken out before it. A focused item
+/// taken away takes the place of the first item after it that stays, counting only the items
+/// before it that stay too.
+fn keep_place<K: Clone + Eq + Hash + 'static>(roving: Roving<K>) {
+    let (keys, focus) = (roving.keys, roving.focus);
+    create_effect(move || {
+        let held = focus.get();
+        let found = keys.with_untracked(|keys| {
+            held.as_ref()
+                .and_then(|held| keys.iter().position(|key| key == held))
+        });
+        if let Some(at) = found {
+            roving.at.set(at);
+        }
+    });
+    // The keys as they were, to count the items before a focused one taken away.
+    let before: Stored<RefCell<Vec<K>>> = store(RefCell::default());
+    create_effect(move || {
+        keys.with(|keys| {
+            let was = before.with(|before| std::mem::replace(&mut *before.borrow_mut(), keys.clone()));
+            let Some(held) = focus.get_untracked() else {
+                return;
+            };
+            let at = match keys.iter().position(|key| *key == held) {
+                Some(at) => Some(at),
+                None => was.iter().position(|key| *key == held).map(|old| {
+                    let staying: HashSet<&K> = keys.iter().collect();
+                    was[..old].iter().filter(|key| staying.contains(key)).count()
+                }),
+            };
+            if let Some(at) = at {
+                roving.at.set(at);
+            }
+        });
+    });
+}
+
 /// What a `CompositeItem`'s face is drawn from: the same state a `ButtonHandle` gives.
 #[derive(Clone, Copy)]
 pub struct CompositeItemHandle {
@@ -683,7 +715,11 @@ where
             cursor
             on_focus_change={move |now: bool| {
                 has_focus.set(now);
-                roving.track(&blur_key, now);
+                // An active descendant's highlight is the composite's alone: a click's focus or
+                // blur (the HTML core's) leaves it.
+                if !roving.active_descendant {
+                    roving.track(&blur_key, now);
+                }
             }}
             on_activate={key_click}
             on_click_at={move |press: PointerPress| match (press_clicks, press.clicks >= 2 && !on_activate.is_empty()) {

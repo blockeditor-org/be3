@@ -3,7 +3,7 @@ use crate::native::with_reactive_scope;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::unstyled::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,
 };
 use accesskit::Role;
 
@@ -33,7 +33,7 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
             create_memo(move || sent.get()),
             create_memo(|| None),
             RovingOptions {
-                controlled: true,
+                focus: RovingFocus::Controlled,
                 ..RovingOptions::default()
             },
         );
