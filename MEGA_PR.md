@@ -238,6 +238,7 @@ Landed on 2026-11-24:
 - `host-adapter-4g7g2e`: more of be-host's UI under the root: whole grafts of left-out surfaces, the frame-taking child's view, placed-window focus memory, one focus path (the root walks reports and relays them as its shell's), system Back to the topmost screen, the more card.
 - `datetime-out-of-unstyled`: dates live in be-lib-datetime (no clock; callers read the frame's wall clock), so be-tool-cli and be-sdk-ui-database no longer depend on beui; the unstyled check's datetime exception is gone.
 - `host-adapter-5e1c-5e1d`: an instance's block serving is its own Serving (own mail desk, the ServingHost trait for what the host keeps) and moves into be-host-blocks.
+- `unified-serialization-prototype`: be-wasm-schema (one format of our own with a schema.lock, a must-understand bit, fixed-width one-copy encoding, a nesting limit and a fuzz target) and its plans: unified_serialization, a_component_model_boundary (the wasm boundary in WIT, answered in the canonical ABI), deferred/compression. Nothing uses it yet.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
