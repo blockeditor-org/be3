@@ -135,7 +135,10 @@ impl Surfaces {
             shown = Some(drawing);
             view! {
                 <beui::styled::Root title="be-host">
-                    <Drawing @test_id={SHOWN} draw={move || beui::native::draw_gpu(drawing.get())} />
+                    <Drawing
+                        @test_id={SHOWN}
+                        draw={move || beui::native::draw_gpu(drawing.get())}
+                    />
                 </beui::styled::Root>
             }
         });

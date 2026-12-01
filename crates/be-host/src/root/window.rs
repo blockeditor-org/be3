@@ -270,7 +270,10 @@ impl Paints for ShownLayers {
                         &std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default(),
                         (layer.id.0, index),
                     );
-                    painted.push((placed, std::borrow::Cow::Owned(texture_painting(key, pixels))));
+                    painted.push((
+                        placed,
+                        std::borrow::Cow::Owned(texture_painting(key, pixels)),
+                    ));
                 }
                 continue;
             }

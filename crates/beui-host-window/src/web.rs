@@ -136,7 +136,9 @@ pub async fn automate(
         drive::Reply::Image { .. } => {
             Err("the browser takes screenshots itself: use drive shot".into())
         }
-        drive::Reply::Painting(bytes) => Ok(web_sys::js_sys::Uint8Array::from(bytes.as_slice()).into()),
+        drive::Reply::Painting(bytes) => {
+            Ok(web_sys::js_sys::Uint8Array::from(bytes.as_slice()).into())
+        }
     }
 }
 
