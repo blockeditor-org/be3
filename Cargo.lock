@@ -1235,18 +1235,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-app-workspace-index"
-version = "0.1.0"
-dependencies = [
- "be-sdk-beui",
- "be-sdk-test",
- "be-type-example-counter",
- "be-type-workspace",
- "beui",
- "uuid",
-]
-
-[[package]]
 name = "be-block"
 version = "0.1.0"
 dependencies = [

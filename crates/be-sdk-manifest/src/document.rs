@@ -136,7 +136,9 @@ pub struct BlockTypeDocument {
     /// Which structural edits from the file tree the type takes (`Root::child_edit`).
     #[serde(default)]
     pub children: ChildOperations,
-    /// What the file tree does on a press: open the block, or `Zoom` into it (a folder).
+    /// What a press on a block does: open it in its editor, or `Zoom` for a container with no
+    /// editor of its own (a folder, a workspace): the file tree zooms into it, and opening it
+    /// anywhere else (quick open, a card) reveals it in the files rather than a tab.
     #[serde(default)]
     pub press: Press,
     /// The app's type module. Every type of an app names the same one, which the host runs

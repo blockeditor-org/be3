@@ -10,7 +10,10 @@ use be_sdk_beui::{
 };
 use uuid::Uuid;
 
-use super::model::{Graph, Pick, PickAction, PickError, PickOutcome, PickTree, Tree, TreeRow};
+use super::model::{
+    Graph, Pick, PickAction, PickError, PickOutcome, PickTree, Tree, TreeRow, made_here,
+};
+use be_type_workspace::FolderContent;
 
 struct State {
     handles: RefCell<HashMap<Uuid, BlockList>>,
@@ -212,6 +215,16 @@ impl Picker {
         {
             held.error = Some(error);
             return self.resolve(PickOutcome::Open(Box::new(held)));
+        }
+        // A folder is made here, empty, where an import would land, and answered as one is.
+        if let PickAction::Make(template) = &action
+            && made_here(template)
+        {
+            let made = self
+                .editor
+                .blocks()
+                .create(&FolderContent::default(), held.import_parent());
+            return self.resolve(held.imported(Ok(Some((made, template.block_type))), false));
         }
         match held.act(action) {
             PickOutcome::Open(mut held) => {

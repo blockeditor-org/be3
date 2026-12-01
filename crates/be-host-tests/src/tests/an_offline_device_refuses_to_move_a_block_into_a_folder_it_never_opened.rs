@@ -10,7 +10,7 @@ fn an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened() {
     let mut laptop = HostTest::device(&dev);
     let mut phone = laptop.another_device();
 
-    start_adding_to_my_files(&mut laptop, "Folder");
+    start_adding_folder_to_my_files(&mut laptop);
     laptop.type_text("Archive");
     laptop.key("Enter");
     laptop.wait("TreeItem \"Archive\"");
@@ -40,7 +40,7 @@ fn an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened() {
     phone.synced();
     laptop.wait("TreeItem \"Recipes\"");
     laptop.click("TreeItem \"Archive\"");
-    laptop.wait("#folder.empty");
+    laptop.wait("Nothing here yet");
     phone.close();
     laptop.close();
 }

@@ -34,8 +34,19 @@ nothing in the organization but its own settings (decisions/a_guest_makes_only_i
 A row whose block has
 something unread (`BlockInfo::unread`, a chat's new messages) carries its count
 as a badge at its end, as a messaging app's conversation list does. Pressing a folder,
-workspace or section zooms into it rather than opening it. The folder editor
-is `crates/be-app-workspace-index`.
+workspace or section zooms into it rather than opening it.
+
+A folder or a workspace block is only a container: it has no editor (its type's `press` is
+`Zoom`, be-sdk-manifest's `BlockTypeDocument`). Opened anywhere without an editor asked for
+(quick open, a card, a link's row, a picker's answer), the workspace shell (be-sdk-shell's
+`Workspace::reveal`) opens no tab: it brings the files forward and reports the container as
+the focus until another block's tab is shown, and the files reveal its row, selected, and open
+it. Only an editor asked for by id (the debug editor, `be-app-example-block-debug`, from Open
+with) shows one in a tab. The picker makes a folder itself, empty, where an import would land
+(`made_here`), so making one opens nothing and the files name it in place. The files pane is
+also how a person fills one: blocks carried in from a tab or a card drop into a folder's row
+(moved, or linked with the link modifier, or copied), rows are carried between and among
+folders, and a row's menu renames it in place.
 
 A picker places a new block where it is asked. A block made without a place
 the person chose goes to Unfiled: a pick with no place (whether it makes the
