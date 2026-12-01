@@ -36,7 +36,7 @@ pub struct Roving<K: 'static> {
     nodes: Stored<RefCell<HashMap<K, NodeRef>>>,
     disabled: Option<Func<K, bool>>,
     focus_disabled: bool,
-    sent_only: bool,
+    controlled: bool,
     hand_off: bool,
     follow: Callback<K>,
     /// The window's size, a page where no scroll is around the items.
@@ -59,12 +59,15 @@ pub struct RovingOptions<K: 'static> {
     /// Whether a disabled item still takes the focus, as a menu's does: the Tab stop, the
     /// arrows and the hand-off reach it, though it still ignores presses and typing skips it.
     pub focus_disabled: bool,
-    /// Whether the focus goes only where the composite sends it: an item that takes the
-    /// keyboard on its own (pressed, or handed the keyboard back as a submenu closes) does not
-    /// move it. A menu's, whose pointer and keys say which item has it.
-    pub sent_only: bool,
-    /// Whether the focused item taken away hands the focus to the item now in its place (on by
-    /// default). Off for tabs, which carry the keyboard with them to another bar.
+    /// Whether only the composite writes the focus (`focus`, `go`, `navigate`, `typeahead`): an
+    /// item that takes the keyboard on its own (a press on it, Tab onto it, the keyboard handed
+    /// back to it as a submenu closes) does not move it. A menu's, whose pointer and keys say
+    /// which item has it. It governs an item taking the keyboard; `hand_off` one losing it.
+    pub controlled: bool,
+    /// Whether the focused item taken away hands the focus to the enabled item now in its place
+    /// (on by default), as a list a row is deleted from keeps the keyboard. Off for tabs, which
+    /// carry the keyboard with them to another bar: the focus is then left to wherever the
+    /// keyboard goes. It governs an item losing the keyboard, so it holds with `controlled` too.
     pub hand_off: bool,
     /// Told the item the arrow keys or typing moved the focus to, for a composite whose
     /// selection follows the focus (tabs, a radio group).
@@ -76,7 +79,7 @@ impl<K> Default for RovingOptions<K> {
         Self {
             disabled: None,
             focus_disabled: false,
-            sent_only: false,
+            controlled: false,
             hand_off: true,
             follow: Callback::empty(),
         }
@@ -130,7 +133,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         let RovingOptions {
             disabled,
             focus_disabled,
-            sent_only,
+            controlled,
             hand_off,
             follow,
         } = options;
@@ -156,7 +159,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             nodes: store(RefCell::default()),
             disabled,
             focus_disabled,
-            sent_only,
+            controlled,
             hand_off,
             follow,
             window: use_viewport_size(),
@@ -166,16 +169,23 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
                 roving.typeahead.value().borrow_mut().clear();
             }
         });
-        // Items put in or taken out before the focused one move it.
+        // Where the focused item is, however the focus got there (an item taking it, `focus`,
+        // `go`) and as items are put in or taken out before it. A focused item taken away
+        // keeps the place it had.
         create_effect(move || {
+            let held = focus.get();
             keys.with(|keys| {
-                let held = focus.get_untracked();
                 if let Some(at) = held.and_then(|held| keys.iter().position(|key| *key == held)) {
                     roving.at.set(at);
                 }
             });
         });
         roving
+    }
+
+    /// The items, in order.
+    pub fn keys(&self) -> Memo<Vec<K>> {
+        self.keys
     }
 
     /// The item with the keyboard, or that it was sent to, read tracked.
@@ -214,15 +224,12 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
     /// away hands it to the enabled item now in its place (or the nearest before it), as a
     /// list a row is deleted from keeps the keyboard (with `RovingOptions::hand_off`).
     pub(crate) fn track(&self, key: &K, has_focus: bool) {
-        let keys = self.keys.get_untracked();
-        if has_focus && self.sent_only {
+        if has_focus && self.controlled {
             return;
         }
+        let keys = self.keys.get_untracked();
         if has_focus {
             self.focus.set(Some(key.clone()));
-            if let Some(at) = keys.iter().position(|held| held == key) {
-                self.at.set(at);
-            }
             return;
         }
         if self.focus.get_untracked().as_ref() != Some(key) {

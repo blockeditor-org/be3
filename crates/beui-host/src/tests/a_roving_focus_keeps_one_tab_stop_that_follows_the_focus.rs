@@ -17,6 +17,8 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
     let keys = create_signal(vec![0usize, 1, 2, 3]);
     let selected = create_signal(Some(2usize));
     let held = StoredCell::new(None::<Roving<usize>>);
+    let sent = create_signal(vec![0usize, 1, 2, 3]);
+    let controlled = StoredCell::new(None::<Roving<usize>>);
     let document = build_node(move || {
         let roving = Roving::new(
             create_memo(move || keys.get()),
@@ -27,7 +29,17 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
             },
         );
         held.set(Some(roving));
+        let menu = Roving::new(
+            create_memo(move || sent.get()),
+            create_memo(|| None),
+            RovingOptions {
+                controlled: true,
+                ..RovingOptions::default()
+            },
+        );
+        controlled.set(Some(menu));
         view! {
+            <List spacing=4.0>
             <List direction=Direction::Horizontal spacing=4.0>
                 <ForEach value={keys}>|key: usize| {
                     view! {
@@ -47,6 +59,18 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
                     }</CompositeItem>
                     }
                 }</ForEach>
+            </List>
+            <List direction=Direction::Horizontal spacing=4.0>
+                <ForEach value={sent}>|key: usize| {
+                    view! {
+                    <CompositeItem roving={menu} item_key=key role=Role::MenuItem>|_: CompositeItemHandle| {
+                        view! {
+                            <Frame width=40.0 height=40.0 />
+                        }
+                    }</CompositeItem>
+                    }
+                }</ForEach>
+            </List>
             </List>
         }
     });
@@ -98,4 +122,16 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
     assert!(stop(4), "with the selected item gone the first is the Tab stop");
     with_reactive_scope(harness.document_mut(), || selected.set(Some(0)));
     assert!(stop(0), "with no focus the selected item is the Tab stop");
+
+    let menu = controlled.get().expect("the controlled roving");
+    with_reactive_scope(harness.document_mut(), || menu.focus(Some(2)));
+    harness.frame(Vec::new());
+    with_reactive_scope(harness.document_mut(), || sent.set(vec![0, 1, 3]));
+    harness.frame(Vec::new());
+    harness.frame(Vec::new());
+    assert_eq!(
+        untrack(|| menu.focused()),
+        Some(3),
+        "a focus only the composite writes hands on from where it was sent"
+    );
 }

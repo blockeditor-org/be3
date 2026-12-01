@@ -113,9 +113,11 @@ the menu's typeahead. `MenuRow`, `MenuTile` and `MenuBackRow` are built on it, a
 stop while no item has the focus) and whose `None` is `Focus::Away`. Disabled menu items keep
 the focus, as the APG has them: `RovingOptions::focus_disabled` lets the Tab stop, the arrows
 and the hand-off reach a disabled item, which still ignores presses and which typing skips.
-`RovingOptions::sent_only` keeps the focus where the menu sends it: a row handed the keyboard
-back as a submenu closes does not take the focus from the row the pointer has moved to, as the
-old `focus_request` buttons did not. The menu keeps its own arrow keys (rows that wrap, grids of tiles among them, Left and Right
+`RovingOptions::controlled` lets only the menu write the focus: a row that takes the keyboard on
+its own (handed it back as a submenu closes, pressed, tabbed onto) does not move it, as the old
+`focus_request` buttons did not. It differs from `hand_off` (off for `Choice`'s tabs), which is
+about the focused item being taken away; a controlled menu still hands the focus on then, from
+the place the focus was last sent to. The menu keeps its own arrow keys (rows that wrap, grids of tiles among them, Left and Right
 into submenus and groups), as the treemap does. An entry's role is read once, when it is
 built: `checked` turning from `None` to `Some` does not make a plain item a checkbox item.
 

@@ -140,7 +140,10 @@ pub fn MenuItem(
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = None)] glyph_color: Prop<Option<beui_view::types::Color>>,
     #[prop(default = String::new())] detail: Prop<String>,
-    #[prop(default = None)] checked: Prop<Option<bool>>,
+    /// Whether a checkbox or radio item is checked; `None` for a plain item. `Some` or `None`
+    /// for the item's life: its row's role is read once, when it is built.
+    #[prop(default = None)]
+    checked: Prop<Option<bool>>,
     #[prop(default = false)] radio: bool,
     #[prop(default = String::new())] shortcut: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
@@ -388,7 +391,7 @@ pub(crate) fn MenuList(
         RovingOptions {
             disabled: Some(Func::new(move |at: Focus| stop_disabled(rows, at))),
             focus_disabled: true,
-            sent_only: true,
+            controlled: true,
             ..RovingOptions::default()
         },
     );
@@ -1154,7 +1157,10 @@ pub fn MenuEntry<K>(
     item_key: K,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
-    #[prop(default = None)] checked: Prop<Option<bool>>,
+    /// Whether a checkbox or radio item is checked; `None` for a plain item. `Some` or `None`
+    /// for the entry's life: its role is read once, when it is built.
+    #[prop(default = None)]
+    checked: Prop<Option<bool>>,
     #[prop(default = false)] radio: bool,
     /// Its depth in an inline group, from 0.
     #[prop(default = None)]
@@ -1201,24 +1207,26 @@ struct Stops {
 }
 
 impl Stops {
+    /// The list's items as its `Roving` keys them, without its own node, and its grids.
     fn of(state: State) -> Self {
+        let stops: Vec<Focus> = state
+            .roving
+            .keys()
+            .get_untracked()
+            .into_iter()
+            .filter(|stop| *stop != Focus::Root)
+            .collect();
         let items = state.items.with(|items| items.get_untracked());
-        let mut stops = Vec::new();
-        let mut grids = Vec::new();
-        if state.titled {
-            stops.push(Focus::Back);
-        }
-        for (index, item) in items.iter().enumerate() {
-            match item.kind {
-                Kind::Row => stops.push(Focus::Row(index)),
-                Kind::Caption => {}
+        let grids = items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| match item.kind {
                 Kind::Grid(columns) => {
-                    let count = item.children.get_untracked().len();
-                    grids.push((index, columns, count));
-                    stops.extend((0..count).map(|tile| Focus::Tile(index, tile)));
+                    Some((index, columns, item.children.get_untracked().len()))
                 }
-            }
-        }
+                Kind::Row | Kind::Caption => None,
+            })
+            .collect();
         Self { stops, grids }
     }
 
