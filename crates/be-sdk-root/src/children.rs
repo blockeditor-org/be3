@@ -83,7 +83,7 @@ use be_sdk_api::{
     shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
-use crate::camera::CameraSpec;
+use crate::camera::{CameraSpec, PlacedPanner};
 use be_wasm_root_api::{
     OpenedIn, PlacedContent, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ViewRect,
     ViewSize, guest::host,
@@ -384,6 +384,16 @@ impl Editor {
         }
     }
 
+    /// Which gestures over its content move its camera, once opened.
+    fn pan_mode(&self) -> be_wasm_root_api::PanMode {
+        match &*self.showing.borrow() {
+            Showing::Shown { hosted, .. } => hosted.pan,
+            Showing::Opening | Showing::Label | Showing::Failed(_) => {
+                be_wasm_root_api::PanMode::TwoFinger
+            }
+        }
+    }
+
     /// Whether it pans and zooms its own world, once opened.
     fn pans(&self) -> bool {
         match &*self.showing.borrow() {
@@ -579,14 +589,20 @@ impl Editor {
                     .into_iter()
                     .map(|(_, _, layer)| layer)
                     .collect();
+                let placed = self.nested.borrow().placed_editors();
+                let floating = app.floating(request.screen);
+                let pan = self.pan_mode();
                 CAMERAS.with_borrow_mut(|cameras| {
                     cameras.push(CameraSpec {
                         instance: app.instance(),
                         editor,
                         block,
                         covers,
+                        placed,
                         layer: app.layer_id(request.screen),
                         area,
+                        floating,
+                        pan,
                         raster: request.metrics.raster,
                         intrinsic: app
                             .intrinsic(editor)
@@ -2323,6 +2339,32 @@ impl Children {
         self.unresolved_bodies.clear();
     }
 
+    /// The pan-and-zoom editors of every child shown in its place, any number of levels deep:
+    /// what they ask of a camera goes to the camera of the editor placing them, as be-host's
+    /// `CameraOwner` sends it.
+    pub(crate) fn placed_editors(&self) -> Vec<PlacedPanner> {
+        let mut placed = Vec::new();
+        for child in &self.shown {
+            let (Some((app, editor)), Some(layer)) = (child.hosted(), child.layer) else {
+                continue;
+            };
+            if !child.previewed()
+                && child.editor.pans()
+                && let Some(request) = child.request()
+            {
+                placed.push(PlacedPanner {
+                    instance: app.instance(),
+                    editor,
+                    layer,
+                    raster: request.metrics.raster,
+                    pan: child.editor.pan_mode(),
+                });
+            }
+            placed.extend(child.editor.nested.borrow().placed_editors());
+        }
+        placed
+    }
+
     /// The apps of every child shown, any number of levels deep, each with every screen it
     /// painted and the id of the layer showing it: what the root's paintings carry.
     pub fn screens(&self) -> Vec<(Embedded, ScreenId, LayerId)> {
@@ -3211,6 +3253,7 @@ async fn open(shown: Shown, preview: bool, with: &SpawnWith) -> Result<Hosted, U
             name: editor.name,
             preview: editor.preview,
             pan_and_zoom: editor.pan_and_zoom,
+            pan: editor.pan,
             shows: editor.editor,
             // A child's windows are its own, drawn in its views: only the session's float.
             hosts_windows: false,

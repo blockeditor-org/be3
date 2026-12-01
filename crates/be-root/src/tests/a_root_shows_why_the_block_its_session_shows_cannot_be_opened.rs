@@ -1,5 +1,5 @@
 use crate::{SESSION_NOTICE_LAYER, SESSION_NOTICE_SURFACE};
-use be_wasm_root_api::{CoreView, EditorApp, Shown};
+use be_wasm_root_api::{CoreView, EditorApp, PanMode, Shown};
 
 use super::*;
 
@@ -78,6 +78,7 @@ fn a_root_shows_why_the_block_its_session_shows_cannot_be_opened() {
             name: "Checklist".to_owned(),
             preview: false,
             pan_and_zoom: false,
+            pan: PanMode::TwoFinger,
             hosts_windows: false,
         }),
     );

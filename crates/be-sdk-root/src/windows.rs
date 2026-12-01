@@ -119,6 +119,11 @@ impl Windows {
         routing.layers.layer(routing.router.focused()?)
     }
 
+    /// The layer `layer` in `window`, as it was drawn last.
+    pub fn layer(&self, window: Option<u64>, layer: LayerId) -> Option<&Layer> {
+        self.routing(window)?.layers.layer(layer)
+    }
+
     /// The layer under the pointer in `window`, as it was drawn last: the one whose cursor
     /// shape the window shows.
     pub fn hovered(&self, window: Option<u64>) -> Option<&Layer> {

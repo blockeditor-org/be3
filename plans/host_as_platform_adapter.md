@@ -2735,7 +2735,17 @@ Each step lands on its own.
                gestures over its content (the wheel, Ctrl and the wheel, a touchpad pinch, a
                middle or Space drag, the editor's `pan-drag`), keeps a declared fit followed
                until moved, remembers each block's while the root runs, and tells the host the
-               view with its scale (`host.place-content`'s new `scale`). These run under the
+               view with its scale (`host.place-content`'s new `scale`). A review asked for,
+               and it now has: a gesture only over the content less the frame report's
+               `floating` (`Embedded::floating`), the pointer read in the window and mapped into
+               the camera's layer whichever layer the router delivered to (Ctrl and the wheel
+               over a card anchored right), the editor's press cancelled on `pan-drag` (a
+               touch's `cancel`; `pointers-cancelled` for the mouse, where be-host sends
+               `pointer-left`, which leaves a held press held in beui), a finger's press tracked
+               for `pan-drag`, `capabilities.pan` followed (`host.editor-of`'s new `pan`), a
+               `change-view` before the camera shows held as be-host's `HeldChanges` holds it,
+               and a block's view remembered when it moves or goes rather than on every settle.
+               be-sdk-root's `camera::tests` cover them. These run under the
                root now: `a_canvas_pans_with_the_wheel_and_drags_and_zooms_with_ctrl`,
                `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it`,
                `a_drag_across_an_empty_map_pans_it`, `a_tab_keeps_its_view_through_a_resize`,
