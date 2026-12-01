@@ -1,4 +1,4 @@
-use crate::contract::{Active, Core};
+use crate::contract::{Active, Backend};
 use crate::reactive::Child;
 use crate::reactive::Children;
 use crate::reactive::Get;

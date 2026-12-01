@@ -1,5 +1,7 @@
 //! `KeepAlive` and `Kept`: a subtree built once and kept, paused, while nothing shows it.
 
+use crate::components::portal::PortalProps;
+use crate::contract::{Active, Backend};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -260,9 +262,7 @@ where
     });
     let shown: ReadSignal<Option<u64>> = borrower.read_only();
     let node = Prop::dynamic(move || (shown.get() == Some(me)).then_some(node));
-    <crate::contract::Active as crate::contract::Core>::portal(
-        crate::components::portal::PortalProps { node },
-    )
+    Active::portal(PortalProps { node })
 }
 
 /// A signal owned by `scope`, so it goes with the kept subtree rather than with the `Kept`

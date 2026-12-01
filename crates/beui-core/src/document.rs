@@ -892,23 +892,32 @@ impl Document {
 
     /// Sorts `nodes` into document order, each before what it holds and after what comes
     /// before it among its ancestors' children; nodes not under the root go last, in the
-    /// order given. Each node costs its depth times the children beside it on the way up.
+    /// order given. Each parent's children are indexed once per call, so sorting costs the
+    /// nodes' depths plus the children of their ancestors, never the square of a long list.
     pub fn sort_in_document_order(&self, nodes: &mut [NodeId]) {
-        nodes.sort_by_cached_key(|node| self.document_path(*node));
+        let mut indices = HashMap::default();
+        nodes.sort_by_cached_key(|node| self.document_path(*node, &mut indices));
     }
 
-    /// Whether `node` is missing from the document, built but not under the root (so it sorts
-    /// last), then the index of
-    /// each node among its parent's children from the root down to it.
-    fn document_path(&self, node: NodeId) -> (bool, Vec<usize>) {
+    /// Whether `node` is missing from the document, built but not under the root (so it
+    /// sorts last), then the index of each node among its parent's children from the root
+    /// down to it. `indices` keeps each parent's children by node, built on first need.
+    fn document_path(
+        &self,
+        node: NodeId,
+        indices: &mut HashMap<NodeId, HashMap<NodeId, usize>>,
+    ) -> (bool, Vec<usize>) {
         if !self.arena.contains(node) {
             return (true, Vec::new());
         }
         let mut path = Vec::new();
         let mut at = node;
         while let Some(parent) = self.arena.parent(at) {
-            let children = self.arena.get(parent).children();
-            path.push(children.iter().position(|child| *child == at).unwrap_or(usize::MAX));
+            let children = indices.entry(parent).or_insert_with(|| {
+                let children = self.arena.get(parent).children();
+                children.into_iter().enumerate().map(|(index, child)| (child, index)).collect()
+            });
+            path.push(children.get(&at).copied().unwrap_or(usize::MAX));
             at = parent;
         }
         if Some(at) != self.root {

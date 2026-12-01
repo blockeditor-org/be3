@@ -1,4 +1,4 @@
-use crate::contract::{Active, Core};
+use crate::contract::{Active, Backend};
 use crate::reactive::Callback;
 use crate::reactive::Child;
 use crate::reactive::NodeId;

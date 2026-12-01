@@ -1,5 +1,5 @@
 //! The contract between beui-view's shared components and a core: what each core must
-//! give to build the base nodes. A component builds its node's props from its `Prop`s and
+//! give to build the base nodes and answer about them. A component builds its node's props from its `Prop`s and
 //! hands them to [`Active`], the core this build chose (`--cfg beui_html`), so a change to
 //! a node's props, or a core missing a node, fails to compile on both cores at once.
 
@@ -22,9 +22,11 @@ use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, Vec2};
 use std::hash::Hash;
 use std::ops::Range;
 
-/// One method per base node, each taking that node's props and returning the node it
-/// built in the current document.
-pub(crate) trait Core {
+/// One method per base node, each taking that node's props and returning what its component
+/// returns (the node it built in the current document, or that node with what its parent
+/// keeps beside it), then the node services both cores give. The name differs from the public
+/// `beui::Core` enum, which says which core a build chose.
+pub(crate) trait Backend {
     fn frame(props: FrameProps) -> NodeId;
     fn list(props: ListProps) -> NodeId;
     /// An empty node a `Spacer` places in a list.

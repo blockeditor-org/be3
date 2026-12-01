@@ -1,4 +1,4 @@
-use crate::contract::{Active, Core};
+use crate::contract::{Active, Backend};
 use crate::reactive::Draw;
 use crate::reactive::NodeId;
 use crate::reactive::Prop;

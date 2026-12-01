@@ -1,3 +1,4 @@
+use crate::contract::{Active, Backend};
 use crate::painter::TextBlock;
 use crate::reactive::{NodeId, ReadSignal};
 use crate::types::{FontId, Pos2, Rect, TextLayout, Vec2};
@@ -50,13 +51,13 @@ impl TextGeometry {
 /// dropped with the node, so calling it again is cheap. On HTML the first call reads the DOM,
 /// which lays the page out at once: don't make it for each node of a loop that builds the tree.
 pub fn measure(node: NodeId) -> ReadSignal<Option<Measured>> {
-    <crate::contract::Active as crate::contract::Core>::measure(node)
+    Active::measure(node)
 }
 
 /// How far the scrolls around `node` scrolled it when it was last laid out: added to where
 /// it was measured, it gives a place a scroll does not move.
 pub fn scrolled_by(node: NodeId) -> Vec2 {
-    <crate::contract::Active as crate::contract::Core>::scrolled_by(node)
+    Active::scrolled_by(node)
 }
 
 #[derive(Clone, Copy)]
