@@ -1,0 +1,6 @@
+{
+  "id": "be3.host-stack-guest-testing",
+  "name": "Host stack guest testing",
+  "version": "0.1.0",
+  "entry_point": "host-stack.wasm"
+}

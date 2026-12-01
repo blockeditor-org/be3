@@ -135,7 +135,7 @@ pub(crate) const PLANS: &[Plan] = &[
     },
     // Every guest (guides/app_libraries.md): the apps, the libraries apps are linked against
     // (wasm_library in buck/wasm/defs.bzl), the echo guest, pure and staged as an app, and its
-    // worker, the guests that test capabilities and be-block-client over them, the apps' workers, beui's demo, the paint review, whose tests paint as an app's do,
+    // worker, the guests that test capabilities and the block stack's crates over them, the apps' workers, beui's demo, the paint review, whose tests paint as an app's do,
     // the root guests linked as apps are, be-root and the testing root
     // (decisions/a_root_links_beui_as_an_app_does.md), and the pure guests: the games, every
     // app's type module (be-type-bundle runs them in process on the host), the remap module and
@@ -151,6 +151,7 @@ pub(crate) const PLANS: &[Plan] = &[
             Named("be-wasm-guest-echo"),
             Named("be-wasm-capabilities-testing"),
             Named("be-block-client-guest-testing"),
+            Named("be-host-stack-guest-testing"),
             Named("be-wasm-guest-webgpu"),
             Named("be-sdk-worker-echo"),
             Prefix("be-worker-", &[]),

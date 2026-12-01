@@ -2687,6 +2687,13 @@ Each step lands on its own.
        and default server handed in rather than read, opening a link refused until 5f carries
        it to the root, and a panic guard of the guest's. Tested by a guest that keeps
        `host.sqlite3` in its `/data` through `HostStateStore` and reads it back after a restart.
+       Built: be-host-base's browser halves are `all(target_arch = "wasm32", not(be_guest))`
+       and its native ones that suit a guest (letters on one thread, the panic report file)
+       `any(not(target_arch = "wasm32"), be_guest)`; `platform/guest.rs` spawns requests on the
+       executor, `set_utc_offset` sets what `utc_offset` answers, `SENDS_HEADERS` holds, and a
+       guest's `open_link` fails until 5f; `platform::http` has no `send` in a guest, since its
+       stack fetches nothing that way. Tested by be-host-base's `in_a_guest::tests` with
+       `be-host-stack-guest-testing` (standalone, as SQLite needs).
      - 5d2. be-host-stack's worker as a guest: a `guest.rs` platform beside `native.rs` and
        `web.rs` that runs `worker::serve` on the guest's executor with its objects and refs in
        `/data`, its type modules spawned through `be3:sandbox` (the `types` staged source) and
