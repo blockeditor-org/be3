@@ -122,7 +122,7 @@ impl Root {
         self
     }
 
-        /// How long past a frame's deadline the root itself may take, `STEP_TIMEOUT` unless set.
+    /// How long past a frame's deadline the root itself may take, `STEP_TIMEOUT` unless set.
     pub fn with_patience(mut self, patience: Duration) -> Self {
         self.core.patience = patience;
         self

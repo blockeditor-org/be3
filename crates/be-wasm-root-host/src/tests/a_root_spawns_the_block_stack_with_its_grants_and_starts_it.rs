@@ -25,7 +25,14 @@ impl Net for Unreachable {
     fn fetch(
         &self,
         _: be_wasm_capabilities_api::net::Request,
-        done: Box<dyn FnOnce(Result<be_wasm_capabilities_api::net::Response, be_wasm_capabilities_api::net::Failure>) + Send>,
+        done: Box<
+            dyn FnOnce(
+                    Result<
+                        be_wasm_capabilities_api::net::Response,
+                        be_wasm_capabilities_api::net::Failure,
+                    >,
+                ) + Send,
+        >,
     ) {
         done(Err(be_wasm_capabilities_api::net::Failure::Failed(
             "the test reaches no network".to_owned(),
@@ -52,7 +59,9 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let mut root = embedding().with_capabilities(be_wasm_sandbox_host::Capabilities {
         net: Some(Arc::new(Unreachable)),
         files: Some(files.clone()),
-        type_modules: Some(Arc::new(|app: &str| Err(format!("{app} has no type module here")))),
+        type_modules: Some(Arc::new(|app: &str| {
+            Err(format!("{app} has no type module here"))
+        })),
     });
     let (wake, woken) = mpsc::channel();
     root.on_wake(move || {
@@ -60,8 +69,11 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     });
     let mut time = 1;
     step(&mut root, time);
-    root.input(None, be_lib_ui_types::input::encode(&chord(STARTS_STACK, Modifiers::NONE)))
-        .expect("the root takes input");
+    root.input(
+        None,
+        be_lib_ui_types::input::encode(&chord(STARTS_STACK, Modifiers::NONE)),
+    )
+    .expect("the root takes input");
 
     let objects = files
         .join(be_sdk_root::stack::STACK_FILES)

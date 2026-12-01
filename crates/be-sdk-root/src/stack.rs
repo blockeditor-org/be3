@@ -178,7 +178,9 @@ impl Stack {
         for frame in frames {
             if let Err(error) = connection.receive(&frame) {
                 drop(connection);
-                return self.fail(format!("the stack sent a frame that does not decode: {error:?}"));
+                return self.fail(format!(
+                    "the stack sent a frame that does not decode: {error:?}"
+                ));
             }
         }
         while let Some(event) = connection.next_event() {
