@@ -2885,6 +2885,8 @@ impl<H: Host> Replicas<H> {
         open.session = session.clone();
         open.heard_through = journal_through(journal.as_ref());
         open.epoch += 1;
+        // What the earlier joining held waiting for a key goes with it (`HeldRelay`).
+        self.held_relays.retain(|held| held.replica != replica);
         open.publishing = 0;
         open.moved.clear();
         open.published.clear();
@@ -5667,6 +5669,8 @@ impl<H: Host> Replicas<H> {
                 continue;
             };
             open.epoch += 1;
+            // What the module held waiting for a key goes with it (`HeldRelay`).
+            self.held_relays.retain(|held| held.replica != replica);
             open.publishing = 0;
             open.moved.clear();
             // Its old module will never report the head it was answered.
