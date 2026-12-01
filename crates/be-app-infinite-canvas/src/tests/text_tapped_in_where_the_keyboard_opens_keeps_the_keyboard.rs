@@ -17,7 +17,7 @@ fn text_tapped_in_where_the_keyboard_opens_keeps_the_keyboard() {
         asked.is_some_and(|keyboard| keyboard.shown()),
         "the new text asks for the keyboard"
     );
-    assert_eq!(entities(&editor).len(), 1, "the tap writes one text");
+    let field = edited_text(&editor).expect("the tap drafts a text");
 
     editor.set_size(Vec2::new(390.0, 360.0));
     for frame in 0..30 {
@@ -31,8 +31,8 @@ fn text_tapped_in_where_the_keyboard_opens_keeps_the_keyboard() {
         assert_eq!(keyboard(&editor), asked, "frame {frame} after the keyboard");
     }
     assert_eq!(
-        entities(&editor).len(),
-        1,
+        edited_text(&editor),
+        Some(field),
         "the text is still being written"
     );
 }

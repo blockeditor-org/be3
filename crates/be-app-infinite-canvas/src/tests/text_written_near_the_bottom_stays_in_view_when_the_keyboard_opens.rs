@@ -10,10 +10,7 @@ fn text_written_near_the_bottom_stays_in_view_when_the_keyboard_opens() {
     let at = pos2(canvas.center().x - 100.0, canvas.bottom() - 160.0);
     editor.fingers(TouchPhase::Start, &[(1, at)]);
     editor.fingers(TouchPhase::End, &[(1, at)]);
-    let [text] = entities(&editor)
-        .try_into()
-        .expect("the tap writes one text");
-    let field = format!("infinite-canvas.text.{}", text.id);
+    let field = edited_text(&editor).expect("the tap drafts a text");
 
     editor.set_size(Vec2::new(390.0, 360.0));
     editor.settle();

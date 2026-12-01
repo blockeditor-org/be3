@@ -284,15 +284,6 @@ Fixed items are removed as they land.
   them name their `apps`. Done when a deployed `be` has read a block type and
   hosted a block from its release, or a test serves a release as the mirror does.
 
-## 33. Canvas
-
-- **An empty text box left open at close is kept.** A text box the Text tool
-  adds is written at once, in an undo group its typing joins, and dropped if
-  editing ends with it empty; but the host commits an undo group its editor
-  leaves open, so closing the canvas while the box is still empty keeps an
-  invisible empty Text entity, as an undo step. Done: plans/deferred/canvas.md,
-  step 4 (a draft written on its first keystroke), with its test.
-
 ## 40. Windows desktop picking
 
 Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/windows.md); none of it has run on real Windows yet:

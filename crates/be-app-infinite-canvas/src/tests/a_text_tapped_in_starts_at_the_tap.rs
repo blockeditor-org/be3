@@ -14,11 +14,8 @@ fn a_text_tapped_in_starts_at_the_tap() {
         editor.fingers(TouchPhase::Start, &[(1, at)]);
         editor.fingers(TouchPhase::End, &[(1, at)]);
         editor.settle();
-        let text = entities(editor)
-            .into_iter()
-            .last()
-            .expect("the tap writes a text");
-        editor.rect_of(&format!("infinite-canvas.text.{}", text.id))
+        let field = edited_text(editor).expect("the tap drafts a text");
+        editor.rect_of(&field)
     };
 
     let x = canvas.left() + 12.0;

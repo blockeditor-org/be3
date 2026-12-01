@@ -15,7 +15,8 @@ not frozen (guides/frozen_formats.md). plans/deferred/canvas.md has the work lef
     edit the editor makes.
   - `root/entities.rs`: `Entities`, one set of memos per entity, handed out by
     `watch(id)` and dropped when nothing watches it, plus a grid of 256-unit
-    world cells for hit testing and the canvas's extent.
+    world cells for hit testing and the canvas's extent. It also holds the
+    draft (below), listed last.
   - `root/canvas.rs` the stage, one node per entity; `root/input.rs` pointer
     and keys; `root/overlay.rs` handles, guides and peers.
   - `root/sketch.rs` and `rough.rs` what an entity draws; `freehand.rs`
@@ -127,11 +128,22 @@ Text draws as read-only rich text areas the renderer scales; the one being
 edited syncs live through `LiveText`. Turned text is drawn upright only while
 edited (`text::text_turn`).
 
+A new text box (the Text tool's click or drag, a double click on the empty
+canvas, Add text) is a draft: an entity of this canvas's own that `Entities`
+lists with the written ones (`set_draft`), so it is drawn, hit, selected and
+edited in place like them, while nothing is written and peers see nothing.
+`CanvasState::redrafted` turns what the editor writes to it (a fit, a style)
+into changes of the draft. The first keystroke, composition or paste writes it
+(`write_draft`, from the text area's sync) in an undo group the typing joins,
+committed once the text has laid out (`keep_draft`), so the box and its first
+typing are one step. A draft left empty when editing ends, or the canvas
+closes, leaves nothing behind; a written text left empty is removed.
+
 ## Gestures
 
 A gesture that makes something writes it as it goes, so peers see it: a shape
 drawn out, a stroke through `Extend`, a raster stroke, a duplicating move's
-copies, new text. `CanvasState::open_writes` brackets it as one undo step. A
+copies. `CanvasState::open_writes` brackets it as one undo step. A
 gesture that chooses one result (`Gesture::chooses`: moving, resizing, rotating,
 dragging a line's end or bend, the eraser's dimming) holds its writes in a
 tentative gesture (`open_hold`), as do the sidebar's value controls while one is

@@ -33,8 +33,9 @@ fn text_left_empty_leaves_nothing_behind() {
         write(&mut editor, spot(60.0, 400.0));
         assert_eq!(
             entities(&editor).len(),
-            2,
-            "finger {finger}: writing elsewhere removes the empty text"
+            1,
+            "finger {finger}: writing elsewhere leaves the empty text unwritten, and the new \
+             one is not written until typed into"
         );
         let kept = format!("infinite-canvas.entity.{}", entities(&editor)[0].id);
         let kept_at = editor.rect_of(&kept).center();

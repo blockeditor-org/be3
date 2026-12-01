@@ -28,6 +28,8 @@ use be_type_infinite_canvas::CanvasContent;
 mod a_canvas_copy_names_its_blocks_only_in_refs;
 mod a_canvas_paste_refuses_refs_that_do_not_match_its_blocks;
 mod a_card_on_the_canvas_points_its_dialogs_at_itself;
+mod a_new_text_box_is_written_with_its_first_keystroke;
+mod a_new_text_box_left_empty_at_close_leaves_nothing;
 mod a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped;
 mod a_childs_first_size_after_another_write_is_a_step_of_its_own;
 mod a_direct_editor_entity_draws_the_frame_it_reserves;
@@ -187,7 +189,7 @@ mod the_preview_fills_the_frame_with_its_background;
 mod the_preview_shows_the_first_frame;
 mod the_style_popover_fits_a_phone_above_the_dock;
 mod the_style_popover_restyles_the_selection;
-mod the_text_tool_writes_its_box_while_it_is_dragged;
+mod the_text_tool_drafts_its_box_while_it_is_dragged;
 mod the_tool_bar_docked_along_the_bottom_takes_room_from_the_stage;
 mod the_tool_bar_moved_to_the_left_stands_its_tools_in_a_column;
 mod the_tool_bar_pops_out_of_the_canvas_into_a_window;
@@ -427,6 +429,16 @@ fn apply(editor: &mut BeuiTest<CanvasRoot>, operation: InfiniteCanvasOperation) 
 
 fn entities(editor: &BeuiTest<CanvasRoot>) -> Vec<CanvasEntity> {
     editor.content::<CanvasContent>(None).root().entities()
+}
+
+/// The test id of the text field being edited, written or drafted.
+fn edited_text(editor: &BeuiTest<CanvasRoot>) -> Option<String> {
+    let document = editor.document();
+    document
+        .focus_ancestry()
+        .iter()
+        .flat_map(|node| document.node_test_ids(*node).to_vec())
+        .find(|id| id.starts_with("infinite-canvas.text."))
 }
 
 fn forward_presence(
