@@ -8,7 +8,7 @@ use be_sdk_api::{
 };
 use uuid::Uuid;
 
-use super::Instances;
+use super::{Instances, Serving, ServingHost};
 use crate::InstanceRole;
 use crate::wire::Service;
 use be_host_base::{
@@ -151,8 +151,8 @@ impl Instances {
     /// The editor dropped a revision preview, or gave up on its `opened`: a dropped preview
     /// closes, and one still opening closes once it opens. Answers whether `op` was either.
     pub(super) fn preview_ended(&mut self, op: OpId) -> bool {
-        for entry in self.entries.values_mut() {
-            if let Some(preview) = entry.blocks.revision_previews.remove(&op) {
+        for entry in self.serving.blocks.values_mut() {
+            if let Some(preview) = entry.revision_previews.remove(&op) {
                 if let Some(block) = preview.block() {
                     revisions::release(block);
                 }
@@ -162,7 +162,6 @@ impl Instances {
                 return true;
             }
             let asked = entry
-                .blocks
                 .revision_previews
                 .values_mut()
                 .find(|preview| preview.asked.as_ref().map(Reply::op) == Some(op));
@@ -191,7 +190,7 @@ impl Instances {
     ) -> Answering<T, E> {
         let aborted = self.work(instance, reply.op()).flag();
         Answering {
-            sender: self.mail.answers.1.clone(),
+            sender: self.serving.mail.answers.1.clone(),
             epoch: self.serving.epoch,
             instance,
             reply,
@@ -207,32 +206,6 @@ impl Instances {
         self.serving.services.answers.push(call.refuse(error));
     }
 
-    fn scoped(
-        &self,
-        instance: EditorInstanceId,
-        inward: bool,
-        ids: &mut dyn FnMut(&mut Visit<'_>),
-    ) {
-        let scope = self.entries.get(&instance).and_then(|entry| {
-            let block = entry.role.block()?.id;
-            let source = revisions::source(block).unwrap_or(block);
-            be_host_stack::with_graph(|graph| graph.scope_of(source)).flatten()
-        });
-        let Some(scope) = scope else {
-            return;
-        };
-        be_host_stack::with_graph(|graph| {
-            ids(&mut |id| {
-                let block = Uuid::from_bytes(*id);
-                let translated = match inward {
-                    true => graph.to_real(scope, block, BlockIdRole::Existing),
-                    false => graph.to_local(scope, block),
-                };
-                *id = translated.into_bytes();
-            });
-        });
-    }
-
     /// Blocks' agents are only for an app whose manifest sets `block_agents`, and an agent only
     /// for the block the instance shows or one below it, or a block the app made that still sits
     /// alone in the person's Unfiled (a terminal the boat app made,
@@ -242,7 +215,8 @@ impl Instances {
         match call {
             Call::CreateBlockAgent { block, .. } => {
                 let own = self
-                    .entries
+                    .serving
+                    .blocks
                     .get(&instance)
                     .and_then(|entry| entry.role.block())
                     .map(|own| own.id);
@@ -287,9 +261,10 @@ impl Instances {
                 // Whether the server took it, and the block is still the app's, the call
                 // waits on (`made_state`).
                 let made = self
-                    .entries
+                    .serving
+                    .blocks
                     .get(&instance)
-                    .is_some_and(|entry| entry.blocks.made.contains(&block));
+                    .is_some_and(|entry| entry.made.contains(&block));
                 !(opening && made)
             }
             Call::ListAccess { .. }
@@ -327,14 +302,10 @@ impl Instances {
         }
     }
 
-    pub(super) fn local(&self, instance: EditorInstanceId, mut id: [u8; 16]) -> [u8; 16] {
-        self.scoped(instance, false, &mut |visit| visit(&mut id));
-        id
-    }
-
     /// Whether `instance` shows a revision preview, which may read but change nothing.
     pub(super) fn previewing(&self, instance: EditorInstanceId) -> bool {
-        self.entries
+        self.serving
+            .blocks
             .get(&instance)
             .and_then(|entry| entry.role.block())
             .is_some_and(|block| revisions::source(block.id).is_some())
@@ -343,7 +314,7 @@ impl Instances {
     /// The block a host component runs on, when `instance` is one: what it may reach of the
     /// graph is that block and the blocks below it.
     pub(super) fn hosting(&self, instance: EditorInstanceId) -> Option<Uuid> {
-        match self.entries.get(&instance)?.role {
+        match self.serving.blocks.get(&instance)?.role {
             InstanceRole::Host(_, block) => Some(block.id),
             _ => None,
         }
@@ -351,7 +322,7 @@ impl Instances {
 
     pub fn serve(&mut self, service: Service) {
         let Service { instance, mut call } = service;
-        self.scoped(instance, true, &mut |visit| {
+        self.serving.scoped(instance, true, &mut |visit| {
             call.visit_block_ids(&mut |id| visit(id))
         });
         // A host component, unattended, reads its app's data; everything that would ask a
@@ -366,7 +337,7 @@ impl Instances {
         {
             return self.refuse(call, OpError::Denied);
         }
-        if !self.entries.contains_key(&instance) {
+        if !self.serving.blocks.contains_key(&instance) {
             return self.refuse(call, OpError::Canceled);
         }
         if self.refuses_block_agents(instance, &call) || self.refuses_sharing(instance, &call) {
@@ -391,16 +362,15 @@ impl Instances {
                 commit,
             } => {
                 let op = resource.op();
-                let Some(entry) = self.entries.get_mut(&instance) else {
+                let Some(entry) = self.serving.blocks.get_mut(&instance) else {
                     return;
                 };
                 entry
-                    .blocks
                     .revision_previews
                     .insert(op, RevisionPreview::default());
                 self.serving.owners.insert(op, instance);
                 self.work(instance, op);
-                let (sender, epoch) = (self.mail.answers.1.clone(), self.serving.epoch);
+                let (sender, epoch) = (self.serving.mail.answers.1.clone(), self.serving.epoch);
                 let asked = revisions::Asked::Preview(commit);
                 revisions::request(Uuid::from_bytes(block), asked, move |previewed| {
                     if let revisions::Answered::Previewed(previewed) = previewed {
@@ -415,17 +385,18 @@ impl Instances {
             }
             Call::RevisionPreviewOpened { this, reply } => {
                 let Some(preview) = self
-                    .entries
+                    .serving
+                    .blocks
                     .get_mut(&instance)
-                    .and_then(|entry| entry.blocks.revision_previews.get_mut(&this.op()))
+                    .and_then(|entry| entry.revision_previews.get_mut(&this.op()))
                 else {
                     let canceled = (reply.into_op(), Outcome::Err(OpError::Canceled));
                     return self.serving.services.answers.push(canceled);
                 };
                 match preview.opened.clone() {
                     Some(opened) => {
-                        let opened =
-                            opened.map(|preview| self.local(instance, preview.into_bytes()));
+                        let opened = opened
+                            .map(|preview| self.serving.local(instance, preview.into_bytes()));
                         self.answer_now(reply, opened);
                     }
                     None => {
@@ -451,7 +422,8 @@ impl Instances {
             }
             Call::PickFile { reply, filter } => {
                 let answering = self.answering(instance, reply);
-                host::pick_file(filter, move |picked| answering.send(picked));
+                self.outside
+                    .pick_file(filter, Box::new(move |picked| answering.send(picked)));
             }
             Call::SaveFile { reply, file } => {
                 let answering = self.answering(instance, reply);
@@ -528,7 +500,7 @@ impl Instances {
                         })
                     })
                 };
-                host::pick_file(beui::FileFilter::default(), move |picked| {
+                let pick = move |picked: be_sdk_api::FilePick| {
                     if answering.withdrawn() {
                         return;
                     }
@@ -560,7 +532,9 @@ impl Instances {
                         Ok(None) => answering.imported(Ok(None)),
                         Err(error) => answering.imported(Err(error)),
                     }
-                });
+                };
+                self.outside
+                    .pick_file(be_sdk_api::FileFilter::default(), Box::new(pick));
             }
             Call::CutBlocks {
                 reply,
@@ -626,9 +600,9 @@ impl Instances {
                                         && holder.refers_to(block) == Some(true)
                                 })
                         })
-                        .map(|holder| self.local(instance, holder.into_bytes()));
+                        .map(|holder| self.serving.local(instance, holder.into_bytes()));
                     pasted.push(PastedBlock {
-                        block_id: self.local(instance, block.into_bytes()),
+                        block_id: self.serving.local(instance, block.into_bytes()),
                         block_type: node.content_type.into_bytes(),
                         moved,
                         cut_from,
@@ -740,10 +714,10 @@ impl Instances {
             }
             Call::SetPhoneLayout { reply, on } => {
                 let answering = self.answering(instance, reply);
-                match self.shell == Some(instance) {
+                match self.outside.is_shell(instance) {
                     true => {
-                        crate::runtime::ask_phone_layout(&self.serving.app_id, instance, on);
-                        self.phone_layout = on;
+                        self.outside
+                            .set_phone_layout(&self.serving.app_id, instance, on);
                         answering.send(Ok(()));
                     }
                     false => answering
@@ -903,26 +877,63 @@ impl Instances {
         self.serving.services.answers.clear();
     }
 
+    pub fn take_answers(&mut self) -> Vec<(OpId, Outcome)> {
+        self.deliver();
+        std::mem::take(&mut self.serving.services.answers)
+    }
+}
+
+impl Serving {
+    fn scoped(
+        &self,
+        instance: EditorInstanceId,
+        inward: bool,
+        ids: &mut dyn FnMut(&mut Visit<'_>),
+    ) {
+        let scope = self.blocks.get(&instance).and_then(|entry| {
+            let block = entry.role.block()?.id;
+            let source = revisions::source(block).unwrap_or(block);
+            be_host_stack::with_graph(|graph| graph.scope_of(source)).flatten()
+        });
+        let Some(scope) = scope else {
+            return;
+        };
+        be_host_stack::with_graph(|graph| {
+            ids(&mut |id| {
+                let block = Uuid::from_bytes(*id);
+                let translated = match inward {
+                    true => graph.to_real(scope, block, BlockIdRole::Existing),
+                    false => graph.to_local(scope, block),
+                };
+                *id = translated.into_bytes();
+            });
+        });
+    }
+
+    pub(super) fn local(&self, instance: EditorInstanceId, mut id: [u8; 16]) -> [u8; 16] {
+        self.scoped(instance, false, &mut |visit| visit(&mut id));
+        id
+    }
+
     pub(super) fn service_answered(&mut self, delivered: Delivered) {
-        let live = delivered.epoch == self.serving.epoch
-            && self.entries.contains_key(&delivered.instance)
+        let live = delivered.epoch == self.epoch
+            && self.blocks.contains_key(&delivered.instance)
             && self
-                .serving
                 .services
                 .serving
                 .get(&delivered.op)
                 .is_some_and(|work| work.instance == delivered.instance);
         if live {
-            self.serving.services.serving.remove(&delivered.op);
+            self.services.serving.remove(&delivered.op);
         }
         let instance = delivered.instance;
         let outcome = match delivered.answer {
             Answer::Done(outcome) => outcome,
             Answer::Previewed(previewed) => {
                 let held = self
-                    .entries
+                    .blocks
                     .get_mut(&instance)
-                    .and_then(|entry| entry.blocks.revision_previews.get_mut(&delivered.op))
+                    .and_then(|entry| entry.revision_previews.get_mut(&delivered.op))
                     .filter(|_| live);
                 let Some(held) = held else {
                     if let Ok(preview) = previewed {
@@ -935,7 +946,7 @@ impl Instances {
                     return;
                 };
                 let previewed = previewed.map(|preview| self.local(instance, preview.into_bytes()));
-                self.serving.services.answers.push(asked.answer(&previewed));
+                self.services.answers.push(asked.answer(&previewed));
                 return;
             }
             Answer::Imported(imported) => {
@@ -956,13 +967,7 @@ impl Instances {
             }
         };
         if live {
-            self.serving.services.answers.push((delivered.op, outcome));
+            self.services.answers.push((delivered.op, outcome));
         }
-    }
-
-    pub fn take_answers(&mut self) -> Vec<(OpId, Outcome)> {
-        let desk = self.mail.desk;
-        desk.deliver(self);
-        std::mem::take(&mut self.serving.services.answers)
     }
 }

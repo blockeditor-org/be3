@@ -26,9 +26,10 @@ fn resend_and_take_snapshots(instances: &mut Instances, blocks: [Uuid; 2]) {
         next_screens(instances);
         let replicas = blocks.map(|block| {
             instances
-                .entries
+                .serving
+                .blocks
                 .get(&INSTANCE)
-                .and_then(|entry| entry.blocks.held.replica(block))
+                .and_then(|entry| entry.held.replica(block))
         });
         instances.relay(|op, frame| {
             let message = be_host_stack::unframe(frame).and_then(|bytes| ToEditor::decode(&bytes));
@@ -47,13 +48,13 @@ fn resend_and_take_snapshots(instances: &mut Instances, blocks: [Uuid; 2]) {
 /// How many times each link's content reached the editor after it lacked it, own block first.
 fn deliveries(instances: &Instances, [own, watched]: [Uuid; 2]) -> (u64, u64) {
     let entry = instances
-        .entries
+        .serving
+        .blocks
         .get(&INSTANCE)
         .expect("the instance is open");
     assert_eq!(entry.role.block().map(|block| block.id), Some(own));
-    let own = entry.blocks.content.as_ref().expect("its block is linked");
+    let own = entry.content.as_ref().expect("its block is linked");
     let watched = entry
-        .blocks
         .watched
         .get(&watched)
         .expect("the block it holds is linked");
@@ -62,9 +63,10 @@ fn deliveries(instances: &Instances, [own, watched]: [Uuid; 2]) -> (u64, u64) {
 
 fn awaits_content(instances: &Instances) -> bool {
     instances
-        .entries
+        .serving
+        .blocks
         .get(&INSTANCE)
-        .is_some_and(Instance::awaits_content)
+        .is_some_and(InstanceBlocks::awaits_content)
 }
 
 /// An app that restarts with its editor attached to its own block and to a block it holds is

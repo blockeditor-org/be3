@@ -21,7 +21,7 @@ use be_sdk_api::{
     ops::{OpError, OpId, Outcome, Reply, wire},
 };
 
-use super::{Instances, allowed};
+use super::{Instances, Serving, allowed};
 
 type BodyItem = Result<Vec<u8>, Failure>;
 type BodyEncoding = wire::Fallible<wire::Bytes, wire::Plain>;
@@ -115,7 +115,7 @@ fn headers(headers: Vec<(String, String)>) -> Vec<Header> {
 
 impl Instances {
     pub fn network(&mut self, instance: EditorInstanceId, call: Call) {
-        if !self.entries.contains_key(&instance) {
+        if !self.serving.blocks.contains_key(&instance) {
             let refused = call.refuse(OpError::Canceled);
             self.serving.services.answers.push(refused);
             return;
@@ -141,7 +141,7 @@ impl Instances {
                     self.serving.fetches.held.insert(op, fetching);
                     return;
                 }
-                let post = self.mail.fetched.1.clone();
+                let post = self.serving.mail.fetched.1.clone();
                 let epoch = self.serving.epoch;
                 let request = http::Request {
                     method: request.method,
@@ -198,33 +198,6 @@ impl Instances {
                 self.serving.services.answers.push(reply.answer(&opened));
             }
         }
-    }
-
-    pub(super) fn arrived(&mut self, arrived: Arrived) {
-        if arrived.epoch != self.serving.epoch {
-            return;
-        }
-        let Some(fetching) = self.serving.fetches.held.get_mut(&arrived.fetch) else {
-            return;
-        };
-        match arrived.event {
-            Event::Head(head) if !allowed(&head.url, &self.serving.network) => {
-                fetching.flow.abort();
-                fetching.fail(Failure::Denied);
-            }
-            Event::Head(head) => {
-                fetching.head = Some(Ok(ResponseHead {
-                    status: head.status,
-                    headers: headers(head.headers),
-                }));
-            }
-            Event::Chunk(chunk) => fetching
-                .items
-                .push_back(wire::encode::<BodyEncoding, BodyItem>(&Ok(chunk))),
-            Event::Done => fetching.ended = true,
-            Event::Failed(error) => fetching.fail(Failure::Failed(error)),
-        }
-        fetching.answer_head(&mut self.serving.services.answers);
     }
 
     /// Yields what each fetch's body stream has credit for (`send` answers whether it had),
@@ -287,5 +260,34 @@ impl Instances {
                 fetching.cancel(&mut self.serving.services.answers);
             }
         }
+    }
+}
+
+impl Serving {
+    pub(super) fn arrived(&mut self, arrived: Arrived) {
+        if arrived.epoch != self.epoch {
+            return;
+        }
+        let Some(fetching) = self.fetches.held.get_mut(&arrived.fetch) else {
+            return;
+        };
+        match arrived.event {
+            Event::Head(head) if !allowed(&head.url, &self.network) => {
+                fetching.flow.abort();
+                fetching.fail(Failure::Denied);
+            }
+            Event::Head(head) => {
+                fetching.head = Some(Ok(ResponseHead {
+                    status: head.status,
+                    headers: headers(head.headers),
+                }));
+            }
+            Event::Chunk(chunk) => fetching
+                .items
+                .push_back(wire::encode::<BodyEncoding, BodyItem>(&Ok(chunk))),
+            Event::Done => fetching.ended = true,
+            Event::Failed(error) => fetching.fail(Failure::Failed(error)),
+        }
+        fetching.answer_head(&mut self.services.answers);
     }
 }
