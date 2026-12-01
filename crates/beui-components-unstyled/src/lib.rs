@@ -29,6 +29,7 @@ pub mod floating;
 pub mod form;
 pub mod gestures;
 pub mod glide;
+pub mod link;
 pub mod list_row;
 pub mod menu;
 pub mod menu_button;
@@ -153,6 +154,7 @@ pub use search_list::{
     SearchList, SearchListApi, SearchRowHandle, fuzzy_score, rank, substring_score,
 };
 pub use combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerApi, ComboBoxTriggerHandle};
+pub use link::{Link, LinkApi, LinkHandle};
 pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
 pub use sheet::{ModalSheet, Sheet, SheetGripHandle};
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};

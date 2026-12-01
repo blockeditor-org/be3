@@ -8,6 +8,7 @@ use beui::unstyled::{
     DisclosureHandle, Dropdown, MenuRowHandle, PopupTriggerHandle, ScrollHandle, ScrollStyle,
     ScrollbarHandle, SliderHandle, TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
 };
+use beui::unstyled::LinkHandle;
 use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, SwatchHandle, Swatches};
 use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
@@ -75,6 +76,9 @@ pub(crate) fn PressingPage() -> NodeId {
             </Sample>
             <Sample title="List row" code={vec![OpenableFiles::SOURCE, FileRowFace::SOURCE]}>
                 <OpenableFiles />
+            </Sample>
+            <Sample title="Link" code={vec![PlainLink::SOURCE, PlainLinkFace::SOURCE]}>
+                <PlainLink />
             </Sample>
         </ScrollPage>
     }
@@ -1369,6 +1373,40 @@ fn ThinThumb(bar: ScrollbarHandle, visibility: ReadSignal<f32>) -> NodeId {
     });
     view! {
         <unstyled::ScrollbarThumb position direction color radius=3.0 />
+    }
+}
+
+#[sample]
+#[component]
+fn PlainLink() -> NodeId {
+    let followed = create_signal("Nothing followed yet".to_owned());
+    view! {
+        <List spacing=SECTION_SPACING>
+            <unstyled::Link
+                label="Read the guide"
+                on_click={move || followed.set("Followed: Read the guide".to_owned())}
+            >|handle: LinkHandle|
+                <PlainLinkFace handle />
+            </unstyled::Link>
+            <Text color=TextColor::Muted>{followed}</Text>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn PlainLinkFace(handle: LinkHandle) -> NodeId {
+    let LinkHandle {
+        hovered,
+        focused,
+        label,
+        ..
+    } = handle;
+    let underlined = create_memo(move || hovered.get() || focused.get());
+    view! {
+        <Frame focus={focused} radius=Radius::Xs>
+            <Text color=TextColor::Accent underline={underlined}>{label}</Text>
+        </Frame>
     }
 }
 
