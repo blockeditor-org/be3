@@ -108,23 +108,37 @@ page for the app (be-wasm-sandbox-host's `web`) from `workers/<app id>/` and lin
 
 ## A root on the page
 
-`?root=APP` (with `be3.root` staged in `:web`, as in `:native`) runs the staged root `APP` in
-place of be-host's own UI, as `--root` does natively (be-host's `src/root.rs`): it runs on the
-page, linked through app.js on a WASI of its own, and draws its own surfaces on the page's gpu
-shim, one linked root a page (be-wasm-root-host's web `Root`). Each layer of its frame shows in
-a canvas of its own in `#layers` above the host's canvas (`data-kind="root"` for its own,
-`"screen"` for an app's, which that app's worker draws), placed by the layer's CSS as an app's
-screen is, in be-host-runtime's `Canvases` (`root/page.rs`): a canvas whose layer leaves the
-list stays hidden while its app holds the surface, until its worker reports letting it go
-(app.js's `released`), or while the list names it in a layer it does not show (the last frame
-the root keeps of a hidden view, guides/apps/runtime.md, Layout and present commits). The
-host's canvas shows only the background; the root fills its own surface, under everything, with
-the backdrop of the view its session shows. The page draws a frame every frame under a root,
-idle or not: the root wants its next frame at once each frame. Open it on a page with
+The page runs be-root (`be3.root`) in place of be-host's own UI, as `--root` does natively
+(be-host's `src/root.rs`), when the bundle stages it, as `:web` does; `?root=APP` runs another
+staged root, and `?root=none`, or a bundle that stages no be-root (`:web-dist`, whose apps ship
+beside it), shows be-host's own UI. The root runs on the page, linked through app.js on a WASI of
+its own, and draws its own surfaces on the page's gpu shim, one linked root a page
+(be-wasm-root-host's web `Root`). Each layer of its frame shows in a canvas of its own in
+`#layers` above the host's canvas (`data-kind="root"` for its own, `"screen"` for an app's,
+which that app's worker draws), placed by the layer's CSS as an app's screen is, in
+be-host-runtime's `Canvases` (`root/page.rs`): a canvas whose layer leaves the list stays hidden
+while its app holds the surface, until its worker reports letting it go (app.js's `released`),
+or while the list names it in a layer it does not show (the last frame the root keeps of a
+hidden view, guides/apps/runtime.md, Layout and present commits). The host's canvas shows only
+the background; the root fills its own surface, under everything, with the backdrop of the view
+its session shows. The host asks the root for frames only as its answers want them, and none
+while one it asked for is still being drawn, so an idle page draws none. Open it on a page with
 no other tab of the host open, since one tab holds the files. A root that fails to start or
 stops ends the host, as natively: the page is left without it, and the console (`browser.log`)
-says why (`be-host: the root APP stopped: ...`). `//crates/be-host:root-web-host-test`
-runs it, and the `root-*-web-host-test` targets run other scripts under it (`test.root`).
+says why (`be-host: the root APP stopped: ...`).
+
+drive under a root reads its tree, and `paint` the window as the root's surfaces and its apps'
+screens painted, placed where its layers show them (`root/painting.rs`, as natively; the page's
+`automate` answers a painting's bytes, which web-drive.mjs writes to `FILE.paint`). be-host's
+`busy` there counts what waits between the root and its host (`Root::apps_unsettled`) and what
+the root's frames say its apps owe, but not an app's step in flight, which in its worker
+outlasts the page's frames while it animates: what an app shows for a click settles after the
+click does, so a script waits for its target and settles before pressing it, or a press on a
+view still moving into place lands beside it. `web_host_test` signs in on be-host's own UI
+(`?root=none`) and, for a target with `root`, opens the page again under that root (be-root by
+the page's default); `//crates/be-host:root-web-host-test` runs be-root, and the
+`root-*-web-host-test` targets run other scripts under it (`test.root`). A target with no `root`
+tests be-host's own UI.
 
 ## Files and offline
 
