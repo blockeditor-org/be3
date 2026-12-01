@@ -622,6 +622,12 @@ impl beui::native::Program for RootShell {
             Some(at) => context.request_repaint_after(at - time),
             None => {}
         }
+        // On the page what arrived for the root between its frames (an app's answer to drive's
+        // `paintings` among them) waits for a step of its next frame.
+        #[cfg(target_arch = "wasm32")]
+        if self.root.is_some() && self.surfaces.rung() {
+            context.request_repaint();
+        }
         // The frames the screen lock and the displays' question need of their own.
         if let Some(due) = self.platform.due() {
             context.request_repaint_after(due);

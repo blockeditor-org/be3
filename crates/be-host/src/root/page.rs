@@ -114,6 +114,10 @@ pub(super) struct Surfaces {
     loading: Cell<bool>,
     /// What the root answered a frame with after the host frame that asked for it.
     answered: Rc<RefCell<Option<Result<FrameDone, String>>>>,
+    /// Whether the root rang between frames since the host last asked it for one (`on_wake`):
+    /// something arrived for it after its frame ended (an app's answer to its `paintings`, a
+    /// notice, an answer the host handed it), which only a step in its next frame takes in.
+    rung: Rc<Cell<bool>>,
     /// Above the host's canvas, which shows only the background, and passing every input through
     /// to it, which the root routes.
     canvases: Canvases<Key>,
@@ -142,6 +146,7 @@ impl Surfaces {
             loaded: Rc::default(),
             loading: Cell::default(),
             answered: Rc::default(),
+            rung: Rc::default(),
             canvases: Canvases::default(),
             refused: HashSet::default(),
         };
@@ -154,6 +159,7 @@ impl Surfaces {
         let manifest = super::root_manifest(app)?;
         let url = manifest.entry_point.clone();
         let loaded = Rc::clone(&self.loaded);
+        let rung = Rc::clone(&self.rung);
         self.loading.set(true);
         wasm_bindgen_futures::spawn_local(async move {
             let root = Root::load(&url, Box::new(be_host_runtime::staged_app))
@@ -162,7 +168,10 @@ impl Surfaces {
                 .map(|root| root.with_fonts(fonts()).with_paste_shortcut(true));
             if let Ok(root) = &root {
                 let waker = waker.clone();
-                root.on_wake(move || waker.wake());
+                root.on_wake(move || {
+                    rung.set(true);
+                    waker.wake();
+                });
             }
             *loaded.borrow_mut() = Some(root);
             waker.wake();
@@ -205,6 +214,8 @@ impl Surfaces {
         if let Some(done) = self.answered.borrow_mut().take() {
             return Some(done);
         }
+        // What rang before this frame, this frame takes in.
+        self.rung.set(false);
         let answered = Rc::clone(&self.answered);
         root.frame(request, deadline, move |done| {
             *answered.borrow_mut() = Some(done);
@@ -213,6 +224,13 @@ impl Surfaces {
             }
         });
         self.answered.borrow_mut().take()
+    }
+
+    /// Whether the root rang since the host last asked it for a frame: the host asks for
+    /// another, since the wake that rang came while the host showed the frame the root answered
+    /// last, and asked for none (`frame`), and with no frame the root is never stepped.
+    pub(super) fn rung(&self) -> bool {
+        self.rung.get()
     }
 
     /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
