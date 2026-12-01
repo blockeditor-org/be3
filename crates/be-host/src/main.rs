@@ -1490,6 +1490,13 @@ impl HostCore {
             (!self.pending_reorders.is_empty(), "a reorder is pending"),
             (!self.pending_copies.is_empty(), "a copy is pending"),
             (
+                // Its exporter's answer arrives as an event, which wakes the host for it.
+                self.dynamic_artifact_sessions
+                    .values()
+                    .any(|session| session.regenerating()),
+                "an artifact is being made again",
+            ),
+            (
                 self.session_ending(),
                 "the session waits for its programs' windows to close",
             ),
@@ -3568,9 +3575,6 @@ impl HostCore {
             }
             let described = matches!(status, Some(ArtifactStatus::Described { .. }));
             if let Some(session) = session {
-                if session.regenerating() {
-                    host::request_repaint();
-                }
                 self.dynamic_artifact_sessions.insert(id, session);
             }
             if !described && self.dynamic_artifact_settings_open == Some(id) {
