@@ -82,6 +82,20 @@ Fixed items are removed as they land.
   verify keeps it) is what to read. Nor on b46be69e6 (2026-11-26): 0 of 460 each, up to 72 at
   once on 4 cores, and none of them in three runs of the whole crate, each test its own
   process, 32 at once.
+  What CI kept of their failures (2026-12-01, the logs of every CI run's failed and cancelled
+  jobs since 2026-11-24): the lost seal's test and `an_edit_sealed_offline_onto_a_seal_the_server_lost_lands_once`
+  each failed once, on b0e2b9a61 and 6e3f7d005 (both 2026-11-24), the same way: after the drain,
+  the counter opened again counted 2 for good, with nothing owed, draining or pending and 0.4 s
+  of CPU in 66 s, so it opened on the lost seal and never took the head the outbox published.
+  None of the six tests named in this section failed in the 125 CI runs since 2026-11-25. On
+  39055ed58, 0 of 96 each at 32 at once on 4 cores, 0 of 48 each at 16 at once pinned to one
+  core, and the sealed-offline test 0 of 128 with the relay delaying the server's answers by 20
+  to 100 ms. Leads for the count of 2: a replica that is not the holder as it hears the head
+  keeps it in `unheld_head` and takes it only on becoming the holder, so a later head it hears
+  then (an older one) or a seal it takes by id (`Input::Sealed`, which a seal made offline
+  should not be taken as) leaves it on what it opened on. A stalled wait now prints each open
+  block's replica head, whether it holds the lease, and the server's head as this device last
+  knew it, which tells these apart.
 
 - **A joined block's tabs, once under verify load.**
   `a_joined_blocks_tabs_carry_its_menu` waited for "Referenced by (2)" and saw
@@ -278,6 +292,18 @@ Fixed items are removed as they land.
   `be_root_in_place_of_the_hosts_ui_shows_the_children_its_session_places`, `..._lands_a_block_dragged_from_the_files_on_a_canvas`
   and `..._shows_a_picker_a_canvas_places` (50 of 50 each, 6 at a time with `--apart`), which
   verify has seen fail too: their next failure's output is what to read.
+  What CI kept (2026-12-01, every failed and cancelled CI run since 2026-11-24): this test never
+  failed there. `typing_after_a_pause_undoes_as_its_own_step` failed once, on 16953dd63
+  (2026-11-24 04:18), undoing both words in one step: 9082ac372 (an edit recorded for undo as
+  relayed, not as its replica got to it) fixed that, and recording at the replica's clock again
+  fails its test `edits_waiting_behind_a_merge_undo_as_made_not_as_handled`.
+  `players_carry_on_with_the_next_host_once_the_first_closes_the_world` failed once, on
+  c3e435616 (2026-11-24 15:46), the just-paired phone showing "Could not load organizations"
+  ("the connection is gone: the connection closed"): 3badf3111 (account reads cut by a closing
+  connection are asked again) fixed that. Neither failed in CI since. On 39055ed58: this test 0
+  of 60 (5 at a time, `--apart --latency 75`), the typing test 0 of 160 (8 at a time,
+  `--apart`, half with `--latency 75`), the players' test 0 of 60 (5 at a time, `--apart
+  --latency 75`).
 
 ## 17. Dragging
 
