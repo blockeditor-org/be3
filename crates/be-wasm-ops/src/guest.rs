@@ -165,6 +165,9 @@ impl Executor {
         }
     }
 
+    /// Runs `run` with this executor current and settles what it started. The frames that work
+    /// sends wait in the connection until the next `step` takes them, so call it before that
+    /// step, not after: after, they wait for whatever steps the guest next.
     pub fn enter<R>(&self, run: impl FnOnce() -> R) -> R {
         let _entered = Entered::enter(&self.inner);
         let result = run();
