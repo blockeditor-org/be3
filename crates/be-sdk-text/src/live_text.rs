@@ -25,6 +25,11 @@ pub trait TextField: Send + Sync + 'static {
 
     fn field(&self) -> u16;
 
+    /// Whether the field is rich text: what it is taken as before it is written.
+    fn formatted(&self) -> bool {
+        false
+    }
+
     fn settings(&self, _content: &Content<Self::Root>) -> Option<(TextLanguage, TextIndentation)> {
         None
     }
@@ -41,6 +46,7 @@ pub trait TextField: Send + Sync + 'static {
 pub struct FieldOf<R> {
     object: ObjectId,
     field: u16,
+    formatted: bool,
     root: PhantomData<fn() -> R>,
 }
 
@@ -49,6 +55,7 @@ impl<R> FieldOf<R> {
         Self {
             object,
             field: field.index(),
+            formatted: true,
             root: PhantomData,
         }
     }
@@ -57,6 +64,7 @@ impl<R> FieldOf<R> {
         Self {
             object,
             field: field.index(),
+            formatted: false,
             root: PhantomData,
         }
     }
@@ -71,6 +79,10 @@ impl<R: Root> TextField for FieldOf<R> {
 
     fn field(&self) -> u16 {
         self.field
+    }
+
+    fn formatted(&self) -> bool {
+        self.formatted
     }
 }
 
@@ -175,7 +187,7 @@ impl<F: TextField> LiveText<F> {
                 },
                 false,
             ),
-            _ => (Rich::default(), false),
+            _ => (Rich::default(), self.field.formatted()),
         };
         let (language, indentation) = self.field.settings(content).unwrap_or(match formatted {
             true => (TextLanguage::RichText, TextIndentation::default()),

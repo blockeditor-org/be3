@@ -33,6 +33,10 @@ fn the_letters_and_numbers_pick_every_tool() {
             from + Vec2::new(30.0, 20.0),
             from + Vec2::new(60.0, 40.0),
         ]);
+        if shape == CanvasShape::Text {
+            // A text box is written with its first keystroke.
+            editor.type_text("x");
+        }
         let drawn: Vec<CanvasEntity> = entities(&editor)
             .into_iter()
             .filter(|entity| !before.contains(&entity.id))

@@ -1073,10 +1073,63 @@ impl CanvasState {
     }
 
     fn operate_all(&self, operations: &[InfiniteCanvasOperation]) {
-        if let Some(edit) = self.edit_of(operations) {
+        let operations = self.redrafted(operations);
+        if let Some(edit) = self.edit_of(&operations) {
             self.open_for_gesture();
             self.write(edit);
         }
+    }
+
+    /// `operations` less what they do to the draft (`Entities::set_draft`), which changes
+    /// it here instead: it is written only with its first keystroke (`write_draft`).
+    fn redrafted(&self, operations: &[InfiniteCanvasOperation]) -> Vec<InfiniteCanvasOperation> {
+        let Some(drafted) = self.entities.drafted_untracked() else {
+            return operations.to_vec();
+        };
+        operations
+            .iter()
+            .filter_map(|operation| match operation {
+                InfiniteCanvasOperation::Add { entity, .. } if self.entities.redraft(entity) => {
+                    None
+                }
+                InfiniteCanvasOperation::Update { entities } => {
+                    let entities: Vec<CanvasEntity> = entities
+                        .iter()
+                        .filter(|entity| !self.entities.redraft(entity))
+                        .cloned()
+                        .collect();
+                    (!entities.is_empty())
+                        .then_some(InfiniteCanvasOperation::Update { entities })
+                }
+                InfiniteCanvasOperation::Remove { ids } if ids.contains(&drafted) => {
+                    self.entities.set_draft(None);
+                    let ids: Vec<Uuid> = ids.iter().copied().filter(|id| *id != drafted).collect();
+                    (!ids.is_empty()).then_some(InfiniteCanvasOperation::Remove { ids })
+                }
+                operation => Some(operation.clone()),
+            })
+            .collect()
+    }
+
+    /// Writes the draft `id` (`Entities::set_draft`) in a new undo group, which the typing
+    /// that wrote it joins: the first keystroke, composition or paste into a new text box.
+    pub(crate) fn write_draft(&self, id: Uuid) {
+        if self.entities.drafted_untracked() != Some(id) {
+            return;
+        }
+        let Some(draft) = self.entities.take_draft() else {
+            return;
+        };
+        self.open_writes();
+        self.operate(&InfiniteCanvasOperation::Add {
+            entity: Box::new(draft),
+            pixels: None,
+        });
+    }
+
+    /// Whether `id` is the draft, not written yet.
+    pub(crate) fn drafts(&self, id: Uuid) -> bool {
+        self.entities.drafted_untracked() == Some(id)
     }
 
     /// Opens what a gesture in progress writes in: a tentative gesture for one that chooses
@@ -1276,6 +1329,14 @@ impl CanvasState {
         if self.cells.value().drafting.get().is_none() {
             self.drop_writes();
         }
+        // A text box being drawn out is dropped with its gesture.
+        if self
+            .entities
+            .drafted_untracked()
+            .is_some_and(|drafted| Some(drafted) != self.editing_text.get_untracked())
+        {
+            self.entities.set_draft(None);
+        }
     }
 
     /// The replica ended a gesture the canvas holds open: an undo cancelled the tentative
@@ -1350,6 +1411,9 @@ impl CanvasState {
                 current,
                 ..
             } if start != current => match self.drawn_shape(&gesture) {
+                Some(entity) if entity.shape == CanvasShape::Text => {
+                    self.entities.set_draft(Some(entity))
+                }
                 Some(entity) => self.put_live(vec![entity], &Rasters::new()),
                 None if self.holds(*id) => {
                     self.operate(&InfiniteCanvasOperation::Remove { ids: vec![*id] })
@@ -1569,9 +1633,12 @@ impl CanvasState {
         }
     }
 
-    fn draft_text(&self, id: Uuid) {
+    /// Edits `entity`, a new text box, as the canvas's draft: it is written with its first
+    /// keystroke (`write_draft`), and left behind unwritten if editing ends before one.
+    fn draft_text(&self, entity: CanvasEntity) {
+        let id = entity.id;
+        self.entities.set_draft(Some(entity));
         self.edit_text(Some(id));
-        self.open_writes();
         self.cells.value().drafting.set(Some(id));
     }
 
@@ -1588,6 +1655,10 @@ impl CanvasState {
             self.selection.update(|selection| {
                 selection.remove(&id);
             });
+        }
+        if self.drafts(id) {
+            self.entities.set_draft(None);
+            return;
         }
         match (draft, empty) {
             (true, true) => self.drop_writes(),
@@ -2035,13 +2106,13 @@ impl CanvasState {
 
     pub(crate) fn add_entity(&self, entity: CanvasEntity) {
         let (id, shape) = (entity.id, entity.shape);
-        if shape == CanvasShape::Text {
-            self.draft_text(id);
+        match shape {
+            CanvasShape::Text => self.draft_text(entity),
+            _ => self.record(InfiniteCanvasOperation::Add {
+                entity: Box::new(entity),
+                pixels: None,
+            }),
         }
-        self.record(InfiniteCanvasOperation::Add {
-            entity: Box::new(entity),
-            pixels: None,
-        });
         self.select_added(id, shape);
     }
 
@@ -3092,10 +3163,10 @@ impl CanvasState {
                     return;
                 };
                 let (created, shape) = (entity.id, entity.shape);
-                if shape == CanvasShape::Text {
-                    self.draft_text(created);
+                match shape {
+                    CanvasShape::Text => self.draft_text(entity),
+                    _ => self.put_live(vec![entity], &Rasters::new()),
                 }
-                self.put_live(vec![entity], &Rasters::new());
                 self.select_added(created, shape);
                 if !self.tool_locked.get_untracked() {
                     self.put_down_tool();

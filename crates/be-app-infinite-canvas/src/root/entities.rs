@@ -55,6 +55,9 @@ pub(crate) struct Entities {
     frames: Signal<Vec<Uuid>>,
     embedding: Signal<Vec<Uuid>>,
     extent: Signal<Option<WorldRect>>,
+    /// An entity of this canvas's own, not written yet: a new text box until its first
+    /// keystroke. It is listed, drawn and hit like a written one, last, and peers never see it.
+    draft: Signal<Option<CanvasEntity>>,
 }
 
 struct Listed {
@@ -117,6 +120,10 @@ impl Edges {
 }
 
 const CELL: f32 = 256.0;
+
+fn touches(a: WorldRect, b: WorldRect) -> bool {
+    a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y
+}
 
 #[derive(Default)]
 struct Cells(HashMap<(i32, i32), HashSet<Uuid>>);
@@ -332,8 +339,16 @@ impl Catalog {
 impl Entities {
     pub(crate) fn new(content: ContentProjection<CanvasContent>) -> Self {
         let objects = content.ids(ObjectId::ROOT, Canvas::ENTITIES);
+        let draft: Signal<Option<CanvasEntity>> = create_signal(None);
+        let drafted = create_memo(move || draft.with(|draft| draft.as_ref().map(|draft| draft.id)));
         let ids = create_memo(move || {
-            objects.with(|ids| ids.iter().map(|id| id.as_uuid()).collect::<Vec<_>>())
+            let mut ids = objects.with(|ids| ids.iter().map(|id| id.as_uuid()).collect::<Vec<_>>());
+            if let Some(drafted) = drafted.get()
+                && !ids.contains(&drafted)
+            {
+                ids.push(drafted);
+            }
+            ids
         });
         let order = create_memo(move || {
             ids.with(|ids| {
@@ -357,6 +372,7 @@ impl Entities {
             frames: create_signal(Vec::new()),
             embedding: create_signal(Vec::new()),
             extent: create_signal(None),
+            draft,
         };
         content.on_touched(Touched::Subtree(ObjectId::ROOT), move |content, touched| {
             let Some(slots) = entities.slots.try_value() else {
@@ -384,6 +400,40 @@ impl Entities {
 
     pub(crate) fn ids(&self) -> Memo<Vec<Uuid>> {
         self.ids
+    }
+
+    /// The draft entity's id, when there is one (`draft`).
+    pub(crate) fn drafted_untracked(&self) -> Option<Uuid> {
+        self.draft
+            .with_untracked(|draft| draft.as_ref().map(|draft| draft.id))
+    }
+
+    /// Holds `entity` as the canvas's draft, or drops the draft.
+    pub(crate) fn set_draft(&self, entity: Option<CanvasEntity>) {
+        if let Some(was) = self.drafted_untracked()
+            && entity.as_ref().is_none_or(|entity| entity.id != was)
+        {
+            self.slots.value().released.borrow_mut().insert(was);
+        }
+        self.draft.set(entity);
+    }
+
+    /// Changes the draft to `entity` when it has the draft's id; answers whether it had.
+    pub(crate) fn redraft(&self, entity: &CanvasEntity) -> bool {
+        if self.drafted_untracked() != Some(entity.id) {
+            return false;
+        }
+        self.draft.set(Some(entity.clone()));
+        true
+    }
+
+    /// Takes the draft out, to write it.
+    pub(crate) fn take_draft(&self) -> Option<CanvasEntity> {
+        let draft = self.draft.get_untracked();
+        if draft.is_some() {
+            self.set_draft(None);
+        }
+        draft
     }
 
     pub(crate) fn track_edits(&self) {
@@ -470,7 +520,14 @@ impl Entities {
     }
 
     pub(crate) fn near_untracked(&self, rect: WorldRect) -> Vec<Uuid> {
-        let near = self.slots.value().catalog.borrow().cells.near(rect);
+        let mut near = self.slots.value().catalog.borrow().cells.near(rect);
+        self.draft.with_untracked(|draft| {
+            if let Some(draft) = draft
+                && touches(entity_bounds(draft), rect)
+            {
+                near.insert(draft.id);
+            }
+        });
         let mut listed: Vec<(usize, Uuid)> = self.order.with_untracked(|order| {
             near.into_iter()
                 .filter_map(|id| Some((*order.get(&id)?, id)))
@@ -482,14 +539,23 @@ impl Entities {
 
     /// Whether the canvas holds anything to show: a frame or another entity.
     pub(crate) fn shows_anything(&self) -> bool {
-        self.first_frame().is_some() || self.extent.get().is_some()
+        self.first_frame().is_some() || self.extent().is_some()
     }
 
     pub(crate) fn region(&self) -> WorldRect {
         crate::geometry::embedded_region(
             self.first_frame().as_ref().map(entity_bounds),
-            self.extent.get(),
+            self.extent(),
         )
+    }
+
+    /// What the entities cover, the draft's box among them.
+    fn extent(&self) -> Option<WorldRect> {
+        let drafted = self.draft.with(|draft| draft.as_ref().map(entity_bounds));
+        match (self.extent.get(), drafted) {
+            (Some(extent), Some(drafted)) => Some(extent.union(drafted)),
+            (extent, drafted) => extent.or(drafted),
+        }
     }
 
     #[cfg(test)]
@@ -519,12 +585,16 @@ impl Entities {
             .expect("the canvas outlives its entities");
         let content = slots.content;
         let entities = *self;
+        let draft = self.draft;
         let signals = untrack(|| {
             scope.run(|| {
                 let object = ObjectId::from_uuid(id);
                 let object_held = content.object::<Entity>(object);
-                let held =
-                    create_memo(move || object_held.with(|entity| entity.as_ref()?.view(object)));
+                let held = create_memo(move || {
+                    object_held
+                        .with(|entity| entity.as_ref()?.view(object))
+                        .or_else(|| draft.with(|draft| draft.clone().filter(|draft| draft.id == id)))
+                });
                 let stored = create_memo(move || {
                     Some(entities.followed(held.get()?, |signals| signals.held))
                 });
@@ -583,12 +653,13 @@ impl Entities {
     }
 
     fn release(&self, slots: &Slots, ids: &[Uuid]) {
+        let drafted = self.drafted_untracked();
         let released: Vec<Slot> = {
             let catalog = slots.catalog.borrow();
             let mut map = slots.slots.borrow_mut();
             let idle: Vec<Uuid> = ids
                 .iter()
-                .filter(|id| !catalog.listed.contains_key(id))
+                .filter(|id| !catalog.listed.contains_key(id) && Some(**id) != drafted)
                 .filter(|id| map.get(id).is_some_and(|slot| slot.watchers == 0))
                 .copied()
                 .collect();

@@ -133,10 +133,8 @@ leaves open gestures alone. When the instance closes, the host commits every
 undo group still open, kept as one step since its edits were written as they
 were made, and cancels every tentative gesture, which leaves no trace: only
 tentative edits are undone by closing, so write what may yet be called off in a
-tentative gesture, or not until it is decided. The canvas's new text box is a
-known gap (plans/backlog.md, Canvas): it is written at once in the group its
-typing joins and dropped if editing ends with it empty, so closing while it is
-still empty keeps an empty Text entity.
+tentative gesture, or not until it is decided, as the canvas keeps a new text
+box a local draft until its first keystroke (guides/canvas.md).
 
 An undo or redo commits the open undo groups first, each a step of its own, and
 `gesture_open` then answers no for them; the editor ends them as it would anyway.

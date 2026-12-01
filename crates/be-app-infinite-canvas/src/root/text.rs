@@ -376,6 +376,10 @@ fn live_text(
                 return;
             }
             let first = !adopted.get();
+            // A new text box is written with what is first typed, composed or pasted into it.
+            if state.drafts(id) && !document.with_bytes(<[u8]>::is_empty) {
+                state.write_draft(id);
+            }
             match document.sync(&content.live(), &editor.host(), state.block_id(), first) {
                 Synced::Waiting => return,
                 Synced::External | Synced::Unchanged => area.sync(),
