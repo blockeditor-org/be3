@@ -278,10 +278,13 @@ fn slot_at<K: Clone + Eq + Hash, P>(state: &State<K, P>, keys: &[K], span: (f32,
     }
 }
 
-fn announce<K: Clone, P>(state: &State<K, P>, key: &K, index: usize, count: usize) {
-    let name = match state.text.is_empty() {
-        true => "Item".to_owned(),
-        false => state.text.call(key.clone()),
+/// Says where `key` went for a screen reader, in this list's live region: a row moved within
+/// it, or one from elsewhere that arrived (its source, and the live region the carry spoke in,
+/// went with the move).
+fn announce<K: Clone, P>(state: &State<K, P>, key: Option<&K>, index: usize, count: usize) {
+    let name = match key {
+        Some(key) if !state.text.is_empty() => state.text.call(key.clone()),
+        _ => "Item".to_owned(),
     };
     state
         .announcement
@@ -560,7 +563,7 @@ where
         state.visited.set(false);
         mark_move(state);
         if let Some(own) = &own {
-            announce(state, own, index, keys.len());
+            announce(state, Some(own), index, keys.len());
         }
         (from != Some(index)).then(|| ReorderMove {
             payload,
@@ -569,8 +572,25 @@ where
             index,
         })
     });
-    if let Some(moved) = moved {
-        stored.with(|state| state.on_move.call(moved));
+    let Some(moved) = moved else {
+        return;
+    };
+    let arrived = moved.key.is_none().then(|| moved.payload.clone());
+    let index = moved.index;
+    stored.with(|state| state.on_move.call(moved));
+    // A row from elsewhere is announced here, where it lands, once the app has taken it in:
+    // by its own name and place if it is shown now, else as an item at the place it was let go.
+    if let Some(payload) = arrived {
+        stored.with(|state| {
+            let keys = state.keys.get_untracked();
+            let shown = keys
+                .iter()
+                .position(|key| state.payload.call(key.clone()).as_ref() == Some(&payload));
+            match shown {
+                Some(at) => announce(state, Some(&keys[at]), at, keys.len()),
+                None => announce(state, None, index, keys.len() + 1),
+            }
+        });
     }
 }
 
@@ -599,7 +619,7 @@ where
             .collect();
         mark_move(state);
         state.raised.set(Some(key.clone()));
-        announce(state, &key, to, keys.len());
+        announce(state, Some(&key), to, keys.len());
         Some(ReorderMove {
             payload: state.payload.call(key.clone())?,
             key: Some(key.clone()),

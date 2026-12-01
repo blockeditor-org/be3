@@ -56,3 +56,10 @@ pause 100
 wait 'value="Long list at the end, row 1 above the fold"'
 up
 wait 'value="Long list at the end, row 1 below the fold"'
+# Ctrl+Shift and an arrow move a focused row into the next list at once. The
+# row, and the live region its carry spoke in, go with the move, so the list
+# it lands in says where it went.
+click '#shelf.leek'
+key ctrl+shift+right
+wait 'value="Shelves: okra | leek corn kale"'
+wait 'Status "leek moved to position 1 of 3"'
