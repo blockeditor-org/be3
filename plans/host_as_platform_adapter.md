@@ -2824,37 +2824,32 @@ Each step lands on its own.
                  Not looked into yet.
                - `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it` failed once (its
                  zoom-in moved nothing) and passed run alone.
-             - The canvas tool bars and zoom bar (the second group). Under the root a bar
-               dragged by its grip goes where it is dropped and paints there (docked along the
-               left edge, in the band the workspace draws), but its accessibility tree is gone
-               from then on, so `#infinite-canvas.dock` / `#editor.zoom_bar` are not found: the
-               root's grafts of the canvas's bar screens are kept and the root still grafts each
-               of them, but no description reaches it for the moved bar after the drop (the
-               updates it holds have the root node only). While carried the workspace places
-               the bar at the origin, 449x40, then in the band. Not found yet whether the app
-               describes the bar's view anew when it moves (be-sdk's `merge_tree`, a view
-               remounted) or the root's `Graft` drops what an update replaces. These still run
-               be-host's own UI:
+             - The canvas tool bars and zoom bar (the second group), done: a bar dragged by its
+               grip lost its accessibility tree because its layer was hidden a frame while
+               carried, so the root's window node left its pane out and the host's tree let its
+               nodes go, and its next grafting sent only what changed. The root now grafts whole a
+               surface its window's tree left out (`Embedding::describe`). Under the root:
                `a_canvas_tool_bar_dragged_by_its_grip_goes_where_it_is_dropped_and_stays_there`,
                `a_canvas_tool_bar_popped_out_lifts_out_of_its_window_and_follows_its_grip`,
                `the_canvas_zoom_bar_floats_at_any_corner_and_stays_there`.
-             - A correction for the first group's Left: be-host also hands a frame-taking child
-               its place (`view_rect ∩ clip`) as its view, and routes its moves to the camera
-               above (`CameraOwner`): measured under `--own-ui`, an inner canvas's new text asks
-               the outer camera Pan(0,-37) then Pan(0,-24) and stops, where under the root it
-               asks (5.5,-37), (3.7,-24) again every frame, its laid view moving with each pan.
-               So the root's placed view for a frame-taking child, or how it moves, differs from
-               be-host's Camera (`shown = content`, `scale` = its width over the intrinsic
-               width), which is where to look. be-host's root serving (`place_content`) turns
-               the root's rect into the same view, so the difference is upstream of it. One
-               lead, measured with the outer canvas's tool bar docked in the left band (41
-               points wide): the inner canvas's laid view starts at x 189 in its screen, whose
-               layer starts at the tab body's 261, so 450 in the window, while its card shows at
-               491 (y lines up: 238 + 40 = 278): the placement's rect looks to be in the outer
-               canvas's view points (its content beside the band, from 302) while the
-               frame-taking child's screen is the placer's whole tab screen (from 261,
-               `framing_screen`), so the place told (`placed_content`) may need the placer's
-               content inset taken off, or the screen placed where the content starts.
+             - The frame-taking child, measured (the lead recorded before, a 41-point offset, was a
+               transient frame: the child's layer and its placer's are composited at one origin).
+               Built: its view is its whole place, never clipped (it was `rect ∩ clip`, so once
+               the card was partly scrolled off its world moved with the clip); its place, view and
+               frame content alike, is mapped through where its placer's camera looks
+               (`camera::looking`, `PlaceAsk::shown_placement`) in place of the camera telling
+               followers their views. Left: its view reaches it through the root's host
+               (`host.place-content`) and its frame's content in its screen request, which arrive
+               a frame apart whichever is sent first, so its canvas's camera (`view - corner`)
+               flips between two origins as it lays out. With its moves routed to its placer's
+               camera, `fit_on_an_active_child_fits_its_content_in_its_view` and
+               `an_active_child_pans_in_the_frame_its_canvas_pans` pass under the root, but an
+               inner canvas's text reveal (`a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones`)
+               then pans the outer canvas on and on (the reveal starts over each time the Canvas
+               is laid out at a new rect, and the flip lays it out anew each frame), so it still
+               keeps its moves and those two tests run be-host's own UI. The fix is to hand the
+               view and the content in one message: the screen request carrying the view of a
+               child whose camera its root keeps, in place of `place-content` for it.
              - The other groups of 4g7g2d's list (from the keyboard on) are not looked at yet.
            With counterparts (whose paintings need not match be-host's since 4g7g2d): the
            desktop shell, F6 between views, the lock screen on Super+L (4g7g1), the groups
