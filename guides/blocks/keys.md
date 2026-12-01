@@ -568,7 +568,8 @@ it `partial`. How each check reads one:
 - A path is kept (`KeptLog`) only up to its last whole entry, so a tail the
   server made up after the real head never leaves later logs withheld; the
   newest lowering a path ever showed is kept past that, so a later path that
-  drops the tail outdates the same epochs.
+  drops the tail outdates the same epochs. A lowering this device awaits
+  counts as held only up to that whole entry too (`Roots::holds_kept`).
 
 **Epochs name their heads**, so a server that withholds a revocation from a
 device cannot have that device seal the next epoch to the revoked member.
@@ -638,7 +639,8 @@ names the organization's head in its signed record (`EscrowKey::head`).
   (`refs::Table::Awaited`, `Peer::keep_awaited`), so a restart withholds the
   short log too. While a log is withheld so, a seal under its scope is refused as
   `Locked` and nothing is rotated (`Peer::awaiting`, `rotate`): an epoch minted
-  then would be outdated at once. A lost append (an honest server restored from
+  then would be outdated at once. Nothing is signed on it either: a removal
+  that revokes there is refused as `Withheld`. A lost append (an honest server restored from
   a backup made before it) leaves the block withheld on this device, its
   saves there refused, until a log holding the lowering is served: it fails
   closed. A write carrying a lowering marks its log unsure before it is sent,

@@ -178,6 +178,19 @@ pub enum RootPin {
     Unknown,
 }
 
+/// The place of the last of `entries` a log is kept up to (`KeyBook::note_log`): its last
+/// entry served whole on a proof path (`partial`), whose reduced tail after it may be one the
+/// server made up, which no honest log reaches; else its last.
+fn kept_upto(partial: bool, entries: &[be_block_keys::Step]) -> usize {
+    match partial {
+        true => entries
+            .iter()
+            .rposition(|step| step.entry().is_some())
+            .unwrap_or(0),
+        false => entries.len().saturating_sub(1),
+    }
+}
+
 impl Roots {
     /// Marks `log` unsure (`unsure`) under a new generation, keeping the writes in flight.
     fn mark_unsure(&mut self, log: Uuid) -> u64 {
@@ -199,10 +212,21 @@ impl Roots {
     fn behind(&self, log: Uuid) -> bool {
         self.unsure.contains_key(&log)
             || self.awaited.get(&log).is_some_and(|awaited| {
-                awaited
-                    .iter()
-                    .any(|entry| !self.logs.get(&log).is_some_and(|log| log.holds(entry)))
+                awaited.iter().any(|entry| !self.holds_kept(log, entry))
             })
+    }
+
+    /// Whether the log this run checked of `log` holds `entry` up to its last entry served
+    /// whole (`kept_upto`), the rule `KeyBook::note_log` lets an awaited lowering go by: one
+    /// shown only in a proof path's reduced tail is not held.
+    fn holds_kept(&self, log: Uuid, entry: &EntryHash) -> bool {
+        match (self.logs.get(&log), self.entries.get(&log)) {
+            (Some(checked), Some(entries)) if !entries.is_empty() => entries
+                [..=kept_upto(checked.partial, entries)]
+                .iter()
+                .any(|step| step.hash() == *entry),
+            _ => false,
+        }
     }
 
     /// `key`, a key of `block`'s scope, and every key it was opened through, each with the
@@ -1242,13 +1266,7 @@ impl KeyBook {
         // may be a tail the server made up, which no honest log reaches, and keeping its head
         // would leave every later log withheld here. A whole entry's place the server cannot
         // fake, as the next whole entry's signer names the one before it.
-        let upto = match checked.partial {
-            true => entries
-                .iter()
-                .rposition(|step| step.entry().is_some())
-                .unwrap_or(0),
-            false => entries.len().saturating_sub(1),
-        };
+        let upto = kept_upto(checked.partial, entries);
         // A lowering awaited stays so until the head kept holds it: one shown only past the
         // last whole entry is not held by it, and a whole log served later without it must
         // still be withheld.
@@ -1750,11 +1768,7 @@ impl KeyBook {
         }
         let log = Uuid::from_bytes(entry.log);
         let mut roots = self.roots.lock().unwrap();
-        if !roots
-            .logs
-            .get(&log)
-            .is_some_and(|held| held.holds(&entry.hash()))
-        {
+        if !roots.holds_kept(log, &entry.hash()) {
             roots.awaited.entry(log).or_default().insert(entry.hash());
         }
         Some(log)
