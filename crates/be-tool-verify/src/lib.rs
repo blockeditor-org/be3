@@ -576,9 +576,13 @@ impl Run {
         let mut earlier = Vec::new();
         for (package, directory) in &directories {
             if !this_builds(ran.as_ref(), package, directory) {
-                earlier.extend(be_lib_paint_accept::paintings(&directory.join("changed")).iter().filter_map(
-                    |painting| Some(package.join("snapshots").join(painting.file_name()?)),
-                ));
+                earlier.extend(
+                    be_lib_paint_accept::paintings(&directory.join("changed"))
+                        .iter()
+                        .filter_map(|painting| {
+                            Some(package.join("snapshots").join(painting.file_name()?))
+                        }),
+                );
                 continue;
             }
             let accepted = be_lib_paint_accept::accept(package, directory);

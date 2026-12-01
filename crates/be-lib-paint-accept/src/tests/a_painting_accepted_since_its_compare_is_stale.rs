@@ -5,7 +5,11 @@ fn a_painting_accepted_since_its_compare_is_stale() {
     let root = std::env::temp_dir().join(format!("paint-accept-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let (package, out) = (root.join("crate"), root.join("out"));
-    for directory in [package.join("snapshots"), out.join("changed"), out.join("used")] {
+    for directory in [
+        package.join("snapshots"),
+        out.join("changed"),
+        out.join("used"),
+    ] {
         fs::create_dir_all(directory).unwrap();
     }
     // Compared with the accepted painting the checkout still holds.
@@ -23,17 +27,33 @@ fn a_painting_accepted_since_its_compare_is_stale() {
 
     let accepted = accept(&package, &out);
     assert_eq!(accepted.stale, [package.join("snapshots/edited.paint")]);
-    let names: Vec<_> = accepted.changed.iter().map(|changed| changed.to.clone()).collect();
+    let names: Vec<_> = accepted
+        .changed
+        .iter()
+        .map(|changed| changed.to.clone())
+        .collect();
     assert_eq!(
         names,
-        [package.join("snapshots/new.paint"), package.join("snapshots/same.paint")]
+        [
+            package.join("snapshots/new.paint"),
+            package.join("snapshots/same.paint")
+        ]
     );
     assert_eq!(accepted.changed[1].why, "pixels differ");
     for changed in &accepted.changed {
         changed.write().unwrap();
     }
-    assert_eq!(fs::read(package.join("snapshots/same.paint")).unwrap(), b"new");
-    assert_eq!(fs::read(package.join("snapshots/new.paint")).unwrap(), b"made");
-    assert_eq!(fs::read(package.join("snapshots/edited.paint")).unwrap(), b"edited");
+    assert_eq!(
+        fs::read(package.join("snapshots/same.paint")).unwrap(),
+        b"new"
+    );
+    assert_eq!(
+        fs::read(package.join("snapshots/new.paint")).unwrap(),
+        b"made"
+    );
+    assert_eq!(
+        fs::read(package.join("snapshots/edited.paint")).unwrap(),
+        b"edited"
+    );
     let _ = fs::remove_dir_all(&root);
 }

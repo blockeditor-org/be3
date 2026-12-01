@@ -77,7 +77,10 @@ pub fn paintings(directory: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = entries
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "paint"))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "paint")
+        })
         .collect();
     found.sort();
     found

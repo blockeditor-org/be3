@@ -382,7 +382,11 @@ fn report(target: &str, directory: &Path) -> (bool, bool) {
     for painting in &found.changed {
         let name = format!(
             "{package}/snapshots/{}",
-            painting.to.file_name().unwrap_or_default().to_string_lossy()
+            painting
+                .to
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
         );
         match painting.write() {
             Ok(()) => println!("Accepted {name}: {}", painting.why),
