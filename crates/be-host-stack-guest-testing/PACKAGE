@@ -57,8 +57,16 @@ write_package_value("be3.cargo", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
+                "//crates/be-block-graph:be-block-graph",
+                "//crates/be-block-type-host:be-block-type-host",
                 "//crates/be-host-base:be-host-base",
+                "//crates/be-host-stack:be-host-stack",
+                "//crates/be-type-example-counter:be-type-example-counter",
                 "//crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//crates/be-wasm-ops:be-wasm-ops",
+                "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
             "features": [],

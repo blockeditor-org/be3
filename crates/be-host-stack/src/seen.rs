@@ -1337,7 +1337,7 @@ impl Handover {
     /// In the worker, the updates to send the page, oldest first, each with whether it goes in
     /// place of those before (`put_in_place`). They stay counted in `held` until the page says
     /// it took them (`acknowledge`).
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     pub(crate) fn drain(&self) -> Vec<(Vec<u8>, bool)> {
         self.links()
     }
@@ -1347,7 +1347,7 @@ impl Handover {
     /// which counts `held` from one again) takes off what the newer ones hold: `held` floors at
     /// nought and undercounts by up to `HELD_UPDATES` until the next replace. That only lets the
     /// page hold that many more before the worker gathers them, so it stays bounded.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     pub(crate) fn acknowledge(&self, updates: usize, bytes: usize) {
         let less = |count: &AtomicUsize, by: usize| {
             let _ = count.fetch_update(Ordering::AcqRel, Ordering::Acquire, |held| {
@@ -1359,7 +1359,7 @@ impl Handover {
     }
 
     /// On the page: the worker's end of the stack's port went while the stack ran.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     pub(crate) fn worker_gone(&self) {
         self.gone.store(true, Ordering::Release);
     }
@@ -1371,7 +1371,7 @@ impl Handover {
     }
 
     /// In the worker: whether the page is to be woken (`wake_page`), once.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     pub(crate) fn take_wake(&self) -> bool {
         self.wake.swap(false, Ordering::AcqRel)
     }
@@ -1384,7 +1384,7 @@ impl Handover {
 
     /// On the page: ready with how many more updates, and bytes of them, the page took since
     /// `told`, which it moves on.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     pub(crate) fn poll_took(
         &self,
         context: &mut std::task::Context<'_>,
@@ -1527,6 +1527,61 @@ struct Here {
 
 thread_local! {
     static HERE: RefCell<Option<Here>> = const { RefCell::new(None) };
+}
+
+/// In a guest the worker and the reader share one thread (plans/host_as_platform_adapter.md,
+/// 5d2), so the worker's mark (`HERE`) is held by its tasks rather than the thread: each task
+/// spawned (`guest::spawn_local`) polls inside the scope it was spawned in, which it shares with
+/// every task the worker spawns, and the mark is in `HERE` only while one of them is polled.
+#[cfg(be_guest)]
+pub(crate) mod scope {
+    use std::{
+        cell::RefCell,
+        future::Future,
+        pin::Pin,
+        rc::Rc,
+        task::{Context, Poll},
+    };
+
+    use super::{HERE, Here};
+
+    type Cell = Rc<RefCell<Option<Here>>>;
+
+    thread_local! {
+        /// The scope of the task being polled.
+        static POLLED: RefCell<Option<Cell>> = const { RefCell::new(None) };
+    }
+
+    /// A task polled in a scope.
+    pub(crate) struct Scoped<F> {
+        cell: Cell,
+        task: Pin<Box<F>>,
+    }
+
+    /// `task` in the scope of the task polled now: a worker's task spawns into the worker's,
+    /// anything else into a scope of its own.
+    pub(crate) fn scoped<F: Future>(task: F) -> Scoped<F> {
+        let cell = POLLED.with_borrow(Clone::clone).unwrap_or_default();
+        Scoped {
+            cell,
+            task: Box::pin(task),
+        }
+    }
+
+    impl<F: Future> Future for Scoped<F> {
+        type Output = F::Output;
+
+        fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
+            let cell = Rc::clone(&self.cell);
+            let swap = || HERE.with(|here| std::mem::swap(&mut *here.borrow_mut(), &mut *cell.borrow_mut()));
+            let outer = POLLED.with_borrow_mut(|polled| polled.replace(Rc::clone(&cell)));
+            swap();
+            let polled = self.task.as_mut().poll(context);
+            swap();
+            POLLED.with_borrow_mut(|polled| *polled = outer);
+            polled
+        }
+    }
 }
 
 /// Marks this thread as the worker of the stack whose `Shared` this is, until dropped.

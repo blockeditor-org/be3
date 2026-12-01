@@ -1933,8 +1933,16 @@ dependencies = [
 name = "be-host-stack-guest-testing"
 version = "0.1.0"
 dependencies = [
+ "be-block-client",
+ "be-block-content",
+ "be-block-graph",
+ "be-block-type-host",
  "be-host-base",
+ "be-host-stack",
+ "be-type-example-counter",
  "be-wasm-guest-abi",
+ "be-wasm-ops",
+ "uuid",
 ]
 
 [[package]]

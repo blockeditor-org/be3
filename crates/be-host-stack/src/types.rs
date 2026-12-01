@@ -90,6 +90,10 @@ pub fn host_block_types() -> Vec<BlockTypeDescriptor> {
 
 #[cfg(not(test))]
 pub fn provided(content_type: Uuid) -> bool {
+    #[cfg(be_guest)]
+    if let Some(types) = IN_PROCESS.get() {
+        return be_sdk_type_host::block_types().knows(content_type) || (types.knows)(content_type);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(types) = crate::testing::in_process() {
         return be_sdk_type_host::block_types().knows(content_type) || (types.knows)(content_type);
@@ -105,6 +109,11 @@ pub fn provided(content_type: Uuid) -> bool {
 #[cfg(not(test))]
 pub(super) async fn sources() -> Vec<Source> {
     let mut sources = vec![in_process::<be_sdk_type_host::BlockTypes>("host-types")];
+    #[cfg(be_guest)]
+    if let Some(types) = IN_PROCESS.get() {
+        sources.extend((types.sources)());
+        return sources;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(types) = crate::testing::in_process() {
         sources.extend((types.sources)());
@@ -163,11 +172,13 @@ pub(super) async fn sources() -> Vec<Source> {
 
 /// The session tag staged beside `module` (be-tool-buck's stage writes NAME.sha256).
 #[cfg(not(test))]
+#[cfg_attr(be_guest, allow(dead_code))]
 fn tag_name(module: &str) -> String {
     format!("{}.sha256", module.strip_suffix(".wasm").unwrap_or(module))
 }
 
 #[cfg(not(test))]
+#[cfg_attr(be_guest, allow(dead_code))]
 fn parse_tag(
     name: &str,
     read: Result<Vec<u8>, String>,
@@ -184,7 +195,7 @@ fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, String> {
     parse_tag(&name, read)
 }
 
-#[cfg(all(not(test), target_arch = "wasm32"))]
+#[cfg(all(not(test), target_arch = "wasm32", not(be_guest)))]
 async fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, String> {
     let name = tag_name(module);
     let read = be_host_base::platform::http::get(name.clone(), Vec::new()).await;
@@ -226,7 +237,41 @@ fn staged(name: &str, module: &str) -> Source {
     })
 }
 
-#[cfg(all(not(test), target_arch = "wasm32"))]
+#[cfg(all(not(test), target_arch = "wasm32", not(be_guest)))]
 async fn staged(name: &str, module: &str) -> Source {
     be_block_type_host::modules::web(name, module.to_owned(), staged_tag(module).await)
+}
+
+/// A guest's staged type module, which starts through its spawner's sandbox: not yet
+/// (plans/host_as_platform_adapter.md, 5d2b), so it fails to start and its blocks say why.
+#[cfg(all(not(test), be_guest))]
+async fn staged(name: &str, _: &str) -> Source {
+    let name = name.to_owned();
+    Source {
+        name: name.clone(),
+        declared: None,
+        start: Box::new(move |_, _| {
+            Err(format!(
+                "{name}'s type module cannot start in a guest yet: the sandbox will start it"
+            ))
+        }),
+    }
+}
+
+/// The types a guest runs in its own memory rather than staged (`run_in_process`), as a native
+/// test's stack runs them (`crate::testing::in_process`).
+#[cfg(be_guest)]
+pub struct InProcess {
+    pub sources: fn() -> Vec<Source>,
+    pub knows: fn(Uuid) -> bool,
+}
+
+#[cfg(be_guest)]
+static IN_PROCESS: std::sync::OnceLock<InProcess> = std::sync::OnceLock::new();
+
+/// Runs `types` in the guest's own memory in place of the apps' type modules, for a guest's
+/// tests until the sandbox starts staged ones (plans/host_as_platform_adapter.md, 5d2b).
+#[cfg(be_guest)]
+pub fn run_in_process(types: InProcess) {
+    let _ = IN_PROCESS.set(types);
 }

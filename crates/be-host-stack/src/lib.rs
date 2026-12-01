@@ -37,16 +37,20 @@ pub mod unread;
 mod version;
 mod worker;
 
+#[cfg(be_guest)]
+mod guest;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 mod web;
 
+#[cfg(be_guest)]
+use guest as platform;
 #[cfg(not(target_arch = "wasm32"))]
 use native as platform;
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 use web as platform;
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub use web::{Port, STACK_ENTRY, run_first, run_stack, start_in_worker};
 
 pub use be_block_protocol::AccountName;
@@ -370,9 +374,10 @@ struct Stack {
     /// Natively, the worker's own state, for a test to wait on and reach into, and for `stop` to
     /// close its connection: the page locks it for nothing else. On the web it is the worker's
     /// alone.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
+    #[cfg_attr(be_guest, allow(dead_code))]
     shared: Arc<Mutex<Shared>>,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     changed: Arc<std::sync::Condvar>,
     running: platform::Running,
@@ -768,7 +773,7 @@ pub fn start(config: Config) {
     };
     // Natively the worker is a thread of this process, which a test reaches into; on the web it
     // keeps its own `Shared`, and these are the page's ends of the channels to it (`web::spawn`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     let (running, shared, changed) = {
         let shared = Arc::new(Mutex::new(Shared {
             wall: worker::Wall::new(start.config.clock.clone()),
@@ -779,8 +784,26 @@ pub fn start(config: Config) {
         let running = platform::spawn(start, inbox, Arc::clone(&shared), Arc::clone(&changed));
         (running, shared, changed)
     };
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     let running = platform::spawn(start, inbox);
+    // In a guest the reader and the worker share one thread: a task takes each update as the
+    // worker hands it over, as a native test's thread does, since no frame takes them.
+    #[cfg(be_guest)]
+    {
+        let pumped = Arc::clone(&handover);
+        platform::spawn_local(async move {
+            loop {
+                let handed = pumped.handed();
+                take_updates();
+                // A stack that stops closes its handover, which ends this wait and the task.
+                pumped.handed_past(handed).await;
+                if pumped.closed() {
+                    take_updates();
+                    break;
+                }
+            }
+        });
+    }
     *stack().lock().unwrap_or_else(PoisonError::into_inner) = Some(Stack {
         account,
         organization,
@@ -804,9 +827,9 @@ pub fn start(config: Config) {
         storage_watched: false,
         searches: std::collections::HashMap::new(),
         channels: std::collections::HashMap::new(),
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         shared,
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         changed,
         running,
     });

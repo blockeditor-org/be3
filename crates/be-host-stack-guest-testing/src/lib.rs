@@ -5,7 +5,12 @@
 //! - `keep APP`: opens `host.sqlite3` in its granted directory (`/data`) through be-host-base's
 //!   `HostStateStore`, keeps APP as the one warm app, and reports `kept CLIENT`, this device's
 //!   client id;
-//! - `read`: opens it again and reports `read CLIENT APPS`, the warm apps joined by commas.
+//! - `read`: opens it again and reports `read CLIENT APPS`, the warm apps joined by commas;
+//! - `start ORGANIZATION`: starts be-host-stack's block stack for a local account of that
+//!   organization (no server), its data in `/data` and the counter's types in its own memory,
+//!   and reports `started`;
+//! - `count BLOCK BY TO`: opens the counter block BLOCK, adds BY to it, and reports `counted TO`
+//!   once the stack's copy counts TO and nothing waits to be saved.
 
 /// The id its manifest gives it.
 pub const APP_ID: &str = "be3.host-stack-guest-testing";
