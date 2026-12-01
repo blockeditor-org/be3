@@ -30,7 +30,6 @@ members = [
     "crates/be-app-version-control",
     "crates/be-app-video",
     "crates/be-app-workspace",
-    "crates/be-app-workspace-index",
     "crates/be-block",
     "crates/be-block-client",
     "crates/be-block-client-guest-testing",

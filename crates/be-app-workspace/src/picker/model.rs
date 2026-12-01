@@ -2,6 +2,8 @@ use be_sdk_beui::beui::icons::Glyph;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use be_sdk_beui::be_block_content::BlockContent;
+use be_type_workspace::FolderContent;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockTypes, TemplateCategory, TemplateEntry};
 use be_sdk_beui::beui::icons::{ICON_BOXES, ICON_USERS};
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry};
@@ -307,14 +309,34 @@ pub(crate) fn tile_key(template: &TemplateEntry) -> String {
     format!("{}/{}", template.editor, template.template)
 }
 
-fn offered<'a>(
-    catalog: &'a BlockCatalog,
-    pick: &'a Pick,
-) -> impl Iterator<Item = &'a TemplateEntry> {
+fn offered<'a>(catalog: &'a BlockCatalog, pick: &'a Pick) -> impl Iterator<Item = TemplateEntry> {
     catalog
         .templates()
         .iter()
+        .cloned()
+        .chain(folder(catalog))
         .filter(move |template| pick.allowed(template.block_type))
+}
+
+/// A folder, which no editor makes: it is only a container (guides/blocks/workspaces.md), so the
+/// picker makes it itself, empty (`made_here`), and nothing opens it.
+fn folder(catalog: &BlockCatalog) -> Option<TemplateEntry> {
+    let block_type = FolderContent::CONTENT_TYPE;
+    Some(TemplateEntry {
+        color: catalog.color(block_type),
+        editor: Uuid::nil(),
+        template: "folder".to_owned(),
+        block_type,
+        name: catalog.display_name(block_type)?.to_owned(),
+        icon: catalog.icon(block_type),
+        category: TemplateCategory::Important,
+        dialog: false,
+    })
+}
+
+/// Whether the picker makes `template`'s block itself, rather than an editor (a folder).
+pub(crate) fn made_here(template: &TemplateEntry) -> bool {
+    template.editor.is_nil()
 }
 
 fn sorted(mut templates: Vec<TemplateEntry>) -> Vec<TemplateEntry> {
@@ -326,7 +348,6 @@ pub(crate) fn common(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> 
     sorted(
         offered(catalog, pick)
             .filter(|template| template.category == TemplateCategory::Important)
-            .cloned()
             .collect(),
     )
 }
@@ -334,7 +355,6 @@ pub(crate) fn common(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> 
 pub(crate) fn slides(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> {
     offered(catalog, pick)
         .filter(|template| template.category == TemplateCategory::Template)
-        .cloned()
         .collect()
 }
 
@@ -361,7 +381,6 @@ pub(crate) fn groups(catalog: &BlockCatalog, pick: &Pick) -> Vec<TypeGroup> {
                 .filter(|template| {
                     query.is_empty() || template.name.to_lowercase().contains(&query)
                 })
-                .cloned()
                 .collect(),
         ),
     })

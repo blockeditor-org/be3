@@ -1,7 +1,7 @@
 use beui::Overflow;
 use std::collections::HashSet;
 
-use be_sdk_beui::BlockParent;
+use be_sdk_beui::{BlockParent, DropAction};
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
 use be_sdk_beui::be_block_content::{BlockMetadata, Root};
 use be_sdk_beui::be_sdk_ui::BlockTypes;
@@ -10,7 +10,7 @@ use be_sdk_beui::beui::icons::{Glyph, ICON_MOVE, ICON_SETTINGS, ICON_SHARE_2, IC
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, Color32, NodeId, Rect};
-use be_sdk_beui::{AccountRole, BlockFilter, Drag, Editor, RoleWatch, phone_layout};
+use be_sdk_beui::{AccountRole, BlockFilter, Drag, Editor, Press, RoleWatch, phone_layout};
 use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
@@ -131,6 +131,27 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         tree.expand(focused.via.iter().rev().copied());
     };
 
+    // A container has no editor, so opening one (from quick open, a card or its row) reveals
+    // it here, open, rather than in a tab: the shell reports it as the focus.
+    let container = create_memo(move || {
+        focused_block.with(|focused| {
+            let id = focused.block_id?;
+            let types = editor.block_types();
+            (types.press(focused.block_type) == Press::Zoom).then_some(id)
+        })
+    });
+    create_effect(move || {
+        let Some(id) = container.get() else {
+            return;
+        };
+        untrack(|| {
+            if let Some(key) = focused.get() {
+                reveal(key);
+            }
+            tree.expand([id]);
+        });
+    });
+
     let outline = move |key: RowKey| {
         let (landed, accepts) = arriving.get()?;
         (landed == key).then_some(match accepts {
@@ -188,8 +209,9 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     };
     let content_node = NodeRef::new();
     editor.content(&content_node);
+    let carrying = Carrying::default();
     create_effect(move || {
-        let landed = arrival(editor, held, rows, tree_ref, drag);
+        let landed = arrival(editor, held, rows, tree_ref, drag, &carrying);
         landing.set(landed);
     });
     view! {
@@ -799,26 +821,43 @@ pub(crate) struct Carried {
 
 pub(crate) type Held = Stored<std::cell::RefCell<Option<Carried>>>;
 
+/// Whether a drag is over the files, which a row carried from here or a block carried in from
+/// elsewhere starts.
+type Carrying = std::cell::Cell<bool>;
+
 fn arrival(
     editor: Editor,
     held: Held,
     rows: Memo<Vec<Row>>,
     tree: ComponentRef<TreeApi<RowKey>>,
     drag: ReadSignal<Option<Drag>>,
+    carrying: &Carrying,
 ) -> Option<(RowKey, bool)> {
     let drag = drag.get();
     let tree = tree.try_get()?;
-    let carried = held.with(|held| held.borrow().clone())?;
-    let Some(drag) = drag.filter(|drag| drag.block_id == carried.id) else {
-        tree.drag_over(None, |_| false);
+    let Some(drag) = drag else {
+        if carrying.replace(false) {
+            tree.drag_over(None, |_| false);
+        }
         return None;
     };
+    carrying.set(!drag.dropped);
+    // A row carried from here, or a block carried in from elsewhere (a tab, a card), which only
+    // drops into a folder.
+    let own = held
+        .with(|held| held.borrow().clone())
+        .filter(|carried| carried.id == drag.block_id);
+    let from_here = own.is_some();
+    let carried = own.unwrap_or_else(|| arriving(editor, &drag));
     let over =
         rows.with(|rows| tree.drag_over(Some(drag.position), |drop| allows(rows, &carried, drop)));
     let drop = over.as_ref().and_then(|over| over.drop.clone());
     if drag.dropped {
         held.with(|held| held.borrow_mut().take());
-        let settles = rows.with_untracked(|rows| land(editor, rows, &carried, drop));
+        let settles = rows.with_untracked(|rows| match from_here {
+            true => land(editor, rows, &carried, drop),
+            false => land_arrival(editor, rows, &carried, drag.action, drop),
+        });
         tree.drag_end(settles);
         return None;
     }
@@ -831,6 +870,63 @@ fn arrival(
             .with_untracked(|rows| find(rows, &over.row).is_some_and(|row| row.id.is_some()))
             .then_some((over.row, false)),
     }
+}
+
+/// A block carried in from elsewhere, as a row of it would be: it is not among the rows, so it
+/// is never reordered, only dropped into a folder.
+fn arriving(editor: Editor, drag: &Drag) -> Carried {
+    let source = editor
+        .blocks()
+        .info(drag.block_id)
+        .and_then(|info| info.parent)
+        .unwrap_or(BlockParent::Detached);
+    Carried {
+        id: drag.block_id,
+        block_type: drag.block_type,
+        source,
+        is_reference: false,
+        key: RowKey::Block(Vec::new()),
+        can_reorder: false,
+    }
+}
+
+/// Drops a block carried in from elsewhere into the folder it landed on, as the drag asks: moved
+/// there, linked from it, or copied into it.
+fn land_arrival(
+    editor: Editor,
+    rows: &[Row],
+    carried: &Carried,
+    action: DropAction,
+    drop: Option<TreeDrop<RowKey>>,
+) -> bool {
+    let Some(TreeDrop::Into(key)) = drop else {
+        return false;
+    };
+    let Some(folder) = find(rows, &key).and_then(|row| row.id) else {
+        return false;
+    };
+    let host = editor.host();
+    let (id, block_type) = (carried.id, carried.block_type);
+    match action {
+        DropAction::Move => match carried.source {
+            BlockParent::Block(_) => host.move_block(id, block_type, carried.source, folder, false),
+            BlockParent::Root | BlockParent::Detached | BlockParent::Unfiled => {
+                host.place_block(id, block_type, folder, false);
+            }
+        },
+        DropAction::Reference => host.place_block(id, block_type, folder, true),
+        DropAction::Copy => {
+            let asked = host.copy_blocks(id, BlockParent::Block(folder));
+            editor.then(asked, move |copied| match copied {
+                Ok(Some((copy, copy_type))) => host.place_block(copy, copy_type, folder, false),
+                Ok(None) => {}
+                Err(failure) => {
+                    host.report_failure(format!("The block could not be copied here. {failure}"));
+                }
+            });
+        }
+    }
+    false
 }
 
 fn find<'a>(rows: &'a [Row], key: &RowKey) -> Option<&'a Row> {
@@ -993,12 +1089,14 @@ fn picker(
     let host = editor.host();
     // On a phone the block opens in the files' place, so its row cannot be renamed where it
     // shows: a name field left open there would come back with the files and take their first
-    // tap. It is named from its own title instead.
+    // tap. It is named from its own title instead. A container (a folder) opens nothing: opening
+    // it selects its row here, so it is named in place there too.
     let phone = phone_layout();
     let picked: Picked = std::rc::Rc::new(move |picked, parent| {
         let block_type = Uuid::from_bytes(picked.block_type);
         tree.remember(picked.id(), block_type);
-        if !picked.named && !phone.get_untracked() {
+        let container = editor.block_types().press(block_type) == Press::Zoom;
+        if !picked.named && (container || !phone.get_untracked()) {
             renaming.rename_when_shown(picked.id(), Some(parent));
         }
         if !picked.placed {

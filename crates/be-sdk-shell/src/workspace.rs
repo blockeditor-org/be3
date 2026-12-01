@@ -18,8 +18,8 @@ use be_sdk_beui::beui::{NodeId, Rect};
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, DisplaysWatch, Editor,
     EditorHost, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
-    MutesWatch, NotifyMode, PickAnchor, PickedBlock, ProgramsWatch, Pushed, ShareLink, ShellDialog,
-    WindowsWatch,
+    MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed, ShareLink,
+    ShellDialog, WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -56,6 +56,11 @@ struct State {
     opened_via: RefCell<HashMap<Uuid, Uuid>>,
     next_tab: Cell<u64>,
     active: Cell<Option<Uuid>>,
+    /// A container opened without an editor, which shows in the files rather than a tab
+    /// (`reveal`): the focus reported until the tab shown changes from the one shown then.
+    revealed: Cell<Option<(Uuid, Option<TabId>)>>,
+    /// The tab the files are in, which a revealed container brings forward.
+    files_tab: Cell<Option<TabId>>,
     roots: RefCell<Option<(BlockList, BlockList)>>,
     saved_titles: RefCell<HashMap<TabId, String>>,
     next_ask: Cell<u64>,
@@ -181,6 +186,8 @@ impl Workspace {
                 opened_via: RefCell::new(HashMap::new()),
                 next_tab: Cell::new(FIRST_BLOCK_TAB),
                 active: Cell::new(None),
+                revealed: Cell::new(None),
+                files_tab: Cell::new(None),
                 roots: RefCell::new(None),
                 saved_titles: RefCell::new(HashMap::new()),
                 next_ask: Cell::new(0),
@@ -513,10 +520,41 @@ impl Workspace {
         for request in self.host().take_show_requests() {
             let landing = request.block_type == WORKSPACE_TYPE && request.editor.is_none();
             self.landing_for.set(landing.then_some(request.block_id));
+            if request.editor.is_none() && self.types().press(request.block_type) == Press::Zoom {
+                self.reveal(request.block_id, request.block_type, request.via);
+                continue;
+            }
             self.open(
                 TabItem::new(request.block_id, request.block_type).edited_with(request.editor),
                 request.via,
             );
+        }
+    }
+
+    /// Names the tab the files are in, which `reveal` brings forward.
+    pub fn set_files_tab(&self, tab: TabId) {
+        self.state.value().files_tab.set(Some(tab));
+    }
+
+    /// Shows a container (a folder or a workspace, `Press::Zoom`) in the files, selected, rather
+    /// than in a tab: it has no editor of its own (guides/blocks/workspaces.md). The files select
+    /// the focused block, so it is reported as the focus until another tab is shown.
+    fn reveal(&self, id: Uuid, block_type: Uuid, via: Option<Uuid>) {
+        let inner = self.state.value();
+        self.record_via(id, via);
+        self.record_type(id, block_type);
+        inner.revealed.set(Some((id, self.shown_tab())));
+        if let Some(files) = inner.files_tab.get() {
+            self.show(files);
+        }
+        self.rerouted();
+    }
+
+    fn shown_tab(&self) -> Option<TabId> {
+        let layout = self.state.value().layout;
+        match self.phone.get_untracked() {
+            true => untrack(|| layout.shown()),
+            false => untrack(|| layout.focused()),
         }
     }
 
@@ -1039,7 +1077,19 @@ impl Workspace {
             .and_then(|tab| self.tabs.with(|tabs| tabs.get(&tab).copied()))
             .map(|item| item.id);
         self.routes.track();
-        let active = current.or_else(|| inner.active.get());
+        // A revealed container holds the focus until a block's tab other than the one shown
+        // when it was revealed is shown.
+        let revealed = inner
+            .revealed
+            .get()
+            .filter(|(_, from)| current.is_none() || shown == *from)
+            .map(|(id, _)| id);
+        // Once no block's tab is shown, the next one shown takes the focus back.
+        inner.revealed.set(revealed.map(|id| match current {
+            Some(_) => (id, shown),
+            None => (id, None),
+        }));
+        let active = revealed.or(current).or_else(|| inner.active.get());
         inner.active.set(active);
         let focus = Focus {
             shown,

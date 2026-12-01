@@ -207,7 +207,7 @@ but never unfolds. A block row's menu takes Move to, Delete (or Remove link)
 and Export as (its own file, a block file, and its editor's exporters) from
 `be_sdk_beui::block_menu`, for a `MenuBlock` the row
 describes, and renames through `rename_block`, which says why a name is
-refused; the files pane and a folder (workspace-index) use them.
+refused; the files pane uses them.
 
 `editor.blocks()` changes it: create, set parent, name, define metadata.
 Each is a `GraphCommand` the host applies to its mirror at once, checks
