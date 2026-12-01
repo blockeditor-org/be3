@@ -2,7 +2,7 @@
 //! 4g7g), each answering the capability `be3:root` gives it: the session's screen lock with its
 //! password check and power actions (`host.lock`), and the displays' keep changes
 //! (`host.displays`). The lock is the login session's (`login_session::ScreenLock`, PAM), which
-//! `--root` starts as be-host's own UI does: in a login session and under `--desktop`. Its
+//! The root starts as be-host's own UI does: in a login session and under `--desktop`. Its
 //! triggers lock it as under be-host's own UI (idle, logind, a suspend, Quick settings' Lock),
 //! and Super+L through the root (`host.lock-session`), which takes every key.
 

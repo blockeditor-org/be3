@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     // Under the root, a desktop window dragged by its grip down onto the desktop's bottom bar
@@ -11,10 +8,8 @@ fn be_root_in_place_of_the_hosts_ui_keeps_a_window_dragged_onto_the_bar_clear_of
     // keeps one (`a_window_dragged_over_the_desktops_bars_passes_beneath_them`).
     let mut host = HostTest::start(Options {
         desktop: true,
-        previews: true,
         ..Options::default()
     });
-    host.restart_as_root(ROOT);
     host.run(&["settle"]);
     host.click("#desktop.apps");
     host.run(&["settle"]);

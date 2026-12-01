@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 /// The workspace's Settings tab, above its side panel, in the window's points.
 const SETTINGS_TAB: &str = "145,19";
 
@@ -12,7 +9,7 @@ fn be_root_in_place_of_the_hosts_ui_shows_the_children_its_session_places() {
     // shows the block's editor there, in the app running its staged app, which the host serves,
     // and the host tells the workspace it is available, so the files list shows in place of
     // "Files are loading…" (be_root_signed_in shows it).
-    let mut host = HostTest::root_with_dev_workspace(ROOT);
+    let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
     // A press on the workspace's own Settings tab reaches the workspace, which places the
     // settings in the side panel in place of the Files: the root lets go of the Files' editor

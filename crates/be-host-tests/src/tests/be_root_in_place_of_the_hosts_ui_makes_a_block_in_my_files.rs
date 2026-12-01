@@ -1,21 +1,14 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 const NAME: &str = "TextInput \"Name\" value=\"Canvas\"";
 
 #[test]
 fn be_root_in_place_of_the_hosts_ui_makes_a_block_in_my_files() {
-    // With the root in place of be-host's UI, the files' New menu makes a block in My files as
+    // Under the root, the files' New menu makes a block in My files as
     // be-host's does: its picker's Canvas makes a canvas, which the picker places in My files
     // (a `place` command, which the host does for the root's editors as for its own), and the
     // files open it in a tab and offer to name it in its row.
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
-    host.restart_as_root(ROOT);
+    let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
     host.click(NEW);
     host.click(NEW_IN_MY_FILES);

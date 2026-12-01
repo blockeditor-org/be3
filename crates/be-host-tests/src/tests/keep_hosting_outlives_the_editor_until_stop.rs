@@ -27,7 +27,7 @@ fn count(host: &mut HostTest) -> String {
 fn keep_hosting_outlives_the_editor_until_stop() {
     let server = server();
     let dev = server.account("Dev");
-    let mut laptop = HostTest::device(&dev);
+    let mut laptop = HostTest::own_ui_device(&dev);
     let mut phone = laptop.another_device();
 
     add_to_my_files(&mut laptop, "Counter");

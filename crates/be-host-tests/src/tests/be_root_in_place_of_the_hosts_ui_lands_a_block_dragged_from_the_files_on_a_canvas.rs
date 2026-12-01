@@ -1,25 +1,17 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_lands_a_block_dragged_from_the_files_on_a_canvas() {
-    // be-host's own UI makes a checklist and a canvas; started again with the root in place of
-    // its UI, the checklist's row dragged from the Files onto the canvas lands on it: the files
-    // app tells the root it drags the block, which the root lifts at once, and the router carries
-    // it over the canvas, which hears it there through its host and takes it when dropped. The
-    // card is fitted to the size the checklist tells, as under be-host.
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
+    // The test makes a checklist and a canvas; the checklist's row dragged from the Files onto the
+    // canvas lands on it: the files app tells the root it drags the block, which the root lifts at
+    // once, and the router carries it over the canvas, which hears it there through its host and
+    // takes it when dropped. The card is fitted to the size the checklist tells, as under be-host.
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Checklist");
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     let canvas = host.place("#infinite-canvas.canvas");
     let row = host.place("TreeItem \"Checklist\"");
-    host.restart_as_root(ROOT);
     host.run(&["settle"]);
     let start = (row.0 + row.2 / 2.0, row.1 + row.3 / 2.0);
     let to = (canvas.0 + canvas.2 / 2.0, canvas.1 + canvas.3 / 2.0);

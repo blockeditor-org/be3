@@ -331,7 +331,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         page.set_hash("");
         location.replace(&page.href()).map_err(thrown)?;
     }
-    // `?root=APP`: the staged root `APP` in place of the host's own UI, as `--root` natively.
+    // `?root=APP`: the staged root `APP` in place of the host's own UI, as natively.
     if let Some(app) = page.search_params().get("root") {
         core.under_root = true;
         return root::run(app, core, options).await;

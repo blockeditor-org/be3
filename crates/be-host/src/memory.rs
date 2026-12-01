@@ -1,7 +1,7 @@
 //! be-host's memory statistics, on Linux under `--desktop`: a sample every ten seconds, kept as a
 //! point a minute (the peak of each measurement through it) for two days, drawn in the
 //! Performance panel and written to `memory.tsv` in the state directory, beside the login
-//! session's log. The previous run's file is kept as `memory.previous.tsv`. Under `--root` it
+//! session's log. The previous run's file is kept as `memory.previous.tsv`. Under a root it
 //! samples only while the root watches the host's statistics, and writes no file.
 
 use std::collections::{BTreeMap, VecDeque};
@@ -232,7 +232,7 @@ pub(crate) fn start() {
 }
 
 /// Starts sampling only while a Performance panel is open (`watch`), once a process, written
-/// nowhere: a root's (`--root`), which keeps no data directory and must not touch a desktop
+/// nowhere: a root's, which keeps no data directory and must not touch a desktop
 /// session's file. Its sampler parks while nothing watches.
 pub(crate) fn start_watched() {
     begin(None, false);

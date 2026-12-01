@@ -23,6 +23,7 @@ fn innermost(host: &mut HostTest, x: f32, y: f32) -> String {
 #[test]
 fn a_window_over_a_tab_docked_on_the_desktop_draws_above_it() {
     let mut host = HostTest::start(Options {
+        own_ui: true,
         desktop: true,
         ..Options::default()
     });

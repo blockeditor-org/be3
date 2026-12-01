@@ -117,7 +117,7 @@ is `choose_platform` and `stack` in crates/beui-host-window/src/runner.rs.
   points, after the layers' (`Layer::input`) and drive's. What it takes (it
   answers true) no document hears, not even beui's own chords (the
   inspector's). It is for a program that routes its windows' input itself:
-  be-host's root (`--root`) takes all of it, IME composition, raw touches and
+  be-host's root takes all of it, IME composition, raw touches and
   pens included. A layer rewrites input for whatever is above it; this hook
   only takes it for the program. `file_drag(&FileDrag)` is its like for files
   dragged over the windows from outside them, which the root takes too.

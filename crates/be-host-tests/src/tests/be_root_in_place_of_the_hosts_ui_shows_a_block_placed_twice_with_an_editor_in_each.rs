@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 const PANE: &str = "Pane \"Checklist\"";
 
 /// The card holding a block on a canvas.
@@ -26,15 +23,12 @@ fn places(tree: &str, target: &str) -> Vec<(f32, f32)> {
 
 #[test]
 fn be_root_in_place_of_the_hosts_ui_shows_a_block_placed_twice_with_an_editor_in_each() {
-    // be-host's own UI puts a checklist on a canvas and duplicates its card, which places the
-    // same block twice; started again with the root in place of its UI, each place shows a
+    // The test puts a checklist on a canvas and duplicates its card, which places the
+    // same block twice; each place shows a
     // live editor of its own, as two views of one open block each get their own: a filter
     // chosen in the second leaves the first on All, and a task added from the second's own
     // draft reaches the first through the block they both edit.
-    let mut host = HostTest::start(Options {
-        previews: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     host.run(&["resize", "1700x900"]);
     add_to_my_files(&mut host, "Canvas");
     add_to_canvas(&mut host, "Checklist");
@@ -70,7 +64,6 @@ fn be_root_in_place_of_the_hosts_ui_shows_a_block_placed_twice_with_an_editor_in
             at.1 + second.1 - first.1
         )
     };
-    host.restart_as_root(ROOT);
     host.run(&["resize", "1700x900"]);
     host.run(&["settle"]);
     host.snapshot("be_root_shows_a_block_placed_twice_with_an_editor_in_each");

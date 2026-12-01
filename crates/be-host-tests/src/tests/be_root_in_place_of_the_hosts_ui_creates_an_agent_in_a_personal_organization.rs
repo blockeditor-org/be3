@@ -1,15 +1,12 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 #[test]
 fn be_root_in_place_of_the_hosts_ui_creates_an_agent_in_a_personal_organization() {
     // The root's Agents, as be-host's (a_personal_organization_can_create_an_agent): it makes
     // an agent and shows its credentials once, each way of supplying its token, to copy.
     let server = server();
     let dev = server.account("Dev");
-    let mut host = HostTest::root_device(&dev, ROOT);
+    let mut host = HostTest::device(&dev);
     host.run(&["settle"]);
     host.click("#file-tree.host-menu");
     host.click("#host.menu.agents");

@@ -1,8 +1,5 @@
 use super::*;
 
-/// The root be-host runs in place of its own UI (crates/be-root), staged as an app.
-const ROOT: &str = "be3.root";
-
 const APPS_GRIP: &str = "#dock.bar.4398046511104.grip";
 const WINDOWS_GRIP: &str = "#dock.bar.4398046511105.grip";
 
@@ -82,18 +79,12 @@ fn hold_the_bars(host: &mut HostTest, painted: &str) {
 
 #[test]
 fn be_root_in_place_of_the_hosts_ui_holds_the_desktops_bars_and_opens_their_grips_menus() {
-    // be-host's own UI shows the desktop's bars holding their place with nothing in them, their
-    // grips opening their menus, and the host menu from the Apps panel
-    // (`the_desktops_bars_hold_their_place_empty_and_their_grips_open_their_menu`). Started
-    // again with the root in place of its UI, the root shows the same.
+    // The root shows the desktop's bars holding their place with nothing in them, their grips
+    // opening their menus, and the host menu from the Apps panel.
     let mut host = HostTest::start(Options {
         desktop: true,
-        previews: true,
         ..Options::default()
     });
-    hold_the_bars(&mut host, "the_hosts_desktop_bars");
-    host.restart_as_root(ROOT);
-    host.run(&["settle"]);
     hold_the_bars(&mut host, "be_roots_desktop_bars");
     host.close();
 }
