@@ -236,6 +236,7 @@ Landed on 2026-11-24:
 - `file-tree-icon-drags`: tiles in the file tree's icon views take drags as rows do (TileGrid drag_over/drag_end, TileDrop), through a wrapping Interactive.
 - `backlog-41-styled-only`: styled Pressable; crates outside beui name no unstyled layer (be-tool-fix-rust-source check); HTML core gives focus up on request. Visual: paint-review tiles lose the hover accent border; the file tree's crumbs fill on hover.
 - `host-adapter-4g7g2e`: more of be-host's UI under the root: whole grafts of left-out surfaces, the frame-taking child's view, placed-window focus memory, one focus path (the root walks reports and relays them as its shell's), system Back to the topmost screen, the more card.
+- `datetime-out-of-unstyled`: dates live in be-lib-datetime (no clock; callers read the frame's wall clock), so be-tool-cli and be-sdk-ui-database no longer depend on beui; the unstyled check's datetime exception is gone.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
