@@ -22,8 +22,10 @@ active or live block without a frame of its own placed in a view without one.
   layering bugs: be-host stacked every active or live child over its placer, so a tab dragged over
   an open editor showed its ghost under it.
 - The children that must go over rarely hide feedback. A child taking the frame gives it back at
-  any press in its placer, and a drag starts with a press, so it is no longer over by the time
-  the placer draws feedback for it. A child placed `Above` is translucent by its placer's own
+  any press outside it, and a drag starts with a press, so it is no longer over by the time
+  the placer draws feedback for it. Two gaps remain: a drag that starts with no press in the
+  window (a file dragged in from the system), and the first frame after a press, until the next
+  settle; feedback drawn then lies under a child that took the frame. A child placed `Above` is translucent by its placer's own
   choice and is documented as not drawn over.
 
 ## Rejected

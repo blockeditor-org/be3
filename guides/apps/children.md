@@ -205,8 +205,8 @@ root, so feedback an editor draws over its children needs no layer of its
 own: draw it after them. Only two kinds of child go over the app's pixels
 (decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md).
 One is a child that takes the frame (below), which gives the frame back at
-any press in its placer, so it is no longer over when the placer's own drag
-starts. The other is a translucent child, which cannot composite under a hole:
+any press outside it, so it is no longer over when the placer's own drag
+starts (but not for a drag from the system, which starts with no press). The other is a translucent child, which cannot composite under a hole:
 place it with `layer=ChildLayer::Above`, which composites over the app's
 pixels and cannot be drawn over. An overlay of the editor's covers children
 painted beneath it for drawing and for the pointer, but not the children
