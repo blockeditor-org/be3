@@ -25,7 +25,7 @@ pub struct Telling<'a> {
     /// The statuses its screens last reported of the children it placed, which it hears again
     /// as it opens.
     pub screen_statuses: Vec<ChildStatus>,
-    /// Whether it is to hear it is visible to others (`editor-event.presence`) as it opens.
+    /// Whether it is visible to others (`editor-event.presence`), read only as it opens.
     pub presence: bool,
     /// Whether one of its views presents.
     pub presenting: bool,
@@ -92,8 +92,8 @@ impl Serving {
                         host_palette: host.host_draws_palette(),
                     }),
                 ),
-                InstanceRole::Host(host, block) => (
-                    host,
+                InstanceRole::Host(editor, block) => (
+                    editor,
                     OpeningKind::Host(OpenHost {
                         block_id: block.id.into_bytes(),
                         block_type: block.block_type.into_bytes(),
@@ -169,10 +169,9 @@ impl Serving {
                     EditorCall::ChildStatuses(statuses),
                 ));
             }
-            let visible = presence;
-            if visible && blocks.state.presence_visible != Some(true) {
+            if presence && blocks.state.presence_visible != Some(true) {
                 blocks.state.presence_visible = Some(true);
-                out.push(Outbound::Event(instance, EditorEvent::Presence(visible)));
+                out.push(Outbound::Event(instance, EditorEvent::Presence(presence)));
             }
         }
         out.append(&mut blocks.state.deferred);
@@ -220,10 +219,12 @@ impl Serving {
         if let InstanceRole::Editor(_, block) = blocks.role
             && blocks.joined
         {
-            if fresh && let Some(host) = be_host_stack::channel_host(block.id) {
+            if fresh && let Some(hosted_by) = be_host_stack::channel_host(block.id) {
                 out.push(Outbound::Event(
                     instance,
-                    EditorEvent::Channel(be_sdk_api::blocks::ChannelEvent::Open(host.into_bytes())),
+                    EditorEvent::Channel(be_sdk_api::blocks::ChannelEvent::Open(
+                        hosted_by.into_bytes(),
+                    )),
                 ));
             }
             let events = channel_news
