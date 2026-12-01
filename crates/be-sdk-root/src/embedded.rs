@@ -227,7 +227,7 @@ struct State {
     floats: HashMap<ScreenId, Vec<Rect>>,
     /// The view each screen's editor was handed when it last laid the screen out, in its points
     /// (`frame-report.laid-view`).
-    laid_views: HashMap<ScreenId, Rect>,
+    laid_views: HashMap<ScreenId, (Rect, f32)>,
     /// The opaque color each screen's view is cleared to, as its last report said
     /// (`frame-report.backdrop`), and that of the last report of a view it does not anchor, which
     /// backs a screen not reported yet (`Embedded::backdrop`), as be-host backs it.
@@ -722,7 +722,13 @@ impl Embedded {
     pub fn laid_view_on(&self, surface: u32) -> Option<Rect> {
         let state = self.state.borrow();
         let screen = state.surfaces.get(&surface)?.screen;
-        state.laid_views.get(&screen).copied()
+        state.laid_views.get(&screen).map(|(view, _)| *view)
+    }
+
+    /// The view, with its scale, the editor was handed when it last laid out its screen
+    /// `screen` (`frame-report.laid-view`).
+    pub fn laid_view(&self, screen: ScreenId) -> Option<(Rect, f32)> {
+        self.state.borrow().laid_views.get(&screen).copied()
     }
 
     /// The screens it was asked for last.
@@ -1805,7 +1811,7 @@ impl State {
                     self.contents.insert(report.screen, report.content);
                     self.floats.insert(report.screen, report.floating.clone());
                     match report.laid_view {
-                        Some(view) => self.laid_views.insert(report.screen, view.view),
+                        Some(view) => self.laid_views.insert(report.screen, (view.view, view.scale)),
                         None => self.laid_views.remove(&report.screen),
                     };
                     self.backdrops

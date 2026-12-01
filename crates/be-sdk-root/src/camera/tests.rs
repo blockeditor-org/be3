@@ -9,6 +9,7 @@ mod a_pan_drag_takes_over_the_editors_press_until_its_release;
 mod a_press_on_a_covered_child_reaches_the_child;
 mod a_wheel_over_the_editors_sidebar_reaches_the_editor;
 mod what_a_placed_child_asks_moves_the_camera_placing_it;
+mod a_child_following_the_view_is_placed_in_the_frame_the_camera_moves;
 mod space_and_a_press_over_a_child_pans_the_camera;
 mod two_fingers_on_the_content_pinch_the_camera;
 
@@ -46,6 +47,8 @@ fn spec(pan: PanMode) -> CameraSpec {
         editor: EditorInstanceId(2),
         block: Some([7; 16]),
         covers: vec![CHILD],
+        followers: Vec::new(),
+        laid: None,
         placed: vec![PlacedPanner {
             instance: 3,
             editor: EditorInstanceId(4),

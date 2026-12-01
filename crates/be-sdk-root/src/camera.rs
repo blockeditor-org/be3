@@ -58,6 +58,13 @@ pub(crate) struct CameraSpec {
     /// which keep no camera of their own: what they ask of one moves this camera, as be-host's
     /// `CameraOwner` moves the nearest camera above a placed child.
     pub placed: Vec<PlacedPanner>,
+    /// The children taking its editor's frame that follow its view
+    /// (`child-placement.follows-view`), and the view, with its scale, its editor last laid
+    /// them out against: as it moves, each is told its place mapped from that view to the new
+    /// one at once, as be-host maps it (`view_rect`), so it moves in the frame the camera does
+    /// rather than once its placer laid it out again.
+    pub followers: Vec<Follower>,
+    pub laid: Option<(Rect, f32)>,
     /// The layer showing the screen that holds its content.
     pub layer: LayerId,
     /// Where its content shows in that screen, in the screen's points.
@@ -86,6 +93,31 @@ pub(crate) struct PlacedPanner {
     pub raster: f32,
     /// Which gestures it reads: one that pans with one finger hands the camera its presses.
     pub pan: PanMode,
+}
+
+/// A child taking a camera's editor's frame that follows its view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Follower {
+    pub instance: u64,
+    pub editor: EditorInstanceId,
+    /// Its place and clip, in its placer's view's points, as its placer last laid it out.
+    pub rect: Rect,
+    pub clip: Rect,
+    /// The size its content wants.
+    pub intrinsic: Option<Vec2>,
+}
+
+/// `rect`, laid out against the view `laid` (its rect and scale), where the view `view` shows
+/// it, as be-host's `through` maps it.
+fn through(rect: Rect, laid: (Rect, f32), view: (Rect, f32)) -> Rect {
+    if (laid.0.min, laid.1) == (view.0.min, view.1) {
+        return rect;
+    }
+    let scale = view.1 / laid.1.max(f32::EPSILON);
+    Rect::from_min_size(
+        view.0.min + (rect.min - laid.0.min) * scale,
+        rect.size() * scale,
+    )
 }
 
 /// Where a camera looks: its zoom, and how far the content's centre is from its area's.
@@ -309,15 +341,37 @@ impl Camera {
         })
     }
 
-    /// What to tell the host of the part of its world the editor shows, once it changed.
-    fn tell(&mut self) -> Option<PlacedContent> {
+    /// What to tell the host of the part of its world the editor shows, once it changed, and of
+    /// the places of the children following its view.
+    fn tell(&mut self) -> Vec<PlacedContent> {
         let shown = (self.shown(), self.viewport.zoom);
         if self.told == Some(shown) {
-            return None;
+            return Vec::new();
         }
         self.told = Some(shown);
+        let followed = self.spec.laid.into_iter().flat_map(|laid| {
+            self.spec.followers.iter().map(move |follower| {
+                let rect = through(follower.rect, laid, shown)
+                    .intersect(through(follower.clip, laid, shown));
+                PlacedContent {
+                    instance: follower.instance,
+                    editor: follower.editor.0,
+                    content: ViewRect {
+                        min_x: rect.min.x,
+                        min_y: rect.min.y,
+                        max_x: rect.max.x,
+                        max_y: rect.max.y,
+                    },
+                    intrinsic: follower.intrinsic.map(|size| ViewSize {
+                        width: size.x,
+                        height: size.y,
+                    }),
+                    scale: None,
+                }
+            })
+        });
         let (rect, zoom) = shown;
-        Some(PlacedContent {
+        let own = PlacedContent {
             instance: self.spec.instance,
             editor: self.spec.editor.0,
             content: ViewRect {
@@ -331,7 +385,8 @@ impl Camera {
                 height: size.y,
             }),
             scale: Some(zoom),
-        })
+        };
+        std::iter::once(own).chain(followed).collect()
     }
 
     /// `at`, in the window's points, in its screen's points, where its layer shows.
@@ -454,6 +509,14 @@ impl Cameras {
             camera.spec = spec;
             kept.push(camera);
         }
+        // A child keeping a camera of its own follows that, not its placer's view.
+        let owning: Vec<(u64, EditorInstanceId)> = kept.iter().map(Camera::key).collect();
+        for camera in &mut kept {
+            camera
+                .spec
+                .followers
+                .retain(|follower| !owning.contains(&(follower.instance, follower.editor)));
+        }
         for gone in std::mem::replace(&mut self.cameras, kept) {
             if let Some(block) = gone.spec.block {
                 self.remembered.insert(block, gone.viewport);
@@ -489,11 +552,12 @@ impl Cameras {
     fn settled(&mut self) {
         for camera in &mut self.cameras {
             camera.follow();
-            if let Some(placed) = camera.tell() {
+            let placed = camera.tell();
+            if !placed.is_empty() {
                 if let Some(block) = camera.spec.block {
                     self.remembered.insert(block, camera.viewport);
                 }
-                self.placed.push(placed);
+                self.placed.extend(placed);
             }
         }
     }

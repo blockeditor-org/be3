@@ -83,7 +83,7 @@ use be_sdk_api::{
     shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
-use crate::camera::{CameraSpec, PlacedPanner};
+use crate::camera::{CameraSpec, Follower, PlacedPanner};
 use be_wasm_root_api::{
     OpenedIn, PlacedContent, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ViewRect,
     ViewSize, guest::host,
@@ -589,6 +589,7 @@ impl Editor {
                 // this camera, the outermost, as under be-host.
                 let covers = self.nested.borrow().covered_layers();
                 let placed = self.nested.borrow().placed_editors();
+                let followers = self.nested.borrow().followers();
                 let floating = app.floating(request.screen);
                 let pan = self.pan_mode();
                 CAMERAS.with_borrow_mut(|cameras| {
@@ -598,6 +599,8 @@ impl Editor {
                         block,
                         covers,
                         placed,
+                        followers,
+                        laid: app.laid_view(request.screen),
                         layer: app.layer_id(request.screen),
                         area,
                         floating,
@@ -2375,11 +2378,7 @@ impl Children {
             let (Some((app, editor)), Some(layer)) = (child.hosted(), child.shown_layer()) else {
                 continue;
             };
-            // One taking its placer's frame is left out until the root maps a child that follows
-            // its placer's view as the camera moves (plans/host_as_platform_adapter.md, 4g7g2e):
-            // its view would lag the camera its own moves go to, and it would ask again.
             if !child.previewed()
-                && !child.framing
                 && child.editor.pans()
                 && let Some(request) = child.request()
             {
@@ -2394,6 +2393,25 @@ impl Children {
             placed.extend(child.editor.nested.borrow().placed_editors());
         }
         placed
+    }
+
+    /// The pan-and-zoom children taking their placer's frame that follow its view, with their
+    /// places as it last laid them out (`camera::Follower`).
+    pub(crate) fn followers(&self) -> Vec<Follower> {
+        self.shown
+            .iter()
+            .filter(|child| child.framing && child.placement.follows_view && child.editor.pans())
+            .filter_map(|child| {
+                let (app, editor) = child.hosted()?;
+                Some(Follower {
+                    instance: app.instance(),
+                    editor,
+                    rect: child.placement.rect,
+                    clip: child.placement.clip,
+                    intrinsic: app.intrinsic(editor),
+                })
+            })
+            .collect()
     }
 
     /// The layers every child shown shows on, any number of levels deep, as the settle under
