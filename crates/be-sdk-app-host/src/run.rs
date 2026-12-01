@@ -105,9 +105,13 @@ impl<A> Run<A> {
     }
 
     /// Lays the app's screens out as `layout`, keeping the last frame of each view it leaves out
-    /// that the host still holds (`holds`; `Shown::keep_left_out`).
-    pub fn lay_out(&mut self, layout: ScreenLayout, holds: impl Fn(&ScreenPlacement) -> bool) {
-        self.shown.keep_left_out(&self.layout, &layout, holds);
+    /// that the host still holds, as `keep` answers it (`Shown::keep_left_out`).
+    pub fn lay_out(
+        &mut self,
+        layout: ScreenLayout,
+        keep: impl Fn(&ScreenPlacement) -> Option<ScreenPlacement>,
+    ) {
+        self.shown.keep_left_out(&self.layout, &layout, keep);
         self.layout = layout;
     }
 

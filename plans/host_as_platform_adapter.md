@@ -2550,7 +2550,9 @@ Each step lands on its own.
                  and present commits): be-sdk-root's `Embedded` keeps them through its `Run`'s
                  `Shown`, names each its frame does not show as a layer that is not shown
                  (`Embedded::kept_layers`), and shows a view shown again from it until its new
-                 frame is taken in; be-host keeps what a surface the root's list names showed
+                 frame is taken in, or, where that present did not paint the view, until the app
+                 paints it (the kept frame goes back to being what it last painted of the view,
+                 and is kept again if the view is hidden first); be-host keeps what a surface the root's list names showed
                  (natively `Root::retain`, on the page a hidden canvas), so a tab shown again
                  shows its last frame at once (`:root-shown-again-web-host-test`). be-root fills
                  its own surface, under everything, with the backdrop of the view its session

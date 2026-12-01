@@ -656,13 +656,16 @@ canvases as it makes it, the kept frame goes once the present that draws the
 view anew is taken in (`Shown::draws_presents`), and the canvas moves to the
 new surface, which its worker then draws into it.
 
-A root keeps the same frames (be-sdk-root's `Embedded`, through its `Run`'s `Shown`): the
-screens it painted of an editor it still asks a screen of, but no view the app anchored or window
-it opened, and lists each kept frame its frame does not show as a layer that is not shown
-(`Embedded::kept_layers`, added by `Embedding::drew`), and a screen shown again from the kept
-frame (`Embedded::layer`) until the present that draws it anew is taken in, or, where that
-present did not paint the screen, until one does (`bridging`), so the screen never leaves the
-list in between. A layer list names a
+A root keeps the same frames (be-sdk-root's `Embedded`, through its `Run`'s `Shown`): what the
+app last painted of each screen of an editor the root still asks a screen of, but no view the
+app anchored or window it opened, which may be an earlier surface than the screen's layout's
+(`Shown::keep_left_out` takes the frame to keep from its host). It lists each kept frame its
+frame does not show as a layer that is not shown (`Embedded::kept_layers`, added by
+`Embedding::drew`), and shows a screen shown again from the kept frame (`Embedded::layer`) until
+the present that draws it anew is taken in; where that present did not paint the screen, the
+kept frame goes back to being what the app last painted of it, until it paints it, so the
+screen never leaves the list in between, and is kept again if it is hidden first. A layer list
+names a
 surface whether it shows it or not, and the host keeps what a surface it names showed after its
 app let it go: natively be-host hands the root host the surfaces its frame's list names
 (`Root::retain` in be-wasm-root-host, be-wasm-host's `Instance::retain`, which holds a texture

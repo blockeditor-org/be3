@@ -21,8 +21,8 @@ fn a_restart_forgets_what_the_old_run_held_and_tells_the_new_one_again() {
     run.screens = vec![screen_request(ScreenId(1))];
     run.painting = true;
     run.pacing.need();
-    run.lay_out(layout(&[1, 2]), |_| true);
-    run.lay_out(layout(&[1]), |_| true);
+    run.lay_out(layout(&[1, 2]), |placement| Some(*placement));
+    run.lay_out(layout(&[1]), |placement| Some(*placement));
     assert!(run.shown.keeps(ScreenId(2)));
     assert!(run.placement(ScreenId(2)).is_some(), "its kept frame shows");
 

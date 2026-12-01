@@ -19,7 +19,7 @@ fn a_closed_anchored_view_and_a_hidden_view_stay_until_their_frame_is_drawn() {
     assert_eq!(shown.frame_shown(7).closed, Some(layout(&[1])));
 
     let mut shown = Shown::new(true);
-    let holds = |_: &ScreenPlacement| true;
+    let holds = |placement: &ScreenPlacement| Some(*placement);
     shown.keep_left_out(&layout(&[1, 2]), &layout(&[1]), holds);
     assert_eq!(shown.kept_placements(), vec![placement(2, 2)]);
     assert_eq!(shown.retained_surfaces(&layout(&[1])), vec![1, 2]);

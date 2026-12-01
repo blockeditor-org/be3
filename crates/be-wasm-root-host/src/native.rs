@@ -555,8 +555,8 @@ impl Root {
     /// (by the instance's op and the surface), and lets go of the rest: the host calls it after
     /// each frame with the surfaces the frame's layer list names, shown or not, so a surface the
     /// root still names (the last frame of a view hidden while its app draws it anew,
-    /// be-sdk-root's `Embedded::kept_layers`) still shows what it did (`surface`). Until then,
-    /// a surface let go of shows what it did.
+    /// be-sdk-root's `Embedded::kept_layers`) still shows what it did (`surface`). Between calls a
+    /// surface let go of shows what it did; a host that never calls it has each go at once.
     pub fn retain(&mut self, keeps: impl Fn(u64, u32) -> bool) {
         self.core.sandbox.retain(keeps);
     }

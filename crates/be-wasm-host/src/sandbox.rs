@@ -229,6 +229,9 @@ pub struct Instance {
     /// The surfaces it let go of whose texture stays until its host says whether it keeps them
     /// (`retain`).
     released: BTreeSet<u32>,
+    /// Whether its host keeps what surfaces it let go of showed (`retain`): until it says so,
+    /// they go as it lets go of them.
+    holding: bool,
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped. A
@@ -258,6 +261,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         failure: None,
         presented: BTreeMap::new(),
         released: BTreeSet::new(),
+        holding: false,
     })
 }
 
@@ -310,10 +314,16 @@ impl Instance {
         if self.failure.is_none() {
             self.failure = self.worker.poll();
         }
-        // What it let go of shows still until its host says whether it keeps it.
+        // What it let go of shows still until a host that keeps such surfaces says whether it
+        // keeps it; for any other it goes now.
         for surface in self.worker.take_released() {
-            if self.presented.contains_key(&surface) {
-                self.released.insert(surface);
+            match self.holding {
+                true if self.presented.contains_key(&surface) => {
+                    self.released.insert(surface);
+                }
+                _ => {
+                    self.presented.remove(&surface);
+                }
             }
         }
         if let Some((presented, _)) = self.worker.take_presented() {
@@ -332,10 +342,11 @@ impl Instance {
     /// Keeps the textures of the surfaces it let go of that `keeps` holds, and lets go of the
     /// rest: a host keeps what a surface its frame still names showed (a root's layer list, which
     /// names the last frame of a view hidden while its app draws it anew), as be-host keeps the
-    /// last frames of its own views (guides/apps/runtime.md, Layout and present commits). Until it
-    /// is called, a surface let go of shows what it did, so a host calls it after each frame it
-    /// draws.
+    /// last frames of its own views (guides/apps/runtime.md, Layout and present commits). A host
+    /// that calls it calls it after each frame it draws: from then on a surface let go of shows
+    /// what it did until the next call, where for a host that never calls it, it goes at once.
     pub fn retain(&mut self, keeps: impl Fn(u32) -> bool) {
+        self.holding = true;
         let presented = &mut self.presented;
         self.released.retain(|surface| {
             let kept = keeps(*surface);
