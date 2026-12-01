@@ -2759,10 +2759,11 @@ Each step lands on its own.
                does; a focused view that closes tells its window it lost the keyboard
                (be-sdk-beui-platform). Under the root, which tells the tab it leaves before the
                one it enters, a text tab shown again got the keyboard with nothing focused. And
-               the root tells every editor where the focus is (`editor-event.focus-changed`),
-               walking the editors' reports from the session's editor inward as be-host's shell
-               does (`Children::tell_focus`, made each app's focus by `Forwarded::tell`): it
-               dropped them, so a settings list never marked the page beside it. Under the root:
+               the root works out where the focus is as be-host's shell does, walking the
+               editors' reports from the session's editor inward (`Children::tell_focus`), and
+               relays that as its shell's report, which the host makes every editor's
+               (`Forwarded::shell_focus`): it relayed the shell's own report alone, so a settings
+               list never marked the page shown beside it. Under the root:
                `clicking_another_texts_tab_hands_it_the_caret`,
                `a_setting_opens_from_the_settings_tab_beside_the_files`,
                `a_settings_page_and_the_settings_list_show_the_same_block_side_by_side`.

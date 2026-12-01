@@ -1296,17 +1296,15 @@ impl Children {
         sweep_apps(embedding);
     }
 
-    /// Tells every editor shown, `parent`'s and its children's at every level, where the focus
-    /// is, as be-host's shell does (`set_focus`): from what `shell`, the session's editor,
-    /// last said its focus is, on into the child showing the block each names that says a
-    /// block of its own, the innermost such (`shell-message.focused`).
+    /// Tells the host where the focus is, as be-host's shell works it out (`focus`): from what
+    /// `shell`, the session's editor of `parent`, last said its focus is, on into the child
+    /// showing the block each names that says a block of its own, the innermost such
+    /// (`shell-message.focused`). The host makes it the focus every editor hears.
     pub fn tell_focus(&self, parent: &Embedded, shell: EditorInstanceId) {
         let Some(focus) = parent.focus_report(shell) else {
             return;
         };
-        let focus = self.focused_within(shell, focus);
-        parent.tell_focus(&focus);
-        self.tell_focus_within(&focus);
+        parent.tell_focus(shell, self.focused_within(shell, focus));
     }
 
     /// Where the focus is, `focus` being what `placer` said: in the child it places showing
@@ -1332,16 +1330,6 @@ impl Children {
                 child.editor.nested.borrow().focused_within(editor, report)
             }
             None => focus,
-        }
-    }
-
-    /// `tell_focus` to every editor its children show, at every level.
-    fn tell_focus_within(&self, focus: &be_sdk_api::shell_types::Focus) {
-        for child in &self.shown {
-            if let Some((app, _)) = child.hosted() {
-                app.tell_focus(focus);
-            }
-            child.editor.nested.borrow().tell_focus_within(focus);
         }
     }
 

@@ -74,8 +74,9 @@ its placer does not, so the keyboard stays where it is. Where the focus is, whic
 editor hears (`editor-event.focus-changed`, a settings list marking the page shown beside
 it), the root works out as be-host's shell does: from what the session's editor last said
 (`shell-message.focused`) on into the child it places showing that block, and so on while
-each says a block of its own (`Children::tell_focus`); the host makes it the focus of each
-app the root runs (`Forwarded::tell`).
+each says a block of its own (`Children::tell_focus`), and tells its host that as its
+shell's report, which the host makes the focus every editor it serves hears
+(`Forwarded::shell_focus`).
 
 A child that takes its placer's frame (below), the first that could in the
 placer's content view and only once it shows its screen, is asked for a screen

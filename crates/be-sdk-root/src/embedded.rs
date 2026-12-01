@@ -219,8 +219,8 @@ struct State {
     /// Where each of its editors last said its focus is (`shell-message.focused`), which its
     /// root walks down from the session's editor to the block focused (`Children::tell_focus`).
     focus_reports: HashMap<EditorInstanceId, be_sdk_api::shell_types::Focus>,
-    /// The focus its root last told each of its editors (`editor-event.focus-changed`).
-    focus_told: HashMap<EditorInstanceId, be_sdk_api::shell_types::Focus>,
+    /// The focus its root last told its host as its shell's (`Embedded::tell_focus`).
+    focus_told: Option<be_sdk_api::shell_types::Focus>,
     /// The screens showing a bar of a joined dock (`Embedded::note_bar`), which hold no content
     /// and are named no pane.
     bars: HashSet<ScreenId>,
@@ -595,7 +595,7 @@ impl Embedded {
             intrinsics: HashMap::default(),
             view_changes: Vec::new(),
             focus_reports: HashMap::default(),
-            focus_told: HashMap::default(),
+            focus_told: None,
             bars: HashSet::default(),
             contents: HashMap::default(),
             floats: HashMap::default(),
@@ -1214,24 +1214,17 @@ impl Embedded {
         self.state.borrow().focus_reports.get(&editor).cloned()
     }
 
-    /// Tells each of its editors asked for screens where the focus is
-    /// (`editor-event.focus-changed`), once that differs from what it was last told, as
-    /// be-host's runtime tells each editor it runs.
-    pub(crate) fn tell_focus(&self, focus: &be_sdk_api::shell_types::Focus) {
-        let instance = self.instance();
-        let mut editors: Vec<EditorInstanceId> =
-            self.screens().iter().map(|screen| screen.instance).collect();
-        editors.sort_unstable_by_key(|editor| editor.0);
-        editors.dedup();
+    /// Tells its host where the focus is, as its shell `shell` reports it
+    /// (`shell-message.focused`), once that changed: the host takes the shell's as the focus
+    /// every editor it serves hears (`Forwarded::shell_focus`), as be-host's own UI does.
+    pub(crate) fn tell_focus(&self, shell: EditorInstanceId, focus: be_sdk_api::shell_types::Focus) {
         let mut state = self.state.borrow_mut();
-        state.focus_told.retain(|editor, _| editors.contains(editor));
-        for editor in editors {
-            if state.focus_told.get(&editor) == Some(focus) {
-                continue;
-            }
-            state.focus_told.insert(editor, focus.clone());
-            tell_editor(instance, editor, &EditorEvent::FocusChanged(focus.clone()));
+        if state.focus_told.as_ref() == Some(&focus) {
+            return;
         }
+        state.focus_told = Some(focus.clone());
+        drop(state);
+        self.tell_shell(shell, vec![ShellMessage::Focused(focus)]);
     }
 
     /// What its editors asked of their cameras since last taken (`shell-message.change-view`).
@@ -2020,15 +2013,12 @@ impl State {
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it, and a close of a child, which its host acts on for a
                 // program window (`shown-child.window`).
-                // And the block an editor says has the focus, which the host takes from its
-                // shell, as every editor's focused block (`Forwarded::shell_told`).
                 ShellMessage::CloseChild(_)
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)
                 | ShellMessage::ShowCard(_)
-                | ShellMessage::ArtifactEdited(_)
-                | ShellMessage::Focused(_) => {
+                | ShellMessage::ArtifactEdited(_) => {
                     let told = host::tell_shell(
                         self.instance.op(),
                         instance.0,
@@ -2048,7 +2038,7 @@ impl State {
                     continue;
                 }
                 // Where its focus is, which the root walks to the block focused with its next
-                // settle.
+                // settle and tells its host as its shell's (`Children::tell_focus`).
                 ShellMessage::Focused(focus) => {
                     if self.focus_reports.insert(instance, focus.clone()) != Some(focus) {
                         self.placing = true;
