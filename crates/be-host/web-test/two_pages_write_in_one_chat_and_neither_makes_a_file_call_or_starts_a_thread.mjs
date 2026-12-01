@@ -14,11 +14,15 @@ export default async function (test) {
             if (message.text().includes(refusal)) refused.push(message.text());
             if (message.text().includes(threadRefusal)) threads.push(message.text());
         });
-    // Under a root on the page, a click settles before what the root shows for it does
-    // (be-host's `busy` does not yet say whether the root and its apps took it in there), so
-    // each press waits for its target first.
+    // Under a root on the page, what the root's apps show for a click settles after the click
+    // does (be-host's `busy` there counts only what waits between the root and its host), so each
+    // press waits for its target and for the page to settle first: a press on a view still
+    // moving into place (a picker opening, a dialog) lands beside it.
     const press = async (account, target, ...rest) => {
-        if (test.root) await account.drive("wait", target);
+        if (test.root) {
+            await account.drive("wait", target);
+            await account.drive("settle");
+        }
         await account.drive("click", target, ...rest);
     };
     const expect = (condition, what, shown) => {
