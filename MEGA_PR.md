@@ -249,6 +249,7 @@ Landed on 2026-11-24:
 - `host-adapter-5e2a4`: what an instance tells the shell of its dialog, card, pick and artifact is kept by Serving::shell_message.
 - `host-adapter-5e2a5`: what an instance did is raised through one ServingHost::emit (a ServedEvent); Serving takes every shell message but the screens'.
 - `host-adapter-4g7g2e-7`: a presenting editor stops presenting when it closes or its app stops; a Present after close or a failed present leaves presenting off; a hold withholds every message but hello, shutdown and unanswered, and nothing is forwarded while held.
+- `host-adapter-5e2a6-1`: Serving serves an instance's dialog, artifact, renders and published calls (19 methods moved from be-host's instances).
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
