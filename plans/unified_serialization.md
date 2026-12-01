@@ -111,7 +111,10 @@ became permanent at the first freeze is done, the rest is below.
    for its opener, and what the account's block keeps of one (`Handed`, `KeptShare`); what an
    account pins for an organization (`Pinned`, with be-block-protocol's `EscrowKey`), the
    contact links its block keeps (`KeptLink`, writing the protocol's WIT-defined `LinkKind` as
-   `KeptKind` until the protocol moves), and what a notification seals (`Notification`). A
+   `KeptKind` until the protocol moves), what a notification seals (`Notification`), and contacts: the card a link seals (be-block-keys'
+   `ContactCard`, with its keys `RecoveryPublic` and `SigningPublic`) and what the account's
+   block keeps of one (`OwnContact`, `KeptContact`). Those also still in be-host-stack's serde
+   state keep serde beside `Schema` until it moves; the signed `NameCard` stays postcard. A
    moved type inside a row still on serde travels as its bytes (be-block-client's refs.rs
    `schema_bytes`). An imported log entry (`ExportedEntry::sealed`) stays postcard: its hash is
    what its importer signs. What the model needs, which
