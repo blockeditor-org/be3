@@ -32,6 +32,12 @@ pub(crate) use window::{placed_windows, request_window};
 
 pub(crate) use beui_core::tree;
 
+use crate::reactive::{NodeId, ReadSignal};
+use crate::types::layout::Measured;
+use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, Vec2};
+use std::hash::Hash;
+use std::ops::Range;
+
 /// The native core's side of [`crate::contract::Core`].
 pub(crate) struct Native;
 
@@ -104,5 +110,113 @@ impl crate::contract::Core for Native {
 
     fn sort_in_document_order(nodes: &mut [beui_types::NodeId]) {
         nodes::sort_in_document_order(nodes);
+    }
+
+    fn measure(node: NodeId) -> ReadSignal<Option<Measured>> {
+        measure::measure(node)
+    }
+
+    fn scrolled_by(node: NodeId) -> Vec2 {
+        measure::scrolled_by(node)
+    }
+
+    fn node_exists(node: NodeId) -> bool {
+        nodes::exists(node)
+    }
+
+    fn node_children(node: NodeId) -> Vec<NodeId> {
+        nodes::children(node)
+    }
+
+    fn node_focus(node: NodeId) {
+        nodes::focus(node)
+    }
+
+    fn node_focus_into(node: NodeId) {
+        nodes::focus_into(node)
+    }
+
+    fn node_focus_is_within(node: NodeId) -> bool {
+        nodes::focus_is_within(node)
+    }
+
+    fn node_focus_pending_within(node: NodeId) -> bool {
+        nodes::focus_pending_within(node)
+    }
+
+    fn node_focusables_within(node: NodeId) -> Vec<NodeId> {
+        nodes::focusables_within(node)
+    }
+
+    fn node_raise_overlay(node: NodeId) {
+        nodes::raise_overlay(node)
+    }
+
+    fn node_dismiss_overlay(node: NodeId, reason: Dismiss) {
+        nodes::dismiss_overlay(node, reason)
+    }
+
+    fn node_close_overlay(node: NodeId) {
+        nodes::close_overlay(node)
+    }
+
+    fn node_is_overlay_open(node: NodeId) -> bool {
+        nodes::is_overlay_open(node)
+    }
+
+    fn node_reveal(node: NodeId) {
+        nodes::reveal(node)
+    }
+
+    fn node_reveal_part(node: NodeId, part: crate::types::Rect) {
+        nodes::reveal_part(node, part)
+    }
+
+    fn node_first_offset_within(node: NodeId) -> Option<NodeId> {
+        nodes::first_offset_within(node)
+    }
+
+    fn node_offset(node: NodeId) -> Option<f32> {
+        nodes::offset(node)
+    }
+
+    fn node_scroll_position(node: NodeId) -> Option<ScrollPosition> {
+        nodes::scroll_position(node)
+    }
+
+    fn node_enclosing_scroll(node: NodeId) -> Option<ScrollPosition> {
+        nodes::enclosing_scroll(node)
+    }
+
+    fn node_drive_offset(node: NodeId, value: f32) {
+        nodes::drive_offset(node, value)
+    }
+
+    fn node_offset_to_end(node: NodeId) {
+        nodes::offset_to_end(node)
+    }
+
+    fn node_on_steer(node: NodeId, handler: impl FnMut(()) + 'static) {
+        nodes::on_steer(node, handler)
+    }
+
+    fn node_row_offset<K: Clone + Hash + Eq + 'static>(node: NodeId, key: &K) -> Option<f32> {
+        nodes::row_offset(node, key)
+    }
+
+    fn node_texts_within(node: NodeId) -> Vec<NodeId> {
+        nodes::texts_within(node)
+    }
+
+    fn node_text(node: NodeId) -> String {
+        nodes::text(node)
+    }
+
+    fn node_set_text_selection(node: NodeId, selection: Option<(Range<usize>, Color)>) {
+        nodes::set_text_selection(node, selection)
+    }
+
+    fn node_set_text_selection_handles(node: NodeId, handles: Vec<(usize, CaretHandle, Color)>) {
+        nodes::set_text_selection_handles(node, handles)
     }
 }

@@ -16,7 +16,11 @@ use crate::components::root::{Root, RootProps};
 use crate::components::text::{TextItem, TextItemProps, TextProps};
 use crate::components::virtual_list::VirtualListProps;
 use crate::reactive::NodeId;
+use crate::reactive::ReadSignal;
+use crate::types::layout::Measured;
+use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, Vec2};
 use std::hash::Hash;
+use std::ops::Range;
 
 /// One method per base node, each taking that node's props and returning the node it
 /// built in the current document.
@@ -44,6 +48,38 @@ pub(crate) trait Core {
     /// order their parent places them (natively the retained tree, on HTML the page's
     /// elements). Nodes not in the document go last, in the order given.
     fn sort_in_document_order(nodes: &mut [NodeId]);
+
+    /// Where `node` was laid out (`measure::measure`).
+    fn measure(node: NodeId) -> ReadSignal<Option<Measured>>;
+    /// How far the scrolls around `node` moved it (`measure::scrolled_by`).
+    fn scrolled_by(node: NodeId) -> Vec2;
+
+    // What `nodes::TreeNode` asks of a node; its doc says what each does.
+    fn node_exists(node: NodeId) -> bool;
+    fn node_children(node: NodeId) -> Vec<NodeId>;
+    fn node_focus(node: NodeId);
+    fn node_focus_into(node: NodeId);
+    fn node_focus_is_within(node: NodeId) -> bool;
+    fn node_focus_pending_within(node: NodeId) -> bool;
+    fn node_focusables_within(node: NodeId) -> Vec<NodeId>;
+    fn node_raise_overlay(node: NodeId);
+    fn node_dismiss_overlay(node: NodeId, reason: Dismiss);
+    fn node_close_overlay(node: NodeId);
+    fn node_is_overlay_open(node: NodeId) -> bool;
+    fn node_reveal(node: NodeId);
+    fn node_reveal_part(node: NodeId, part: crate::types::Rect);
+    fn node_first_offset_within(node: NodeId) -> Option<NodeId>;
+    fn node_offset(node: NodeId) -> Option<f32>;
+    fn node_scroll_position(node: NodeId) -> Option<ScrollPosition>;
+    fn node_enclosing_scroll(node: NodeId) -> Option<ScrollPosition>;
+    fn node_drive_offset(node: NodeId, value: f32);
+    fn node_offset_to_end(node: NodeId);
+    fn node_on_steer(node: NodeId, handler: impl FnMut(()) + 'static);
+    fn node_row_offset<K: Clone + Hash + Eq + 'static>(node: NodeId, key: &K) -> Option<f32>;
+    fn node_texts_within(node: NodeId) -> Vec<NodeId>;
+    fn node_text(node: NodeId) -> String;
+    fn node_set_text_selection(node: NodeId, selection: Option<(Range<usize>, Color)>);
+    fn node_set_text_selection_handles(node: NodeId, handles: Vec<(usize, CaretHandle, Color)>);
 }
 
 #[cfg(not(beui_html))]

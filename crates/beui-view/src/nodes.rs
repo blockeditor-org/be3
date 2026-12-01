@@ -1,7 +1,7 @@
 use std::hash::Hash;
 use std::ops::Range;
 
-use crate::core::nodes as core;
+use crate::contract::{Active, Core};
 use crate::reactive::NodeId;
 use crate::types::{CaretHandle, Color, Dismiss, Rect, ScrollPosition};
 
@@ -11,7 +11,7 @@ use crate::types::{CaretHandle, Color, Dismiss, Rect, ScrollPosition};
 /// (items for arrow keys and typeahead). Nodes not in the document go last, in the order
 /// given.
 pub fn sort_in_document_order(nodes: &mut [NodeId]) {
-    <crate::contract::Active as crate::contract::Core>::sort_in_document_order(nodes);
+    Active::sort_in_document_order(nodes);
 }
 
 pub trait Inspect {
@@ -57,102 +57,102 @@ pub trait TreeNode {
 
 impl TreeNode for NodeId {
     fn exists(&self) -> bool {
-        core::exists(*self)
+        Active::node_exists(*self)
     }
 
     fn children(&self) -> Vec<NodeId> {
-        core::children(*self)
+        Active::node_children(*self)
     }
 
     fn focus(&self) {
-        core::focus(*self);
+        Active::node_focus(*self);
     }
 
     fn focus_into(&self) {
-        core::focus_into(*self);
+        Active::node_focus_into(*self);
     }
 
     fn focus_is_within(&self) -> bool {
-        core::focus_is_within(*self)
+        Active::node_focus_is_within(*self)
     }
 
     fn focus_pending_within(&self) -> bool {
-        core::focus_pending_within(*self)
+        Active::node_focus_pending_within(*self)
     }
 
     fn focusables_within(&self) -> Vec<NodeId> {
-        core::focusables_within(*self)
+        Active::node_focusables_within(*self)
     }
 
     fn raise_overlay(&self) {
-        core::raise_overlay(*self);
+        Active::node_raise_overlay(*self);
     }
 
     fn dismiss_overlay(&self, reason: Dismiss) {
-        core::dismiss_overlay(*self, reason);
+        Active::node_dismiss_overlay(*self, reason);
     }
 
     fn close_overlay(&self) {
-        core::close_overlay(*self);
+        Active::node_close_overlay(*self);
     }
 
     fn is_overlay_open(&self) -> bool {
-        core::is_overlay_open(*self)
+        Active::node_is_overlay_open(*self)
     }
 
     fn reveal(&self) {
-        core::reveal(*self);
+        Active::node_reveal(*self);
     }
 
     fn reveal_part(&self, part: crate::types::Rect) {
-        core::reveal_part(*self, part);
+        Active::node_reveal_part(*self, part);
     }
 
     fn first_offset_within(&self) -> Option<NodeId> {
-        core::first_offset_within(*self)
+        Active::node_first_offset_within(*self)
     }
 
     fn offset(&self) -> Option<f32> {
-        core::offset(*self)
+        Active::node_offset(*self)
     }
 
     fn scroll_position(&self) -> Option<ScrollPosition> {
-        core::scroll_position(*self)
+        Active::node_scroll_position(*self)
     }
 
     fn enclosing_scroll(&self) -> Option<ScrollPosition> {
-        core::enclosing_scroll(*self)
+        Active::node_enclosing_scroll(*self)
     }
 
     fn drive_offset(&self, value: f32) {
-        core::drive_offset(*self, value);
+        Active::node_drive_offset(*self, value);
     }
 
     fn offset_to_end(&self) {
-        core::offset_to_end(*self);
+        Active::node_offset_to_end(*self);
     }
 
     fn on_steer(&self, handler: impl FnMut(()) + 'static) {
-        core::on_steer(*self, handler);
+        Active::node_on_steer(*self, handler);
     }
 
     fn row_offset<K: Clone + Hash + Eq + 'static>(&self, key: &K) -> Option<f32> {
-        core::row_offset(*self, key)
+        Active::node_row_offset(*self, key)
     }
 
     fn texts_within(&self) -> Vec<NodeId> {
-        core::texts_within(*self)
+        Active::node_texts_within(*self)
     }
 
     fn text(&self) -> String {
-        core::text(*self)
+        Active::node_text(*self)
     }
 
     fn set_text_selection(&self, selection: Option<(Range<usize>, Color)>) {
-        core::set_text_selection(*self, selection);
+        Active::node_set_text_selection(*self, selection);
     }
 
     fn set_text_selection_handles(&self, handles: Vec<(usize, CaretHandle, Color)>) {
-        core::set_text_selection_handles(*self, handles);
+        Active::node_set_text_selection_handles(*self, handles);
     }
 }

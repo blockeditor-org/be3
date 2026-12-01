@@ -361,8 +361,12 @@ be-tool-fix-rust-source enforces the layout:
 
 The base nodes are a typed contract, `Core` in `crates/beui-view/src/contract.rs`:
 a method per base node taking that node's props struct and returning the
-`NodeId` it built, plus the services both cores give (`sort_in_document_order`,
-which unstyled parts that register with a root use to order their items).
+`NodeId` it built, plus the services both cores give: `measure` and
+`scrolled_by`, what `TreeNode` asks of a node (focus, overlays, reveal,
+offsets, text; `node_*`), and `sort_in_document_order`, which unstyled parts
+that register with a root use to order their items. A handle that differs by
+core (`TextGeometry`, `Painter`) and the hooks in `reactive.rs` still reach
+their core module directly.
 `native::Native` and `html::Html` implement it, and
 `contract::Active` names the one `--cfg beui_html` chose, so adding a prop or a
 node is a compile error on both cores until both give it. `./scripts/verify`
