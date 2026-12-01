@@ -288,8 +288,15 @@ vello_gpu's staging writes skip rather than panic.
 
 **Desktop (winit).** Retitles the window, shows custom cursor images, reads
 clipboard images through arboard. `setup.get::<Arc<winit::window::Window>>()`
-is the window. A resize is answered with a frame at the new size at once, not at
-the next redraw. Until it shows, the system fills what the window grew by: on
+is the window. Input runs a frame as it arrives (`about_to_wait`), which the next
+redraw presents; until that redraw, further input and due updates wait for it, which runs
+a frame for them first (`presents.rs`), rather than each running a whole frame nobody sees:
+on Windows a redraw (`WM_PAINT`) comes only once the message queue is empty, and a
+1000 Hz mouse kept it waiting behind a frame per move. A redraw that never comes (a
+minimised window) holds input back at most `REDRAW_WAIT`. On Windows the event loop
+holds the timer resolution at 1 ms (`timer_resolution.rs`), since timed waits otherwise
+end on the 15.6 ms tick, past the deadline a frame waits for its apps until. A resize is
+answered with a frame at the new size at once, not at the next redraw. Until it shows, the system fills what the window grew by: on
 X11 with the clear colour (`backdrop.rs` sets the window's background), on
 Windows black or white, which winit cannot change (plans/deferred/winit_issues.md).
 On Windows wgpu draws through Vulkan alone, which beui-layer-xr and
