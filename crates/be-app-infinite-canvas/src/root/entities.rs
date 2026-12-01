@@ -409,9 +409,9 @@ impl Entities {
         self.drafted
     }
 
+    /// The draft entity's id, when there is one, untracked.
     pub(crate) fn drafted_untracked(&self) -> Option<Uuid> {
-        self.draft
-            .with_untracked(|draft| draft.as_ref().map(|draft| draft.id))
+        self.drafted.get_untracked()
     }
 
     /// Holds `entity` as the canvas's draft, or drops the draft.

@@ -396,6 +396,8 @@ pub fn TextMovedFixture() -> NodeId {
         widths.update(|widths| {
             if widths.last() != Some(&width) {
                 widths.push(width);
+                // In the log a failed wait reports.
+                eprintln!("text_moved: widths since the last move {widths:?}");
             }
         });
     };

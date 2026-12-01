@@ -121,6 +121,20 @@ pub(super) fn Lines(cx: Context) -> NodeId {
     lines
 }
 
+/// Where a row's text was laid out: its bounds on screen, and its width in its own units.
+#[derive(Clone, Copy, PartialEq)]
+struct Laid {
+    bounds: Rect,
+    width: f32,
+}
+
+impl Laid {
+    const NONE: Self = Self {
+        bounds: Rect::ZERO,
+        width: 0.0,
+    };
+}
+
 fn last_rect(node: NodeId) -> ReadSignal<Rect> {
     let measured = measure(node);
     let held = create_signal(Rect::ZERO);
@@ -237,8 +251,8 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
             });
         }
     });
-    let laid = create_signal(Rect::ZERO);
-    let bounds = move |bounds: Rect| laid.set(bounds);
+    let width = create_signal(0.0_f32);
+    let bounds = move |laid: Laid| width.set(laid.width);
     let lines = view! {
         <List spacing=0.0>
             <RowText cx model text wrap=true on_bounds=bounds />
@@ -273,10 +287,7 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     // gutter, the line's indent (`TextLine::left`) and the text's own width.
     let (left, lead) = (line.left(), line.code_lead());
     create_effect(move || {
-        let extent = cx.gutter.get()
-            + left.get()
-            + lead.get()
-            + laid.get().width() / tracked_scale(cx.held);
+        let extent = cx.gutter.get() + left.get() + lead.get() + width.get();
         untrack(|| {
             extents.update(|extents| {
                 extents.insert(id, extent);
@@ -326,7 +337,7 @@ fn AreaText(
                 model
                 text={geometry}
                 wrap=false
-                on_bounds={move |laid: Rect| bounds.set(laid)}
+                on_bounds={move |laid: Laid| bounds.set(laid.bounds)}
             />
         </Frame>
     };
@@ -586,7 +597,7 @@ fn RowText(
     model: Memo<Rc<Row>>,
     text: GeometryCell,
     wrap: bool,
-    on_bounds: Callback<Rect>,
+    on_bounds: Callback<Laid>,
 ) -> NodeId {
     let node = NodeRef::new();
     let keys = create_memo(move || piece_keys(&model.get()));
@@ -721,10 +732,14 @@ fn RowText(
         held.try_with(|held| held.forget(shown));
     });
     let measured = measure_text(shown);
-    let bounds = create_signal(Rect::ZERO);
+    let bounds = create_signal(Laid::NONE);
     create_effect(move || {
         if let Some(geometry) = measured.get() {
-            bounds.set(geometry.bounds());
+            let laid = geometry.bounds();
+            bounds.set(Laid {
+                bounds: laid,
+                width: laid.width() / geometry.scale().max(f32::EPSILON),
+            });
         }
     });
     create_effect(move || {
