@@ -1,0 +1,6 @@
+# Nodes built out of order, one nested and one never placed, sort into document
+# order: the nested one after the node holding it, the unplaced one last.
+clock stop
+wait 'Unsorted'
+click '#document_order.sort'
+wait 'Sorted first second inner third unplaced'

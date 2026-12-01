@@ -202,3 +202,41 @@ pub fn stacked_at(nodes: &[NodeId], pos: beui_types::Pos2) -> Vec<NodeId> {
         Vec::new()
     }
 }
+
+/// Sorts `nodes` into the order of their elements in the page, the order a screen reader
+/// reads them in; nodes with no element in the page go last, in the order given. Off the
+/// web there is no live page to ask, so the order is left as it is.
+pub fn sort_in_document_order(nodes: &mut [NodeId]) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use std::cmp::Ordering;
+
+        let mut placed: Vec<(NodeId, Option<web_sys::Node>)> = nodes
+            .iter()
+            .map(|node| {
+                let dom = crate::dom::dom(*node).filter(|dom| dom.is_connected());
+                (*node, dom)
+            })
+            .collect();
+        placed.sort_by(|(_, a), (_, b)| match (a, b) {
+            (Some(a), Some(b)) if a.is_same_node(Some(b)) => Ordering::Equal,
+            (Some(a), Some(b)) => {
+                let position = a.compare_document_position(b);
+                match position & web_sys::Node::DOCUMENT_POSITION_FOLLOWING != 0 {
+                    true => Ordering::Less,
+                    false => Ordering::Greater,
+                }
+            }
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        });
+        for (slot, (node, _)) in nodes.iter_mut().zip(placed) {
+            *slot = node;
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = nodes;
+    }
+}

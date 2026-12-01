@@ -133,6 +133,9 @@ pub fn Fixture(name: String) -> Root {
         "portal" => view! {
             <PortalFixture />
         },
+        "document_order" => view! {
+            <DocumentOrderFixture />
+        },
         "editing" => view! {
             <EditingFixture />
         },
@@ -1446,6 +1449,58 @@ fn PortalFixture() -> NodeId {
                 label="Move"
                 on_click={move || in_first.set(!in_first.get_untracked())}
             />
+        </List>
+    }
+}
+
+/// Nodes built out of the order they are placed in, one inside another and one never placed,
+/// sorted into document order when the button is pressed.
+#[component]
+fn DocumentOrderFixture() -> NodeId {
+    let unplaced = view! {
+        <Frame width=20.0 height=20.0 fill={AMBER} />
+    };
+    let third = view! {
+        <Frame width=40.0 height=20.0 fill={GREEN} />
+    };
+    let inner = view! {
+        <Frame width=20.0 height=20.0 fill={AMBER} />
+    };
+    let first = view! {
+        <Frame width=40.0 height=20.0 fill={BLUE} />
+    };
+    let second = view! {
+        <Frame width=40.0 padding={Sides::all(4.0)} fill={BLUE}>
+            {inner}
+        </Frame>
+    };
+    let names = [
+        (first, "first"),
+        (second, "second"),
+        (inner, "inner"),
+        (third, "third"),
+        (unplaced, "unplaced"),
+    ];
+    let report = create_signal("Unsorted".to_owned());
+    let sort = move || {
+        let mut nodes = vec![unplaced, third, inner, first, second];
+        sort_in_document_order(&mut nodes);
+        let sorted: Vec<&str> = nodes
+            .iter()
+            .filter_map(|node| names.iter().find(|(named, _)| named == node))
+            .map(|(_, name)| *name)
+            .collect();
+        report.set(format!("Sorted {}", sorted.join(" ")));
+    };
+    view! {
+        <List spacing=12.0>
+            <List direction={Direction::Horizontal} spacing=8.0>
+                {first}
+                {second}
+                {third}
+            </List>
+            <Text color={INK}>{report}</Text>
+            <Button id="document_order.sort" label="Sort" on_click={sort} />
         </List>
     }
 }

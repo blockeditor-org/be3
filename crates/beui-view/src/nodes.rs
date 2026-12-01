@@ -5,6 +5,15 @@ use crate::core::nodes as core;
 use crate::reactive::NodeId;
 use crate::types::{CaretHandle, Color, Dismiss, Rect, ScrollPosition};
 
+/// Sorts `nodes` into document order, the order focus and a screen reader go through them:
+/// each before what it holds, and siblings in the order their parent places them, wherever
+/// they were built. For parts that register with a root in whatever order they were built
+/// (items for arrow keys and typeahead). Nodes not in the document go last, in the order
+/// given.
+pub fn sort_in_document_order(nodes: &mut [NodeId]) {
+    <crate::contract::Active as crate::contract::Core>::sort_in_document_order(nodes);
+}
+
 pub trait Inspect {
     fn api<A: Clone + 'static>(&self, node: NodeId) -> A;
 

@@ -361,7 +361,9 @@ be-tool-fix-rust-source enforces the layout:
 
 The base nodes are a typed contract, `Core` in `crates/beui-view/src/contract.rs`:
 a method per base node taking that node's props struct and returning the
-`NodeId` it built. `native::Native` and `html::Html` implement it, and
+`NodeId` it built, plus the services both cores give (`sort_in_document_order`,
+which unstyled parts that register with a root use to order their items).
+`native::Native` and `html::Html` implement it, and
 `contract::Active` names the one `--cfg beui_html` chose, so adding a prop or a
 node is a compile error on both cores until both give it. `./scripts/verify`
 builds both on every run: the native one natively, the HTML one as wasm (for

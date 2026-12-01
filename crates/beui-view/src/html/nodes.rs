@@ -129,3 +129,7 @@ pub(crate) fn set_text_selection_handles(node: NodeId, handles: Vec<(usize, Care
         );
     }
 }
+
+pub(crate) fn sort_in_document_order(nodes: &mut [NodeId]) {
+    beui_core_html::nodes::sort_in_document_order(nodes);
+}

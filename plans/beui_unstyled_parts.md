@@ -1,8 +1,7 @@
 # beui unstyled: components as parts styled by composing
 
-Depends on: none. Step 1 uses the "nodes in document order" service of
-plans/beui_core_contract.md, step 4; until it lands, items register in the order `ForEach` gives
-them.
+Depends on: none. Parts that register with a root order their items with
+`beui::reactive::sort_in_document_order` (plans/beui_core_contract.md, step 4, landed).
 
 Implements decisions/beui_unstyled_is_styled_by_composing_parts.md. Today unstyled mixes seven
 patterns:
