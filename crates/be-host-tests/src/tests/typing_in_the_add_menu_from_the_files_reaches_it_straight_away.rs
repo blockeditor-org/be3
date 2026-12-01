@@ -21,7 +21,7 @@ fn typing_in_the_add_menu_from_the_files_reaches_it_straight_away() {
     host.key("Enter");
     host.wait("#picker.search");
     host.type_text("check");
-    host.wait("Button \"Checklist\"");
+    host.wait("ListBoxOption \"Checklist\"");
     host.key("Escape");
     host.gone("#picker.search");
     host.close();

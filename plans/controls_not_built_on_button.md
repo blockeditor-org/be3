@@ -126,7 +126,11 @@ built: `checked` turning from `None` to `Some` does not make a plain item a chec
 
 Done: `ListRow` is a `CompositeItem` read as a `ListBoxOption` (selected or not), with
 `on_activate` only while `activates`; as a row stands alone, its own Tab stop, each holds a
-`Roving` of one item. Its face takes a `CompositeItemHandle`. `SearchList`'s rows are
+`Roving` of one item. That is the only way a `ListRow` gets its `Roving` while no composite
+holds `ListRow`s (none does: every one is placed alone in an app's list). The composite that
+first does (a list box of rows) gives them its own `Roving` in place of the one each makes,
+through a context it provides to the rows it builds (a render prop, as `view!` builds a tag's
+children before its body), so a row in a composite joins that one and never makes its own. Its face takes a `CompositeItemHandle`. `SearchList`'s rows are
 `CompositeItem`s on a `Roving` whose focus is the highlight (`RovingOptions::focus`, the
 caller's `highlighted` signal) and whose items never take the keyboard
 (`RovingOptions::active_descendant`: no Tab stop, no focus on a press, the field names the row
