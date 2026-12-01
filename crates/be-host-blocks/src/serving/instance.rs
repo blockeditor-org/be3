@@ -21,25 +21,35 @@ use super::{Focus, InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHo
 pub const MENU_PICK_COMMITS: u32 = 2;
 
 impl Serving {
+    /// Whether `instance` asked to be shown as a card.
     pub fn card(&self, instance: EditorInstanceId) -> bool {
         self.blocks
             .get(&instance)
             .is_some_and(|entry| entry.state.card)
     }
+
+    /// What the picker `instance` picked, once it did.
     pub fn picked(&self, instance: EditorInstanceId) -> Option<BlockPick> {
         self.blocks.get(&instance)?.state.picked.clone()
     }
+
+    /// Whether the dialog `instance` takes Escape itself, and how it answered, if it did.
     pub fn dialog_status(&self, instance: EditorInstanceId) -> Option<DialogStatus> {
         self.blocks.get(&instance).map(|entry| entry.state.dialog)
     }
+
+    /// Forgets how the dialog `instance` answered, once the host acted on it.
     pub fn forget_dialog_answer(&mut self, instance: EditorInstanceId) {
         if let Some(entry) = self.blocks.get_mut(&instance) {
             entry.state.dialog.answer = None;
         }
     }
+
+    /// The settings the artifact `instance` was edited to, if it was.
     pub fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
         self.blocks.get(&instance)?.state.artifact.draft.clone()
     }
+
     /// Gives the instance `instance`, opened as an artifact, the exporter that makes it and the
     /// settings it was made with, which it opens with (`OpeningKind::Artifact`).
     pub fn seed_artifact(&mut self, instance: EditorInstanceId, exporter: &str, data: &[u8]) {
@@ -48,6 +58,8 @@ impl Serving {
             entry.state.artifact.data = data.to_vec();
         }
     }
+
+    /// What the artifact `instance` last said it makes.
     pub fn artifact_description(&self, instance: EditorInstanceId) -> Option<ArtifactDescription> {
         self.blocks
             .get(&instance)?
@@ -56,21 +68,28 @@ impl Serving {
             .description
             .clone()
     }
+
+    /// Why the artifact `instance` last said it could not make the artifact again.
     pub fn artifact_failure(&self, instance: EditorInstanceId) -> Option<String> {
         self.blocks.get(&instance)?.state.artifact.failure.clone()
     }
+
     /// The person picked from the instance's frame menu (`editor.menu-pick`).
     pub fn note_menu_pick(&mut self, instance: EditorInstanceId) {
         if let Some(entry) = self.blocks.get_mut(&instance) {
             entry.state.menu_picked = Some(MENU_PICK_COMMITS);
         }
     }
+
     /// Whether the instance `instance` opened in its app.
     pub fn is_open(&self, instance: EditorInstanceId) -> bool {
         self.blocks
             .get(&instance)
             .is_some_and(|entry| entry.state.opened)
     }
+
+    /// Tells `instance` whether it is visible to others (`editor-event.presence`), once it
+    /// changes.
     pub fn set_presence_visible(
         &mut self,
         instance: EditorInstanceId,
@@ -85,6 +104,7 @@ impl Serving {
         entry.state.presence_visible = Some(visible);
         vec![Outbound::Event(instance, EditorEvent::Presence(visible))]
     }
+
     /// Asks the instance to render representation `format` of its copy
     /// `serial`; a `ServedEvent::Rendered` with the request answers.
     pub fn render_clip(
@@ -111,6 +131,8 @@ impl Serving {
             Some(request_id),
         )
     }
+
+    /// Hands each published call an instance made, in instance order, to `accept`.
     pub fn take_calls(&mut self, accept: &mut dyn FnMut(&be_sdk_api::ops::Started) -> bool) {
         let mut instances: Vec<_> = self.blocks.keys().copied().collect();
         instances.sort_by_key(|instance| instance.0);
@@ -120,6 +142,9 @@ impl Serving {
             }
         }
     }
+
+    /// `instance` watches the published interface `open`, and is offered what it holds now.
+    /// False for an instance not open.
     pub fn watch_published(
         &mut self,
         instance: EditorInstanceId,
@@ -132,6 +157,8 @@ impl Serving {
         entry.state.published.watch(open, self.published.get(&open));
         true
     }
+
+    /// `instance` stops watching the published interface `open`.
     pub fn unwatch_published(
         &mut self,
         instance: EditorInstanceId,
@@ -141,6 +168,9 @@ impl Serving {
             entry.state.published.unwatch(open);
         }
     }
+
+    /// `instance` calls a published interface: queued unless it is a revision preview or may
+    /// not call it, and answered either way. Whether it was queued.
     pub fn published_call(
         &mut self,
         host: &impl ServingHost,
@@ -163,6 +193,8 @@ impl Serving {
         self.services.answers.push((op, outcome));
         queued
     }
+
+    /// Whether any instance watches the published interface `open`.
     pub fn watches_published(
         &self,
         host: &impl ServingHost,
@@ -175,11 +207,15 @@ impl Serving {
                 .watches(open, host.is_shell(*instance))
         })
     }
+
     /// Whether an editor served for a root (`Forwarded`) waits for a block's content: the root
     /// mounts its views, so it waits whether or not this side saw one mounted.
     pub fn awaiting_forwarded_content(&self) -> bool {
         self.blocks.values().any(InstanceBlocks::awaits_content)
     }
+
+    /// What `instance` answered the host: a creation, a regenerated artifact or a render,
+    /// raised as a `ServedEvent`. False only for an instance not open.
     pub fn answered(
         &mut self,
         host: &impl ServingHost,
@@ -220,6 +256,7 @@ impl Serving {
         true
     }
 
+    /// Asks `instance` to show a dialog of the host's on `block`, named in its local ids.
     pub fn show_dialog(
         &self,
         instance: EditorInstanceId,
@@ -235,12 +272,15 @@ impl Serving {
             EditorEvent::ShowDialog(DialogRequest { block, dialog }),
         )]
     }
+
+    /// Asks the creation dialog `instance` to make its block.
     pub fn commit_creation(&self, instance: EditorInstanceId) -> Vec<Outbound> {
         if !self.blocks.contains_key(&instance) {
             return Vec::new();
         }
         vec![Outbound::Editor(instance, EditorCall::CommitCreation)]
     }
+
     /// Tells the instance where in its block it was opened (`editor-event.reveal`).
     pub fn reveal(
         &self,
@@ -252,6 +292,8 @@ impl Serving {
             false => Vec::new(),
         }
     }
+
+    /// Where the person's focus is now: whether it moved.
     pub fn set_focus(&mut self, focus: Focus) -> bool {
         if self.focus == focus {
             return false;
@@ -259,6 +301,8 @@ impl Serving {
         self.focus = focus;
         true
     }
+
+    /// The host publishes `value` on `open`: whether any instance watches it.
     pub fn publish(
         &mut self,
         host: &impl ServingHost,
@@ -268,6 +312,8 @@ impl Serving {
         self.published.insert(open, value);
         self.watches_published(host, open)
     }
+
+    /// Answers each web view an instance asked for that it cannot be shown one yet.
     pub fn drive_web_views(&mut self) -> Vec<Outbound> {
         let mut messages = Vec::new();
         for (instance, entry) in &mut self.blocks {
@@ -283,6 +329,9 @@ impl Serving {
         }
         messages
     }
+
+    /// One `be3:debug` call: performance measurements, a simulated access level, or what
+    /// the host does not support. Whether it changed what the host shows.
     pub fn debug_call(
         &mut self,
         host: &impl ServingHost,
