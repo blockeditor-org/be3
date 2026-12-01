@@ -103,8 +103,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   the app's own id, which an empty `app` names, compiles pure guests' modules
   from bytes, which talk to the app in whatever protocol the two agree on, caps
   each instance's memory at `WORKER_MEMORY_LIMIT` and runs at most `WORKERS` at
-  once, workers and modules together, so an app spawns only its own workers and
-  modules it compiled (guides/adding_an_app.md, Workers). A worker gets no gpu: a
+  once, workers, modules and compiles under way together, so an app spawns only
+  its own workers and modules it compiled (guides/adding_an_app.md, Workers).
+  What it compiled is not bounded: it stays until the app stops, as all plugins
+  are trusted for now. A worker gets no gpu: a
   worker computes and sends its result back as bytes, which the app uploads
   itself, so no device is handed to it, and on the web, where each worker
   would need a device of its own, it needs none. `crates/be-wasm-root-host`

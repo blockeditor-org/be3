@@ -35,6 +35,8 @@ mod a_stop_answers_the_compiles_under_way;
 mod a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes;
 mod an_app_may_not_grant_its_workers_capabilities;
 mod an_app_runs_a_bounded_number_of_workers;
+mod an_app_s_workers_modules_and_compiles_share_its_bound;
+mod an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled;
 mod an_app_spawns_its_own_worker_and_exchanges_messages_with_it;
 mod an_app_spawns_a_module_it_compiled_but_not_another_apps;
 mod an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else;
@@ -49,6 +51,9 @@ mod frames_no_guest_asks_for_are_not_work_in_flight;
 mod frames_sent_to_an_instance_still_starting_are_work_in_flight;
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
+
+/// The pure guest that asks its spawner over an interface of the two's own.
+const ASKING: &[u8] = include_bytes!(env!("GUEST_ASKING_WASM"));
 
 /// The echo guest as a staged app, linked against the base library.
 const ECHO_APP: &[u8] = include_bytes!(env!("GUEST_ECHO_APP_WASM"));

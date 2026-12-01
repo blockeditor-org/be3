@@ -134,7 +134,7 @@ pub(crate) const PLANS: &[Plan] = &[
         programs: true,
     },
     // Every guest (guides/app_libraries.md): the apps, the libraries apps are linked against
-    // (wasm_library in buck/wasm/defs.bzl), the echo guest, pure and staged as an app, and its
+    // (wasm_library in buck/wasm/defs.bzl), the echo guest, pure and staged as an app, the guest that asks its spawner, and its
     // worker, the guests that test capabilities and the block stack's crates over them, the block stack's
     // instance, the apps' workers, beui's demo, the paint review, whose tests paint as an app's do,
     // the root guests linked as apps are, be-root and the testing root
@@ -150,6 +150,7 @@ pub(crate) const PLANS: &[Plan] = &[
             Prefix("be-app-", &[]),
             Prefix("be-sdk-library-", &[]),
             Named("be-wasm-guest-echo"),
+            Named("be-wasm-guest-asking"),
             Named("be-wasm-capabilities-testing"),
             Named("be-block-client-guest-testing"),
             Named("be-host-stack-guest-testing"),
