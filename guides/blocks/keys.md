@@ -363,9 +363,9 @@ entry must commit to (`query.below`, answered only for the caller's own entry
 that follows the log at its head, of a block the caller knows of; a
 retirement's comes with `recovery-key`, `SignedLog::below`) and signs it again
 (`Entry::committing`) before each write that carries a lowering
-(`Peer::commit_below`). Asking reserves the lowering for the asker
-(`access::RESERVED`): until it lands, or for `RESERVATION` (30 s), a record an
-account it lowers signs below on that log's authority is refused, so the
+(`Peer::commit_below`). Asking reserves the lowering (`access::RESERVED`): until
+it lands, or for `RESERVATION` (30 s), a record an account it lowers signs below
+on that log's authority is refused, whoever asked, so the
 account being lowered cannot keep moving the logs below to starve it, and an
 honest lowerer lands at its first write. A write refused as `BelowMoved` all
 the same (the reservation lapsed before it was written) is asked for and
@@ -1332,9 +1332,16 @@ who lost access. Cited from code by these names.
 - **What `below` tells.** A device allowed to lower an account learns the ids
   and heads of every block where that account signed on the log's authority,
   blocks it no longer views among them (moved out from under the log); the
-  lowering then carries them, kept whole on the paths of readers below. Asking
-  also holds off that account's records below for `RESERVATION` though the
-  asker never lowers it, which a manager who may lower it could do anyway.
+  lowering then carries them, kept whole on the paths of readers below.
+- **What asking holds off.** Asking about a lowering holds off every record the
+  account signs below on that log's authority for `RESERVATION`, even one the
+  level it is lowered to would still allow (Manage to Edit leaves it its parent
+  records), and asking again every 30 s holds it off for as long as the asker
+  keeps asking, without signing anything: which a manager who may lower the
+  account could do anyway. Two managers of a block whose Manage there comes
+  from above can each ask about lowering the other on its log, and so hold off
+  each other's records resting on it. Whoever asks, the account lowered is held
+  off, its own revocation's asking too, so it cannot take the hold over.
 - **Stale links between.** A record on `Authority::Inherited` names each block
   of its chain as of a head of its signer's choosing, and only the last link's
   log is covered by "Commitments below": a block moved out from under an
