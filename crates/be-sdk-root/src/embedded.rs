@@ -211,6 +211,9 @@ struct State {
     /// The size each editor's content wants, as it last told the shell
     /// (`shell-message.intrinsic-size`).
     intrinsics: HashMap<EditorInstanceId, be_lib_geometry::Vec2>,
+    /// The screens showing a bar of a joined dock (`Embedded::note_bar`), which hold no content
+    /// and are named no pane.
+    bars: HashSet<ScreenId>,
     /// Where each screen holds its editor's content, as its last layout's frame report said:
     /// none for a view that holds none (a dock bar of its tools).
     contents: HashMap<ScreenId, Option<Insets>>,
@@ -572,6 +575,7 @@ impl Embedded {
             accepting: HashSet::default(),
             restyled: false,
             intrinsics: HashMap::default(),
+            bars: HashSet::default(),
             contents: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
@@ -1129,9 +1133,8 @@ impl Embedded {
         let (screen, raster) = (placement.screen, raster(placement));
         let focused = state.has_keyboard(screen);
         // A pane named for the app, as be-host names each of its views but a view it anchored
-        // and a dock bar, which holds no content.
-        let titled = !state.anchored.contains_key(&screen)
-            && !matches!(state.contents.get(&screen), Some(None));
+        // and a dock bar (`note_bar`).
+        let titled = !state.anchored.contains_key(&screen) && !state.bars.contains(&screen);
         let State {
             described, name, ..
         } = &mut *state;
@@ -1146,6 +1149,16 @@ impl Embedded {
             focused,
             full,
         ))
+    }
+
+    /// Notes whether its screen `screen` shows a bar of a joined dock (`Docks::is_bar`), as be-host
+    /// tells a bar from a tab's body: its tree is named no pane.
+    pub(crate) fn note_bar(&self, screen: ScreenId, bar: bool) {
+        let mut state = self.state.borrow_mut();
+        match bar {
+            true => state.bars.insert(screen),
+            false => state.bars.remove(&screen),
+        };
     }
 
     /// The person picked from a frame menu of its editor `editor` (`editor.menu-pick`), which
