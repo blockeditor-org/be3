@@ -73,9 +73,13 @@ fn keep(
     live: &[u64],
 ) -> Vec<Delivery> {
     let layers = layers();
-    cameras.keep(specs, changes, live, |id| {
-        layers.iter().find(|layer| layer.id == id)
-    })
+    cameras.keep(
+        specs,
+        changes,
+        live,
+        |id| layers.iter().find(|layer| layer.id == id),
+        |_| None,
+    )
 }
 
 fn kept(pan: PanMode) -> Cameras {
