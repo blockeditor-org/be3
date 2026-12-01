@@ -42,9 +42,8 @@ pub(crate) const APPLY_CHANGES: &str = "--apply-login-session-changes";
 pub(crate) const ROOT: &str = "--root=";
 pub(crate) const OWN_UI: &str = "--own-ui";
 
-/// The root be-host runs when `--root=APP` names no other: be-root, by its manifest's id
-/// (crates/be-root/manifest.json).
-pub(crate) const BE_ROOT: &str = "be3.root";
+/// The root `--root` runs when it names no other.
+pub(crate) use crate::root::BE_ROOT;
 
 pub(crate) const LINUX: bool = cfg!(target_os = "linux");
 
