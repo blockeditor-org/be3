@@ -2128,6 +2128,11 @@ impl State {
             self.fail(failure);
             return;
         }
+        // What the host sent may change what the app draws (a screen asked anew, an answer it
+        // shows), so the root owes the frame that shows it, as be-host-runtime's
+        // `Run::send_for_frame` owes one for what it sends: a host waiting for its root to
+        // settle waits for that frame, not only for the app to ask for it on its own.
+        self.run.pacing.need();
         self.flush();
         self.wake();
     }
