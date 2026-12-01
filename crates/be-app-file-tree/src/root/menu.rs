@@ -32,6 +32,8 @@ pub(crate) struct RowTools {
     pub(crate) renaming: Renaming,
     pub(crate) tree_api: ComponentRef<TreeApi<RowKey>>,
     pub(crate) arrangements: Arrangements,
+    /// The icon tile the focus is on or is sent to, while the files show icons.
+    pub(crate) tile_focus: Signal<Option<RowKey>>,
 }
 
 #[component]
@@ -222,6 +224,7 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
         inspected_from,
         renaming,
         tree_api,
+        tile_focus,
         ..
     } = tools;
     let leavable = leavable(editor, row);
@@ -312,8 +315,9 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
     let paste = move || {
         // The paste reaches the focus, so the row the menu was opened on takes it.
         if let Some((_, shown)) = shown().filter(|(_, shown)| shown.can_add) {
-            if let Some(api) = tree_api.try_get() {
-                api.focus(shown.key);
+            match tree_api.try_get() {
+                Some(api) => api.focus(shown.key),
+                None => tile_focus.set(Some(shown.key)),
             }
             be_sdk_beui::beui::reactive::request_paste();
         }
@@ -533,7 +537,7 @@ fn ViewMenu(tools: RowTools, row: Memo<Option<Row>>) -> MenuItem {
         zoom, arrangements, ..
     } = tools;
     let shown = row.get_untracked();
-    let id = shown.as_ref().and_then(|row| row.id).unwrap_or_default();
+    let id = create_memo(move || row.with(|row| row.as_ref().and_then(|row| row.id)));
     let key = shown.map(|row| row.key);
     let displayed = move |display: Display| {
         if let Some(key) = key.clone().filter(|_| display != Display::Tree) {

@@ -96,7 +96,7 @@ pub(crate) fn IconGrid(
     let roving = Roving {
         tiles,
         active: create_signal(None),
-        focused: create_signal(None),
+        focused: tools.tile_focus,
         grid,
         shape,
     };
