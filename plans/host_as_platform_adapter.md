@@ -2621,7 +2621,8 @@ Each step lands on its own.
      grant (an app's workers get none):
      - `net`: a `socket` resource (WebSocket: `connect(url, headers)`, `send`, `next`) and a
        `request` resource (HTTP: head, then the body as a stream), with any header natively
-       (the proxy credential) and https and wss only but to a loopback host;
+       (the proxy credential) and any URL, since plugins are trusted
+       (decisions/plugins_are_trusted_for_now.md);
      - `timers`: `sleep-until(clock micros)` on the host's frame clock, so drive's stopped and
        hurried clock reach the stack as every guest;
      - files: a WASI preopen of a directory the host names under the data directory (`files`
@@ -2637,8 +2638,8 @@ Each step lands on its own.
      and which no app and no module from bytes is given. be-wasm-host's `capabilities::Capable`
      answers them on the instance's thread, stepping it itself when an answer arrives
      (`HostSteps`, `Event::Ran`); `Net` is be-block-client's `net::Native` natively, over its
-     own transport (`transport::native::socket` and `exchange`, which now answer any header
-     and any status). Timers count on the monotonic clock WASI reads to guests, not yet the
+     own transport (`transport::native::socket` and `exchange`, which send the guest's headers as
+     given, the gateway's credential in place of any of theirs, and answer any status). Timers count on the monotonic clock WASI reads to guests, not yet the
      frame clock, so drive's stopped clock does not reach a granted instance: 5d brings the
      frame clock's time across when the stack needs it. be-host does not yet let its root
      grant anything (5g plugs `Native` and the data directory into the root's `Server`, in
@@ -2683,9 +2684,10 @@ Each step lands on its own.
      browser code is `be-host-stack/src/web.rs` and be-host-base's `platform/{web, http/web,
      browser, utc_offset}.rs`, `panic_guard.rs` and `host/letters_web.rs`):
      - 5d1. be-host-base builds for the guest: one thread's mailboxes and letters (as native's
-       on one thread, no page and workers), `platform::http` over `net.fetch`, the UTC offset
-       and default server handed in rather than read, opening a link refused until 5f carries
-       it to the root, and a panic guard of the guest's. Tested by a guest that keeps
+       on one thread, no page and workers), the UTC offset handed in rather than read, opening
+       a link refused until 5f carries it to the root, and a panic guard of the guest's.
+       `default_account_server` answers none in a guest until 5d3 hands in the build's
+       metadata. Tested by a guest that keeps
        `host.sqlite3` in its `/data` through `HostStateStore` and reads it back after a restart.
        Built: be-host-base's browser halves are `all(target_arch = "wasm32", not(be_guest))`
        and its native ones that suit a guest (letters on one thread, the panic report file)
@@ -2701,6 +2703,13 @@ Each step lands on its own.
        and opens a counter block through the counter's type module.
      - 5d3. `crates/be-stack`, the entry, and `be3:stack`'s first calls (`saving`, `core` with
        accounts), tested by a root that spawns it.
+     - 5d4. Apps compile and spawn modules from bytes (the user's requirement): an ordinary
+       app's `be3:sandbox`, which today spawns only its own app's workers and compiles nothing
+       (`APPS_COMPILE_NOTHING`), compiles any module from bytes and spawns instances of it,
+       which talk to the app over their channels in whatever protocol the two agree on, the
+       host knowing nothing of it; natively and on the web. Still no grants for an app's
+       instances. Tested by an app that compiles a module, spawns it, and serves it an
+       interface the host does not know, natively and in Chromium.
    - 5e. The editors served by the stack: `Forwarded`'s block serving and the parts of
      `Instances` it uses (block calls, graph queries, replicas, host services, network, block
      agents, sharing, local ids in checkouts, access) move out of be-host-runtime, which links

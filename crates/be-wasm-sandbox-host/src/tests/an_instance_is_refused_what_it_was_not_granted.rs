@@ -2,9 +2,10 @@ use super::*;
 
 #[test]
 fn an_instance_is_refused_what_it_was_not_granted() {
+    let root = files_root("refused");
     let mut pump = Pump::granting(Capabilities {
         net: Some(Arc::new(Loopback)),
-        files: Some(files_root("refused")),
+        files: Some(root.clone()),
     });
     let commands = [
         "socket wss://example.com/api/be",
@@ -48,4 +49,5 @@ fn an_instance_is_refused_what_it_was_not_granted() {
         ],
         "an instance granted only files is refused the rest by its host, not left waiting"
     );
+    let _ = std::fs::remove_dir_all(&root);
 }

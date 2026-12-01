@@ -52,4 +52,5 @@ fn a_guest_peer_reaches_the_server_through_its_granted_network_and_keeps_its_ref
         refs.metadata().is_ok_and(|kept| kept.len() > 0),
         "the guest kept its refs database in the directory granted it"
     );
+    let _ = std::fs::remove_dir_all(&directory);
 }

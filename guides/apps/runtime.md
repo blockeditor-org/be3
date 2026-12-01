@@ -134,8 +134,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `NOT_GRANTED` when asked whether it opened). A socket that did not open has ended so,
   which a waiting `next` hears. The network itself is a `Net` the host
   plugs in (`be_wasm_capabilities_api::host`): natively be-block-client's `net::Native`,
-  over the same WebSockets and requests as its own connections, `wss:` and `https:`
-  anywhere and `ws:` and `http:` only to this machine. The web grants nothing yet
+  over the same WebSockets and requests as its own connections, to any URL and with the
+  headers the guest gives, the host's gateway credential in place of any it sent
+  (decisions/plugins_are_trusted_for_now.md). The web grants nothing yet
   (`NO_GRANTS_YET`). The input remapper runs on
   `be_wasm_host::sandbox` (guides/desktop/login_session.md, Input remaps). In
   the browser the same `Server` answers an app from be-wasm-sandbox-host's `web`

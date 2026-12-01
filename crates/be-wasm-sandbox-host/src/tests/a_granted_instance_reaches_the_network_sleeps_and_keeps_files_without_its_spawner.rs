@@ -25,7 +25,7 @@ fn a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spa
             &[
                 "socket wss://example.com/api/be",
                 "fetch https://example.com/",
-                "sleep 0",
+                "sleep 5",
                 "file notes kept here",
             ],
         )
@@ -46,4 +46,5 @@ fn a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spa
         "kept here",
         "the file is in the directory kept for the grant's name"
     );
+    let _ = std::fs::remove_dir_all(&root);
 }

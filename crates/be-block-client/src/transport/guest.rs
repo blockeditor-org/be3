@@ -14,11 +14,14 @@ use super::Frame;
 
 pub(crate) struct Writer(Rc<net::Socket>);
 
+/// The most messages a socket reads ahead of the connection taking them.
+const HEARD_AHEAD: usize = 16;
+
 /// What the socket heard, taken from it by a task of its own: a connection drops a `next` it no
 /// longer waits for (a `select!`), and a message the host answered that call with would be lost
 /// with it, so only the task calls the socket's `next`, and nothing it heard is dropped.
 pub(crate) struct Reader {
-    heard: tokio::sync::mpsc::UnboundedReceiver<Frame>,
+    heard: tokio::sync::mpsc::Receiver<Frame>,
     /// Dropped with the reader, which ends the task, so the socket closes once the writer goes too.
     _closing: tokio::sync::oneshot::Sender<()>,
 }
@@ -120,7 +123,9 @@ pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), String> {
         .opened()
         .await
         .map_err(|error| format!("the host answered {error:?}"))??;
-    let (hearing, heard) = tokio::sync::mpsc::unbounded_channel();
+    // Bounded, so a connection that stops reading stops the socket being read, as a native one's
+    // does.
+    let (hearing, heard) = tokio::sync::mpsc::channel(HEARD_AHEAD);
     let (closing, mut closed) = tokio::sync::oneshot::channel::<()>();
     let listening = Rc::clone(&socket);
     spawn(async move {
@@ -132,7 +137,7 @@ pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), String> {
                 futures_util::future::Either::Right(_) => return,
             };
             let closed = matches!(frame, Frame::Closed);
-            if hearing.send(frame).is_err() || closed {
+            if hearing.send(frame).await.is_err() || closed {
                 return;
             }
         }
