@@ -232,9 +232,10 @@ impl Viewer {
         .await;
         assert!(
             reached.is_ok(),
-            "the viewer never {what}; it is {:?} with the holder {:?} and {:?}, and the terminal holds:\n{}",
+            "the viewer never {what}; it is {:?} with the holder {:?}, the terminal's host {:?} and {:?}, and the terminal holds:\n{}",
             self.session.client(),
             self.session.holder(),
+            self.host(),
             self.session.status(),
             self.text()
         );

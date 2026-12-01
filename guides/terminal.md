@@ -52,7 +52,11 @@ viewer at once. Claims are timed on `Host::on_clock`
 (the system's by default, a manual one in tests), and `Host::standing` says where a host
 stands. A host that becomes the writer and finds a shell in the document that isn't
 its own restores: the old screen goes into history behind a faint `Restored session: <date>`
-line and a new shell starts. After the shell exits, the next key starts another.
+line and a new shell starts. After the shell exits, the next key starts another. A host that
+held the lease before (by having joined first, say) can still write after another's claim
+took it, its edits sent before it heard of the claim but ordered after the new writer's, and
+name itself `Terminal::host` again; so the writer takes over again whenever the document names
+another host, or viewers would type to one standing by.
 
 ## Input
 

@@ -371,7 +371,11 @@ impl Host {
                 return Ok(());
             }
         }
-        if !self.writing {
+        // A host that held the lease before this one may have written the terminal after this
+        // one took it over, its edits sent before it heard of the claim but ordered after this
+        // one's, naming itself the host again: the viewers would type to it while it stands by.
+        // So the holder takes over again whenever the terminal names another host.
+        if !self.writing || !named_host(session) {
             self.take_over(session)?;
         }
         if self.dirty {
@@ -611,6 +615,13 @@ impl Claim {
         .max()
         .unwrap_or(self.at)
     }
+}
+
+/// Whether the terminal names this session's client its host, or has no content yet to say.
+fn named_host<S: ObjectStore + 'static>(session: &Hosted<S>) -> bool {
+    session.content().is_none_or(|document| {
+        document.field(ObjectId::ROOT, Terminal::HOST) == session.client()
+    })
 }
 
 /// Another host holds the lease, so this one waits instead of claiming: a
