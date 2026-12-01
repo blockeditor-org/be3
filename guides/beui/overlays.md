@@ -380,6 +380,16 @@ paste reaches along the focus path (guides/beui/platforms.md, Clipboard and past
 A row menu's Paste calls `TreeApi::focus` on its row before `request_paste`, as
 the file tree's does.
 
+`TileGrid` (unstyled and styled) is the tree's sibling for tiles that wrap into
+rows, a file manager's icons, with the tree's props for the same things (`keys`,
+`item`, `selected`, `menu`, `pastes` and `on_paste`, `on_select`, `on_open`,
+`on_edit`): one Tab stop, Left and Right along the tiles, Up and Down to the
+nearest tile of the row above or below as they wrapped (measured, so tiles of any
+width), typing to jump, a list box with an option per tile for accessibility. The
+calendar and the treemap keep their own arrows: a calendar steps through dates
+(paging months), and a treemap moves to the nearest of the rectangles it lays out
+itself, neither of which is a list of keys that wraps.
+
 Given `reorder`, rows part to show where a dragged row would land. The tree
 does not carry the drag: whoever follows it (the tree's own `on_drag_move` and
 `on_drop`, or a host's block drag an app only hears as positions) hands each
