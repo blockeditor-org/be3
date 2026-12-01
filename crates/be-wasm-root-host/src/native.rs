@@ -10,7 +10,8 @@ use std::{
 
 use be_wasm_host::{App, PresentedTexture};
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, host::LockState, host::Notice, host::PowerAction, host::StatisticRow,
+    FrameDone, FrameRequest, host::LockState, host::Notice, host::PowerAction, host::StagedApp,
+    host::StatisticRow,
 };
 use be_wasm_sandbox_host::{Loader, Server};
 
@@ -161,10 +162,16 @@ impl Root {
     }
 
     /// Hands the root the host's catalog (`host.block-types`): `catalog`, be-sdk-api's `Catalog`,
-    /// and `debug_templates`, its debug templates, each encoded, in place of the one handed
-    /// before. If the root waits on it, its bell rings, which wakes the host to step it.
-    pub fn show_block_types(&mut self, catalog: Vec<u8>, debug_templates: Vec<u8>) {
-        if self.core.show_block_types(catalog, debug_templates) {
+    /// and `debug_templates`, its debug templates, each encoded, and `apps`, the apps it found
+    /// staged, in place of the one handed before. If the root waits on it, its bell rings, which
+    /// wakes the host to step it.
+    pub fn show_block_types(
+        &mut self,
+        catalog: Vec<u8>,
+        debug_templates: Vec<u8>,
+        apps: Vec<StagedApp>,
+    ) {
+        if self.core.show_block_types(catalog, debug_templates, apps) {
             self.bell.ring();
         }
     }

@@ -1125,7 +1125,8 @@ interface host {
 
     /// The block types, templates and editors the host has, as an app is
     /// told them (the app protocol's `catalog`, and the debug templates it
-    /// offers), each in be-wasm-ops' encoding, as `fonts` is.
+    /// offers), each in be-wasm-ops' encoding, as `fonts` is, and the apps
+    /// it found staged.
     record block-catalog {
         /// Which change of it this is, which the next `block-types` call
         /// names as `seen`: never 0.
@@ -1135,6 +1136,16 @@ interface host {
         catalog: list<u8>,
         /// be-sdk-api's `list<debug-template>`.
         debug-templates: list<u8>,
+        /// The apps the host found staged, in the order it found them,
+        /// which the root's Running Apps panel lists beside those it runs.
+        apps: list<staged-app>,
+    }
+
+    /// An app the host found staged, as its manifest names it.
+    record staged-app {
+        id: string,
+        version: string,
+        name: string,
     }
 
     /// The host's catalog, once it differs from the generation `seen`, as

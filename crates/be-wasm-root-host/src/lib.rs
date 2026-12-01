@@ -29,7 +29,7 @@ use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Tic
 pub use be_wasm_password::Password;
 use be_wasm_root_api::{
     FrameDone, FrameRequest, embed, host::BlockCatalog, host::HostStatistics, host::LockState,
-    host::Notice, host::PowerAction, host::ShownNotices, host::StatisticRow,
+    host::Notice, host::PowerAction, host::ShownNotices, host::StagedApp, host::StatisticRow,
 };
 use be_wasm_sandbox_host::Server;
 pub use be_wasm_sandbox_host::{Loader, Staged};
@@ -305,6 +305,7 @@ impl<G: Inline> Core<G> {
                 generation: 1,
                 catalog: Vec::new(),
                 debug_templates: Vec::new(),
+                apps: Vec::new(),
             },
             block_types_watchers: Vec::new(),
             notices: ShownNotices {
@@ -445,13 +446,22 @@ impl<G: Inline> Core<G> {
         self.painted.take()
     }
 
-    /// Hands the root the host's catalog, `catalog` and `debug_templates` as `host.block-types`
-    /// carries them, in place of the one handed before: the root's calls waiting for a change
-    /// answer, which its next step hears. Answers whether any did, so the host steps the root
-    /// for them.
-    fn show_block_types(&mut self, catalog: Vec<u8>, debug_templates: Vec<u8>) -> bool {
-        if (&catalog, &debug_templates)
-            == (&self.block_types.catalog, &self.block_types.debug_templates)
+    /// Hands the root the host's catalog, `catalog`, `debug_templates` and `apps` as
+    /// `host.block-types` carries them, in place of the one handed before: the root's calls
+    /// waiting for a change answer, which its next step hears. Answers whether any did, so the
+    /// host steps the root for them.
+    fn show_block_types(
+        &mut self,
+        catalog: Vec<u8>,
+        debug_templates: Vec<u8>,
+        apps: Vec<StagedApp>,
+    ) -> bool {
+        if (&catalog, &debug_templates, &apps)
+            == (
+                &self.block_types.catalog,
+                &self.block_types.debug_templates,
+                &self.block_types.apps,
+            )
         {
             return false;
         }
@@ -459,6 +469,7 @@ impl<G: Inline> Core<G> {
             generation: self.block_types.generation + 1,
             catalog,
             debug_templates,
+            apps,
         };
         let watching = std::mem::take(&mut self.block_types_watchers);
         let answered = !watching.is_empty();

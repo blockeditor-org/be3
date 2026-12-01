@@ -18,7 +18,8 @@ use std::{
 
 use be_wasm_guest_host::Wake;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, host::LockState, host::Notice, host::PowerAction, host::StatisticRow,
+    FrameDone, FrameRequest, host::LockState, host::Notice, host::PowerAction, host::StagedApp,
+    host::StatisticRow,
 };
 use be_wasm_sandbox_host::{Loader, Server};
 use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
@@ -366,14 +367,14 @@ impl Root {
     }
 
     /// Hands the root the host's catalog (`host.block-types`): `catalog`, be-sdk-api's `Catalog`,
-    /// and `debug_templates`, its debug templates, each encoded, in place of the one handed
-    /// before, stepped for it at once if it waits on it.
-    pub fn show_block_types(&self, catalog: Vec<u8>, debug_templates: Vec<u8>) {
+    /// and `debug_templates`, its debug templates, each encoded, and `apps`, the apps it found
+    /// staged, in place of the one handed before, stepped for it at once if it waits on it.
+    pub fn show_block_types(&self, catalog: Vec<u8>, debug_templates: Vec<u8>, apps: Vec<StagedApp>) {
         let answered = self
             .shared
             .core
             .borrow_mut()
-            .show_block_types(catalog, debug_templates);
+            .show_block_types(catalog, debug_templates, apps);
         if answered {
             ring(self.shared.id);
         }
