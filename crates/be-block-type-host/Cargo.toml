@@ -27,6 +27,11 @@ uuid = { version = "1", features = ["v4"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-wasm-host = { path = "../be-wasm-host" }
 
+# In a guest (the block stack's instance) a type module is an instance the sandbox starts.
+[target.'cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))'.dependencies]
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
+
 [dev-dependencies]
 be-block-keys = { path = "../be-block-keys" }
 be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }

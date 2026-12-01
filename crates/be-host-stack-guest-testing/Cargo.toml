@@ -15,7 +15,6 @@ be-host-stack = { path = "../be-host-stack" }
 be-block-client = { path = "../be-block-client" }
 be-block-content = { path = "../be-block-content" }
 be-block-graph = { path = "../be-block-graph" }
-be-block-type-host = { path = "../be-block-type-host" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 uuid = { version = "1", features = ["v4"] }

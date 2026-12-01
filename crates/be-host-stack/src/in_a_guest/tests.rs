@@ -14,7 +14,15 @@ mod a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restart
 
 const GUEST: &[u8] = include_bytes!(env!("HOST_STACK_GUEST_WASM"));
 
-/// The guest, staged standalone and spawned with `directory` and timers granted.
+/// The counter app's manifest (crates/be-app-example-counter/manifest.json), as its host hands
+/// it to the guest's stack.
+const COUNTER_APP: &str = r#"{"id":"be3.counter","name":"Counter","version":"0.1.0","editors":{"counter":{"id":"1c13640d-d444-4406-b19b-3fa0c75a073a","edits":"636f756e-7465-722d-626c-6f636b2d0001","display_name":"Counter","icon":"\ue0ef","templates":{"main":{"category":"debug"}},"views":["Main"]}},"block_types":{"counter":{"id":"636f756e-7465-722d-626c-6f636b2d0001","display_name":"Counter","icon":"\ue0ef","color":[64,155,173],"module":"counter_types.wasm"}},"hosts":{"counter_host":{"id":"6b1f0c2e-8d4a-4e7b-9c3f-2a5d7e9b1c04","edits":"636f756e-7465-722d-626c-6f636b2d0001","levels":[{"access":"join","name":"Join","line":"Connect to whoever hosts the counter, and count with them."},{"access":"edit","name":"Host","line":"Can run the counter, and so read and change it directly."},{"access":"manage","name":"Manage","line":"Can also share it."}]}},"entry_point":"counter.wasm"}"#;
+
+/// The counter app's type module, which the guest's stack starts through the sandbox.
+const COUNTER_TYPES: &[u8] = include_bytes!(env!("COUNTER_TYPES_WASM"));
+
+/// The guest, staged standalone and spawned with `directory`, timers and the sandbox granted,
+/// whose type modules are the counter's.
 fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
     let (wake, woken) = mpsc::channel();
     let staged = Staged::new(
@@ -33,6 +41,15 @@ fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
             grants: Grants {
                 files: Some(directory),
                 timers: true,
+                interfaces: vec![be_wasm_sandbox_host::type_module_sandbox(Arc::new(
+                    |app: &str| match app {
+                        "be3.counter" => Ok(Staged::new(
+                            "counter_types.wasm".to_owned(),
+                            Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
+                        )),
+                        _ => Err(format!("{app} stages no type module here")),
+                    },
+                ))],
                 ..Grants::default()
             },
         },

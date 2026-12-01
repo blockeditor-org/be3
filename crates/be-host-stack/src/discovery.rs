@@ -278,6 +278,20 @@ pub struct Read {
     manifests: Result<Vec<(String, Result<String, String>)>, String>,
 }
 
+impl Read {
+    /// The apps a host hands a stack it starts in a guest (`adopt`): each manifest's name with
+    /// its text, and the build's metadata if the guest is to install it.
+    pub fn new(build_id: Option<String>, manifests: Vec<(String, String)>) -> Self {
+        Self {
+            build_id,
+            manifests: Ok(manifests
+                .into_iter()
+                .map(|(name, text)| (name, Ok(text)))
+                .collect()),
+        }
+    }
+}
+
 #[cfg_attr(be_guest, allow(dead_code))]
 async fn fetch_all<F>(read: impl Fn(String) -> F) -> Read
 where

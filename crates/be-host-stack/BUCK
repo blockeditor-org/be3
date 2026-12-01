@@ -8,6 +8,7 @@ cargo_crate(test = False)
 # in_a_guest's tests spawn HOST_STACK_GUEST_WASM, the host's crates in a guest.
 cargo_test(
     env = {
+        "COUNTER_TYPES_WASM": "$(location //crates/be-type-example-counter:module)",
         "HOST_STACK_GUEST_WASM": "$(location //crates/be-host-stack-guest-testing:app)",
     },
     run_apart = True,

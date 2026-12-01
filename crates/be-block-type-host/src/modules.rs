@@ -184,7 +184,12 @@ pub fn wasm(
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(be_guest)]
+mod sandboxed;
+#[cfg(be_guest)]
+pub use sandboxed::sandboxed;
+
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub fn web(name: impl Into<String>, url: String, tag: Result<SessionTag, String>) -> Source {
     Source {
         name: name.into(),
