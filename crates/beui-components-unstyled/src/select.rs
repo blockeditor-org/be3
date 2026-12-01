@@ -11,7 +11,6 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Key, Placement, Pos2, Rect};
 
-use accesskit::{Node, Role};
 
 pub struct SelectTriggerHandle {
     pub label: Memo<Option<String>>,
@@ -163,14 +162,12 @@ where
         .map(|index| option_key(&options[index]))
         .collect()
     };
-    let row_accessibility = move |key: u64| {
-        let mut node = Node::new(Role::ListBoxOption);
-        if let Some(option) = keyed(&state.options.value(), key) {
-            node.set_label(option.label().get());
-        }
-        node.set_selected(state.chosen.get() == Some(key));
-        node
+    let row_label = move |key: u64| {
+        keyed(&state.options.value(), key)
+            .map(|option| option.label().get())
+            .unwrap_or_default()
     };
+    let row_selected = move |key: u64| state.chosen.get() == Some(key);
     let row = move |handle: SearchRowHandle<u64>| {
         let Some(shown) = untrack(|| keyed(&state.options.value(), handle.key)) else {
             return view! {
@@ -235,7 +232,8 @@ where
                         list_height
                         spacing
                         scroll
-                        accessibility={row_accessibility}
+                        row_label
+                        row_selected={Some(Func::new(row_selected))}
                         row
                     />
                 }

@@ -1,7 +1,7 @@
 use be_lib_stable_hash::HashMap;
 use std::rc::Rc;
 
-use accesskit::{Node, Role, Toggled};
+use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Color;
@@ -180,19 +180,8 @@ pub fn CommandPalette(
         })
     };
     let enabled = move |key: String| state.item(&key).is_some_and(|item| !item.disabled);
-    let row_accessibility = move |key: String| {
-        let mut node = Node::new(Role::ListBoxOption);
-        if let Some(item) = state.item(&key) {
-            node.set_label(item.title);
-            if let Some(on) = item.checked {
-                node.set_toggled(Toggled::from(on));
-            }
-            if item.disabled {
-                node.set_disabled();
-            }
-        }
-        node
-    };
+    let row_label = move |key: String| state.item(&key).map(|item| item.title).unwrap_or_default();
+    let row_toggled = move |key: String| state.item(&key).and_then(|item| item.checked);
     let palette_row = move |handle: SearchRowHandle<String>| {
         let key = handle.key;
         let item = create_memo({
@@ -243,7 +232,8 @@ pub fn CommandPalette(
                     list_height
                     spacing
                     scroll
-                    accessibility={row_accessibility}
+                    row_label
+                    row_toggled={Some(Func::new(row_toggled))}
                     row={palette_row}
                 />
             })

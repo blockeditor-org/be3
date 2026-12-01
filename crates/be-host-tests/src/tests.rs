@@ -280,7 +280,7 @@ fn choose_type(host: &mut HostTest, label: &str) {
     host.type_text(label);
     // The card lays its filtered types out again, which the tree names once the root drew it.
     host.run(&["settle"]);
-    host.click(&format!("Button \"{label}\""));
+    host.click(&format!("ListBoxOption \"{label}\""));
     host.gone("#picker.search");
 }
 
