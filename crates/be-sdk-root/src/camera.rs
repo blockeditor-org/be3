@@ -145,6 +145,21 @@ struct Camera {
     pressed: Option<Press>,
     /// A touchpad pinch's spread when last heard, against when it began.
     pinch: f32,
+    /// The fingers down on its content, in the order they landed: a second pinches it, and
+    /// the two then pan and zoom it until fewer than two are left.
+    fingers: Vec<Finger>,
+    pinching: bool,
+}
+
+/// A finger down on a camera's content.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Finger {
+    id: TouchId,
+    /// Where it is, in the camera's points.
+    at: Pos2,
+    /// The layer that heard it land, and where it last heard it, in its pixels: none once the
+    /// camera took it, so the layer heard nothing of it or heard it cancelled.
+    heard: Option<(LayerId, Surface, Pos2)>,
 }
 
 impl Camera {
@@ -157,6 +172,8 @@ impl Camera {
             dragging: None,
             pressed: None,
             pinch: 1.0,
+            fingers: Vec::new(),
+            pinching: false,
         }
     }
 
@@ -267,6 +284,10 @@ impl Camera {
     /// release, and the layer hears it cancelled, as be-host's camera cancels it.
     fn take_press(&mut self, target: LayerId) -> Option<Delivery> {
         let press = self.pressed.take_if(|press| press.target == target)?;
+        // A finger it takes over pans it alone: it pinches nothing.
+        if let Pointer::Finger(id) = press.pointer {
+            self.fingers.retain(|finger| finger.id != id);
+        }
         if press.at != press.from {
             self.pan(press.at - press.from);
         }
@@ -327,6 +348,15 @@ impl Camera {
             && self.spec.area.contains(at)
             && !self.spec.floating.iter().any(|rect| rect.contains(at))
     }
+}
+
+/// Where two fingers are between, and how far apart.
+fn spread(fingers: &[Finger]) -> Option<(Pos2, f32)> {
+    let [first, second, ..] = fingers else {
+        return None;
+    };
+    let centre = Pos2::new((first.at.x + second.at.x) * 0.5, (first.at.y + second.at.y) * 0.5);
+    Some((centre, first.at.distance(second.at)))
 }
 
 /// What an editor asked of its camera while none was kept for it (it was not shown yet), kept
@@ -610,6 +640,18 @@ impl Cameras {
                 }
                 continue;
             }
+            // Two fingers on a camera's content pinch it: the layers that heard them land hear
+            // them cancelled.
+            if let Input::Touch { id, phase, pos, .. } = delivery.input {
+                match self.touched(&delivery, id, phase, pos, at, &layer) {
+                    Touched::Taken { cancels, moved: by } => {
+                        out.extend(cancels);
+                        moved |= by;
+                        continue;
+                    }
+                    Touched::Heard => {}
+                }
+            }
             // A press the editor holds on its own layer, which its `pan-drag` hands the camera.
             self.note_press(&delivery, at, &layer);
             let Some((index, local)) = self.claimant(delivery.target, at, &layer) else {
@@ -672,6 +714,133 @@ impl Cameras {
             self.settled();
         }
         out
+    }
+
+    /// Follows the finger `id` on the cameras' content as `delivery` says it landed, moved or
+    /// lifted (`phase`, at `pos` in the layer's pixels and `at` in the window's points): a
+    /// second finger on one camera's content makes the two pinch it.
+    fn touched<'a>(
+        &mut self,
+        delivery: &Delivery,
+        id: TouchId,
+        phase: TouchPhase,
+        pos: Pos2,
+        at: Option<Pos2>,
+        layer: &impl Fn(LayerId) -> Option<&'a Layer>,
+    ) -> Touched {
+        let held = self
+            .cameras
+            .iter()
+            .position(|camera| camera.fingers.iter().any(|finger| finger.id == id));
+        let Some(index) = held else {
+            // A finger landing on a camera's content.
+            if phase != TouchPhase::Start {
+                return Touched::Heard;
+            }
+            let Some((index, local)) = self.claimant(delivery.target, at, layer) else {
+                return Touched::Heard;
+            };
+            let camera = &mut self.cameras[index];
+            if camera.pinching {
+                camera.fingers.push(Finger {
+                    id,
+                    at: local,
+                    heard: None,
+                });
+                return Touched::Taken {
+                    cancels: Vec::new(),
+                    moved: false,
+                };
+            }
+            if camera.fingers.is_empty() {
+                camera.fingers.push(Finger {
+                    id,
+                    at: local,
+                    heard: Some((delivery.target, delivery.surface, pos)),
+                });
+                return Touched::Heard;
+            }
+            // The second: the two pinch it from now on, and what heard the first hears it
+            // cancelled, as be-host's gesture area takes it.
+            camera.fingers.push(Finger {
+                id,
+                at: local,
+                heard: None,
+            });
+            camera.pinching = true;
+            camera.pressed = None;
+            let cancels = camera
+                .fingers
+                .iter_mut()
+                .filter_map(|finger| {
+                    let (target, surface, heard) = finger.heard.take()?;
+                    Some(Delivery {
+                        target,
+                        surface,
+                        input: Input::Touch {
+                            id: finger.id,
+                            phase: TouchPhase::Cancel,
+                            pos: heard,
+                            force: None,
+                        },
+                        time: None,
+                        modifiers: Modifiers::NONE,
+                    })
+                })
+                .collect();
+            return Touched::Taken {
+                cancels,
+                moved: false,
+            };
+        };
+        let camera = &mut self.cameras[index];
+        let now = at.and_then(|at| camera.local(at, layer(camera.spec.layer)?));
+        let before = spread(&camera.fingers);
+        match phase {
+            TouchPhase::Start | TouchPhase::Move => {
+                if let (Some(finger), Some(now)) = (
+                    camera.fingers.iter_mut().find(|finger| finger.id == id),
+                    now,
+                ) {
+                    finger.at = now;
+                    if let Some(heard) = finger.heard.as_mut() {
+                        heard.2 = pos;
+                    }
+                }
+            }
+            TouchPhase::End | TouchPhase::Cancel => {
+                camera.fingers.retain(|finger| finger.id != id);
+            }
+        }
+        if !camera.pinching {
+            return Touched::Heard;
+        }
+        let mut moved = false;
+        if let (Some((from, apart)), Some((to, now_apart)), false) = (
+            before,
+            spread(&camera.fingers),
+            matches!(phase, TouchPhase::End | TouchPhase::Cancel),
+        ) {
+            if to != from {
+                camera.pan(to - from);
+                moved = true;
+            }
+            if apart > 0.0 && now_apart > 0.0 && now_apart != apart {
+                camera.zoom(now_apart / apart, Some(to));
+                moved = true;
+            }
+        }
+        // A finger left after a pinch stays the camera's until it lifts.
+        if camera.fingers.is_empty() {
+            camera.pinching = false;
+        }
+        if moved {
+            camera.follow();
+        }
+        Touched::Taken {
+            cancels: Vec::new(),
+            moved,
+        }
     }
 
     /// Keeps track of a press an editor holds on the layer its camera shows, as `delivery`
@@ -740,6 +909,15 @@ impl Cameras {
             TouchPhase::Start => {}
         }
     }
+}
+
+/// What a finger's input did to the cameras (`Cameras::touched`).
+enum Touched {
+    /// A camera took it, moving if `moved`, and the layers that heard its fingers land hear
+    /// them cancelled.
+    Taken { cancels: Vec<Delivery>, moved: bool },
+    /// It goes on to the layer it was routed to.
+    Heard,
 }
 
 /// Tells the root's host where each editor's content shows (`host.place-content`).
