@@ -444,7 +444,7 @@ decisions/beui_outside_crates_use_only_the_styled_layer.md says crates outside b
 - The root's `framing` also requires the frame to be shown (`shows`), which `Instances::framing` does not; make them one rule or say in decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md how they differ.
 - be-host editors.rs still picks `Kind::FrameChild` from `frame_owner && in_stack`, a different idea from `takes_frame`; move it onto `takes_frame` if they mean the same.
 - beui-renderer-wgpu's `a_faded_scroll_of_text_fades_only_at_its_edges_either_way` passes without beui-vello's `end_fade` paint-transform reset, because something drawn after the text resets it; make the scroll's last primitive a glyph so it guards the GPU path as `a_fade_ending_on_a_glyph_ramps_where_its_rect_is` guards the raster one.
-- Flakes: be-host-tests `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it` failed twice (once for the 4g7g2e builder, once in verify) and passed alone. be-tool-cli `two_terminal_hosts_take_turns_and_the_second_stands_by` timed out once in verify (the viewer never read the writing host's shell) and passed alone in under a second.
+- Flakes: be-host-tests `a_drag_across_an_empty_map_pans_it` failed once in verify (line 19) and passed alone. be-host-tests `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it` failed twice (once for the 4g7g2e builder, once in verify) and passed alone. be-tool-cli `two_terminal_hosts_take_turns_and_the_second_stands_by` timed out once in verify (the viewer never read the writing host's shell) and passed alone in under a second.
 
 ## 44. Awaited lowerings: the Peer path
 
