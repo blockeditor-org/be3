@@ -219,6 +219,7 @@ Landed on 2026-11-24:
 - `host-adapter-5d3a`: a step that changes what granted interfaces do wakes the spawner; the block stack's instance serves be3:stack (start, stop, the saving long-poll) from crates/be-host-stack-instance, and its type modules run under the tags start hands in.
 - `backlog-37-awaited`: a lowering a proof path shows only past its last whole entry stays awaited (`note_log` counts only entries up to the kept head), so a later log without it is withheld; two awaited lowerings survive a restart.
 - `host-adapter-5d3c`: a manifest's `"stack": true` names the block stack's instance; be-sdk-root's `Stack` spawns it with its grants (files, timers, net, sandbox) and speaks be3:stack to it; a root can be handed capabilities to grant (`Root::with_capabilities`).
+- `backlog-26-lowering-commits`: a lowering (a demotion, revocation or retirement) commits to the logs below it, so a record below naming a head from before it is checked only where the lowering commits to it; a write that lowers its own account reserves the lowering for its asker; held relays are bounded per opening and go with each new epoch.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
 Landed on 2026-11-22 in one verify: signed logs 5b (`signed-logs-5b-10`), `backlog-keys-10b`, `block-rows-guard` and hosted blocks 4d2 (`hosted-blocks-4d2-5`).
