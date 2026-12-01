@@ -41,7 +41,9 @@ fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
     let mut harness = Harness::new(document);
     harness.settle();
     let over = |harness: &mut Harness, at: Pos2| {
-        with_installed(harness.document_mut(), |_| api.get().drag_over(Some(at), allow))
+        with_installed(harness.document_mut(), |_| {
+            api.get().drag_over(Some(at), allow)
+        })
     };
     let tile = |harness: &Harness, key: usize| {
         let tile = harness
@@ -117,7 +119,11 @@ fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
         "past the last tile, along its row, goes after it"
     );
     harness.settle();
-    assert_eq!(tile(&harness, 3), third, "a gap after the last tile moves none before it");
+    assert_eq!(
+        tile(&harness, 3),
+        third,
+        "a gap after the last tile moves none before it"
+    );
 
     let at = over(&mut harness, third.center());
     assert_eq!(at.and_then(|over| over.drop), Some(TileDrop::Into(3)));

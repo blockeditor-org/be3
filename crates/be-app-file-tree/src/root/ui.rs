@@ -228,14 +228,20 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         let target = match display.get() {
             Display::Tree => tree_ref.try_get().map(Landing::Tree),
             Display::SmallIcons | Display::LargeIcons => {
-                let container = focus.with(|focus| focus.as_ref().map(|focus| focus.row.key.clone()));
-                tools.grid_api.try_get().zip(container).map(|(grid, container)| Landing::Icons(grid, container))
+                let container =
+                    focus.with(|focus| focus.as_ref().map(|focus| focus.row.key.clone()));
+                tools
+                    .grid_api
+                    .try_get()
+                    .zip(container)
+                    .map(|(grid, container)| Landing::Icons(grid, container))
             }
         };
         // A drag that moves to another landing (the files switched between the tree and the
         // icons, or zoomed elsewhere) leaves the one it was over, if that one is still built.
         let left = landed_on.replace(target.clone());
-        if let Some(left) = left.filter(|left| target.as_ref().is_none_or(|target| !left.same(target)))
+        if let Some(left) =
+            left.filter(|left| target.as_ref().is_none_or(|target| !left.same(target)))
         {
             if carrying.get() && left.shown() {
                 left.drag_over(None, |_| false);

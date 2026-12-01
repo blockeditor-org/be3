@@ -157,7 +157,10 @@ impl<K: Clone + Eq + Hash + 'static> TileGridApi<K> {
             // Past the last tile, along its row or below it: after it.
             (None, true) if past_last(&keys, parted, state, at) => {
                 let last = keys.last().cloned();
-                let drop = Some(TileDrop::Among { after: last.clone() }).filter(|drop| allow(drop));
+                let drop = Some(TileDrop::Among {
+                    after: last.clone(),
+                })
+                .filter(|drop| allow(drop));
                 if let Some(parted) = parted {
                     let size = last
                         .as_ref()
