@@ -34,6 +34,7 @@ mod a_dialog_of_a_programs_dialog_points_at_the_dialog_it_came_from;
 mod a_failed_creation_is_shown_and_dismissing_it_cancels_the_pick;
 mod a_file_with_no_editor_of_its_own_opens_in_the_program_for_its_extension;
 mod a_folder_chosen_on_the_location_page_holds_the_block_made_there;
+mod a_folder_picked_is_made_empty_in_its_place_by_no_editor;
 mod a_host_panel_the_host_asks_for_is_placed_in_its_own_window;
 mod a_modal_window_sends_presses_on_its_parent_to_itself;
 mod a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled;
@@ -52,6 +53,7 @@ mod a_reopened_workspace_with_no_file_open_says_so;
 mod a_share_refused_offline_says_why_in_the_dialog;
 mod a_shown_block_is_remembered_in_the_recents;
 mod a_shown_block_is_reported_as_focused;
+mod a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files;
 mod a_template_copied_with_no_place_is_made_in_unfiled;
 mod a_template_of_the_workspace_is_copied_into_place;
 mod a_template_without_a_dialog_is_created_and_answers_the_pick;
@@ -563,7 +565,10 @@ fn catalog() -> be_sdk_beui::Catalog {
                 replace: holds,
                 reorder: holds,
             },
-            press: be_sdk_api::Press::Open,
+            press: match holds {
+                true => be_sdk_api::Press::Zoom,
+                false => be_sdk_api::Press::Open,
+            },
             plain_file: false,
         }
     };

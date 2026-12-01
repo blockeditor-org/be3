@@ -38,7 +38,7 @@ mod a_joined_demos_tab_bodies_are_in_the_accessibility_tree;
 mod a_local_accounts_block_menus_offer_no_share;
 mod a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed;
 mod a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size;
-mod a_new_folder_opens_its_editor;
+mod a_new_folder_is_named_in_the_files_and_opens_no_tab;
 mod a_new_image_asks_for_its_file_in_the_image_editors_own_dialog;
 mod a_new_text_block_opens_in_a_tab_beside_the_files;
 mod a_note_made_while_a_device_is_offline_reaches_it_once_it_reconnects;
@@ -221,6 +221,13 @@ fn start_adding_to_my_files(host: &mut HostTest, label: &str) {
     choose_type(host, label);
     host.wait(&format!("Pane \"{label}\""));
     host.wait(&format!("TextInput \"Name\" value=\"{label}\" focused"));
+}
+
+/// Starts making a folder in My files: it opens nothing, and is named in place in the files.
+fn start_adding_folder_to_my_files(host: &mut HostTest) {
+    open_add_to_my_files(host);
+    choose_type(host, "Folder");
+    host.wait("TextInput \"Name\" value=\"Folder\" focused");
 }
 
 fn drag_bar(host: &mut HostTest, grip: &str, to: (f32, f32)) {

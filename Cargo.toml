@@ -196,7 +196,6 @@ members = [
     "crates/be-app-version-control",
     "crates/be-app-video",
     "crates/be-type-video",
-    "crates/be-app-workspace-index",
     "crates/be-app-workspace",
     "crates/be-type-workspace",
     "crates/be-block-fault-relay",
