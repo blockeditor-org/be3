@@ -136,8 +136,14 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   plugs in (`be_wasm_capabilities_api::host`): natively be-block-client's `net::Native`,
   over the same WebSockets and requests as its own connections, to any URL and with the
   headers the guest gives, the host's gateway credential in place of any it sent
-  (decisions/plugins_are_trusted_for_now.md). The web grants nothing yet
-  (`NO_GRANTS_YET`). The input remapper runs on
+  (decisions/plugins_are_trusted_for_now.md). Beside its own, `Capable` serves the
+  interfaces an instance was granted (`capabilities::Interface`): `grant.sandbox` is a
+  `Server::for_type_modules` per instance, which spawns only type modules and grants nothing
+  (`TYPE_MODULES_ONLY`). As each step ends it writes what they are doing for the spawner's
+  thread: `Instance::unsettled` holds while one has work left (a type module mid-step), and
+  `Instance::granted_holds` counts what they hold. A spawner that counts an instance's work
+  as its own waits on `instance.settled`, answered once the instance has nothing left to do.
+  The web grants nothing yet (`NO_GRANTS_YET`). The input remapper runs on
   `be_wasm_host::sandbox` (guides/desktop/login_session.md, Input remaps). In
   the browser the same `Server` answers an app from be-wasm-sandbox-host's `web`
   half: each instance is a web worker of its own (`WebGuest`), started from the

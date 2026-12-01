@@ -16,6 +16,8 @@ thread_local! {
     /// opens the store they kept, as natively a new worker joins the previous one's thread.
     static STOPPING: RefCell<Vec<tokio::sync::oneshot::Receiver<()>>> =
         const { RefCell::new(Vec::new()) };
+    /// Whether a stack's loop runs: one at a time, as two would share the store.
+    static SERVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// A stack's loop on the executor, which says when it ended.
@@ -49,7 +51,12 @@ pub(super) fn spawn(
         for previous in previous {
             let _ = previous.await;
         }
+        assert!(
+            !SERVING.replace(true),
+            "a stack's loop started while the last one's still ran"
+        );
         serve(start, store, inbox, shared, changed).await;
+        SERVING.set(false);
         let _ = ending.send(());
     });
     Running(Some(ended))

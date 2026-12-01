@@ -25,15 +25,25 @@ fn a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts
         report(&mut guest, &woken, &format!("count {block} 3 5")),
         "counted 5"
     );
+    assert_eq!(guest.granted_holds(), 1, "the stack runs the counter's type module");
     assert_eq!(
-        report(&mut guest, &woken, &format!("start {organization}")),
-        "started",
-        "a stack started again in the same guest waits for the last one's loop to end"
+        report(
+            &mut guest,
+            &woken,
+            &format!("restart {organization} {block}")
+        ),
+        "restarted",
     );
     assert_eq!(
         report(&mut guest, &woken, &format!("count {block} 0 5")),
         "counted 5",
-        "and then opens the store the last one kept"
+        "a stack started again in the same guest while the last one worked waits for the last \
+         one's loop to end (or the guest fails), and then opens the store it kept"
+    );
+    assert_eq!(
+        guest.granted_holds(),
+        1,
+        "the stopped stack's type module went with it, and the new stack runs its own"
     );
     drop(guest);
 

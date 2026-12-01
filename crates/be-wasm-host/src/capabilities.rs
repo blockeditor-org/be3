@@ -69,6 +69,11 @@ pub trait Interface {
     fn canceled(&mut self, op: OpId, connection: &mut Connection);
     /// Answers what finished since, onto `connection`.
     fn poll(&mut self, connection: &mut Connection);
+    /// Why it has work left that the instance's spawner waits on to call the instance settled
+    /// (be-wasm-host's `Instance::unsettled`), as of its latest `poll`: a type module's step.
+    fn unsettled(&self) -> Option<&'static str>;
+    /// How many resources it holds for the instance: instances it spawned.
+    fn holds(&self) -> usize;
 }
 
 /// Makes an instance's `Interface` as it starts, given what asks for a step of the instance's own
@@ -571,14 +576,33 @@ impl Drop for Serving {
 pub(crate) struct Capable<R> {
     guest: R,
     serving: Option<Serving>,
+    /// What its interfaces are doing, as of its latest step, for its spawner's thread.
+    granted: Granted,
+}
+
+/// What an instance's granted interfaces are doing, written on its thread as each step ends and
+/// read on its spawner's. It is written before the step's end is reported, and an interface
+/// whose work ends asks for a step, which writes it again.
+pub(crate) type Granted = Arc<Mutex<Interfaces>>;
+
+#[derive(Default)]
+pub(crate) struct Interfaces {
+    /// Why they have work left (`Interface::unsettled`), or answers wait for the instance.
+    pub(crate) unsettled: Option<&'static str>,
+    /// The resources they hold for it (`Interface::holds`).
+    pub(crate) holds: usize,
 }
 
 impl<R> Capable<R> {
-    pub(crate) fn new(guest: R, grants: Grants) -> Self {
+    pub(crate) fn new(guest: R, grants: Grants, granted: Granted) -> Self {
         // Any grant at all answers every capability call here, refusing those not granted, so
         // none reaches a spawner that may not speak them.
         let serving = (!grants.is_empty()).then(|| Serving::new(grants, Inbox::default()));
-        Self { guest, serving }
+        Self {
+            guest,
+            serving,
+            granted,
+        }
     }
 
     fn produced<P>(&mut self, mut produced: Produced<P>) -> Produced<P> {
@@ -587,6 +611,14 @@ impl<R> Capable<R> {
             if !serving.ready.is_empty() {
                 serving.inbox.step();
             }
+            let interfaces = &serving.interfaces;
+            *self.granted.lock().unwrap_or_else(PoisonError::into_inner) = Interfaces {
+                unsettled: match serving.ready.is_empty() {
+                    true => interfaces.iter().find_map(|interface| interface.unsettled()),
+                    false => Some("answers wait for the instance's next step"),
+                },
+                holds: interfaces.iter().map(|interface| interface.holds()).sum(),
+            };
         }
         produced
     }
@@ -633,6 +665,7 @@ impl<R: Runnable> Runnable for Capable<R> {
     fn stop(&mut self) {
         // Dropping the sockets closes them, and a sleep that fires later finds no step to ask.
         self.serving = None;
+        *self.granted.lock().unwrap_or_else(PoisonError::into_inner) = Interfaces::default();
         self.guest.stop();
     }
 }

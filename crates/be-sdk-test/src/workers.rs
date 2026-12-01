@@ -44,6 +44,8 @@ struct Running {
     work: Result<Step, String>,
     sent: Vec<Vec<u8>>,
     next: Option<Next>,
+    /// The editor's `settled` calls, answered with its next `next` (`answer`).
+    settling: Vec<OpId>,
 }
 
 impl Workers {
@@ -80,6 +82,7 @@ impl Workers {
                         work,
                         sent,
                         next: None,
+                        settling: Vec::new(),
                     },
                 );
             }
@@ -111,6 +114,12 @@ impl Workers {
                 }
                 None => reply.fail(connection, OpError::Canceled),
             },
+            // A test's worker does its work as it is sent it, so it is settled by the time the
+            // editor is answered (`answer`).
+            Call::InstanceSettled { this, reply } => match self.running.get_mut(&this.op()) {
+                Some(running) => running.settling.push(reply.op()),
+                None => reply.fail(connection, OpError::Canceled),
+            },
         }
     }
 
@@ -128,6 +137,11 @@ impl Workers {
                 connection.complete(op, outcome);
             }
         }
+        for running in self.running.values_mut() {
+            for op in running.settling.drain(..) {
+                connection.complete(op, Outcome::returned(&()));
+            }
+        }
     }
 
     /// An op the editor canceled: a worker it dropped stops, and a `next` it no longer waits for
@@ -137,12 +151,20 @@ impl Workers {
             if let Some((next, _)) = running.next {
                 connection.complete(next, Outcome::Err(OpError::Canceled));
             }
+            for settled in running.settling {
+                connection.complete(settled, Outcome::Err(OpError::Canceled));
+            }
             connection.complete(op, Outcome::returned(&()));
             return true;
         }
         for running in self.running.values_mut() {
             if running.next.as_ref().is_some_and(|(next, _)| *next == op) {
                 running.next = None;
+                connection.complete(op, Outcome::Err(OpError::Canceled));
+                return true;
+            }
+            if let Some(at) = running.settling.iter().position(|settled| *settled == op) {
+                running.settling.remove(at);
                 connection.complete(op, Outcome::Err(OpError::Canceled));
                 return true;
             }
@@ -175,6 +197,9 @@ impl be_sdk_app_host::sandbox::Sandbox for Shared {
             if let Some((_, next)) = running.next {
                 let (op, outcome) = next(&Err(why.to_owned()));
                 connection.complete(op, outcome);
+            }
+            for settled in running.settling {
+                connection.complete(settled, Outcome::returned(&()));
             }
         }
     }

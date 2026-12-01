@@ -18,18 +18,19 @@ type Answers = Rc<RefCell<Vec<Vec<u8>>>>;
 pub struct BlockClient {
     executor: Executor,
     told: Answers,
-    _waker: Waker,
 }
 
 impl Guest for BlockClient {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
-        Ok(Self {
+        let guest = Self {
             executor: Executor::new(Box::new(|_, _| {
                 Serve::Done(Outcome::Err(OpError::Unsupported))
             })),
             told: Answers::default(),
-            _waker: waker,
-        })
+        };
+        // Work done outside a step (`enter`) asks for one to send its frames.
+        guest.executor.set_waker(move || waker.wake());
+        Ok(guest)
     }
 
     fn step(

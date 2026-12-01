@@ -21,18 +21,19 @@ pub struct HostStack {
     executor: Executor,
     /// A count asked for and not yet reached.
     counting: Option<Counting>,
-    _waker: Waker,
 }
 
 impl Guest for HostStack {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
-        Ok(Self {
+        let guest = Self {
             executor: Executor::new(Box::new(|_, _| {
                 Serve::Done(Outcome::Err(OpError::Unsupported))
             })),
             counting: None,
-            _waker: waker,
-        })
+        };
+        // Work done outside a step (`enter`) asks for one to send its frames.
+        guest.executor.set_waker(move || waker.wake());
+        Ok(guest)
     }
 
     fn step(
@@ -55,19 +56,18 @@ impl Guest for HostStack {
             self.counting = counting;
             reports.extend(report);
         }
-        // What a count asks of the stack is done before the executor steps, so the frames the
-        // work sends (a type module the sandbox starts) go out with this step's.
+        self.executor.step(frames, outbound)?;
+        // The block is made once the stack has the counter's type from the apps it was handed
+        // (`provided`); its module starts as the block needs it. What the count sends goes out
+        // with the step its waker asks for.
         if let Some(asked) = &mut self.counting
             && let Some(by) = asked.by
-            // The block is made once the stack has the counter's type from the apps it was
-            // handed (`provided`); its module starts as the block needs it.
             && be_host_stack::types::provided(CounterContent::CONTENT_TYPE)
         {
             asked.by = None;
             let block = asked.block;
             self.executor.enter(|| count(block, by));
         }
-        self.executor.step(frames, outbound)?;
         if let Some(asked) = &self.counting
             && asked.by.is_none()
             && counted(asked.block) == Some(asked.to)
@@ -109,20 +109,15 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                 Ok(Some(format!("read {client} {}", apps.join(","))))
             }
             ["start", organization] => {
-                let organization = uuid(organization)?;
-                be_host_stack::start(be_host_stack::Config {
-                    local: true,
-                    server_url: String::new(),
-                    token: String::new(),
-                    account: Uuid::from_u128(1),
-                    organization,
-                    identity: [7; 32],
-                    display_name: "Guest".to_owned(),
-                    email: "guest@example.com".to_owned(),
-                    data_dir: "/data".into(),
-                    clock: be_block_client::Clock::real(),
-                });
+                start(uuid(organization)?);
                 Ok(Some("started".to_owned()))
+            }
+            // Holds BLOCK, which the stack's worker sets about (its type module starts), and
+            // starts the stack again before it is done.
+            ["restart", organization, block] => {
+                count(uuid(block)?, 0);
+                start(uuid(organization)?);
+                Ok(Some("restarted".to_owned()))
             }
             ["count", block, by, to] => {
                 let block = uuid(block)?;
@@ -153,6 +148,22 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
             _ => Err(format!("no command {command:?}")),
         }
     }
+}
+
+/// Starts a local account's stack in `organization`, on the directory granted.
+fn start(organization: Uuid) {
+    be_host_stack::start(be_host_stack::Config {
+        local: true,
+        server_url: String::new(),
+        token: String::new(),
+        account: Uuid::from_u128(1),
+        organization,
+        identity: [7; 32],
+        display_name: "Guest".to_owned(),
+        email: "guest@example.com".to_owned(),
+        data_dir: "/data".into(),
+        clock: be_block_client::Clock::real(),
+    });
 }
 
 fn uuid(text: &str) -> Result<Uuid, String> {

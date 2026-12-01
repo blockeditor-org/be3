@@ -31,6 +31,7 @@ mod a_shared_worker_s_answer_goes_to_the_job_it_answers;
 mod a_shared_worker_s_stop_fails_only_what_it_had_not_answered;
 mod a_socket_that_does_not_open_ends_what_waits_on_it;
 mod a_stop_answers_the_compiles_under_way;
+mod a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes;
 mod an_app_may_not_grant_its_workers_capabilities;
 mod an_app_runs_a_bounded_number_of_workers;
 mod an_app_spawns_its_own_worker_and_exchanges_messages_with_it;
@@ -281,37 +282,57 @@ impl Pump {
             });
         });
         loop {
-            let mut from_guest = Vec::new();
-            self.executor
-                .step(std::mem::take(&mut self.to_guest), &mut from_guest)
-                .unwrap();
-            for frame in &from_guest {
-                self.host.receive(frame).unwrap();
-            }
-            while let Some(event) = self.host.next_event() {
-                match event {
-                    Incoming::Started(started) => {
-                        if let Some(call) = embed::sandbox::Call::accept(&mut self.host, started) {
-                            self.answered_in_call |= self.server.call(call, &mut self.host);
-                        }
-                    }
-                    Incoming::Canceled { op } => {
-                        self.server.canceled(op, &mut self.host);
-                    }
-                    _ => {}
-                }
-            }
-            self.server.poll(&mut self.host);
-            self.to_guest = self.host.take_outbound();
+            let moved = self.turn();
             if let Some(value) = done.borrow_mut().take() {
                 return value;
             }
-            if self.to_guest.is_empty() && from_guest.is_empty() {
-                self.woken
-                    .recv_timeout(Duration::from_secs(60))
-                    .expect("the sandbox answers in time");
+            if !moved {
+                self.wait();
             }
         }
+    }
+
+    /// Passes frames both ways until `done` holds of the pump.
+    fn until(&mut self, done: impl Fn(&Self) -> bool) {
+        while !done(self) {
+            if !self.turn() {
+                self.wait();
+            }
+        }
+    }
+
+    /// Steps the guest with what the server answered, and serves what it sent. Whether frames
+    /// moved either way.
+    fn turn(&mut self) -> bool {
+        let mut from_guest = Vec::new();
+        self.executor
+            .step(std::mem::take(&mut self.to_guest), &mut from_guest)
+            .unwrap();
+        for frame in &from_guest {
+            self.host.receive(frame).unwrap();
+        }
+        while let Some(event) = self.host.next_event() {
+            match event {
+                Incoming::Started(started) => {
+                    if let Some(call) = embed::sandbox::Call::accept(&mut self.host, started) {
+                        self.answered_in_call |= self.server.call(call, &mut self.host);
+                    }
+                }
+                Incoming::Canceled { op } => {
+                    self.server.canceled(op, &mut self.host);
+                }
+                _ => {}
+            }
+        }
+        self.server.poll(&mut self.host);
+        self.to_guest = self.host.take_outbound();
+        !self.to_guest.is_empty() || !from_guest.is_empty()
+    }
+
+    fn wait(&self) {
+        self.woken
+            .recv_timeout(Duration::from_secs(60))
+            .expect("the sandbox answers in time");
     }
 }
 
@@ -331,5 +352,6 @@ fn stopped_served(received: Vec<Vec<u8>>, asked: bool) -> Served {
             (1, Box::new(|_: &Frames| (1, Outcome::Ok(Vec::new()))))
         }),
         started: None,
+        settling: Vec::new(),
     }
 }

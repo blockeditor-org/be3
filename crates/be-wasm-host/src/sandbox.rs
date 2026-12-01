@@ -26,7 +26,11 @@ use std::{
 use be_wasm_guest_host::{Deadline, Wake, Worker, thread::Threaded};
 
 pub use crate::capabilities::Grants;
-use crate::{App, Code, Host, PresentedTexture, Presenting, Stored, capabilities::Capable, engine};
+use crate::{
+    App, Code, Host, PresentedTexture, Presenting, Stored,
+    capabilities::{Capable, Granted},
+    engine,
+};
 
 /// A module, by the SHA-256 of the bytes it was compiled from.
 pub type ModuleId = [u8; 32];
@@ -234,6 +238,8 @@ pub struct Instance {
     worker: Worker<Threaded<PresentedTexture>>,
     /// Why it stopped, once it did.
     failure: Option<String>,
+    /// What the interfaces it was granted are doing (`capabilities::Interface`).
+    granted: Granted,
     /// What each of its surfaces shows: the texture it presented last, until it lets the surface
     /// go and its host no longer keeps it (`retain`).
     presented: BTreeMap<u32, PresentedTexture>,
@@ -266,6 +272,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Some(directory) => host.with_files(directory.clone()),
         None => host,
     };
+    let granted = Granted::default();
+    let interfaces = Arc::clone(&granted);
     let channel = host.with_memory_limit(config.memory_limit).spawn(
         config.name,
         move |host| {
@@ -275,7 +283,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                 }
                 Source::App(staged) | Source::Pure { staged, .. } => staged.load(host),
             };
-            guest.map(|guest| Capable::new(Presenting(guest), grants))
+            guest.map(|guest| Capable::new(Presenting(guest), grants, interfaces))
         },
         wake,
         Arc::clone(&waiting),
@@ -283,6 +291,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     Ok(Instance {
         worker: Worker::new(channel, waiting),
         failure: None,
+        granted,
         presented: BTreeMap::new(),
         released: BTreeSet::new(),
         holding: false,
@@ -303,8 +312,10 @@ impl Instance {
     }
 
     /// Whether it has nothing left to do with what it was sent and nothing it sent waits to be
-    /// taken (`receive`): no frames wait for it to start or for a step, and no step on them is
-    /// in flight. One that stopped has only what it sent before it stopped left.
+    /// taken (`receive`): no frames wait for it to start or for a step, no step on them is in
+    /// flight, and the interfaces it was granted have no work left (`Interface::unsettled`: an
+    /// instance it spawned through its sandbox, as of its latest step). One that stopped has
+    /// only what it sent before it stopped left.
     pub fn settled(&self) -> bool {
         self.unsettled().is_none()
     }
@@ -320,7 +331,21 @@ impl Instance {
         if self.worker.starting_with_frames() {
             return Some("frames wait for it to start");
         }
-        self.worker.unsettled()
+        self.worker
+            .unsettled()
+            .or_else(|| self.interfaces().unsettled)
+    }
+
+    /// How many resources the interfaces it was granted hold for it, as of its latest step:
+    /// instances it spawned through its sandbox.
+    pub fn granted_holds(&self) -> usize {
+        self.interfaces().holds
+    }
+
+    fn interfaces(&self) -> std::sync::MutexGuard<'_, crate::capabilities::Interfaces> {
+        self.granted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Queues `frames` for the instance, which is stepped with them as soon as it is free.

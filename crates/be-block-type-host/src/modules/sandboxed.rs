@@ -4,8 +4,10 @@
 //!
 //! The sandbox is asynchronous and a `Channel` is not, so the channel keeps what the instance
 //! said (`events`) for `receive`, and tasks on the guest's executor carry what is sent and heard.
-//! Frames sent are answered as a step of their own (`Event::Stepped`); frames the module sends
-//! of itself arrive as `Event::Ran`, which counts as no step in flight.
+//! A step is in flight from the frames sent until the instance settles (`settled`), so the
+//! modules are unsettled while the module works on them, as natively; it then ends
+//! (`Event::Stepped`). What the module sends arrives as `Event::Ran`, which counts as no step in
+//! flight.
 
 use std::{
     cell::RefCell,
@@ -16,7 +18,7 @@ use std::{
 };
 
 use be_sdk_type_api::SessionTag;
-use futures_util::future::Either;
+use futures_util::future::{Either, FutureExt, Shared};
 use be_wasm_guest_host::{Channel, Event, Produced, Received, StepTime, Wake};
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
@@ -30,13 +32,17 @@ const MEMORY_LIMIT: u64 = 1 << 30;
 
 type Events = Rc<RefCell<VecDeque<Event<Infallible>>>>;
 
+/// Answers once the channel goes, ending each task that holds its instance, so the instance goes
+/// (and stops) with the channel even while a step waits on it.
+type Stopped = Shared<tokio::sync::oneshot::Receiver<()>>;
+
 struct Sandboxed {
     instance: Rc<Instance>,
     events: Events,
     wake: Wake,
-    /// Dropped with the channel, which ends the task hearing the instance, so the instance goes
-    /// (and stops) with the channel.
+    /// Dropped with the channel, which answers `stopped`.
     _stopping: tokio::sync::oneshot::Sender<()>,
+    stopped: Stopped,
 }
 
 /// The type module of the staged app `app`, started through the sandbox, under the session tag
@@ -65,8 +71,9 @@ pub fn sandboxed(name: impl Into<String>, app: String, tag: Result<SessionTag, S
                 events: Events::default(),
                 wake: Arc::clone(&wake),
                 _stopping: stopping,
+                stopped: stopped.shared(),
             };
-            channel.listen(stopped);
+            channel.listen();
             Ok((Box::new(channel) as Boxed, tag))
         }),
     }
@@ -74,7 +81,8 @@ pub fn sandboxed(name: impl Into<String>, app: String, tag: Result<SessionTag, S
 
 impl Sandboxed {
     /// Hears the instance start, then each batch it sends, until it stops or the channel goes.
-    fn listen(&self, mut stopped: tokio::sync::oneshot::Receiver<()>) {
+    fn listen(&self) {
+        let mut stopped = self.stopped.clone();
         let (instance, events, wake) = (
             Rc::clone(&self.instance),
             Rc::clone(&self.events),
@@ -119,10 +127,20 @@ impl Channel for Sandboxed {
             Rc::clone(&self.events),
             Arc::clone(&self.wake),
         );
+        let stopped = self.stopped.clone();
         be_wasm_ops::guest::spawn(async move {
-            let event = match instance.send(frames).await {
-                Ok(()) => Event::Stepped(Produced::sent(Vec::new(), StepTime::default())),
-                Err(error) => Event::Failed(format!("the sandbox answered {error:?}")),
+            let stepped = std::pin::pin!(async {
+                instance.send(frames).await?;
+                instance.settled().await
+            });
+            let event = match futures_util::future::select(stepped, stopped).await {
+                Either::Left((Ok(()), _)) => {
+                    Event::Stepped(Produced::sent(Vec::new(), StepTime::default()))
+                }
+                Either::Left((Err(error), _)) => {
+                    Event::Failed(format!("the sandbox answered {error:?}"))
+                }
+                Either::Right(_) => return,
             };
             events.borrow_mut().push_back(event);
             wake();
