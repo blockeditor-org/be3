@@ -79,6 +79,48 @@ pub fn rounded(bounds: Rect, radii: [f32; 4]) -> RoundedRect {
     )
 }
 
+/// The largest radius kurbo draws a quarter arc as one cubic at `TOLERANCE`
+/// (`Arc::append_iter`'s subdivisions, `(1.1163 * radius / tolerance)^(1/6) / 4`, reach 1).
+const ONE_CUBIC_RADIUS: f64 = 4096.0 * TOLERANCE / 1.1163;
+
+/// `rounded(bounds, radii)` as a path flattened at `TOLERANCE`: the path kurbo makes of it, each
+/// corner one cubic whose arms are 4/3·tan(π/8) of its radius, built without kurbo's arc
+/// sampling, whose sines and cosines for every corner of every rounded rect (a canvas's grid of
+/// dots, every button) were a fifth of an app's frame while it drew. A corner kurbo would split
+/// into more cubics is left to kurbo.
+pub fn rounded_path(bounds: Rect, radii: [f32; 4]) -> BezPath {
+    let shape = rounded(bounds, radii);
+    let RoundedRectRadii {
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+    } = shape.radii();
+    if [top_left, top_right, bottom_right, bottom_left]
+        .iter()
+        .any(|radius| *radius > ONE_CUBIC_RADIUS)
+    {
+        return shape.to_path(TOLERANCE);
+    }
+    let arm = (4.0 / 3.0) * (0.25 * std::f64::consts::FRAC_PI_2).tan();
+    let Rect { x0, y0, x1, y1 } = shape.rect();
+    let mut path = BezPath::with_capacity(10);
+    let (r, k) = (top_left, top_left * arm);
+    path.move_to((x0, y0 + r));
+    path.curve_to((x0, y0 + r - k), (x0 + r - k, y0), (x0 + r, y0));
+    let (r, k) = (top_right, top_right * arm);
+    path.line_to((x1 - r, y0));
+    path.curve_to((x1 - r + k, y0), (x1, y0 + r - k), (x1, y0 + r));
+    let (r, k) = (bottom_right, bottom_right * arm);
+    path.line_to((x1, y1 - r));
+    path.curve_to((x1, y1 - r + k), (x1 - r + k, y1), (x1 - r, y1));
+    let (r, k) = (bottom_left, bottom_left * arm);
+    path.line_to((x0 + r, y1));
+    path.curve_to((x0 + r - k, y1), (x0, y1 - r + k), (x0, y1 - r));
+    path.close_path();
+    path
+}
+
 /// A rect filled, or outlined `stroke_width` wide inside its edge, with rounded corners.
 pub fn filled_rect(
     canvas: &mut impl Canvas,
@@ -94,14 +136,14 @@ pub fn filled_rect(
     if width <= 0.0 || 2.0 * width >= bounds.width().min(bounds.height()) {
         match radii.iter().all(|radius| *radius <= 0.0) {
             true => canvas.fill_rect(&bounds),
-            false => canvas.fill_path(&rounded(bounds, radii).to_path(TOLERANCE)),
+            false => canvas.fill_path(&rounded_path(bounds, radii)),
         }
         return;
     }
     let inset = bounds.inset(-width / 2.0);
     let radii = radii.map(|radius| (radius - stroke_width / 2.0).max(0.0));
     canvas.set_stroke(Stroke::new(width).with_join(Join::Miter));
-    canvas.stroke_path(&rounded(inset, radii).to_path(TOLERANCE));
+    canvas.stroke_path(&rounded_path(inset, radii));
 }
 
 /// A segment `width` wide with round caps.
@@ -239,7 +281,7 @@ pub fn image(
         mode: TintMode::Multiply,
     }));
     match radius > 0.0 {
-        true => canvas.fill_path(&rounded(bounds, [radius; 4]).to_path(TOLERANCE)),
+        true => canvas.fill_path(&rounded_path(bounds, [radius; 4])),
         false => canvas.fill_rect(&bounds),
     }
     canvas.set_tint(None);
@@ -260,7 +302,7 @@ pub fn punch(
     );
     plain(canvas, transform, [0, 0, 0, 255]);
     match radius > 0.0 {
-        true => canvas.fill_path(&rounded(rect(bounds), [radius; 4]).to_path(TOLERANCE)),
+        true => canvas.fill_path(&rounded_path(rect(bounds), [radius; 4])),
         false => canvas.fill_rect(&rect(bounds)),
     }
     canvas.pop_layer();
@@ -327,3 +369,6 @@ pub fn mip_level(texels: [f32; 2], pixels: [f32; 2]) -> u32 {
         false => 0,
     }
 }
+
+#[cfg(test)]
+mod tests;
