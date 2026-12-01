@@ -607,7 +607,11 @@ pub struct UnsentBlock {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PendingCounts {
+    /// What waits in the outbox to be sent, leaving out what a held log keeps (`held`).
     pub operations: usize,
+    /// Entries of held logs (`Peer::log_held`): kept in the outbox, never sent, so nothing
+    /// waits on them to be in step.
+    pub held: usize,
     pub commits: usize,
     pub blocks: usize,
     pub unsent: usize,
@@ -752,8 +756,8 @@ pub struct KeptLogHead {
 /// where that head came from, and when, by the server's clock as this device estimates it.
 /// Kept across restarts, the first one found: one place answers whether a block's log forked,
 /// whether another device's head showed it (`Peer::compare_log_head`) or the server served
-/// this device a head that does not extend its own (`ClientError::LogForked`). A block with a
-/// verdict has its log held (`Peer::log_held`): nothing is written to it or read from it.
+/// this device a head that does not extend its own (`ClientError::LogForked`). A verdict only
+/// the server could cause holds the block's log (`LogFork::holds`, `Peer::log_held`).
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct LogFork {
     pub block: Uuid,
@@ -768,6 +772,12 @@ pub struct LogFork {
     pub from: HeadFrom,
     pub kind: ForkKind,
     pub found: Option<i64>,
+    /// Whether only the server could have caused it, so it holds the block's log
+    /// (`Peer::log_held`): a proof that does not check, or a head the server served this device
+    /// or this account signed. A fork against a head another account signed holds nothing,
+    /// since that account could sign a head that never was: kept all the same, and one that
+    /// holds takes its place (`Refs::found_fork`).
+    pub holds: bool,
 }
 
 /// What a kept verdict on a block's signed log says (`LogFork`).
@@ -2074,12 +2084,15 @@ impl Refs {
         self.state.lock().unwrap().log_forks.get(&block).cloned()
     }
 
-    /// Keeps `fork` unless a fork of its block is kept already: whether it was kept. Written
-    /// before it is held, so one the database refused is not answered as kept.
+    /// Keeps `fork` unless a fork of its block is kept already, or one is that holds no log
+    /// and `fork` holds none either (`LogFork::holds`): whether it was kept. Written before it
+    /// is held, so one the database refused is not answered as kept.
     pub fn found_fork(&self, fork: LogFork) -> Result<bool, StoreError> {
         // Held across the write, so two found at once write and keep the same one.
         let mut state = self.state.lock().unwrap();
-        if state.log_forks.contains_key(&fork.block) {
+        if let Some(kept) = state.log_forks.get(&fork.block)
+            && (kept.holds || !fork.holds)
+        {
             return Ok(false);
         }
         self.write(vec![row(
@@ -3113,14 +3126,27 @@ impl Refs {
         let state = self.state.lock().unwrap();
         let mut blocks = HashSet::new();
         let mut commits = 0;
+        let mut held = 0;
         for op in state.outbox.values() {
-            if let Op::Publish(pending) = op {
-                commits += 1;
-                blocks.insert(pending.block);
+            match op {
+                Op::Publish(pending) => {
+                    commits += 1;
+                    blocks.insert(pending.block);
+                }
+                Op::Append(appending)
+                    if state
+                        .log_forks
+                        .get(&appending.block)
+                        .is_some_and(|fork| fork.holds) =>
+                {
+                    held += 1;
+                }
+                _ => {}
             }
         }
         PendingCounts {
-            operations: state.outbox.len(),
+            operations: state.outbox.len() - held,
+            held,
             commits,
             blocks: blocks.len(),
             unsent: state.unsent.len(),

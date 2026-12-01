@@ -473,11 +473,15 @@ taken unproven.
   verdict of its own (`ForkKind::Misbehaved`), so one place answers whether a
   block's log can be trusted. The first
   per block is kept in the refs database (`LogFork`, `Peer::log_fork`), written
-  before it is held, and stays for good. It holds the block's log
-  (`Peer::log_held`), as if the server were unreachable for it: appends wait in
-  the outbox unsent (`Appended::Kept`; a drain skips them), a read answers what
-  was kept, a push is let go, a redaction is `Disconnected`, and a later
-  comparison answers the kept verdict without asking. Nothing tells the person
+  before it is held, and stays for good, unless it holds nothing and a later one
+  holds (`Refs::found_fork`). One only the server could cause (`LogFork::holds`:
+  not a fork against another account's head, which that account could make up)
+  holds the block's log (`Peer::log_held`), as if the server were unreachable
+  for it: appends wait in the outbox unsent (`Appended::Kept`; a drain skips
+  them, and `PendingCounts::held` counts them apart from what waits), a read
+  answers what was kept, a push of the log or of a redaction is let go, sending
+  a redaction is `Disconnected`, and a later comparison answers the kept
+  verdict without asking. Nothing tells the person
   (decisions/a_forked_log_is_held_not_shown.md). Comparing needs the server;
   offline it answers `Disconnected`. Heads reach a device three ways: through the
   account's own block, where each device shares its heads, signed, and compares

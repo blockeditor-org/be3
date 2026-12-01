@@ -195,6 +195,12 @@ async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
         vec![("append", chat)],
         "what was appended to a forked log is kept unsent"
     );
+    let pending = tablet.pending();
+    assert_eq!(
+        (pending.operations, pending.held),
+        (0, 1),
+        "an entry a held log keeps counts as waiting to be sent"
+    );
     assert_eq!(
         be_server::log::head(&harness.database(), laptop.organization(), chat)
             .unwrap()

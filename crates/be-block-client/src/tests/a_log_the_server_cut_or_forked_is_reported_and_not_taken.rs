@@ -132,5 +132,19 @@ async fn a_log_the_server_cut_or_forked_is_reported_and_not_taken() {
         matches!(cut.log_fork(chat), Some(fork) if fork.from == crate::HeadFrom::Server),
         "a log the server cut is kept as the block's verdict"
     );
+    // Nor does a held log take the server's word that an entry was redacted: what it kept stays.
+    let redacted = be_block_protocol::Redacted {
+        organization: owner.organization(),
+        block: chat,
+        seq: 0,
+    };
+    assert_eq!(owner.redacted(&redacted).await.unwrap(), None);
+    assert!(
+        owner.read_log(chat, 0, 1).await.unwrap().entries[0]
+            .entry
+            .payload
+            .is_some(),
+        "a held log let the server wipe what it kept"
+    );
     harness.stop().await;
 }
