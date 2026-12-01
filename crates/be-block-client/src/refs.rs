@@ -647,6 +647,83 @@ pub struct KnownSigner {
     pub superseded: bool,
 }
 
+/// The operations waiting to be sent, in the order they were made, and which of them are each
+/// block's: what a block has waiting is read in proportion to its own operations, not the
+/// whole outbox, so laying the outbox over a listing of thousands of blocks while thousands of
+/// operations wait costs in proportion to the listing.
+#[derive(Default)]
+struct Outbox {
+    ops: BTreeMap<u64, Op>,
+    by_block: HashMap<Uuid, BTreeSet<u64>>,
+    /// The operations read so far, for tests that bound the work a read costs.
+    #[cfg(test)]
+    visited: std::cell::Cell<u64>,
+}
+
+impl Outbox {
+    fn insert(&mut self, sequence: u64, op: Op) {
+        let block = op.block();
+        if let Some(old) = self.ops.insert(sequence, op) {
+            self.unindex(sequence, old.block());
+        }
+        self.by_block.entry(block).or_default().insert(sequence);
+    }
+
+    fn remove(&mut self, sequence: &u64) -> Option<Op> {
+        let op = self.ops.remove(sequence)?;
+        self.unindex(*sequence, op.block());
+        Some(op)
+    }
+
+    fn unindex(&mut self, sequence: u64, block: Uuid) {
+        if let Some(held) = self.by_block.get_mut(&block) {
+            held.remove(&sequence);
+            if held.is_empty() {
+                self.by_block.remove(&block);
+            }
+        }
+    }
+
+    fn get(&self, sequence: &u64) -> Option<&Op> {
+        self.ops.get(sequence)
+    }
+
+    fn contains_key(&self, sequence: &u64) -> bool {
+        self.ops.contains_key(sequence)
+    }
+
+    fn len(&self) -> usize {
+        self.ops.len()
+    }
+
+    fn values(&self) -> impl Iterator<Item = &Op> {
+        self.iter().map(|(_, op)| op)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (&u64, &Op)> {
+        self.ops.iter().inspect(|_| self.visit())
+    }
+
+    fn visit(&self) {
+        #[cfg(test)]
+        self.visited.set(self.visited.get() + 1);
+    }
+
+    /// `block`'s waiting operations, in order.
+    fn of(&self, block: Uuid) -> impl Iterator<Item = (&u64, &Op)> {
+        self.by_block
+            .get(&block)
+            .into_iter()
+            .flatten()
+            .filter_map(|sequence| self.ops.get_key_value(sequence))
+            .inspect(|_| self.visit())
+    }
+
+    fn holds(&self, block: Uuid) -> bool {
+        self.by_block.contains_key(&block)
+    }
+}
+
 #[derive(Default)]
 struct State {
     session: Option<Session>,
@@ -676,7 +753,7 @@ struct State {
     /// Each contact's kept name card, with the signing key that opened it.
     name_cards: HashMap<Uuid, ([u8; 32], be_block_keys::NameCard)>,
     signers: HashMap<Uuid, Vec<KnownSigner>>,
-    outbox: BTreeMap<u64, Op>,
+    outbox: Outbox,
     unsent: BTreeMap<Uuid, Unsent>,
     /// Bumped whenever what `Peer::unsent` lists may have changed: a block set aside, more of
     /// one set aside, restored or discarded, or the kept edits of one set aside changing
@@ -1185,6 +1262,12 @@ impl Refs {
         self.backend.written()
     }
 
+    /// The operations waiting in the outbox read so far, to bound what a read costs.
+    #[cfg(test)]
+    pub fn outbox_visited(&self) -> u64 {
+        self.state.lock().unwrap().outbox.visited.get()
+    }
+
     fn write(&self, rows: Vec<Row>) -> Result<(), StoreError> {
         if rows.is_empty() {
             return Ok(());
@@ -1409,7 +1492,7 @@ impl Refs {
     }
 
     fn with_outbox_locked(state: &State, mut summary: BlockSummary) -> BlockSummary {
-        for op in state.outbox.values().filter(|op| op.block() == summary.id) {
+        for (_, op) in state.outbox.of(summary.id) {
             match op {
                 Op::Move(moving) => summary.parent = Some(moving.parent),
                 Op::Define(defining) => summary.metadata = defining.metadata.clone(),
@@ -2878,8 +2961,8 @@ impl Refs {
         let state = self.state.lock().unwrap();
         state
             .outbox
-            .values()
-            .any(|op| matches!(op, Op::Create(creation) if creation.block == block))
+            .of(block)
+            .any(|(_, op)| matches!(op, Op::Create(_)))
     }
 
     /// The parent record of the block's creation waiting in the outbox, signed here.
@@ -2911,12 +2994,25 @@ impl Refs {
             .collect()
     }
 
+    /// Where each creation and move waiting in the outbox puts its block, in order.
+    pub fn placements(&self) -> Vec<(Uuid, BlockParent)> {
+        let state = self.state.lock().unwrap();
+        state
+            .outbox
+            .values()
+            .filter_map(|op| match op {
+                Op::Create(creation) => Some((creation.block, creation.parent)),
+                Op::Move(moving) => Some((moving.block, moving.parent)),
+                Op::Publish(_) | Op::Define(_) | Op::Hold(_) | Op::Append(_) => None,
+            })
+            .collect()
+    }
+
     pub fn pending_for(&self, block: Uuid) -> Vec<(u64, Op)> {
         let state = self.state.lock().unwrap();
         state
             .outbox
-            .iter()
-            .filter(|(_, op)| op.block() == block)
+            .of(block)
             .map(|(sequence, op)| (*sequence, op.clone()))
             .collect()
     }
@@ -2945,7 +3041,7 @@ impl Refs {
             let mut state = self.state.lock().unwrap();
             let held: Vec<(u64, CommitId)> = state
                 .outbox
-                .iter()
+                .of(block)
                 .filter_map(|(sequence, op)| match op {
                     Op::Publish(pending) if pending.block == block => {
                         Some((*sequence, pending.commit))
@@ -2989,9 +3085,10 @@ impl Refs {
 
     pub fn has_structural(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
-        state.outbox.values().any(|op| {
-            op.block() == block && !matches!(op, Op::Publish(_) | Op::Hold(_) | Op::Append(_))
-        })
+        state
+            .outbox
+            .of(block)
+            .any(|(_, op)| !matches!(op, Op::Publish(_) | Op::Hold(_) | Op::Append(_)))
     }
 
     pub fn below(&self, root: Uuid) -> HashSet<Uuid> {
@@ -3154,7 +3251,7 @@ impl Refs {
 
     pub fn has_pending(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
-        state.outbox.values().any(|op| op.block() == block)
+        state.outbox.holds(block)
     }
 
     pub fn remove(&self, sequences: &[u64]) -> Result<(), StoreError> {
@@ -3217,8 +3314,7 @@ impl Refs {
             let mut state = self.state.lock().unwrap();
             let moved: Vec<u64> = state
                 .outbox
-                .iter()
-                .filter(|(_, op)| op.block() == block)
+                .of(block)
                 .map(|(sequence, _)| *sequence)
                 .collect();
             if moved.is_empty() {
@@ -3333,8 +3429,8 @@ impl Refs {
         rows.push(row(Table::Dropped, block.as_bytes().to_vec(), &()));
         let sealed: Vec<u64> = state
             .outbox
-            .iter()
-            .filter(|(_, op)| op.block() == block && matches!(op, Op::Publish(_)))
+            .of(block)
+            .filter(|(_, op)| matches!(op, Op::Publish(_)))
             .map(|(sequence, _)| *sequence)
             .collect();
         for sequence in sealed {

@@ -24,7 +24,7 @@ use crate::{
     ClientError,
     connection::{Answer, Connection, Credentials},
     keys::KeyBook,
-    refs::{Creation, ListedBlock, Op, Pending, Refs, RefsDb, Scope, Session},
+    refs::{Creation, ListedBlock, Pending, Refs, RefsDb, Scope, Session},
 };
 
 /// Where the creations and moves the server took stood when a listing was asked for
@@ -3977,6 +3977,15 @@ impl<S: ObjectStore> Peer<S> {
             .filter(|(number, _)| *number >= since.0)
             .map(|(_, block)| *block)
             .collect();
+        // Where each block ends up, in the order its last change put it: the listing is
+        // filtered once, so a listing of thousands read while thousands of creations wait costs
+        // in proportion to the two, not their product.
+        let mut placed: HashMap<Uuid, (usize, Option<BlockSummary>)> = HashMap::new();
+        let mut order = 0;
+        let mut place = |block: Uuid, summary: Option<BlockSummary>| {
+            placed.insert(block, (order, summary));
+            order += 1;
+        };
         for block in sent {
             let Some(summary) = self.refs.summary(block) else {
                 continue;
@@ -3986,27 +3995,30 @@ impl<S: ObjectStore> Peer<S> {
                 (Listing::Deleted, Some(parent)) => parent == BlockParent::Detached,
                 _ => continue,
             };
-            blocks.retain(|listed| listed.id != block);
-            if here {
-                blocks.push(summary);
-            }
+            place(block, here.then_some(summary));
         }
-        for (_, op) in self.refs.outbox() {
-            let (block, parent) = match op {
-                Op::Create(creation) => (creation.block, creation.parent),
-                Op::Move(moving) => (moving.block, moving.parent),
-                Op::Publish(_) | Op::Define(_) | Op::Hold(_) | Op::Append(_) => continue,
-            };
+        for (block, parent) in self.refs.placements() {
             let here = match listing {
                 Listing::Children(under) => under == parent,
                 Listing::Deleted => parent == BlockParent::Detached,
                 _ => continue,
             };
-            blocks.retain(|summary| summary.id != block);
-            if here && let Some(summary) = self.refs.summary(block) {
-                blocks.push(summary);
-            }
+            let summary = match here {
+                true => self.refs.summary(block),
+                false => None,
+            };
+            place(block, summary);
         }
+        if placed.is_empty() {
+            return blocks;
+        }
+        blocks.retain(|summary| !placed.contains_key(&summary.id));
+        let mut joined: Vec<(usize, BlockSummary)> = placed
+            .into_values()
+            .filter_map(|(order, summary)| Some((order, summary?)))
+            .collect();
+        joined.sort_unstable_by_key(|(order, _)| *order);
+        blocks.extend(joined.into_iter().map(|(_, summary)| summary));
         blocks
     }
 
