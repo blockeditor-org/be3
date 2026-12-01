@@ -10,7 +10,8 @@ use uuid::Uuid;
 
 use be_sdk_api::ViewChange;
 
-use crate::{BlockDrag, ChildCommit, EditorAction, Focus};
+use crate::{BlockDrag, ChildCommit, EditorAction};
+use be_host_blocks::serving::Focus;
 
 /// Something an instance did, for whichever owner in the host acts on it.
 #[derive(Clone, Debug)]

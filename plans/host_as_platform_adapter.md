@@ -3216,6 +3216,11 @@ Each step lands on its own.
          or the protocol's, converted where `Instances` meets it) and moves into be-host-blocks
          beside `Serving`; `Instances` keeps the screens, input, children, anchored views and
          presence. Likely several commits.
+         - 5e2a1. Built: what an instance keeps apart from its screens and its blocks (whether
+           it opened and what waits for it to, what it was last told, its dialog, artifact,
+           pick, menus and renders, the interfaces it watches) is be-host-blocks'
+           `InstanceState` (with `ArtifactState` and `Focus`), held as `Instance::state`, by
+           renaming field paths alone.
        - 5e2b. `Forwarded` (the relayed `Wire` and that part) moves into be-host-blocks.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.

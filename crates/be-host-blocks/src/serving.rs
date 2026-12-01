@@ -17,8 +17,10 @@ use crate::members::{Members, NamesRead};
 mod blocks;
 mod network;
 mod services;
+mod state;
 
 pub use blocks::Translate;
+pub use state::{ArtifactState, Focus, InstanceState};
 
 #[derive(Clone, Copy)]
 pub struct EditorBlock {

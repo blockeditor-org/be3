@@ -25,6 +25,7 @@ use beui::{Pos2, Rect, Vec2, pos2, vec2};
 use uuid::Uuid;
 
 use be_host_base::host;
+use be_host_blocks::serving::Focus;
 use be_sdk_api::app::{EditorEvent, MenuChoice};
 
 use super::{
@@ -33,7 +34,7 @@ use super::{
     backend::{Availability, Backend, Deadline, Frame, ShownFrame},
     calls::{AppCall, EditorAnswer, EditorCall, Heard, Outbound},
     input::{BlockDrag, DragEvent},
-    instances::{DragKind, EditorView, Focus, Instances, Placement},
+    instances::{DragKind, EditorView, Instances, Placement},
     presenter::{
         self, AnchoredBlits, AnchoredDrawing, AnchoredSource, Blit, Piece, PresenterState,
         PresenterStatus, Quad, Shared, ViewDrawing,

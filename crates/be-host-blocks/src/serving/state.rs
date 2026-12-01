@@ -1,0 +1,58 @@
+//! What the host keeps of an instance apart from its screens and its blocks
+//! (`InstanceState`), with no beui, so a forwarded instance is served without them.
+
+use be_lib_stable_hash::{HashMap, HashSet};
+use be_sdk_api::{ArtifactDescription, BlockPick, ChildId, ChildStatus, DialogStatus, ViewId};
+use be_sdk_app_host::calls::Outbound;
+use std::collections::BTreeMap;
+use uuid::Uuid;
+
+use crate::published::Watched;
+
+/// What the host keeps of an instance apart from its screens and its blocks: whether it opened
+/// and what waits for it to, what it was last told, its dialog, artifact and pick, and the
+/// interfaces it watches.
+#[derive(Default)]
+pub struct InstanceState {
+    pub artifact: ArtifactState,
+    pub dialog: DialogStatus,
+    /// The statuses last reported of the children it placed in each view, for an editor a root
+    /// guest embeds (`Forwarded`), which has no screen of the host's to keep them.
+    pub forwarded_statuses: HashMap<ViewId, HashMap<ChildId, ChildStatus>>,
+    pub opened: bool,
+    pub deferred: Vec<Outbound>,
+    pub reported_focus: Option<Focus>,
+    pub reported_editable: Option<bool>,
+    /// Whether this device hosts its block, as last told (`editor-event.hosting`).
+    pub reported_hosting: Option<be_sdk_api::blocks::HostingHere>,
+    /// Whether the person picked from its frame menu since it last asked for the palette.
+    pub menu_picked: Option<u32>,
+    pub picked: Option<BlockPick>,
+    pub card: bool,
+    pub menus: BTreeMap<ViewId, Vec<be_sdk_api::MenuEntry>>,
+    pub reported_presenting: bool,
+    pub published: Watched,
+    pub presence_visible: Option<bool>,
+    /// Renders of copied representations asked of the instance, by request:
+    /// `None` until it answers.
+    pub renders: HashSet<u64>,
+    pub next_render: u64,
+}
+
+#[derive(Default)]
+pub struct ArtifactState {
+    pub exporter: String,
+    /// Why the instance could not make the artifact again, last it said.
+    pub failure: Option<String>,
+    pub data: Vec<u8>,
+    pub description: Option<ArtifactDescription>,
+    pub draft: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Focus {
+    pub block: Option<(Uuid, Uuid)>,
+    /// The editor the block is shown with when one was asked for by id.
+    pub editor: Option<Uuid>,
+    pub via: Vec<Uuid>,
+}

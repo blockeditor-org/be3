@@ -47,7 +47,7 @@ pub use be_wasm_host::memories as wasm_memories;
 pub use description::describe;
 pub use events::{Heard, InstanceEvent, listen};
 pub use input::{BlockDrag, read_dropped};
-pub use instances::{EditorView, Focus, roles_revision, set_hosting};
+pub use instances::{EditorView, roles_revision, set_hosting};
 #[cfg(target_arch = "wasm32")]
 pub use layers::canvas_style;
 pub(crate) use palette::host_draws_palette;
