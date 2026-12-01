@@ -62,6 +62,7 @@ pub fn rect([left, top, right, bottom]: [f32; 4]) -> Rect {
 fn plain(canvas: &mut impl Canvas, transform: Affine, paint: [u8; 4]) {
     canvas.set_transform(transform);
     canvas.set_paint(color(paint).into());
+    canvas.set_paint_transform(Affine::IDENTITY);
     canvas.set_tint(None);
     canvas.set_fill_rule(Fill::NonZero);
 }
@@ -307,6 +308,9 @@ pub fn end_fade(canvas: &mut impl Canvas, fade: Fade, bounds: [f32; 4]) {
         canvas.set_paint(PaintType::Gradient(
             Gradient::new_linear(from, to).with_stops([clear, opaque]),
         ));
+        // The ramp lies in the target's pixels: not through what a glyph or image drawn
+        // before it left as the paint's transform.
+        canvas.set_paint_transform(Affine::IDENTITY);
         canvas.fill_rect(&rect(bounds));
         canvas.pop_layer();
     }

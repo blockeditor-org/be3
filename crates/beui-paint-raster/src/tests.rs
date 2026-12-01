@@ -2,6 +2,7 @@ use super::*;
 use beui_paint_format::*;
 use std::collections::BTreeMap;
 
+mod a_fade_after_a_glyph_ramps_where_its_rect_is;
 mod a_faded_rect_fades_toward_the_edge_it_names;
 mod a_glyph_paints_its_coverage_in_its_colour;
 mod a_group_paints_its_shapes_as_one_at_its_opacity;
