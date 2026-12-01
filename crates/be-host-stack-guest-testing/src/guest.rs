@@ -55,23 +55,26 @@ impl Guest for HostStack {
             self.counting = counting;
             reports.extend(report);
         }
+        // What a count asks of the stack is done before the executor steps, so the frames the
+        // work sends (a type module the sandbox starts) go out with this step's.
+        if let Some(asked) = &mut self.counting
+            && let Some(by) = asked.by
+            // The block is made once the stack has the counter's type from the apps it was
+            // handed (`provided`); its module starts as the block needs it.
+            && be_host_stack::types::provided(CounterContent::CONTENT_TYPE)
+        {
+            asked.by = None;
+            let block = asked.block;
+            self.executor.enter(|| count(block, by));
+        }
         self.executor.step(frames, outbound)?;
-        if let Some(asked) = &mut self.counting {
-            // The block is made and opened once the stack has the counter's type from the apps
-            // it was handed (`provided`); its module starts as the block needs it.
-            if let Some(by) = asked.by
-                && be_host_stack::types::provided(CounterContent::CONTENT_TYPE)
-            {
-                asked.by = None;
-                self.executor.enter(|| count(asked.block, by));
-            }
-            if asked.by.is_none()
-                && counted(asked.block) == Some(asked.to)
-                && be_host_stack::status().unsaved == 0
-            {
-                reports.push(format!("counted {}", asked.to));
-                self.counting = None;
-            }
+        if let Some(asked) = &self.counting
+            && asked.by.is_none()
+            && counted(asked.block) == Some(asked.to)
+            && be_host_stack::status().unsaved == 0
+        {
+            reports.push(format!("counted {}", asked.to));
+            self.counting = None;
         }
         reports.extend(REQUESTED.with_borrow_mut(std::mem::take));
         outbound.extend(reports.into_iter().map(String::into_bytes));

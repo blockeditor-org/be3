@@ -1103,14 +1103,14 @@ pub(crate) struct Handover {
     /// be woken though no update went (`wake_page`); in the page's, how many updates and bytes
     /// it took in all, which it tells the worker (`poll_took`) so the worker's `held` counts
     /// what the page has not taken.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     wake: std::sync::atomic::AtomicBool,
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     taken: (AtomicUsize, AtomicUsize),
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     took: futures_util::task::AtomicWaker,
     /// In the page's: the worker's end of the port went while the stack ran (`worker_gone`).
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     gone: std::sync::atomic::AtomicBool,
 }
 
@@ -1168,9 +1168,10 @@ impl Handover {
     /// Wakes the host to take what was handed over. On the web the worker's handover asks its
     /// messenger to wake the page (`take_wake`), unless an update goes anyway.
     pub(crate) fn wake_page(&self) {
-        #[cfg(not(target_arch = "wasm32"))]
+        // In a guest the host is the reader on the worker's own thread, woken as natively.
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         be_host_base::host::wake();
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
         {
             self.wake.store(true, Ordering::Release);
             self.signal();
@@ -1307,7 +1308,7 @@ impl Handover {
         self.held.store(0, Ordering::Release);
         self.held_bytes.store(0, Ordering::Release);
         let taken: Vec<Vec<u8>> = self.links().into_iter().map(|(bytes, _)| bytes).collect();
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
         if !taken.is_empty() {
             self.taken.0.fetch_add(taken.len(), Ordering::AcqRel);
             self.taken
@@ -1365,7 +1366,7 @@ impl Handover {
     }
 
     /// On the page: whether the worker went (`worker_gone`).
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     pub(crate) fn gone(&self) -> bool {
         self.gone.load(Ordering::Acquire)
     }
@@ -1533,7 +1534,7 @@ thread_local! {
 /// 5d2), so the worker's mark (`HERE`) is held by its tasks rather than the thread: each task
 /// spawned (`guest::spawn_local`) polls inside the scope it was spawned in, which it shares with
 /// every task the worker spawns, and the mark is in `HERE` only while one of them is polled.
-#[cfg(be_guest)]
+#[cfg(any(be_guest, test))]
 pub(crate) mod scope {
     use std::{
         cell::RefCell,
@@ -1573,6 +1574,10 @@ pub(crate) mod scope {
 
         fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
             let cell = Rc::clone(&self.cell);
+            // Polled inside a task of its own scope: the mark is in `HERE` already.
+            if POLLED.with_borrow(|polled| polled.as_ref().is_some_and(|polled| Rc::ptr_eq(polled, &cell))) {
+                return self.task.as_mut().poll(context);
+            }
             let swap = || HERE.with(|here| std::mem::swap(&mut *here.borrow_mut(), &mut *cell.borrow_mut()));
             let outer = POLLED.with_borrow_mut(|polled| polled.replace(Rc::clone(&cell)));
             swap();
@@ -1582,6 +1587,9 @@ pub(crate) mod scope {
             polled
         }
     }
+
+    #[cfg(test)]
+    mod tests;
 }
 
 /// Marks this thread as the worker of the stack whose `Shared` this is, until dropped.

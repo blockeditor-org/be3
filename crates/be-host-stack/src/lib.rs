@@ -380,7 +380,7 @@ struct Stack {
     #[cfg_attr(be_guest, allow(dead_code))]
     shared: Arc<Mutex<Shared>>,
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(be_guest, allow(dead_code))]
     changed: Arc<std::sync::Condvar>,
     running: platform::Running,
 }
@@ -427,7 +427,7 @@ impl Stack {
         self.edits
             .retain(|(number, _)| *number > self.base.edits_applied);
         let mut view = self.base.clone();
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
         if self.handover.gone() && view.error.is_none() {
             view.error =
                 Some("be-host's worker stopped. Reload the page to start it again.".to_owned());
@@ -690,7 +690,7 @@ pub(crate) fn wait_for_answer<T>(
 /// answers the browser outside a frame, such as a push the service worker asks the page to
 /// open, awaits its reply through this; the page never waits. However many await at once, one
 /// task on the page takes the updates for them all (`pump`), the one that awaits the handover.
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub async fn taking_updates<F: std::future::Future>(answer: F) -> F::Output {
     struct Awaiting;
     impl Drop for Awaiting {
@@ -706,7 +706,7 @@ pub async fn taking_updates<F: std::future::Future>(answer: F) -> F::Output {
     answer.await
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 thread_local! {
     /// How many `taking_updates` await their answer.
     static AWAITING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -715,7 +715,7 @@ thread_local! {
 }
 
 /// Takes the worker's updates as each lands, while any `taking_updates` awaits its answer.
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 async fn pump() {
     while AWAITING.get() > 0 {
         let Some(handover) = with_stack(|stack| Arc::clone(&stack.handover)) else {

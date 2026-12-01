@@ -2862,7 +2862,13 @@ Each step lands on its own.
          `hold` opens (`open` alone opens one for editors). Tested by be-host-stack's
          `in_a_guest::tests`: a local account's stack in `be-host-stack-guest-testing` counts on
          a counter block, and another instance on the same directory reads the count; with
-         be-host-base's `spawn_request` and `set_utc_offset` exercised there too.
+         be-host-base's `spawn_request` and `set_utc_offset` exercised there too. A stack stopped
+         and started in one guest waits for the stopped worker before it opens `/data`. Left for
+         5d3: a guest's `await_flush` answers `None`, so an instance let go of drops edits not
+         yet sealed (5d3a's `stop` seals them first, then answers); and nothing locks
+         `/data` in a guest (`lock_data_dir` is `Ok(None)` on `wasm32`), so two instances on one
+         directory are the spawner's to prevent, as the test does by letting the first go of
+         before it spawns the second.
        - 5d2b. Built: its type modules spawned through `be3:sandbox`, replacing
          `run_in_process`. be-block-type-host's guest `sandboxed` source is a `Channel` over an
          `Instance` (frames sent answered as `Event::Stepped`, the module's own as `Event::Ran`,
@@ -2873,8 +2879,7 @@ Each step lands on its own.
          before it makes one. Tested by be-host-stack's `in_a_guest::tests` (a local account,
          no harness server yet; the counter's own `:module` through
          `be_wasm_sandbox_host::type_module_sandbox`) and be-wasm-sandbox-host's
-         `an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else`. That test takes
-         about 20 s against 0.6 s with in-process types, which wants looking into. The design:
+         `an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else`. The design:
          - The sandbox is a grant like `net` (`grant.sandbox`), answered at the instance's end
            as 5a's capabilities are, so the stack's modules start without its spawner's steps:
            be-wasm-host's `Capable` takes a list of granted interfaces beside its own
@@ -2897,7 +2902,8 @@ Each step lands on its own.
        - 5d3a. `be3:stack` (`crates/be-wasm-stack-api`) with `start` (the stack's config, its
          apps and their type modules' tags, the build's metadata, the UTC offset) and `saving`,
          `saving-state` and `sync-state` defined there once and used by `be3:root` until 5g
-         drops its copy of the call; `crates/be-stack`, a standalone staged module (SQLite, as
+         drops its copy of the call, and `stop`, which seals what is unsaved and answers once the
+         worker has stopped, for a spawner to call before it lets the instance go; `crates/be-stack`, a standalone staged module (SQLite, as
          the testing guests) exporting it over be-host-stack. Tested by spawning it with its
          grants and a local account, making an edit, and watching `saving` go unsaved and back.
        - 5d3b. `core` and `ask-core` for accounts (the `core-view`'s `accounts` and adding one),
