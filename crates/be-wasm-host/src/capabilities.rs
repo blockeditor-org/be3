@@ -49,7 +49,6 @@ impl Grants {
     pub fn is_empty(&self) -> bool {
         self.net.is_none() && !self.timers && self.files.is_none()
     }
-
 }
 
 /// An answer that came back from another thread, waiting for the guest's next step.
@@ -262,14 +261,16 @@ impl Serving {
             || self.sending.contains_key(&op)
             || self.fetching.contains_key(&op)
             || self.sleeping.contains_key(&op)
-            || self
-                .sockets
-                .values()
-                .any(|held| held.opening.as_ref().is_some_and(|(waiting, _)| *waiting == op))
-            || self
-                .sockets
-                .values()
-                .any(|held| held.next.as_ref().is_some_and(|(waiting, _)| *waiting == op))
+            || self.sockets.values().any(|held| {
+                held.opening
+                    .as_ref()
+                    .is_some_and(|(waiting, _)| *waiting == op)
+            })
+            || self.sockets.values().any(|held| {
+                held.next
+                    .as_ref()
+                    .is_some_and(|(waiting, _)| *waiting == op)
+            })
     }
 
     /// Splits what the guest sent: its capability frames are taken here, the rest returned for the
@@ -356,7 +357,9 @@ impl Serving {
                         .complete(started.op, Outcome::Err(OpError::Unsupported));
                 }
                 Incoming::Canceled { op } => self.canceled(op),
-                Incoming::Yielded { .. } | Incoming::Completed { .. } | Incoming::Credited { .. } => {}
+                Incoming::Yielded { .. }
+                | Incoming::Completed { .. }
+                | Incoming::Credited { .. } => {}
             }
         }
         self.ready.extend(self.connection.take_outbound());
@@ -464,18 +467,28 @@ impl Serving {
             timer::cancel(&canceled);
         } else if self.sending.remove(&op).is_none() && self.fetching.remove(&op).is_none() {
             let Some(held) = self.sockets.values_mut().find(|held| {
-                held.opening.as_ref().is_some_and(|(waiting, _)| *waiting == op)
-                    || held.next.as_ref().is_some_and(|(waiting, _)| *waiting == op)
+                held.opening
+                    .as_ref()
+                    .is_some_and(|(waiting, _)| *waiting == op)
+                    || held
+                        .next
+                        .as_ref()
+                        .is_some_and(|(waiting, _)| *waiting == op)
             }) else {
                 return;
             };
-            if held.opening.as_ref().is_some_and(|(waiting, _)| *waiting == op) {
+            if held
+                .opening
+                .as_ref()
+                .is_some_and(|(waiting, _)| *waiting == op)
+            {
                 held.opening = None;
             } else {
                 held.next = None;
             }
         }
-        self.connection.complete(op, Outcome::Err(OpError::Canceled));
+        self.connection
+            .complete(op, Outcome::Err(OpError::Canceled));
     }
 }
 

@@ -60,7 +60,10 @@ fn a_dropped_guest_thread_ends_though_its_host_holds_a_step() {
     while !worker.ready() {
         assert!(worker.poll().is_none());
     }
-    assert!(steps.lock().unwrap().is_some(), "the guest holds its host's steps");
+    assert!(
+        steps.lock().unwrap().is_some(),
+        "the guest holds its host's steps"
+    );
     drop(worker);
     thread::wait_for_workers(Duration::from_secs(10));
     assert!(

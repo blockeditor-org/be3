@@ -37,7 +37,9 @@ pub enum Ask {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Told {
     /// The text block it made, which the server took.
-    Made { block: Uuid },
+    Made {
+        block: Uuid,
+    },
     Failed(String),
 }
 
@@ -55,4 +57,3 @@ impl Told {
 
 #[cfg(target_arch = "wasm32")]
 mod guest;
-

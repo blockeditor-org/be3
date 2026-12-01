@@ -170,6 +170,7 @@ async fn run(command: &str) -> Result<String, String> {
 /// The monotonic clock in nanoseconds, as WASI reads it, which `sleep-until` counts on.
 #[cfg(target_os = "wasi")]
 fn monotonic() -> u64 {
+    // unsafe(ffi)
     #[link(wasm_import_module = "wasi_snapshot_preview1")]
     unsafe extern "C" {
         fn clock_time_get(clock: u32, precision: u64, time: *mut u64) -> u16;

@@ -248,7 +248,9 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let waiting = Arc::new(AtomicBool::new(false));
     let grants = config.grants;
     let host = match &source {
-        Source::Module { .. } if !grants.is_empty() => return Err(MODULES_ARE_GRANTED_NOTHING.to_owned()),
+        Source::Module { .. } if !grants.is_empty() => {
+            return Err(MODULES_ARE_GRANTED_NOTHING.to_owned());
+        }
         Source::Module { seed, .. } => Host::pure()?.with_seed(*seed),
         Source::App(_) => match config.display {
             Some((device, queue)) => Host::new(device, queue)?,

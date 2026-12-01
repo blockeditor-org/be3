@@ -38,8 +38,9 @@ impl Guest for BlockClient {
         _: bool,
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<Flow, String> {
-        let (asks, frames): (Vec<_>, Vec<_>) =
-            inbound.into_iter().partition(|frame| frame.starts_with(ASK));
+        let (asks, frames): (Vec<_>, Vec<_>) = inbound
+            .into_iter()
+            .partition(|frame| frame.starts_with(ASK));
         for ask in asks {
             let told = Rc::clone(&self.told);
             self.executor.enter(|| {

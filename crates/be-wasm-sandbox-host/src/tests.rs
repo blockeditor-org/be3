@@ -23,19 +23,19 @@ mod a_capability_call_under_its_spawners_op_is_answered;
 mod a_compile_under_way_is_work_in_flight;
 mod a_files_grant_names_one_directory_directly_under_the_hosts;
 mod a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner;
-mod a_module_from_bytes_is_granted_nothing;
-mod an_app_may_not_grant_its_workers_capabilities;
-mod an_instance_is_refused_what_it_was_not_granted;
-mod a_socket_that_does_not_open_ends_what_waits_on_it;
 mod a_guest_compiles_a_module_and_talks_to_an_instance_of_it;
 mod a_guest_spawns_a_staged_app_by_its_id_and_talks_to_it;
+mod a_module_from_bytes_is_granted_nothing;
 mod a_next_asked_of_frames_already_sent_is_answered_in_the_call;
 mod a_shared_worker_s_answer_goes_to_the_job_it_answers;
 mod a_shared_worker_s_stop_fails_only_what_it_had_not_answered;
+mod a_socket_that_does_not_open_ends_what_waits_on_it;
 mod a_stop_answers_the_compiles_under_way;
+mod an_app_may_not_grant_its_workers_capabilities;
 mod an_app_runs_a_bounded_number_of_workers;
 mod an_app_spawns_its_own_worker_and_exchanges_messages_with_it;
 mod an_app_spawns_neither_another_apps_module_nor_a_module_from_bytes;
+mod an_instance_is_refused_what_it_was_not_granted;
 mod an_instance_its_host_fails_stops_and_says_why;
 mod an_instance_of_an_app_no_staged_app_has_the_id_of_says_so;
 mod an_instance_says_it_started_before_it_sends_anything_or_why_it_could_not;
@@ -67,7 +67,8 @@ const ECHO_WORKER_PATH: &str = "workers/be3.echo/echo-worker.wasm";
 /// as be-tool-buck stages them: the library named by its identity.
 fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
     let library = library_file_name(&be_wasm_dylink::identity(BASE_LIBRARY));
-    if app_id == be_wasm_capabilities_testing::APP_ID && module == be_wasm_capabilities_testing::ENTRY
+    if app_id == be_wasm_capabilities_testing::APP_ID
+        && module == be_wasm_capabilities_testing::ENTRY
     {
         return Ok(Staged::new(
             module.to_owned(),
@@ -160,7 +161,12 @@ impl Socket for Echoing {
 }
 
 impl Net for Loopback {
-    fn connect(&self, url: String, headers: Vec<Header>, mut events: SocketEvents) -> Box<dyn Socket> {
+    fn connect(
+        &self,
+        url: String,
+        headers: Vec<Header>,
+        mut events: SocketEvents,
+    ) -> Box<dyn Socket> {
         if url.contains(UNREACHABLE) {
             // As a real network says it: that it did not open, and nothing more.
             events(SocketEvent::Opened(Err(format!("{url} is unreachable"))));
@@ -190,7 +196,10 @@ impl Net for Loopback {
 
 /// A directory of its own for a test's files grants, emptied first.
 fn files_root(test: &str) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!("be-wasm-sandbox-host-{test}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "be-wasm-sandbox-host-{test}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("the test's directory is made");
     root
@@ -205,7 +214,11 @@ async fn reports(instance: &guest::sandbox::Instance, commands: &[&str]) -> Vec<
             .await
             .unwrap();
         let frames = instance.next().await.unwrap().expect("the guest runs");
-        reports.extend(frames.iter().map(|frame| String::from_utf8_lossy(frame).into_owned()));
+        reports.extend(
+            frames
+                .iter()
+                .map(|frame| String::from_utf8_lossy(frame).into_owned()),
+        );
     }
     reports
 }
