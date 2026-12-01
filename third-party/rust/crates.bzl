@@ -1251,6 +1251,13 @@ third_party = {
                     ":zerocopy-0.8.50",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                    ":once_cell-1.21.4",
+                    ":zerocopy-0.8.50",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":cfg-if-1.0.4",
@@ -16721,6 +16728,12 @@ third_party = {
                     "default",
                 ],
             },
+            "wasi-guest": {
+                "features": [
+                    "alloc",
+                    "default",
+                ],
+            },
             "windows-arm64": {
                 "features": [
                     "alloc",
@@ -16763,6 +16776,7 @@ third_party = {
             "macos-arm64": {},
             "macos-x86_64": {},
             "wasi": {},
+            "wasi-guest": {},
             "windows-arm64": {},
             "windows-x86_64": {},
         },
@@ -19296,12 +19310,17 @@ third_party = {
             "wasi-guest": {
                 "deps": [
                     ":futures-core-0.3.32",
+                    ":futures-macro-0.3.32",
                     ":futures-task-0.3.32",
                     ":pin-project-lite-0.2.17",
                     ":slab-0.4.12",
                 ],
                 "features": [
                     "alloc",
+                    "async-await",
+                    "async-await-macro",
+                    "default",
+                    "futures-macro",
                     "slab",
                     "std",
                 ],
@@ -21747,6 +21766,15 @@ third_party = {
                     "inline-more",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":ahash-0.8.12",
+                ],
+                "features": [
+                    "ahash",
+                    "inline-more",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":ahash-0.8.12",
@@ -22066,6 +22094,11 @@ third_party = {
                 ],
             },
             "wasi": {
+                "deps": [
+                    ":hashbrown-0.14.5",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":hashbrown-0.14.5",
                 ],
@@ -29736,6 +29769,17 @@ third_party = {
                     "vcpkg",
                 ],
             },
+            "wasi-guest": {
+                "features": [
+                    "bundled",
+                    "bundled_bindings",
+                    "cc",
+                    "default",
+                    "min_sqlite_version_3_14_0",
+                    "pkg-config",
+                    "vcpkg",
+                ],
+            },
             "windows-arm64": {
                 "features": [
                     "bundled",
@@ -35203,7 +35247,9 @@ third_party = {
             "wasi-guest": {
                 "features": [
                     "alloc",
+                    "default",
                     "race",
+                    "std",
                 ],
             },
             "wasm32-bindgen": {
@@ -46063,6 +46109,20 @@ third_party = {
                 ],
             },
             "wasi": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":fallible-iterator-0.3.0",
+                    ":fallible-streaming-iterator-0.1.9",
+                    ":hashlink-0.9.1",
+                    ":libsqlite3-sys-0.30.1",
+                    ":smallvec-1.16.5",
+                ],
+                "features": [
+                    "bundled",
+                    "modern_sqlite",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":bitflags-2.12.1",
                     ":fallible-iterator-0.3.0",
@@ -57464,6 +57524,15 @@ third_party = {
                     "sync",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":pin-project-lite-0.2.17",
+                ],
+                "features": [
+                    "default",
+                    "sync",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":bytes-1.12.1",
@@ -59204,6 +59273,19 @@ third_party = {
                     "tracing-attributes",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":pin-project-lite-0.2.17",
+                    ":tracing-attributes-0.1.31",
+                    ":tracing-core-0.1.36",
+                ],
+                "features": [
+                    "attributes",
+                    "default",
+                    "std",
+                    "tracing-attributes",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":log-0.4.31",
@@ -59352,6 +59434,15 @@ third_party = {
                 ],
             },
             "wasi": {
+                "deps": [
+                    ":once_cell-1.21.4",
+                ],
+                "features": [
+                    "once_cell",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":once_cell-1.21.4",
                 ],

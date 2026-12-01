@@ -147,10 +147,16 @@ def _target_sources(crate, root):
     return [root]
 
 # The cfg that picks beui's HTML core, which the plans for its platforms
-# (buck/constraints:html) were made under.
+# (buck/constraints:html) were made under, and the one that marks a guest
+# (buck/constraints:guest): `target_arch = "wasm32"` alone is also the browser's
+# program, so code for one or the other says `be_guest`. A Cargo.toml cannot
+# read it, so a crate's dependencies for a guest are under
+# `cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))`, which only
+# a guest's wasm32-wasip1 is, and the browser's under `target_feature = "atomics"`.
 def _core_flags():
     return select({
         "DEFAULT": [],
+        "root//buck/constraints:guest": ["--cfg", "be_guest"],
         "root//buck/constraints:html": ["--cfg", "beui_html"],
     })
 

@@ -14,10 +14,14 @@ no organization of its own: each call names one (a `Peer` its own,
 `Peer::organization`), or none for the account's own, so one connection may
 serve any of the account's organizations. Below it, `transport/` has a `Writer`, a `Reader` and a
 `spawn` per platform (tokio and tokio-tungstenite natively, the browser's
-`WebSocket` in `web.rs`). Natively an `http(s)://` URL takes the server's HTTP
+`WebSocket` in `web.rs`, and in a guest the `net` and `timers` capabilities its spawner granted it
+in `guest.rs`, guides/apps/runtime.md: its host answers them natively with `net::Native`, this
+crate's own native transport). A guest's `Reader` takes the socket's messages in a task of its own,
+since the connection drops a `next` it stops waiting for and a message the host answered it with
+would go with it; a guest speaks only websockets. Natively an `http(s)://` URL takes the server's HTTP
 posts (`transport/native/http.rs`), and both go through `HTTPS_PROXY`;
 `be_block_client::authorize` adds a `Be3-Gateway-Authorization` header for an
-origin (native only: a browser cannot add one to a websocket).
+origin (natively and in a guest: a browser cannot add one to a websocket).
 `be_block_client::call_once` makes one call that needs no sign-in as a one-shot
 post (`post_once`: natively the HTTP transport, on the web a `fetch` with
 credentials), which is how a browser sign-in is begun and polled. Every

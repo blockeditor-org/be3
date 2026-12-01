@@ -1,0 +1,17 @@
+load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package")
+load("@root//buck/wasm:defs.bzl", "app_module")
+
+cargo_package()
+
+# The library, whose asks and answers be-block-client's test reads (guest.rs).
+cargo_library()
+
+# be-block-client running in a guest (plans/host_as_platform_adapter.md, 5c), staged
+# as an app (manifest.json) and linked standalone, with wasi-libc whole: SQLite
+# calls libc functions the base library does not export (strspn, strcspn,
+# localtime_r). be-block-client's `in_a_guest::tests` spawns it with the network, timers and a directory granted.
+app_module(
+    name = "app",
+    libraries = [],
+    module = "block-client",
+)

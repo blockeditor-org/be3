@@ -8,6 +8,8 @@ pub mod clock;
 pub mod connection;
 pub mod contacts;
 pub mod http;
+#[cfg(not(target_arch = "wasm32"))]
+mod in_a_guest;
 pub mod keys;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod net;
@@ -127,7 +129,7 @@ pub fn authorize(server_url: &str, header: Option<String>) {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
 pub(crate) fn authorization(url: &str) -> Option<String> {
     let origin = origin(url);
     AUTHORIZATION

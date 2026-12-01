@@ -1,0 +1,169 @@
+//! The transport in a guest (the block stack's instance, plans/host_as_platform_adapter.md step
+//! 5c): the `net` capability its spawner granted it (be3:capabilities), which its host answers
+//! natively with this crate's own native transport (`net::Native`) and in the browser with its
+//! WebSocket and `fetch`. What it spawns runs on the guest's executor.
+
+use std::{future::Future, rc::Rc};
+
+use be_wasm_capabilities_api::{
+    guest::net,
+    net::{Failure, Header, Request},
+};
+
+use super::Frame;
+
+pub(crate) struct Writer(Rc<net::Socket>);
+
+/// What the socket heard, taken from it by a task of its own: a connection drops a `next` it no
+/// longer waits for (a `select!`), and a message the host answered that call with would be lost
+/// with it, so only the task calls the socket's `next`, and nothing it heard is dropped.
+pub(crate) struct Reader {
+    heard: tokio::sync::mpsc::UnboundedReceiver<Frame>,
+    /// Dropped with the reader, which ends the task, so the socket closes once the writer goes too.
+    _closing: tokio::sync::oneshot::Sender<()>,
+}
+
+pub(crate) fn spawn(future: impl Future<Output = ()> + 'static) {
+    be_wasm_ops::guest::spawn(future);
+}
+
+fn headers(headers: &[(String, String)]) -> Vec<Header> {
+    headers
+        .iter()
+        .map(|(name, value)| Header {
+            name: name.clone(),
+            value: value.clone(),
+        })
+        .collect()
+}
+
+/// Whatever the host answers, a request either answered or failed.
+async fn fetch(request: Request) -> Result<be_wasm_capabilities_api::net::Response, Failure> {
+    net::fetch(request)
+        .await
+        .unwrap_or_else(|error| Err(Failure::Failed(format!("the host answered {error:?}"))))
+}
+
+/// Posts `body` to `url`, sending the cookies a browser keeps for the server's origin (the
+/// gateway's; guides/hosting.md), and answers the frames of the answer.
+pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+    let answered = fetch(Request {
+        method: "POST".to_owned(),
+        url: url.to_owned(),
+        headers: Vec::new(),
+        body: body.to_vec(),
+        limit: u64::MAX,
+        cookies: true,
+    })
+    .await
+    .map_err(|failure| describe(&failure))?;
+    if answered.status != 200 {
+        return Err(format!(
+            "the server answered {}: {}",
+            answered.status,
+            String::from_utf8_lossy(&answered.body)
+        ));
+    }
+    super::frames(&answered.body)
+}
+
+/// The longest refusal read to describe a failed request.
+const REFUSAL_BYTES: usize = 16 * 1024;
+
+/// Sends one `method` request to `url` and answers the body of a 2xx answer, refusing one longer
+/// than `limit`.
+pub(crate) async fn request(
+    method: &str,
+    url: &str,
+    headers_sent: &[(String, String)],
+    body: &[u8],
+    limit: usize,
+) -> Result<Vec<u8>, crate::http::Error> {
+    use crate::http::Error;
+    let answered = fetch(Request {
+        method: method.to_owned(),
+        url: url.to_owned(),
+        headers: headers(headers_sent),
+        body: body.to_vec(),
+        limit: u64::try_from(limit).unwrap_or(u64::MAX),
+        cookies: false,
+    })
+    .await
+    .map_err(|failure| match failure {
+        Failure::TooLarge => Error::TooLarge { limit },
+        Failure::Invalid(why) => Error::Invalid(why),
+        Failure::Failed(why) => Error::Failed(why),
+    })?;
+    if (200..300).contains(&answered.status) {
+        return Ok(answered.body);
+    }
+    let message = &answered.body[..answered.body.len().min(REFUSAL_BYTES)];
+    Err(Error::from_status(
+        answered.status,
+        String::from_utf8_lossy(message).trim().to_owned(),
+    ))
+}
+
+pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), String> {
+    if !url.starts_with("ws://") && !url.starts_with("wss://") {
+        return Err(format!("a guest speaks only websockets, not {url}"));
+    }
+    let mut sent = Vec::new();
+    if let Some(header) = crate::authorization(url) {
+        sent.push(Header {
+            name: "be3-gateway-authorization".to_owned(),
+            value: header,
+        });
+    }
+    let socket = Rc::new(net::Socket::new(url.to_owned(), sent));
+    socket
+        .opened()
+        .await
+        .map_err(|error| format!("the host answered {error:?}"))??;
+    let (hearing, heard) = tokio::sync::mpsc::unbounded_channel();
+    let (closing, mut closed) = tokio::sync::oneshot::channel::<()>();
+    let listening = Rc::clone(&socket);
+    spawn(async move {
+        loop {
+            let next = std::pin::pin!(listening.next());
+            let frame = match futures_util::future::select(next, &mut closed).await {
+                futures_util::future::Either::Left((Ok(Ok(Some(bytes))), _)) => Frame::Binary(bytes),
+                futures_util::future::Either::Left(_) => Frame::Closed,
+                futures_util::future::Either::Right(_) => return,
+            };
+            let closed = matches!(frame, Frame::Closed);
+            if hearing.send(frame).is_err() || closed {
+                return;
+            }
+        }
+    });
+    Ok((
+        Writer(socket),
+        Reader {
+            heard,
+            _closing: closing,
+        },
+    ))
+}
+
+impl Writer {
+    pub(crate) async fn send(&mut self, bytes: Vec<u8>) -> Result<(), String> {
+        self.0
+            .send(bytes)
+            .await
+            .map_err(|error| format!("the host answered {error:?}"))?
+    }
+}
+
+impl Reader {
+    pub(crate) async fn next(&mut self) -> Option<Frame> {
+        Some(self.heard.recv().await.unwrap_or(Frame::Closed))
+    }
+}
+
+fn describe(failure: &Failure) -> String {
+    match failure {
+        Failure::TooLarge => "the answer was too large".to_owned(),
+        Failure::Invalid(why) | Failure::Failed(why) => why.clone(),
+    }
+}

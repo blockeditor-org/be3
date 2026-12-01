@@ -1,0 +1,6 @@
+{
+  "id": "be3.block-client-guest-testing",
+  "name": "Block client guest testing",
+  "version": "0.1.0",
+  "entry_point": "block-client.wasm"
+}

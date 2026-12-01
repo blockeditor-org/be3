@@ -169,7 +169,48 @@ mod real {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+/// In a guest (crates/be-block-client in the block stack's instance), sleeping is the
+/// `timers` capability its spawner granted it, on the monotonic clock WASI reads to it.
+#[cfg(be_guest)]
+mod real {
+    use std::{future::Future, pin::Pin, sync::OnceLock, time::Duration};
+
+    pub(super) type Sleep = Pin<Box<dyn Future<Output = ()>>>;
+
+    /// The monotonic clock in nanoseconds, as WASI reads it and `sleep-until` counts on.
+    fn monotonic() -> u64 {
+        #[link(wasm_import_module = "wasi_snapshot_preview1")]
+        unsafe extern "C" {
+            fn clock_time_get(clock: u32, precision: u64, time: *mut u64) -> u16;
+        }
+        const MONOTONIC: u32 = 1;
+        let mut time = 0;
+        // Writes the time into `time`, which outlives the call.
+        // unsafe(ffi)
+        unsafe { clock_time_get(MONOTONIC, 1, &mut time) };
+        time
+    }
+
+    fn origin() -> u64 {
+        static ORIGIN: OnceLock<u64> = OnceLock::new();
+        *ORIGIN.get_or_init(monotonic)
+    }
+
+    pub(super) fn now() -> Duration {
+        Duration::from_nanos(monotonic().saturating_sub(origin()))
+    }
+
+    pub(super) fn sleep_until(at: Duration) -> Sleep {
+        let until = origin().saturating_add(u64::try_from(at.as_nanos()).unwrap_or(u64::MAX));
+        let slept = be_wasm_capabilities_api::guest::timers::sleep_until(until);
+        // A sleep its host refused or canceled ends as one that fired: whoever waits looks again.
+        Box::pin(async move {
+            let _ = slept.await;
+        })
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", not(be_guest)))]
 mod real {
     use std::{
         future::Future,
