@@ -80,6 +80,31 @@ impl ServingHost for Outside {
         be_host_base::platform::open_link(url)
     }
 
+    fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker {
+        let picker = crate::picker_request(instance).unwrap_or_default();
+        be_sdk_api::OpenPicker {
+            filter: picker.filter,
+            parent: picker.parent,
+            sheet: picker.sheet,
+        }
+    }
+
+    fn export_request(&self, instance: EditorInstanceId) -> Option<be_sdk_api::ExportRequest> {
+        crate::export_request(instance)
+    }
+
+    fn page_origin(&self) -> String {
+        super::page_origin()
+    }
+
+    fn host_draws_palette(&self) -> bool {
+        crate::host_draws_palette()
+    }
+
+    fn hosting(&self, block: Uuid) -> be_sdk_api::blocks::HostingHere {
+        super::hosting_of(block)
+    }
+
     fn is_shell(&self, instance: EditorInstanceId) -> bool {
         self.shell == Some(instance)
     }

@@ -3223,6 +3223,11 @@ Each step lands on its own.
            renaming field paths alone.
          - 5e2a2. Built: `InstanceState` is `Serving`'s, held in each instance's
            `InstanceBlocks` (`InstanceBlocks::state`) in place of `Instance::state`.
+         - 5e2a3. Built: what a pass opens an instance with and tells it (its opening, what
+           waited for it, editable, members, hosting and host channel, its watches' answers, the
+           focus, presenting and the published interfaces) is `Serving::tell`, handed what only
+           the screens know (`Telling`); `ServingHost` gains what the opening reads of the host
+           (`picker`, `export_request`, `page_origin`, `host_draws_palette`, `hosting`).
        - 5e2b. `Forwarded` (the relayed `Wire` and that part) moves into be-host-blocks.
        - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
          `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.

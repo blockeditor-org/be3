@@ -18,9 +18,11 @@ mod blocks;
 mod network;
 mod services;
 mod state;
+mod telling;
 
 pub use blocks::Translate;
 pub use state::{ArtifactState, Focus, InstanceState};
+pub use telling::Telling;
 
 #[derive(Clone, Copy)]
 pub struct EditorBlock {
@@ -167,6 +169,16 @@ pub trait ServingHost {
     fn file_saver(&self) -> FileSaver;
     /// Opens a link in the person's browser.
     fn open_link(&self, url: &str) -> Result<(), String>;
+    /// What the picker `instance` opens as picks from (`opening-kind.picker`).
+    fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker;
+    /// What the Export dialog `instance` runs, once asked (`opening-kind.export`).
+    fn export_request(&self, instance: EditorInstanceId) -> Option<be_sdk_api::ExportRequest>;
+    /// The origin of the page the host runs in, empty natively.
+    fn page_origin(&self) -> String;
+    /// Whether the host draws the command palette, not the app.
+    fn host_draws_palette(&self) -> bool;
+    /// Whether this device hosts `block` (`editor-event.hosting`).
+    fn hosting(&self, block: Uuid) -> be_sdk_api::blocks::HostingHere;
     /// Whether `instance` is the shell.
     fn is_shell(&self, instance: EditorInstanceId) -> bool;
     /// The shell said whether it lays out as on a phone.
