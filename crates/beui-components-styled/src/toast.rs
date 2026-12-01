@@ -7,9 +7,7 @@ use crate::scroll::scroll_style;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::tokens::{Movement, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{
-    Edge, Picture, TOAST_DURATION, Toast, ToastAction, ToastHandle,
-};
+use beui_components_unstyled::{Edge, Picture, TOAST_DURATION, Toast, ToastAction, ToastHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
@@ -89,7 +87,9 @@ fn ToastsHidden(hidden: Memo<usize>, on_more: Callback<()>) -> NodeId {
     match on_more.is_empty() {
         true => card,
         false => view! {
-            <unstyled::Button @test_id="toasts.more.open" on_click={on_more}>{card}</unstyled::Button>
+            <unstyled::Button @test_id="toasts.more.open" on_click={on_more}>
+                {card}
+            </unstyled::Button>
         },
     }
 }

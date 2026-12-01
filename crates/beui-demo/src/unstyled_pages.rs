@@ -79,7 +79,9 @@ fn PressCounter() -> NodeId {
     let label = create_memo(move || format!("Pressed {} times", presses.get()));
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <unstyled::Button on_click={move || presses.update(|count| *count += 1)}>|handle: ButtonHandle| {
+            <unstyled::Button
+                on_click={move || presses.update(|count| *count += 1)}
+            >|handle: ButtonHandle| {
                 let fill = create_memo(move || match (handle.active.get(), handle.hovered.get()) {
                     (true, _) => ColorRole::Pressed,
                     (false, true) => ColorRole::Hover,

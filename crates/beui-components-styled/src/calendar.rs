@@ -128,7 +128,11 @@ fn HeaderToggle(
     on_click: Callback<()>,
 ) -> NodeId {
     view! {
-        <unstyled::Button label={name} expanded={open} on_click={on_click}>|button: unstyled::ButtonHandle|
+        <unstyled::Button
+            label={name}
+            expanded={open}
+            on_click={on_click}
+        >|button: unstyled::ButtonHandle|
             <ButtonFace
                 handle={unstyled::ButtonHandle { label, ..button }}
                 variant=ButtonVariant::Ghost
