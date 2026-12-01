@@ -586,7 +586,10 @@ names the organization's head in its signed record (`EscrowKey::head`).
   itself (a revocation, a downgrade, a closing, a sign-out: `Peer::appended`,
   `KeyBook::appended`) outdates the epochs before it here at once: until a log
   checked here holds it, every epoch that log judges is outdated, the log is
-  read again before each seal, and one served short of it is withheld. So a
+  read again before each seal, and one served short of it is withheld. Each
+  log awaits every such lowering until one log checked here holds them all,
+  not only the latest: answers arrive in any order, and a log holding one need
+  not hold another. So a
   manager never seals on by the log it read before signing the lowering, even if
   key work leaves the rotation out. What it awaits is kept with the refs
   (`refs::Table::Awaited`, `Peer::keep_awaited`), so a restart withholds the
@@ -626,11 +629,9 @@ names the organization's head in its signed record (`EscrowKey::head`).
   longer following) it leaves the unsure row of every log it lowers; one a read
   shows landed is awaited in each of those other logs first, as when a write's
   answer arrives (`Peer::appended`), with `unsure_rows` held, so a read of one
-  of them answered next is still withheld if served without it. It never takes
-  the place of a lowering awaited there already (`KeyBook::landed`), which was
-  answered after it was sent and so is the newer: a log holding the older one
-  need not hold the newer. Nor does noting it clear another log's unsure row,
-  which may keep lowerings of its own for that log's read to settle. The person,
+  of them answered next is still withheld if served without it, beside
+  whatever else that log awaits. Noting it clears another log's unsure row
+  only when no mark holds it and it keeps no lowering of its own to send. The person,
   told the change failed when its answer was lost, is told how it
   ended, for each of those logs, and for the organization when it changes who
   is in it: it went through after all, or did not and needs
