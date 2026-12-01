@@ -476,18 +476,7 @@ impl Root {
     /// (`Children::keyboard`), with the layers just drawn, `drawn`: what the layers it moved
     /// from and to hear.
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
-        let (focused, own) = match self.embedding.borrow().focused(None) {
-            Some(layer) => (
-                Some(layer.id),
-                matches!(layer.surface, be_lib_layers::Surface::Root(_)),
-            ),
-            None => (None, false),
-        };
-        // While a surface of the root's own has it (its palette, a dialog), the asks wait: the
-        // keyboard goes where they say once it is back, as a block quick open opened asks for it.
-        if own {
-            return Vec::new();
-        }
+        let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
         let moved = self
             .with_children(|children| children.keyboard(focused, &|layer| drawn.contains(&layer)))
             .flatten();
