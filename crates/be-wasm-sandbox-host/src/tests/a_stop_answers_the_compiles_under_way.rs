@@ -12,7 +12,7 @@ fn a_stop_answers_the_compiles_under_way() {
         compiling,
         Box::new(move |id: &Result<ModuleId, String>| {
             *answered.borrow_mut() = Some(id.clone().map(|_| ()));
-            (1, Outcome::Ok(Vec::new()))
+            (1, Outcome::Ok(Vec::new().into()))
         }),
     ));
 

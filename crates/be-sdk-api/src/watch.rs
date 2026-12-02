@@ -72,24 +72,24 @@ impl<T> Watch<T> {
 impl<T: be_wasm_schema::Encode> Watch<T> {
     pub fn change(&mut self, connection: &mut Connection, change: impl FnOnce(Option<T>) -> T) {
         self.held = Some(change(self.held.take()));
-        self.answer(connection, |value| Outcome::Ok(wire::encode::<wire::Schema, T>(&value)));
+        self.answer(connection, |value| Outcome::Ok(wire::encode::<wire::Schema, T>(&value).into()));
     }
 
     pub fn next(&mut self, connection: &mut Connection, reply: Reply<T, wire::Schema>) {
         self.wait(connection, reply.into_op());
-        self.answer(connection, |value| Outcome::Ok(wire::encode::<wire::Schema, T>(&value)));
+        self.answer(connection, |value| Outcome::Ok(wire::encode::<wire::Schema, T>(&value).into()));
     }
 }
 
 impl Watch<Encoded> {
     pub fn set(&mut self, connection: &mut Connection, value: Vec<u8>) {
         self.held = Some(Encoded(value));
-        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes));
+        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes.into()));
     }
 
     pub fn next_encoded(&mut self, connection: &mut Connection, next: OpId) {
         self.wait(connection, next);
-        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes));
+        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes.into()));
     }
 
     pub fn end(&mut self, connection: &mut Connection) {

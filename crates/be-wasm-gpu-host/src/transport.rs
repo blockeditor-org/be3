@@ -26,8 +26,11 @@ pub fn host_receive(caller: &mut impl Transported, pointer: u32, capacity: u32) 
     if needed as u32 > capacity {
         return needed as i64;
     }
-    let frame = caller.transport().inbox.pop_front().unwrap_or_default();
-    if let Err(message) = caller.write(pointer, &frame) {
+    let mut frame = caller.transport().inbox.pop_front().unwrap_or_default();
+    let written = caller.write(pointer, &frame);
+    // Copied into the guest, it lives on only there: it may hold a secret.
+    be_wasm_ops::scrub(&mut frame);
+    if let Err(message) = written {
         caller.refuse(format!("host_receive: {message}"));
     }
     needed as i64

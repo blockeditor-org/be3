@@ -1887,7 +1887,7 @@ impl Generator {
                 quote! {
                     let future = #call;
                     ::be_wasm_ops::guest::Serve::Later(::std::boxed::Box::pin(async move {
-                        ::be_wasm_ops::Outcome::Ok(::be_wasm_ops::wire::encode::<#encoding, _>(&future.await))
+                        ::be_wasm_ops::Outcome::Ok(::be_wasm_ops::wire::encode::<#encoding, _>(&future.await).into())
                     }))
                 }
             };
