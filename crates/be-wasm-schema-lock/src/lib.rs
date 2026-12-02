@@ -690,7 +690,9 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
                 match &variant.fields {
                     syn::Fields::Unit => {}
                     syn::Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
-                        portable(&unnamed.unnamed[0].ty, &of)?;
+                        if schema_with(&unnamed.unnamed[0].attrs).is_none() {
+                            portable(&unnamed.unnamed[0].ty, &of)?;
+                        }
                     }
                     syn::Fields::Unnamed(_) => {
                         return Err(format!(

@@ -382,6 +382,36 @@ via_number! {
     isize => i32, i64;
 }
 
+/// What holds a type written as another (`Option`, `Vec`, a range) is written as the same holder
+/// of that other type: `#[schema(with = Option<u64>)] at: Option<usize>`.
+impl<T, V: Via<T>> Via<Option<T>> for Option<V> {
+    fn to(value: &Option<T>) -> Result<Self, Error> {
+        value.as_ref().map(V::to).transpose()
+    }
+    fn into_value(self) -> Result<Option<T>, Error> {
+        self.map(V::into_value).transpose()
+    }
+}
+
+impl<T, V: Via<T>> Via<Vec<T>> for Vec<V> {
+    fn to(value: &Vec<T>) -> Result<Self, Error> {
+        value.iter().map(V::to).collect()
+    }
+    fn into_value(self) -> Result<Vec<T>, Error> {
+        self.into_iter().map(V::into_value).collect()
+    }
+}
+
+/// A range as its start and end: `#[schema(with = (u64, u64))] span: Range<usize>`.
+impl<T, V: Via<T>> Via<std::ops::Range<T>> for (V, V) {
+    fn to(value: &std::ops::Range<T>) -> Result<Self, Error> {
+        Ok((V::to(&value.start)?, V::to(&value.end)?))
+    }
+    fn into_value(self) -> Result<std::ops::Range<T>, Error> {
+        Ok(V::into_value(self.0)?..V::into_value(self.1)?)
+    }
+}
+
 /// The first of `T`'s examples, if it has one.
 pub fn example<T: Encode>(depth: u32) -> Option<T> {
     T::examples(depth).into_iter().next()

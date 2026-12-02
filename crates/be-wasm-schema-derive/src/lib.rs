@@ -288,22 +288,49 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     }
                     Fields::Unnamed(fields) => {
                         let inner = &fields.unnamed[0].ty;
+                        // `#[schema(with = Via)]` on the held value: written as `Via`.
+                        let via = schema_with(&fields.unnamed[0].attrs);
+                        let wire = via.as_ref().unwrap_or(inner);
                         if frozen {
-                            checks.frozen(inner, &within);
+                            checks.frozen(wire, &within);
                         }
-                        encode_arms.push(quote!(Self::#ident(held) => w.field(#key, held),));
-                        decode_arms.push(quote! {
-                            #id => Ok(Self::#ident(
-                                <#inner as #s::Decode<#de>>::decode(value)
-                                    .map_err(|error| error.within(#within))?,
-                            )),
-                        });
-                        examples.push(quote! {
-                            if let Some(held) = #s::example::<#inner>(depth) {
-                                __all.push(Self::#ident(held));
+                        match &via {
+                            Some(via) => {
+                                encode_arms.push(quote! {
+                                    Self::#ident(held) => w.field(#key, &<#via as #s::Via<#inner>>::to(held)?),
+                                });
+                                decode_arms.push(quote! {
+                                    #id => Ok(Self::#ident(
+                                        <#via as #s::Decode<#de>>::decode(value)
+                                            .and_then(<#via as #s::Via<#inner>>::into_value)
+                                            .map_err(|error| error.within(#within))?,
+                                    )),
+                                });
+                                examples.push(quote! {
+                                    if let Some(held) = <#via as #s::Encode>::examples(depth)
+                                        .into_iter()
+                                        .find_map(|held| <#via as #s::Via<#inner>>::into_value(held).ok())
+                                    {
+                                        __all.push(Self::#ident(held));
+                                    }
+                                });
                             }
-                        });
-                        quote!(<#inner as #s::Encode>::describe(d))
+                            None => {
+                                encode_arms.push(quote!(Self::#ident(held) => w.field(#key, held),));
+                                decode_arms.push(quote! {
+                                    #id => Ok(Self::#ident(
+                                        <#inner as #s::Decode<#de>>::decode(value)
+                                            .map_err(|error| error.within(#within))?,
+                                    )),
+                                });
+                                examples.push(quote! {
+                                    if let Some(held) = #s::example::<#inner>(depth) {
+                                        __all.push(Self::#ident(held));
+                                    }
+                                });
+                            }
+                        }
+                        quote!(<#wire as #s::Encode>::describe(d))
                     }
                     Fields::Named(fields) => {
                         let nested = entry_named(&entries, &format!("{type_name}#{ident}"));
