@@ -2,7 +2,9 @@ use super::*;
 
 /// Work that takes some real time on any machine.
 fn work() -> u64 {
-    (0..1_000_000u64).fold(0, |sum, value| std::hint::black_box(sum ^ value.wrapping_mul(31)))
+    (0..1_000_000u64).fold(0, |sum, value| {
+        std::hint::black_box(sum ^ value.wrapping_mul(31))
+    })
 }
 
 fn layout_of_a_frame() -> PerformanceTimings {

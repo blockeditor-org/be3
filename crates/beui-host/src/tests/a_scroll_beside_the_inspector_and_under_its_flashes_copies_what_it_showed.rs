@@ -43,8 +43,7 @@ fn a_scroll_beside_the_inspector_and_under_its_flashes_copies_what_it_showed() {
         harness.frame(vec![Input::PointerMoved(scroll.center())]);
         harness.frame(Vec::new());
         for step in 0..4 {
-            let output =
-                harness.frame(vec![Input::Scroll(ScrollDelta::Pixels(vec2(0.0, -25.0)))]);
+            let output = harness.frame(vec![Input::Scroll(ScrollDelta::Pixels(vec2(0.0, -25.0)))]);
             let main = output.main();
             let moved = main
                 .moved
@@ -76,7 +75,10 @@ fn a_scroll_beside_the_inspector_and_under_its_flashes_copies_what_it_showed() {
                 "step {step} (flashing {flashing}) draws its flashes: {flashes:?}"
             );
             for flash in flashes {
-                for needed in [flash.intersect(to), flash.intersect(from).translate(moved.by)] {
+                for needed in [
+                    flash.intersect(to),
+                    flash.intersect(from).translate(moved.by),
+                ] {
                     let missed: Vec<Rect> = needed
                         .subtract(main.damage.rects())
                         .into_iter()

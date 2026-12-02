@@ -59,7 +59,10 @@ fn a_scroll_reaches_the_painter_as_a_move() {
     };
     let (region, shift) = surface::planned(moved, (40, 60), 1.0)
         .expect("a view 60 pixels tall copies the rows that stay in it");
-    assert!(region.is_some_and(|region| region.is_empty()), "with nothing else to paint");
+    assert!(
+        region.is_some_and(|region| region.is_empty()),
+        "with nothing else to paint"
+    );
     assert_eq!(
         shift,
         Some(Moved {

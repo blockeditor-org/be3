@@ -21,7 +21,10 @@ fn a_shape_the_copy_carried_by_a_whole_move_is_the_same_as_the_one_laid_out_ther
     let landed = Rect::from_min_max(pos2(16.0, 280.0), pos2(374.0, 702.0));
     let carried = placed_shape(&line(599.0 + 8.52), by, Rect::EVERYTHING);
     let laid_out = line(501.0 + 8.52);
-    assert!(!carried.same_look(&laid_out), "the two places differ in their last bits");
+    assert!(
+        !carried.same_look(&laid_out),
+        "the two places differ in their last bits"
+    );
     assert!(moved_same(&carried, &laid_out, landed));
     assert!(!moved_same(&carried, &line(502.0 + 8.52), landed));
 }

@@ -16,7 +16,11 @@ fn disposing_a_scope_frees_what_it_owns() {
     assert!(selected.is_selected(&2));
     assert_eq!(crate::arena::live_values(), before + 5);
     scope.dispose();
-    assert_eq!(crate::arena::live_values(), before, "the scope's values are freed");
+    assert_eq!(
+        crate::arena::live_values(),
+        before,
+        "the scope's values are freed"
+    );
     assert!(!count.is_alive() && !doubled.is_alive());
     let read = catch_unwind(AssertUnwindSafe(|| count.get()));
     assert!(read.is_err(), "a freed signal cannot be read");

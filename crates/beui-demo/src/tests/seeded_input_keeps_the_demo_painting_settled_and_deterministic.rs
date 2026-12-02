@@ -46,7 +46,11 @@ fn seeded_input_keeps_the_demo_painting_settled_and_deterministic() {
             live,
             "seed {seed} left reactive values alive after its document was dropped"
         );
-        assert_eq!(first.len(), second.len(), "seed {seed} drew a different number of frames");
+        assert_eq!(
+            first.len(),
+            second.len(),
+            "seed {seed} drew a different number of frames"
+        );
         for (index, (frame, second)) in first.iter().zip(&second).enumerate() {
             // A window's id is unique in the process, so the second run's windows have other
             // ids, and a page that shows one (an overlay's properties) draws other text there:
@@ -54,7 +58,12 @@ fn seeded_input_keeps_the_demo_painting_settled_and_deterministic() {
             let ids_shown = [index.checked_sub(1), Some(index)]
                 .into_iter()
                 .flatten()
-                .any(|shown| first[shown].shapes.iter().any(|shape| window_id(shape).is_some()));
+                .any(|shown| {
+                    first[shown]
+                        .shapes
+                        .iter()
+                        .any(|shape| window_id(shape).is_some())
+                });
             if let Some(differs) = frame.differs(second, ids_shown) {
                 panic!("seed {seed}'s frame {index} differs between two runs in {differs}");
             }
@@ -137,7 +146,10 @@ impl Traced {
             ));
         }
         if self.damage != other.damage && !ids_shown {
-            return Some(format!("its damage: {:?} and {:?}", self.damage, other.damage));
+            return Some(format!(
+                "its damage: {:?} and {:?}",
+                self.damage, other.damage
+            ));
         }
         if self.moved != other.moved {
             return Some(format!("its move: {:?} and {:?}", self.moved, other.moved));
@@ -207,7 +219,15 @@ fn same_across_runs(shape: &beui::native::Shape, other: &beui::native::Shape) ->
             rotation,
             clip,
         } => Some((
-            (*rect, *source, *tint, *corner_radius, *smooth, *rotation, *clip),
+            (
+                *rect,
+                *source,
+                *tint,
+                *corner_radius,
+                *smooth,
+                *rotation,
+                *clip,
+            ),
             image.clone(),
         )),
         _ => None,

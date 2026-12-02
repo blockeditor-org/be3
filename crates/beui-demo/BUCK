@@ -14,15 +14,17 @@ cargo_binary(name = "native")
 # snapshots/. `-c beui.fuzz_seeds=N -c beui.fuzz_steps=M` compiles the seeded
 # input test in with more seeds and steps, `-c beui.fuzz_seed=N` with one seed
 # (guides/beui/core.md, Seeded input).
-app_tests(env = {
-    name: value
-    for name, value in [
-        ("BEUI_FUZZ_SEED", read_config("beui", "fuzz_seed", "")),
-        ("BEUI_FUZZ_SEEDS", read_config("beui", "fuzz_seeds", "")),
-        ("BEUI_FUZZ_STEPS", read_config("beui", "fuzz_steps", "")),
-    ]
-    if value
-})
+app_tests(
+    env = {
+        name: value
+        for name, value in [
+            ("BEUI_FUZZ_SEED", read_config("beui", "fuzz_seed", "")),
+            ("BEUI_FUZZ_SEEDS", read_config("beui", "fuzz_seeds", "")),
+            ("BEUI_FUZZ_STEPS", read_config("beui", "fuzz_steps", "")),
+        ]
+        if value
+    }
+)
 
 # Headless for an agent to drive: guides/running/drive.md.
 headless(

@@ -944,8 +944,16 @@ impl Renderer {
             .flat_map(|composition| composition.roots());
         for texture in std::iter::once(texture).chain(roots) {
             let (from, to) = (from.map(|value| value as f32), to.map(|value| value as f32));
-            encoder.copy_texture_to_texture(at(texture, from[0], from[1]), at(scratch, 0.0, 0.0), extent);
-            encoder.copy_texture_to_texture(at(scratch, 0.0, 0.0), at(texture, to[0], to[1]), extent);
+            encoder.copy_texture_to_texture(
+                at(texture, from[0], from[1]),
+                at(scratch, 0.0, 0.0),
+                extent,
+            );
+            encoder.copy_texture_to_texture(
+                at(scratch, 0.0, 0.0),
+                at(texture, to[0], to[1]),
+                extent,
+            );
         }
         Some(to)
     }

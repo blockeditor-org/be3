@@ -53,7 +53,8 @@ fn a_scrolled_window_is_copied_on_the_screen_and_shows_what_a_full_repaint_would
     let (commands, damage) = screen.draw(&gpu, &frame, &target);
     gpu.queue().submit([commands]);
     let damage = damage.expect("a scroll changes only part of the screen");
-    let landed = Rectangle::<i32, Physical>::new((0, 0).into(), (WIDTH as i32, HEIGHT as i32 - 6).into());
+    let landed =
+        Rectangle::<i32, Physical>::new((0, 0).into(), (WIDTH as i32, HEIGHT as i32 - 6).into());
     assert!(
         damage.iter().any(|rect| rect.contains_rect(landed)),
         "the display is told where the copy landed: {damage:?}"
@@ -85,5 +86,8 @@ fn a_scrolled_window_is_copied_on_the_screen_and_shows_what_a_full_repaint_would
     let (commands, _) = unmoved.draw(&gpu, &frame, &target);
     gpu.queue().submit([commands]);
     let unmoved = unmoved.capture(&gpu).expect("the screen reads back");
-    assert!(unmoved.rgba != whole.rgba, "the test tells a copy from no copy");
+    assert!(
+        unmoved.rgba != whole.rgba,
+        "the test tells a copy from no copy"
+    );
 }

@@ -943,9 +943,7 @@ impl Context {
                     None,
                 ),
                 false => match shown.moved {
-                    Some(moved) if moved.whole_pixels(window_scale) => {
-                        (shown.damage, Some(moved))
-                    }
+                    Some(moved) if moved.whole_pixels(window_scale) => (shown.damage, Some(moved)),
                     Some(moved) => (shown.damage.union(moved.to().into()), None),
                     None => (shown.damage, None),
                 },
@@ -2171,7 +2169,9 @@ impl Others {
     fn layers(&mut self, layers: &[Layer], roots: &[Rc<Display>], area: Rect) {
         for layer in layers {
             match layer {
-                Layer::Display(_, display) if roots.iter().any(|root| Rc::ptr_eq(root, display)) => {
+                Layer::Display(_, display)
+                    if roots.iter().any(|root| Rc::ptr_eq(root, display)) =>
+                {
                     self.passed = true;
                 }
                 // A group around the moved document: what it does to the document applies to
@@ -2191,7 +2191,12 @@ impl Others {
     }
 
     fn display(&mut self, display: &Display, at: Vec2, clip: Rect, area: Rect) {
-        if display.bounds.translate(at).intersect(clip).intersects(area) {
+        if display
+            .bounds
+            .translate(at)
+            .intersect(clip)
+            .intersects(area)
+        {
             self.parts(display, &display.parts, at, clip, area);
         }
     }

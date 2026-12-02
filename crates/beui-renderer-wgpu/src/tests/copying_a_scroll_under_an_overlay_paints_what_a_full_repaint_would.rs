@@ -120,5 +120,8 @@ fn copying_a_scroll_under_an_overlay_paints_what_a_full_repaint_would() {
             }
         }
     }
-    assert_eq!(moves, 3, "each scroll copies what it already showed, overlay and all");
+    assert_eq!(
+        moves, 3,
+        "each scroll copies what it already showed, overlay and all"
+    );
 }

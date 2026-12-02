@@ -57,7 +57,10 @@ fn a_scroll_by_part_of_a_pixel_at_the_screens_scale_is_painted_again_not_copied(
     });
     scrolled.damage = Rect::from_min_max(pos2(0.0, size.y - 5.0), pos2(size.x, size.y)).into();
     mirrored.change(&scrolled, Color32::BLACK);
-    assert!(mirrored.moved.is_none(), "a move by part of a pixel is not copied");
+    assert!(
+        mirrored.moved.is_none(),
+        "a move by part of a pixel is not copied"
+    );
     mirrored.prepare(&gpu, &scrolled);
     let (commands, _) = mirrored.draw(&gpu, &frame, &target);
     gpu.queue().submit([commands]);

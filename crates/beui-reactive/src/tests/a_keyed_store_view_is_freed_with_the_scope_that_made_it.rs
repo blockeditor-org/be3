@@ -13,7 +13,11 @@ fn a_keyed_store_view_is_freed_with_the_scope_that_made_it() {
     scope.dispose();
     flush();
     assert_eq!(store.views(), 0, "the store forgets the views");
-    assert_eq!(crate::arena::live_values(), before, "and their outputs are freed");
+    assert_eq!(
+        crate::arena::live_values(),
+        before,
+        "and their outputs are freed"
+    );
     store.set(3, 30);
 
     let scope = Scope::new();
