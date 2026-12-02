@@ -308,11 +308,15 @@ pub(crate) struct GraphState {
     known: RefCell<HashMap<Uuid, BlockInfo>>,
     revision: Cell<u64>,
     changed_queries: RefCell<BTreeSet<BlockQuery>>,
+    /// The queries whose blocks, or their order, changed since announced: a change to one block's
+    /// info alone (its name) is in `changed_blocks`, not here.
+    changed_orders: RefCell<BTreeSet<BlockQuery>>,
     changed_blocks: RefCell<BTreeSet<Uuid>>,
     pub(crate) changes: crate::state::ChangeFlags,
     ready: RefCell<Option<Rc<dyn Fn() -> bool>>>,
     commands: RefCell<Vec<GraphCommand>>,
     on_query: Callbacks<BlockQuery, dyn Fn()>,
+    on_order: Callbacks<BlockQuery, dyn Fn()>,
     on_info: Callbacks<Uuid, dyn Fn()>,
 }
 
@@ -331,6 +335,7 @@ impl GraphState {
 
     fn announce(&self) {
         let queries = std::mem::take(&mut *self.changed_queries.borrow_mut());
+        let orders = std::mem::take(&mut *self.changed_orders.borrow_mut());
         let blocks = std::mem::take(&mut *self.changed_blocks.borrow_mut());
         if queries.is_empty() && blocks.is_empty() {
             return;
@@ -340,6 +345,7 @@ impl GraphState {
             .on_query
             .of(&queries)
             .into_iter()
+            .chain(self.on_order.of(&orders))
             .chain(self.on_info.of(&blocks));
         for run in runs.collect::<Vec<_>>() {
             run();
@@ -401,6 +407,16 @@ impl GraphState {
     }
 
     pub(crate) fn set_result(&self, query: BlockQuery, blocks: Vec<BlockInfo>) {
+        let reordered = match self.results.borrow().get(&query) {
+            Some(Ok(was)) => {
+                was.len() != blocks.len()
+                    || was.iter().zip(&blocks).any(|(was, block)| was.id != block.id)
+            }
+            _ => true,
+        };
+        if reordered {
+            self.changed_orders.borrow_mut().insert(query);
+        }
         for block in &blocks {
             self.know(block.clone());
         }
@@ -420,6 +436,7 @@ impl GraphState {
             .borrow_mut()
             .insert(query, Err(Unready::Failed(error)));
         self.changed_queries.borrow_mut().insert(query);
+        self.changed_orders.borrow_mut().insert(query);
         self.changed();
     }
 
@@ -667,6 +684,21 @@ impl BlockWatch {
 
     pub fn on_change(&self, run: impl Fn() + 'static) -> Subscription {
         self.graph.on_query.add(self.query, Rc::new(run))
+    }
+
+    /// The ids of the blocks found, in order: what `read` finds, without their info.
+    pub fn ids(&self) -> Result<Vec<Uuid>, Unready> {
+        match self.graph.results.borrow().get(&self.query) {
+            Some(Ok(blocks)) => Ok(blocks.iter().map(|block| block.id).collect()),
+            Some(Err(unready)) => Err(unready.clone()),
+            None => Err(Unready::Loading),
+        }
+    }
+
+    /// Runs `run` when the blocks found, or their order, change, or the query fails: not when only
+    /// a found block's info changes, which `BlockGraph::on_info` tells of that block alone.
+    pub fn on_order_change(&self, run: impl Fn() + 'static) -> Subscription {
+        self.graph.on_order.add(self.query, Rc::new(run))
     }
 
     pub fn query(&self) -> BlockQuery {

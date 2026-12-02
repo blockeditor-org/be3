@@ -116,9 +116,14 @@ impl Blocks {
             }
             change.notify();
         });
+        let reordered = OwnedTrigger::new();
+        let reorder = reordered.handle();
+        let reorders = watch.on_order_change(move || reorder.notify());
         BlockList {
             _changes: changes,
+            _reorders: reorders,
             changed,
+            reordered,
             answered,
             watch,
         }
@@ -153,7 +158,10 @@ impl Blocks {
 
 pub struct BlockList {
     _changes: Subscription,
+    _reorders: Subscription,
     changed: OwnedTrigger,
+    /// Notified when the blocks found, or their order, change: not for a found block's info.
+    reordered: OwnedTrigger,
     /// Whether the graph answered: what a read waits on.
     answered: OwnedSource<()>,
     watch: Rc<BlockWatch>,
@@ -166,6 +174,16 @@ impl BlockList {
         self.changed.track();
         self.answered.get()?;
         ready(self.watch.read())
+    }
+
+    /// The ids of the blocks found, in order, waiting as `read` does: a reader that takes each
+    /// block's info from `Blocks::info` runs again only when the blocks or their order change,
+    /// and each block's reader only when that block's info does, so a rename touches one reader
+    /// (plans/file_tree_rows_by_key.md).
+    pub fn ids(&self) -> Ready<Vec<Uuid>> {
+        self.reordered.track();
+        self.answered.get()?;
+        ready(self.watch.ids())
     }
 
     pub fn query(&self) -> BlockQuery {
