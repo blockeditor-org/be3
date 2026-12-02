@@ -42,3 +42,16 @@ impl Presents {
         self.ahead.map(|at| at + REDRAW_WAIT)
     }
 }
+
+/// Whether a redraw at `now` runs a frame before presenting: unless the frame run ahead
+/// (`prepared`) is still current, which it is not once input arrived or an update came due
+/// (`next_update`) while the redraw was held back: a timer that came due then is drawn in this
+/// redraw, not a whole redraw later.
+pub(crate) fn redraw_runs_frame(
+    prepared: bool,
+    has_events: bool,
+    next_update: Option<Instant>,
+    now: Instant,
+) -> bool {
+    !prepared || has_events || next_update.is_some_and(|due| due <= now)
+}

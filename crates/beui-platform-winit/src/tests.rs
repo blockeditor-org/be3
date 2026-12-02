@@ -2,6 +2,7 @@ use super::*;
 
 mod a_held_field_turns_on_no_input_method_until_it_is_tapped;
 mod a_redraw_that_never_comes_holds_input_back_only_briefly;
+mod a_timer_due_while_a_redraw_is_held_is_drawn_in_that_redraw;
 mod input_waits_for_the_redraw_of_a_frame_run_ahead;
 mod a_key_is_named_by_its_layout_and_placed_by_its_evdev_code;
 mod the_context_menu_key_is_named_and_placed;
