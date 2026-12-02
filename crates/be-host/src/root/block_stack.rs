@@ -76,7 +76,7 @@ impl BlockStack {
         let asked = std::mem::take(&mut self.deferred).into_iter().chain(asked);
         for (id, command) in asked {
             if matches!(command, SecretCommand::CreateAgent(_))
-                && core.pending_organization_request.is_some()
+                && core.stack.pending_organization_request.is_some()
             {
                 self.deferred.push((id, command));
                 continue;
@@ -101,7 +101,11 @@ impl BlockStack {
         for (id, making) in std::mem::take(&mut self.making) {
             // The agent being made, by its account, once it is.
             let agent = match making {
-                Making::Agent => core.agent_created.as_ref().map(|(account, _)| *account),
+                Making::Agent => core
+                    .stack
+                    .agent_created
+                    .as_ref()
+                    .map(|(account, _)| *account),
                 _ => None,
             };
             match made(core, making) {
@@ -130,11 +134,11 @@ impl BlockStack {
     ) -> Result<Making, Option<CoreSecret>> {
         let making = match command {
             SecretCommand::InvitationLink(id) => {
-                let link = core.invitations.link_of(Uuid::from_bytes(id));
+                let link = core.stack.invitations.link_of(Uuid::from_bytes(id));
                 return Err(link.map(|link| CoreSecret::Link(Password::from(link))));
             }
             SecretCommand::RecoveryPhrase => {
-                let words = core.keys.recovery_view().words;
+                let words = core.stack.keys.recovery_view().words;
                 return Err((!words.is_empty())
                     .then(|| CoreSecret::Phrase(Password::from(words.join(" ")))));
             }
@@ -147,7 +151,7 @@ impl BlockStack {
                 Making::ContactLink
             }
             SecretCommand::CreateAgent(name) => {
-                core.agent_created = None;
+                core.stack.agent_created = None;
                 core.command(context, ui::UiCommand::CreateAgent(name));
                 Making::Agent
             }
@@ -170,17 +174,17 @@ fn made(core: &mut HostCore, making: Making) -> Option<Option<CoreSecret>> {
     let link = |made: Result<String, String>| made.ok().map(|link| CoreSecret::Link(link.into()));
     match making {
         Making::Invite => {
-            let made = core.invitations.made()?;
-            core.invitations.close_invite();
+            let made = core.stack.invitations.made()?;
+            core.stack.invitations.close_invite();
             Some(link(made))
         }
         Making::ContactLink => {
-            let made = core.contacts.made()?;
-            core.contacts.forget_link();
+            let made = core.stack.contacts.made()?;
+            core.stack.contacts.forget_link();
             Some(link(made))
         }
         Making::Agent => {
-            if let Some((_, created)) = core.agent_created.take() {
+            if let Some((_, created)) = core.stack.agent_created.take() {
                 return Some(Some(CoreSecret::Agent(AgentCredentials {
                     name: created.name.clone(),
                     bundle: Password::from(created.bundle(false)),
@@ -189,10 +193,13 @@ fn made(core: &mut HostCore, making: Making) -> Option<Option<CoreSecret>> {
                 })));
             }
             // Making it failed, why in the agents' error.
-            core.pending_organization_request.is_none().then_some(None)
+            core.stack
+                .pending_organization_request
+                .is_none()
+                .then_some(None)
         }
         Making::PairingCode => {
-            let unlock = core.keys.unlock_view(&core.account.name);
+            let unlock = core.stack.keys.unlock_view(&core.stack.account.name);
             match (unlock.code, unlock.error) {
                 (Some(code), _) => Some(Some(CoreSecret::Code(Password::from(code)))),
                 (None, Some(_)) => Some(None),
@@ -314,7 +321,7 @@ fn commands(command: CoreCommand) -> Vec<ui::UiCommand> {
 /// and, where that words it for the person, from what it words.
 fn view(core: &HostCore) -> CoreView {
     let shown = core.view();
-    let organization = core.organization.as_ref();
+    let organization = core.stack.organization.as_ref();
     CoreView {
         generation: 0,
         unsent: be_host_stack::unsent()
@@ -337,15 +344,15 @@ fn view(core: &HostCore) -> CoreView {
             ui::Screen::Organization => None,
         },
         // Listed with their companies while the root shows the accounts or the organizations.
-        accounts: core.book.rows(
-            core.signed_in.then_some(&core.account),
+        accounts: core.stack.book.rows(
+            core.stack.signed_in.then_some(&core.stack.account),
             |account| match shown.screen {
                 ui::Screen::Accounts | ui::Screen::Organizations => core.companies(account),
                 _ => Vec::new(),
             },
         ),
-        signing_in: core.book.signing_in_view(),
-        account_error: core.book.error.clone(),
+        signing_in: core.stack.book.signing_in_view(),
+        account_error: core.stack.book.error.clone(),
         organizations: OrganizationsArea {
             listed: match shown.organizations.state {
                 ui::OrganizationsState::Loading => OrganizationsListed::Loading,
@@ -407,10 +414,10 @@ fn view(core: &HostCore) -> CoreView {
                 })
                 .collect(),
         },
-        reauthenticating: core.reauth.as_ref().map(|reauth| Reauthenticating {
+        reauthenticating: core.stack.reauth.as_ref().map(|reauth| Reauthenticating {
             key: be_host_stack::accounts::account_key(&reauth.account),
             name: reauth.account.name.clone(),
-            busy: core.book.signing_in().is_some(),
+            busy: core.stack.book.signing_in().is_some(),
             error: reauth.error.clone(),
         }),
         discarding: core
@@ -420,11 +427,12 @@ fn view(core: &HostCore) -> CoreView {
                 PendingDestructiveAction::ChooseOrganization => DiscardReason::SwitchOrganization,
                 PendingDestructiveAction::Close => DiscardReason::Close,
             }),
-        invitations: core.invitations.root_area(),
-        members: core.members.root_area(core.account.id),
+        invitations: core.stack.invitations.root_area(),
+        members: core.stack.members.root_area(core.stack.account.id),
         agents: AgentsArea {
-            listed: core.agents_open && core.pending_organization_request.is_none(),
+            listed: core.stack.agents_open && core.stack.pending_organization_request.is_none(),
             agents: core
+                .stack
                 .agents
                 .iter()
                 .map(|agent| AgentRow {
@@ -432,14 +440,15 @@ fn view(core: &HostCore) -> CoreView {
                     name: agent.name.clone(),
                 })
                 .collect(),
-            busy: core.agents_open && core.pending_organization_request.is_some(),
+            busy: core.stack.agents_open && core.stack.pending_organization_request.is_some(),
             error: core
+                .stack
                 .agents_open
-                .then(|| core.organization_error.clone())
+                .then(|| core.stack.organization_error.clone())
                 .flatten(),
         },
-        contacts: core.contacts.root_area(),
-        share_links: core.share_links.root_area(),
+        contacts: core.stack.contacts.root_area(),
+        share_links: core.stack.share_links.root_area(),
         leaving: shown.leaving.as_ref().map(|leaving| Leaving {
             block: leaving.block.into_bytes(),
             name: leaving.name.clone(),

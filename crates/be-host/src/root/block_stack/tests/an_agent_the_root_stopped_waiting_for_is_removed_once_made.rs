@@ -16,12 +16,12 @@ fn an_agent_the_root_stopped_waiting_for_is_removed_once_made() {
         "the organization lists the agent just made"
     );
     assert!(
-        served.core.pending_organization_request.is_some(),
+        served.core.stack.pending_organization_request.is_some(),
         "the host asked to remove it as the root was answered"
     );
 
     served.until("the removal is answered", |served| {
-        served.core.pending_organization_request.is_none()
+        served.core.stack.pending_organization_request.is_none()
     });
     assert!(
         !served.lists("Unwanted"),
