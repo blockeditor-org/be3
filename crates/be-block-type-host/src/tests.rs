@@ -479,7 +479,7 @@ fn type_at_start(
 /// how the host ends a writer's task.
 struct Writing {
     serving: be_sdk_type_guest::Serving,
-    writer: Option<be_sdk_type_api::guest::host::PartWriter>,
+    writer: Option<be_sdk_type_api::host::guest::PartWriter>,
 }
 
 /// What `write_under` has a `Writing` module write.
@@ -518,7 +518,7 @@ impl be_sdk_type_guest::abi::Guest for Writing {
         _: bool,
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<be_sdk_type_guest::abi::Flow, String> {
-        use be_sdk_type_api::guest::host::PartWriter;
+        use be_sdk_type_api::host::guest::PartWriter;
         use be_sdk_type_api::ops::guest as ops;
         self.serving.step(inbound, outbound);
         let Some(told) = TOLD.take() else {

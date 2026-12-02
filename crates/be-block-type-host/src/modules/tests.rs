@@ -1,6 +1,6 @@
 use be_sdk_type_api::{
     Description, Plain, TypeInfo,
-    ops::{Connection, Incoming, Outcome, Side, method_id},
+    ops::{Connection, Incoming, Outcome, Side},
 };
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use uuid::Uuid;
@@ -14,7 +14,6 @@ mod a_module_that_says_hello_while_another_is_asked_is_still_registered;
 mod a_sleep_until_a_moment_a_held_clock_reached_ends_on_the_next_pass;
 mod every_module_that_registers_kinds_tells_the_host;
 
-const START: &str = "be3:block-type/replicas@0.1.0#start";
 
 fn types(content_type: Uuid) -> Vec<TypeInfo> {
     vec![TypeInfo {
@@ -54,8 +53,8 @@ impl Answering {
                 continue;
             };
             let method = started.method;
-            let outcome = if method == method_id(START) {
-                Outcome::returned(&types(self.content_type))
+            let outcome = if method == be_sdk_type_api::replicas::__args::REPLICAS_START {
+                Outcome::returned_as::<be_sdk_type_api::ops::wire::Schema, _>(&types(self.content_type))
             } else {
                 Outcome::Err(OpError::Unsupported)
             };
@@ -132,7 +131,6 @@ impl Guest for Late {
     }
 }
 
-const SLEEP_UNTIL: &str = "be3:block-type/host@0.1.0#sleep-until";
 /// Answers the host's start, then on its next step sleeps until the clock's start, which the
 /// held clock has long reached; woken from that, it sleeps until the end of time, which the host
 /// holds for it.
@@ -146,8 +144,8 @@ impl Sleeper {
     fn sleep_until(&mut self, at: u64) -> OpId {
         self.answering.connection.start(
             None,
-            method_id(SLEEP_UNTIL),
-            be_sdk_type_api::ops::encode(&at),
+            be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL,
+            be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostSleepUntilArgs { at }),
         )
     }
 }
@@ -173,9 +171,9 @@ impl Guest for Sleeper {
         }
         while let Some(event) = self.answering.connection.next_event() {
             match event {
-                Incoming::Started(started) if started.method == method_id(START) => {
+                Incoming::Started(started) if started.method == be_sdk_type_api::replicas::__args::REPLICAS_START => {
                     let connection = &mut self.answering.connection;
-                    connection.complete(started.op, Outcome::returned(&types(FIRST)));
+                    connection.complete(started.op, Outcome::returned_as::<be_sdk_type_api::ops::wire::Schema, _>(&types(FIRST)));
                 }
                 Incoming::Completed { op, .. } if Some(op) == self.sleep => {
                     self.sleep = Some(self.sleep_until(u64::MAX));
@@ -192,8 +190,6 @@ impl Guest for Sleeper {
         Ok(Flow::Running)
     }
 }
-const CLOCK: &str = "be3:block-type/host@0.1.0#clock";
-const ERROR: &str = "be3:block-type/host@0.1.0#error";
 /// Follows the host's clock, then sleeps until the moment it was last told; on the step its
 /// sleep ends it says, through `error`, which clock values reached it in that same step.
 struct Ticked {
@@ -230,12 +226,14 @@ impl Guest for Ticked {
         let (mut ticks, mut woke) = (Vec::new(), false);
         while let Some(event) = connection.next_event() {
             match event {
-                Incoming::Started(started) if started.method == method_id(START) => {
-                    connection.complete(started.op, Outcome::returned(&types(FIRST)));
+                Incoming::Started(started) if started.method == be_sdk_type_api::replicas::__args::REPLICAS_START => {
+                    connection.complete(started.op, Outcome::returned_as::<be_sdk_type_api::ops::wire::Schema, _>(&types(FIRST)));
                 }
                 Incoming::Yielded { op, item } if Some(op) == self.clock => {
                     connection.credit(op, 1, item.len() as u64);
-                    let now: u64 = be_sdk_type_api::ops::decode(&item).unwrap();
+                    let now: u64 =
+                        be_sdk_type_api::ops::wire::decode::<be_sdk_type_api::ops::wire::Schema, _>(&item)
+                            .unwrap();
                     self.told = Some(now);
                     ticks.push(now);
                 }
@@ -245,22 +243,24 @@ impl Guest for Ticked {
         }
         if self.steps == 1 {
             self.clock =
-                Some(connection.start(None, method_id(CLOCK), be_sdk_type_api::ops::encode(&())));
+                Some(connection.start(None, be_sdk_type_api::host::__args::HOST_CLOCK, be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostClockArgs {})));
             self.waker.wake();
         } else if self.sleep.is_none()
             && let Some(at) = self.told
         {
             self.sleep = Some(connection.start(
                 None,
-                method_id(SLEEP_UNTIL),
-                be_sdk_type_api::ops::encode(&at),
+                be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL,
+                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostSleepUntilArgs { at }),
             ));
         }
         if woke {
             let _ = connection.start(
                 None,
-                method_id(ERROR),
-                be_sdk_type_api::ops::encode(&format!("{ticks:?}")),
+                be_sdk_type_api::host::__args::HOST_ERROR,
+                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostErrorArgs {
+                    message: format!("{ticks:?}"),
+                }),
             );
         }
         outbound.extend(connection.take_outbound());

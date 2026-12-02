@@ -177,6 +177,8 @@ pub const UNREAD_ENTRIES: u32 = 100;
 
 /// A searchable document of a block's content (`BlockContent::search_text`).
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct SearchDocument {
     /// Stable across edits and rekeys, unlike a part's ref: a database row's id, a long text's
     /// section id, or empty for a block that is one document.
@@ -215,6 +217,8 @@ pub fn derived_metadata<C: BlockContent>(content: &C) -> Entries {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum ChildChange {
     Add(Uuid),
     Delete(Uuid),
@@ -229,6 +233,8 @@ pub enum ChildChange {
 /// the text when it goes together with others of the block (an outbox drained at once), with
 /// `{count}` for how many (chat: "{count} new messages").
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Announcement {
     pub key: String,
     pub text: String,

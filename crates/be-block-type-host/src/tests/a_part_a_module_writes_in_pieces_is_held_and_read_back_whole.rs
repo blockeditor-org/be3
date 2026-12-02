@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use be_sdk_type_api::embed::host::Call;
-use be_sdk_type_api::guest::host::PartWriter;
+use be_sdk_type_api::host::embed::Call;
+use be_sdk_type_api::host::guest::PartWriter;
 use be_sdk_type_api::ops::guest::{self as ops, Executor, Serve};
 use be_sdk_type_api::ops::{Connection, Incoming, OpError, Outcome, Side};
 

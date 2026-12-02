@@ -234,9 +234,13 @@ became permanent at the first freeze is done, the rest is below.
    converter can do most of it), carried in the format in place of postcard. Method ids come from
    the lockfile, not hashes of names; the stack's types are used directly, so `with`,
    `encodings`, `lenient`, `inline` and `be_wasm_ops::wire`'s byte encodings go.
-   Converted: `be3:stack` and `be3:root` (be-wasm-stack-api, be-wasm-root-api), their enums
-   closed for now (step 6 opens them); the ids `be3:shared` gives the protocols still in WIT
-   are `be_wasm_ops::ids` in Rust.
+   Converted: `be3:stack` and `be3:root` (be-wasm-stack-api, be-wasm-root-api), the app
+   protocol and the libraries' types it takes (be-sdk-api, be-lib-ui-keys,
+   be-lib-ui-preferences, be-lib-ui-types, be-sdk-manifest) and `be3:block-type`
+   (be-sdk-type-api), their enums closed for now (step 6 opens them); the ids `be3:shared`
+   gives the protocols still in WIT are `be_wasm_ops::ids` in Rust. The server protocol is
+   still WIT and postcard, its bindgen's `schema: true` deriving `Schema` on its types so
+   `be3:block-type` takes them as they are.
    Rewrite the decisions that describe today's protocols when this lands:
    decisions/guest_calls_are_async_ops_except_local_ones.md (marked superseded),
    decisions/server_protocol_is_unversioned.md (postcard over ops frames) and

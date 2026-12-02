@@ -8,20 +8,17 @@ talks to its host only through typed operations. be-host's peer, `be` and
 `block_types` (guides/adding_a_block.md); the types be-host applies itself
 (`crates/be-sdk-type-host`) run in process.
 
-- `crates/be-sdk-type-api`: the protocol, the WIT world
-  `be3:block-type/type-module` (`wit/*.wit`) and the Rust generated from it.
-  Where the WIT describes a type the block stack already has, the generated
-  code is that type (bindgen's `with`), so host and module hand the stack's
-  values across unconverted: be-block-content's log types (`LogItem`,
-  `LogPage`, `Signer`, …), `Announcement`, `Along`, `ChildChange` and
+- `crates/be-sdk-type-api`: the protocol, `be3:block-type`: `#[interface]` modules
+  (`host`, which a module imports, and `replicas`, which it exports; be-wasm-interface's
+  crate docs give their rules) and the types they take, in be-wasm-schema's format, with
+  `executor` running a module's `replicas`. Where the protocol carries a type the block
+  stack already has, it takes that type, which derives `Schema` where it is defined, so
+  host and module hand the stack's values across unconverted: be-block-content's log
+  types (`LogItem`, `LogPage`, `Signer`, …), `Announcement`, `Along`, `ChildChange` and
   `SearchDocument`, be-block-store's `PartRef`, be-block-protocol's journal,
-  `Participant` and `SessionState`, and be-block-session's `Resume`. Such a
-  WIT record keeps the Rust type's wire form, and changes with it: the crate's
-  `every_type_the_wit_maps_onto_the_stacks_has_its_wire_form` generates the
-  world again unmapped and checks each pair (bindgen's `root` places that
-  second world in the test module). Since be-sdk-type-api depends on
-  be-block-content, be-block-content stays free of any GUI framework, like the
-  protocol itself.
+  `Participant` and `SessionState` (its bindgen's `schema: true`), and
+  be-block-session's `Resume`. Since be-sdk-type-api depends on be-block-content,
+  be-block-content stays free of any GUI framework, like the protocol itself.
 - `crates/be-sdk-type-guest`: the replica library a type module links. It holds
   a block's live session and undo stack as one deterministic state machine
   that every `Document<R>` and `Blob<K>` works with unchanged.
@@ -39,8 +36,8 @@ only be-block has moves to be-block-content, or out of the type.
 
 ## Operations and WIT
 
-Every protocol in the repository (apps, type modules, the GPU, the network
-protocol) is written as WIT, but there is no component model underneath:
+The apps' and type modules' protocols are `#[interface]` modules in Rust; the GPU and
+the network protocol are still written as WIT. Neither has a component model underneath:
 guests ride the pure-guest ABI (guides/app_libraries.md, The raw app
 interface) and the WIT only decides how each function travels
 (decisions/guest_calls_are_async_ops_except_local_ones.md):
@@ -107,10 +104,8 @@ Traps:
 - `with` substitutes an existing Rust type for a WIT type, and the generator
   does not check that their serde forms agree: keep the WIT's fields and cases
   in the Rust type's order (a record a variant case carries is `inline` when the
-  Rust case has fields), and its byte fields on `serde_bytes`. A crate that maps
-  types with fields checks them with a test that generates its world again
-  without them (be-sdk-type-api's, above). Map an id one way in a world: `hash`
-  is `be_block_store::Hash` wherever a mapped type holds one.
+  Rust case has fields), and its byte fields on `serde_bytes`. Map an id one way in a
+  world: `hash` is `be_block_store::Hash` wherever a mapped type holds one.
 - Ids and access levels have one shape everywhere: `be3:shared`
   (`crates/be-wasm-ops/wit`) holds `uuid`, `hash` and their named aliases.
 - WIT keywords are written with `%`, and a function may not share its name
@@ -217,7 +212,7 @@ neither text nor an indexed source (`NotSearched::Type`; a failed read is
 
 Each open block is a `replica` resource; every call the module makes for it
 has the replica as parent, which is how the host knows the block. What the
-host owes a replica (the WIT documents each call):
+host owes a replica (be-sdk-type-api documents each call):
 
 - **Time.** The replica never reads a clock. The host yields its clock on
   `host.clock` whenever it moves, and stamps each `message` with `at`, since

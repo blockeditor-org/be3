@@ -10,12 +10,28 @@ use be_block_protocol::ClientId;
 use be_block_protocol::{JoinedParticipant, Journal, JournalBase, MembershipChange, SessionState};
 use be_block_session::{Membership, Resume, Sequencer};
 use be_block_store::Hash;
-use be_sdk_type_api::{
-    Change, Description, EditorId, Endpoint, Opening, PublishOutcome, Recipients, SessionTag,
-    Status, UndoState,
-    embed::{exports::replicas::Replica, host::Call},
-    ops::{Backlog, Connection, Incoming, OpId, Outcome, Outlets, Reply, Side, guest::Executor},
-};
+use be_sdk_type_api::Change;
+use be_sdk_type_api::Description;
+use be_sdk_type_api::EditorId;
+use be_sdk_type_api::Endpoint;
+use be_sdk_type_api::Opening;
+use be_sdk_type_api::PublishOutcome;
+use be_sdk_type_api::Recipients;
+use be_sdk_type_api::SessionTag;
+use be_sdk_type_api::Status;
+use be_sdk_type_api::UndoState;
+use be_sdk_type_api::replicas::embed::Replica;
+use be_sdk_type_api::host::embed::Call;
+use be_sdk_type_api::ops::Backlog;
+use be_sdk_type_api::ops::Connection;
+use be_sdk_type_api::ops::Incoming;
+use be_sdk_type_api::ops::OpId;
+use be_sdk_type_api::ops::Outcome;
+use be_sdk_type_api::ops::Outlets;
+/// A call's answer, which travels as be-sdk-type-api's protocol encodes it.
+type Reply<T, S = be_sdk_type_api::ops::wire::Schema> = be_sdk_type_api::ops::Reply<T, S>;
+use be_sdk_type_api::ops::Side;
+use be_sdk_type_api::ops::guest::Executor;
 use uuid::Uuid;
 
 use crate::{
@@ -583,9 +599,9 @@ struct Device {
     module: Option<Module>,
     executor: Option<Executor>,
     host: Connection,
-    clock: Option<Outlets<()>>,
+    clock: Option<Outlets<(), be_sdk_type_api::ops::wire::Schema>>,
     replica: Option<Replica>,
-    sleeping: Vec<(u64, Reply<()>)>,
+    sleeping: Vec<(u64, Reply<(), be_sdk_type_api::ops::wire::Schema>)>,
     tag: SessionTag,
     status: Status,
     history: (bool, bool),
@@ -899,7 +915,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             MembershipChange::Joined(JoinedParticipant { tag, may_edit }),
         );
         self.to(device, |host| {
-            be_sdk_type_api::embed::exports::replicas::start(host)
+            be_sdk_type_api::replicas::embed::start(host)
         });
         self.settle();
         let (journal, local, sealed_head) = self.journal_on(local);

@@ -6,6 +6,8 @@ use be_block_store::{ObjectStore, StoreError};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Resume {
     Empty,
     UpToDate,

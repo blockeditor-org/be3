@@ -1,0 +1,482 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Appended
+  1 id
+  2 place
+
+struct BlockPlace
+  1 block
+  2 place
+
+struct ByteRange
+  1 offset
+  2 length
+
+enum Change
+  1 Child
+  2 FromFile
+  3 Replace
+  4 Undo
+  5 Redo
+
+struct Description
+  1 derived
+  2 references
+
+enum Endpoint
+  1 Peer
+  2 Editor
+  3 Host
+
+struct Entry
+  1 key
+  2 value
+
+enum Failure
+  1 UnknownType
+  2 Malformed
+
+struct FileChange
+  1 name
+  2 bytes
+
+struct HostAppendArgs
+  1 bytes
+  2 along
+
+struct HostClaimArgs
+
+struct HostClockArgs
+
+struct HostConflictArgs
+  1 ours
+  2 theirs
+  3 count
+
+struct HostDescribedArgs
+  1 description
+
+struct HostErrorArgs
+  1 message
+
+struct HostInStepAtArgs
+  1 at
+
+struct HostKeepCarriedArgs
+  1 epoch
+  2 restarts
+  3 submissions
+
+struct HostLetGoRefusedArgs
+  1 id
+
+struct HostLoadArgs
+  1 commit
+  2 first_part
+
+struct HostPartWriterFinishArgs
+
+struct HostPartWriterNewArgs
+
+struct HostPartWriterWriteArgs
+  1 bytes
+
+struct HostPublishArgs
+  1 epoch
+  2 expected
+  3 merging
+  4 content
+  5 sealed_through
+  6 journal_state
+  7 journal_parts
+  8 restarts
+
+struct HostReadLogArgs
+  1 from
+  2 limit
+
+struct HostReadPartArgs
+  1 part
+  2 range
+
+struct HostRebaseJournalArgs
+  1 base
+  2 restarts
+  3 parts
+
+struct HostReportStatusArgs
+  1 status
+
+struct HostResumeSessionArgs
+  1 local
+
+struct HostSendArgs
+  1 to
+  2 bytes
+
+struct HostSleepUntilArgs
+  1 at
+
+struct HostStashArgs
+  1 parent
+  2 content
+
+struct HostSubmitArgs
+  1 epoch
+  2 submission
+
+enum KeptCommits
+  1 None
+  2 Outbox
+
+struct KeptSubmission
+  1 counter
+  2 through
+  3 payload
+
+enum LoadError
+  1 NotYet
+  2 Unreadable
+
+struct Loaded
+  1 bytes
+  2 parts
+
+struct LoadedPart
+  1 part
+  2 children
+  3 references
+
+struct LogPlace
+  1 seq
+  2 arrival
+
+struct Merged
+  1 bytes
+  2 conflicts
+
+struct MergedParts
+  1 content
+  2 conflicts
+
+struct Merging
+  1 base
+  2 ours
+
+struct NotAppended
+  1 id
+  2 why
+
+struct Opening
+  1 block
+  2 content_type
+  3 organization
+  4 account
+  5 client
+  6 tag
+  7 origin
+  8 taken_before
+  9 doubtful_through
+  10 kept_restart
+  11 kept_through
+  12 kept_submitted
+  13 kept_submissions
+  14 head
+  15 session
+  16 journal
+  17 journal_kept
+  18 commits_kept
+  19 server_head
+  20 refused_commits
+  21 sealed_head
+  22 epoch
+  23 shown
+  24 restart_limit
+
+enum Plain
+  1 None
+  2 File
+  3 Directory
+
+struct PlainFile
+  1 bytes
+  2 name
+  3 extension
+  4 media_type
+
+enum PublishOutcome
+  1 Published
+  2 Kept
+  3 Rejected
+
+enum Recipients
+  1 One
+  2 Peers
+
+struct ReplicasApplyArgs
+  1 content_type
+  2 bytes
+  3 client
+  4 change
+
+struct ReplicasClaimsArgs
+  1 name
+  2 first
+  3 directory
+  4 fallback
+
+struct ReplicasDescribeArgs
+  1 content_type
+  2 bytes
+  3 organization
+
+struct ReplicasMerge3Args
+  1 content_type
+  2 base
+  3 ours
+  4 theirs
+
+struct ReplicasMergePartsArgs
+  1 content_type
+  2 base
+  3 ours
+  4 theirs
+  5 organization
+
+struct ReplicasPlacesArgs
+  1 content_type
+  2 reads
+
+struct ReplicasReplayArgs
+  1 content_type
+  2 bytes
+  3 journal
+
+struct ReplicasReplicaAttachArgs
+  1 editor
+  2 editable
+  3 acknowledged
+
+struct ReplicasReplicaChangeArgs
+  1 change
+
+struct ReplicasReplicaClaimArgs
+
+struct ReplicasReplicaContentArgs
+
+struct ReplicasReplicaDetachArgs
+  1 editor
+
+struct ReplicasReplicaDrainedArgs
+  1 refused
+  2 commits
+
+struct ReplicasReplicaHeadMovedArgs
+  1 head
+
+struct ReplicasReplicaLeaseArgs
+  1 session
+
+struct ReplicasReplicaLoggedArgs
+  1 items
+
+struct ReplicasReplicaMessageArgs
+  1 from
+  2 bytes
+  3 at
+
+struct ReplicasReplicaNewArgs
+  1 opening
+
+struct ReplicasReplicaRefusedArgs
+  1 entries
+
+struct ReplicasReplicaReopenArgs
+  1 opening
+
+struct ReplicasReplicaResentArgs
+  1 editor
+
+struct ReplicasReplicaSealArgs
+  1 force
+
+struct ReplicasReplicaSealedArgs
+  1 commit
+  2 through
+  3 restarts
+
+struct ReplicasReplicaSequencedArgs
+  1 entries
+
+struct ReplicasSearchLogArgs
+  1 content_type
+  2 items
+
+struct ReplicasSearchTextArgs
+  1 content_type
+  2 content
+  3 keys
+  4 indexed
+
+struct ReplicasStartArgs
+
+struct ReplicasToFileArgs
+  1 content_type
+  2 bytes
+
+struct ReplicasUnreadArgs
+  1 content_type
+  2 content
+  3 place
+  4 log
+  5 account
+
+struct ResumeMerge
+  1 base
+  2 ours
+  3 theirs
+
+struct ResumeSealed
+  1 commit
+  2 through
+  3 restarts
+
+struct SealedHead
+  1 commit
+  2 through
+
+newtype SessionTag
+
+struct Status
+  1 head
+  2 holder
+  3 restarts
+  4 clean
+  5 journaled
+  6 unjournaled
+  7 owes_seal
+  8 incompatible
+  9 diverged
+  10 unreadable
+  11 undo
+  12 taken
+  13 sealed_taken
+  14 journaled_taken
+  15 epoch
+
+struct Submission
+  1 origin
+  2 counter
+  3 base
+  4 barrier
+  5 payload
+
+enum Submitted
+  1 Held
+  2 Kept
+  3 Failed
+  4 Refused
+
+struct TypeInfo
+  1 content_type
+  2 frozen
+  3 schema
+  4 undo
+  5 plain
+  6 first_part
+  7 merges_parts
+  8 log
+  9 blank
+  10 blank_description
+  11 reads
+
+struct UndoState
+  1 can_undo
+  2 can_redo
+  3 restarted_at
+  4 lost_edits
+
+struct Unjournaled
+  1 loaded
+  2 pending
+  3 unsent
+  4 doubtful
+  5 putting
+  6 put_retry_at
+  7 merge_retry_at
+  8 seal_retry_at
+  9 merge_failures
+  10 resubmits_through
+
+struct Written
+  1 bytes
+  2 parts
+  3 references
+  4 derived
+
+struct WrittenNode
+  1 parts
+  2 references
+
+enum WrittenPart
+  1 Bytes
+  2 Node
+  3 Reused
+
+interface host
+  1 part_writer.new
+  2 part_writer.write
+  3 part_writer.finish
+  4 clock
+  5 sleep_until
+  6 in_step_at
+  7 load
+  8 read_part
+  9 publish
+  10 stash
+  11 append
+  12 let_go_refused
+  13 read_log
+  14 resume_session
+  15 claim
+  16 submit
+  17 keep_carried
+  18 rebase_journal
+  19 send
+  20 report_status
+  21 described
+  22 conflict
+  23 error
+
+interface replicas
+  1 replica.new
+  2 replica.reopen
+  3 replica.message
+  4 replica.attach
+  5 replica.resent
+  6 replica.detach
+  7 replica.head_moved
+  8 replica.lease
+  9 replica.sealed
+  10 replica.sequenced
+  11 replica.claim
+  12 replica.change
+  13 replica.logged
+  14 replica.refused
+  15 replica.content
+  16 replica.seal
+  17 replica.drained
+  18 start
+  19 replay
+  20 merge3
+  21 merge_parts
+  22 describe
+  23 to_file
+  24 search_text
+  25 places
+  26 search_log
+  27 unread
+  28 claims
+  29 apply

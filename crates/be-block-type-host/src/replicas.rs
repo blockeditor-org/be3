@@ -13,16 +13,30 @@ use be_block_content::Signer;
 use be_block_graph::BlockParent;
 use be_block_protocol::{ClientId, ErrorCode, Participant, SessionState};
 use be_block_session::Membership;
-use be_sdk_type_api::ops::wire::{self, Decode};
-use be_sdk_type_api::{
-    Change, Description, EditorId, Endpoint, Entries, Opening, PlainFile, PublishOutcome,
-    Recipients, ReplicaId, Resume, Status,
-    embed::{
-        exports::replicas::{self, Replica},
-        host::Call,
-    },
-    ops::{Connection, OpError, OpId, Outcome, Reply, Ticket},
-};
+use be_sdk_type_api::ops::wire::Decode;
+use be_sdk_type_api::Change;
+use be_sdk_type_api::Description;
+use be_sdk_type_api::EditorId;
+use be_sdk_type_api::Endpoint;
+use be_sdk_type_api::Entries;
+use be_sdk_type_api::Opening;
+use be_sdk_type_api::PlainFile;
+use be_sdk_type_api::PublishOutcome;
+use be_sdk_type_api::Recipients;
+use be_sdk_type_api::ReplicaId;
+use be_sdk_type_api::Resume;
+use be_sdk_type_api::Status;
+use be_sdk_type_api::replicas::embed as replicas;
+use be_sdk_type_api::replicas::embed::Replica;
+use be_sdk_type_api::host::embed::Call;
+use be_sdk_type_api::ops::Connection;
+use be_sdk_type_api::ops::OpError;
+use be_sdk_type_api::ops::OpId;
+use be_sdk_type_api::ops::Outcome;
+/// A call's answer, which travels as be-sdk-type-api's protocol encodes it.
+type Reply<T, S = be_sdk_type_api::ops::wire::Schema> = be_sdk_type_api::ops::Reply<T, S>;
+/// An answer awaited, which travels as be-sdk-type-api's protocol encodes it.
+type Ticket<T, S = be_sdk_type_api::ops::wire::Schema> = be_sdk_type_api::ops::Ticket<T, S>;
 use be_sdk_type_guest::editor::FromEditor;
 use be_sdk_type_guest::holds::{Holds, This, Took};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -167,7 +181,7 @@ type Pending<T> = std::pin::Pin<Box<dyn Future<Output = T>>>;
 
 type Waiting = tokio::sync::oneshot::Sender<Outcome>;
 
-type Content = Ticket<Option<Vec<u8>>, wire::Optional<wire::Bytes>>;
+type Content = Ticket<Option<Vec<u8>>>;
 
 pub(crate) fn answer_in(
     answered: &mut tokio::sync::oneshot::Receiver<Outcome>,
@@ -400,7 +414,7 @@ pub enum Answered {
         Result<be_sdk_type_api::Loaded, be_sdk_type_api::LoadError>,
     ),
     ReadPart(
-        Reply<Result<Vec<u8>, String>, wire::Fallible<wire::Bytes, wire::Plain>>,
+        Reply<Result<Vec<u8>, String>>,
         Result<Vec<u8>, String>,
     ),
     /// A `part-writer.write`, answered once its bytes are sealed.
@@ -3662,7 +3676,7 @@ impl<H: Host> Replicas<H> {
             answered
                 .await
                 .ok()
-                .and_then(|outcome| outcome.decode::<bool>().ok())
+                .and_then(|outcome| outcome.decode_as::<be_sdk_type_api::ops::wire::Schema, bool>().ok())
                 .unwrap_or(false)
         })
     }
@@ -3687,7 +3701,7 @@ impl<H: Host> Replicas<H> {
                     .insert(serial, answer);
             }
             ChangeSent::Spent => {
-                let _ = answer.send(Outcome::returned(&true));
+                let _ = answer.send(Outcome::returned_as::<be_sdk_type_api::ops::wire::Schema, _>(&true));
             }
         }
         Some(answered)
