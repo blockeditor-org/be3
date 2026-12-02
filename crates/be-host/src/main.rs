@@ -1820,6 +1820,13 @@ impl HostCore {
         self.hear_stack();
     }
 
+    /// Delivers the letters that came: the block stack's state's first, the host doing what each
+    /// asked of it before the next is taken, then the host's own.
+    fn deliver_letters(&mut self) {
+        stack_desk().deliver_within(self, |core| &mut core.stack, HostCore::hear_stack);
+        desk().deliver(self);
+    }
+
     /// Does what the block stack's state asked of the host since it was last heard.
     fn hear_stack(&mut self) {
         for event in std::mem::take(&mut self.stack.events) {
@@ -4061,10 +4068,7 @@ impl HostCore {
         }
         be_host_runtime::poll();
         self.watch_shell();
-        // The block stack's state's letters first, then what it asked of the host.
-        stack_desk().deliver(&mut self.stack);
-        self.hear_stack();
-        desk().deliver(self);
+        self.deliver_letters();
         #[cfg(target_os = "linux")]
         self.run_notifications();
         if !self.under_root {
