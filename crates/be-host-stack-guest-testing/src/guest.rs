@@ -1,13 +1,14 @@
 use std::str::FromStr;
 
 use be_block_content::{BlockContent, LiveEdit};
-use be_host_base::host_state::HostStateStore;
+use be_host_base::host_state::{AccountStore, HostStateStore};
 use be_type_example_counter::{Counter, CounterContent};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::Executor;
 use uuid::Uuid;
 
 const HOST_STATE: &str = "/data/host.sqlite3";
+const ACCOUNTS: &str = "/data/accounts.sqlite3";
 
 thread_local! {
     /// What the requests spawned (`request`) reported, for the next step to send.
@@ -199,9 +200,11 @@ fn uuid(text: &str) -> Result<Uuid, String> {
     Uuid::from_str(text).map_err(|error| error.to_string())
 }
 
+/// The host's own state, and this device's client id from the accounts kept beside it.
 fn host_state() -> Result<(HostStateStore, Uuid), String> {
     let store = HostStateStore::open(HOST_STATE).map_err(|error| format!("{error:?}"))?;
-    let client = store.client_id().map_err(|error| format!("{error:?}"))?;
+    let accounts = AccountStore::open(ACCOUNTS).map_err(|error| format!("{error:?}"))?;
+    let client = accounts.client_id().map_err(|error| format!("{error:?}"))?;
     Ok((store, client))
 }
 

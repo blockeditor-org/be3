@@ -3,7 +3,11 @@ use super::*;
 #[test]
 fn a_crash_report_does_not_leave_a_dev_run_busy() {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
-    let mut core = HostCore::with_state(state).expect("the app starts");
+    let mut core = HostCore::with_state(
+        state,
+        AccountStore::open(":memory:").expect("the accounts open"),
+    )
+    .expect("the app starts");
     core.stack.dev_workspace = true;
     // The block store's own startup work comes and goes on its schedule, and other tests
     // share it, so only the host's own reasons are compared.

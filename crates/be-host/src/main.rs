@@ -65,7 +65,7 @@ use editors::{
     AppEditor, ArtifactSession, ArtifactStatus, EditorRegistry, SidebarDragSource,
     app::InstanceSource,
 };
-use host_state::{HostStateStore, SavedAccount, ServerLocation};
+use host_state::{AccountStore, HostStateStore, SavedAccount, ServerLocation};
 use invite_link::InviteLink;
 use local_settings::SettingsSync;
 use root_settings::RootSettings;
@@ -295,11 +295,11 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     // An error named `BeSavedData` tells the page (host.js) the saved data could not be read,
     // not that drawing failed.
     let (failures, report) = desk().mailbox(HostCore::host_files_failed);
-    let (host_state, workspaces) = host_files::open(PathBuf::from(WEB_DATA_DIR), report)
+    let (host_state, accounts, workspaces) = host_files::open(PathBuf::from(WEB_DATA_DIR), report)
         .await
         .map_err(|error| beui_host_window::web::NamedError::new("BeSavedData", error))?;
-    let mut core =
-        HostCore::new(host_state, workspaces, Some(failures)).map_err(|error| error.to_string())?;
+    let mut core = HostCore::new(host_state, accounts, workspaces, Some(failures))
+        .map_err(|error| error.to_string())?;
     if let Some(status) = web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| document.get_element_by_id("status"))
@@ -605,6 +605,8 @@ impl beui::native::Program for Shell {
 }
 
 struct HostCore {
+    /// The host's own state: the apps in use and the input and display settings (`host.sqlite3`).
+    host_state: HostStateStore,
     /// The block stack as the person deals with it: their accounts, organizations, keys and
     /// what they share (plans/host_as_platform_adapter.md, 5f).
     stack: StackState,
@@ -758,7 +760,8 @@ struct StackState {
     workspaces: host_files::WorkspaceCache,
     dev_workspace: bool,
     resumed: bool,
-    host_state: HostStateStore,
+    /// The device's accounts, kept apart from the host's own state (`accounts.sqlite3`).
+    store: AccountStore,
     /// The accounts this device keeps, adding one, and why that last failed: what the block
     /// stack's instance keeps too (be-host-stack's `accounts::Book`).
     book: accounts::Book,
@@ -980,7 +983,7 @@ impl StackState {
     /// `token` when given, and through the browser otherwise.
     fn begin_account_request(&mut self, form: AccountForm, token: Option<String>) {
         if !form.remote {
-            if let Some(saved) = self.book.add_local(&self.host_state, form.display_name) {
+            if let Some(saved) = self.book.add_local(&self.store, form.display_name) {
                 self.server_url = String::new();
                 self.add_account_open = false;
                 self.events.push(StackEvent::LocalAccountAdded);
@@ -1016,7 +1019,7 @@ impl StackState {
         }
         match result {
             Ok(session) => {
-                if let Some(saved) = self.book.keep(&self.host_state, session, &request) {
+                if let Some(saved) = self.book.keep(&self.store, session, &request) {
                     self.server_url = request.url;
                     self.add_account_open = false;
                     self.switch_account(saved);
@@ -1074,7 +1077,7 @@ impl StackState {
                 updated.email = session.email;
                 updated.name = session.display_name;
                 updated.token = session.token;
-                if let Err(error) = self.host_state.save_account(&updated) {
+                if let Err(error) = self.store.save_account(&updated) {
                     reauth.error = Some(error.to_string());
                     self.reauth = Some(reauth);
                     return;
@@ -1099,7 +1102,7 @@ impl StackState {
             return;
         }
         let last = self
-            .host_state
+            .store
             .last_organization(&self.account)
             .ok()
             .flatten()
@@ -1129,7 +1132,7 @@ impl StackState {
             Some(listed) if listed == open => {}
             Some(listed) => {
                 let _ = self
-                    .host_state
+                    .store
                     .set_last_organization_details(&self.account, &listed);
                 self.organization = Some(listed);
                 self.publish_role();
@@ -1137,7 +1140,7 @@ impl StackState {
             None => {
                 let mut account = self.account.clone();
                 account.last_organization_id = None;
-                let _ = self.host_state.set_last_organization(&account, None);
+                let _ = self.store.set_last_organization(&account, None);
                 self.switch_account(account);
             }
         }
@@ -1534,7 +1537,7 @@ impl StackState {
             }
             None => return,
         };
-        if let Err(error) = self.host_state.set_identity(&self.account, secret) {
+        if let Err(error) = self.store.set_identity(&self.account, secret) {
             self.organization_error = Some(error.to_string());
             return;
         }
@@ -1569,10 +1572,10 @@ impl StackState {
         let account = self.account.clone();
         self.book.update(&account);
         if let Err(error) = self
-            .host_state
+            .store
             .set_last_organization(&self.account, Some(organization.id))
             .and_then(|()| {
-                self.host_state
+                self.store
                     .set_last_organization_details(&self.account, &organization)
             })
         {
@@ -1604,14 +1607,14 @@ impl StackState {
         self.contacts.close();
         self.members.close();
         self.keys = keys::KeyState::default();
-        self.identity = self.host_state.identity(&account).unwrap_or_else(|error| {
+        self.identity = self.store.identity(&account).unwrap_or_else(|error| {
             self.organization_error = Some(error.to_string());
             None
         });
         self.account = account;
         self.server_url = server_url;
         self.signed_in = true;
-        if let Err(error) = self.host_state.set_active_account(&self.account) {
+        if let Err(error) = self.store.set_active_account(&self.account) {
             self.book.error = Some(error.to_string());
         }
         self.resume_organization();
@@ -1625,18 +1628,13 @@ impl StackState {
             #[cfg(target_arch = "wasm32")]
             web_push::sign_out(url, token, self.book.accounts().len() <= 1);
             #[cfg(target_os = "android")]
-            android_push::sign_out(
-                &self.host_state,
-                url,
-                token,
-                self.book.accounts().len() <= 1,
-            );
+            android_push::sign_out(&self.store, url, token, self.book.accounts().len() <= 1);
             #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
             platform::spawn_request(async move {
                 let _ = accounts::logout(url, token, None).await;
             });
         }
-        if !self.book.forget(&self.host_state, account) {
+        if !self.book.forget(&self.store, account) {
             return;
         }
         if self.account.server == account.server && self.account.id == account.id {
@@ -1655,7 +1653,7 @@ impl StackState {
     fn close_reauth(&mut self) {
         self.reauth = None;
         self.signed_in = false;
-        if let Err(error) = self.host_state.clear_active_account() {
+        if let Err(error) = self.store.clear_active_account() {
             self.book.error = Some(error.to_string());
         }
     }
@@ -1841,8 +1839,9 @@ impl HostCore {
         std::fs::create_dir_all(&data_dir)?;
         panic_guard::report_in(&data_dir);
         be_host_runtime::cache_code_in(data_dir.join("code-cache"));
-        let host_state = HostStateStore::open(data_dir.join("host.sqlite3"))?;
-        let mut core = Self::with_state(host_state)?;
+        let host_state = HostStateStore::open(data_dir.join(host_state::HOST_STATE_FILE))?;
+        let accounts = AccountStore::open(data_dir.join(host_state::ACCOUNTS_FILE))?;
+        let mut core = Self::with_state(host_state, accounts)?;
         core.stack.workspaces =
             host_files::WorkspaceCache::open(&data_dir, core.stack.book.accounts());
         core.programs.keep_files_in(data_dir.join("files"));
@@ -1855,10 +1854,11 @@ impl HostCore {
     #[cfg(target_arch = "wasm32")]
     fn new(
         host_state: HostStateStore,
+        accounts: AccountStore,
         workspaces: host_files::WorkspaceCache,
         failures: Option<host::Mailbox>,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        let mut core = Self::with_state(host_state)?;
+        let mut core = Self::with_state(host_state, accounts)?;
         core.host_files_failed = failures;
         core.stack.workspaces = workspaces;
         core.data_dir = PathBuf::from(WEB_DATA_DIR);
@@ -1875,10 +1875,13 @@ impl HostCore {
         ));
     }
 
-    fn with_state(host_state: HostStateStore) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        let client_id = host_state.client_id()?;
-        let accounts = host_state.accounts()?;
-        let active = host_state.active_account()?;
+    fn with_state(
+        host_state: HostStateStore,
+        store: AccountStore,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        let client_id = store.client_id()?;
+        let accounts = store.accounts()?;
+        let active = store.active_account()?;
         let account = active
             .and_then(|(server, id)| {
                 accounts
@@ -1888,7 +1891,7 @@ impl HostCore {
             .cloned();
         let signed_in = account.is_some();
         let identity = match &account {
-            Some(account) => host_state.identity(account)?,
+            Some(account) => store.identity(account)?,
             None => None,
         };
         let account = account.unwrap_or_else(|| Account {
@@ -1904,12 +1907,13 @@ impl HostCore {
         let registry = Rc::new(EditorRegistry::new());
         let editors = compositor::OwnedEditors::install(Rc::clone(&registry), client_id);
         let mut core = Self {
+            host_state,
             stack: StackState {
                 events: Vec::new(),
                 resumed: false,
                 dev_workspace: false,
                 workspaces: host_files::WorkspaceCache::default(),
-                host_state,
+                store,
                 book: accounts::Book::new(accounts),
                 signed_in,
                 add_account_open: false,
@@ -2097,17 +2101,13 @@ impl HostCore {
             login_session::export_environment(Host::environment());
         }
         display::start(setup);
-        be_host_desktop::remap::load_cached(self.stack.host_state.remapper().unwrap_or_else(
-            |error| {
-                eprintln!(
-                    "be-host: the input remapper kept for this session was not read: {error}"
-                );
-                None
-            },
-        ));
-        self.input.boot(&self.stack.host_state);
-        self.display.boot(&self.stack.host_state);
-        display::boot(&self.stack.host_state);
+        be_host_desktop::remap::load_cached(self.host_state.remapper().unwrap_or_else(|error| {
+            eprintln!("be-host: the input remapper kept for this session was not read: {error}");
+            None
+        }));
+        self.input.boot(&self.host_state);
+        self.display.boot(&self.host_state);
+        display::boot(&self.host_state);
     }
 
     /// Stops what `start_platform` and the desktop's OS services started, as the window closes.
@@ -2460,7 +2460,7 @@ impl HostCore {
     fn open_account(&mut self, mut account: Account, choose_organization: bool) {
         if choose_organization {
             account.last_organization_id = None;
-            if let Err(error) = self.stack.host_state.set_last_organization(&account, None) {
+            if let Err(error) = self.stack.store.set_last_organization(&account, None) {
                 self.stack.book.error = Some(error.to_string());
             }
         }
@@ -3318,7 +3318,7 @@ impl HostCore {
         #[cfg(target_arch = "wasm32")]
         web_push::sync();
         #[cfg(target_os = "android")]
-        android_push::sync(&self.stack.host_state);
+        android_push::sync(&self.stack.store);
     }
 
     fn show_block(&mut self, from: Option<Uuid>, open: BlockOpen) {
@@ -3922,8 +3922,8 @@ impl HostCore {
         let now = host::now();
         let mut prompt = display::prompt(now);
         if prompt == display::Prompt::Expired {
-            let edits = display::revert(&self.stack.host_state, &self.display.layers());
-            self.display.commit(&self.stack.host_state, edits);
+            let edits = display::revert(&self.host_state, &self.display.layers());
+            self.display.commit(&self.host_state, edits);
             prompt = display::prompt(now);
         }
         self.display_round = match prompt {
@@ -3953,8 +3953,7 @@ impl HostCore {
         };
         let edit: local_settings::LayerEdit<DisplaySettings> =
             std::rc::Rc::new(move |own: &DisplaySettings| setting.set(own, next));
-        self.display
-            .commit(&self.stack.host_state, vec![(layer, edit)]);
+        self.display.commit(&self.host_state, vec![(layer, edit)]);
     }
 
     fn answer_display(&mut self, round: u64, keep: bool) {
@@ -3965,15 +3964,15 @@ impl HostCore {
             return;
         }
         let edits = match keep {
-            true => display::keep(&self.stack.host_state, &self.display.layers()),
-            false => display::revert(&self.stack.host_state, &self.display.layers()),
+            true => display::keep(&self.host_state, &self.display.layers()),
+            false => display::revert(&self.host_state, &self.display.layers()),
         };
-        self.display.commit(&self.stack.host_state, edits);
+        self.display.commit(&self.host_state, edits);
         self.display_round = None;
     }
 
     fn crashed(&mut self, report: String) {
-        let _ = self.stack.host_state.clear_active_account();
+        let _ = self.stack.store.clear_active_account();
         #[cfg(target_os = "linux")]
         if self.login_session.is_some() {
             panic_guard::persist(&report);
@@ -4063,7 +4062,7 @@ impl HostCore {
             self.stack.scheduled_organization_list = false;
             let mut account = self.stack.account.clone();
             account.last_organization_id = None;
-            let _ = self.stack.host_state.set_last_organization(&account, None);
+            let _ = self.stack.store.set_last_organization(&account, None);
             self.switch_account(account);
         }
         if self.stack.organization.is_none() {
@@ -4176,7 +4175,7 @@ impl HostCore {
         #[cfg(target_os = "linux")]
         {
             self.take_power_request();
-            be_host_desktop::remap::frame(&self.stack.host_state);
+            be_host_desktop::remap::frame(&self.host_state);
         }
         self.poll_artifacts();
         self.record_apps_in_use();
@@ -4190,7 +4189,7 @@ impl HostCore {
             return;
         }
         let shell = self.root_settings.shell().into_bytes();
-        let in_use = self.stack.host_state.warm_apps().unwrap_or_default();
+        let in_use = self.host_state.warm_apps().unwrap_or_default();
         let manifests = be_host_stack::discovery::manifests();
         let opened: Vec<[u8; 16]> = manifests
             .iter()
@@ -4215,7 +4214,7 @@ impl HostCore {
         if in_use.is_empty() || in_use == self.apps_in_use {
             return;
         }
-        if let Err(error) = self.stack.host_state.set_warm_apps(&in_use) {
+        if let Err(error) = self.host_state.set_warm_apps(&in_use) {
             eprintln!("be-host: the apps in use were not saved: {error}");
         }
         self.apps_in_use = in_use;
@@ -4336,8 +4335,8 @@ impl HostCore {
             self.display
                 .set_layers(settings.layers(DisplaySettings::CONTENT_TYPE, self.client_id));
         }
-        self.input.sync(&self.stack.host_state);
-        self.display.sync(&self.stack.host_state);
+        self.input.sync(&self.host_state);
+        self.display.sync(&self.host_state);
     }
 
     fn sync_ui_settings(&mut self) {
@@ -4471,7 +4470,7 @@ impl HostCore {
             }
             UiCommand::SwitchAccount | UiCommand::ManageAccounts => {
                 self.stack.signed_in = false;
-                if let Err(error) = self.stack.host_state.clear_active_account() {
+                if let Err(error) = self.stack.store.clear_active_account() {
                     self.stack.book.error = Some(error.to_string());
                 }
             }
@@ -4600,11 +4599,7 @@ impl HostCore {
             }
             UiCommand::UnlockWithPhrase(phrase) => {
                 if let Some(secret) = self.stack.keys.unlock_with_phrase(&phrase) {
-                    if let Err(error) = self
-                        .stack
-                        .host_state
-                        .set_identity(&self.stack.account, secret)
-                    {
+                    if let Err(error) = self.stack.store.set_identity(&self.stack.account, secret) {
                         self.stack.organization_error = Some(error.to_string());
                     }
                     self.stack.identity = Some(secret);
@@ -4921,10 +4916,15 @@ impl HostCore {
     #[cfg(target_arch = "wasm32")]
     fn restart(&mut self) {
         be_host_stack::stop();
-        let host_state =
-            std::mem::replace(&mut self.stack.host_state, HostStateStore::placeholder());
+        let host_state = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
+        let accounts = std::mem::replace(&mut self.stack.store, AccountStore::placeholder());
         let workspaces = std::mem::take(&mut self.stack.workspaces);
-        match Self::new(host_state, workspaces, self.host_files_failed.take()) {
+        match Self::new(
+            host_state,
+            accounts,
+            workspaces,
+            self.host_files_failed.take(),
+        ) {
             Ok(fresh) => *self = fresh,
             Err(error) => self.error = Some(error.to_string()),
         }
@@ -4934,8 +4934,9 @@ impl HostCore {
     #[cfg(target_arch = "wasm32")]
     fn delete_client_database(&mut self) {
         match self.stack.workspaces.forget_host_state() {
-            Some(fresh) => {
-                self.stack.host_state = fresh;
+            Some((host_state, accounts)) => {
+                self.host_state = host_state;
+                self.stack.store = accounts;
                 self.restart();
             }
             None => self.error = Some("the host's worker is gone".to_owned()),
@@ -4944,13 +4945,16 @@ impl HostCore {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn delete_client_database(&mut self) {
-        let path = self.data_dir.join("host.sqlite3");
-        let _ = std::mem::replace(&mut self.stack.host_state, HostStateStore::placeholder());
-        if let Err(error) = std::fs::remove_file(&path)
-            && error.kind() != io::ErrorKind::NotFound
-        {
-            self.error = Some(format!("failed to delete {}: {error}", path.display()));
-            return;
+        let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
+        let _ = std::mem::replace(&mut self.stack.store, AccountStore::placeholder());
+        for file in [host_state::HOST_STATE_FILE, host_state::ACCOUNTS_FILE] {
+            let path = self.data_dir.join(file);
+            if let Err(error) = std::fs::remove_file(&path)
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                self.error = Some(format!("failed to delete {}: {error}", path.display()));
+                return;
+            }
         }
         self.restart();
     }

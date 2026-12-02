@@ -5,8 +5,8 @@ use super::*;
 #[test]
 fn push_keys_are_made_once_and_a_push_is_shown_once() {
     let path = std::env::temp_dir().join(format!("be-host-state-{}.sqlite3", Uuid::new_v4()));
-    let store = HostStateStore::open(&path).unwrap();
-    let other = HostStateStore::open(&path).unwrap();
+    let store = AccountStore::open(&path).unwrap();
+    let other = AccountStore::open(&path).unwrap();
     assert_eq!(store.push_keys().unwrap(), None);
     store
         .set_push_endpoint(Some("https://push.example/a"))

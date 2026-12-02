@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use be_host_base::host_state::HostStateStore;
+use be_host_base::host_state::{ACCOUNTS_FILE, AccountStore};
 use be_host_base::push_device::{PushDevice, set_state};
 use jni::errors::{Error as JniError, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
@@ -39,8 +39,8 @@ pub(crate) fn changed() -> bool {
     changed
 }
 
-fn state_in(files: &Path) -> Option<HostStateStore> {
-    HostStateStore::open(files.join("host.sqlite3"))
+fn state_in(files: &Path) -> Option<AccountStore> {
+    AccountStore::open(files.join(ACCOUNTS_FILE))
         .map_err(|error| eprintln!("be-host: the host state did not open for a push: {error}"))
         .ok()
 }
@@ -166,7 +166,7 @@ fn turn_off(files: &Path) {
 /// Registers the distributor's endpoint with the server for the organization the stack is open
 /// in. An endpoint is registered per organization, so this runs for each one the host opens,
 /// and again when the distributor gives a new endpoint; nothing once pushes are off.
-pub(crate) fn sync(state: &HostStateStore) {
+pub(crate) fn sync(state: &AccountStore) {
     let endpoint = match be_host_stack::device_push::registration(state) {
         Ok(Some(endpoint)) => endpoint,
         Ok(None) => return,
@@ -186,12 +186,7 @@ pub(crate) fn sync(state: &HostStateStore) {
 /// `unsubscribe` (no saved account is left to use it), then ends the account's session naming
 /// the endpoint, which the server forgets for the account in every organization, as
 /// `web_push::sign_out` does.
-pub(crate) fn sign_out(
-    state: &HostStateStore,
-    server_url: String,
-    token: String,
-    unsubscribe: bool,
-) {
+pub(crate) fn sign_out(state: &AccountStore, server_url: String, token: String, unsubscribe: bool) {
     let address = state.push_endpoint().ok().flatten();
     if unsubscribe {
         let disabled = on_activity(|env, activity| {

@@ -1,11 +1,11 @@
 //! The accounts this device keeps and adding one (plans/host_as_platform_adapter.md, 5d3b):
 //! what be-host's core and the block stack's instance share, the saved accounts read from and
-//! kept in the device's `HostStateStore`. Switching to an account, and what that starts, is the
+//! kept in the device's `AccountStore`. Switching to an account, and what that starts, is the
 //! keeper's caller's.
 
 use be_host_base::{
     host::{Mailbox, Post},
-    host_state::{HostStateStore, SavedAccount, ServerLocation},
+    host_state::{AccountStore, SavedAccount, ServerLocation},
 };
 use uuid::Uuid;
 
@@ -54,7 +54,7 @@ pub fn account_key(account: &SavedAccount) -> String {
 }
 
 impl Book {
-    /// Keeps `accounts`, as the device's `HostStateStore` read them, authorized at their
+    /// Keeps `accounts`, as the device's `AccountStore` read them, authorized at their
     /// servers' gateways.
     pub fn new(accounts: Vec<SavedAccount>) -> Self {
         super::authorize(&accounts);
@@ -87,7 +87,7 @@ impl Book {
     /// the organization under the account's own id. Its key is kept in plaintext beside its
     /// data, as a device that holds everything it has has nothing a phrase would protect.
     /// Answers the account, to sign in to at once, or none once it says why not (`error`).
-    pub fn add_local(&mut self, store: &HostStateStore, name: String) -> Option<SavedAccount> {
+    pub fn add_local(&mut self, store: &AccountStore, name: String) -> Option<SavedAccount> {
         let saved = SavedAccount {
             server: ServerLocation::Local,
             id: Uuid::now_v7(),
@@ -210,7 +210,7 @@ impl Book {
     /// once it says why not (`error`).
     pub fn keep(
         &mut self,
-        store: &HostStateStore,
+        store: &AccountStore,
         session: Session,
         request: &Request,
     ) -> Option<SavedAccount> {
@@ -277,7 +277,7 @@ impl Book {
     }
 
     /// Holds `updated` in place of the account it keeps with the same server and id, as the
-    /// device's `HostStateStore` now keeps it.
+    /// device's `AccountStore` now keeps it.
     pub fn update(&mut self, updated: &SavedAccount) {
         if let Some(saved) = self
             .accounts
@@ -289,7 +289,7 @@ impl Book {
     }
 
     /// Forgets `account` on this device. Whether it did, or says why not (`error`).
-    pub fn forget(&mut self, store: &HostStateStore, account: &SavedAccount) -> bool {
+    pub fn forget(&mut self, store: &AccountStore, account: &SavedAccount) -> bool {
         if let Err(error) = store.remove_account(account) {
             self.error = Some(error.to_string());
             return false;
@@ -300,7 +300,7 @@ impl Book {
     }
 
     /// Reads the accounts `store` keeps again, saying why it could not (`error`).
-    pub fn refresh(&mut self, store: &HostStateStore) {
+    pub fn refresh(&mut self, store: &AccountStore) {
         self.accounts = store.accounts().unwrap_or_else(|error| {
             self.error = Some(error.to_string());
             Vec::new()

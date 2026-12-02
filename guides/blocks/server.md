@@ -104,8 +104,8 @@ is gone, and collection will race a new child its parent has not listed yet.
 
 SQLite for metadata (`schema.rs`, checked on open by
 `be_block_sqlite_schema::ensure`, which only lets a schema grow; the host's
-`host.sqlite3` is checked the same way and recreated, signing the device out,
-when it does not match), an object store (`objects.rs`, "Where objects live"
+`host.sqlite3` and the device's `accounts.sqlite3` are checked the same way and
+recreated, the latter signing the device out, when they do not match), an object store (`objects.rs`, "Where objects live"
 below), and postcard frames over a websocket. Every transaction that writes
 begins with `be_block_sqlite_schema::write_transaction`, which takes the write
 lock up front, so a second connection to the database (a test or tool opening a

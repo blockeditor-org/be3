@@ -1,4 +1,4 @@
-use be_host_base::host_state::HostStateStore;
+use be_host_base::host_state::AccountStore;
 
 use super::*;
 use crate::device_push::{self, Shown};
@@ -42,7 +42,12 @@ fn a_push_opens_through_the_stack_running_in_its_organization() {
         sealed,
     };
 
-    let state = HostStateStore::open(harness.directory.join("host.sqlite3")).expect("it opens");
+    let state = AccountStore::open(
+        harness
+            .directory
+            .join(be_host_base::host_state::ACCOUNTS_FILE),
+    )
+    .expect("it opens");
     let keys = device_push::keys(&state).expect("the device makes its push keys");
     let body = be_lib_web_push::encrypt(&keys.public(), &keys.auth(), &message.encode(), 0)
         .expect("the push encrypts");

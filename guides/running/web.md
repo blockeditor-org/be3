@@ -165,7 +165,7 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   the app list the page read (`discovery::load`) with its start rather than reading it again
   (`discovery::adopt`).
   The same worker keeps the host's own files from start-up (be-host's `host_files`):
-  `host.sqlite3` and the organizations each account last listed. The page starts each work
+  `host.sqlite3`, `accounts.sqlite3` and the organizations each account last listed. The page starts each work
   there by a name, the bytes it starts from and a `MessagePort` (`be_host_stack::start_in_worker`,
   `Port`; be-host's `be_worker_run` names every entry), never a closure: what is data travels
   encoded (a stack's `Config`, `host_files`' data directory and its report's `Across`, which is
