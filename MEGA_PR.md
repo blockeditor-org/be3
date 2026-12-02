@@ -260,7 +260,7 @@ Landed on 2026-11-24:
 - `host-adapter-5e2b2`: Serving runs an app's pass over its instances (stack changes, openings, kinds, wants, tell) and keeps the client, block types, waiting and shell state; the screen side answers through a `Screens` trait.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
-- `beui-tree-1`: beui-tree, control flow for any tree, begins: its first components move out of beui-core.
+- `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
 - `unified-serialization-2`: contacts, kept contact links (open, keeping a later build's entries as they are) and pairing messages in the one format.
 - `members-private-2`: only an administrator is served the organization's whole log; an editor is served a proof path, so members no longer see every other member through it.
 
