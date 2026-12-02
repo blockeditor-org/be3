@@ -2980,9 +2980,9 @@ impl HostCore {
             Some(beui::ThemeKind::Light) => Some(beui::ThemeKind::Dark),
             Some(_) => None,
         };
-        let edit: local_settings::LayerEdit<DisplaySettings> =
-            std::rc::Rc::new(move |own: &DisplaySettings| setting.set(own, next));
-        self.display.commit(&self.host_state, vec![(layer, edit)]);
+        let own = self.display.layers().own(layer);
+        let write = local_settings::LayerWrite::editing(&own, &setting.set(&own, next));
+        self.display.commit(&self.host_state, vec![(layer, write)]);
     }
 
     fn answer_display(&mut self, round: u64, keep: bool) {

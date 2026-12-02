@@ -17,8 +17,8 @@ fn a_committed_mode_keeps_the_rotation_of_the_layer_under_it() {
     sync.receive(&store.store, lower.root());
 
     let here = SettingsLayer::ThisDevice;
-    let edit: LayerEdit<DisplaySettings> = Rc::new(|own| own.set_mode(MONITOR, Some(SLOW)));
-    sync.commit(&store.store, vec![(here, edit)]);
+    let write = slow_mode(&DisplaySettings::default());
+    sync.commit(&store.store, vec![(here, write)]);
 
     let applied = sync.applied().expect("settings apply").clone();
     assert_eq!(applied.mode(MONITOR), Some(SLOW));

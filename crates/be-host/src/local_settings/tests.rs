@@ -70,6 +70,7 @@ fn showing(mode: DisplayMode) -> DisplaySettings {
     document.root()
 }
 
-fn slow_mode() -> LayerEdit<DisplaySettings> {
-    Rc::new(|own| own.set_mode(MONITOR, Some(SLOW)))
+/// Writes the slow mode over `base`, as the host writes a mode to a layer holding `base`.
+fn slow_mode(base: &DisplaySettings) -> LayerWrite<DisplaySettings> {
+    LayerWrite::editing(base, &base.set_mode(MONITOR, Some(SLOW)))
 }
