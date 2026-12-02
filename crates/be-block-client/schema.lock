@@ -2,6 +2,10 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+enum ForkKind
+  1 Forked
+  2 Misbehaved
+
 struct Handed
   1 scope
   2 block_root
@@ -11,6 +15,23 @@ struct Handed
 struct HandedKey
   1 key
   2 carried
+
+enum HeadFrom
+  1 Session
+  2 Commit
+  3 Account
+  4 Server
+
+struct HeadFrom#Account
+  1 signature
+
+struct HeadFrom#Commit
+  1 author
+  2 signature
+
+struct HeadFrom#Session
+  1 account
+  2 signature
 
 enum KeptContact
   1 Record
@@ -34,6 +55,29 @@ struct KeptLink
   3 made
   4 public
 
+struct KeptLog
+  1 head
+  2 place
+  3 lowering_place
+  4 current
+  5 levels
+  6 vouched
+  7 checked
+  8 steps
+
+struct KeptLogHead
+  1 size
+  2 root
+  3 frontier
+
+struct KeptPlace
+  1 hash
+  2 step
+  3 levels
+  4 placement
+  5 retired
+  6 below
+
 struct KeptShare
   1 code
   2 organization
@@ -51,6 +95,17 @@ struct ListedBlock
   1 root
   2 content_type
   3 head
+
+struct LogFork
+  1 block
+  2 ours
+  3 theirs
+  4 prefix
+  5 proof
+  6 from
+  7 kind
+  8 found
+  9 holds
 
 struct Made
   1 key
@@ -94,6 +149,8 @@ struct SharedHead
   2 root
   3 signature
   4 updated
+
+newtype Signed
 
 struct Waiting
   1 order
