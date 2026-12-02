@@ -19,8 +19,15 @@ async fn a_notification_is_sealed_in_the_one_format() {
         sent,
         text: "é".repeat(MAX_NOTIFICATION_TEXT),
     };
-    let sealed = owner.seal_notification(&notification).await.expect("fits a push");
-    assert!(sealed.len() <= MAX_NOTIFICATION_BYTES, "{} bytes", sealed.len());
+    let sealed = owner
+        .seal_notification(&notification)
+        .await
+        .expect("fits a push");
+    assert!(
+        sealed.len() <= MAX_NOTIFICATION_BYTES,
+        "{} bytes",
+        sealed.len()
+    );
     let opened = owner
         .open_notification(
             &PushMessage {
@@ -35,7 +42,9 @@ async fn a_notification_is_sealed_in_the_one_format() {
     assert_eq!(opened.text, "é".repeat(MAX_NOTIFICATION_TEXT / 2));
 
     let bytes = notification.encode();
-    let body = bytes.strip_prefix(b"be3 notification\0".as_slice()).expect("its domain first");
+    let body = bytes
+        .strip_prefix(b"be3 notification\0".as_slice())
+        .expect("its domain first");
     let decoded = be_wasm_schema::decode_canonical::<Notification>(body).expect("canonical");
     assert_eq!(decoded.text, opened.text);
     assert!(Notification::decode(b"be3 notification\0\xff").is_err());

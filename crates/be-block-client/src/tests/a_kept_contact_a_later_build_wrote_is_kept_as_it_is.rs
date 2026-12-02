@@ -21,9 +21,8 @@ async fn a_kept_contact_a_later_build_wrote_is_kept_as_it_is() {
         Some(KeptContact::Later(_))
     ));
     let connection = guest.connection();
-    let records = || {
-        crate::AccountRecords::open(&connection, guest.account(), guest.keys().identity())
-    };
+    let records =
+        || crate::AccountRecords::open(&connection, guest.account(), guest.keys().identity());
     records()
         .await
         .unwrap()
@@ -40,7 +39,10 @@ async fn a_kept_contact_a_later_build_wrote_is_kept_as_it_is() {
     guest.refresh_contacts().await.unwrap();
     let content = records().await.unwrap().unwrap().read().await.unwrap();
     assert_eq!(
-        content.root().contact(rosa.account()).map(|bytes| bytes.to_vec()),
+        content
+            .root()
+            .contact(rosa.account())
+            .map(|bytes| bytes.to_vec()),
         Some(later),
         "the later build's entry was replaced"
     );
@@ -50,7 +52,12 @@ async fn a_kept_contact_a_later_build_wrote_is_kept_as_it_is() {
     let code = crate::contacts::make_link(
         &rosa.connection(),
         rosa.keys().identity(),
-        &crate::contacts::card(rosa.account(), rosa.keys().identity(), "Rosa", "rosa@example.com"),
+        &crate::contacts::card(
+            rosa.account(),
+            rosa.keys().identity(),
+            "Rosa",
+            "rosa@example.com",
+        ),
     )
     .await
     .unwrap();
@@ -74,7 +81,10 @@ async fn a_kept_contact_a_later_build_wrote_is_kept_as_it_is() {
     let content = records().await.unwrap().unwrap().read().await.unwrap();
     assert!(
         matches!(
-            content.root().contact(rosa.account()).and_then(|bytes| KeptContact::decode(bytes, rosa.account())),
+            content
+                .root()
+                .contact(rosa.account())
+                .and_then(|bytes| KeptContact::decode(bytes, rosa.account())),
             Some(KeptContact::Later(_))
         ),
         "a letter was taken over the later build's entry"

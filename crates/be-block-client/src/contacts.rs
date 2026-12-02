@@ -69,7 +69,9 @@ impl Contact {
 /// cannot read or make one; what it can do is serve an older version of the block, so each device
 /// pins the newest record it has seen and refuses any older (guides/blocks/keys.md, "Contacts").
 /// Kept in be-wasm-schema's format; serde stays for be-host-stack's state, not yet moved.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct OwnContact {
     pub card: ContactCard,
@@ -143,7 +145,10 @@ impl OwnContact {
 #[schema(unfrozen)]
 pub enum KeptContact {
     Record(OwnContact),
-    Removed { verified: u64, through: u64 },
+    Removed {
+        verified: u64,
+        through: u64,
+    },
     #[schema(unknown)]
     Later(be_wasm_schema::UnknownVariant),
 }

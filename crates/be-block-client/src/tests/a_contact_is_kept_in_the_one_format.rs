@@ -16,7 +16,10 @@ fn a_contact_is_kept_in_the_one_format() {
     };
     let bytes = card.encode();
     assert_eq!(ContactCard::decode(&bytes), Ok(card.clone()));
-    assert_eq!(be_wasm_schema::decode_canonical::<ContactCard>(&bytes), Ok(card.clone()));
+    assert_eq!(
+        be_wasm_schema::decode_canonical::<ContactCard>(&bytes),
+        Ok(card.clone())
+    );
     assert!(ContactCard::decode(&[0xff]).is_err());
 
     let record = OwnContact {
@@ -25,8 +28,14 @@ fn a_contact_is_kept_in_the_one_format() {
         through: 5,
         holds: Some(RecoveryPublic([6; 32])),
     };
-    assert_eq!(OwnContact::decode(&record.encode(), account), Some(record.clone()));
-    assert_eq!(OwnContact::decode(&record.encode(), uuid::Uuid::from_u128(7)), None);
+    assert_eq!(
+        OwnContact::decode(&record.encode(), account),
+        Some(record.clone())
+    );
+    assert_eq!(
+        OwnContact::decode(&record.encode(), uuid::Uuid::from_u128(7)),
+        None
+    );
 
     for kept in [
         KeptContact::Record(record),

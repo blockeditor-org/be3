@@ -443,7 +443,17 @@ pub struct RecoveryPublic(pub [u8; 32]);
 
 /// The public half of an account's signing key.
 #[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, be_wasm_schema::Schema,
+    Clone,
+    Copy,
+    Debug,
+    Deserialize,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Serialize,
+    be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
 pub struct SigningPublic(pub [u8; 32]);
