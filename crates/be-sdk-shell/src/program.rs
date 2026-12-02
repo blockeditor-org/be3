@@ -658,7 +658,7 @@ impl Workspace {
             .with_untracked(|catalog| launch_action(tab, &program.record, catalog));
         if let Some(action) = action {
             self.editor()
-                .act(move || desktop::programs::request(action).detach());
+                .act(move || desktop::programs::guest::request(action).detach());
         }
     }
 
@@ -723,7 +723,7 @@ impl Workspace {
             let icon_size = (ICON_POINTS * scale.get_untracked()).ceil() as u32;
             untrack(|| {
                 editor.act(move || {
-                    desktop::programs::request(ProgramAction::List { icon_size }).detach()
+                    desktop::programs::guest::request(ProgramAction::List { icon_size }).detach()
                 })
             });
         });

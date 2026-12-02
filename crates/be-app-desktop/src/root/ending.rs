@@ -64,7 +64,7 @@ pub(crate) fn EndingBar(workspace: Workspace, area: Memo<Rect>) -> NodeId {
     let heading = create_memo(move || ending.get().map(title).unwrap_or_default().to_owned());
     let detail = create_memo(move || names.with(|names| said(names)));
     let answer = move |answer: EndingAnswer| {
-        editor.act(move || desktop::power::answer_ending(answer).detach());
+        editor.act(move || desktop::power::guest::answer_ending(answer).detach());
     };
     view! {
         <Overlay

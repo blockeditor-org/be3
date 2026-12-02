@@ -94,7 +94,7 @@ fn location(location: &mut BlockLocation, visit: &mut impl FnMut(&mut [u8; 16]))
     }
 }
 
-impl crate::embed::host_services::Call {
+impl crate::host_services::embed::Call {
     pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
         match self {
             Self::ListRevisions { block, .. }
@@ -321,7 +321,7 @@ impl VersionCommand {
     }
 }
 
-impl crate::embed::blocks::Call {
+impl crate::blocks::embed::Call {
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
         let existing = BlockIdRole::Existing;
         match self {

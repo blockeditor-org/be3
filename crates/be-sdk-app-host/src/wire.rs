@@ -10,27 +10,47 @@ use be_wasm_sandbox_api::embed::sandbox;
 
 use crate::sandbox::{Sandbox, Stopped};
 
-use be_sdk_api::{
-    AudioStatus, Catalog, ChildStatus, DebugTemplate, DockUpdate, EditorInstanceId, Failure, Fonts,
-    HelloAccepted, InputBatch, Opening, Preferences, WebViewEvent, WebViewId,
-    app::EditorEvent,
-    embed::{
-        self, blocks,
-        debug::debug::Call as DebugCall,
-        dock::Call as DockCall,
-        exports::{
-            app::{self, Editor},
-            debug::paintings,
-        },
-        host::Call,
-        host_services, network,
-        shell::Call as ShellCall,
-    },
-    ops::{
-        Connection, Frame, Incoming, MethodId, OpError, OpId, Outcome, Producer, Reply, Side,
-        Started, Ticket, decode_frame, is_relayed, wire,
-    },
-};
+use be_sdk_api::AudioStatus;
+use be_sdk_api::Catalog;
+use be_sdk_api::ChildStatus;
+use be_sdk_api::DebugTemplate;
+use be_sdk_api::DockUpdate;
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::Failure;
+use be_sdk_api::Fonts;
+use be_sdk_api::HelloAccepted;
+use be_sdk_api::InputBatch;
+use be_sdk_api::Opening;
+use be_sdk_api::Preferences;
+use be_sdk_api::WebViewEvent;
+use be_sdk_api::WebViewId;
+use be_sdk_api::app::EditorEvent;
+use be_sdk_api::editor_app as embed;
+use be_sdk_api::blocks::embed as blocks;
+use be_sdk_api::debug::debug::embed::Call as DebugCall;
+use be_sdk_api::dock::embed::Call as DockCall;
+use be_sdk_api::app::embed as app;
+use be_sdk_api::app::embed::Editor;
+use be_sdk_api::debug::paintings::embed as paintings;
+use be_sdk_api::host::embed::Call;
+use be_sdk_api::host_services::embed as host_services;
+use be_sdk_api::network::embed as network;
+use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::ops::Connection;
+use be_sdk_api::ops::Frame;
+use be_sdk_api::ops::Incoming;
+use be_sdk_api::ops::MethodId;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::Outcome;
+use be_sdk_api::ops::Producer;
+use be_sdk_api::ops::Reply;
+use be_sdk_api::ops::Side;
+use be_sdk_api::ops::Started;
+use be_sdk_api::ops::Ticket;
+use be_sdk_api::ops::decode_frame;
+use be_sdk_api::ops::is_relayed;
+use be_sdk_api::ops::wire;
 
 /// What the host answers a worker's waiting `receive` with when it stops the app's workers. An
 /// app that stopped has lost its channel by then (`Backend::shutdown`), so only a wire that
@@ -41,7 +61,7 @@ pub const WORKERS_STOPPED: &str = "the app stopped, and its workers with it";
 struct Held {
     owners: HashMap<OpId, EditorInstanceId>,
     watches: BTreeMap<OpId, Watch<Encoded>>,
-    producers: HashMap<OpId, Producer<Vec<u8>, wire::Bytes>>,
+    producers: HashMap<OpId, Producer<Vec<u8>, wire::Schema>>,
     sends: HashMap<OpId, OpId>,
 }
 
@@ -53,11 +73,11 @@ pub struct Service {
 
 pub struct Wire {
     connection: Connection,
-    connecting: Option<Reply<be_sdk_api::HelloAccepted>>,
+    connecting: Option<Reply<be_sdk_api::HelloAccepted, wire::Schema>>,
     editors: HashMap<EditorInstanceId, Editor>,
     draws: BTreeMap<OpId, Awaited>,
     answering: BTreeMap<OpId, (EditorInstanceId, Answering)>,
-    painting: HashMap<OpId, Ticket<Vec<u8>, wire::Bytes>>,
+    painting: HashMap<OpId, Ticket<Vec<u8>, wire::Schema>>,
     audio: HashMap<EditorInstanceId, Watch<AudioStatus>>,
     published: HashMap<OpId, PublishedWatch>,
     extensions: Vec<String>,
@@ -77,7 +97,7 @@ pub struct Wire {
     /// thing sent to the app rather than alone, since an answer alone would step
     /// the app for nothing: each frame it draws sends `laid-out`. Every other call
     /// the host answers as soon as it can.
-    acks: Vec<Reply<()>>,
+    acks: Vec<Reply<(), wire::Schema>>,
     hearing: Vec<(EditorInstanceId, EditorEvent)>,
     /// The sandbox API served to the app, which starts its workers; none where the host serves
     /// none to it: to a wire made for a test.
@@ -110,9 +130,9 @@ type PublishedWatch = (EditorInstanceId, MethodId, Watch<Encoded>);
 type ShownWebView = (EditorInstanceId, WebViewId, Watch<Vec<WebViewEvent>>);
 
 enum Answering {
-    Created(Ticket<Result<[u8; 16], Failure>, wire::FallibleBytes>),
-    Regenerated(Ticket<Result<(), Failure>>),
-    Rendered(u64, Ticket<Option<be_sdk_api::clipboard::ClipBody>>),
+    Created(Ticket<Result<[u8; 16], Failure>, wire::Schema>),
+    Regenerated(Ticket<Result<(), Failure>, wire::Schema>),
+    Rendered(u64, Ticket<Option<be_sdk_api::clipboard::ClipBody>, wire::Schema>),
 }
 
 impl Answering {

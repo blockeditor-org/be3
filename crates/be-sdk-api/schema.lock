@@ -1,0 +1,2878 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct AccessGrant
+  1 account
+  2 email
+  3 display_name
+  4 administrator
+  5 author
+  6 granted
+  7 inherited
+  8 effective
+  9 source
+  10 waiting
+  11 through_link
+  12 guest
+
+struct AccessListing
+  1 grants
+  2 company
+  3 set_inside
+  4 levels
+  5 host
+  6 offered
+
+struct AccountLinkBaseWatchNewArgs
+
+struct AccountLinkBaseWatchNextArgs
+
+struct AccountMutesWatchNewArgs
+
+struct AccountMutesWatchNextArgs
+
+struct AccountPreferenceSourcesWatchNewArgs
+
+struct AccountPreferenceSourcesWatchNextArgs
+
+struct AccountPushDeviceWatchNewArgs
+
+struct AccountPushDeviceWatchNextArgs
+
+enum AccountRole
+  1 Member
+  2 Administrator
+  3 Guest
+
+struct AccountRoleWatchNewArgs
+
+struct AccountRoleWatchNextArgs
+
+struct AccountStorage
+  1 held
+  2 pending
+  3 quota
+
+struct AccountStorageUsageWatchNewArgs
+
+struct AccountStorageUsageWatchNextArgs
+
+enum Action
+  1 Click
+  2 Focus
+  3 Blur
+  4 Collapse
+  5 Expand
+  6 CustomAction
+  7 Decrement
+  8 Increment
+  9 HideTooltip
+  10 ShowTooltip
+  11 ReplaceSelectedText
+  12 ScrollDown
+  13 ScrollLeft
+  14 ScrollRight
+  15 ScrollUp
+  16 ScrollIntoView
+  17 ScrollToPoint
+  18 SetScrollOffset
+  19 SetTextSelection
+  20 SetSequentialFocusNavigationStartingPoint
+  21 SetValue
+  22 ShowContextMenu
+
+enum ActionData
+  1 CustomAction
+  2 Value
+  3 NumericValue
+  4 ScrollUnit
+  5 ScrollHint
+  6 ScrollToPoint
+  7 SetScrollOffset
+  8 SetTextSelection
+
+struct ActionRequest
+  1 action
+  2 target_tree
+  3 target_node
+  4 data
+
+struct AnchorSpace
+  1 to_host
+  2 bounds
+
+struct AnchoredPlacement
+  1 parent
+  2 anchor
+  3 rect
+  4 dismiss_on_outside_press
+  5 trigger
+  6 keyboard
+  7 blocks_owner
+
+struct AppConfigureArgs
+  1 serial
+
+struct AppDescribeArgs
+  1 on
+
+struct AppDrawArgs
+  1 now_micros
+  2 wall_micros
+  3 seen
+
+struct AppEditorCommitCreationArgs
+
+struct AppEditorHearArgs
+  1 events
+
+struct AppEditorNewArgs
+  1 opening
+
+struct AppEditorRegenerateArtifactArgs
+  1 data
+
+struct AppEditorRenderClipArgs
+  1 serial
+  2 format
+
+struct AppNodeActionArgs
+  1 screen
+  2 request
+
+struct AppRunActionArgs
+  1 screen
+  2 id
+
+struct AppScreensArgs
+  1 screens
+
+struct AppShutdownArgs
+
+enum AriaCurrent
+  1 False
+  2 True
+  3 Page
+  4 Step
+  5 Location
+  6 Date
+  7 Time
+
+enum ArtifactAction
+  1 Regenerate
+  2 Unlink
+
+enum ArtifactDescription
+  1 Described
+  2 Unreadable
+
+struct ArtifactState
+  1 block_id
+  2 source_type
+  3 source
+  4 summary
+  5 error
+  6 regenerating
+
+enum AudioCommand
+  1 Load
+  2 Toggle
+  3 Reset
+
+struct AudioOutput
+  1 id
+  2 name
+
+struct AudioSource
+  1 media_type
+  2 bytes
+
+struct AudioStatus
+  1 playing
+  2 position_micros
+  3 duration_micros
+  4 error
+
+enum AutoComplete
+  1 Inline
+  2 List
+  3 Both
+
+struct BlockAgent
+  1 agent
+  2 credentials
+
+enum BlockCommand
+  1 Undo
+  2 Redo
+  3 History
+  4 Artifact
+  5 Unlink
+  6 Delete
+  7 Move
+  8 Reorder
+  9 Place
+  10 Restore
+  11 Version
+  12 Share
+  13 Export
+  14 Leave
+  15 CloseEditor
+  16 SetParent
+  17 Define
+  18 TellMember
+  19 TellHost
+  20 KeepHosting
+
+struct BlockCommand#Artifact
+  1 action
+
+struct BlockCommand#Define
+  1 key
+  2 value
+
+struct BlockCommand#Delete
+  1 block_type
+  2 source
+
+struct BlockCommand#Move
+  1 block_type
+  2 source
+  3 destination
+  4 is_reference
+
+struct BlockCommand#Place
+  1 block_type
+  2 parent
+  3 linked
+
+struct BlockCommand#Reorder
+  1 parent
+  2 after
+
+struct BlockCommand#Unlink
+  1 container
+
+struct BlockFilter
+  1 name
+  2 block_types
+  3 excluded
+  4 templates
+  5 place
+
+struct BlockHistory
+  1 head
+  2 can_undo
+  3 can_redo
+  4 restarted_at
+  5 lost_edits
+
+struct BlockInfo
+  1 block_id
+  2 block_type
+  3 author
+  4 parent
+  5 references
+  6 access
+  7 metadata
+  8 locked
+  9 deleted
+  10 sets_access
+  11 size
+  12 tree_size
+  13 out_of_reach
+  14 unread
+
+enum BlockLocation
+  1 Root
+  2 Detached
+  3 Block
+  4 Unfiled
+
+struct BlockMember
+  1 account
+  2 name
+  3 verified
+
+struct BlockMetadata
+  1 defined
+  2 derived
+
+struct BlockMute
+  1 block
+  2 mode
+
+enum BlockQuery
+  1 Roots
+  2 Detached
+  3 Shared
+  4 Unfiled
+  5 Children
+  6 References
+  7 Backrefs
+  8 Parents
+  9 Block
+  10 OpenSettings
+  11 OwnerOffers
+
+enum BlockSubject
+  1 Blocks
+  2 History
+  3 Head
+  4 Artifact
+  5 Version
+  6 Members
+
+enum BlockValue
+  1 Blocks
+  2 History
+  3 Head
+  4 Artifact
+  5 Version
+  6 Members
+
+struct BlocksActArgs
+  1 block
+  2 command
+
+struct BlocksBlockWatchNewArgs
+  1 subject
+
+struct BlocksBlockWatchNextArgs
+
+struct BlocksCreateBlockArgs
+  1 block
+  2 block_type
+  3 parent
+  4 defined
+  5 content
+  6 owner_only
+
+struct BlocksOpenBlockArgs
+  1 request
+
+struct BlocksReplicaFramesArgs
+
+struct BlocksReplicaNewArgs
+  1 block
+  2 content_type
+
+struct BlocksReplicaSendArgs
+  1 frame
+
+struct BlocksSearchWatchNewArgs
+  1 text
+  2 within
+
+struct BlocksSearchWatchNextArgs
+
+struct BlocksShowRequestsNewArgs
+
+struct BlocksShowRequestsNextArgs
+
+struct BlocksWriteContentArgs
+  1 block
+  2 content_type
+  3 bytes
+  4 replace
+
+struct CapturedChord
+  1 held
+  2 trigger
+
+enum CapturedTrigger
+  1 Source
+  2 Wheel
+
+struct Catalog
+  1 types
+  2 templates
+  3 editors
+
+enum ChannelEvent
+  1 Open
+  2 Closed
+  3 Said
+
+enum ChildContent
+  1 Block
+  2 WebView
+  3 Host
+  4 Window
+  5 Creation
+  6 ArtifactSettings
+  7 DockTab
+  8 Picker
+  9 Rename
+  10 Export
+
+struct ChildContent#ArtifactSettings
+  1 block_id
+
+struct ChildContent#Block
+  1 block_id
+  2 block_type
+  3 view_block
+  4 editor
+
+struct ChildContent#Creation
+  1 editor
+  2 template
+
+struct ChildContent#Export
+  1 block_id
+  2 request
+
+struct ChildContent#Picker
+  1 filter
+  2 parent
+
+struct ChildCreation
+  1 child
+  2 parent
+  3 name
+
+newtype ChildId
+
+enum ChildLayer
+  1 Below
+  2 Above
+
+struct ChildMenuChoice
+  1 child
+  2 id
+  3 anchor
+
+enum ChildMode
+  1 Passive
+  2 Preview
+  3 Active
+  4 Live
+  5 InPlace
+  6 Hidden
+
+struct ChildPlacement
+  1 child
+  2 content
+  3 rect
+  4 clip
+  5 own_frame
+  6 top_bar
+  7 corner_radius
+  8 layer
+  9 mode
+  10 intrinsic
+  11 fit
+  12 rotation
+  13 opacity
+  14 follows_view
+  15 dialog
+  16 docks
+  17 anchor
+  18 fullscreen
+  19 keyboard_ask
+
+struct ChildPlacements
+  1 instance
+  2 view
+  3 children
+  4 occluders
+
+enum ChildPreview
+  1 Hosted
+  2 Waiting
+  3 Label
+  4 Image
+
+struct ChildStatus
+  1 instance
+  2 view
+  3 child
+  4 available
+  5 intrinsic
+  6 active
+  7 interaction
+  8 capabilities
+  9 resize
+  10 error
+  11 menu
+  12 creation
+  13 preview
+  14 dialog
+  15 picked
+  16 card
+  17 title
+  18 icon
+  19 group
+  20 raised
+  21 rung
+  22 minimized
+  23 fullscreen
+  24 notice
+  25 menu_asked
+
+struct ClipOffer
+  1 serial
+  2 items
+
+struct Color
+  1 red
+  2 green
+  3 blue
+  4 alpha
+
+enum ConflictSide
+  1 Base
+  2 Ours
+  3 Theirs
+  4 Merged
+
+struct ContactsContactsWatchNewArgs
+
+struct ContactsContactsWatchNextArgs
+
+enum CreationProgress
+  1 Options
+  2 Working
+  3 Created
+  4 Failed
+
+struct CustomAction
+  1 id
+  2 description
+
+struct DebugDebugTemplatesWatchNewArgs
+
+struct DebugDebugTemplatesWatchNextArgs
+
+struct DebugPerformanceArgs
+  1 group
+  2 measurements
+
+struct DebugSimulateAccessArgs
+  1 block
+  2 access
+
+struct DebugTemplate
+  1 editor
+  2 template
+
+struct DescribedAction
+  1 id
+  2 label
+  3 glyph
+  4 shortcut
+  5 enabled
+  6 checked
+  7 live
+
+struct Description
+  1 tree
+
+enum DialogAnswer
+  1 Dismissed
+  2 Accepted
+
+struct DialogFrame
+  1 narrow
+  2 bottom_inset
+  3 modal
+
+struct DialogRequest
+  1 block
+  2 dialog
+
+struct DialogStatus
+  1 handles_dismiss
+  2 answer
+
+struct DisplaysDesktopBarWatchNewArgs
+
+struct DisplaysDesktopBarWatchNextArgs
+
+struct DisplaysDisplaysWatchNewArgs
+
+struct DisplaysDisplaysWatchNextArgs
+
+struct DisplaysScreenInputWatchNewArgs
+
+struct DisplaysScreenInputWatchNextArgs
+
+struct DisplaysSetScreenInputArgs
+  1 input
+
+enum DockAlign
+  1 Start
+  2 Center
+  3 End
+
+struct DockBar
+  1 tab
+  2 key
+  3 kind
+  4 owner
+  5 placement
+  6 size
+  7 pane
+
+struct DockBarEdge
+  1 edge
+  2 align
+
+struct DockBarHide
+  1 bar
+  2 hidden
+
+struct DockBarMove
+  1 bar
+  2 at
+  3 stage
+
+struct DockBarPlace
+  1 bar
+  2 placement
+
+enum DockBarPlacement
+  1 Over
+  2 Beside
+  3 Window
+
+struct DockBarWindow
+  1 edge
+  2 origin
+
+struct DockChild
+  1 instance
+  2 child
+
+struct DockChildClose
+  1 child
+  2 tab
+
+struct DockChildHosted
+  1 child
+  2 hold
+  3 seen
+
+struct DockChildPick
+  1 child
+  2 tab
+  3 id
+  4 anchor
+
+struct DockChildRequest
+  1 child
+  2 owner
+  3 request
+
+struct DockClosedTab
+  1 view
+  2 tab
+
+struct DockCompact
+  1 stage
+  2 shown
+  3 portrait
+  4 landscape
+  5 folded
+
+struct DockCover
+  1 tab
+  2 rect
+
+struct DockDeclaration
+  1 tree
+  2 tabs
+  3 dialogs
+  4 bars
+
+struct DockDeclare
+  1 view
+  2 declaration
+
+struct DockDeclaredChild
+  1 child
+  2 declaration
+  3 epoch
+
+struct DockDialog
+  1 tab
+  2 parent
+  3 title
+  4 glyph
+  5 size
+  6 modal
+  7 dismiss_on_outside_press
+  8 closable
+
+enum DockDirection
+  1 Horizontal
+  2 Vertical
+
+struct DockDockWatchNewArgs
+  1 instance
+
+struct DockDockWatchNextArgs
+
+enum DockDragStage
+  1 Move
+  2 Drop
+  3 Cancel
+
+enum DockEdge
+  1 Top
+  2 Bottom
+  3 Left
+  4 Right
+
+struct DockFullscreen
+  1 tab
+  2 area
+
+struct DockGroup
+  1 key
+  2 pinned
+  3 child
+  4 title
+
+enum DockHold
+  1 Hosted
+  2 Placing
+  3 Released
+
+struct DockHome
+  1 tab
+  2 place
+
+struct DockHosted
+  1 layout
+  2 tabs
+  3 focused
+  4 shown
+  5 visible
+  6 fullscreen
+  7 mode
+  8 covers
+  9 restored
+
+struct DockHostedView
+  1 view
+  2 hosted
+
+struct DockItem
+  1 depth
+  2 kind
+
+enum DockItemKind
+  1 Split
+  2 Pane
+  3 Tab
+  4 Group
+  5 Window
+
+struct DockLayout
+  1 tree
+  2 homes
+  3 bars
+  4 outside
+  5 unlocked
+  6 compact
+  7 auto_hidden
+
+enum DockMessage
+  1 Declare
+  2 Request
+  3 Host
+  4 Close
+  5 Pick
+
+enum DockMode
+  1 Tiled
+  2 Compact
+  3 Stacked
+
+struct DockOutside
+  1 tab
+  2 place
+
+struct DockOutsidePane
+  1 key
+  2 index
+
+enum DockOutsidePlace
+  1 Pane
+  2 Window
+
+struct DockPane
+  1 key
+  2 active
+  3 vertical
+  4 icons_only
+  5 sidebar
+  6 keep
+  7 area
+  8 empty
+  9 bare
+  10 hide_empty_bar
+
+enum DockPlace
+  1 Area
+  2 Group
+
+struct DockPlacedBar
+  1 bar
+  2 owner
+  3 placement
+  4 hidden
+  5 pane
+
+enum DockRequest
+  1 Show
+  2 Restore
+  3 Fullscreen
+  4 PlaceBar
+  5 MoveBar
+  6 HideBar
+
+struct DockSplit
+  1 key
+  2 direction
+  3 size
+
+enum DockSplitSize
+  1 Fraction
+  2 First
+  3 Second
+
+struct DockTab
+  1 tab
+  2 key
+  3 title
+  4 glyph
+  5 closable
+  6 back_closes
+  7 unread
+  8 menu
+
+struct DockTabPath
+  1 via
+  2 tab
+
+struct DockTree
+  1 items
+  2 focus
+
+enum DockUpdate
+  1 Hosted
+  2 Close
+  3 Child
+  4 ChildRequest
+
+struct DockViewRequest
+  1 view
+  2 request
+
+struct DockWindow
+  1 key
+  2 rect
+  3 placed
+  4 hidden
+
+struct DragOver
+  1 view
+  2 pos
+  3 items
+  4 action
+  5 dropped
+
+struct DragStart
+  1 block_id
+  2 block_type
+
+enum DropAction
+  1 Move
+  2 Copy
+  3 Reference
+
+struct EditorDescriptor
+  1 editor
+  2 edits
+  3 name
+  4 icon_codepoint
+  5 extensions
+  6 exporters
+
+enum EditorEvent
+  1 MenuPick
+  2 ChildDetails
+  3 ChildFocused
+  4 SetEditable
+  5 PresentingChanged
+  6 Presence
+  7 FocusChanged
+  8 Resized
+  9 Drag
+  10 ArtifactSettings
+  11 Dismiss
+  12 ShowDialog
+  13 Reveal
+  14 Member
+  15 Channel
+  16 Hosting
+
+newtype EditorInstanceId
+
+enum EndingAnswer
+  1 Cancel
+  2 EndNow
+
+struct EpaperEpaperWatchNewArgs
+
+struct EpaperEpaperWatchNextArgs
+
+struct EpaperRefreshArgs
+
+struct ExportRequest
+  1 exporter
+  2 settings
+
+struct ExporterDescriptor
+  1 name
+  2 label
+
+enum Failure
+  1 Denied
+  2 Unavailable
+  3 Failed
+
+enum FitArea
+  1 World
+  2 Centre
+  3 Rect
+
+struct Focus
+  1 block_id
+  2 block_type
+  3 editor
+  4 via
+
+enum FrameChrome
+  1 None
+  2 Drawn
+
+struct FrameReport
+  1 screen
+  2 content
+  3 painted
+  4 floating
+  5 floating_painted
+  6 marks
+  7 marks_painted
+  8 scrims
+  9 drawing
+  10 claims
+  11 description
+  12 actions
+  13 anchored
+  14 work_area
+  15 backdrop
+  16 laid_view
+
+struct FrameSpec
+  1 chrome
+  2 content
+  3 top_bar
+  4 dialog
+  5 anchor
+  6 phone
+
+enum HasPopup
+  1 Menu
+  2 Listbox
+  3 Tree
+  4 Grid
+  5 Dialog
+
+struct Header
+  1 name
+  2 value
+
+struct Hello
+  1 app
+  2 surface
+
+struct HelloAccepted
+  1 host_name
+  2 surface
+  3 preferences
+
+struct HistoryRequest
+  1 block_id
+  2 commit
+
+struct HostConnectArgs
+  1 hello
+
+struct HostContact
+  1 account
+  2 display_name
+  3 email
+  4 verified
+
+struct HostDisplay
+  1 id
+  2 name
+  3 connector
+  4 modes
+  5 default
+  6 current
+  7 rotation
+  8 rect
+  9 scale
+  10 default_scale
+
+struct HostFontsWatchNewArgs
+
+struct HostFontsWatchNextArgs
+
+struct HostFrameNeededArgs
+
+struct HostImage
+  1 width
+  2 height
+  3 rgba
+
+struct HostInputDevice
+  1 device
+  2 defaults
+  3 pointing
+
+struct HostInputNewArgs
+
+struct HostInputNextArgs
+
+struct HostLaidOutArgs
+  1 commit
+
+struct HostLayoutArgs
+  1 layout
+
+struct HostMissingCharactersArgs
+  1 characters
+
+struct HostNotificationAction
+  1 key
+  2 label
+
+enum HostPanel
+  1 BlockStack
+  2 Performance
+  3 Apps
+  4 Menu
+
+struct HostPreferenceSources
+  1 system
+  2 developer
+
+struct HostPreferencesWatchNewArgs
+
+struct HostPreferencesWatchNextArgs
+
+struct HostProgram
+  1 id
+  2 name
+  3 generic_name
+  4 comment
+  5 keywords
+  6 wm_class
+  7 icon
+
+struct HostServicesAcceptOwnershipArgs
+  1 block
+
+struct HostServicesCopyBlocksArgs
+  1 source
+  2 parent
+
+struct HostServicesCreateBlockAgentArgs
+  1 block
+  2 name
+
+struct HostServicesCutBlocksArgs
+  1 blocks
+  2 holder
+
+struct HostServicesExportBlockArgs
+  1 block
+
+struct HostServicesFileOfContentArgs
+  1 block_type
+  2 content
+  3 name
+
+struct HostServicesImportBlocksArgs
+  1 parent
+
+struct HostServicesListAccessArgs
+  1 block
+
+struct HostServicesListDataArgs
+
+struct HostServicesListRevisionsArgs
+  1 block
+
+struct HostServicesListShareLinksArgs
+  1 block
+
+struct HostServicesMakeContactLinkArgs
+  1 block
+  2 access
+
+struct HostServicesMakeShareLinkArgs
+  1 block
+  2 access
+  3 admits
+
+struct HostServicesPasteBlocksArgs
+  1 blocks
+  2 parent
+
+struct HostServicesPickFileArgs
+  1 filter
+
+struct HostServicesReadDataArgs
+  1 path
+
+struct HostServicesReadPlainFileArgs
+  1 block
+
+struct HostServicesRemoveAgentArgs
+  1 agent
+
+struct HostServicesRestoreRevisionArgs
+  1 block
+  2 commit
+
+struct HostServicesRevisionPreviewNewArgs
+  1 block
+  2 commit
+
+struct HostServicesRevisionPreviewOpenedArgs
+
+struct HostServicesRevokeShareLinkArgs
+  1 block
+  2 link
+
+struct HostServicesRotateAgentTokenArgs
+  1 agent
+
+struct HostServicesSaveFileArgs
+  1 file
+
+struct HostServicesSetAccessArgs
+  1 block
+  2 account
+  3 access
+
+struct HostServicesSetMuteArgs
+  1 block
+  2 mode
+
+struct HostServicesSetPhoneLayoutArgs
+  1 on
+
+struct HostServicesSetPushDeviceArgs
+  1 on
+
+struct HostServicesTerminalHostBinaryArgs
+  1 arch
+
+struct HostServicesTerminalHostBuildArgs
+
+struct HostServicesTransferOwnershipArgs
+  1 block
+  2 account
+
+struct HostTransform
+  1 origin
+  2 scale
+
+struct HostTrayItem
+  1 id
+  2 title
+  3 tooltip
+  4 status
+  5 icon
+  6 item_is_menu
+  7 menu
+
+struct HostUtcOffsetWatchNewArgs
+
+struct HostUtcOffsetWatchNextArgs
+
+enum HostView
+  1 Window
+  2 Display
+
+struct HostWindow
+  1 id
+  2 kind
+  3 parent
+  4 modal
+  5 program_id
+  6 origin
+  7 size
+  8 maximized
+
+newtype HostWindowId
+
+enum HostingHere
+  1 No
+  2 Yes
+  3 Kept
+
+struct ImportedBlock
+  1 block_id
+  2 block_type
+
+struct IncomingNotification
+  1 id
+  2 app_name
+  3 summary
+  4 body
+  5 actions
+  6 urgency
+  7 image
+  8 transient
+  9 resident
+  10 expire_timeout
+  11 received
+
+struct InputBatch
+  1 screen
+  2 events
+  3 every_sample
+  4 dismissed
+
+struct InputCapture
+  1 held
+  2 chord
+
+struct InputInputCaptureWatchNewArgs
+
+struct InputInputCaptureWatchNextArgs
+
+struct InputInputDevicesWatchNewArgs
+
+struct InputInputDevicesWatchNextArgs
+
+struct InputInputReachWatchNewArgs
+
+struct InputInputReachWatchNextArgs
+
+struct InputKeyboardLayoutsWatchNewArgs
+
+struct InputKeyboardLayoutsWatchNextArgs
+
+struct InputReach
+  1 keyboard
+  2 middle_click_paste
+
+struct InputRemapsWatchNewArgs
+
+struct InputRemapsWatchNextArgs
+
+struct InputSwitchLayoutArgs
+  1 index
+
+struct Insets
+  1 left
+  2 top
+  3 right
+  4 bottom
+
+enum Invalid
+  1 True
+  2 Grammar
+  3 Spelling
+
+struct JoinedMember
+  1 member
+  2 account
+  3 level
+
+struct KeyboardLayout
+  1 name
+  2 label
+
+struct KeyboardLayouts
+  1 layouts
+  2 active
+
+struct LayoutCommit
+  1 serial
+  2 sizes
+  3 reports
+  4 windows
+  5 children
+  6 window_requests
+  7 docks
+
+enum LinkAdmits
+  1 Members
+  2 Anyone
+  3 One
+
+enum ListStyle
+  1 Circle
+  2 Disc
+  3 Image
+  4 Numeric
+  5 Square
+  6 Other
+
+enum Live
+  1 Off
+  2 Polite
+  3 Assertive
+
+struct MediaLevel
+  1 level
+  2 muted
+
+struct MediaLevels
+  1 output
+  2 input
+  3 brightness
+  4 outputs
+  5 default_output
+
+struct MediaMediaWatchNewArgs
+
+struct MediaMediaWatchNextArgs
+
+enum MediaRequest
+  1 StepVolume
+  2 SetVolume
+  3 ToggleMute
+  4 SetMute
+  5 ChooseOutput
+  6 ToggleMicMute
+  7 StepBrightness
+  8 Player
+
+struct MediaRequestArgs
+  1 request
+
+enum MemberEvent
+  1 Joined
+  2 Said
+  3 Left
+
+struct MemberSaid
+  1 member
+  2 payload
+
+struct MenuAsk
+  1 asked
+  2 at
+
+enum MenuCheck
+  1 None
+  2 Checkbox
+  3 Radio
+
+struct MenuChoice
+  1 view
+  2 id
+  3 anchor
+
+struct MenuCommand
+  1 id
+  2 label
+  3 glyph
+  4 enabled
+  5 check
+  6 shortcut
+  7 pin
+
+struct MenuHeading
+  1 id
+  2 label
+  3 glyph
+
+struct MenuItem
+  1 depth
+  2 kind
+
+enum MenuItemKind
+  1 Command
+  2 Submenu
+  3 Separator
+
+enum MenuPin
+  1 None
+  2 Icon
+  3 Label
+  4 Title
+
+struct MenuSet
+  1 view
+  2 items
+
+struct NetworkFetchBodyArgs
+
+struct NetworkFetchNewArgs
+  1 request
+
+struct NetworkFetchResponseArgs
+
+struct NetworkOpenUrlArgs
+  1 url
+
+struct Node
+  1 id
+  2 role
+  3 actions
+  4 flags
+  5 properties
+
+enum NodeFlag
+  1 Hidden
+  2 Multiselectable
+  3 Required
+  4 Visited
+  5 Busy
+  6 LiveAtomic
+  7 Modal
+  8 TouchTransparent
+  9 ReadOnly
+  10 Disabled
+  11 Italic
+  12 ClipsChildren
+  13 IsLineBreakingObject
+  14 IsPageBreakingObject
+  15 IsSpellingError
+  16 IsGrammarError
+  17 IsSearchMatch
+  18 IsSuggestion
+
+enum NodeProperty
+  1 Children
+  2 Controls
+  3 Details
+  4 DescribedBy
+  5 FlowTo
+  6 LabelledBy
+  7 Owns
+  8 RadioGroup
+  9 ActiveDescendant
+  10 ErrorMessage
+  11 InPageLinkTarget
+  12 MemberOf
+  13 NextOnLine
+  14 PreviousOnLine
+  15 PopupFor
+  16 Label
+  17 Description
+  18 Value
+  19 AccessKey
+  20 AuthorId
+  21 ClassName
+  22 FontFamily
+  23 HtmlTag
+  24 InnerHtml
+  25 KeyboardShortcut
+  26 Language
+  27 Placeholder
+  28 RoleDescription
+  29 StateDescription
+  30 Tooltip
+  31 Url
+  32 RowIndexText
+  33 ColumnIndexText
+  34 BrailleLabel
+  35 BrailleRoleDescription
+  36 ScrollX
+  37 ScrollXMin
+  38 ScrollXMax
+  39 ScrollY
+  40 ScrollYMin
+  41 ScrollYMax
+  42 NumericValue
+  43 MinNumericValue
+  44 MaxNumericValue
+  45 NumericValueStep
+  46 NumericValueJump
+  47 FontSize
+  48 FontWeight
+  49 RowCount
+  50 ColumnCount
+  51 RowIndex
+  52 ColumnIndex
+  53 RowSpan
+  54 ColumnSpan
+  55 Level
+  56 SizeOfSet
+  57 PositionInSet
+  58 ColorValue
+  59 BackgroundColor
+  60 ForegroundColor
+  61 Overline
+  62 Strikethrough
+  63 Underline
+  64 CharacterLengths
+  65 WordStarts
+  66 CharacterPositions
+  67 CharacterWidths
+  68 Expanded
+  69 Selected
+  70 Invalid
+  71 Toggled
+  72 Live
+  73 TextDirection
+  74 Orientation
+  75 SortDirection
+  76 AriaCurrent
+  77 AutoComplete
+  78 HasPopup
+  79 ListStyle
+  80 TextAlign
+  81 VerticalOffset
+  82 Transform
+  83 Bounds
+  84 TextSelection
+  85 TreeId
+  86 CustomActions
+
+struct NodeRect
+  1 x0
+  2 y0
+  3 x1
+  4 y1
+
+enum NotificationCloseReason
+  1 Expired
+  2 Dismissed
+  3 Closed
+
+struct NotificationInbox
+  1 requests
+
+struct NotificationReport
+  1 received
+  2 signals
+  3 kept
+
+enum NotificationRequest
+  1 Notify
+  2 Close
+
+enum NotificationSignal
+  1 Closed
+  2 ActionInvoked
+
+struct NotificationSignal#ActionInvoked
+  1 id
+  2 key
+
+struct NotificationSignal#Closed
+  1 id
+  2 reason
+
+enum NotificationUrgency
+  1 Low
+  2 Normal
+  3 Critical
+
+struct NotificationsNotificationsWatchNewArgs
+
+struct NotificationsNotificationsWatchNextArgs
+
+struct NotificationsReportArgs
+  1 report
+
+enum NotifyMode
+  1 All
+  2 Mentions
+  3 Off
+
+struct Occluder
+  1 after
+  2 rect
+
+struct OfferedClipItem
+  1 format
+  2 body
+
+struct OfferedLevel
+  1 access
+  2 name
+  3 line
+
+struct OpenArtifact
+  1 block_id
+  2 block_type
+  3 source
+  4 exporter
+  5 data
+
+struct OpenBlock
+  1 block_id
+  2 block_type
+  3 view_block
+  4 editable
+  5 page_origin
+  6 host_palette
+
+struct OpenCreation
+  1 template
+
+struct OpenExport
+  1 block_id
+  2 block_type
+  3 request
+
+struct OpenHost
+  1 block_id
+  2 block_type
+  3 editable
+
+struct OpenJoin
+  1 block_id
+  2 block_type
+  3 page_origin
+  4 host_palette
+
+struct OpenPicker
+  1 filter
+  2 parent
+  3 sheet
+
+struct OpenProgram
+  1 program_id
+  2 command
+
+struct OpenRename
+  1 block_id
+  2 sheet
+
+struct OpenRequest
+  1 block_id
+  2 block_type
+  3 via
+  4 editor
+  5 at
+
+struct Opening
+  1 instance
+  2 editor
+  3 account_id
+  4 organization_id
+  5 client_id
+  6 offers_share
+  7 kind
+
+enum OpeningKind
+  1 Block
+  2 Creation
+  3 Artifact
+  4 Picker
+  5 Rename
+  6 Export
+  7 Host
+  8 Join
+
+enum Orientation
+  1 Horizontal
+  2 Vertical
+
+struct PaintingsPaintingsArgs
+
+enum PaletteMode
+  1 Actions
+  2 Blocks
+
+struct PastedBlock
+  1 block_id
+  2 block_type
+  3 moved
+  4 cut_from
+
+enum PerformanceMeasurement
+  1 Duration
+  2 Count
+
+struct PerformanceMeasurement#Count
+  1 name
+  2 count
+
+struct PerformanceMeasurement#Duration
+  1 name
+  2 nanoseconds
+
+struct PickableWindow
+  1 id
+  2 kind
+  3 title
+  4 program_id
+
+struct PickedBlock
+  1 block_id
+  2 block_type
+  3 linked
+  4 named
+  5 placed
+
+struct Picture
+  1 width
+  2 height
+  3 rgba
+
+enum PlayerCommand
+  1 PlayPause
+  2 Next
+  3 Previous
+  4 Stop
+
+struct Point
+  1 x
+  2 y
+
+struct Pointing
+  1 automatic
+
+enum PowerAction
+  1 Lock
+  2 Suspend
+  3 Restart
+  4 PowerOff
+  5 LogOut
+
+struct PowerAnswerEndingArgs
+  1 answer
+
+struct PowerAvailability
+  1 lock
+  2 suspend
+  3 restart
+  4 power_off
+  5 log_out
+  6 session
+  7 ending
+
+struct PowerPowerWatchNewArgs
+
+struct PowerPowerWatchNextArgs
+
+struct PowerRequestArgs
+  1 action
+
+struct PresentCommit
+  1 serial
+  2 repaint_after_micros
+  3 animating
+  4 presented
+  5 input_waiting
+
+struct PresentedFrame
+  1 sequence
+  2 damage
+  3 painted
+
+struct PressClaim
+  1 modifiers
+  2 rect
+
+struct PreviewImage
+  1 image
+  2 width
+  3 height
+
+enum ProgramAction
+  1 List
+  2 Launch
+  3 Exec
+
+struct ProgramAction#Exec
+  1 command
+  2 launch
+
+struct ProgramAction#Launch
+  1 program
+  2 launch
+
+struct ProgramAction#List
+  1 icon_size
+
+struct ProgramCatalog
+  1 listed
+  2 programs
+  3 shell
+
+struct ProgramsProgramsWatchNewArgs
+
+struct ProgramsProgramsWatchNextArgs
+
+struct ProgramsRequestArgs
+  1 action
+
+enum PushDevice
+  1 Off
+  2 On
+  3 Denied
+
+enum RemapState
+  1 Off
+  2 On
+  3 Stopped
+
+struct Request
+  1 method
+  2 url
+  3 headers
+  4 body
+
+struct ResponseHead
+  1 status
+  2 headers
+
+struct Revision
+  1 commit
+  2 time
+  3 current
+
+enum Role
+  1 Unknown
+  2 TextRun
+  3 Cell
+  4 Label
+  5 Image
+  6 Link
+  7 Row
+  8 ListItem
+  9 ListMarker
+  10 TreeItem
+  11 ListBoxOption
+  12 MenuItem
+  13 MenuListOption
+  14 Paragraph
+  15 GenericContainer
+  16 CheckBox
+  17 RadioButton
+  18 TextInput
+  19 Button
+  20 DefaultButton
+  21 Pane
+  22 RowHeader
+  23 ColumnHeader
+  24 RowGroup
+  25 List
+  26 Table
+  27 LayoutTableCell
+  28 LayoutTableRow
+  29 LayoutTable
+  30 Switch
+  31 Menu
+  32 MultilineTextInput
+  33 SearchInput
+  34 DateInput
+  35 DateTimeInput
+  36 WeekInput
+  37 MonthInput
+  38 TimeInput
+  39 EmailInput
+  40 NumberInput
+  41 PasswordInput
+  42 PhoneNumberInput
+  43 UrlInput
+  44 Abbr
+  45 Alert
+  46 AlertDialog
+  47 Application
+  48 Article
+  49 Audio
+  50 Banner
+  51 Blockquote
+  52 Canvas
+  53 Caption
+  54 Caret
+  55 Code
+  56 ColorWell
+  57 ComboBox
+  58 EditableComboBox
+  59 Complementary
+  60 Comment
+  61 ContentDeletion
+  62 ContentInsertion
+  63 ContentInfo
+  64 Definition
+  65 DescriptionList
+  66 Details
+  67 Dialog
+  68 DisclosureTriangle
+  69 Document
+  70 EmbeddedObject
+  71 Emphasis
+  72 Feed
+  73 FigureCaption
+  74 Figure
+  75 Footer
+  76 Form
+  77 Grid
+  78 GridCell
+  79 Group
+  80 Header
+  81 Heading
+  82 Iframe
+  83 IframePresentational
+  84 ImeCandidate
+  85 Keyboard
+  86 Legend
+  87 LineBreak
+  88 ListBox
+  89 Log
+  90 Main
+  91 Mark
+  92 Marquee
+  93 Math
+  94 MenuBar
+  95 MenuItemCheckBox
+  96 MenuItemRadio
+  97 MenuListPopup
+  98 Meter
+  99 Navigation
+  100 Note
+  101 PluginObject
+  102 ProgressIndicator
+  103 RadioGroup
+  104 Region
+  105 RootWebArea
+  106 Ruby
+  107 RubyAnnotation
+  108 ScrollBar
+  109 ScrollView
+  110 Search
+  111 Section
+  112 SectionFooter
+  113 SectionHeader
+  114 Slider
+  115 SpinButton
+  116 Splitter
+  117 Status
+  118 Strong
+  119 Suggestion
+  120 SvgRoot
+  121 Tab
+  122 TabList
+  123 TabPanel
+  124 Term
+  125 Time
+  126 Timer
+  127 TitleBar
+  128 Toolbar
+  129 Tooltip
+  130 Tree
+  131 TreeGrid
+  132 Video
+  133 WebView
+  134 Window
+  135 PdfActionableHighlight
+  136 PdfRoot
+  137 GraphicsDocument
+  138 GraphicsObject
+  139 GraphicsSymbol
+  140 DocAbstract
+  141 DocAcknowledgements
+  142 DocAfterword
+  143 DocAppendix
+  144 DocBackLink
+  145 DocBiblioEntry
+  146 DocBibliography
+  147 DocBiblioRef
+  148 DocChapter
+  149 DocColophon
+  150 DocConclusion
+  151 DocCover
+  152 DocCredit
+  153 DocCredits
+  154 DocDedication
+  155 DocEndnote
+  156 DocEndnotes
+  157 DocEpigraph
+  158 DocEpilogue
+  159 DocErrata
+  160 DocExample
+  161 DocFootnote
+  162 DocForeword
+  163 DocGlossary
+  164 DocGlossRef
+  165 DocIndex
+  166 DocIntroduction
+  167 DocNoteRef
+  168 DocNotice
+  169 DocPageBreak
+  170 DocPageFooter
+  171 DocPageHeader
+  172 DocPageList
+  173 DocPart
+  174 DocPreface
+  175 DocPrologue
+  176 DocPullquote
+  177 DocQna
+  178 DocSubtitle
+  179 DocTip
+  180 DocToc
+  181 ListGrid
+  182 Terminal
+
+struct ScreenDamage
+  1 screen
+  2 rect
+
+newtype ScreenId
+
+struct ScreenInput
+  1 walls
+  2 regions
+
+struct ScreenInputState
+  1 walls
+  2 regions
+  3 touch_downs
+
+struct ScreenLayout
+  1 screens
+
+struct ScreenLockScreenLockedWatchNewArgs
+
+struct ScreenLockScreenLockedWatchNextArgs
+
+struct ScreenPlacement
+  1 screen
+  2 instance
+  3 view
+  4 surface
+  5 width
+  6 height
+  7 scale_factor_millis
+  8 raster_millis
+
+struct ScreenRegion
+  1 id
+  2 rect
+  3 captures_touch
+
+struct ScreenRegionState
+  1 id
+  2 pointer
+  3 touch_downs
+  4 touch
+  5 lifts
+  6 lifted
+
+struct ScreenRequest
+  1 screen
+  2 instance
+  3 view
+  4 placement
+  5 metrics
+  6 frame
+  7 windows
+  8 host_place
+  9 docked
+  10 anchor_space
+  11 origin
+  12 fit
+  13 view_frame
+
+enum ScreenSide
+  1 Top
+  2 Bottom
+  3 Left
+  4 Right
+
+struct ScreenWall
+  1 id
+  2 display
+  3 side
+  4 start
+  5 end
+
+struct ScreenWallState
+  1 id
+  2 against
+  3 pushed
+
+struct ScreenWindow
+  1 screen
+  2 window
+
+struct Scrim
+  1 rect
+  2 color
+  3 radius
+
+enum ScrollHint
+  1 TopLeft
+  2 BottomRight
+  3 TopEdge
+  4 BottomEdge
+  5 LeftEdge
+  6 RightEdge
+
+enum ScrollUnit
+  1 Item
+  2 Page
+
+struct SearchHit
+  1 block_id
+  2 key
+  3 snippet
+  4 matches
+
+struct SearchLocation
+  1 key
+  2 text
+
+struct SearchResults
+  1 hits
+  2 complete
+
+enum SessionEnd
+  1 Close
+  2 LogOut
+  3 Restart
+  4 PowerOff
+
+struct ShareLink
+  1 id
+  2 access
+  3 admits
+  4 url
+  5 maker
+  6 maker_name
+  7 opened_by
+
+struct ShellAudioStatusWatchNewArgs
+  1 instance
+
+struct ShellAudioStatusWatchNextArgs
+
+struct ShellBlockTypesWatchNewArgs
+
+struct ShellBlockTypesWatchNextArgs
+
+struct ShellChildStatusesWatchNewArgs
+  1 instance
+
+struct ShellChildStatusesWatchNextArgs
+
+enum ShellDialog
+  1 Share
+  2 Export
+  3 Close
+
+enum ShellMessage
+  1 Menu
+  2 Details
+  3 ChildMenuPick
+  4 Copy
+  5 Paste
+  6 DragBlock
+  7 DragAccepted
+  8 IntrinsicSize
+  9 LeaveFrame
+  10 ViewStopped
+  11 Present
+  12 ChangeView
+  13 PlayAudio
+  14 Focused
+  15 HandlesDismiss
+  16 CloseDialog
+  17 DismissChild
+  18 CloseChild
+  19 CommitChild
+  20 Picked
+  21 OpenPalette
+  22 ShowCard
+  23 ArtifactDescribed
+  24 ArtifactEdited
+  25 ArtifactFailed
+  26 ReportFailure
+
+struct ShellTellArgs
+  1 instance
+  2 messages
+
+struct ShellWebViewFocusHostArgs
+
+struct ShellWebViewLoadArgs
+  1 url
+
+struct ShellWebViewNewArgs
+  1 instance
+  2 id
+  3 url
+
+struct ShellWebViewNextEventsArgs
+
+struct ShellWebViewReloadArgs
+
+enum ShowRequest
+  1 Block
+  2 Panel
+  3 History
+
+enum SortDirection
+  1 Ascending
+  2 Descending
+  3 Other
+
+enum Stopped
+  1 Closed
+  2 Failed
+
+struct StoredHead
+  1 commit
+  2 content_type
+  3 bytes
+
+enum SurfaceFormat
+  1 Rgba8Unorm
+  2 Bgra8Unorm
+
+struct SurfaceRect
+  1 x
+  2 y
+  3 width
+  4 height
+
+struct SurfaceSpec
+  1 format
+  2 render
+
+enum SurfaceSupport
+  1 None
+  2 Texture
+
+struct TemplateDescriptor
+  1 editor
+  2 template
+  3 block_type
+  4 name
+  5 icon_codepoint
+  6 category
+  7 dialog
+
+struct TerminalHostBe
+  1 source
+  2 build_info
+
+struct TerminalHostDownload
+  1 url
+  2 sha256
+
+struct TerminalHostFile
+  1 name
+  2 bytes
+
+enum TerminalHostSource
+  1 Download
+  2 Files
+
+enum TextAlign
+  1 Left
+  2 Right
+  3 Center
+  4 Justify
+
+struct TextDecoration
+  1 style
+  2 color
+
+enum TextDecorationStyle
+  1 Solid
+  2 Dotted
+  3 Dashed
+  4 Double
+  5 Wavy
+
+enum TextDirection
+  1 LeftToRight
+  2 RightToLeft
+  3 TopToBottom
+  4 BottomToTop
+
+struct TextPosition
+  1 node
+  2 character_index
+
+struct TextSelection
+  1 anchor
+  2 focus
+
+struct TimedInput
+  1 input
+  2 time_micros
+  3 over
+
+enum Toggled
+  1 False
+  2 True
+  3 Mixed
+
+enum TopBar
+  1 Hidden
+  2 Shown
+
+struct TrayClick
+  1 item
+  2 x
+  3 y
+
+struct TrayMenuItem
+  1 depth
+  2 id
+  3 label
+  4 separator
+  5 enabled
+  6 toggle
+
+enum TrayRequest
+  1 Activate
+  2 SecondaryActivate
+  3 Scroll
+  4 MenuOpened
+  5 MenuClosed
+  6 MenuChosen
+
+struct TrayRequest#MenuChosen
+  1 item
+  2 entry
+
+struct TrayRequest#Scroll
+  1 item
+  2 delta
+  3 horizontal
+
+struct TrayRequestArgs
+  1 request
+
+enum TrayStatus
+  1 Passive
+  2 Active
+  3 NeedsAttention
+
+enum TrayToggle
+  1 None
+  2 Check
+  3 Radio
+
+struct TrayTrayWatchNewArgs
+
+struct TrayTrayWatchNextArgs
+
+struct Tree
+  1 root
+  2 toolkit_name
+  3 toolkit_version
+
+struct TreeUpdate
+  1 nodes
+  2 tree
+  3 tree_id
+  4 focus
+
+struct VersionBranch
+  1 name
+  2 head
+
+struct VersionChange
+  1 block_id
+  2 block_type
+  3 name
+  4 kind
+
+enum VersionChangeKind
+  1 Added
+  2 Removed
+  3 Modified
+  4 Moved
+
+enum VersionCommand
+  1 Adopt
+  2 Finish
+  3 Update
+  4 Switch
+  5 CreateBranch
+  6 Merge
+  7 NewCheckout
+  8 Resolve
+  9 Undo
+  10 Fork
+  11 PullUpstream
+  12 PushUpstream
+
+struct VersionCommand#Adopt
+  1 block_id
+
+struct VersionCommand#CreateBranch
+  1 name
+
+struct VersionCommand#Finish
+  1 description
+
+struct VersionCommand#Merge
+  1 branch
+
+struct VersionCommand#NewCheckout
+  1 branch
+
+struct VersionCommand#Resolve
+  1 block_id
+  2 take
+
+struct VersionCommand#Switch
+  1 branch
+
+struct VersionCommand#Undo
+  1 operation
+
+struct VersionCommit
+  1 id
+  2 change
+  3 parents
+  4 author
+  5 time
+  6 message
+  7 conflicted
+
+struct VersionOperation
+  1 id
+  2 time
+  3 author
+  4 description
+  5 undone
+
+struct VersionStatus
+  1 busy
+  2 error
+  3 behind
+  4 branches
+  5 changes
+  6 working
+  7 log
+  8 operations
+
+enum VerticalOffset
+  1 Subscript
+  2 Superscript
+
+enum ViewAnchor
+  1 Rect
+  2 Edge
+
+enum ViewChange
+  1 Pan
+  2 Zoom
+  3 KeepFitted
+  4 Fit
+  5 PanDrag
+
+struct ViewChange#Zoom
+  1 factor
+  2 anchor
+
+enum ViewEdge
+  1 Top
+  2 Bottom
+  3 Left
+  4 Right
+
+struct ViewEnd
+  1 view
+  2 stopped
+
+struct ViewFrame
+  1 view
+  2 scale
+
+newtype ViewId
+
+enum ViewPlacement
+  1 Parent
+  2 Dock
+  3 Host
+  4 Anchored
+
+struct ViewRef
+  1 instance
+  2 view
+
+struct ViewSize
+  1 screen
+  2 logical
+
+struct ViewportMetrics
+  1 logical
+  2 visible
+  3 pixel_width
+  4 pixel_height
+  5 scale_factor
+  6 raster
+
+enum WebViewEvent
+  1 Navigate
+  2 Finished
+  3 Push
+  4 Replace
+  5 Title
+  6 History
+  7 NewWindow
+  8 Address
+  9 Failed
+
+newtype WebViewId
+
+enum WheelTurn
+  1 Up
+  2 Down
+  3 Left
+  4 Right
+
+enum WifiLink
+  1 Disconnected
+  2 Connecting
+  3 Connected
+
+struct WifiNetwork
+  1 ssid
+  2 strength
+  3 security
+  4 saved
+
+enum WifiRequest
+  1 SetEnabled
+  2 Scan
+  3 Connect
+  4 JoinHidden
+  5 Disconnect
+
+struct WifiRequest#Connect
+  1 ssid
+  2 password
+
+struct WifiRequest#JoinHidden
+  1 ssid
+  2 security
+  3 password
+
+struct WifiRequestArgs
+  1 request
+
+enum WifiSecurity
+  1 Open
+  2 Password
+  3 Wep
+  4 Enterprise
+
+struct WifiStatus
+  1 available
+  2 enabled
+  3 link
+  4 networks
+  5 failed
+
+struct WifiWifiWatchNewArgs
+
+struct WifiWifiWatchNextArgs
+
+enum WindowEdge
+  1 Top
+  2 Bottom
+  3 Left
+  4 Right
+  5 TopLeft
+  6 TopRight
+  7 BottomLeft
+  8 BottomRight
+
+enum WindowKind
+  1 Window
+  2 Display
+
+struct WindowOpen
+  1 view
+  2 screen
+  3 opener
+  4 placement
+  5 size
+  6 level
+
+struct WindowOrigin
+  1 program
+  2 command
+  3 launch
+
+struct WindowOver
+  1 view
+  2 at
+
+struct WindowPlace
+  1 view
+  2 placement
+
+enum WindowPlacement
+  1 AtPointer
+  2 Over
+  3 Host
+
+enum WindowRequest
+  1 Open
+  2 BeginMove
+  3 Raise
+  4 BeginResize
+  5 Resize
+  6 Close
+  7 Place
+
+struct WindowResize
+  1 view
+  2 size
+
+struct WindowResizeBegin
+  1 view
+  2 edge
+
+struct WindowsOpenProgramsWatchNewArgs
+
+struct WindowsOpenProgramsWatchNextArgs
+
+struct WindowsPickArgs
+  1 id
+  2 launch
+
+struct WindowsPickableWindowsWatchNewArgs
+
+struct WindowsPickableWindowsWatchNextArgs
+
+struct WindowsPicksWindowsWatchNewArgs
+
+struct WindowsPicksWindowsWatchNextArgs
+
+struct WindowsSuperKeptWatchNewArgs
+
+struct WindowsSuperKeptWatchNextArgs
+
+struct WindowsUnpickArgs
+  1 window
+
+struct WindowsWindowsWatchNewArgs
+
+struct WindowsWindowsWatchNextArgs
+
+interface account
+  1 role_watch.new
+  2 role_watch.next
+  3 link_base_watch.new
+  4 link_base_watch.next
+  5 preference_sources_watch.new
+  6 preference_sources_watch.next
+  7 storage_usage_watch.new
+  8 storage_usage_watch.next
+  9 push_device_watch.new
+  10 push_device_watch.next
+  11 mutes_watch.new
+  12 mutes_watch.next
+
+interface app
+  1 editor.new
+  2 editor.hear
+  3 editor.commit_creation
+  4 editor.regenerate_artifact
+  5 editor.render_clip
+  6 describe
+  7 run_action
+  8 node_action
+  9 screens
+  10 configure
+  11 draw
+  12 shutdown
+
+interface blocks
+  1 replica.new
+  2 replica.frames
+  3 replica.send
+  4 block_watch.new
+  5 block_watch.next
+  6 search_watch.new
+  7 search_watch.next
+  8 show_requests.new
+  9 show_requests.next
+  10 open_block
+  11 act
+  12 create_block
+  13 write_content
+
+interface contacts
+  1 contacts_watch.new
+  2 contacts_watch.next
+
+interface debug
+  1 debug_templates_watch.new
+  2 debug_templates_watch.next
+  3 performance
+  4 simulate_access
+
+interface displays
+  1 displays_watch.new
+  2 displays_watch.next
+  3 desktop_bar_watch.new
+  4 desktop_bar_watch.next
+  5 screen_input_watch.new
+  6 screen_input_watch.next
+  7 set_screen_input
+
+interface dock
+  1 dock_watch.new
+  2 dock_watch.next
+
+interface epaper
+  1 epaper_watch.new
+  2 epaper_watch.next
+  3 refresh
+
+interface host
+  1 preferences_watch.new
+  2 preferences_watch.next
+  3 utc_offset_watch.new
+  4 utc_offset_watch.next
+  5 fonts_watch.new
+  6 fonts_watch.next
+  7 input.new
+  8 input.next
+  9 connect
+  10 layout
+  11 laid_out
+  12 frame_needed
+  13 missing_characters
+
+interface host_services
+  1 revision_preview.new
+  2 revision_preview.opened
+  3 list_revisions
+  4 restore_revision
+  5 pick_file
+  6 save_file
+  7 export_block
+  8 read_plain_file
+  9 file_of_content
+  10 import_blocks
+  11 cut_blocks
+  12 paste_blocks
+  13 copy_blocks
+  14 list_access
+  15 set_access
+  16 transfer_ownership
+  17 accept_ownership
+  18 list_share_links
+  19 make_share_link
+  20 revoke_share_link
+  21 make_contact_link
+  22 create_block_agent
+  23 rotate_agent_token
+  24 remove_agent
+  25 terminal_host_binary
+  26 terminal_host_build
+  27 set_mute
+  28 set_push_device
+  29 set_phone_layout
+  30 list_data
+  31 read_data
+
+interface input
+  1 input_devices_watch.new
+  2 input_devices_watch.next
+  3 remaps_watch.new
+  4 remaps_watch.next
+  5 input_capture_watch.new
+  6 input_capture_watch.next
+  7 input_reach_watch.new
+  8 input_reach_watch.next
+  9 keyboard_layouts_watch.new
+  10 keyboard_layouts_watch.next
+  11 switch_layout
+
+interface media
+  1 media_watch.new
+  2 media_watch.next
+  3 request
+
+interface network
+  1 fetch.new
+  2 fetch.response
+  3 fetch.body
+  4 open_url
+
+interface notifications
+  1 notifications_watch.new
+  2 notifications_watch.next
+  3 report
+
+interface paintings
+  1 paintings
+
+interface power
+  1 power_watch.new
+  2 power_watch.next
+  3 request
+  4 answer_ending
+
+interface programs
+  1 programs_watch.new
+  2 programs_watch.next
+  3 request
+
+interface screen_lock
+  1 screen_locked_watch.new
+  2 screen_locked_watch.next
+
+interface shell
+  1 audio_status_watch.new
+  2 audio_status_watch.next
+  3 web_view.new
+  4 web_view.load
+  5 web_view.reload
+  6 web_view.focus_host
+  7 web_view.next_events
+  8 child_statuses_watch.new
+  9 child_statuses_watch.next
+  10 block_types_watch.new
+  11 block_types_watch.next
+  12 tell
+
+interface tray
+  1 tray_watch.new
+  2 tray_watch.next
+  3 request
+
+interface wifi
+  1 wifi_watch.new
+  2 wifi_watch.next
+  3 request
+
+interface windows
+  1 windows_watch.new
+  2 windows_watch.next
+  3 open_programs_watch.new
+  4 open_programs_watch.next
+  5 picks_windows_watch.new
+  6 picks_windows_watch.next
+  7 pickable_windows_watch.new
+  8 pickable_windows_watch.next
+  9 super_kept_watch.new
+  10 super_kept_watch.next
+  11 pick
+  12 unpick

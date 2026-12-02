@@ -1,13 +1,15 @@
 use std::{cell::RefCell, rc::Rc};
 
-use be_sdk_api::{
-    PowerAction, PowerWatch, RoleWatch, Watched,
-    guest::desktop::power,
-    ops::{
-        OpError,
-        guest::{Executor, Serve, spawn, with_parent},
-    },
-};
+use be_sdk_api::PowerAction;
+use be_sdk_api::PowerWatch;
+use be_sdk_api::RoleWatch;
+use be_sdk_api::Watched;
+use be_sdk_api::desktop::power::guest as power;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::guest::Executor;
+use be_sdk_api::ops::guest::Serve;
+use be_sdk_api::ops::guest::spawn;
+use be_sdk_api::ops::guest::with_parent;
 
 use super::*;
 

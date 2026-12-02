@@ -1,0 +1,345 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+enum BackEdge
+  1 None
+  2 Left
+  3 Right
+
+enum BackGesture
+  1 Started
+  2 Progressed
+  3 Cancelled
+  4 Invoked
+
+struct BackGesture#Started
+  1 edge
+
+struct ClipBody
+  1 data
+  2 refs
+
+struct ClipItem
+  1 format
+  2 data
+  3 refs
+
+enum CursorIcon
+  1 Default
+  2 Crosshair
+  3 Grab
+  4 Grabbing
+  5 NotAllowed
+  6 PointingHand
+  7 ResizeHorizontal
+  8 ResizeVertical
+  9 ResizeNeSw
+  10 ResizeNwSe
+  11 Text
+  12 Wait
+  13 None
+  14 Move
+  15 Progress
+  16 Help
+  17 Alias
+  18 ContextMenu
+  19 Cell
+  20 VerticalText
+  21 Copy
+  22 NoDrop
+  23 AllScroll
+  24 ZoomIn
+  25 ZoomOut
+  26 ResizeColumn
+  27 ResizeRow
+  28 ResizeNorth
+  29 ResizeEast
+  30 ResizeSouth
+  31 ResizeWest
+  32 ResizeNorthEast
+  33 ResizeNorthWest
+  34 ResizeSouthEast
+  35 ResizeSouthWest
+  36 Touch
+
+struct FileFilter
+  1 name
+  2 extensions
+  3 mime_types
+
+enum FileSave
+  1 Saved
+  2 Cancelled
+  3 Failed
+
+struct FontFace
+  1 role
+  2 index
+  3 data
+
+enum FontRole
+  1 Text
+  2 Monospace
+  3 Fallback
+  4 Icons
+
+struct Fonts
+  1 replace
+  2 faces
+
+newtype HostPlacement
+
+struct ImeArea
+  1 rect
+  2 cursor
+  3 text
+  4 keyboard
+
+enum ImeEvent
+  1 Enabled
+  2 Disabled
+  3 SetComposingText
+  4 CommitText
+  5 FinishComposing
+  6 SetComposingRegion
+  7 ReplaceText
+  8 DeleteSurrounding
+  9 SetSelection
+
+struct ImeEvent#DeleteSurrounding
+  1 before
+  2 after
+
+struct ImeEvent#ReplaceText
+  1 range
+  2 text
+
+struct ImeEvent#SetSelection
+  1 anchor
+  2 focus
+
+struct ImeText
+  1 start
+  2 text
+  3 selection
+  4 composing
+
+enum Input
+  1 Focus
+  2 Modifiers
+  3 Key
+  4 Text
+  5 Paste
+  6 PastePiece
+  7 Ime
+  8 PointerMoved
+  9 PointerRested
+  10 PointerLeft
+  11 PointersCancelled
+  12 PointerMotion
+  13 PointerUnlocked
+  14 PointerButton
+  15 ScrollStarted
+  16 Scroll
+  17 ScrollEnded
+  18 Zoom
+  19 Touchpad
+  20 Touch
+  21 Pen
+  22 Predicted
+  23 Back
+  24 InterceptedKey
+  25 InterceptedTap
+
+struct Input#InterceptedKey
+  1 key
+  2 pressed
+  3 repeat
+
+struct Input#Pen
+  1 phase
+  2 pos
+  3 pen
+
+struct Input#PointerButton
+  1 pos
+  2 button
+  3 pressed
+
+struct Input#Touch
+  1 id
+  2 phase
+  3 pos
+  4 force
+
+enum Keyboard
+  1 Held
+  2 Shown
+
+struct Keyboard#Shown
+  1 asks
+
+struct Keystroke
+  1 key
+  2 pressed
+  3 repeat
+  4 evdev
+  5 text
+
+struct Pen
+  1 pressure
+  2 tilt
+  3 eraser
+
+enum PenPhase
+  1 Move
+  2 Down
+  3 Up
+  4 Gone
+
+struct PickedFile
+  1 name
+  2 data
+
+enum PointerButton
+  1 Primary
+  2 Secondary
+  3 Middle
+  4 Back
+  5 Forward
+  6 Other
+
+struct SavedFile
+  1 name
+  2 mime_type
+  3 data
+
+enum ScrollDelta
+  1 Pixels
+  2 Lines
+  3 Pages
+
+struct TouchId
+  1 device
+  2 finger
+
+enum TouchPhase
+  1 Start
+  2 Move
+  3 End
+  4 Cancel
+
+enum TouchpadGesture
+  1 SwipeBegan
+  2 Swiped
+  3 SwipeEnded
+  4 PinchBegan
+  5 Pinched
+  6 PinchEnded
+  7 HoldBegan
+  8 HoldEnded
+
+struct TouchpadGesture#Pinched
+  1 delta
+  2 scale
+  3 rotation
+
+enum WindowEdge
+  1 Top
+  2 Bottom
+  3 Left
+  4 Right
+  5 TopLeft
+  6 TopRight
+  7 BottomLeft
+  8 BottomRight
+
+newtype WindowId
+
+enum WindowLevel
+  1 Normal
+  2 Above
+  3 Fullscreen
+
+enum WindowPlacement
+  1 AtPointer
+  2 Over
+  3 Host
+
+struct WindowPlacement#Over
+  1 window
+  2 at
+
+enum WindowReport
+  1 Resized
+  2 Placed
+  3 Rastered
+  4 Moved
+  5 Closed
+  6 Focused
+
+struct WindowReport#Focused
+  1 window
+  2 focused
+
+struct WindowReport#Moved
+  1 window
+  2 origin
+
+struct WindowReport#Placed
+  1 window
+  2 placement
+
+struct WindowReport#Rastered
+  1 window
+  2 pixels_per_point
+
+struct WindowReport#Resized
+  1 window
+  2 size
+
+enum WindowRequest
+  1 Open
+  2 BeginMove
+  3 Raise
+  4 BeginResize
+  5 Resize
+  6 Close
+  7 Place
+
+struct WindowRequest#BeginResize
+  1 window
+  2 edge
+
+struct WindowRequest#Open
+  1 window
+  2 placement
+  3 size
+  4 role
+  5 level
+
+struct WindowRequest#Place
+  1 window
+  2 placement
+
+struct WindowRequest#Resize
+  1 window
+  2 size
+
+struct WindowRequests
+  1 cursor
+  2 pointer_locked
+  3 ime
+  4 handles_back
+  5 wants_keyboard
+  6 intercepted_keys
+  7 pastes
+  8 clipboard_keys
+  9 keyboard_toggles
+  10 every_sample
+
+enum WindowRole
+  1 Normal
+  2 Keyboard
+  3 Popup

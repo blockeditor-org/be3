@@ -1,9 +1,9 @@
 use super::*;
-use be_sdk_api::{
-    blocks::BlockHistory,
-    embed::blocks as wire,
-    ops::{Connection, Side, decode},
-};
+use be_sdk_api::blocks::BlockHistory;
+use be_sdk_api::blocks::embed as wire;
+use be_sdk_api::ops::Connection;
+use be_sdk_api::ops::Side;
+use be_sdk_api::ops::decode;
 
 mod a_watch_is_not_answered_again_what_it_was_answered;
 mod frames_go_to_the_latest_replica_of_a_block_and_the_earlier_resumes;

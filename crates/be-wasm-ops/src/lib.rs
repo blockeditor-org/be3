@@ -11,6 +11,8 @@ pub use serde::{Serialize, de::DeserializeOwned};
 /// A protocol defined in Rust, carried in be-wasm-schema's format (be-wasm-interface).
 pub use be_wasm_interface::interface;
 
+pub mod access;
+
 pub mod guest;
 
 pub mod ids;
@@ -202,7 +204,11 @@ pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
 }
 
 pub trait Watched: Sized + 'static {
-    type Value: Serialize + DeserializeOwned + Clone + PartialEq + 'static;
+    type Value: be_wasm_schema::Encode
+        + for<'any> be_wasm_schema::Decode<'any>
+        + Clone
+        + PartialEq
+        + 'static;
 
     const INTERFACE: &'static str;
     const OPEN: MethodId;
@@ -210,7 +216,7 @@ pub trait Watched: Sized + 'static {
 
     fn open() -> Self;
 
-    fn next(&self) -> guest::Pending<Self::Value>;
+    fn next(&self) -> guest::Pending<Self::Value, wire::Schema>;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -1,12 +1,24 @@
-use be_sdk_api::{
-    EditorInstanceId, FrameChrome, FrameSpec, HelloAccepted, OpenBlock, Opening, OpeningKind,
-    ParentView, ScreenId, ScreenRequest, ViewId, ViewPlacement, ViewportMetrics,
-    embed::{
-        exports::app::{self, Editor},
-        host::Call,
-    },
-    ops::{Connection, Incoming, OpId, Outcome, Side},
-};
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::FrameChrome;
+use be_sdk_api::FrameSpec;
+use be_sdk_api::HelloAccepted;
+use be_sdk_api::OpenBlock;
+use be_sdk_api::Opening;
+use be_sdk_api::OpeningKind;
+use be_sdk_api::ParentView;
+use be_sdk_api::ScreenId;
+use be_sdk_api::ScreenRequest;
+use be_sdk_api::ViewId;
+use be_sdk_api::ViewPlacement;
+use be_sdk_api::ViewportMetrics;
+use be_sdk_api::app::embed as app;
+use be_sdk_api::app::embed::Editor;
+use be_sdk_api::host::embed::Call;
+use be_sdk_api::ops::Connection;
+use be_sdk_api::ops::Incoming;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::Outcome;
+use be_sdk_api::ops::Side;
 use be_wasm_host::{App, Host};
 
 const SCREENS_SURFACE: u32 = 1;

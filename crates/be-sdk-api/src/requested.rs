@@ -1,74 +1,75 @@
-use crate::__args::{
-    DESKTOP_DISPLAYS_SET_SCREEN_INPUT, DESKTOP_EPAPER_REFRESH, DESKTOP_INPUT_SWITCH_LAYOUT,
-    DESKTOP_MEDIA_REQUEST, DESKTOP_NOTIFICATIONS_REPORT, DESKTOP_POWER_ANSWER_ENDING,
-    DESKTOP_POWER_REQUEST, DESKTOP_PROGRAMS_REQUEST, DESKTOP_TRAY_REQUEST, DESKTOP_WIFI_REQUEST,
-    DESKTOP_WINDOWS_PICK, DESKTOP_WINDOWS_UNPICK, DesktopDisplaysSetScreenInputArgs,
-    DesktopEpaperRefreshArgs, DesktopInputSwitchLayoutArgs, DesktopMediaRequestArgs,
-    DesktopNotificationsReportArgs, DesktopPowerAnswerEndingArgs, DesktopPowerRequestArgs,
-    DesktopProgramsRequestArgs, DesktopTrayRequestArgs, DesktopWifiRequestArgs,
-    DesktopWindowsPickArgs, DesktopWindowsUnpickArgs,
-};
+use crate::desktop::displays::__args::{DISPLAYS_SET_SCREEN_INPUT, DisplaysSetScreenInputArgs};
+use crate::desktop::epaper::__args::{EPAPER_REFRESH, EpaperRefreshArgs};
+use crate::desktop::input::__args::{INPUT_SWITCH_LAYOUT, InputSwitchLayoutArgs};
+use crate::desktop::media::__args::{MEDIA_REQUEST, MediaRequestArgs};
+use crate::desktop::notifications::__args::{NOTIFICATIONS_REPORT, NotificationsReportArgs};
+use crate::desktop::power::__args::{POWER_ANSWER_ENDING, POWER_REQUEST, PowerAnswerEndingArgs, PowerRequestArgs};
+use crate::desktop::programs::__args::{PROGRAMS_REQUEST, ProgramsRequestArgs};
+use crate::desktop::tray::__args::{TRAY_REQUEST, TrayRequestArgs};
+use crate::desktop::wifi::__args::{WIFI_REQUEST, WifiRequestArgs};
+use crate::desktop::windows::__args::{WINDOWS_PICK, WINDOWS_UNPICK, WindowsPickArgs, WindowsUnpickArgs};
 use crate::ops::{MethodId, Started, decode};
 use crate::{
     EndingAnswer, HostWindowId, MediaRequest, NotificationReport, PowerAction, ProgramAction,
     ScreenInput, TrayRequest, WifiRequest,
 };
 
-fn args<A: serde::de::DeserializeOwned>(started: &Started, method: MethodId) -> Option<A> {
+fn args<A: for<'any> be_wasm_schema::Decode<'any>>(started: &Started, method: MethodId) -> Option<A> {
     (started.method == method)
-        .then(|| decode(&started.args))
+        .then(|| decode::<crate::ops::wire::Decoded<crate::ops::wire::Schema, A>>(&started.args))
         .flatten()
+        .map(|decoded| decoded.0)
 }
 
 pub fn power(started: &Started) -> Option<PowerAction> {
-    args::<DesktopPowerRequestArgs>(started, DESKTOP_POWER_REQUEST).map(|args| args.action)
+    args::<PowerRequestArgs>(started, POWER_REQUEST).map(|args| args.action)
 }
 
 pub fn ending_answer(started: &Started) -> Option<EndingAnswer> {
-    args::<DesktopPowerAnswerEndingArgs>(started, DESKTOP_POWER_ANSWER_ENDING)
+    args::<PowerAnswerEndingArgs>(started, POWER_ANSWER_ENDING)
         .map(|args| args.answer)
 }
 
 pub fn media(started: &Started) -> Option<MediaRequest> {
-    args::<DesktopMediaRequestArgs>(started, DESKTOP_MEDIA_REQUEST).map(|args| args.request)
+    args::<MediaRequestArgs>(started, MEDIA_REQUEST).map(|args| args.request)
 }
 
 pub fn wifi(started: &Started) -> Option<WifiRequest> {
-    args::<DesktopWifiRequestArgs>(started, DESKTOP_WIFI_REQUEST).map(|args| args.request)
+    args::<WifiRequestArgs>(started, WIFI_REQUEST).map(|args| args.request)
 }
 
 pub fn epaper_refresh(started: &Started) -> Option<()> {
-    args::<DesktopEpaperRefreshArgs>(started, DESKTOP_EPAPER_REFRESH).map(|_| ())
+    args::<EpaperRefreshArgs>(started, EPAPER_REFRESH).map(|_| ())
 }
 
 pub fn set_screen_input(started: &Started) -> Option<ScreenInput> {
-    args::<DesktopDisplaysSetScreenInputArgs>(started, DESKTOP_DISPLAYS_SET_SCREEN_INPUT)
+    args::<DisplaysSetScreenInputArgs>(started, DISPLAYS_SET_SCREEN_INPUT)
         .map(|args| args.input)
 }
 
 pub fn switch_layout(started: &Started) -> Option<u32> {
-    args::<DesktopInputSwitchLayoutArgs>(started, DESKTOP_INPUT_SWITCH_LAYOUT)
+    args::<InputSwitchLayoutArgs>(started, INPUT_SWITCH_LAYOUT)
         .map(|args| args.index)
 }
 
 pub fn notification_report(started: &Started) -> Option<NotificationReport> {
-    args::<DesktopNotificationsReportArgs>(started, DESKTOP_NOTIFICATIONS_REPORT)
+    args::<NotificationsReportArgs>(started, NOTIFICATIONS_REPORT)
         .map(|args| args.report)
 }
 
 pub fn program(started: &Started) -> Option<ProgramAction> {
-    args::<DesktopProgramsRequestArgs>(started, DESKTOP_PROGRAMS_REQUEST).map(|args| args.action)
+    args::<ProgramsRequestArgs>(started, PROGRAMS_REQUEST).map(|args| args.action)
 }
 
 pub fn tray(started: &Started) -> Option<TrayRequest> {
-    args::<DesktopTrayRequestArgs>(started, DESKTOP_TRAY_REQUEST).map(|args| args.request)
+    args::<TrayRequestArgs>(started, TRAY_REQUEST).map(|args| args.request)
 }
 
 /// A `windows::pick`: the id picked and the launch it answers.
 pub fn pick_window(started: &Started) -> Option<(u64, Option<u64>)> {
-    args::<DesktopWindowsPickArgs>(started, DESKTOP_WINDOWS_PICK).map(|args| (args.id, args.launch))
+    args::<WindowsPickArgs>(started, WINDOWS_PICK).map(|args| (args.id, args.launch))
 }
 
 pub fn unpick_window(started: &Started) -> Option<HostWindowId> {
-    args::<DesktopWindowsUnpickArgs>(started, DESKTOP_WINDOWS_UNPICK).map(|args| args.window)
+    args::<WindowsUnpickArgs>(started, WINDOWS_UNPICK).map(|args| args.window)
 }

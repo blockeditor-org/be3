@@ -1,23 +1,32 @@
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
-use be_sdk_api::{
-    EditorInstanceId, Fonts, Hello, HelloAccepted, InputBatch, Opening, Preferences, PresentCommit,
-    ScreenId, ScreenRequest,
-    app::{DialogRequest, EditorEvent, MenuChoice},
-    guest::{
-        debug::debug,
-        exports::{
-            app::{Guest, GuestEditor},
-            debug::paintings,
-        },
-        host, shell,
-    },
-    ops::{
-        OpId,
-        guest::{Executor, LocalFuture, Sender, oneshot, spawn, with_parent},
-    },
-    shell_types::DragOver,
-};
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::Fonts;
+use be_sdk_api::Hello;
+use be_sdk_api::HelloAccepted;
+use be_sdk_api::InputBatch;
+use be_sdk_api::Opening;
+use be_sdk_api::Preferences;
+use be_sdk_api::PresentCommit;
+use be_sdk_api::ScreenId;
+use be_sdk_api::ScreenRequest;
+use be_sdk_api::app::DialogRequest;
+use be_sdk_api::app::EditorEvent;
+use be_sdk_api::app::MenuChoice;
+use be_sdk_api::debug::debug::guest as debug;
+use be_sdk_api::app::exports::Guest;
+use be_sdk_api::app::exports::GuestEditor;
+use be_sdk_api::debug::paintings::exports as paintings;
+use be_sdk_api::host::guest as host;
+use be_sdk_api::shell::guest as shell;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::guest::Executor;
+use be_sdk_api::ops::guest::LocalFuture;
+use be_sdk_api::ops::guest::Sender;
+use be_sdk_api::ops::guest::oneshot;
+use be_sdk_api::ops::guest::spawn;
+use be_sdk_api::ops::guest::with_parent;
+use be_sdk_api::shell_types::DragOver;
 
 use crate::asked::follow;
 use crate::editor_session::EditorSession;
@@ -104,7 +113,7 @@ pub(crate) struct Shared(Rc<RefCell<Wire>>);
 
 impl Shared {
     pub(crate) fn executor(&self) -> Executor {
-        be_sdk_api::guest::executor(Exports(self.clone()))
+        be_sdk_api::editor_app::executor(Exports(self.clone()))
     }
 
     pub(crate) fn take_inbox(&self) -> Vec<Delivery> {

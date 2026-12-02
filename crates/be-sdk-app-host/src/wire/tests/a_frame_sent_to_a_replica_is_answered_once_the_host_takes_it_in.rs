@@ -1,12 +1,11 @@
 use std::{cell::RefCell, rc::Rc};
 
-use be_sdk_api::{
-    guest::blocks::Replica,
-    ops::{
-        OpError,
-        guest::{Executor, Serve, spawn, with_parent},
-    },
-};
+use be_sdk_api::blocks::guest::Replica;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::guest::Executor;
+use be_sdk_api::ops::guest::Serve;
+use be_sdk_api::ops::guest::spawn;
+use be_sdk_api::ops::guest::with_parent;
 
 use super::*;
 

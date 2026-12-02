@@ -86,7 +86,7 @@ fn a_host_component_reaches_only_its_own_block_and_asks_no_one() {
     instances.take_answers();
     instances.serve(crate::wire::Service {
         instance: INSTANCE,
-        call: be_sdk_api::embed::host_services::Call::PickFile {
+        call: be_sdk_api::host_services::embed::Call::PickFile {
             reply: reply(1),
             filter: Default::default(),
         },

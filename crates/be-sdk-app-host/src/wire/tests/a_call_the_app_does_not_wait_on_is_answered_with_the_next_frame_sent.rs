@@ -14,7 +14,7 @@ fn a_call_the_app_does_not_wait_on_is_answered_with_the_next_frame_sent() {
     let answered = Rc::new(RefCell::new(None));
     let told = Rc::clone(&answered);
     guest.enter(|| {
-        let needed = be_sdk_api::guest::host::frame_needed();
+        let needed = be_sdk_api::host::guest::frame_needed();
         spawn(async move {
             *told.borrow_mut() = Some(needed.await);
         });

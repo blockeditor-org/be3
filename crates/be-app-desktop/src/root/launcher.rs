@@ -40,7 +40,7 @@ impl Programs {
         }
         let icon_size = (ICON_POINTS * self.scale.get_untracked()).ceil() as u32;
         self.editor
-            .act(move || desktop::programs::request(ProgramAction::List { icon_size }).detach());
+            .act(move || desktop::programs::guest::request(ProgramAction::List { icon_size }).detach());
     }
 
     fn choose(&self, key: String) {
@@ -63,7 +63,7 @@ impl Programs {
             },
         };
         self.editor
-            .act(move || desktop::programs::request(action).detach());
+            .act(move || desktop::programs::guest::request(action).detach());
     }
 }
 

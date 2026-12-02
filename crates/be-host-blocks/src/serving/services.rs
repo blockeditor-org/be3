@@ -1,11 +1,22 @@
 use be_lib_stable_hash::HashMap;
 
-use be_sdk_api::{
-    AccessListing, BlockAgent, BlockIdRole, EditorInstanceId, Failure, FileSave, ImportedBlock,
-    PastedBlock, Revision, RevisionsPage, SavedFile,
-    embed::host_services::Call,
-    ops::{OpError, OpId, Outcome, Reply, wire},
-};
+use be_sdk_api::AccessListing;
+use be_sdk_api::BlockAgent;
+use be_sdk_api::BlockIdRole;
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::Failure;
+use be_sdk_api::FileSave;
+use be_sdk_api::ImportedBlock;
+use be_sdk_api::PastedBlock;
+use be_sdk_api::Revision;
+use be_sdk_api::RevisionsPage;
+use be_sdk_api::SavedFile;
+use be_sdk_api::host_services::embed::Call;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::Outcome;
+use be_sdk_api::ops::Reply;
+use be_sdk_api::ops::wire;
 use uuid::Uuid;
 
 use super::{InstanceRole, Serving, ServingHost, can_view, editable};
@@ -77,7 +88,7 @@ fn made_state(block: Uuid, created_by: &Option<String>) -> Made {
     }
 }
 
-struct Answering<T, E = wire::Plain> {
+struct Answering<T, E = wire::Schema> {
     sender: host::Post<Delivered>,
     epoch: u64,
     instance: EditorInstanceId,
@@ -186,7 +197,7 @@ impl ListedRevisions {
 #[derive(Default)]
 pub struct RevisionPreview {
     opened: Option<Result<Uuid, Failure>>,
-    asked: Option<Reply<Result<[u8; 16], Failure>, be_sdk_api::ops::wire::FallibleBytes>>,
+    asked: Option<Reply<Result<[u8; 16], Failure>, be_sdk_api::ops::wire::Schema>>,
 }
 
 impl RevisionPreview {

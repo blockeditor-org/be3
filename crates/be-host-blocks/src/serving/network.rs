@@ -11,17 +11,21 @@ use std::collections::VecDeque;
 
 use be_host_base::platform::http::{self, Event, Flow};
 use be_lib_stable_hash::HashMap;
-use be_sdk_api::{
-    EditorInstanceId, Failure,
-    embed::network::Call,
-    network::{Header, ResponseHead},
-    ops::{OpError, OpId, Outcome, Reply, wire},
-};
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::Failure;
+use be_sdk_api::network::embed::Call;
+use be_sdk_api::network::Header;
+use be_sdk_api::network::ResponseHead;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::Outcome;
+use be_sdk_api::ops::Reply;
+use be_sdk_api::ops::wire;
 
 use super::{Serving, ServingHost, allowed};
 
 type BodyItem = Result<Vec<u8>, Failure>;
-type BodyEncoding = wire::Fallible<wire::Bytes, wire::Plain>;
+type BodyEncoding = wire::Schema;
 
 /// What the request's reading posts: its fetch's resource, the epoch it was sent in, and
 /// what arrived.
@@ -41,7 +45,7 @@ struct Fetching {
     flow: Flow,
     /// The head once it arrived, or why none did.
     head: Option<Result<ResponseHead, Failure>>,
-    asked: Option<Reply<Result<ResponseHead, Failure>>>,
+    asked: Option<Reply<Result<ResponseHead, Failure>, be_sdk_api::ops::wire::Schema>>,
     /// The `body` stream, once the app asked for it.
     body: Option<OpId>,
     /// Encoded body items not yet yielded.

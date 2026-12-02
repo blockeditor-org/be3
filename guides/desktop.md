@@ -41,12 +41,12 @@ desk (Displays, below).
 
 ## The `be3:desktop` package
 
-Everything the desktop gets from the host comes through `be3:desktop`, a WIT package beside the core
-app protocol (`crates/be-sdk-api/wit/deps/desktop`). It has one interface per part of the session
+Everything the desktop gets from the host comes through `be3:desktop`, a package beside the core
+app protocol (`be_sdk_api::desktop`, its `#[interface]` modules). It has one interface per part of the session
 (`windows`, `input`, `displays`, `power`, `media`, `wifi`, `epaper`, `notifications`,
 `screen-lock`, `programs`, `tray`), each a latest-value watch (`WindowsWatch`, `PowerWatch`, ...)
 plus functions where the desktop asks something of the host (`power::request`, `epaper::refresh`).
-A compositor in another language could implement it from the WIT alone.
+A compositor in another language could implement it from its description alone.
 
 - An app uses it only by naming `be3:desktop` in its manifest's `extensions`: the desktop app,
   workspace-ui (for program windows) and settings (displays, input devices, remaps). The host

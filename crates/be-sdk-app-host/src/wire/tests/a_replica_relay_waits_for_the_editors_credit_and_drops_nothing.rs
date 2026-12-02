@@ -1,12 +1,12 @@
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
-use be_sdk_api::{
-    guest::blocks::Replica,
-    ops::{
-        STREAM_WINDOW,
-        guest::{Executor, Serve, oneshot, spawn, with_parent},
-    },
-};
+use be_sdk_api::blocks::guest::Replica;
+use be_sdk_api::ops::STREAM_WINDOW;
+use be_sdk_api::ops::guest::Executor;
+use be_sdk_api::ops::guest::Serve;
+use be_sdk_api::ops::guest::oneshot;
+use be_sdk_api::ops::guest::spawn;
+use be_sdk_api::ops::guest::with_parent;
 
 use super::*;
 

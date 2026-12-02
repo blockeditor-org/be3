@@ -10,8 +10,8 @@ covers how those calls work as a whole and the parts that trip agents up.
 A call the host answers (`save_file`, `export_block`, `read_plain_file`,
 `list_data`, `read_data`, the revision calls, ...) is an async
 function of the host-services interface
-(`crates/be-sdk-api/wit/host-services.wit`; `fetch` and `open_url` are the
-`network` interface's, `network.wit`), made for the editor's own
+(`be_sdk_api::host_services`; `fetch` and `open_url` are the
+`network` interface's), made for the editor's own
 instance, and returns an `Asked<T>`. Run it with
 `editor.then(asked, answered)` (`Creation::then` in a creation dialog), which
 takes any future answering an `Option` (an `async` block awaiting several
@@ -180,7 +180,7 @@ copied. The SDK reports a failed `pick_block` and `paste_blocks` itself.
 person to read (a `Failure`'s `Display` usually is), to the host, which shows
 it as it shows its own failures: a toast (`be_host_base::notices::report`,
 drawn by `notice_toasts` in `crates/be-host/src/ui.rs`). It is the
-`report-failure` shell message (`shell.wit`), told in order with the editor's
+`report-failure` shell message (`be_sdk_api::shell`), told in order with the editor's
 other messages; a revision preview may tell it too. Lead with what failed,
 "The X could not be Y.", and follow it with the reason as a sentence of its
 own (`"The slide could not be duplicated. {failure}"`); a reason that already
@@ -276,8 +276,8 @@ ancestors', `blocks` for blocks to open.
 
 ## Watches and host calls
 
-`editor.watch::<W>()` is a memo of a watch resource of the WIT world (a
-resource named `*-watch` with `constructor()` and `next`), its `Default` until
+`editor.watch::<W>()` is a memo of a watch resource of the protocol (a
+`#[resource]` named `*Watch` with a constructor taking nothing and `next`), its `Default` until
 the host answers; `editor.offered::<W>()` says whether the host has answered
 at all. A watch is opened on first read and answered at once, on every change
 and after an app restart. Each watch has its own revision, so one changing
@@ -286,7 +286,7 @@ while `open` reads true, starting from `Default` at each opening, for a watch
 whose opening starts something on the host (`be_sdk_api::starts_anew`, whose
 new watches are not told earlier values).
 
-The core watches are in `wit/account.wit`; some (contacts, program windows)
+The core watches are in `be_sdk_api::account`; some (contacts, program windows)
 are answered only to the shell (`be-host-runtime/src/published.rs`,
 `shell_only`). The desktop's watches and calls are the `be3:desktop`
 extension (guides/desktop.md), usable only by an app whose manifest names it.
@@ -294,15 +294,15 @@ A host without an extension answers its watches unsupported, which an editor
 sees as never offered.
 
 A host call is a function of the same interface made inside `editor.act`:
-`editor.act(move || desktop::power::request(action).detach())`.
+`editor.act(move || desktop::power::guest::request(action).detach())`.
 
 On the host, `be_host_base::watches::publish::<W>(&value)` sets a value,
 `watched::<W>()` says whether any watch is open (the host starts PulseAudio
 only then), `openings::<W>()` counts openings and `take_calls(be_sdk_api::requested::power)` takes what instances
 asked. `be-sdk-app-host/src/wire.rs` refuses an extension the manifest does
 not grant or the platform cannot back (be-host-runtime's `published::offered`,
-which it passes as `Wire::offering`). Adding one is a WIT resource or
-function, a `publish` or `take_calls` on the host, and `watch` or `act` in the
+which it passes as `Wire::offering`). Adding one is a resource or
+function of its interface, a `publish` or `take_calls` on the host, and `watch` or `act` in the
 editor; nothing else lists them. Tests use `BeuiTest::set_watched::<W>`,
 `host_calls` and `take_host_calls`.
 
@@ -479,11 +479,12 @@ own, running each worker the test serves in its own instance
 
 ## Extending the protocol
 
-If an editor needs something the host has, add it to the `be3:app` world in
-`crates/be-sdk-api/wit` (`PROTOCOL.md` there lists the interfaces; how WIT is
-written and travels is in guides/type_modules.md, Operations and WIT). An app's
-request goes in the import that fits (`host`, `blocks`, `shell`,
-`host-services`, `network`); a host request to an app goes in `app.wit`. When it
+If an editor needs something the host has, add it to the `be3:app` protocol in
+`crates/be-sdk-api/src/lib.rs` (`PROTOCOL.md` beside it describes the interfaces; each is an
+`#[interface]` module, whose rules are be-wasm-interface's crate docs, and its types
+`be_wasm_schema::Schema` types). An app's request goes in the interface that fits (`host`,
+`blocks`, `shell`, `host_services`, `network`); a host request to an app goes in `app`. A new
+interface joins `editor_app`'s `Call`, and ./scripts/verify numbers it in interfaces.lock. When it
 concerns one instance and nothing answers it, it is a variant of `editor-event`
 (host: `Instances` makes an `Outbound::Event`, `Wire::event` queues it, and
 `Wire::call` flushes the queue as one `editor.hear` before any call that is not an
@@ -491,7 +492,7 @@ event; guest: `OpenEditor::hear_one`);
 only a request that answers is a method of the `editor` resource. What the app
 only tells the host is a `shell-message` in one `shell.tell`, not a function of
 its own (guest: `EditorHost::tell` queues each in the order the editor made it, and
-`EditorSession::outbound` sends the queue). Every function is an `async func`; a followed value is a resource whose
+`EditorSession::outbound` sends the queue). Every function is an `async fn`; a followed value is a resource whose
 `next` the host answers with each change.
 
 - App side: exports are served in `crates/be-sdk/src/wire.rs` as `Delivery`s

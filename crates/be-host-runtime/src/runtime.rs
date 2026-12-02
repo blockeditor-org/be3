@@ -304,17 +304,17 @@ enum Answer {
     Layout(ScreenLayout),
     FrameNeeded,
     MissingCharacters(Vec<char>),
-    Shell(be_sdk_api::embed::shell::Call),
+    Shell(be_sdk_api::shell::embed::Call),
     Editor(EditorInstanceId, EditorAnswer),
     Paintings(Vec<u8>),
-    Blocks(EditorInstanceId, be_sdk_api::embed::blocks::Call),
+    Blocks(EditorInstanceId, be_sdk_api::blocks::embed::Call),
     Watch(EditorInstanceId, be_sdk_api::ops::MethodId),
     Unwatch(EditorInstanceId, be_sdk_api::ops::MethodId),
     Published(EditorInstanceId, be_sdk_api::ops::Started),
-    Debug(EditorInstanceId, be_sdk_api::embed::debug::debug::Call),
+    Debug(EditorInstanceId, be_sdk_api::debug::debug::embed::Call),
     Ended(be_sdk_api::ops::OpId),
     Service(super::wire::Service),
-    Network(EditorInstanceId, be_sdk_api::embed::network::Call),
+    Network(EditorInstanceId, be_sdk_api::network::embed::Call),
     Withdrawn(be_sdk_api::ops::OpId),
     LaidOut(LayoutCommit),
     Presented(PresentCommit),
@@ -1247,7 +1247,7 @@ impl Runtime {
                 }
                 Answer::Shell(mut call) => {
                     self.instances.translate(&mut call, true);
-                    if let be_sdk_api::embed::shell::Call::Tell {
+                    if let be_sdk_api::shell::embed::Call::Tell {
                         instance, messages, ..
                     } = &call
                     {

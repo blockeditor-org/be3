@@ -1,15 +1,18 @@
 use std::collections::{BTreeMap, VecDeque};
 
-use be_sdk_api::{
-    Failure,
-    embed::network::Call,
-    network::{Request, ResponseHead},
-    ops::{OpError, OpId, Outcome, Reply, wire},
-};
+use be_sdk_api::Failure;
+use be_sdk_api::network::embed::Call;
+use be_sdk_api::network::Request;
+use be_sdk_api::network::ResponseHead;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::Outcome;
+use be_sdk_api::ops::Reply;
+use be_sdk_api::ops::wire;
 use be_sdk_app_host::wire::Wire;
 
 type BodyItem = Result<Vec<u8>, Failure>;
-type BodyEncoding = wire::Fallible<wire::Bytes, wire::Plain>;
+type BodyEncoding = wire::Schema;
 
 /// A request the editor sent with `EditorHost::fetch`, whole as it asked, which the test
 /// answers with `BeuiTest::respond` or `BeuiTest::fail_fetch`.
@@ -27,7 +30,7 @@ impl Fetch {
 
 struct Held {
     head: Option<Result<ResponseHead, Failure>>,
-    asked: Option<Reply<Result<ResponseHead, Failure>>>,
+    asked: Option<Reply<Result<ResponseHead, Failure>, be_sdk_api::ops::wire::Schema>>,
     /// The body's stream, by its op, once the editor asked for it.
     body: Option<OpId>,
     /// The body's items, each encoded as the stream yields it.

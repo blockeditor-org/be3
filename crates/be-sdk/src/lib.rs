@@ -52,7 +52,7 @@ pub use be_sdk_api::clipboard;
 /// A representation an editor copies (`EditorHost::copy`).
 pub use be_sdk_api::OfferedClipItem;
 pub use be_sdk_api::blocks::{ChannelEvent, HostingHere, JoinedMember, MemberEvent, MemberSaid};
-pub use be_sdk_api::guest::desktop;
+pub use be_sdk_api::desktop;
 pub use be_sdk_api::{
     AccessGrant, AccessLevel, AccessListing, AccountRole, AccountStorage, ArtifactAction,
     AudioCommand, AudioOutput, AudioSource, AudioStatus, BlockAgent, BlockCommand, BlockFilter,

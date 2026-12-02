@@ -21,7 +21,7 @@ pub(crate) fn picks(editor: Editor) -> Memo<bool> {
 
 /// Stops showing a window or display the host showed because it was picked or launched.
 pub(crate) fn unpick(editor: Editor, window: HostWindowId) {
-    editor.act(move || desktop::windows::unpick(window).detach());
+    editor.act(move || desktop::windows::guest::unpick(window).detach());
 }
 
 /// The Add button, for a host that picks (`picks`).

@@ -2,12 +2,13 @@ use super::*;
 use crate::EditorBlock;
 use be_block_content::BlockContent as _;
 use be_sdk_api::{
-    __args::{
-        BLOCKS_CREATE_BLOCK, BlocksCreateBlockArgs, HOST_SERVICES_READ_PLAIN_FILE,
-        HostServicesReadPlainFileArgs,
-    },
     BlockLocation, MetadataEntries, OpenBlock, OpeningKind,
-    ops::{Connection, Incoming, OpId, Outcome, Side, decode, encode},
+    blocks::__args::{BLOCKS_CREATE_BLOCK, BlocksCreateBlockArgs},
+    host_services::__args::{HOST_SERVICES_READ_PLAIN_FILE, HostServicesReadPlainFileArgs},
+    ops::{
+        Connection, Incoming, OpId, Outcome, Side,
+        wire::{self, Schema},
+    },
 };
 use be_type_text::TextContent;
 
@@ -66,7 +67,7 @@ fn opened(runtime: &mut Runtime, guest: &mut Connection) -> OpId {
 
 fn refused(outcome: &Outcome) -> bool {
     let read: Option<Result<be_sdk_api::SavedFile, String>> = match outcome {
-        Outcome::Ok(bytes) => decode(bytes),
+        Outcome::Ok(bytes) => wire::decode::<Schema, _>(bytes),
         Outcome::Err(_) => None,
     };
     matches!(read, Some(Err(error)) if error.contains("can't view"))
@@ -105,11 +106,11 @@ fn an_app_s_calls_are_served_in_the_order_it_made_them() {
         content: None,
         owner_only: false,
     };
-    guest.start(Some(editor), BLOCKS_CREATE_BLOCK, encode(&create));
+    guest.start(Some(editor), BLOCKS_CREATE_BLOCK, wire::encode::<Schema, _>(&create));
     let read = guest.start(
         Some(editor),
         HOST_SERVICES_READ_PLAIN_FILE,
-        encode(&HostServicesReadPlainFileArgs {
+        wire::encode::<Schema, _>(&HostServicesReadPlainFileArgs {
             block: fresh.into_bytes(),
         }),
     );

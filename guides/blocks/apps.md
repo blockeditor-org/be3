@@ -1,8 +1,8 @@
 # Blocks on the app protocol
 
 Part of the block stack (guides/the_new_block_stack.md). How an editor reads
-and changes blocks through the host. The protocol is the `be3:app/blocks` WIT
-interface (`crates/be-sdk-api/wit/blocks.wit`); every call is made under the
+and changes blocks through the host. The protocol is the `be3:app/blocks`
+interface (`be_sdk_api::blocks`); every call is made under the
 editor's resource, so the host knows the instance and closing the editor ends
 what it opened. The host side is guides/blocks/host.md; the replica the editor
 follows is guides/type_modules.md.

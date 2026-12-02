@@ -88,6 +88,7 @@ be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-type-text = { path = "../be-type-text" }
 
 [dev-dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-repository = { path = "../be-block-repository" }
 
 [lints]

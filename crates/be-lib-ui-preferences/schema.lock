@@ -1,0 +1,50 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+enum CanvasTouch
+  1 On
+  2 Off
+
+struct DisplayMode
+  1 width
+  2 height
+  3 refresh_millihertz
+
+struct InputDevice
+  1 name
+  2 vendor
+  3 product
+
+enum Motion
+  1 Animated
+  2 Instant
+
+struct PointerSettings
+  1 speed
+  2 tap_to_click
+  3 natural_scroll
+
+newtype PointerSpeed
+
+struct PreferenceLayer
+  1 theme
+  2 motion
+  3 canvas_touch
+
+struct Preferences
+  1 theme
+  2 motion
+  3 canvas_touch
+
+enum Rotation
+  1 Normal
+  2 Clockwise90
+  3 Clockwise180
+  4 Clockwise270
+
+enum ThemeKind
+  1 Dark
+  2 OledDark
+  3 Light
+  4 EPaper

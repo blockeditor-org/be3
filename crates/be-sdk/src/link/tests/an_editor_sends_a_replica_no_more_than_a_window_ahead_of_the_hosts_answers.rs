@@ -3,13 +3,15 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use be_sdk_api::{
-    embed::blocks::Call,
-    ops::{
-        Connection, Incoming, OpId, Outcome, STREAM_WINDOW, Side,
-        guest::{Executor, Serve},
-    },
-};
+use be_sdk_api::blocks::embed::Call;
+use be_sdk_api::ops::Connection;
+use be_sdk_api::ops::Incoming;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::Outcome;
+use be_sdk_api::ops::STREAM_WINDOW;
+use be_sdk_api::ops::Side;
+use be_sdk_api::ops::guest::Executor;
+use be_sdk_api::ops::guest::Serve;
 
 use super::*;
 

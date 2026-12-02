@@ -1,37 +1,497 @@
 pub use be_lib_geometry as geometry;
 
-be_wasm_ops_bindgen::generate!({
-    path: "wit",
-    world: "ui",
-    deps: ["../be-lib-ui-keys/wit"],
-    uses: {
-        "be3:keys/types@0.1.0": ::be_lib_ui_keys::types,
-    },
-    with: {
-        "vec2": be_lib_geometry::Vec2,
-        "pos2": be_lib_geometry::Pos2,
-        "rect": be_lib_geometry::Rect,
-        "size": usize,
-        "range": core::ops::Range<usize>,
-        "window-id": crate::window::WindowId,
-        "block-ref": uuid::Uuid,
-        "host-placement": crate::window::HostPlacement,
-    },
-    copy: ["vec2", "pos2", "rect", "size", "window-id", "block-ref"],
-    default: [
-        "file-filter", "back-edge", "ime-text", "cursor-icon", "pen", "keystroke",
-        "window-requests", "window-role", "fonts",
-    ],
-    own_debug: ["font-face"],
-    inline: [
-        "back-gesture-started", "ime-event-replace-text", "ime-event-delete-surrounding",
-        "ime-event-set-selection", "keyboard-shown", "input-pointer-button", "input-touch",
-        "input-pen", "input-intercepted-key", "touchpad-gesture-pinched", "window-placement-over", "window-request-open",
-        "window-request-begin-resize", "window-request-resize", "window-request-place", "window-report-resized",
-        "window-report-placed", "window-report-rastered", "window-report-moved",
-        "window-report-focused",
-    ],
-});
+/// The vocabulary beui and the app protocol share. The Rust in `be-lib-ui-types` is
+/// generated from this, so these shapes are what every program serializes.
+/// Keys and modifiers are `be3:keys` (`be-lib-ui-keys`), and the preferences and the
+/// display and pointer settings `be3:preferences` (`be-lib-ui-preferences`), which
+/// settings blocks store; neither has geometry. None of them is frozen
+/// (guides/frozen_formats.md), so a shape may change like any other.
+pub mod types {
+    use be_wasm_schema::Schema;
+    pub use be_lib_ui_keys::types::Key;
+    pub use be_lib_ui_keys::types::KeyChord;
+    pub use be_lib_ui_keys::types::Modifiers;
+
+    /// One representation of content on the clipboard or dragged: a format
+    /// id (`clipboard::formats`), the data in that format and the blocks it
+    /// names. A clip lists several, richest first; a paste brings the one the
+    /// receiver chose.
+    ///
+    /// The data names blocks only by position in `refs`, never by id, so
+    /// whoever carries a clip can translate the ids without knowing its
+    /// format (a host between an app in a checkout and the rest).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct ClipItem {
+        pub format: String,
+        pub data: Vec<u8>,
+        pub refs: Vec<uuid::Uuid>,
+    }
+
+    /// The data of a clip item, and the blocks it names (`clip-item`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct ClipBody {
+        pub data: Vec<u8>,
+        pub refs: Vec<uuid::Uuid>,
+    }
+
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct FileFilter {
+        pub name: String,
+        pub extensions: Vec<String>,
+        pub mime_types: Vec<String>,
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct PickedFile {
+        pub name: String,
+        pub data: Vec<u8>,
+    }
+
+    pub type FilePick = Result<Option<PickedFile>, String>;
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct SavedFile {
+        pub name: String,
+        pub mime_type: String,
+        pub data: Vec<u8>,
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum FileSave {
+        Saved,
+        Cancelled,
+        Failed(String),
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum PointerButton {
+        Primary,
+        Secondary,
+        Middle,
+        Back,
+        Forward,
+        Other(u16),
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum PenPhase {
+        Move,
+        Down(PointerButton),
+        Up(PointerButton),
+        Gone,
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum TouchPhase {
+        Start,
+        Move,
+        End,
+        Cancel,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum BackGesture {
+        Started {
+            edge: BackEdge,
+        },
+        Progressed(f32),
+        Cancelled,
+        Invoked,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum BackEdge {
+        #[default]
+        None,
+        Left,
+        Right,
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum ImeEvent {
+        Enabled,
+        Disabled,
+        SetComposingText(String),
+        CommitText(String),
+        FinishComposing,
+        SetComposingRegion(#[schema(with = (u64, u64))] core::ops::Range<usize>),
+        ReplaceText {
+            #[schema(with = (u64, u64))]
+            range: core::ops::Range<usize>,
+            text: String,
+        },
+        DeleteSurrounding {
+            #[schema(with = u64)]
+            before: usize,
+            #[schema(with = u64)]
+            after: usize,
+        },
+        SetSelection {
+            #[schema(with = u64)]
+            anchor: usize,
+            #[schema(with = u64)]
+            focus: usize,
+        },
+    }
+
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct ImeText {
+        #[schema(with = u64)]
+        pub start: usize,
+        pub text: String,
+        #[schema(with = (u64, u64))]
+        pub selection: core::ops::Range<usize>,
+        #[schema(with = Option<(u64, u64)>)]
+        pub composing: Option<core::ops::Range<usize>>,
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum Keyboard {
+        Held,
+        Shown {
+            asks: u32,
+        },
+    }
+
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum CursorIcon {
+        #[default]
+        Default,
+        Crosshair,
+        Grab,
+        Grabbing,
+        NotAllowed,
+        PointingHand,
+        ResizeHorizontal,
+        ResizeVertical,
+        ResizeNeSw,
+        ResizeNwSe,
+        Text,
+        Wait,
+        None,
+        Move,
+        Progress,
+        Help,
+        Alias,
+        ContextMenu,
+        Cell,
+        VerticalText,
+        Copy,
+        NoDrop,
+        AllScroll,
+        ZoomIn,
+        ZoomOut,
+        ResizeColumn,
+        ResizeRow,
+        ResizeNorth,
+        ResizeEast,
+        ResizeSouth,
+        ResizeWest,
+        ResizeNorthEast,
+        ResizeNorthWest,
+        ResizeSouthEast,
+        ResizeSouthWest,
+        Touch,
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct TouchId {
+        pub device: u64,
+        pub finger: u64,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct Pen {
+        pub pressure: f32,
+        pub tilt: be_lib_geometry::Vec2,
+        pub eraser: bool,
+    }
+
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct Keystroke {
+        pub key: Option<Key>,
+        pub pressed: bool,
+        pub repeat: bool,
+        pub evdev: Option<u32>,
+        pub text: Option<String>,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum ScrollDelta {
+        Pixels(be_lib_geometry::Vec2),
+        Lines(be_lib_geometry::Vec2),
+        Pages(be_lib_geometry::Vec2),
+    }
+
+    /// Fingers on a touchpad swiping, pinching or held still. A swipe, pinch
+    /// or hold begins with its number of fingers and ends cancelled or not.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum TouchpadGesture {
+        SwipeBegan(u32),
+        /// How far the fingers' centre moved, in pixels.
+        Swiped(be_lib_geometry::Vec2),
+        SwipeEnded(bool),
+        PinchBegan(u32),
+        Pinched {
+            /// How far the fingers' centre moved, in pixels.
+            delta: be_lib_geometry::Vec2,
+            /// The fingers' spread against when the pinch began.
+            scale: f32,
+            /// Degrees turned clockwise since the last update.
+            rotation: f32,
+        },
+        PinchEnded(bool),
+        HoldBegan(u32),
+        HoldEnded(bool),
+    }
+
+    /// The raw input every platform, drive, the on-screen keyboard and
+    /// the app protocol produce.
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum Input {
+        Focus(bool),
+        Modifiers(Modifiers),
+        Key(Keystroke),
+        Text(String),
+        /// The representation of the clipboard the focus chose
+        /// (`window-requests.pastes`).
+        Paste(ClipItem),
+        /// A leading piece of a paste too large for one message: the pieces
+        /// and the `paste` after them join, in order, into one.
+        PastePiece(ClipItem),
+        Ime(ImeEvent),
+        PointerMoved(be_lib_geometry::Pos2),
+        /// The pointer at this point without having moved: what is under it moved or
+        /// appeared, as when a view opens beneath a still pointer. It hovers what is there as
+        /// `pointer-moved` does, but does not count as pointing at it.
+        PointerRested(be_lib_geometry::Pos2),
+        PointerLeft,
+        PointersCancelled,
+        /// Motion of a locked pointer, unaccelerated, in pixels.
+        PointerMotion(be_lib_geometry::Vec2),
+        PointerUnlocked,
+        PointerButton {
+            pos: be_lib_geometry::Pos2,
+            button: PointerButton,
+            pressed: bool,
+        },
+        ScrollStarted,
+        Scroll(ScrollDelta),
+        ScrollEnded,
+        Zoom(f32),
+        Touchpad(TouchpadGesture),
+        Touch {
+            id: TouchId,
+            phase: TouchPhase,
+            pos: be_lib_geometry::Pos2,
+            force: Option<f32>,
+        },
+        Pen {
+            phase: PenPhase,
+            pos: be_lib_geometry::Pos2,
+            pen: Pen,
+        },
+        Predicted(be_lib_geometry::Pos2),
+        Back(BackGesture),
+        InterceptedKey {
+            key: Key,
+            pressed: bool,
+            repeat: bool,
+        },
+        InterceptedTap(Key),
+    }
+
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct ImeArea {
+        pub rect: be_lib_geometry::Rect,
+        pub cursor: be_lib_geometry::Rect,
+        pub text: Option<ImeText>,
+        pub keyboard: Keyboard,
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct WindowRequests {
+        pub cursor: CursorIcon,
+        pub pointer_locked: bool,
+        pub ime: Option<ImeArea>,
+        pub handles_back: bool,
+        pub wants_keyboard: bool,
+        pub intercepted_keys: Vec<KeyChord>,
+        /// The formats the focus takes from the clipboard, preferred first.
+        pub pastes: Vec<String>,
+        pub clipboard_keys: bool,
+        pub keyboard_toggles: u32,
+        /// Whether the window hears every pointer sample the device reports.
+        /// Otherwise a frame hears each pointer's moves coalesced into its
+        /// latest (`ui_types::input::enqueue`).
+        pub every_sample: bool,
+    }
+
+    /// Where a window opens: at the pointer, with its top-left corner at `at`
+    /// in another window's points, or where a host placed it before.
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum WindowPlacement {
+        AtPointer,
+        Over {
+            window: crate::window::WindowId,
+            at: be_lib_geometry::Pos2,
+        },
+        Host(crate::window::HostPlacement),
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum WindowEdge {
+        Top,
+        Bottom,
+        Left,
+        Right,
+        TopLeft,
+        TopRight,
+        BottomLeft,
+        BottomRight,
+    }
+
+    /// What a window is for. A `keyboard` is an on-screen keyboard: the
+    /// host never gives it the focus and places it by the field it types into.
+    /// A `popup` is a menu of another program's window the app shows (a
+    /// Wayland or Win32 popup), placed over that window, which keeps the
+    /// focus: the host never gives the popup the focus either, and closes it
+    /// on a press outside it. An app's windows have no role: what of an
+    /// app points back to where it came from is an anchored view.
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum WindowRole {
+        #[default]
+        Normal,
+        Keyboard,
+        Popup,
+    }
+
+    /// Where a window stacks among the host's windows. An `above` window,
+    /// such as a taskbar or toolbar, stays in front of every `normal` one,
+    /// still behind the host's own menus and lock screen. A `fullscreen`
+    /// window stacks as a `normal` one but covers its whole display, bars and
+    /// all: the host never keeps it out of the display's work area. A window
+    /// asks again with `open` to change its level.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum WindowLevel {
+        Normal,
+        Above,
+        Fullscreen,
+    }
+
+    /// What an app asks of the host that shows its windows. `raise` puts a
+    /// window in front of the app's others, as when it takes the focus.
+    /// `place` moves an open window to where its placement says, as `open`
+    /// would have put it, keeping its size.
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum WindowRequest {
+        Open {
+            window: crate::window::WindowId,
+            placement: WindowPlacement,
+            size: be_lib_geometry::Vec2,
+            role: WindowRole,
+            level: WindowLevel,
+        },
+        BeginMove(crate::window::WindowId),
+        Raise(crate::window::WindowId),
+        BeginResize {
+            window: crate::window::WindowId,
+            edge: WindowEdge,
+        },
+        Resize {
+            window: crate::window::WindowId,
+            size: be_lib_geometry::Vec2,
+        },
+        Close(crate::window::WindowId),
+        Place {
+            window: crate::window::WindowId,
+            placement: WindowPlacement,
+        },
+    }
+
+    /// What the host that shows an app's windows tells it about them.
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum WindowReport {
+        Resized {
+            window: crate::window::WindowId,
+            size: be_lib_geometry::Vec2,
+        },
+        Placed {
+            window: crate::window::WindowId,
+            placement: crate::window::HostPlacement,
+        },
+        Rastered {
+            window: crate::window::WindowId,
+            pixels_per_point: f32,
+        },
+        Moved {
+            window: crate::window::WindowId,
+            origin: be_lib_geometry::Pos2,
+        },
+        Closed(crate::window::WindowId),
+        Focused {
+            window: crate::window::WindowId,
+            focused: bool,
+        },
+    }
+
+    /// What a font face is for.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum FontRole {
+        Text,
+        Monospace,
+        Fallback,
+        Icons,
+    }
+
+    /// A font file, or one face of a collection (`index`).
+    #[derive(Clone, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct FontFace {
+        pub role: FontRole,
+        pub index: u32,
+        pub data: Vec<u8>,
+    }
+
+    /// Faces to add, or with `replace` the whole set: the fonts a host bundles, which it tells
+    /// an app and a root.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct Fonts {
+        pub replace: bool,
+        pub faces: Vec<FontFace>,
+    }
+}
 
 pub mod clipboard;
 pub mod files;

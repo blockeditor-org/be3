@@ -107,7 +107,7 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
         let (editor, id) = (editor, id.clone());
         move |request: fn(TrayClick) -> TrayRequest| {
             let request = request(pointed(&id));
-            editor.act(move || desktop::tray::request(request).detach())
+            editor.act(move || desktop::tray::guest::request(request).detach())
         }
     };
     let (click, secondary, middle, own_menu) =
@@ -118,7 +118,7 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
             item: chosen_id.clone(),
             entry,
         };
-        editor.act(move || desktop::tray::request(request).detach());
+        editor.act(move || desktop::tray::guest::request(request).detach());
     });
     let prefix = format!("desktop.tray.{id}");
     let open = create_signal(false);
@@ -134,7 +134,7 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
                     true => TrayRequest::MenuOpened(pointed(&opened_id)),
                     false => TrayRequest::MenuClosed(opened_id.clone()),
                 };
-                editor.act(move || desktop::tray::request(request).detach())
+                editor.act(move || desktop::tray::guest::request(request).detach())
             });
         }
     });
@@ -183,7 +183,7 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
                         delta,
                         horizontal,
                     };
-                    editor.act(move || desktop::tray::request(request).detach());
+                    editor.act(move || desktop::tray::guest::request(request).detach());
                 }
             }}
             open

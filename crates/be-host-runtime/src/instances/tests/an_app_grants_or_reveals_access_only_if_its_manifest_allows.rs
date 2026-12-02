@@ -1,9 +1,8 @@
 use super::*;
-use be_sdk_api::{
-    AccessLevel,
-    embed::host_services::Call,
-    ops::{OpError, Outcome},
-};
+use be_sdk_api::AccessLevel;
+use be_sdk_api::host_services::embed::Call;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::Outcome;
 use be_type_example_counter::CounterContent;
 
 /// An app grants or reveals access only if its manifest sets `sharing`: it cannot share the
@@ -22,7 +21,7 @@ fn an_app_grants_or_reveals_access_only_if_its_manifest_allows() {
     let mut instances = placed_on(own, CounterContent::CONTENT_TYPE);
     call(
         &mut instances,
-        be_sdk_api::embed::blocks::Call::CreateBlock {
+        be_sdk_api::blocks::embed::Call::CreateBlock {
             reply: reply(next_op()),
             block: made.into_bytes(),
             block_type: CounterContent::CONTENT_TYPE.into_bytes(),
@@ -36,7 +35,7 @@ fn an_app_grants_or_reveals_access_only_if_its_manifest_allows() {
     let refused = Uuid::now_v7();
     call(
         &mut instances,
-        be_sdk_api::embed::blocks::Call::CreateBlock {
+        be_sdk_api::blocks::embed::Call::CreateBlock {
             reply: reply(next_op()),
             block: refused.into_bytes(),
             block_type: CounterContent::CONTENT_TYPE.into_bytes(),

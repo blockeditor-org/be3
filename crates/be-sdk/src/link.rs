@@ -5,15 +5,16 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use be_sdk_api::{
-    BlockCommand, EditorInstanceId,
-    blocks::{BlockSubject, BlockValue, OpenRequest as WireOpen, ShowRequest},
-    guest::blocks,
-    ops::{
-        DeserializeOwned, Window,
-        guest::{Pending, spawn},
-    },
-};
+use be_sdk_api::BlockCommand;
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::blocks::BlockSubject;
+use be_sdk_api::blocks::BlockValue;
+use be_sdk_api::blocks::OpenRequest as WireOpen;
+use be_sdk_api::blocks::ShowRequest;
+use be_sdk_api::blocks::guest as blocks;
+use be_sdk_api::ops::Window;
+use be_sdk_api::ops::guest::Pending;
+use be_sdk_api::ops::guest::spawn;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use uuid::Uuid;
 
@@ -115,10 +116,10 @@ impl Subject {
     }
 }
 
-fn follow<W: 'static, T: DeserializeOwned + 'static>(
+fn follow<W: 'static, T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
     waker: crate::Waker,
     watch: &Rc<W>,
-    next: fn(&W) -> Pending<T>,
+    next: fn(&W) -> Pending<T, be_sdk_api::ops::wire::Schema>,
     mut deliver: impl FnMut(T) + 'static,
 ) {
     let watch: Weak<W> = Rc::downgrade(watch);

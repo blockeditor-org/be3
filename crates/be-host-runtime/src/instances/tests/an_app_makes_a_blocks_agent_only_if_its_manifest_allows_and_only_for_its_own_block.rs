@@ -1,8 +1,7 @@
 use super::*;
-use be_sdk_api::{
-    embed::host_services::Call,
-    ops::{OpError, Outcome},
-};
+use be_sdk_api::host_services::embed::Call;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::Outcome;
 
 #[test]
 fn an_app_makes_a_blocks_agent_only_if_its_manifest_allows_and_only_for_its_own_block() {

@@ -2,13 +2,32 @@
 //! calls it carries, `Heard`, and visiting the block ids that cross the protocol (`BlockIds`).
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::clipboard::ClipBody;
-use be_sdk_api::{
-    AudioStatus, BlockIdRole, BlockLocation, Catalog, ChildStatus, EditorInstanceId, Failure,
-    Fonts, Hello, InputBatch, LayoutCommit, Opening, PickedBlock, Preferences, ScreenId,
-    ScreenLayout, ScreenRequest, WebViewEvent, WebViewId,
-    embed::{debug::debug::Call as DebugCall, shell::Call as ShellCall},
-    shell_types::{ChildCreation, ClipOffer, DragStart, Focus, ShellMessage},
-};
+use be_sdk_api::AudioStatus;
+use be_sdk_api::BlockIdRole;
+use be_sdk_api::BlockLocation;
+use be_sdk_api::Catalog;
+use be_sdk_api::ChildStatus;
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::Failure;
+use be_sdk_api::Fonts;
+use be_sdk_api::Hello;
+use be_sdk_api::InputBatch;
+use be_sdk_api::LayoutCommit;
+use be_sdk_api::Opening;
+use be_sdk_api::PickedBlock;
+use be_sdk_api::Preferences;
+use be_sdk_api::ScreenId;
+use be_sdk_api::ScreenLayout;
+use be_sdk_api::ScreenRequest;
+use be_sdk_api::WebViewEvent;
+use be_sdk_api::WebViewId;
+use be_sdk_api::debug::debug::embed::Call as DebugCall;
+use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::shell_types::ChildCreation;
+use be_sdk_api::shell_types::ClipOffer;
+use be_sdk_api::shell_types::DragStart;
+use be_sdk_api::shell_types::Focus;
+use be_sdk_api::shell_types::ShellMessage;
 use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -139,7 +158,7 @@ pub enum Heard {
     Shell(ShellCall),
     Answer(EditorInstanceId, EditorAnswer),
     Paintings(Vec<u8>),
-    Blocks(EditorInstanceId, be_sdk_api::embed::blocks::Call),
+    Blocks(EditorInstanceId, be_sdk_api::blocks::embed::Call),
     /// The app opened a published watch: its editor, what opens it, and the watch's own op.
     Watch(
         EditorInstanceId,
@@ -151,7 +170,7 @@ pub enum Heard {
     Debug(EditorInstanceId, DebugCall),
     Ended(be_sdk_api::ops::OpId),
     Service(crate::wire::Service),
-    Network(EditorInstanceId, be_sdk_api::embed::network::Call),
+    Network(EditorInstanceId, be_sdk_api::network::embed::Call),
     Withdrawn(be_sdk_api::ops::OpId),
 }
 
