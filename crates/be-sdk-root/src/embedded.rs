@@ -2258,11 +2258,12 @@ impl State {
             .painted
             .values()
             .any(|placement| placement.instance == instance);
-        shown && (self.has_keyboard(instance) || picked)
+        shown && (self.editor_has_keyboard(instance) || picked)
     }
 
-    /// Whether a screen of its editor `instance` has the keyboard.
-    fn has_keyboard(&self, instance: EditorInstanceId) -> bool {
+    /// Whether a screen of its editor `instance` has the keyboard (`has_keyboard` says it of a
+    /// screen).
+    fn editor_has_keyboard(&self, instance: EditorInstanceId) -> bool {
         self.keyboard.iter().any(|screen| {
             self.run
                 .placement(*screen)
@@ -2295,7 +2296,7 @@ impl State {
                 // A paste asked for by an editor without the keyboard is refused: the platform
                 // hands what it reads to the focused view, so it would paste into another
                 // editor's, and an editor in the background never has the clipboard read for it.
-                ShellMessage::Paste if !self.has_keyboard(instance) => continue,
+                ShellMessage::Paste if !self.editor_has_keyboard(instance) => continue,
                 // What a dialog's placer's status says (its pick, its answer, whether it takes
                 // Escape itself or shows as a card), which its host words that status from, the
                 // settings an artifact's settings view edited, which its host applies once its
