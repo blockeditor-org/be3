@@ -2,7 +2,7 @@ use be_lib_geometry::pos2;
 use be_lib_layers::{Area, Layer};
 use be_lib_ui_types::input::{Input, PointerButton, encode};
 use be_sdk_root_testing::{TEXT_LAYER, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE};
-use be_wasm_root_api::{Notice, NoticeAction};
+use be_wasm_root_api::Notice;
 
 use super::*;
 
@@ -37,16 +37,15 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
             id: 1,
             message: "This device could not save the draft.".to_owned(),
             failure: true,
-            actions: vec![NoticeAction {
-                key: "copy-report".to_owned(),
-                label: "Copy report".to_owned(),
-            }],
+            report: Some("the disk is full".to_owned()),
+            link: None,
         },
         Notice {
             id: 2,
             message: "Only the owner can rename this folder.".to_owned(),
             failure: false,
-            actions: Vec::new(),
+            report: None,
+            link: None,
         },
     ]);
     // The root hears them as it steps, and draws them in a frame it then asks for.
@@ -99,9 +98,8 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
         "a press beside the toasts reaches the strip of text under them"
     );
     assert_eq!(under(width as f32 - 40.0, 40.0), Some(TOAST_LAYER));
-    // The first toast, the failure, is at the top right: its close button at its top right,
-    // its action under it, where the accepted painting shows them.
-    let close = pos2(width as f32 - 40.0, 36.0);
+    // The first toast, the failure, is at the top right, its action under its message, where
+    // the accepted painting shows it.
     let copy = pos2(width as f32 - 84.0, 72.0);
 
     // What beui drew: the failure as an alert with its action, the refusal under it.
@@ -115,11 +113,12 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
         painting,
     );
     assert!(
-        root.take_answers().is_empty(),
+        root.take_dismissed_notices().is_empty(),
         "nothing answered the notices yet"
     );
 
-    // Pressed through the root's router: the failure's action, then its close button.
+    // Pressed through the root's router: the failure's action, which the root does with its
+    // own host and which ends the failure.
     let mut time = SETTLED + 2;
     let mut press = |root: &mut Root, at| {
         root.input(
@@ -145,19 +144,19 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
             .flat_map(|_| {
                 time += FRAME;
                 draw(root, time);
-                root.take_answers()
+                root.take_dismissed_notices()
             })
             .collect::<Vec<_>>()
     };
     assert_eq!(
         press(&mut root, copy),
-        vec![(1, Some("copy-report".to_owned()))],
-        "pressing the failure's action tells the host which, for it to do"
+        vec![1],
+        "pressing the failure's action ends it"
     );
     assert_eq!(
-        press(&mut root, close),
-        vec![(1, None)],
-        "pressing its close button dismisses it"
+        root.take_copies().len(),
+        1,
+        "and the root copied its report with its host's clipboard"
     );
 
     // The refusal goes when its time is up, which the root tells its host; the failure stays
@@ -165,12 +164,12 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
     let answers: Vec<_> = (0..10)
         .flat_map(|step| {
             draw(&mut root, PAST_ITS_TIME + step * FRAME);
-            root.take_answers()
+            root.take_dismissed_notices()
         })
         .collect();
     assert_eq!(
         answers,
-        vec![(2, None)],
+        vec![2],
         "the refusal is dismissed once its time is up, and the failure is not"
     );
 }

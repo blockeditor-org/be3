@@ -24,8 +24,9 @@
 //!
 //! The host's own notices (be-host-base's `notices`: what of its own failed, or why it refused
 //! something) reach the root through `be3:root`'s `host.notices`, which shows them as toasts
-//! (plans/host_as_platform_adapter.md, step 4g3); what the person answers (`answer-notice`)
-//! be-host does: dismissing the notice, copying its report, opening its link.
+//! (plans/host_as_platform_adapter.md, step 4g3), each with its report and link, which the
+//! root copies and opens with its own host; dismissing one (`dismiss-notice`) be-host does as
+//! its own toasts' dismissal.
 //!
 //! Its documents' clipboard is the window's: what the root copies (`host.copy`) be-host puts on
 //! it, and a paste it asks for (`host.paste`) be-host reads from it and answers with a later
@@ -91,7 +92,7 @@ use be_sdk_api::{
 };
 use be_sdk_app_host::pacing::FrameClock;
 use be_sdk_manifest::AppManifest;
-use be_wasm_root_api::{FrameRequest, Notice, NoticeAction, StatisticRow, WindowSize};
+use be_wasm_root_api::{FrameRequest, Notice, StatisticRow, WindowSize};
 use be_wasm_root_api::{OpenedEditor, ShownPreview};
 use be_wasm_root_host::EditorOpening;
 use be_wasm_root_host::Root;
@@ -621,9 +622,13 @@ impl RootShell {
         // What the root asked of the block stack in this frame, done at once; what that changed
         // reaches it with its next frame, which showing it wakes the host for.
         self.block_stack.step(&mut self.core, root, context);
-        let answers = root.take_answers();
-        if !answers.is_empty() {
-            answer_notices(context, answers);
+        let dismissed = root.take_dismissed_notices();
+        if !dismissed.is_empty() {
+            // As be-host's own toasts are dismissed: an account's notice on the server too.
+            for id in dismissed {
+                self.core
+                    .command(context, crate::ui::UiCommand::DismissToast(id));
+            }
             // Dismissing one changes them: the root hears it with its next frame, which this
             // wakes the host for.
             show_notices(root, &mut self.notices);

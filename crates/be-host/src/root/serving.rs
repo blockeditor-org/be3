@@ -1567,46 +1567,11 @@ pub(super) fn shown_notices() -> Vec<Notice> {
         .map(|notice| Notice {
             id: notice.id,
             failure: notice.failure(),
-            actions: notice
-                .actions()
-                .into_iter()
-                .map(|(key, label)| NoticeAction {
-                    key: key.to_owned(),
-                    label: label.to_owned(),
-                })
-                .collect(),
             message: notice.message,
+            report: notice.report,
+            link: notice.link,
         })
         .collect()
-}
-
-/// Does what the person answered the host's notices with through the root, in order: dismisses
-/// a notice answered with no action, copies its report, or opens its link and dismisses it.
-pub(super) fn answer_notices(context: &beui::native::Context, answers: Vec<(u64, Option<String>)>) {
-    for (id, action) in answers {
-        match action.as_deref() {
-            // Under a root no account is signed in, so no notice is an account's to dismiss
-            // on the server too.
-            None => {
-                notices::dismiss(id);
-            }
-            Some(notices::COPY_REPORT) => {
-                if let Some(report) = notices::report_of(id) {
-                    context.copy(Clip::text(report));
-                }
-            }
-            Some(notices::OPEN_LINK) => {
-                if let Some(link) = notices::link_of(id)
-                    && let Err(error) = be_host_base::platform::open_link(&link)
-                {
-                    notices::report(error);
-                }
-                notices::dismiss(id);
-            }
-            // A key the notice does not offer changes nothing.
-            Some(_) => {}
-        }
-    }
 }
 
 /// Puts what `root` copied on the window's clipboard, the last copy staying, and reads the

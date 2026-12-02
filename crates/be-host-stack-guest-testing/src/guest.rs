@@ -16,6 +16,9 @@ const FAKE_CORE: &str = "fake-core";
 /// The page `FakeCore` asks to open for each command.
 const FAKE_PAGE: &str = "https://example.com/sign-in";
 
+/// The notice `FakeCore` shows for each command, with the report "what failed".
+const FAKE_NOTICE: &str = "The fake core was asked.";
+
 /// A core that hands over the secret asked of it on its next step, whatever it was asked, asks
 /// to open a page for each command, and whose view never changes: what the instance answers
 /// then, only a secret handed over or a page asked for wakes.
@@ -32,6 +35,7 @@ impl be_host_stack::instance::Core for FakeCore {
 
     fn ask(&mut self, _: be_wasm_stack_api::CoreCommand) {
         self.pages.push(FAKE_PAGE.to_owned());
+        be_host_base::notices::report_with(FAKE_NOTICE.to_owned(), "what failed".to_owned());
     }
 
     fn make_secret(
@@ -56,6 +60,10 @@ impl be_host_stack::instance::Core for FakeCore {
 
     fn pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
+    }
+
+    fn dismiss_notice(&mut self, id: u64) {
+        be_host_base::notices::dismiss(id);
     }
 }
 

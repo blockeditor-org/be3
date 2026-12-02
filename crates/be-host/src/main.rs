@@ -912,6 +912,24 @@ impl HostCore {
         self.stack.book.error = platform::open_browser(url).err();
     }
 
+    /// Opens the page the root asked to open (`host.open-page`): the browser sign-in's as its
+    /// own Open browser does (`open_page`), any other as an app's link, which a notice offers
+    /// where the browser blocked it, and why it could not open one a notice says.
+    #[cfg(not(target_os = "android"))]
+    fn open_root_page(&mut self, url: &str) {
+        let signing_in = self
+            .stack
+            .book
+            .signing_in()
+            .and_then(|signing_in| signing_in.browser.as_ref())
+            .is_some_and(|browser| browser.url == url);
+        if signing_in {
+            self.open_page(url);
+        } else if let Err(error) = platform::open_link(url) {
+            notices::report(error);
+        }
+    }
+
     /// Does what the block stack's state asked of the host since it was last heard.
     fn hear_stack(&mut self) {
         for event in std::mem::take(&mut self.stack.events) {

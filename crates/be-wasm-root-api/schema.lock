@@ -69,10 +69,6 @@ struct HostAnswerDisplayArgs
   1 round
   2 keep
 
-struct HostAnswerNoticeArgs
-  1 id
-  2 action
-
 struct HostAskCoreArgs
   1 command
 
@@ -120,6 +116,9 @@ struct HostCoreArgs
   1 seen
 
 struct HostDeadlineArgs
+
+struct HostDismissNoticeArgs
+  1 id
 
 struct HostDisplaysArgs
   1 seen
@@ -297,16 +296,6 @@ struct MemoryPoint
   4 shared
   5 wasm
 
-struct Notice
-  1 id
-  2 message
-  3 failure
-  4 actions
-
-struct NoticeAction
-  1 key
-  2 label
-
 struct OpenableBlock
   1 block
   2 block_type
@@ -344,10 +333,6 @@ struct SessionsArea
   4 session_type
   5 profiles
 
-struct ShownNotices
-  1 generation
-  2 shown
-
 struct StagedApp
   1 id
   2 version
@@ -383,7 +368,7 @@ interface host
   1 deadline
   2 fonts
   3 notices
-  4 answer_notice
+  4 retired answer_notice
   5 copy
   6 paste
   7 paste_shortcut
@@ -420,6 +405,7 @@ interface host
   38 keep_thumbnail
   39 forget_thumbnail
   40 open_page
+  41 dismiss_notice
 
 interface input
   1 deliver
