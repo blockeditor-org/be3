@@ -1,7 +1,6 @@
 use be_block_keys::{ContactCard, InviteCode};
 use uuid::Uuid;
 
-use crate::ui::{ContactRow, ContactsView};
 use be_host_base::host::{Mailbox, Post};
 use be_host_stack::invite_link::InviteLink;
 
@@ -11,26 +10,29 @@ enum Reply {
     Accepted(InviteCode, Result<ContactCard, String>),
 }
 
-struct Offered {
+/// A contact link opened, which the person accepts or declines.
+pub(crate) struct Offered {
     code: InviteCode,
-    card: ContactCard,
+    pub(crate) card: ContactCard,
 }
 
+/// The person's contacts as the block stack's state deals with them: the dialog open, a link
+/// made or opened, what the server answered. The host shows them (`stack_views::contacts`).
 pub(crate) struct Contacts {
-    open: bool,
-    link: Option<String>,
-    offered: Option<Offered>,
-    removing: Option<Uuid>,
+    pub(crate) open: bool,
+    pub(crate) link: Option<String>,
+    pub(crate) offered: Option<Offered>,
+    pub(crate) removing: Option<Uuid>,
     waiting: Option<String>,
-    busy: bool,
-    error: Option<String>,
+    pub(crate) busy: bool,
+    pub(crate) error: Option<String>,
     /// Whether a contact link is being made (`new_link`), until the server answers it, whatever
     /// else is being done.
     making_link: bool,
     /// Why making the last contact link failed, apart from what else failed.
     link_error: Option<String>,
     /// Who the person just connected with.
-    connected: Option<ContactCard>,
+    pub(crate) connected: Option<ContactCard>,
     replies: (Mailbox, Post<Reply>),
 }
 
@@ -198,87 +200,11 @@ impl Contacts {
         }
         None
     }
-
-    pub(crate) fn view(&self) -> Option<ContactsView> {
-        if !self.open {
-            return None;
-        }
-        let contacts = be_host_stack::contacts();
-        let removing = self.removing.and_then(|account| {
-            contacts
-                .iter()
-                .find(|contact| contact.account == account)
-                .map(|contact| {
-                    format!(
-                        "Remove {}? Whatever you and they have shared with each other is \
-                         unshared.",
-                        named(&contact.display_name, &contact.email)
-                    )
-                })
-        });
-        Some(ContactsView {
-            contacts: contacts
-                .into_iter()
-                .map(|contact| ContactRow {
-                    account: contact.account,
-                    name: contact.display_name,
-                    email: contact.email,
-                    verified: contact.public.is_some(),
-                    mismatch: contact.mismatch,
-                })
-                .collect(),
-            link: self.link.clone(),
-            offer: self
-                .offered
-                .as_ref()
-                .map(|offered| format!("Connect with {}?", described(&offered.card))),
-            connected: self
-                .connected
-                .as_ref()
-                .map(|card| format!("You and {} are now contacts.", described(card))),
-            removing,
-            busy: self.busy,
-            error: self.error.clone(),
-        })
-    }
 }
 
-/// What a root guest is shown and handed (`be3:root`'s `core-view` and `make-secret`;
-/// root/block_stack.rs).
+/// What a root guest is handed (`be3:root`'s `make-secret`; root/block_stack.rs).
 #[cfg(not(target_os = "android"))]
 impl Contacts {
-    /// The person's contacts and the link opened as a root shows them, whether or not the
-    /// host's own dialog is open.
-    pub(crate) fn root_area(&self) -> be_wasm_root_api::ContactsArea {
-        let card = |card: &ContactCard| be_wasm_root_api::ContactCard {
-            name: named(&card.display_name, &card.email),
-            email: card.email.clone(),
-        };
-        be_wasm_root_api::ContactsArea {
-            contacts: be_host_stack::contacts()
-                .into_iter()
-                .map(|contact| be_wasm_root_api::ContactRow {
-                    account: contact.account.into_bytes(),
-                    name: named(&contact.display_name, &contact.email),
-                    email: contact.email,
-                    verified: contact.public.is_some(),
-                    mismatch: contact.mismatch.map(|mismatch| match mismatch {
-                        be_block_client::contacts::Mismatch::Older => {
-                            be_wasm_root_api::ContactMismatch::Older
-                        }
-                        be_block_client::contacts::Mismatch::Unreadable => {
-                            be_wasm_root_api::ContactMismatch::Unreadable
-                        }
-                    }),
-                })
-                .collect(),
-            offered: self.offered.as_ref().map(|offered| card(&offered.card)),
-            connected: self.connected.as_ref().map(card),
-            busy: self.busy,
-            error: self.error.clone(),
-        }
-    }
-
     /// How the contact link `new_link` asked for stands: the link once made, or why it
     /// failed; none while it is being made.
     pub(crate) fn made(&self) -> Option<Result<String, String>> {
@@ -296,22 +222,4 @@ impl Contacts {
     pub(crate) fn forget_link(&mut self) {
         self.link = None;
     }
-}
-
-fn named(name: &str, email: &str) -> String {
-    match name.trim().is_empty() {
-        true => email.to_owned(),
-        false => name.to_owned(),
-    }
-}
-
-fn described(card: &ContactCard) -> String {
-    if card.email.is_empty() {
-        return card.display_name.clone();
-    }
-    format!(
-        "{} ({})",
-        named(&card.display_name, &card.email),
-        card.email
-    )
 }

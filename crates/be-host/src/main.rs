@@ -29,6 +29,7 @@ mod root;
 mod root_settings;
 mod share_link;
 mod shell_route;
+mod stack_views;
 mod surfaces;
 mod ui;
 #[cfg(target_arch = "wasm32")]
@@ -4863,7 +4864,7 @@ impl HostCore {
                     .as_ref()
                     .map(|(_, created)| created.clone()),
             }),
-            contacts: self.stack.contacts.view(),
+            contacts: stack_views::contacts::view(&self.stack.contacts),
             share_link: self.stack.share_links.view(),
             members: self.stack.members.view(self.stack.account.id),
             invite: self.stack.invitations.invite_view(organization_name),
