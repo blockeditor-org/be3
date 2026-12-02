@@ -11,12 +11,13 @@ cargo_binary(name = "native")
 
 # The demo's tests paint its pages the way an app's tests do: compiled to
 # wasm with the fonts beui carries, and run here so they can read and write
-# snapshots/. `-c beui.fuzz_seeds=N -c beui.fuzz_steps=M` runs the seeded input
-# test (seeded_input_keeps_the_demo_painting_settled_and_deterministic) longer:
-# `./scripts/buck test -c beui.fuzz_seeds=50 //crates/beui-demo:test -- seeded_input`.
+# snapshots/. `-c beui.fuzz_seeds=N -c beui.fuzz_steps=M` compiles the seeded
+# input test in with more seeds and steps, `-c beui.fuzz_seed=N` with one seed
+# (guides/beui/core.md, Seeded input).
 app_tests(env = {
     name: value
     for name, value in [
+        ("BEUI_FUZZ_SEED", read_config("beui", "fuzz_seed", "")),
         ("BEUI_FUZZ_SEEDS", read_config("beui", "fuzz_seeds", "")),
         ("BEUI_FUZZ_STEPS", read_config("beui", "fuzz_steps", "")),
     ]
