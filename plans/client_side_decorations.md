@@ -1,7 +1,6 @@
 # Client-side decorations
 
-Depends on: none. On Windows and macOS, step 3 is simpler after plans/beui_platforms_stand_alone.md
-step 3 (several OS windows).
+Depends on: none.
 
 A window's title bar, buttons, shadow and resize edges are drawn by the program, in its own UI,
 wherever the system leaves them to the client. The platform never draws them. They need text,
