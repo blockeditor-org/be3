@@ -35,6 +35,33 @@ rendered on a server), each through `Show`, `ForEach`, `Keyed` and `KeepAlive`, 
     coherence needs them; they are re-exported only so compiler messages name them short. Keep
     them unless a message is shown to read as well without.
   - The error messages stay as good as they are.
-- **beui-types holds no reactive types.** It needs beui-tree only for `IntoProp` impls (`input.rs`,
-  `region.rs`, `text.rs`) that the orphan rule puts there. Those impls move to beui-tree or
-  beui-view, or the types that need them move.
+- **Open: beui-types and beui-tree.** beui-types depends on beui-tree (and through it
+  beui-reactive), so every crate built on beui-types compiles both: the platforms, the renderer,
+  the font crate, `beui-core`, `beui-runner` and the host crates that use beui's input values.
+  What it uses:
+  - `IntoProp` impls for its values (`input.rs`, `region.rs`, `text.rs`, `layout.rs`,
+    `color/reference.rs`, `layer.rs`'s `OverlayAnchor` from a `NodeRef`) and `Counted` for
+    `Phrase`;
+  - slot impls that make its node vocabulary fit `view!`: `one_child_slot!(NodeId)` and
+    `NodeRef` in `node.rs`, `Placed<P>`, `Children` and `Takes` in `tree.rs`;
+  - a reactive value it holds: `WindowSpec::on_report`, a `Callback` (`window.rs`);
+  - `RootScope` in `drag/spec`'s tests only.
+
+  The orphan rule allows an impl of beui-tree's traits for beui-types' types only in one of
+  those two crates, so "beui-types holds no reactive types" is one of:
+  1. **beui-tree depends on beui-types** (or on a reactive-free part split out of it), and the
+     impls move into beui-tree. The engine crates then build without beui-reactive, but the
+     crate meant to know nothing of documents learns beui's values and node ids, and every
+     other tree pays for them.
+  2. **Newtypes** in beui-view for each value a prop takes. Every prop of a beui value would take
+     the wrapper, a second form of each value for callers to choose between.
+  3. **Move `NodeId`, `NodeRef` and `Placed`** into beui-tree or a crate between. `NodeId` is
+     `beui-core`'s and the app runtime's identity too, and the plain values' `IntoProp` impls
+     (colours, layout, text) would still have to stay, so this only moves part of it.
+  4. **Keep the direction**: values say how they become props, which is the direction the
+     orphan rule prefers, and beui-tree stays ignorant of beui. Only the reactive *value*
+     goes: `WindowSpec::on_report` moves out of the plain spec (to what opens the window).
+
+  Recommended: 4, and narrow this item to "beui-types holds no reactive values". Revisit 1, as a
+  reactive-free `beui-values` crate beui-tree depends on, only if building the engine crates
+  without beui-reactive becomes worth a cost of its own.
