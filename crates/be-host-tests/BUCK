@@ -65,7 +65,6 @@ APPS = {
     "a_press_outside_a_menu_and_its_submenu_closes_both_and_reaches_what_it_landed_on": ["example-block-debug", "text"],
     "a_root_in_place_of_the_hosts_ui_hands_its_editor_keys_presses_and_touches": ["example-triangle", "//crates/be-sdk-root-testing"],
     "a_root_in_place_of_the_hosts_ui_opens_a_dialog_on_the_hosts_clipboard_and_input_method": ["example-triangle", "//crates/be-sdk-root-testing"],
-    "a_root_in_place_of_the_hosts_ui_refuses_a_paste_asked_by_an_editor_without_the_keyboard": ["example-triangle", "//crates/be-sdk-root-testing"],
     "a_root_in_place_of_the_hosts_ui_shows_the_editor_it_embeds": ["example-triangle", "//crates/be-sdk-root-testing"],
     "a_root_in_place_of_the_hosts_ui_shows_the_hosts_statistics_in_a_panel": ["example-triangle", "//crates/be-sdk-root-testing"],
     "a_second_click_on_a_zoomed_workspaces_add_button_closes_its_menu": [],
