@@ -211,9 +211,24 @@ pub struct Children {
     /// The layer an ask moved the keyboard into, while it holds it and the view it shows has no
     /// child filling it yet to hand it on to (`keyboard`): the outermost `Children`' alone.
     handing: Option<LayerId>,
+    /// The views whose placements the last settle read, by editor: a view in it has settled
+    /// what it places, whether it places anything or not.
+    placing: HashSet<(EditorInstanceId, ViewId)>,
     /// The docks of every editor shown, the outermost `Children`' alone: the others hand theirs
     /// what their editors place.
     docks: Docks,
+}
+
+/// What handing the keyboard on from a view did (`Children::hand_on`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HandOn {
+    /// The view is not one of these children's editors'.
+    Elsewhere,
+    /// Its editor asked its child filling it to take the keyboard, or has an ask of its own
+    /// waiting, or settled what it places with nothing filling it: handing on is over.
+    Ends,
+    /// Its placements have yet to come: it may yet place a child filling it.
+    Waits,
 }
 
 /// A body of a joined dock's tab or bar an editor placed (`ChildContent::DockTab`): the view
@@ -1462,6 +1477,10 @@ impl Children {
         let sheets = parent.sheet_views();
         let mut placed = parent.placed();
         placed.retain(|placements| ours(placements.instance));
+        self.placing = placed
+            .iter()
+            .map(|placements| (placements.instance, placements.view))
+            .collect();
         let mut wanted = Vec::new();
         let mut asking: HashMap<EditorInstanceId, (u64, ChildId)> = HashMap::default();
         let mut docked = docked_children(&placed);
@@ -2360,7 +2379,7 @@ impl Children {
             None => {}
         }
         if let Some(layer) = self.handing
-            && self.hand_on(layer)
+            && self.hand_on(layer) != HandOn::Waits
         {
             self.handing = None;
         }
@@ -2460,23 +2479,34 @@ impl Children {
     }
 
     /// Makes the editor whose view `layer` shows, at whichever level that is, ask that the child
-    /// filling that view take the keyboard (`filling`), as its own ask would. Whether it did.
-    fn hand_on(&mut self, layer: LayerId) -> bool {
-        if let Some((editor, child)) = self.filling(layer) {
-            self.asks.retain(|ask| ask.editor != editor);
-            self.asks.push(Ask {
-                editor,
-                child,
-                new: true,
-            });
-            return true;
+    /// filling that view take the keyboard (`filling`), as its own ask would: not while an ask
+    /// of the editor's own waits, which wins.
+    fn hand_on(&mut self, layer: LayerId) -> HandOn {
+        let Some(&(_, editor, view)) = self.placers.iter().find(|(placer, ..)| *placer == layer)
+        else {
+            return self
+                .shown
+                .iter()
+                .map(|child| child.editor.nested.borrow_mut().hand_on(layer))
+                .find(|handed| *handed != HandOn::Elsewhere)
+                .unwrap_or(HandOn::Elsewhere);
+        };
+        if self.asks.iter().any(|ask| ask.editor == editor) {
+            return HandOn::Ends;
         }
-        if self.placers.iter().any(|(placer, ..)| *placer == layer) {
-            return false;
+        match self.filling(layer) {
+            Some((editor, child)) => {
+                self.asks.push(Ask {
+                    editor,
+                    child,
+                    new: true,
+                });
+                HandOn::Ends
+            }
+            // Settled with nothing filling it: there is nothing to hand it on to.
+            None if self.placing.contains(&(editor, view)) => HandOn::Ends,
+            None => HandOn::Waits,
         }
-        self.shown
-            .iter()
-            .any(|child| child.editor.nested.borrow_mut().hand_on(layer))
     }
 
     /// Of the view `layer` shows, if one of these children's editors': the child that fills it,
