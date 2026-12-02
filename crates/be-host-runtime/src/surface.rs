@@ -15,7 +15,10 @@ pub(super) fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
 }
 
 /// A copy of what `texture` holds of a painting `(width, height)` pixels at its top left.
-pub(super) fn copied(texture: &wgpu::Texture, (width, height): (u32, u32)) -> Option<wgpu::Texture> {
+pub(super) fn copied(
+    texture: &wgpu::Texture,
+    (width, height): (u32, u32),
+) -> Option<wgpu::Texture> {
     let (device, queue) = gpu()?;
     let size = wgpu::Extent3d {
         width: width.min(texture.width()),

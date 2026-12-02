@@ -109,10 +109,7 @@ impl Surfaces {
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     root.surface(instance, surface).cloned().map(Shown::Texture)
                 }
-                Surface::Root(surface) => root
-                    .own_surface(surface)
-                    .cloned()
-                    .map(Shown::Texture),
+                Surface::Root(surface) => root.own_surface(surface).cloned().map(Shown::Texture),
                 // A program window the root placed, which the desktop host configures to its
                 // layer's size (its pixels are the window's logical pixels) and draws once it
                 // drew something (`DesktopHost::picture`).

@@ -55,7 +55,10 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(2, 100.0, 20.0), (4, 3, None)),
     ];
     let damage = changed_area(&drawn, &redrawn, change).expect("the same layers");
-    assert_eq!(damage.bounds(), Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0)));
+    assert_eq!(
+        damage.bounds(),
+        Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0))
+    );
 
     // The large layer presented again, naming the caret it changed: only that part of it.
     let caret = Rect::from_min_max(pos2(300.0, 40.0), pos2(302.0, 56.0));

@@ -335,9 +335,7 @@ fn fits(made: (u32, u32), size: (u32, u32), grows: bool) -> bool {
     match grows {
         false => made == size,
         true => {
-            size.0 <= made.0
-                && size.1 <= made.1
-                && (size.0 * 2 > made.0 || size.1 * 2 > made.1)
+            size.0 <= made.0 && size.1 <= made.1 && (size.0 * 2 > made.0 || size.1 * 2 > made.1)
         }
     }
 }

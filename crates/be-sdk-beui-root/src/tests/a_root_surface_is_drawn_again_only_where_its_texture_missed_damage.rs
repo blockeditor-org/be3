@@ -20,9 +20,21 @@ fn a_root_surface_is_drawn_again_only_where_its_texture_missed_damage() {
         Some(now.union(area(20.0, 0.0))),
         "one presented two frames ago misses the frame between too"
     );
-    assert_eq!(repaint(0, Some(now), &history), None, "a new texture is drawn whole");
-    assert_eq!(repaint(3, Some(now), &history), None, "older than what is remembered");
-    assert_eq!(repaint(1, None, &history), None, "a frame damaged everywhere");
+    assert_eq!(
+        repaint(0, Some(now), &history),
+        None,
+        "a new texture is drawn whole"
+    );
+    assert_eq!(
+        repaint(3, Some(now), &history),
+        None,
+        "older than what is remembered"
+    );
+    assert_eq!(
+        repaint(1, None, &history),
+        None,
+        "a frame damaged everywhere"
+    );
     let everything_before: VecDeque<Option<Region>> = VecDeque::from([None]);
     assert_eq!(
         repaint(2, Some(now), &everything_before),

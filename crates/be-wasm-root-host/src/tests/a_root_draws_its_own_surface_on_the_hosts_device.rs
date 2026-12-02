@@ -40,8 +40,7 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
         .expect("the host holds what the root presented to its own surface")
         .clone();
     assert_eq!(
-        drawn.size,
-        SIZE,
+        drawn.size, SIZE,
         "the root drew its surface at the size it asked for, on the host's device"
     );
     assert_eq!(own.size, SIZE, "its layer shows the whole of it");

@@ -27,12 +27,18 @@ fn a_canvas_springing_between_sizes_keeps_its_textures_when_the_gpu_grows() {
                 "a texture kept across a resize holds the old size's frame, so it is drawn whole"
             );
             gpu.present(context, None);
-            assert_eq!(gpu.presented_surface(0).map(|shown| shown.canvas), Some((width, 639)));
+            assert_eq!(
+                gpu.presented_surface(0).map(|shown| shown.canvas),
+                Some((width, 639))
+            );
         }
         let made = gpu.textures_made;
         match grows {
             false => assert_eq!(made, 2 * SPRING.len() as u64, "two textures for every size"),
-            true => assert_eq!(made, 2, "the first textures hold every size the pane springs through"),
+            true => assert_eq!(
+                made, 2,
+                "the first textures hold every size the pane springs through"
+            ),
         }
         assert!(gpu.take_logged().is_empty());
     }

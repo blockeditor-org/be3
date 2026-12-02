@@ -27,7 +27,10 @@ fn an_idle_text_steps_the_root_once_a_frame() {
     let frames = host.run(&["frames"]);
     let (window, passes) = (counted(&frames, "window"), counted(&frames, "root passes"));
     assert!(window > 0, "the caret's blinks ran frames:\n{frames}");
-    assert_eq!(passes, window, "each frame stepped the root once:\n{frames}");
+    assert_eq!(
+        passes, window,
+        "each frame stepped the root once:\n{frames}"
+    );
     host.run(&["clock", "run"]);
     host.close();
 }

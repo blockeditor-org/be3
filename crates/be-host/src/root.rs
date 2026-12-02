@@ -481,7 +481,10 @@ impl RootShell {
                 // of the root's, which takes in what its apps presented, so a re-pass would show
                 // in this host frame the present that frame is to hold for the next.
                 let served = !request.presents_late
-                    && self.root.as_ref().is_some_and(|root| root.host_sent() > left);
+                    && self
+                        .root
+                        .as_ref()
+                        .is_some_and(|root| root.host_sent() > left);
                 if !another_root_pass(served, passes, (Instant::now(), longest_work), deadline) {
                     break window;
                 }
