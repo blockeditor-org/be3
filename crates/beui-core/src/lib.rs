@@ -34,6 +34,7 @@ pub mod painting;
 pub mod paste;
 pub mod path;
 pub mod performance;
+pub mod pixels;
 pub mod program;
 
 pub mod rich;
