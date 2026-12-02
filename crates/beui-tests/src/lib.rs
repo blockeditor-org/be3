@@ -141,6 +141,12 @@ pub fn Fixture(name: String) -> Root {
         "modal_escape" => view! {
             <ModalEscapeFixture />
         },
+        "stack_ties" => view! {
+            <StackTiesFixture />
+        },
+        "nested_stack_ties" => view! {
+            <NestedStackTiesFixture />
+        },
         "document_order" => view! {
             <DocumentOrderFixture />
         },
@@ -1654,6 +1660,112 @@ fn LayerReportsFixture() -> NodeId {
                 </Frame>
             </Overlay>
             <Text color={INK}>{modal_report}</Text>
+        </List>
+    }
+}
+
+/// Two layers at the same level, neither inside the other: one that blocks everything opened
+/// first, one that passes input opened a frame later over it. The blocking one stacks on top
+/// and takes the press where they overlap, on every core.
+#[component]
+fn StackTiesFixture() -> NodeId {
+    let blocking = create_signal(false);
+    let passing = create_signal(false);
+    let heard = create_signal(String::from("nothing"));
+    let report = create_memo(move || format!("Pressed {}", heard.get()));
+    view! {
+        <List spacing=8.0>
+            <Interactive
+                @test_id="ties.open"
+                focusable=true
+                on_click={move || {
+                    blocking.set(true);
+                    after_input(move || passing.set(true));
+                }}
+            >
+                <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
+                    <Text color={INK}>"Open"</Text>
+                </Frame>
+            </Interactive>
+            <Text color={INK}>{report}</Text>
+            <Overlay
+                anchor=OverlayAnchor::Point(beui::Pos2::new(80.0, 140.0))
+                placement=Placement::At
+                contains_focus=false
+                open={blocking}
+            >
+                <Interactive @test_id="ties.blocking" on_click={move || heard.set("blocking".into())}>
+                    <Frame width=80.0 height=60.0 fill={GREEN} />
+                </Interactive>
+            </Overlay>
+            <Overlay
+                anchor=OverlayAnchor::Point(beui::Pos2::new(40.0, 120.0))
+                placement=Placement::At
+                inert_below=InertBelow::Nothing
+                contains_focus=false
+                open={passing}
+            >
+                <Interactive @test_id="ties.passing" on_click={move || heard.set("passing".into())}>
+                    <Frame width=200.0 height=120.0 fill={PAPER} />
+                </Interactive>
+            </Overlay>
+        </List>
+    }
+}
+
+/// A popover inside a dialog stacks with the dialog, above a layer that passes input opened a
+/// frame later beside it, and takes the press where they overlap, on every core.
+#[component]
+fn NestedStackTiesFixture() -> NodeId {
+    let open = create_signal(false);
+    let sibling = create_signal(false);
+    let heard = create_signal(String::from("nothing"));
+    let report = create_memo(move || format!("Pressed {}", heard.get()));
+    view! {
+        <List spacing=8.0>
+            <Interactive
+                @test_id="nested.open"
+                focusable=true
+                on_click={move || {
+                    open.set(true);
+                    after_input(move || sibling.set(true));
+                }}
+            >
+                <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
+                    <Text color={INK}>"Open"</Text>
+                </Frame>
+            </Interactive>
+            <Text color={INK}>{report}</Text>
+            <Overlay
+                anchor=OverlayAnchor::Point(beui::Pos2::new(20.0, 100.0))
+                placement=Placement::At
+                open={open}
+            >
+                <Frame width=240.0 height=180.0 fill={PAPER}>
+                    <Overlay
+                        anchor=OverlayAnchor::Point(beui::Pos2::new(60.0, 140.0))
+                        placement=Placement::At
+                        inert_below=InertBelow::Nothing
+                        contains_focus=false
+                        open=true
+                    >
+                        <Interactive @test_id="nested.popover" on_click={move || heard.set("popover".into())}>
+                            <Frame width=100.0 height=60.0 fill={GREEN} />
+                        </Interactive>
+                    </Overlay>
+                </Frame>
+            </Overlay>
+            <Overlay
+                anchor=OverlayAnchor::Point(beui::Pos2::new(40.0, 120.0))
+                placement=Placement::At
+                inert_below=InertBelow::Nothing
+                contains_focus=false
+                open={sibling}
+            >
+                <Interactive @test_id="nested.sibling" on_click={move || heard.set("sibling".into())}>
+                    <Frame width=200.0 height=120.0 fill={AMBER} />
+                </Interactive>
+            </Overlay>
         </List>
     }
 }

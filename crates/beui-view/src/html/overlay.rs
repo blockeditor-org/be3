@@ -107,6 +107,8 @@ pub(crate) fn overlay(
                         content.call()
                     });
                     layered.fill(slot, vec![built]);
+                    // A layer nested in this content is inside this one's dialog only now.
+                    beui_core_html::overlay::forget_stacked();
                     *held = Some(Mounted { _scope: scope });
                 }
                 layer.show(true);
@@ -114,6 +116,7 @@ pub(crate) fn overlay(
             }
             layer.show(false);
             layered.fill(slot, Vec::new());
+            beui_core_html::overlay::forget_stacked();
             drop(held.take());
         });
     });
