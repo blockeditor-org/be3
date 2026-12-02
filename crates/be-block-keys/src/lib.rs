@@ -901,6 +901,15 @@ impl PairingMessage {
 /// One side of a pairing: its code, and the seed its SPAKE2 secret is drawn from, so the same
 /// state is made again for each answer it tries (`finish`), as a bogus answer must not end the
 /// pairing, and its message is the same each time it is sent.
+///
+/// Each answer tried is exactly one online guess at the code by whoever sent it, as SPAKE2 gives
+/// nothing to guess offline: a cap on the answers a pairing tries (be-host-stack's
+/// `PAIRING_ATTEMPTS`) is the whole defence against guessing it.
+///
+/// The code and seed are zeroized when it drops. These copies are not: the SPAKE2 state each
+/// try makes (spake2's `Spake2`, which holds the password, the secret scalar and the identity,
+/// and does not zeroize), the 64 bytes `Seeded` draws for the scalar inside spake2, and HKDF's
+/// own buffers in `Seeded::fill_bytes`. The key a try agrees is zeroized (`PairingKey`).
 pub struct Pairing {
     code: Zeroizing<Vec<u8>>,
     context: Vec<u8>,
@@ -963,7 +972,7 @@ impl rand_core06::RngCore for Seeded<'_> {
 
     fn fill_bytes(&mut self, dest: &mut [u8]) {
         Hkdf::<Sha256>::new(Some(PAIRING_CONTEXT), self.seed)
-            .expand(&self.drawn.to_le_bytes(), dest)
+            .expand(&[&b"spake2 scalar"[..], &self.drawn.to_le_bytes()].concat(), dest)
             .expect("a draw is far shorter than HKDF's limit");
         self.drawn += 1;
     }
