@@ -23,9 +23,12 @@ pub use settling::Wake;
 pub use be_wasm_gpu_abi;
 pub use wgpu;
 
+/// What an app's surface textures are made for: drawn on, shown by the host, read and copied
+/// within (a scroll the app copies on the texture rather than painting again).
 const SURFACE_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT
     .union(wgpu::TextureUsages::TEXTURE_BINDING)
-    .union(wgpu::TextureUsages::COPY_SRC);
+    .union(wgpu::TextureUsages::COPY_SRC)
+    .union(wgpu::TextureUsages::COPY_DST);
 
 static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
