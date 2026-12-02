@@ -6,7 +6,7 @@ use beui_view::selection::{browser_select_all, browser_selected_text, browser_se
 use beui_view::types::KeyPhase;
 
 #[derive(Clone, Copy)]
-pub(super) struct State(NodeRef);
+pub struct State(NodeRef);
 
 impl Default for State {
     fn default() -> Self {
