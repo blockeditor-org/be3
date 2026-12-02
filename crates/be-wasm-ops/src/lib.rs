@@ -222,7 +222,9 @@ impl Outcome {
         }
     }
 
-    fn decode_as<S: wire::Decode<T>, T>(self) -> Result<T, OpError> {
+    /// The answer, as a call whose answers travel as `S` encodes them, as its `Ticket<T, S>`
+    /// would decode it.
+    pub fn decode_as<S: wire::Decode<T>, T>(self) -> Result<T, OpError> {
         match self {
             Outcome::Ok(bytes) => wire::decode::<S, T>(&bytes).ok_or(OpError::Unsupported),
             Outcome::Err(error) => Err(error),

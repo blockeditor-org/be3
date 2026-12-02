@@ -83,7 +83,7 @@ fn an_app_opens_a_block_it_made_only_once_the_server_took_it() {
     let Outcome::Ok(bytes) = opened else {
         panic!("the opening was refused here, not by the server: {opened:?}");
     };
-    let answer: Result<(), Failure> = be_sdk_api::ops::decode(&bytes).expect("an answer decodes");
+    let answer: Result<(), Failure> = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(&bytes).expect("an answer decodes");
     assert!(
         matches!(&answer, Err(Failure::Failed(why)) if why.contains("settings")),
         "the server did not judge the opening: {answer:?}"

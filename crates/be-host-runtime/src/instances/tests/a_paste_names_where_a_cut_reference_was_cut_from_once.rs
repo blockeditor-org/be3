@@ -50,7 +50,7 @@ fn paste(instances: &mut Instances, block: Uuid, folder: Uuid) -> Option<Uuid> {
     );
     let [(_, outcome)]: [_; 1] = answers.try_into().expect("the paste is answered once");
     let pasted = outcome
-        .decode::<Result<Vec<PastedBlock>, Failure>>()
+        .decode_as::<be_sdk_api::ops::wire::Schema, Result<Vec<PastedBlock>, Failure>>()
         .expect("the answer decodes")
         .expect("the paste is allowed");
     let [pasted]: [_; 1] = pasted.try_into().expect("the block is answered");
