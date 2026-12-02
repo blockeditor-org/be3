@@ -341,6 +341,7 @@ impl Runner {
             clipboard: &mut self.clipboard,
             event_loop,
         };
+        self.presents.started(Instant::now());
         let Some(frame) = self.runner.frame(&mut platform, SafeArea::default()) else {
             self.next_update = None;
             if self.runner.exited() {
@@ -361,6 +362,10 @@ impl Runner {
             prepared,
             self.runner.has_events(),
             self.next_update,
+            (
+                self.presents.last_started(),
+                self.runner.context().refresh_interval(),
+            ),
             Instant::now(),
         ) {
             self.update(event_loop);

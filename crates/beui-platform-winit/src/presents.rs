@@ -19,6 +19,8 @@ pub(crate) const REDRAW_WAIT: Duration = Duration::from_millis(100);
 pub(crate) struct Presents {
     /// When the frame run ahead of the redraw was run, while that redraw has not come.
     ahead: Option<Instant>,
+    /// When the last frame started.
+    started: Option<Instant>,
 }
 
 impl Presents {
@@ -37,6 +39,16 @@ impl Presents {
         self.held_until().is_none_or(|until| now >= until)
     }
 
+    /// A frame started at `at`.
+    pub(crate) fn started(&mut self, at: Instant) {
+        self.started = Some(at);
+    }
+
+    /// When the last frame started: while a frame run ahead waits, that frame.
+    pub(crate) fn last_started(&self) -> Option<Instant> {
+        self.started
+    }
+
     /// Until when a frame run ahead holds the next back, if one does.
     pub(crate) fn held_until(&self) -> Option<Instant> {
         self.ahead.map(|at| at + REDRAW_WAIT)
@@ -44,14 +56,20 @@ impl Presents {
 }
 
 /// Whether a redraw at `now` runs a frame before presenting: unless the frame run ahead
-/// (`prepared`) is still current, which it is not once input arrived or an update came due
-/// (`next_update`) while the redraw was held back: a timer that came due then is drawn in this
-/// redraw, not a whole redraw later.
+/// (`prepared`, which ran at `ran`) is still current, which it is not once input arrived or a
+/// timer came due (`next_update`) while the redraw was held back: a caret's blink due then is
+/// drawn in this redraw, not a whole redraw later. An update due within a `refresh` of the frame
+/// run ahead is not such a timer: an animation asks for its next frame at once or a refresh on,
+/// and the frame this redraw presents is that frame, which a second would only replace.
 pub(crate) fn redraw_runs_frame(
     prepared: bool,
     has_events: bool,
     next_update: Option<Instant>,
+    (ran, refresh): (Option<Instant>, Option<Duration>),
     now: Instant,
 ) -> bool {
-    !prepared || has_events || next_update.is_some_and(|due| due <= now)
+    let animating = |due: Instant| {
+        ran.is_some_and(|ran| due <= ran + refresh.unwrap_or(Duration::ZERO))
+    };
+    !prepared || has_events || next_update.is_some_and(|due| due <= now && !animating(due))
 }
