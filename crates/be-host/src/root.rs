@@ -477,7 +477,11 @@ impl RootShell {
                 // ROOT_PASSES, or when another as long as the longest so far, less its wait on
                 // apps, would end past the frame's deadline. Only the last pass's layer list and input method area are
                 // shown.
-                let served = self.root.as_ref().is_some_and(|root| root.host_sent() > left);
+                // Not while drive has apps present late (`drive present late`): a pass is a frame
+                // of the root's, which takes in what its apps presented, so a re-pass would show
+                // in this host frame the present that frame is to hold for the next.
+                let served = !request.presents_late
+                    && self.root.as_ref().is_some_and(|root| root.host_sent() > left);
                 if !another_root_pass(served, passes, (Instant::now(), longest_work), deadline) {
                     break window;
                 }
