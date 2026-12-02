@@ -184,6 +184,23 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             content_type: Uuid::new_v4(),
             head: some.then_some(commit(b"listed")),
         }));
+        // Refused entries, redactions, name cards and replaced commits.
+        reads_back_schema(&RefusedEntry {
+            id: Uuid::new_v4(),
+            payload: vec![1, 2],
+            why: "over quota".into(),
+        });
+        reads_back_schema(&3u64);
+        reads_back_schema(&(
+            [8u8; 32],
+            be_block_keys::NameCard {
+                account: [9; 16],
+                display_name: "Ada".into(),
+                email: "ada@example.com".into(),
+                dated: 10,
+            },
+        ));
+        reads_back_schema(&(Uuid::new_v4(), commit(b"after")));
         // Heads, contacts, names, unmade blocks and awaited keys.
         reads_back_schema(&commit(b"head"));
         reads_back_schema(&vec![(Uuid::new_v4(), "Ada".to_owned())]);

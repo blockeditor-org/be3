@@ -547,11 +547,11 @@ pub struct Holding {
 /// An entry for a block's signed log made here that the server refused, kept until let go
 /// (`Peer::refused_entries`), so what the app shows of it outlives the editor and the device
 /// starting again.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct RefusedEntry {
     pub id: Uuid,
     /// Sealed under the block's key.
-    #[serde(with = "serde_bytes")]
     pub payload: Vec<u8>,
     /// Why the server refused it.
     pub why: String,
@@ -1180,7 +1180,7 @@ impl State {
             Table::Contacts => self.contacts = decode_schema(value)?,
             Table::ContactNames => self.contact_names = decode_schema(value)?,
             Table::NameCards => {
-                self.name_cards.insert(uuid_key(&row.key)?, decode(value)?);
+                self.name_cards.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::Signers => {
                 self.signers.insert(uuid_key(&row.key)?, decode_schema(value)?);
@@ -1234,7 +1234,7 @@ impl State {
             Table::Unnamed => {}
             Table::LogRedactions => {
                 self.log_redactions
-                    .insert(uuid_key(&row.key)?, decode(value)?);
+                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::LogForks => {
                 self.log_forks.insert(uuid_key(&row.key)?, decode_schema(value)?);
@@ -1252,7 +1252,7 @@ impl State {
                     .try_into()
                     .map_err(|_| StoreError::Corrupt)?;
                 self.replaced
-                    .insert(CommitId::from_hash(Hash::from_bytes(old)), decode(value)?);
+                    .insert(CommitId::from_hash(Hash::from_bytes(old)), decode_schema(value)?);
             }
             Table::LogPlace => {
                 let (block, place) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -1268,7 +1268,7 @@ impl State {
                 self.not_appended
                     .entry(uuid_key(block)?)
                     .or_default()
-                    .insert(order, decode(value)?);
+                    .insert(order, decode_schema(value)?);
             }
             Table::Announcement => {
                 let (block, key) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -2131,7 +2131,7 @@ impl Refs {
             }
             for entry in refused {
                 let order = state.take();
-                rows.push(row(
+                rows.push(schema_row(
                     Table::NotAppended,
                     journal_entry_key(block, order),
                     &entry,
@@ -2199,8 +2199,8 @@ impl Refs {
             return Ok(());
         }
         drop(state);
-        self.write(vec![row(
-            Table::LogRedactions,
+        self.write(vec![schema_row(
+                    Table::LogRedactions,
             block.as_bytes().to_vec(),
             &redactions,
         )])
@@ -2468,8 +2468,8 @@ impl Refs {
             }
             state.name_cards.insert(account, kept.clone());
         }
-        self.write(vec![row(
-            Table::NameCards,
+        self.write(vec![schema_row(
+                    Table::NameCards,
             account.as_bytes().to_vec(),
             &kept,
         )])
@@ -3243,7 +3243,7 @@ impl Refs {
                 state.heads.insert(block, head);
             }
             for (before, after) in moved {
-                rows.push(row(
+                rows.push(schema_row(
                     Table::Replaced,
                     before.hash().as_bytes().to_vec(),
                     &(block, *after),
