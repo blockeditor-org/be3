@@ -2790,13 +2790,16 @@ Each step lands on its own.
                  its pane has the keyboard (the text in it has).
                - `typing_after_a_new_session_opens_reaches_the_session`: Tab inside a session's
                  window reaches its workspace but not the files it places (Tab between surfaces,
-                 4g7d2's Left).
-               - `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back`,
-                 `a_control_focused_in_the_desktops_apps_panel_reads_as_focused`,
-                 `a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret`,
-                 `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`: not looked
-                 into yet. Accessibility actions (drive's `a11y ... focus`) still do not reach the
-                 root.
+                 4g7d2's Left): the workspace's pane keeps the focus (`Pane "Workspace" focused`).
+               - `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back` runs under the
+                 root now.
+               - Tried under the root, each with what it showed:
+                 `a_control_focused_in_the_desktops_apps_panel_reads_as_focused` times out;
+                 `a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret` reopens
+                 without the caret where it was; `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`
+                 shows no rows of the text (`the text shows its rows`);
+                 `typing_after_adding_notes_reaches_the_notes` times out. Accessibility actions
+                 (drive's `a11y ... focus`) still do not reach the root.
              - On a phone (the fourth group). Built: the system back (drive's `back`, Android's
                back gesture), which the root's router gave only the root's own layer, goes to the
                topmost screen whose window asks for it (`window-requests.handles-back`), unless a
@@ -2846,10 +2849,12 @@ Each step lands on its own.
                  `moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app`,
                  `on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`.
                  Left: `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`
-                 records the same frames in the same order under the root, but the text opened
-                 never shows its caret, as it does on be-host's own UI (the keyboard group's
-                 `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back`), so it stays
-                 there until that is fixed. `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
+                 reaches the opened text a frame sooner under the root, and its caret, though the
+                 text has the keyboard, is off in every recorded frame and in the settled one: the
+                 caret blinks under the root (off as the text takes the keyboard, on 600 ms of
+                 the clock later), where be-host's own UI shows it at once, so the blink's start
+                 is the lead (the frame clock the root hands its apps). It stays on be-host's own
+                 UI until that is fixed. `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
                  holds the text app now, but the keyboard its Ctrl+Shift+Tab hands One's view
                  before the held app has opened a window for it stays on the workspace's pane
                  (`Pane "Text" focused`) once the app catches up, where be-host passes it on to
