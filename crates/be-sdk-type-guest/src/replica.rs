@@ -4776,6 +4776,18 @@ where
                 }
             }
             FromEditor::Break if editable => self.history.split(Some(editor)),
+            FromEditor::EditToward { base, wanted } if editable => {
+                let operations = C::decode(&base)
+                    .ok()
+                    .zip(C::decode(&wanted).ok())
+                    .and_then(|(base, wanted)| C::operations_toward(&base, &wanted));
+                // One step of its own: a hand edit, never absorbed into typing before or after.
+                self.history.split(Some(editor));
+                for operation in operations.into_iter().flatten() {
+                    self.record_and_edit(operation, Some(editor), None, at);
+                }
+                self.history.split(Some(editor));
+            }
             FromEditor::Replace(bytes) if editable => {
                 if let Ok(content) = C::decode(&bytes) {
                     self.clear_history();
@@ -4865,7 +4877,10 @@ where
                     result: Err("the editor is attached read-only".to_owned()),
                 },
             ),
-            FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_) => {}
+            FromEditor::Gesture { .. }
+            | FromEditor::Break
+            | FromEditor::Replace(_)
+            | FromEditor::EditToward { .. } => {}
         }
     }
 

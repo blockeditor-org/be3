@@ -281,6 +281,14 @@ pub trait LiveEdit: BlockContent {
         None
     }
 
+    /// The operations that make `base` into `wanted`, as a person editing the content as a
+    /// whole state would have made them (a value changed by hand in the debug view): none for a
+    /// type that cannot say, which refuses such an edit.
+    fn operations_toward(base: &Self, wanted: &Self) -> Option<Vec<Self::Op>> {
+        let _ = (base, wanted);
+        None
+    }
+
     fn absorb_operation(operation: &mut Self::Op, next: Self::Op) -> Option<Self::Op> {
         let _ = operation;
         Some(next)

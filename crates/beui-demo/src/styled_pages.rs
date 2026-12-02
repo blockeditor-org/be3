@@ -2815,7 +2815,27 @@ pub(crate) fn OverlaysPage() -> NodeId {
             <Sample title="Banner" code={vec![FailedImport::SOURCE]}>
                 <FailedImport />
             </Sample>
+            <Sample title="Warning banner" code={vec![RiskyChange::SOURCE]}>
+                <RiskyChange />
+            </Sample>
         </ScrollPage>
+    }
+}
+
+#[sample]
+#[component]
+fn RiskyChange() -> NodeId {
+    let warning = create_signal(Some(
+        "Changing this by hand can break the file for the apps that open it.".to_owned(),
+    ));
+    view! {
+        <Banner
+            message={warning}
+            tone=BannerTone::Warning
+            id="demo.warning_banner"
+            dismiss_label="Change anyway"
+            on_dismiss={move || warning.set(None)}
+        />
     }
 }
 
