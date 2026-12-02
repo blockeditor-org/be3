@@ -149,6 +149,7 @@ impl crate::contract::Backend for Html {
     }
 
     fn scrolled_by(node: NodeId) -> Vec2 {
+        // `measure` here is the module above re-exporting beui-core-html's, not `Self::measure`.
         measure::scrolled_by(node)
     }
 
