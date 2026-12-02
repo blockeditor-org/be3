@@ -412,9 +412,9 @@ node or a service is a compile error on both cores until both give it.
 `./scripts/verify` builds both on every run: the native one natively, the HTML
 one as wasm (for `beui-tests:web-test`) and on the host (each `html-test`).
 `Overlay` and `WindowLayer` share one, `OverlayProps`: their props, with the
-scrim their content's `Backdrop` sets. `Interactive`, the handles that hold a per-core value
-(`TextGeometry`, `Painter`, `Timer`) and the per-core hooks still reach their core module directly
-(plans/beui_core_contract.md lists them).
+scrim their content's `Backdrop` sets. `Interactive`, the handles that hold a
+per-core value (`TextGeometry`, `Painter`, `Timer`) and the per-core hooks still
+reach their core module directly (plans/beui_core_contract.md lists them).
 
 Document order is each core's: natively the retained tree, on HTML the page's
 elements. An overlay's elements sit in the page's top layer, so nodes in
