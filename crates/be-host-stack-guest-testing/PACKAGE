@@ -67,6 +67,8 @@ write_package_value("be3.cargo", {
                 "//crates/be-type-example-counter:be-type-example-counter",
                 "//crates/be-wasm-guest-abi:be-wasm-guest-abi",
                 "//crates/be-wasm-ops:be-wasm-ops",
+                "//crates/be-wasm-password:be-wasm-password",
+                "//crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},

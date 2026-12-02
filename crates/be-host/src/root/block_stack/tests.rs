@@ -9,6 +9,7 @@ use crate::{AccountStore, HostStateStore, ServerLocation};
 
 mod an_agent_asked_for_while_another_is_made_waits_and_each_gets_its_own_credentials;
 mod an_agent_the_root_stopped_waiting_for_is_removed_once_made;
+mod choosing_a_session_in_an_organization_opens_it_first_then_lists_its_sessions;
 
 /// The secrets the root was answered, by its request's id, each an agent's name or none.
 type Answers = Vec<(u64, Option<String>)>;

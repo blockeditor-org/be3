@@ -249,13 +249,15 @@ impl Stack {
         // A secret handed over wakes the `make-secret` call waiting on it, which the next
         // step answers.
         let mut handed = false;
-        self.with_core(|core| {
+        // Only a core a call opened: opening it, and trying again after it failed, is the
+        // calls' (`core`, `ask-core`, `make-secret`, `open-editor`), not every pass's.
+        if let Some(core) = self.0.core_state.borrow_mut().as_mut() {
             core.step(&mut |id, secret| {
                 let waited = answer_secret(&secrets, id, secret);
                 handed |= waited;
                 waited
-            })
-        });
+            });
+        }
         let saved = self.0.saving.count(saving_now());
         let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
             (Some(core), _) => Some(core.view()),

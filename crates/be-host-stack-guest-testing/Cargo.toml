@@ -19,6 +19,8 @@ be-block-content = { path = "../be-block-content" }
 be-block-graph = { path = "../be-block-graph" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-password = { path = "../be-wasm-password" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 uuid = { version = "1", features = ["v4"] }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 
