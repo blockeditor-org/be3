@@ -51,7 +51,7 @@ use beui_view::types::Placement;
 use beui_view::types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport,
 };
-use beui_view::types::{Area, Claim, HitRegion, TouchDrags};
+use beui_view::types::{Area, Claim, FingerClaim, HitRegion};
 use beui_view::types::{CanvasArrangement, Direction};
 use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2, pos2, vec2};
@@ -2402,7 +2402,7 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
         view! {
             <Interactive
                 press_focus=false
-                claims_touch=false
+                touch_target=false
                 on_press={move |press: PointerPress| {
                     if let Some(leaf) = leaf {
                         dock.chrome_pressed(leaf, Some(press.pos));
@@ -2640,7 +2640,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
     };
     view! {
         <Interactive
-            claims_touch=false
+            touch_target=false
             claims={claimed}
             on_pointer={beui_components_unstyled::gestures::secondary_drag(resized)}
             on_press={move |press: PointerPress| {
@@ -2753,7 +2753,7 @@ fn DockPaneGrip(
         <Interactive
             @test_id={dock.pane_test_id("dock.grip", leaf)}
             cursor=CursorIcon::Grab
-            touch_drags=TouchDrags::All
+            takes={FingerClaim::all()}
             drag={Some(drag)}
         >
             <GripMenu
@@ -3557,7 +3557,7 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
                 Direction::Horizontal => CursorIcon::ResizeHorizontal,
                 Direction::Vertical => CursorIcon::ResizeVertical,
             }}
-            touch_drags={TouchDrags::Along(direction)}
+            takes={FingerClaim::along(direction)}
             on_hover_change={hovered}
             on_active_change={active}
             drag={move |_: PointerPress| {

@@ -1,3 +1,4 @@
+use beui_view::types::FingerClaim;
 use std::f32::consts::TAU;
 
 use accesskit::{Node, Role};
@@ -360,7 +361,7 @@ pub fn ColorWheel(
                 true
             }}
             cursor
-            touch_drags=true
+            takes={FingerClaim::all()}
             on_hover_change={hovered}
             on_hover_move={move |press: PointerPress| pointer.set(Some(press))}
             on_press={grabbed}

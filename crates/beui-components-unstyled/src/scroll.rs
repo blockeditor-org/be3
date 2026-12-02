@@ -31,7 +31,7 @@ use beui_view::types::{
     AutoscrollGesture, CursorIcon, DragGesture, Key, KeyPress, PointerPress, ScrollGesture, Vec2,
     WHEEL_LATCH_TIMEOUT, WheelInput,
 };
-use beui_view::types::{Color, Direction, Justify, ScrollPosition, TouchDrags};
+use beui_view::types::{Color, Direction, FingerClaim, Justify, ScrollPosition};
 use beui_view::{CORE, Core};
 
 const STEP: f32 = 40.0;
@@ -1230,8 +1230,8 @@ fn Scrolling(
     // On the HTML core (a scroll with stops) its fingers are its own: the browser pans nothing
     // under it (`touch-action: none`).
     let browser_touch = match CORE {
-        Core::Html => TouchDrags::All,
-        Core::Native => TouchDrags::None,
+        Core::Html => FingerClaim::all(),
+        Core::Native => FingerClaim::none(),
     };
     view! {
         <Frame padding={move || -bleed.get()}>
@@ -1260,7 +1260,7 @@ fn Scrolling(
                     }}
                     on_pointer={pointer}
                     on_wheel={wheel}
-                    touch_drags={browser_touch}
+                    takes={browser_touch.clone()}
                 >
                     <Frame outline={ring_when(focused, focus_ring)}>
                         <List direction={marker_axis} spacing=0.0>

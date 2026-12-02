@@ -1,3 +1,4 @@
+use crate::FingerClaim;
 use super::*;
 use crate::input::LONG_PRESS_DELAY;
 use crate::primitives::*;
@@ -25,8 +26,7 @@ fn fingers_pass_over_a_drawing_surface_while_canvas_touch_is_off() {
                 <Interactive on_pointer={zoomed.pointer} on_wheel={zoomed.wheel}>
                     <Interactive
                         @node_ref=&surface
-                        drawing=true
-                        touch_drags=true
+                        takes={FingerClaim::drawing()}
                         on_press={move |press: PointerPress| drawn.update(|drawn| drawn.push(press.touch))}
                         on_secondary_press={move |_: PointerPress| menus.update(|menus| *menus += 1)}
                     >

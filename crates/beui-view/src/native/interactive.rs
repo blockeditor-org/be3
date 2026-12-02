@@ -19,7 +19,7 @@ use beui_types::PointerInput;
 use beui_types::PointerPress;
 use beui_types::Pos2;
 use beui_types::SoftKeyboard;
-use beui_types::TouchDrags;
+use beui_types::FingerClaim;
 use beui_types::Vec2;
 use beui_types::WheelInput;
 use beui_types::region::{Area, Claim};
@@ -50,9 +50,8 @@ pub(crate) fn interactive(
     key_active: Prop<bool>,
     capture_presses: Prop<Area>,
     repeat_drag: Prop<bool>,
-    touch_drags: Prop<TouchDrags>,
-    claims_touch: Prop<bool>,
-    drawing: Prop<Area>,
+    takes: Prop<FingerClaim>,
+    touch_target: Prop<bool>,
     every_sample: Prop<bool>,
     grabs_pointer: Prop<bool>,
     on_click: Callback<()>,
@@ -69,7 +68,6 @@ pub(crate) fn interactive(
     on_drag: Callback<PointerPress>,
     on_pointer: Callback<PointerInput, bool>,
     on_wheel: Callback<WheelInput, bool>,
-    gesture_area: Prop<Area>,
     hit_area: Prop<Area>,
     on_forward: Callback<ForwardedInput>,
     inhibits_shortcuts: Prop<bool>,
@@ -190,9 +188,9 @@ pub(crate) fn interactive(
         with_document(|document| document.set_interactive_cursor_image(interactive, image))
     });
     create_binding(move || {
-        let (repeat, touch) = (repeat_drag.get(), touch_drags.get());
+        let repeat = repeat_drag.get();
         let pressing = press_focus.get();
-        let (claims, grabs) = (claims_touch.get(), grabs_pointer.get());
+        let (target, grabs) = (touch_target.get(), grabs_pointer.get());
         let every = every_sample.get();
         let (active, inhibits) = (key_active.get(), inhibits_shortcuts.get());
         let wheel = forwards_wheel.get();
@@ -201,8 +199,7 @@ pub(crate) fn interactive(
             document.set_interactive_clipboard_keys(interactive, clipboard);
             document.set_interactive_press_focus(interactive, pressing);
             document.set_interactive_repeat_drag(interactive, repeat);
-            document.set_interactive_touch_drags(interactive, touch);
-            document.set_interactive_claims_touch(interactive, claims);
+            document.set_interactive_touch_target(interactive, target);
             document.set_interactive_every_sample(interactive, every);
             document.set_interactive_grabs_pointer(interactive, grabs);
             document.set_interactive_key_active(interactive, active);
@@ -211,13 +208,12 @@ pub(crate) fn interactive(
         })
     });
     create_binding(move || {
-        let (hit, captures, gestures) = (hit_area.get(), capture_presses.get(), gesture_area.get());
-        let (draws, claimed) = (drawing.get(), claims.get());
+        let (hit, captures) = (hit_area.get(), capture_presses.get());
+        let (claim, claimed) = (takes.get(), claims.get());
         with_document(|document| {
             document.set_interactive_hit_area(interactive, hit);
             document.set_interactive_captures(interactive, captures);
-            document.set_interactive_gesture_area(interactive, gestures);
-            document.set_interactive_drawing(interactive, draws);
+            document.set_interactive_takes(interactive, claim);
             document.set_interactive_claims(interactive, claimed);
         })
     });

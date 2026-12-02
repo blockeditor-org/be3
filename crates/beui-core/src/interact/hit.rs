@@ -6,6 +6,7 @@ use crate::base::overlay::OverlayNode;
 use crate::document::Document;
 use crate::layer::LayerKind;
 use crate::node::{NodeOf, Rects};
+use beui_types::FingerMoves;
 use beui_types::Modifiers;
 use beui_types::NodeId;
 use beui_types::WindowId;
@@ -57,13 +58,18 @@ pub(crate) fn captures(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> 
         && interactive(doc, id).is_some_and(|node| covers(doc, rects, id, &node.captures, pos))
 }
 
+/// Whether a drawing surface's claim (`FingerMoves::Draws`) covers `pos`.
 pub(crate) fn draws_at(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> bool {
     rects.visible(&id).is_some()
-        && interactive(doc, id).is_some_and(|node| covers(doc, rects, id, &node.drawing, pos))
+        && interactive(doc, id).is_some_and(|node| {
+            node.takes.moves == FingerMoves::Draws && covers(doc, rects, id, &node.takes.within, pos)
+        })
 }
 
+/// Whether a claim that takes two fingers' pinch and pan covers `pos`.
 pub(crate) fn takes_gestures_at(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> bool {
-    interactive(doc, id).is_some_and(|node| covers(doc, rects, id, &node.gesture_area, pos))
+    interactive(doc, id)
+        .is_some_and(|node| node.takes.pinch && covers(doc, rects, id, &node.takes.within, pos))
 }
 
 fn claims(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2, held: Modifiers) -> bool {
@@ -302,7 +308,7 @@ fn reach(
     let direct = match &walked {
         Walk::Found(path, _) => path
             .iter()
-            .any(|id| interactive(doc, *id).is_some_and(InteractiveNode::claims_touches)),
+            .any(|id| interactive(doc, *id).is_some_and(InteractiveNode::is_touch_target)),
         Walk::Declined | Walk::Nothing => false,
     };
     if touch
@@ -426,7 +432,7 @@ fn nearest_press(
     if !rect.is_positive() || !rect.expand(TOUCH_REACH).contains(pos) {
         return;
     }
-    if interactive(doc, id).is_some_and(InteractiveNode::claims_touches) {
+    if interactive(doc, id).is_some_and(InteractiveNode::is_touch_target) {
         let at = Pos2::new(
             pos.x.clamp(rect.left(), rect.right().next_down()),
             pos.y.clamp(rect.top(), rect.bottom().next_down()),

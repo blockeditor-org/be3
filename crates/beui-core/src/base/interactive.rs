@@ -7,7 +7,7 @@ use crate::painter::Painter;
 use beui_types::Direction;
 use beui_types::region::{Area, Claim};
 use beui_types::{CursorIcon, CursorImage, Modifiers};
-use beui_types::{PointerInput, PointerPress, TouchDrags, WheelInput};
+use beui_types::{FingerClaim, FingerMoves, PointerInput, PointerPress, WheelInput};
 use beui_types::{Pos2, Rect, Vec2};
 
 use crate::document::Document;
@@ -25,9 +25,11 @@ pub struct InteractiveNode {
     pub captures: Area,
     pub press_focus: bool,
     pub repeat_drag: bool,
-    pub touch_drags: TouchDrags,
-    pub claims_touch: bool,
-    pub drawing: Area,
+    /// Which finger movement it takes, where (decisions/beui_touch_claims_are_core_arbitration.md).
+    pub takes: FingerClaim,
+    /// Whether a finger landing on it hits it directly, rather than the touch reach picking the
+    /// nearest control.
+    pub touch_target: bool,
     pub every_sample: bool,
     pub key_active: bool,
     pub armed: bool,
@@ -49,7 +51,6 @@ pub struct InteractiveNode {
     pub on_drag: Callback<PointerPress>,
     pub on_pointer: Callback<PointerInput, bool>,
     pub on_wheel: Callback<WheelInput, bool>,
-    pub gesture_area: Area,
     pub hit_area: Area,
     pub on_forward: Callback<beui_types::ForwardedInput>,
     pub inhibits_shortcuts: bool,
@@ -77,9 +78,8 @@ impl InteractiveNode {
             captures: Area::Nowhere,
             press_focus: true,
             repeat_drag: false,
-            touch_drags: TouchDrags::None,
-            claims_touch: true,
-            drawing: Area::Nowhere,
+            takes: FingerClaim::none(),
+            touch_target: true,
             every_sample: false,
             key_active: false,
             armed: false,
@@ -101,7 +101,6 @@ impl InteractiveNode {
             on_drag: Callback::empty(),
             on_pointer: Callback::empty(),
             on_wheel: Callback::empty(),
-            gesture_area: Area::Nowhere,
             hit_area: Area::Whole,
             on_forward: Callback::empty(),
             inhibits_shortcuts: false,
@@ -146,8 +145,8 @@ impl InteractiveNode {
         !self.on_pointer.is_empty()
     }
 
-    pub fn claims_touches(&self) -> bool {
-        self.claims_touch && self.takes_presses()
+    pub fn is_touch_target(&self) -> bool {
+        self.touch_target && self.takes_presses()
     }
 
     pub fn stops_middle(&self) -> bool {
@@ -155,7 +154,7 @@ impl InteractiveNode {
     }
 
     pub fn holds_drag(&self, direction: Direction) -> bool {
-        self.touch_drags.holds(direction)
+        self.takes.moves.takes(direction, false)
     }
 
     pub fn is_active(&self) -> bool {
@@ -467,12 +466,6 @@ impl Document {
         }
     }
 
-    pub fn set_interactive_gesture_area(&mut self, id: NodeOf<InteractiveNode>, area: Area) {
-        if self.arena.get_as::<InteractiveNode>(id).gesture_area != area {
-            self.arena.touch_mut_as::<InteractiveNode>(id).gesture_area = area;
-        }
-    }
-
     pub fn set_interactive_press_focus(&mut self, id: NodeOf<InteractiveNode>, press_focus: bool) {
         if self.arena.get_as::<InteractiveNode>(id).press_focus != press_focus {
             self.arena.touch_mut_as::<InteractiveNode>(id).press_focus = press_focus;
@@ -491,31 +484,23 @@ impl Document {
         }
     }
 
-    pub fn set_interactive_touch_drags(&mut self, id: NodeOf<InteractiveNode>, drags: TouchDrags) {
-        if self.arena.get_as::<InteractiveNode>(id).touch_drags != drags {
-            self.arena.touch_mut_as::<InteractiveNode>(id).touch_drags = drags;
-        }
-    }
-
-    pub fn set_interactive_claims_touch(
-        &mut self,
-        id: NodeOf<InteractiveNode>,
-        claims_touch: bool,
-    ) {
-        if self.arena.get_as::<InteractiveNode>(id).claims_touch != claims_touch {
-            self.arena.touch_mut_as::<InteractiveNode>(id).claims_touch = claims_touch;
-        }
-    }
-
-    pub fn set_interactive_drawing(&mut self, id: NodeOf<InteractiveNode>, drawing: Area) {
-        if self.arena.get_as::<InteractiveNode>(id).drawing == drawing {
+    pub fn set_interactive_takes(&mut self, id: NodeOf<InteractiveNode>, takes: FingerClaim) {
+        if self.arena.get_as::<InteractiveNode>(id).takes == takes {
             return;
         }
-        match drawing {
-            Area::Nowhere => self.drawing_surfaces.remove(&id.id()),
-            _ => self.drawing_surfaces.insert(id.id()),
+        match (takes.moves, &takes.within) {
+            (FingerMoves::Draws, area) if *area != Area::Nowhere => {
+                self.drawing_surfaces.insert(id.id())
+            }
+            _ => self.drawing_surfaces.remove(&id.id()),
         };
-        self.arena.touch_mut_as::<InteractiveNode>(id).drawing = drawing;
+        self.arena.touch_mut_as::<InteractiveNode>(id).takes = takes;
+    }
+
+    pub fn set_interactive_touch_target(&mut self, id: NodeOf<InteractiveNode>, target: bool) {
+        if self.arena.get_as::<InteractiveNode>(id).touch_target != target {
+            self.arena.touch_mut_as::<InteractiveNode>(id).touch_target = target;
+        }
     }
 
     pub fn set_interactive_every_sample(&mut self, id: NodeOf<InteractiveNode>, every: bool) {
@@ -552,7 +537,7 @@ impl Document {
                     .get(*id)
                     .as_any()
                     .downcast_ref::<InteractiveNode>()?;
-                Some(self.area_rects(*id, &node.drawing))
+                Some(self.area_rects(*id, &node.takes.within))
             })
             .flatten()
             .filter(|rect| rect.is_positive())

@@ -7,7 +7,7 @@
 // ?fixture=<the script's file name>, waits for it to settle and runs the script's commands, one a line
 // as `drive -` reads them. The page answers the reading commands through its
 // automate(words) (beui-core-html's automate: tree, ids, find, wait,
-// settle, pause, clock); click, move, down, up, drag, wheel, type and key are real Playwright input, at the
+// settle, pause, clock); click, move, down, up, drag, wheel, type, key and touch (through CDP) are real browser input, at the
 // place `find TARGET reveal` answers (the part of the target that shows, once a scroll that cuts it has
 // revealed it; after a reveal every target of the command is found again, as native drive
 // does), so the browser's own focus, key and text paths run.
@@ -195,6 +195,43 @@ async function step(page, words) {
                 await settle();
             }
             await page.mouse.up({ button });
+            return settle();
+        }
+        case "touch": {
+            // touch down|move|up|cancel [FINGER=]TARGET...: fingers through the browser's
+            // touch input (CDP), so its touch-action and panning run, as native drive's touch.
+            const types = { down: "touchStart", move: "touchMove", up: "touchEnd", cancel: "touchCancel" };
+            const type = types[args[0]];
+            if (!type) throw new Failure(`touch takes down, move, up or cancel, not ${args[0]}`);
+            const named = args.slice(1).map((spec) => {
+                const split = /^(\d+)=(.+)$/.exec(spec);
+                if (split) return { id: Number(split[1]), target: split[2] };
+                if (/^\d+$/.test(spec)) return { id: Number(spec) };
+                return { id: 0, target: spec };
+            });
+            const fingers = (page.beuiFingers ??= new Map());
+            const lifting = type === "touchEnd" || type === "touchCancel";
+            if (lifting) {
+                const lifted = named.length === 0 ? [...fingers.keys()] : named.map((finger) => finger.id);
+                if (lifted.length !== fingers.size || lifted.some((id) => !fingers.has(id))) {
+                    throw new Failure("the browser lifts every finger at once: touch up names all that are down, or none");
+                }
+                fingers.clear();
+            } else {
+                if (named.length === 0 || named.some((finger) => finger.target === undefined)) {
+                    throw new Failure("touch down and touch move need a TARGET for each finger");
+                }
+                const places = await centers(page, named.map((finger) => finger.target), timeout);
+                for (const [index, finger] of named.entries()) {
+                    const down = fingers.has(finger.id);
+                    if (type === "touchStart" && down) throw new Failure(`finger ${finger.id} is already down`);
+                    if (type === "touchMove" && !down) throw new Failure(`finger ${finger.id} is not down`);
+                    fingers.set(finger.id, places[index]);
+                }
+            }
+            const session = (page.beuiTouch ??= await page.context().newCDPSession(page));
+            const touchPoints = [...fingers].map(([id, { x, y }]) => ({ id, x, y }));
+            await session.send("Input.dispatchTouchEvent", { type, touchPoints });
             return settle();
         }
         case "down":

@@ -98,6 +98,7 @@ mod share;
 mod sheet;
 mod stack;
 mod stack_ties;
+mod swipe_row;
 mod stretch;
 mod table;
 mod text;

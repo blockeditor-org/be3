@@ -1,3 +1,4 @@
+use crate::FingerClaim;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -32,7 +33,7 @@ fn a_carry_lifted_for_a_pressing_finger_follows_that_finger_not_the_mouse() {
         });
         [
             view! {
-                <Interactive touch_drags=true>
+                <Interactive takes={FingerClaim::all()}>
                     <Frame width=80.0 height=80.0 />
                 </Interactive>
             },

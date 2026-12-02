@@ -1,17 +1,18 @@
+use crate::FingerClaim;
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use beui::PointerPress;
 
 #[test]
-fn a_click_catcher_that_takes_touch_drags_keeps_a_vertical_finger_drag() {
+fn a_click_catcher_that_takes_all_finger_moves_keeps_a_vertical_finger_drag() {
     let _root = crate::reactive::RootScope::new();
     let drags = create_signal::<Vec<Pos2>>(Vec::new());
     let cancelled = create_signal(false);
     let document = build_node(move || {
         view! {
             <Interactive
-                touch_drags=true
+                takes={FingerClaim::all()}
                 on_drag={move |press: PointerPress| drags.update(|drags| drags.push(press.pos))}
                 on_cancel={move || cancelled.set(true)}
             >

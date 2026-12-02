@@ -1,8 +1,11 @@
 # Who owns a finger is the core's; what the finger does is unstyled's
 
-Each `Interactive` declares, as one prop, which finger movement it takes: none, movement along an
-axis, all movement, or movement after a hold (and, where it needs it, a pinch). The core
-arbitrates with that declaration; unstyled recognises gestures in what it is given.
+Each `Interactive` declares, as one prop (`takes: FingerClaim`, in `beui-types/src/finger.rs`),
+which finger movement it takes: none, movement along an axis, all movement, movement after a
+hold, or a drawing surface's (all movement, from a finger only while the user lets fingers draw).
+The claim also says where on the node it holds (`within`, the whole node unless given an
+`Area`) and whether it takes two fingers' pinch. The core arbitrates with that declaration;
+unstyled recognises gestures in what it is given.
 
 - **Natively**, once a finger has moved past the core's slop and settled on an axis, the innermost
   node that takes that axis owns the finger and every other listener gets a cancel
@@ -22,9 +25,19 @@ arbitrates with that declaration; unstyled recognises gestures in what it is giv
   the recogniser uses its own threshold.
 
 This is the touch half of decisions/beui_hit_areas_are_declared.md: a core that decides before
-beui code runs has to be told ahead of time. `plans/beui_input_in_unstyled.md` folds today's six
-props (`touch_drags`, `claims_touch`, `gesture_area`, the drawing area, `claims` and
-`long_press_drag`) into the one claim.
+beui code runs has to be told ahead of time. `takes` replaced `touch_drags`, `gesture_area`, the
+drawing area and the claim a long-press drag made; whether a node lifts on a hold is still
+`Interactive`'s until `plans/beui_input_in_unstyled.md` moves long press to unstyled.
+
+Two props that look like finger claims stay apart from it:
+
+- `claims` (modifier claims: alt-drag and the like take a press before the controls under it)
+  covers any pointer, the mouse and pen as much as a finger, and is decided at the press, not
+  when a finger has moved. Folding it in would make a mouse-only rule look like a touch rule.
+- `touch_target` (formerly `claims_touch`) says whether a finger landing near the node, within
+  `TOUCH_REACH`, lands on it. It is about where a finger lands, before it moves; `takes` is about
+  movement after it lands. A region that only watches (a selectable area, a terminal) turns it
+  off and still takes no movement, and a canvas takes all movement and is still a target.
 
 ## Why
 
