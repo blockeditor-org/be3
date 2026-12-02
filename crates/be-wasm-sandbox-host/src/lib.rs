@@ -853,11 +853,25 @@ impl Server {
         })
     }
 
-    /// Whether an instance it serves has a step in flight (`Instance::stepping`).
-    pub fn stepping(&mut self) -> bool {
+    /// The instances it serves whose steps have not finished (`Instance::steps_finished`), named
+    /// by their staged app's id. Natively only: the page never waits for an instance.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn unfinished_steps(&mut self) -> Vec<String> {
         self.instances
             .values_mut()
-            .any(|served| served.instance.as_mut().is_ok_and(Instance::stepping))
+            .filter_map(|served| {
+                let unfinished = served
+                    .instance
+                    .as_mut()
+                    .is_ok_and(|instance| !instance.steps_finished());
+                unfinished.then(|| {
+                    served
+                        .app
+                        .clone()
+                        .unwrap_or_else(|| "a module from bytes".to_owned())
+                })
+            })
+            .collect()
     }
 
     /// Answers whatever finished since: compiles, and the frames instances sent or why they

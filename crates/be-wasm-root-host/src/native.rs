@@ -118,27 +118,29 @@ impl Root {
         })
     }
 
-    /// With the host's clock stopped, waits until no app the root spawned has a step in flight,
-    /// steps it woke itself for included (`Server::stepping`), up to `limit`: what one sent the root
-    /// meanwhile (its calls on a key it heard, a rename) is then in before the root's next frame,
-    /// so which frame takes it in does not depend on how fast the app's thread ran, as be-host's
-    /// own runtime waits for its apps' steps (`finish_steps`). False, with the wait logged, when
-    /// it gave up.
+    /// With the host's clock stopped, waits until every app the root spawned finished its steps,
+    /// steps it woke itself for included (`Server::unfinished_steps`), up to `limit`: what one
+    /// sent the root meanwhile (its calls on a key it heard, a rename) is then in before the
+    /// root's next frame, so which frame takes it in does not depend on how fast the app's thread
+    /// ran, as be-host's own runtime waits for its apps' steps (`finish_steps`). It waits on the
+    /// process's bell, which every worker rings as a step ends, a quiet one too, as
+    /// `finish_steps` does. False, with the apps it waited on logged, when it gave up.
     pub fn finish_app_steps(&mut self, limit: Duration) -> bool {
-        let deadline = Instant::now() + limit;
+        let deadline = be_wasm_guest_host::Deadline::at(Instant::now() + limit);
         loop {
-            let rung = self.bell.rung();
-            if !self.core.sandbox.stepping() {
+            let rung = be_wasm_guest_host::bell::rung();
+            let stepping = self.core.sandbox.unfinished_steps();
+            if stepping.is_empty() {
                 return true;
             }
-            if Instant::now() >= deadline {
+            if !be_wasm_guest_host::bell::wait(rung, deadline) {
                 eprintln!(
-                    "be-wasm-root-host: a stopped clock's frame went on after {} s with the root's apps still stepping",
-                    limit.as_secs()
+                    "be-wasm-root-host: a stopped clock's frame went on after {} s with the root's apps still stepping: {}",
+                    limit.as_secs(),
+                    stepping.join(", ")
                 );
                 return false;
             }
-            self.bell.wait(rung, deadline);
         }
     }
 
