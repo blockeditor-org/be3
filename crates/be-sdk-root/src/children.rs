@@ -2224,6 +2224,11 @@ impl Children {
                 continue;
             }
             *acted = serial;
+            // A new ask is the editor's own, which the one standing again for it (`restood`)
+            // must not end with it.
+            if self.restood.is_some_and(|restood| restood.editor == editor) {
+                self.restood = None;
+            }
             self.asks.retain(|ask| ask.editor != editor);
             self.asks.push(Ask {
                 editor,

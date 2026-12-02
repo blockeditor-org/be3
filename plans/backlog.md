@@ -297,3 +297,12 @@ Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/w
 ## 45. A palette Move that can never lift
 
 beui's `Interactive` lists "Move" (`drag.move`) in the command palette for any source given `drag`, whether or not that drag can ever start a carry (interactive.rs `finish`), so a source whose payload is always none offers a Move that does nothing. List it only while the source can lift (a `draggable` signal, or a check before the entry is listed).
+
+## 46. A terminal in a root on the web pastes twice
+
+A page delivers Ctrl+V as a paste of its own (`host.paste-shortcut`), and the root's router
+sends the app with the keyboard both the chord and `Input::Paste`. An app that takes the
+clipboard's keys itself, a terminal, is meant to get only the chord, but be-host's `RootShell`
+never calls `take_clipboard_keys` for it, so it hears both. Done: a root's shell says which
+windows take the clipboard's keys, the router sends such a window the chord alone, and a page
+test of a terminal's Ctrl+V sees one paste.

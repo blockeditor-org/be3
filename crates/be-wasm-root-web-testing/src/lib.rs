@@ -60,6 +60,7 @@ pub async fn run() -> Result<String, JsValue> {
     passed.push(a_linked_root_draws_its_own_surface_on_the_page().await?);
     passed.push(an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed().await?);
     passed.push(a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes().await?);
+    passed.push(a_page_pastes_into_the_roots_own_dialog_with_the_keyboard().await?);
     passed.push(a_frame_past_its_deadline_draws_without_the_child_it_waits_for().await?);
     passed.push(a_root_with_something_to_step_between_frames_wakes_its_page().await?);
     passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
@@ -416,6 +417,87 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes()
         format!("the paste the page handed over reaches the triangle, which copied {copied:?}")
     })?;
     Ok("a page pasted into the app with the keyboard, in the formats it takes".to_owned())
+}
+
+/// A paste the page delivers while the root's own dialog has the focus reaches its field: the
+/// frame names the formats the field takes, the root reads nothing for Ctrl+V, and what the page
+/// hands over is in the field, which Ctrl+A and Ctrl+C then copy to the host's clipboard.
+async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard() -> Result<String, JsValue> {
+    use be_lib_ui_types::input::{Input, Keystroke, Timed, encode};
+    use be_lib_ui_types::{ClipItem, Key, Modifiers, clipboard::formats};
+    let root = Rc::new(
+        Root::load(EMBEDDING_ROOT, Box::new(triangle))
+            .await?
+            .with_fonts(fonts())
+            .with_patience(PATIENT)
+            .with_paste_shortcut(true),
+    );
+    let mut time = 1;
+    frame(&root, time, PATIENT).await??;
+    let stroke = |key, pressed| {
+        Timed::from(Input::Key(Keystroke {
+            key: Some(key),
+            pressed,
+            ..Keystroke::default()
+        }))
+    };
+    let chord = |key, modifiers: Modifiers| {
+        vec![
+            Input::Modifiers(modifiers).into(),
+            stroke(key, true),
+            stroke(key, false),
+            Input::Modifiers(Modifiers::NONE).into(),
+        ]
+    };
+    let ctrl = Modifiers {
+        ctrl: true,
+        ..Modifiers::NONE
+    };
+    // be-sdk-root-testing's `OPENS_DIALOG`, which the page does not link: the module is its
+    // guest's.
+    root.input(None, encode(&chord(Key::F2, Modifiers::NONE)))?;
+    // The dialog has the focus: the frame names the formats its field takes a paste in.
+    let mut pastes = Vec::new();
+    for _ in 0..12 {
+        time += 1;
+        let done = frame(&root, time, PATIENT).await??;
+        if done.ime.is_some() {
+            pastes = done.pastes;
+            break;
+        }
+    }
+    check(pastes.iter().any(|format| format == formats::TEXT), || {
+        format!("the frame names the dialog's field's paste formats, not {pastes:?}")
+    })?;
+    let mut typed = chord(Key::V, ctrl);
+    typed.push(Input::Paste(ClipItem::text("pasted")).into());
+    root.input(None, encode(&typed))?;
+    let mut copied = None;
+    for step in 0..12 {
+        if step == 2 {
+            let mut copy = chord(Key::A, ctrl);
+            copy.extend(chord(Key::C, ctrl));
+            root.input(None, encode(&copy))?;
+        }
+        time += 1;
+        frame(&root, time, PATIENT).await??;
+        check(root.take_pastes().is_empty(), || {
+            "the root read the clipboard for a key its page delivers the paste of".to_owned()
+        })?;
+        copied = root.take_copies().pop().and_then(|items| {
+            items
+                .iter()
+                .filter_map(|item| be_wasm_ops::decode::<ClipItem>(item))
+                .find_map(|item| item.as_text())
+        });
+        if copied.is_some() {
+            break;
+        }
+    }
+    check(copied.as_deref() == Some("pasted"), || {
+        format!("the paste the page handed over reaches the dialog's field, which copied {copied:?}")
+    })?;
+    Ok("a page pasted into the root's own dialog with the keyboard".to_owned())
 }
 
 /// The colour at the middle of what the canvas element shows, whose drawing a worker took over.
