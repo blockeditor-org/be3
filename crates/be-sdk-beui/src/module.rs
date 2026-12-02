@@ -288,16 +288,22 @@ fn ViewWindow(
         instance,
         view: shown.id,
     };
-    let window = registry
+    // A dock tab's view keeps its tab's window id while the tab is in the dock (`DockedTabs`,
+    // which forgets it then); any other gets one of its own, which goes with it.
+    let kept = registry
         .shown(id.instance)
-        .and_then(|held| held.window_id(shown))
-        .unwrap_or_else(WindowId::next);
+        .and_then(|held| held.window_id(shown));
+    let window = kept.unwrap_or_else(WindowId::next);
     registry.windows.borrow_mut().insert(id, window);
     let held = Rc::clone(&registry);
     on_cleanup(move || {
         let mut windows = held.windows.borrow_mut();
         if windows.get(&id) == Some(&window) {
             windows.remove(&id);
+        }
+        drop(windows);
+        if kept.is_none() {
+            beui::native::try_with_document(|document| document.forget_window(window));
         }
     });
     let initial = requested.with_untracked(|requested| {

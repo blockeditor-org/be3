@@ -520,7 +520,9 @@ impl ProtocolLink {
         }
     }
 
-    fn keep(&self, tabs: &[TabId]) {
+    /// The tabs a dock holding `tabs` keeps a panel for: those, the bodies the host places, the
+    /// dialogs and bars it declared, and its empty panes'.
+    fn kept_tabs(&self, tabs: &[TabId]) -> Vec<TabId> {
         let mut tabs = tabs.to_vec();
         if let Some(bodies) = self.bodies.borrow().as_ref() {
             tabs.extend(bodies.hosts.get_untracked());
@@ -530,6 +532,11 @@ impl ProtocolLink {
             tabs.extend(declaration.bars.iter().map(|bar| bar.tab));
         }
         tabs.extend(self.empties.borrow().values().copied().map(TabId::new));
+        tabs
+    }
+
+    fn keep(&self, tabs: &[TabId]) {
+        let tabs = self.kept_tabs(tabs);
         let dropped: Vec<Panel> = {
             let mut panels = self.panels.borrow_mut();
             let gone: Vec<TabId> = panels
@@ -544,9 +551,6 @@ impl ProtocolLink {
         if !dropped.is_empty() {
             drop(dropped);
             self.bump();
-        }
-        if let Some(docked) = self.tabs.upgrade() {
-            docked.forget_windows(|tab| !tabs.contains(&TabId::new(tab)));
         }
     }
 }
@@ -653,14 +657,15 @@ impl DockHostLink for ProtocolLink {
             if let Some(hosts) = hosts {
                 hosts.track();
             }
-            let held = hosted.with(|hosted| {
-                hosted
-                    .as_ref()
-                    .map(|hosted| hosted.tabs.clone())
-                    .unwrap_or_default()
-            });
+            let held = hosted.with(|hosted| hosted.as_ref().map(|hosted| hosted.tabs.clone()));
             if let Some(link) = this.upgrade() {
-                untrack(|| link.keep(&held));
+                untrack(|| link.keep(held.as_deref().unwrap_or_default()));
+                // Only a dock the host says it holds tells which tabs left it: one not hosted
+                // yet (or no longer) says nothing of them.
+                if let (Some(held), Some(docked)) = (&held, link.tabs.upgrade()) {
+                    let kept = link.kept_tabs(held);
+                    docked.forget_windows(|tab| !kept.contains(&TabId::new(tab)));
+                }
             }
         });
         self.bump();
