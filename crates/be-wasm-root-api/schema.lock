@@ -6,162 +6,15 @@ struct AboutHost
   1 version
   2 build
 
-struct AgentCredentials
-  1 name
-  2 bundle
-  3 proxy_bundle
-  4 proxy_header
-
-struct AgentRow
-  1 account
-  2 name
-
-struct AgentsArea
-  1 listed
-  2 agents
-  3 busy
-  4 error
-
 struct BlockCatalog
   1 generation
   2 catalog
   3 debug_templates
   4 apps
 
-struct ContactCard
-  1 name
-  2 email
-
-enum ContactMismatch
-  1 Older
-  2 Unreadable
-
-struct ContactRow
-  1 account
-  2 name
-  3 email
-  4 verified
-  5 mismatch
-
-struct ContactsArea
-  1 contacts
-  2 offered
-  3 connected
-  4 busy
-  5 error
-
-enum CoreCommand
-  1 RestoreUnsent
-  2 DiscardUnsent
-  3 OpenAccount
-  4 ChooseOrganization
-  5 ForgetAccount
-  6 AddAccount
-  7 OpenSignInPage
-  8 CheckSignIn
-  9 CancelSignIn
-  10 SwitchAccount
-  11 CycleTheme
-  12 ReloadOrganizations
-  13 OpenOrganization
-  14 ChooseSessionIn
-  15 CreateOrganization
-  16 OpenInvitation
-  17 JoinInvited
-  18 CancelJoin
-  19 ChooseSession
-  20 CloseSessions
-  21 OpenSession
-  22 NewSession
-  23 UseProfile
-  24 NewProfile
-  25 Reauthenticate
-  26 SwitchOrganization
-  27 ConfirmDiscard
-  28 CancelDiscard
-  29 ListInvitations
-  30 RevokeInvitation
-  31 ListMembers
-  32 SetMemberRole
-  33 RemoveMember
-  34 ListAgents
-  35 RemoveAgent
-  36 OpenContactLink
-  37 AcceptContact
-  38 ForgetContactLink
-  39 RemoveContact
-  40 OpenShareLink
-  41 AcceptShareLink
-  42 ForgetShareLink
-  43 ConfirmLeave
-  44 CancelLeave
-  45 ConfirmRecovery
-  46 NewRecoveryPhrase
-  47 StopHosting
-  48 CancelRecovery
-  49 UnlockWithPhrase
-  50 CancelPairing
-  51 ApprovePairing
-  52 Restart
-  53 DeleteClientDatabase
-  54 Exit
-  55 Close
-  56 OpenInspector
-
 struct CoreFailure
   1 message
   2 unsaved
-
-enum CoreSecret
-  1 Link
-  2 Agent
-  3 Phrase
-  4 Code
-
-struct CoreView
-  1 generation
-  2 unsent
-  3 waits_for
-  4 accounts
-  5 signing_in
-  6 account_error
-  7 organizations
-  8 sessions
-  9 reauthenticating
-  10 discarding
-  11 invitations
-  12 members
-  13 agents
-  14 contacts
-  15 share_links
-  16 leaving
-  17 recovery
-  18 unlock
-  19 pairing
-  20 failure
-  21 organization
-  22 company
-  23 local
-  24 administrator
-  25 escrow_warning
-  26 hosting
-  27 default_server
-  28 showing
-  29 about
-  30 can_close
-
-enum CoreWait
-  1 Account
-  2 Organization
-  3 Session
-  4 Recovery
-  5 Unlock
-  6 Failure
-
-struct DefaultServer
-  1 name
-  2 url
-  3 gateway_required
 
 enum DiscardReason
   1 SwitchOrganization
@@ -207,6 +60,7 @@ struct FrameRequest
   7 phone
   8 held
   9 presents_late
+  10 clock_stopped
 
 struct FramesFrameArgs
   1 request
@@ -220,6 +74,9 @@ struct HostAnswerNoticeArgs
   2 action
 
 struct HostAskCoreArgs
+  1 command
+
+struct HostAskHostArgs
   1 command
 
 struct HostAssignSizeArgs
@@ -236,6 +93,25 @@ struct HostBlockTypesArgs
 struct HostCloseEditorArgs
   1 instance
   2 editor
+
+enum HostCommand
+  1 OpenSignInPage
+  2 CycleTheme
+  3 ChooseSession
+  4 CloseSessions
+  5 OpenSession
+  6 NewSession
+  7 UseProfile
+  8 NewProfile
+  9 SwitchOrganization
+  10 ConfirmDiscard
+  11 CancelDiscard
+  12 StopHosting
+  13 Restart
+  14 DeleteClientDatabase
+  15 Exit
+  16 Close
+  17 OpenInspector
 
 struct HostCopyArgs
   1 items
@@ -261,6 +137,10 @@ struct HostFindBlocksArgs
 
 struct HostFontsArgs
 
+struct HostForgetThumbnailArgs
+  1 placer
+  2 image
+
 struct HostForwardArgs
   1 instance
   2 frames
@@ -270,6 +150,17 @@ struct HostForwardedArgs
 struct HostInput
   1 surface
   2 events
+
+struct HostKeepThumbnailArgs
+  1 placer
+  2 instance
+  3 surface
+  4 width
+  5 height
+  6 block
+  7 app
+  8 source
+  9 image
 
 struct HostLockArgs
   1 seen
@@ -334,8 +225,25 @@ struct HostTellShellArgs
   2 editor
   3 messages
 
+struct HostThumbnailArgs
+  1 placer
+  2 block
+  3 image
+
 struct HostUnlockArgs
   1 password
+
+struct HostView
+  1 generation
+  2 stack
+  3 failure
+  4 choosing_session
+  5 sessions
+  6 discarding
+  7 hosting
+  8 showing
+  9 about
+  10 can_close
 
 struct HostWatchStatisticsArgs
   1 watching
@@ -345,6 +253,10 @@ struct HostedBlock
   2 name
   3 now
 
+struct InputActArgs
+  1 window
+  2 request
+
 struct InputDeliverArgs
   1 window
   2 events
@@ -353,42 +265,12 @@ struct InputDragFilesArgs
   1 window
   2 drag
 
-struct Invitation
-  1 organization
-  2 inviter
-  3 problem
-  4 can_join
-
-struct InvitationRow
-  1 id
-  2 state
-  3 inviter
-  4 accepter
-  5 created
-  6 opened
-  7 expires
-  8 ended
-  9 has_link
-
-enum InvitationState
-  1 Waiting
-  2 Opened
-  3 Accepted
-  4 Expired
-  5 Revoked
-
-struct InvitationsArea
-  1 listed
-  2 rows
-  3 busy
-  4 error
-
-struct Leaving
-  1 block
-  2 name
-  3 within
-  4 busy
-  5 refused
+struct KeptThumbnail
+  1 width
+  2 height
+  3 current
+  4 app
+  5 source
 
 struct LockState
   1 generation
@@ -399,26 +281,6 @@ struct LockState
   6 user
   7 power
   8 retry_at
-
-enum MemberRole
-  1 Administrator
-  2 Editor
-  3 Guest
-
-struct MemberRow
-  1 account
-  2 name
-  3 email
-  4 role
-  5 me
-  6 agent
-  7 unsigned
-
-struct MembersArea
-  1 listed
-  2 members
-  3 busy
-  4 error
 
 struct MemoryMinutes
   1 generation
@@ -449,31 +311,7 @@ struct OpenableBlock
   4 detail
   5 at
 
-struct OrganizationRow
-  1 id
-  2 name
-
-struct OrganizationsArea
-  1 listed
-  2 joining
-  3 busy
-  4 error
-
-enum OrganizationsListed
-  1 Loading
-  2 Loaded
-  3 Failed
-
 struct PaintingsPaintingsArgs
-
-struct PairingApproval
-  1 id
-  2 code
-
-struct PairingRequest
-  1 id
-  2 device
-  3 refused
 
 enum PowerAction
   1 Suspend
@@ -485,38 +323,6 @@ struct ProfileRow
   1 id
   2 name
   3 current
-
-struct Reauthenticating
-  1 key
-  2 name
-  3 busy
-  4 error
-
-struct RecoveryArea
-  1 words
-  2 checked
-  3 replacing
-  4 busy
-  5 error
-
-enum Refusal
-  1 OverQuota
-  2 Invalid
-  3 Policy
-  4 NotPermitted
-  5 Unexplained
-
-struct RoleChange
-  1 account
-  2 role
-
-enum SecretCommand
-  1 InviteMember
-  2 InvitationLink
-  3 CreateAgent
-  4 ContactLink
-  5 RecoveryPhrase
-  6 PairingCode
 
 struct SessionKind
   1 id
@@ -535,29 +341,6 @@ struct SessionsArea
   4 session_type
   5 profiles
 
-enum SetAside
-  1 Refused
-  2 KeyOutdated
-  3 Withheld
-  4 Misplaced
-
-enum ShareAccess
-  1 View
-  2 Edit
-  3 Join
-
-struct ShareLinksArea
-  1 offered
-  2 opened
-  3 busy
-  4 error
-
-struct SharePreview
-  1 name
-  2 organization
-  3 access
-  4 guest
-
 struct ShownNotices
   1 generation
   2 shown
@@ -574,17 +357,10 @@ struct StatisticRow
   4 average
   5 peak
 
-struct UnlockArea
-  1 account
-  2 pairing
-  3 error
-
-struct UnsentEdit
-  1 block
-  2 name
-  3 offerable
-  4 aside
-  5 kept_edits
+enum ThumbnailAnswer
+  1 Live
+  2 None
+  3 Kept
 
 struct ViewRect
   1 min_x
@@ -636,10 +412,15 @@ interface host
   33 show_panel
   34 assign_size
   35 dock
+  36 ask_host
+  37 thumbnail
+  38 keep_thumbnail
+  39 forget_thumbnail
 
 interface input
   1 deliver
   2 drag_files
+  3 act
 
 interface paintings
   1 paintings
