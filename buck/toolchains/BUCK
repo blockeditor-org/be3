@@ -257,7 +257,11 @@ pinned_rust_toolchain(
         # PDB GUID, so a release linked again was a different file and the
         # bootstrap's pins changed whenever CI linked it (guides/bootstrap.md).
         # A release ships no PDB, so it writes none; the last /DEBUG wins.
-        "prelude//os:windows": select({
+        # Windows reserves 1 MiB for a program's main thread where Linux and macOS
+        # give 8 MiB, and a dev build of be-host under the root peaks above 1 MiB
+        # there (its nested async entry alone holds about 850 KiB): it overflowed
+        # its stack on a click that closed a popup. Every platform gets 8 MiB.
+        "prelude//os:windows": ["-Clink-arg=/STACK:8388608"] + select({
             "DEFAULT": [],
             "root//buck/constraints:release": ["-Clink-arg=/DEBUG:NONE"],
         }),
