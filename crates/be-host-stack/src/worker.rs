@@ -785,7 +785,6 @@ pub(super) enum PushCommand {
     /// Opens one a push carried, offline, from the keys the device keeps.
     Open {
         message: be_block_protocol::PushMessage,
-        now: i64,
         reply: Reply<Result<crate::replies::Opened, String>>,
     },
 }
@@ -3342,12 +3341,8 @@ impl Ran<'_> {
                                 .await
                                 .map_err(|error| error.to_string()),
                         ),
-                        PushCommand::Open {
-                            message,
-                            now,
-                            reply,
-                        } => reply.send(
-                            peer.open_notification(&message, now)
+                        PushCommand::Open { message, reply } => reply.send(
+                            peer.open_notification(&message)
                                 .map(crate::replies::Opened)
                                 .map_err(|error| error.to_string()),
                         ),

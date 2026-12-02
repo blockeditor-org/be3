@@ -2745,12 +2745,10 @@ pub fn unregister_push_endpoint(
 /// Opens a push a device received (`Peer::open_notification`), with no network.
 pub fn open_push(
     message: be_block_protocol::PushMessage,
-    now: i64,
     reply: impl FnOnce(Result<be_block_client::OpenedNotification, String>) + Send + 'static,
 ) {
     send(Command::Push(worker::PushCommand::Open {
         message,
-        now,
         reply: replies::expect(move |opened: Result<replies::Opened, String>| {
             reply(opened.map(|replies::Opened(opened)| opened));
         }),

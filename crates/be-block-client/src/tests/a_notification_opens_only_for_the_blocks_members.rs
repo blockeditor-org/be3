@@ -38,7 +38,7 @@ async fn a_notification_opens_only_for_the_blocks_members() {
     assert_eq!(text(&guest, inside).await, "in the folder");
     assert_eq!(text(&guest, beside).await, "in the folder");
 
-    let sent = 1_000_000;
+    let sent = be_block_commit::now_milliseconds();
     let notification = crate::Notification {
         organization: Uuid::nil(),
         block: inside,
@@ -57,7 +57,7 @@ async fn a_notification_opens_only_for_the_blocks_members() {
         sender: owner.account(),
         sealed: sealed.clone(),
     };
-    let opened = guest.open_notification(&pushed(inside), sent + 1).unwrap();
+    let opened = guest.open_notification(&pushed(inside)).unwrap();
     assert_eq!(opened.sender, owner.account());
     assert_eq!(opened.sent, sent);
     assert!(opened.text.starts_with("Lunch? "));
@@ -73,13 +73,12 @@ async fn a_notification_opens_only_for_the_blocks_members() {
                     organization: Uuid::from_u128(1),
                     ..pushed(inside)
                 },
-                sent + 1
             )
             .is_err(),
         "a notification sealed in one organization does not open as another's"
     );
     assert!(
-        guest.open_notification(&pushed(beside), sent + 1).is_err(),
+        guest.open_notification(&pushed(beside)).is_err(),
         "a notification sent about one block does not open as another's"
     );
     assert!(
@@ -89,22 +88,18 @@ async fn a_notification_opens_only_for_the_blocks_members() {
                     sender: guest.account(),
                     ..pushed(inside)
                 },
-                sent + 1
             )
             .is_err(),
         "a notification one member sealed does not open as another's"
     );
+    guest.set_clock_ahead(crate::MAX_NOTIFICATION_AGE_MILLISECONDS + 1);
     assert!(
-        guest
-            .open_notification(
-                &pushed(inside),
-                sent + crate::MAX_NOTIFICATION_AGE_MILLISECONDS + 1
-            )
-            .is_err(),
+        guest.open_notification(&pushed(inside)).is_err(),
         "a notification resent long after it was sent does not open"
     );
+    guest.set_clock_ahead(0);
     assert!(
-        other.open_notification(&pushed(inside), sent + 1).is_err(),
+        other.open_notification(&pushed(inside)).is_err(),
         "a member the block was not shared with opened its notification"
     );
 

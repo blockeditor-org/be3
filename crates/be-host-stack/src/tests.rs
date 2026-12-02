@@ -1559,7 +1559,7 @@ impl ChatRoom {
         let opened = self
             .reader
             .peer
-            .open_notification(&message, be_block_commit::now_milliseconds())
+            .open_notification(&message)
             .expect("the notification opens with the chat's key");
         (pushed.to, pushed.urgency, opened.text)
     }

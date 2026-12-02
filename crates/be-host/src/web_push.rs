@@ -65,8 +65,7 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     let Some(message) = PushMessage::decode(&bytes) else {
         return Ok(JsValue::NULL);
     };
-    let now = js_sys::Date::now() as i64;
-    let Ok(opened) = answered(|reply| be_host_stack::open_push(message, now, reply)).await else {
+    let Ok(opened) = answered(|reply| be_host_stack::open_push(message, reply)).await else {
         return Ok(JsValue::NULL);
     };
     let sender = be_host_stack::contacts()
