@@ -642,15 +642,29 @@ impl Renderer for OwnRenderer {
         if !output.changed && !self.stale {
             return false;
         }
+        // An output prepared and never drawn damaged what this one may not: the surface is
+        // drawn whole.
+        self.stale |= self.pending.is_some();
         self.pending = Some((output.clone(), scale, background));
         true
+    }
+
+    /// An unseen frame (`Runner::set_occluded`): its damage is not kept, so the next drawn
+    /// frame draws the surface whole.
+    fn note(&mut self, output: &WindowOutput, scale: f32, background: Color32) {
+        self.stale = true;
+        self.prepare(output, scale, background);
     }
 
     fn present(&mut self, _background: Color32) -> bool {
         if let Some((output, scale, background)) = self.pending.take() {
             match self.draw(&output, scale, background) {
                 Ok(()) => self.stale = false,
-                Err(failure) => *self.drawn.failure.borrow_mut() = Some(failure),
+                // What the failed draw left in the texture is unknown: drawn whole next.
+                Err(failure) => {
+                    self.stale = true;
+                    *self.drawn.failure.borrow_mut() = Some(failure);
+                }
             }
         }
         false
