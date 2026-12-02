@@ -475,8 +475,11 @@ impl RootShell {
                 // in the next frame instead of the one after. Never waiting on an app: the pass
                 // takes only what already arrived (its deadline has passed), and passes stop at
                 // ROOT_PASSES, or when another as long as the longest so far, less its wait on
-                // apps, would end past the frame's deadline. Only the last pass's layer list and input method area are
-                // shown.
+                // apps, would end past the frame's deadline. Only the last pass's layer list and
+                // input method area are shown. Each pass draws the root's own surface: a pass
+                // cannot know it is the last until it has run, and its surface is drawn only where
+                // that pass changed it (be-sdk-beui-root's `OwnRenderer`), so one left undrawn
+                // would show an earlier pass's pixels under the last pass's layer list.
                 // Not while drive has apps present late (`drive present late`): a pass is a frame
                 // of the root's, which takes in what its apps presented, so a re-pass would show
                 // in this host frame the present that frame is to hold for the next.
