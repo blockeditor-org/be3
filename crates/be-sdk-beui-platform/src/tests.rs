@@ -18,6 +18,7 @@ use super::*;
 use beui_host::native::build;
 
 mod a_copy_in_a_view_reaches_the_host;
+mod a_described_view_finds_what_overflows_only_when_the_host_asks;
 mod a_field_focused_in_a_views_popover_is_its_anchored_views_focus;
 mod a_key_released_through_a_view_that_closes_unframed_is_still_released;
 mod a_keyboard_toggle_reaches_the_host_once_from_the_view_it_was_asked_in;

@@ -149,6 +149,15 @@ impl beui::native::Program for ModuleProgram {
         self.views = Some(views);
     }
 
+    fn overflows(&self) -> Vec<(WindowId, String)> {
+        self.module
+            .document
+            .borrow()
+            .as_ref()
+            .map(Document::window_overflows)
+            .unwrap_or_default()
+    }
+
     fn update(&mut self, context: &beui::native::Context, rect: beui::Rect) {
         let Some(views) = self.views.clone() else {
             return;
