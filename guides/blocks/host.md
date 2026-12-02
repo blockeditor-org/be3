@@ -146,7 +146,10 @@ it as its bytes (`worker::CommandPost`, postcard) and the worker decodes it as i
 (`worker::Commands`), so nothing in one is a pointer or a callback. A reply is a number
 (`replies::Reply`): the host keeps what it calls back in its stack (`replies::expect`,
 `Stack::waiting`), and the worker answers with the answer's bytes in an update, or drops it
-unanswered, which drops what waits on it; what still waits when the stack stops is dropped. A
+unanswered, which drops what waits on it; what still waits when the stack stops is dropped.
+With no stack running, a command with a reply is answered at once with its refusal
+(`replies::Refusal`: "Open an organization first." for a `Result`), so nothing waits on a stack
+that is not there. A
 `Seen` encodes the same way (`Seen::encode`). What only the worker's `Peer`
 can say is worked out into `Seen` too: offline, which blocks are out of reach
 (`Seen::out_of_reach`, worked out again only for the nodes that moved and the blocks the worker let go of, `Shared::refresh_reach`), so the host holds neither

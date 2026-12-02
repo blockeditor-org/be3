@@ -120,12 +120,7 @@ mod receiving {
     /// send again within `MAX_NOTIFICATION_AGE_MILLISECONDS`. A push no saved account here can
     /// open shows `Shown::generic`. `data_dir` holds the refs database
     /// (`refs_in`); `now` is in Unix milliseconds.
-    pub fn receive(
-        state: &AccountStore,
-        data_dir: &Path,
-        body: &[u8],
-        now: i64,
-    ) -> Option<Shown> {
+    pub fn receive(state: &AccountStore, data_dir: &Path, body: &[u8], now: i64) -> Option<Shown> {
         let mut kept = state.push_keys().ok().flatten()?;
         let keys = DeviceKeys::from_bytes(&kept);
         be_lib_web_push::forget(&mut kept);

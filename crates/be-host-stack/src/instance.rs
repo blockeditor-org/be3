@@ -246,7 +246,16 @@ impl Stack {
         // What the core's requests answered, which they posted in the step.
         be_host_base::host::deliver();
         let secrets = Rc::clone(&self.0);
-        self.with_core(|core| core.step(&mut |id, secret| answer_secret(&secrets, id, secret)));
+        // A secret handed over wakes the `make-secret` call waiting on it, which the next
+        // step answers.
+        let mut handed = false;
+        self.with_core(|core| {
+            core.step(&mut |id, secret| {
+                let waited = answer_secret(&secrets, id, secret);
+                handed |= waited;
+                waited
+            })
+        });
         let saved = self.0.saving.count(saving_now());
         let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
             (Some(core), _) => Some(core.view()),
@@ -260,7 +269,7 @@ impl Stack {
         let shown = core.is_some_and(|core| self.0.core.count(core));
         let asked = self.ask_editors();
         let relayed = self.relay();
-        saved || shown || asked || relayed
+        saved || shown || asked || relayed || handed
     }
 
     /// Asks the editors again for those waiting on the stack to list their block. Whether it

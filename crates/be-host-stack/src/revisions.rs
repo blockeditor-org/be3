@@ -160,10 +160,16 @@ pub enum Answered {
 }
 
 pub fn request(block: Uuid, request: Asked, reply: impl FnOnce(Answered) + Send + 'static) {
+    let refused = crate::replies::NO_STACK.to_owned();
+    let refusal = match &request {
+        Asked::List => Answered::Listed(Err(refused)),
+        Asked::Preview(_) => Answered::Previewed(Err(refused)),
+        Asked::Restore(_) => Answered::Restored(Err(refused)),
+    };
     super::send(Command::Revision {
         block,
         request,
-        reply: crate::replies::expect(reply),
+        reply: crate::replies::expect_or(reply, move || refusal),
     });
 }
 

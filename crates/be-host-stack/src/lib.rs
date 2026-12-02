@@ -1684,14 +1684,6 @@ pub fn make_contact_link(
     offer: Option<(Uuid, be_block_graph::Access)>,
     reply: impl FnOnce(Result<String, String>) + Send + 'static,
 ) {
-    if stack()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .is_none()
-    {
-        reply(Err("Open an organization first.".to_owned()));
-        return;
-    }
     send(Command::Contact(worker::ContactCommand::Link {
         offer,
         reply: replies::expect(reply),
