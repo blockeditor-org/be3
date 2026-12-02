@@ -49,7 +49,8 @@ impl OwnSurface {
     }
 
     /// The texture to draw its next frame into, whole, since it may hold an older frame:
-    /// `present` shows it.
+    /// `present` shows it. It holds the surface's `size` at its top left and may be larger, so a
+    /// renderer whose attachments must match its target renders at the texture's own size.
     pub fn acquire(&self) -> Result<gpu::GpuTexture, String> {
         let texture = self.surface.get_current_texture();
         match texture.width() {
