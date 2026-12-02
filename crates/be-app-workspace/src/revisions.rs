@@ -58,7 +58,8 @@ pub(crate) struct RevisionHistory {
 struct Requests {
     generation: Cell<u64>,
     /// The block and sequence of the last page `rows` took, which the next listing of the
-    /// block is asked after.
+    /// block is asked after. The host keeps one page per block for the instance, so two
+    /// panels of one block in one instance are each sent whole pages.
     taken: Cell<Option<(Uuid, u64)>>,
     /// The preview of the selected revision, closed when dropped.
     preview: RefCell<Option<RevisionPreview>>,
@@ -116,7 +117,7 @@ impl RevisionHistory {
                                     .iter()
                                     .map(|revision| (revision.commit, revision)),
                             );
-                        } else if taken.get() == since.map(|since| (*block, since)) {
+                        } else if since.is_some() && taken.get() == since.map(|since| (*block, since)) {
                             for commit in &page.removed {
                                 rows.remove(commit);
                             }

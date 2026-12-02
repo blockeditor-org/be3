@@ -121,23 +121,24 @@ impl<T, E: wire::Encode<Result<T, Failure>>> Answering<Result<T, Failure>, E> {
 #[derive(Clone, Default)]
 pub struct ListedRevisions(std::sync::Arc<std::sync::Mutex<Listed>>);
 
-/// The pages last sent, by block, and the sequence the next takes: never one sent before, so a
-/// `since` from a page let go never names a later one.
+/// The pages last sent an instance, by block.
 #[derive(Default)]
 struct Listed {
     sent: HashMap<Uuid, (u64, Vec<Revision>)>,
-    next: u64,
 }
 
 const LISTED_REVISIONS: usize = 8;
+
+/// The sequence the next page takes, across every instance in the process: never one sent
+/// before, so a `since` from a page let go, or another instance's, never names a later one.
+static NEXT_PAGE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl ListedRevisions {
     /// The page to send for `block`'s revisions `now`: what changed since `since` where that is
     /// the last page sent, else all of them. `now` is kept as the page sent.
     pub fn page(&self, block: Uuid, since: Option<u64>, now: Vec<Revision>) -> RevisionsPage {
         let mut listed = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        listed.next += 1;
-        let sequence = listed.next;
+        let sequence = NEXT_PAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let sent = &mut listed.sent;
         let last = sent.remove(&block);
         let page = match last {

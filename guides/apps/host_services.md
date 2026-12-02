@@ -130,6 +130,11 @@ Notes on particular calls:
   closes one that opens after the editor let go. In tests,
   `take_revision_previews` and `take_closed_previews`. `list_revisions` marks the head the server read
   with the list, and history keeps one state a minute (guides/blocks/server.md).
+  Asked with `since`, the sequence of the last `revisions-page` this instance
+  took of the block, the host sends only the revisions new or changed and the
+  commits gone (`ListedRevisions`, held per instance and block, at most 8
+  blocks); any other `since` is answered whole, so two history panels of one
+  block in one instance get whole pages.
   Restoring keeps the state it replaced: the lease holder seals it as a
   "Before restoring" bookmark first (`Replicas::bookmark`), and the replica
   stashes what it showed under the restore, which the order takes as a
