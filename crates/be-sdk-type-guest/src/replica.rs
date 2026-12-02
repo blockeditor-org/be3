@@ -4783,6 +4783,14 @@ where
                     _ => &self.visible,
                 };
                 let operations = match (C::decode(&base), C::decode(&wanted)) {
+                    // A value its field cannot hold (text where a number goes) decodes as
+                    // something else: what reads back differs from what was sent, though the
+                    // state it was made on reads back as itself.
+                    (Ok(read), Ok(made))
+                        if reads_back(&base, &read) && !reads_back(&wanted, &made) =>
+                    {
+                        Err("a value does not fit the field it was typed in")
+                    }
                     (Ok(base), Ok(wanted)) => C::operations_toward(live, &base, &wanted)
                         .ok_or("this block's type cannot take an edit made by hand"),
                     _ => Err("the edited content does not decode as this block's type"),
@@ -6117,5 +6125,23 @@ fn carried_if_lost<C: LiveEdit + Clone>(
     match lost {
         true => C::carry_over(operation, before, after, client),
         false => Some(operation.clone()),
+    }
+}
+
+/// Whether `content`, decoded from `bytes`, encodes back to what they say, read as a stored
+/// form; true of content that is no stored form, which cannot say.
+fn reads_back<C: be_block_content::LiveEdit>(bytes: &[u8], content: &C) -> bool {
+    let stored = |bytes: &[u8]| {
+        be_block_content::be_block_model::read_stored(bytes)
+            .ok()
+            .or_else(|| {
+                be_block_content::be_block_model::from_cbor::<be_block_content::be_block_model::Stored>(
+                    bytes,
+                )
+            })
+    };
+    match (stored(bytes), stored(&content.encode())) {
+        (Some(sent), Some(read)) => sent == read,
+        _ => true,
     }
 }

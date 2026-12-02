@@ -152,11 +152,19 @@ How the model works:
 - **Whole states as changes.** `Document::changes_to(&new)` gives the changes
   that make a document into another, objects matched by id (inserted, removed,
   moved into order, each other field set, added to, put, stamped, painted or
-  spliced), so a state edited as a whole travels as an ordinary edit:
-  `LiveEdit::operations_toward` answers with it, and a replica takes
-  `FromEditor::EditToward { base, wanted }` as those operations, one undo
-  step. The block-debug view edits values this way
-  (`EditorHost::edit_content_toward`).
+  spliced), so a state edited as a whole travels as an ordinary edit. It names
+  only the positions the document it is called on holds, and matches a rich
+  text's marks by what they format. A state read as bytes names fresh positions
+  of its own, so `LiveEdit::operations_toward(live, base, wanted)` first carries
+  what changed from `base` to `wanted` into the live content
+  (`Document::merged_toward`: texts merged a character at a time, the hand
+  edit winning where both changed the same thing), then takes
+  `live.changes_to` that. A replica takes `FromEditor::EditToward { base,
+  wanted }` as those operations, one undo step, and answers
+  `ToEditor::EditRefused` with why when it cannot: the type cannot say, or a
+  value does not fit its field (`wanted` does not read back as itself). The
+  block-debug view edits values this way (`EditorHost::edit_content_toward`,
+  `Editor::edit_refused`).
 
 Examples worth reading for identity: the browser tab (current page is an
 `Option<ObjectId>`, not an index), video (attached clips are objects in the
