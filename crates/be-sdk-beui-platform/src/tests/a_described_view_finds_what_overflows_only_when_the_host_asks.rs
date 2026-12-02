@@ -1,9 +1,10 @@
 use super::*;
 
-/// A program whose document shows a view, and which counts how often it is asked what overflows.
+/// A program whose document shows a view, and which says, each time it is asked, that something
+/// is cut off in that view's window.
 struct Counting {
     shown: Windowed,
-    document: Rc<RefCell<Option<Document>>>,
+    windows: Rc<RefCell<Vec<(ViewRef, beui::WindowId)>>>,
     asked: Rc<Cell<u32>>,
 }
 
@@ -18,11 +19,14 @@ impl Program for Counting {
 
     fn overflows(&self) -> Vec<(beui::WindowId, String)> {
         self.asked.set(self.asked.get() + 1);
-        self.document
+        let mut found: Vec<_> = self
+            .windows
             .borrow()
-            .as_ref()
-            .map(Document::window_overflows)
-            .unwrap_or_default()
+            .iter()
+            .map(|(_, window)| (*window, "a label is cut off".to_owned()))
+            .collect();
+        found.push((beui::WindowId::next(), "in no view's window".to_owned()));
+        found
     }
 }
 
@@ -31,21 +35,22 @@ fn a_described_view_finds_what_overflows_only_when_the_host_asks() {
     let _root = RootScope::new();
     let wanted = Rc::new(Cell::new(false));
     let seen = Rc::clone(&wanted);
-    let document: Rc<RefCell<Option<Document>>> = Rc::default();
     let asked = Rc::new(Cell::new(0));
+    let shown = Windowed::new(|_| {
+        view! {
+            <styled::Button variant=styled::ButtonVariant::Primary label="Save" />
+        }
+    })
+    .reporting()
+    .hooked(move |context| {
+        seen.set(seen.get() || context.wants_overflows() || context.automated());
+    });
+    let windows = Rc::clone(shown.reported.as_ref().expect("the program reports its windows"));
     let mut surface = launched(
         &EditorHost::default(),
         Counting {
-            shown: Windowed::new(|_| {
-                view! {
-                    <styled::Button variant=styled::ButtonVariant::Primary label="Save" />
-                }
-            })
-            .sharing(&document)
-            .hooked(move |context| {
-                seen.set(seen.get() || context.wants_overflows() || context.automated());
-            }),
-            document,
+            shown,
+            windows,
             asked: Rc::clone(&asked),
         },
     );
@@ -60,6 +65,11 @@ fn a_described_view_finds_what_overflows_only_when_the_host_asks() {
          screen reader does not read"
     );
     assert_eq!(asked.get(), 0);
-    assert_eq!(surface.overflows(described.id()), Vec::<String>::new());
-    assert_eq!(asked.get(), 1, "the host's ask for paintings finds them then");
+    assert_eq!(
+        surface.overflows(described.id()),
+        vec!["a label is cut off".to_owned()],
+        "the host's ask for paintings finds what is out of bounds in that view's window, and only \
+         there"
+    );
+    assert_eq!(asked.get(), 1);
 }

@@ -126,6 +126,13 @@ pub trait Program: std::any::Any {
 
     /// What the program's documents show out of bounds now, by window, for a driver that asks
     /// (`Document::window_overflows`): computed when asked rather than every frame.
+    ///
+    /// Overflows have two paths. A program drive taps directly (be-host, the root, beui-demo)
+    /// reports them through its frame while drive reads them (`Context::want_overflows`, set by
+    /// beui-layer-drive's painting phase), so they come with the painting drive takes of that
+    /// frame. An app is asked by its host only when the host gathers paintings (be-sdk's
+    /// `Screens::paintings`), between its frames, so it answers here instead; it never turns on
+    /// the per-frame path, which ran over its whole document every frame it was described.
     fn overflows(&self) -> Vec<(WindowId, String)> {
         Vec::new()
     }
