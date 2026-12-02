@@ -2902,7 +2902,11 @@ impl Deferred {
     }
 
     /// `frames` the app sent now: to take in at once, or none while they are held.
-    pub(crate) fn came(&mut self, frames: Vec<Vec<u8>>, clock_stopped: bool) -> Option<Vec<Vec<u8>>> {
+    pub(crate) fn came(
+        &mut self,
+        frames: Vec<Vec<u8>>,
+        clock_stopped: bool,
+    ) -> Option<Vec<Vec<u8>>> {
         if self.answered && clock_stopped {
             self.held.extend(frames);
             return None;

@@ -19,7 +19,10 @@ fn what_an_app_sends_after_its_frame_was_answered_lands_in_the_next_frame() {
     deferred.answered(true);
     assert_eq!(deferred.came(vec![frame(2)], true), None);
     assert_eq!(deferred.came(vec![frame(3), frame(4)], true), None);
-    assert!(deferred.holds(), "the root owes the frame that takes them in");
+    assert!(
+        deferred.holds(),
+        "the root owes the frame that takes them in"
+    );
     assert_eq!(
         deferred.next_frame(),
         vec![frame(2), frame(3), frame(4)],
