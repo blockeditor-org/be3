@@ -3303,9 +3303,21 @@ Each step lands on its own.
          calls, whose types `be3:root` now uses from `be3:stack/types`. The stack's instance
          answers `editor-of` and `open-editor` with why it opens no editor and drops the rest
          (`the_stacks_instance_says_why_it_opens_no_editor_yet`).
-       - 5e2d. be-host-stack's `instance::Entry` serves them through that `Forwarded`. Tested
-         with `a_blocks_editor_a_root_embeds_is_sent_its_content_through_the_root` against the
-         stack instance.
+       - 5e2d. Built: the stack's instance serves them through that `Forwarded`: be-host-stack's
+         `instance::Stack` takes its editor calls from an `Editors` (be-host-stack cannot link
+         be-host-blocks, which builds on it), which be-host-blocks' `StackEditors` implements
+         with a `Forwarded` for each of the root's instances, reaching only the person's focus of
+         a host (`InstanceHost`); crates/be-host-stack-instance's `Entry` puts them together. The
+         apps' catalog and the editor a block opens in are be-host-blocks' (`AppCatalog::of`,
+         `apps::editor_app`), which be-host's registry uses too; an editor's fetch fails in a
+         guest (be-host-base's `http::guest`). Tested by be-host-stack's
+         `a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_root`.
+         - Left: the stack's instance opens no dialogs (pickers, renames, Exports, creations,
+           artifact settings), words no statuses of the children its editors place
+           (`show-children`, be-host's `child_status`), drops what its editors raise
+           (`ServedEvent`: opening a block, commands, details, menus) and what they copy, and
+           says nothing to the root of an instance that broke the app protocol (be-host stops
+           it); each reaches the root through `be3:stack` once the root talks to the stack (5g).
    - 5f. The core in the stack: what `HostCore` keeps of the block stack (accounts and sign-in,
      the keys and recovery, organizations, sessions, invitations, contacts, share links, the
      unsent edits, agents) and `root/block_stack.rs`'s `view`, `commands` and secrets move into

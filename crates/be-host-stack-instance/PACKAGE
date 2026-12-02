@@ -57,8 +57,10 @@ write_package_value("be3.cargo", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//crates/be-host-blocks:be-host-blocks",
                 "//crates/be-host-stack:be-host-stack",
                 "//crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//crates/be-wasm-ops:be-wasm-ops",
             ],
             "examples": {},
             "features": [],

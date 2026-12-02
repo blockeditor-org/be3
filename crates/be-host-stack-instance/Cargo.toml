@@ -9,8 +9,10 @@ crate-type = ["cdylib", "rlib"]
 
 # The instance itself, which only its module builds.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+be-host-blocks = { path = "../be-host-blocks" }
 be-host-stack = { path = "../be-host-stack" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+be-wasm-ops = { path = "../be-wasm-ops" }
 
 [lints]
 workspace = true

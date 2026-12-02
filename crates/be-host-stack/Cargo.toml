@@ -57,6 +57,7 @@ web-sys = { version = "0.3", features = ["MessageChannel", "MessageEvent", "Mess
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 be-host-stack-guest-testing = { path = "../be-host-stack-guest-testing" }
+be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
 be-host-server = { path = "../be-host-server" }
 be-lib-test-pause = { path = "../be-lib-test-pause" }
