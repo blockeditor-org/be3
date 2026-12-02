@@ -93,8 +93,8 @@ struct Root {
     /// Whether its host's changes are saved, as its host said last, which a menu drawn next
     /// shows first.
     saving_now: Rc<RefCell<SavingState>>,
-    /// The toasts that document shows, which the host's notices set.
-    shown: Rc<Cell<Option<Signal<Vec<Toast>>>>>,
+    /// The host's notices that document shows as toasts.
+    shown: Rc<Cell<Option<Signal<Vec<Notice>>>>>,
     /// Whether its host's changes are saved, as its host said last, which the toasts' document
     /// shows (the slow save's toast).
     saving: Rc<Cell<Option<Signal<SavingState>>>>,
@@ -564,7 +564,7 @@ impl Root {
             move || {
                 let area = create_signal(window.rect());
                 toast_area.set(Some(area));
-                let toasts = create_signal(Vec::<Toast>::new());
+                let toasts = create_signal(Vec::<Notice>::new());
                 shown.set(Some(toasts));
                 let own = create_signal(Vec::<OwnToast>::new());
                 own_toasts.set(Some(own));
@@ -578,7 +578,7 @@ impl Root {
                 saved.set(Some(saving));
                 view! {
                     <Root clear_color=ColorRole::None>
-                        <Notices toasts={toasts} own={own} saving={saving} area={area} />
+                        <Notices notices={toasts} own={own} saving={saving} area={area} />
                     </Root>
                 }
             },
@@ -635,7 +635,7 @@ impl Root {
         let mut seen = 0;
         while let Ok(notices) = host::notices(seen).await {
             seen = notices.generation;
-            let toasts: Vec<Toast> = notices.shown.into_iter().map(toast).collect();
+            let toasts = notices.shown;
             if let (Some(surface), Some(shown)) = (&mut *self.toasts.borrow_mut(), self.shown.get())
             {
                 surface.enter(|| shown.set(toasts));

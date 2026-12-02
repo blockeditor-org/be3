@@ -3,32 +3,44 @@
 use super::*;
 
 /// A notice of its host's as a toast: one that says something failed is an alert, which stays
-/// until it is answered.
-pub(super) fn toast(notice: Notice) -> Toast {
+/// until it is answered; it offers to copy its report and to open its link.
+pub(super) fn toast(notice: &Notice) -> Toast {
+    let report = notice.report.iter().map(|_| ToastAction {
+        key: COPY_REPORT.to_owned(),
+        label: "Copy report".to_owned(),
+    });
+    let link = notice.link.iter().map(|_| ToastAction {
+        key: OPEN_LINK.to_owned(),
+        label: "Open".to_owned(),
+    });
     Toast {
         id: notice.id,
-        message: notice.message,
+        message: notice.message.clone(),
         danger: notice.failure,
-        actions: notice
-            .actions
-            .into_iter()
-            .map(|action| ToastAction {
-                key: action.key,
-                label: action.label,
-            })
-            .collect(),
+        actions: report.chain(link).collect(),
         ..Toast::default()
     }
 }
 
-/// Tells its host how the person answered its notice `id`: with the key of one of its
-/// actions, or none to dismiss it.
-pub(super) fn answer(id: u64, action: Option<String>) {
+/// Tells its host the person dismissed its notice `id`, or did what it offered.
+pub(super) fn dismiss(id: u64) {
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
-        let _ = host::answer_notice(id, action).await;
+        let _ = host::dismiss_notice(id).await;
     });
 }
+
+/// Copies `report` with its host's clipboard.
+fn copy_report(report: String) {
+    let item = be_lib_ui_types::ClipItem::text(report);
+    be_wasm_ops::guest::spawn(async move {
+        // A host that cannot hear it has stopped, which the root hears from its frames.
+        let _ = host::copy(vec![be_wasm_ops::encode(&item)]).await;
+    });
+}
+
+/// The key of a toast's action that opens its notice's link.
+const OPEN_LINK: &str = "open-link";
 
 /// The ids of the root's own toasts start here, past any its host numbers its notices with,
 /// below `SLOW_SAVE_TOAST`.
@@ -74,14 +86,14 @@ pub(super) fn stopped_toast(own: &[OwnToast], name: &str, why: &str) -> OwnToast
 /// gone when dismissed.
 #[component]
 pub(super) fn Notices(
-    toasts: Signal<Vec<Toast>>,
+    notices: Signal<Vec<Notice>>,
     own: Signal<Vec<OwnToast>>,
     saving: Signal<SavingState>,
     area: Signal<Rect>,
 ) -> NodeId {
     let slow = slow_save(saving);
     let shown = create_memo(move || {
-        let mut shown = toasts.get();
+        let mut shown: Vec<Toast> = notices.with(|notices| notices.iter().map(toast).collect());
         own.with(|own| shown.extend(own.iter().map(|own| own.toast.clone())));
         if slow.shown.get() {
             shown.insert(
@@ -113,12 +125,24 @@ pub(super) fn Notices(
                     own.update(|own| own.retain(|own| own.toast.id != id));
                     return;
                 }
-                toasts.update(|toasts| toasts.retain(|toast| toast.id != id));
-                answer(id, None);
+                notices.update(|notices| notices.retain(|notice| notice.id != id));
+                dismiss(id);
             }}
             on_action={move |(id, key): (u64, String)| {
                 if id < OWN_TOASTS {
-                    answer(id, Some(key));
+                    // Done with its own host, either ends the notice.
+                    let Some(notice) = notices.with_untracked(|notices| {
+                        notices.iter().find(|notice| notice.id == id).cloned()
+                    }) else {
+                        return;
+                    };
+                    match (key.as_str(), notice.report, notice.link) {
+                        (COPY_REPORT, Some(report), _) => copy_report(report),
+                        (OPEN_LINK, _, Some(link)) => open_page(link),
+                        _ => return,
+                    }
+                    notices.update(|notices| notices.retain(|notice| notice.id != id));
+                    dismiss(id);
                     return;
                 }
                 let report = own.with_untracked(|own| {
@@ -127,12 +151,7 @@ pub(super) fn Notices(
                         .map(|own| own.report.clone())
                 });
                 if let (COPY_REPORT, Some(report)) = (key.as_str(), report) {
-                    let item = be_lib_ui_types::ClipItem::text(report);
-                    be_wasm_ops::guest::spawn(async move {
-                        // A host that cannot hear it has stopped, which the root hears from its
-                        // frames.
-                        let _ = host::copy(vec![be_wasm_ops::encode(&item)]).await;
-                    });
+                    copy_report(report);
                 }
             }}
         />

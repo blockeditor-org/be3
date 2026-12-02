@@ -99,4 +99,17 @@ impl Core for InstanceCore {
     fn pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
     }
+
+    fn dismiss_notice(&mut self, id: u64) {
+        if let Some(account) = be_host_base::notices::dismiss(id) {
+            let dismissing = be_host_stack::accounts::dismiss_account_notice(
+                self.stack.server_url.clone(),
+                self.stack.account.token.clone(),
+                account,
+            );
+            be_host_base::platform::spawn_request(async move {
+                let _ = dismissing.await;
+            });
+        }
+    }
 }

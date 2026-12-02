@@ -232,12 +232,15 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `be_host_runtime::bundled_fonts`, which it tells its apps), which a root
   asks once, draws its text in and tells the apps it embeds. `host.notices`
   answers the host's own notices (what of its own failed, or why it refused
-  something, each with the actions it offers) once they differ from the
-  generation the root saw (`Root::show_notices`), so the root hears each
-  change as a watch's answer rather than asking again, and shows them (as
-  toasts); `host.answer-notice` hands back what the person chose, an action's
-  key or none to dismiss it, which the host takes after the frame
-  (`Root::take_answers`) and does. The clipboard is the host's: `host.copy`
+  something, each with the report it offers to copy and the link it offers to
+  open: `be3:stack`'s `notice`, which the stack's instance serves its own in
+  too) once they differ from the generation the root saw
+  (`Root::show_notices`), so the root hears each change as a watch's answer
+  rather than asking again, and shows them (as toasts). The root copies a
+  report and opens a link with its own host (`host.copy`, `host.open-page`),
+  and `host.dismiss-notice` tells the host a notice is gone, dismissed or
+  done, which the host takes after the frame (`Root::take_dismissed_notices`)
+  and lets go of, an account's notice on the server too. The clipboard is the host's: `host.copy`
   puts a copy's items on it (each the app protocol's `ClipItem`, encoded; only
   what the root rendered, since the host never asks back for a lazy one), which
   the host takes after the frame (`Root::take_copies`), and `host.paste` asks

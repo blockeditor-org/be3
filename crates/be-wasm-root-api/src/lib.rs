@@ -29,48 +29,8 @@ pub mod host {
     use be_wasm_stack_api::types::SecretCommand;
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
+    use be_wasm_stack_api::types::ShownNotices;
     use be_wasm_stack_api::types::ViewSize;
-
-    /// Something the host tells the person of its own: that something failed,
-    /// or why something they asked for was refused, with what they may do
-    /// about it beside dismissing it. The root shows it however it shows such
-    /// things (a toast) until the person answers it (`answer-notice`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct Notice {
-        /// Its id, which `answer-notice` names: the same while it is shown.
-        pub id: u64,
-        /// What it says, as one line or a few.
-        pub message: String,
-        /// Whether it says something failed, which reads as an alert and
-        /// stays until it is answered, rather than why something was
-        /// refused, which may go by itself after a while.
-        pub failure: bool,
-        /// What the person may do about it, which the host does once the root
-        /// answers with its key: copying a report, opening a link.
-        pub actions: Vec<NoticeAction>,
-    }
-
-    /// Something a notice offers the person to do.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct NoticeAction {
-        /// What `answer-notice` answers with.
-        pub key: String,
-        /// What it reads as.
-        pub label: String,
-    }
-
-    /// The host's notices at one time.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ShownNotices {
-        /// Which change of the notices they are, which the next `notices`
-        /// call names as `seen`: never 0.
-        pub generation: u64,
-        /// Every notice shown, oldest first.
-        pub shown: Vec<Notice>,
-    }
 
     /// One row of the host's statistics, as its debug panels show them: a
     /// heading naming the rows under it, or a measurement's latest value,
@@ -492,17 +452,20 @@ pub mod host {
         /// encoding (`be_wasm_ops::encode`), as the layer list is bytes. The same
         /// faces every call: a root asks once.
         async fn fonts() -> Vec<u8>;
-        /// The host's notices, once they differ from those of the generation
+        /// The host's own notices, as the stack's instance shapes its own
+        /// (`be3:stack`, which defines them): the root does what they offer
+        /// with its own host (copying a report, `open-page` for a link).
+        /// They come once they differ from those of the generation
         /// `seen`: at once for any other generation, such as 0, which no
         /// notices are, so a root asks with 0 first and then with the generation
         /// each answer gave, and hears each change as it happens rather than
         /// asking again for it.
         async fn notices(seen: u64) -> ShownNotices;
-        /// The person answered the notice `id`: with one of its actions' keys,
-        /// which the host does, or with none, dismissing it, which ends it. A
-        /// notice already gone, or a key it does not offer, changes nothing. It
+        /// The person dismissed the notice `id`, or did what it offered (copied
+        /// its report, opened its link), which the root did with its own host
+        /// and which ends it too. A notice already gone changes nothing. It
         /// answers at once; the change reaches `notices`.
-        async fn answer_notice(id: u64, action: Option<String>);
+        async fn dismiss_notice(id: u64);
         /// The clipboard calls below are the root's alone: the host trusts its
         /// own root with the person's clipboard, as it never trusts an app (an
         /// app reads a paste only as the input the host delivers it). What an app
@@ -616,9 +579,12 @@ pub mod host {
         async fn ask_host(command: HostCommand);
         /// Opens the page at `url` in the person's browser, with the host's own
         /// capability: the browser sign-in's (`signing-in`'s `browser`), the one
-        /// page the block stack asks to open yet. A login session, whose own
-        /// sign-in shows its page, opens none; why the host could not open one
-        /// shows as `account-error`. It answers at once.
+        /// page the block stack asks to open yet, or a notice's `link`. The
+        /// sign-in's page opens as be-host's own Open browser opens it: none in a
+        /// login session, whose own sign-in shows it, and why it could not as
+        /// `account-error`. Any other page the host opens as an app's link: one
+        /// the browser blocked it offers in a notice of its own, and why it
+        /// could not open one it says in a notice. It answers at once.
         async fn open_page(url: String);
         /// The host's catalog, once it differs from the generation `seen`, as
         /// `notices` answers: at once for any other generation, such as 0. The
@@ -1009,17 +975,17 @@ pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
-    MemberRole, MemberRow, MembersArea, NewAccount, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
-    PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
+    MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenedEditor, OpenedIn,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
+    PanMode, PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
     SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, ShareLinksArea, SharePreview,
-    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, SigningIn, SyncState, UnlockArea,
-    UnsentEdit, ViewSize,
+    Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState,
+    UnlockArea, UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, BlockCatalog, CoreFailure, DiscardReason, DisplayQuestion, DisplayState,
     HostCommand, HostStatistics, HostView, HostedBlock, KeptThumbnail, LockState, MemoryMinutes,
-    MemoryPoint, Notice, NoticeAction, OpenableBlock, PowerAction, ProfileRow, SessionKind,
-    SessionRow, SessionsArea, ShownNotices, StagedApp, StatisticRow, ThumbnailAnswer, ViewRect,
+    MemoryPoint, OpenableBlock, PowerAction, ProfileRow, SessionKind, SessionRow, SessionsArea,
+    StagedApp, StatisticRow, ThumbnailAnswer, ViewRect,
 };

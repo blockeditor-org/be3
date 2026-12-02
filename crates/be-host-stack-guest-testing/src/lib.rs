@@ -2,7 +2,8 @@
 //! tests. It serves `be3:stack` as the stack's instance does (be-host-stack's
 //! `instance::Stack`), its core from a fake one where its granted directory holds `fake-core`,
 //! which hands over each secret asked for on its next step, asks to open
-//! `https://example.com/sign-in` for each command, and never changes its view. Beside
+//! `https://example.com/sign-in` and shows the notice "The fake core was asked." (reporting
+//! "what failed") for each command, and never changes its view. Beside
 //! it its spawner sends it commands as frames, a command's words, and hears one report frame
 //! for each, `failed` and why if it failed:
 //!
