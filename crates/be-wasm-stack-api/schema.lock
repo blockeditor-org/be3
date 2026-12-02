@@ -155,6 +155,10 @@ struct EditorApp
   7 pan
   8 hosts_windows
 
+struct HeldLayers
+  1 generation
+  2 read
+
 struct Invitation
   1 organization
   2 inviter
@@ -184,6 +188,10 @@ struct InvitationsArea
   2 rows
   3 busy
   4 error
+
+struct LayerSettings
+  1 every_device
+  2 this_device
 
 struct Leaving
   1 block
@@ -328,6 +336,23 @@ enum SetAside
   3 Withheld
   4 Misplaced
 
+struct SettingsBlocks
+  1 every_device
+  2 this_device
+
+enum SettingsKind
+  1 Display
+  2 Input
+
+enum SettingsLayer
+  1 EveryDevice
+  2 ThisDevice
+
+struct SettingsWrite
+  1 layer
+  2 base
+  3 wanted
+
 enum ShareAccess
   1 View
   2 Edit
@@ -421,6 +446,14 @@ struct StackForwardArgs
 
 struct StackForwardedArgs
 
+struct StackHeldSettingsArgs
+  1 kind
+  2 seen
+
+struct StackHoldSettingsArgs
+  1 kind
+  2 blocks
+
 struct StackLetGoArgs
   1 instance
 
@@ -475,6 +508,10 @@ struct StackTellShellArgs
 
 struct StackUnregisterPushArgs
   1 address
+
+struct StackWriteSettingsArgs
+  1 kind
+  2 writes
 
 struct StagedApp
   1 name
@@ -537,3 +574,6 @@ interface stack
   24 unregister_push
   25 open_push
   26 sign_in_pages
+  27 hold_settings
+  28 held_settings
+  29 write_settings

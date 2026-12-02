@@ -100,6 +100,12 @@ impl<R: Kind> HeldSettings<R> {
         self.contents.clone().unwrap_or_default()
     }
 
+    /// Each layer's content as last read, with the writes made since: none until every layer's
+    /// block is read.
+    pub fn read(&self) -> Option<&LayerContents<R>> {
+        self.contents.as_ref()
+    }
+
     /// What the next writes land on, which they are made of (`Landing::write`): `applied`, the
     /// settings the host applies, while no layer is read.
     pub fn landing(&self, applied: Option<&R>) -> Landing<R> {
@@ -145,6 +151,12 @@ impl<R: Kind> HeldSettings<R> {
                     self.revisions.remove(&block);
                     return None;
                 };
+                // A block of another type, named by mistake, is never read, so it is sent
+                // nothing of this kind's.
+                if content.content_type != R::CONTENT_TYPE {
+                    self.revisions.remove(&block);
+                    return None;
+                }
                 // One that does not decode leaves every layer unread, to be read again.
                 let Ok(document) = Document::<R>::decode(content.bytes()) else {
                     self.due = true;
