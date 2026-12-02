@@ -168,6 +168,9 @@ pub struct ServerConfig {
     /// The bytes one commit of a search index may hold (`limits::MAX_INDEX_BYTES` unless a test
     /// sets a smaller one).
     pub max_index_bytes: u64,
+    /// The bytes one commit of a thumbnail may hold (`be_block::MAX_THUMBNAIL_BYTES` unless a
+    /// test sets a smaller one).
+    pub max_thumbnail_bytes: u64,
     /// The bytes of keys one `query.keys` page holds (`limits::KEY_PAGE_BYTES` unless a test pages
     /// through a few keys).
     pub key_page_bytes: usize,
@@ -271,6 +274,7 @@ impl ServerConfig {
         account_quota: Some(store::DEFAULT_ACCOUNT_QUOTA),
         upload_grace: store::DEFAULT_UPLOAD_GRACE,
         max_index_bytes: limits::MAX_INDEX_BYTES,
+        max_thumbnail_bytes: be_block::MAX_THUMBNAIL_BYTES,
         key_page_bytes: limits::KEY_PAGE_BYTES,
         listing_page_bytes: limits::LISTING_PAGE_BYTES,
         host_message_burst: limits::HOST_MESSAGE_BURST,
@@ -498,6 +502,7 @@ pub async fn serve_with_mail(
             account_quota: config.account_quota,
             upload_grace: config.upload_grace,
             max_index_bytes: config.max_index_bytes,
+            max_thumbnail_bytes: config.max_thumbnail_bytes,
             key_page_bytes: config.key_page_bytes,
             listing_page_bytes: config.listing_page_bytes,
         },

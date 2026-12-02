@@ -1123,10 +1123,14 @@ impl ServerStore {
                 };
                 let mut held = vec![commit.hash()];
                 held.extend(change.apply(&base));
-                if graph
-                    .get(block)
-                    .is_some_and(|node| node.content_type == SEARCH_INDEX_TYPE)
-                {
+                // A search index and a thumbnail are capped by the bytes one commit holds: any
+                // editor of their block may write them.
+                let cap = match graph.get(block).map(|node| node.content_type) {
+                    Some(SEARCH_INDEX_TYPE) => Some(("a search index's bytes", store.max_index_bytes())),
+                    Some(THUMBNAIL_TYPE) => Some(("a thumbnail's bytes", store.max_thumbnail_bytes())),
+                    _ => None,
+                };
+                if let Some((what, cap)) = cap {
                     // The base's total in one query, then only what the change moves: the
                     // objects it adds that the base lacks, and those it drops that the base
                     // held and it does not add back (`ObjectChange::apply` keeps those). An
@@ -1155,11 +1159,8 @@ impl ServerStore {
                     let bytes = base_bytes
                         .saturating_add(store.stored_bytes(database, &added)?)
                         .saturating_sub(store.stored_bytes(database, &removed)?);
-                    if bytes > store.max_index_bytes() {
-                        return Err(crate::limits::too_many(
-                            "a search index's bytes",
-                            store.max_index_bytes(),
-                        ));
+                    if bytes > cap {
+                        return Err(crate::limits::too_many(what, cap));
                     }
                 }
                 // A first commit lists every reference, replacing any its block was made with.

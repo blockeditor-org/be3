@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use be_block::{ThumbnailContent, ThumbnailHeader};
+use be_block::{MAX_THUMBNAIL_BYTES, ThumbnailContent, ThumbnailHeader};
 use be_block_client::{Peer, Write};
 use be_block_content::{BlockContent, BlockMetadata, THUMBNAIL, be_block_model::BlockRef};
 use be_block_graph::{BlockParent, THUMBNAIL_TYPE};
@@ -138,19 +138,34 @@ pub(super) async fn source(peer: &Peer<Store>, block: Uuid) -> Result<Option<Vec
         .map(|root| root.hash().as_bytes().to_vec()))
 }
 
-/// The thumbnail `block`'s metadata names, as the mirror holds it.
-fn named(shared: &Arc<Mutex<Shared>>, block: Uuid) -> Option<Uuid> {
-    let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let node = held.graph.get(block)?;
-    node.metadata.get(&THUMBNAIL).map(|named| *named)
+/// The thumbnail `block`'s metadata names, as the mirror holds it, if it is one: a block of
+/// `THUMBNAIL_TYPE` under `block`. Metadata is anyone's who may edit the block to write, so a
+/// reference to any other block (one they could not read through it, or that pictures another)
+/// names none, and the next write makes a thumbnail in its place.
+async fn named(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) -> Option<Uuid> {
+    let named = {
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let node = held.graph.get(block)?;
+        node.metadata.get(&THUMBNAIL).map(|named| *named)?
+    };
+    let summary = peer.summary(named).await.ok()?;
+    (summary.content_type == THUMBNAIL_TYPE && summary.parent == Some(BlockParent::Block(block)))
+        .then_some(named)
 }
+
+/// The room a thumbnail's commit keeps beside its picture, for its header and commit, within
+/// `MAX_THUMBNAIL_BYTES`.
+const HEADER_ROOM: u64 = 64 * 1024;
+
+/// Why a picture is not written: it is larger than a thumbnail may be.
+pub const TOO_LARGE: &str = "the picture is larger than a thumbnail may be";
 
 async fn read(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
 ) -> Result<Option<Kept>, String> {
-    let Some(thumbnail) = named(shared, block) else {
+    let Some(thumbnail) = named(peer, shared, block).await else {
         return Ok(None);
     };
     let head = match peer.local_head(thumbnail) {
@@ -167,6 +182,9 @@ async fn read(
         .load_head(thumbnail, head)
         .await
         .map_err(|error| error.to_string())?;
+    if commit.manifest.length() > MAX_THUMBNAIL_BYTES {
+        return Ok(None);
+    }
     let bytes = peer
         .read_manifest(&commit.manifest)
         .await
@@ -205,8 +223,11 @@ async fn write(
     if !may_edit {
         return Err(MAY_NOT_EDIT.to_owned());
     }
+    if picture.len() as u64 + HEADER_ROOM > MAX_THUMBNAIL_BYTES {
+        return Err(TOO_LARGE.to_owned());
+    }
     let content = ThumbnailContent::new(header, picture);
-    let thumbnail = match named(shared, block) {
+    let thumbnail = match named(peer, shared, block).await {
         Some(thumbnail) => thumbnail,
         None => {
             // A define under edits not saved would lose to them: the live preview shows

@@ -26,7 +26,7 @@ pub use organization::{
     unfiled_of,
 };
 pub use thumbnail::{
-    NestedSource, THUMBNAIL_PIXELS, ThumbnailContent, ThumbnailFile, ThumbnailHeader, ThumbnailOp,
+    MAX_THUMBNAIL_BYTES, NestedSource, THUMBNAIL_PIXELS, ThumbnailContent, ThumbnailFile, ThumbnailHeader, ThumbnailOp,
 };
 pub use profile::{DESKTOP_EDITOR, FILES_EDITOR, RecentBlock, Recents, WORKSPACE_EDITOR};
 pub use settings::{
