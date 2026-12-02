@@ -21,7 +21,8 @@ use beui::{
 use beui::{Color, Pos2, vec2};
 use beui::{FillRule, LineCap, LineJoin, Path, Stroke};
 use beui::{Overflow, TextLayout, WrapAt};
-use beui::{Window, WindowHandle};
+use beui::WindowHandle;
+use beui::unstyled::Window;
 use beui::{WindowPlacement, WindowRole};
 
 const SWATCH: f32 = 72.0;

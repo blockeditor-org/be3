@@ -25,7 +25,8 @@ use beui_view::types::input::PointerId;
 use beui_view::types::window::{WindowId, WindowPlacement, WindowReport};
 use beui_view::types::{AboveEmbeds, Align, Align2, Color, Direction, LayerLevel, Placement, PointerPress};
 use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2, vec2};
-use beui_view::window::{Window, WindowHandle};
+use beui_components_unstyled::Window;
+use beui_view::window::WindowHandle;
 
 use beui_dock::{
     BarAutoHide, DockBarControl, DockBarDriver, DockBarMove, DockDragStage, DockRequest, bar_menu,

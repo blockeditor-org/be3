@@ -54,9 +54,8 @@ use beui_view::types::{Area, Claim, HitRegion, TouchDrags};
 use beui_view::types::{CanvasArrangement, Direction};
 use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2, pos2, vec2};
-use beui_view::window::{
-    Window, WindowHandle, opens_windows, set_work_area, use_window, window_origin,
-};
+use beui_components_unstyled::Window;
+use beui_view::window::{WindowHandle, opens_windows, set_work_area, use_window, window_origin};
 
 pub use bars::DockBarBandHandle;
 pub(crate) use bars::{BarCovers, BarFloats};

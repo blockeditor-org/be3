@@ -130,9 +130,9 @@ owner just writes `open` false. `ModalSheet` leaves this
 way; a `Modal` and a `Window` show and go at once, with no motion of their own.
 
 Whatever an overlay is opened from can hear whether any is open beneath it:
-provide an `OverlaysWithin` and read `any()`. Every unstyled `Overlay` built
-under it counts while it is open and not `Inert` (a base one, and a `Window`, never
-count), and stops counting when it closes or
+provide an `OverlaysWithin` and read `any()`. Every unstyled `Overlay` and
+`Window` built under it counts while it is open and not `Inert` (a base one never
+counts), and stops counting when it closes or
 goes away with its opener. One made inside another's reach counts as one
 open overlay in it while any of its own is open, so they nest. A dock bar's hidden band stays out this way while a
 menu or panel from the bar is up (guides/beui/docking.md, hidden bands).

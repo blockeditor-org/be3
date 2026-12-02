@@ -17,6 +17,9 @@ use crate::types::Rect;
 use crate::types::WindowId;
 use crate::types::WindowSpec;
 
+/// A layer over the document: placed against `anchor`, shown while `open`, making inert beneath
+/// it what `inert_below` says. A mechanism: it reports what it hears and decides nothing
+/// (unstyled's `Overlay` puts the layer policy over it).
 #[component]
 pub fn Overlay(
     anchor: Prop<OverlayAnchor>,
@@ -33,11 +36,12 @@ pub fn Overlay(
     /// Keeps Tab inside it and makes it a key boundary.
     #[prop(default = true)]
     contains_focus: Prop<bool>,
-    #[prop(default = None)] shown_in: Prop<Option<WindowId>>,
+    /// Which of the document's windows it draws in, else the one it is built in.
+    #[prop(default = None)]
+    shown_in: Prop<Option<WindowId>>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
     pointer: Option<NodeRef>,
     #[prop(default = 0.0)] beak: Prop<f32>,
-    #[prop(default = None)] window: Prop<Option<WindowSpec>>,
     /// Whether the layer is open, its content built and shown. Built afresh each time it opens
     /// and dropped when it closes.
     open: Prop<bool>,
@@ -50,6 +54,109 @@ pub fn Overlay(
     on_closed_with_parent: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
+    layer(Layer {
+        anchor,
+        placement,
+        bounds,
+        inert_below,
+        takes_input,
+        level,
+        contains_focus,
+        shown_in,
+        trigger,
+        pointer,
+        beak,
+        window: Prop::Static(None),
+        open,
+        on_escape,
+        on_press_outside,
+        on_closed_with_parent,
+        content,
+    })
+}
+
+/// A layer that a host may show as a window of its own: an `Overlay` given `window` (its spec,
+/// `None` while it is an overlay in its window). What unstyled's `Window` shows through; it takes
+/// the base `Overlay`'s props and means the same by them.
+#[component]
+pub fn WindowLayer(
+    anchor: Prop<OverlayAnchor>,
+    #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
+    #[prop(default = InertBelow::Everything)] inert_below: Prop<InertBelow>,
+    #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
+    #[prop(default = true)] contains_focus: Prop<bool>,
+    #[prop(default = None)] shown_in: Prop<Option<WindowId>>,
+    pointer: Option<NodeRef>,
+    #[prop(default = 0.0)] beak: Prop<f32>,
+    /// The window of its own a host shows it as, `None` while it is an overlay in its window.
+    window: Prop<Option<WindowSpec>>,
+    open: Prop<bool>,
+    on_escape: Callback<(), bool>,
+    on_press_outside: Callback<bool>,
+    on_closed_with_parent: Callback<()>,
+    #[prop(children)] content: BuildFn<NodeId>,
+) -> NodeId {
+    layer(Layer {
+        anchor,
+        placement,
+        bounds: Prop::Static(None),
+        inert_below,
+        takes_input: Prop::Static(true),
+        level,
+        contains_focus,
+        shown_in,
+        trigger: Prop::Static(None),
+        pointer,
+        beak,
+        window,
+        open,
+        on_escape,
+        on_press_outside,
+        on_closed_with_parent,
+        content,
+    })
+}
+
+struct Layer {
+    anchor: Prop<OverlayAnchor>,
+    placement: Prop<Placement>,
+    bounds: Prop<Option<Rect>>,
+    inert_below: Prop<InertBelow>,
+    takes_input: Prop<bool>,
+    level: Prop<LayerLevel>,
+    contains_focus: Prop<bool>,
+    shown_in: Prop<Option<WindowId>>,
+    trigger: Prop<Option<NodeRef>>,
+    pointer: Option<NodeRef>,
+    beak: Prop<f32>,
+    window: Prop<Option<WindowSpec>>,
+    open: Prop<bool>,
+    on_escape: Callback<(), bool>,
+    on_press_outside: Callback<bool>,
+    on_closed_with_parent: Callback<()>,
+    content: BuildFn<NodeId>,
+}
+
+fn layer(layer: Layer) -> NodeId {
+    let Layer {
+        anchor,
+        placement,
+        bounds,
+        inert_below,
+        takes_input,
+        level,
+        contains_focus,
+        shown_in,
+        trigger,
+        pointer,
+        beak,
+        window,
+        open,
+        on_escape,
+        on_press_outside,
+        on_closed_with_parent,
+        content,
+    } = layer;
     let open = create_memo(move || open.get());
     let backdrop = OverlayBackdrop {
         color: create_signal(Color::TRANSPARENT),

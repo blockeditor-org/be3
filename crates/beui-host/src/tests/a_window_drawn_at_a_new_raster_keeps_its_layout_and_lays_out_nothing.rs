@@ -1,6 +1,7 @@
 use super::*;
 use crate::primitives::Text;
-use crate::{Window, WindowHandle};
+use crate::unstyled::Window;
+use crate::WindowHandle;
 use crate::{WindowId, WindowReport};
 
 #[derive(Debug, PartialEq)]

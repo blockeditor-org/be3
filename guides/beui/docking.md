@@ -416,8 +416,11 @@ tab keyed by `TabId` or `u64` carries it (`dock.tab.<tab>.close`). `DockHost`'s 
 ## Windows and window hosts
 
 A program has one `Document`, one reactive graph and one focus, but may show several top-level
-windows. The code is `beui-core/src/window.rs` and `window/`; the component is `beui::Window`
-(`beui-view/src/window.rs`).
+windows. The code is `beui-core/src/window.rs` and `window/`; the component is
+`beui::unstyled::Window` (`beui-components-unstyled/src/window.rs`), which shows through the base
+`WindowLayer` (an `Overlay` a host may show as a window of its own). The mechanisms it uses are
+beui-view's `window` module: `WindowHandle` and `use_window` (the window something is built in),
+`opens_windows`, `placed_windows`, `locked`, `clear_window`.
 
 - **Output**: `FrameOutput::windows` holds a `WindowOutput` per window (`WindowId::MAIN` first)
   with its own layers, damage and pixels per point; what happens once per program stays on

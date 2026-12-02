@@ -2,7 +2,8 @@ use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::unstyled::Scroll;
-use crate::{HostPlacement, Window, WindowHandle, WindowId, WindowPlacement};
+use crate::unstyled::Window;
+use crate::{HostPlacement, WindowHandle, WindowId, WindowPlacement};
 
 const MARKER: Color32 = Color32::from_rgb(200, 10, 30);
 

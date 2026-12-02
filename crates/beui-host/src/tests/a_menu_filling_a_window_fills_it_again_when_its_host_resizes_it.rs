@@ -2,7 +2,8 @@ use super::*;
 use crate::Dismiss;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::{Window, WindowHandle, WindowId, WindowReport};
+use crate::unstyled::Window;
+use crate::{WindowHandle, WindowId, WindowReport};
 use beui::layer::{OverlayAnchor, Placement};
 
 #[test]

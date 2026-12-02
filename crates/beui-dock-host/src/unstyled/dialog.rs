@@ -9,7 +9,8 @@ use beui_view::reactive::*;
 use beui_view::types::PointerPress;
 use beui_view::types::{Dismiss, Placement};
 use beui_view::types::{Pos2, Rect, Vec2};
-use beui_view::window::{Window, WindowAnchor, WindowHandle, opens_windows};
+use beui_components_unstyled::{Window, WindowAnchor};
+use beui_view::window::{WindowHandle, opens_windows};
 
 use super::{DockState, State, TabId};
 use beui_dock::DockMode;
