@@ -22,5 +22,6 @@ fn a_value_changed_in_place_reaches_the_block_as_an_edit() {
         12,
         "the block holds the new value"
     );
-    assert!(says(&test, "12"), "the view shows it");
+    test.run();
+    assert!(row_says(&test, COUNT, "12"), "the view shows it");
 }
