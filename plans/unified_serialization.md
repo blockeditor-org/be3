@@ -1,6 +1,6 @@
 # One serialization format, ready to freeze
 
-Depends on: none. Step 7 depends on plans/host_as_platform_adapter.md, step 5 (the block stack
+Depends on: none. Step 8 depends on plans/host_as_platform_adapter.md, step 5 (the block stack
 as an instance the root guest spawns), which redraws the hops ops take.
 
 be3 encodes what it saves and sends in several ways, each defined in its own place: WIT
@@ -148,7 +148,7 @@ became permanent at the first freeze is done, the rest is below.
      gives "an undecodable register keeps its bytes".
    - **Collaboration**: an older peer receiving an edit it does not know keeps it in the
      journal and relays it without applying it, and locks the document; relays forwarding
-     payloads unopened (step 7) treat the key's flags as opaque.
+     payloads unopened (step 8) treat the key's flags as opaque.
    - **Marks' values** (decided): be-lib-sequence's marks.rs already holds a designed value,
      `enum Value { Bool, Int, Text }`, not a `serde_json::Value`, so it becomes an open
      `Schema` enum, and the format gets no dynamic value.
@@ -190,7 +190,7 @@ became permanent at the first freeze is done, the rest is below.
      be-wasm-schema;
    - **worlds**: what each kind of guest imports and exports, named;
    - **`@since` and `@unstable`** as `#[since(..)]` and `#[unstable(..)]`, recorded in the
-     lockfile, for the version negotiation step 8 builds and for parts freezing leaves out;
+     lockfile, for the version negotiation step 9 builds and for parts freezing leaves out;
    - **names independent of Rust**, derived from identifiers by fixed rules, for the generated
      description;
    - **shared ids in one place**, as `be3:shared` is.
@@ -215,8 +215,8 @@ became permanent at the first freeze is done, the rest is below.
    the lockfile, not hashes of names; the stack's types are used directly, so `with`,
    `encodings`, `lenient`, `inline` and `be_wasm_ops::wire`'s byte encodings go.
    Converted: `be3:stack` and `be3:root` (be-wasm-stack-api, be-wasm-root-api), their enums
-   closed since the root guest, the stack's instance and the host are one build; the ids
-   `be3:shared` gives the protocols still in WIT are `be_wasm_ops::ids` in Rust.
+   closed for now (step 6 opens them); the ids `be3:shared` gives the protocols still in WIT
+   are `be_wasm_ops::ids` in Rust.
    Rewrite the decisions that describe today's protocols when this lands:
    decisions/guest_calls_are_async_ops_except_local_ones.md (marked superseded),
    decisions/server_protocol_is_unversioned.md (postcard over ops frames) and
@@ -226,13 +226,26 @@ became permanent at the first freeze is done, the rest is below.
    Cap'n Proto do) stays possible later, since the format is ours; compression wins size back
    (plans/deferred/compression.md). The GPU is not in this plan: it is wasi:webgpu in the
    canonical ABI (plans/be3_gpu_is_wasi_webgpu.md, plans/a_component_model_boundary.md).
-6. **The rest.** bincode (tabletop) and remaining postcard. JSON for files people
+6. **Opening the protocols' enums.** Step 5 converts every enum closed, as WIT's were; this
+   pass opens them (a `#[schema(unknown)] Other(UnknownVariant)` case), since hosts, apps,
+   type modules and servers ship separately, and handles `Other` wherever one is matched:
+   an unknown request is refused, an unknown event or key ignored, an unknown state shown as
+   the nearest known one, never a panic. What opens: everything the host sends an app or a
+   type module, and every request one makes; `Key`, since new keys appear; and every enum of
+   `be3:stack` and `be3:root` (`SyncState`, `NewAccount`, `PanMode`, `Shown`, `ShownPreview`,
+   `CoreCommand`; `PowerAction`, `Refusal`, `SetAside`, `CoreWait`, `OrganizationsListed`,
+   `DiscardReason`, `InvitationState`, `MemberRole`, `ContactMismatch`, `ShareAccess`,
+   `CoreSecret`, `CoreCommand`, `SecretCommand`, `FileDrag`), which nothing may rely on
+   shipping as one build. What stays closed: small fixed sets, the modifier-like flags and
+   be-lib-ui-types' geometry and IME enums. Commit c6d05b3a2 on claude/serialization-convert
+   opened `be3:stack` and `be3:root` once, and was reverted until this pass.
+7. **The rest.** bincode (tabletop) and remaining postcard. JSON for files people
    edit and tools' output stays.
-7. **Transport.** Encode straight into a guest's memory (through `cabi_realloc`, sized by
+8. **Transport.** Encode straight into a guest's memory (through `cabi_realloc`, sized by
    `encoded_len`), decode borrowed in the guest, and forward payloads unopened at hops that only
    relay; measure first which of these matter. The host never decodes in place from memory a
    guest can write while it reads.
-8. **Freezing, when the user asks.** Before the first freeze, since each is permanent after it:
+9. **Freezing, when the user asks.** Before the first freeze, since each is permanent after it:
    - the outer message every top-level value (a stored document's root, a protocol message) is
      a field of, so a root can migrate as a field does, and which changes every top-level
      encoding;
