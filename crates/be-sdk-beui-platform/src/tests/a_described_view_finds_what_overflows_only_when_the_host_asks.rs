@@ -45,7 +45,12 @@ fn a_described_view_finds_what_overflows_only_when_the_host_asks() {
     .hooked(move |context| {
         seen.set(seen.get() || context.wants_overflows() || context.automated());
     });
-    let windows = Rc::clone(shown.reported.as_ref().expect("the program reports its windows"));
+    let windows = Rc::clone(
+        shown
+            .reported
+            .as_ref()
+            .expect("the program reports its windows"),
+    );
     let mut surface = launched(
         &EditorHost::default(),
         Counting {
