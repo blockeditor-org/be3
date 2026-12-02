@@ -87,7 +87,7 @@ interface server {
         /// (`block-summary.entry`). Needs View on `entry`. Followed, the
         /// connection hears `tree-advanced` as the tree advances.
         tree(tree-query),
-        /// The block's history (`history-page`), whole or, from the sequence
+        /// The block's history (`history-page`), whole or, after the cursor
         /// a listing answered (`since`), what changed of it since: a history
         /// listed again as each commit lands costs what changed, not all of
         /// it. Needs View on the block, as either.
@@ -306,18 +306,21 @@ interface server {
 
     record history-query {
         block: block-id,
-        since: option<u64>,
+        /// The cursor of the last page read (`history-page.cursor`).
+        since: option<list<u8>>,
     }
 
     /// A block's history as read: `whole`, every entry of it, newest first;
-    /// else what changed since the sequence asked from, the entries added
+    /// else what changed since the cursor asked after, the entries added
     /// and the commits removed (one added and removed since is only among
-    /// those removed). A `since` the server no longer keeps the changes after
-    /// (it keeps a block's last few hundred), or one it never answered, is
-    /// answered whole. `sequence` is asked from next, and `head` is the
-    /// block's head as read, which every entry's `head` marks.
+    /// those removed). `cursor` is opaque, asked after next: a cursor the
+    /// server no longer keeps the changes after (it keeps a block's last few
+    /// hundred), or one of another server, of the database before a restore,
+    /// or of the block before it was forgotten and made again, is answered
+    /// whole. `head` is the block's head as read, which every entry's `head`
+    /// marks.
     record history-page {
-        sequence: u64,
+        cursor: list<u8>,
         whole: bool,
         entries: list<history-entry>,
         removed: list<commit-id>,

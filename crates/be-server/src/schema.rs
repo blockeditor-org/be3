@@ -6,6 +6,11 @@ pub fn initialize(connection: &Connection) -> Result<(), ServerError> {
     connection.pragma_update(None, "foreign_keys", true)?;
     be_block_sqlite_schema::use_wal(connection)?;
     be_block_sqlite_schema::ensure(connection, SCHEMA)?;
+    connection.execute(
+        "INSERT INTO database_instance (id) SELECT randomblob(16)
+         WHERE NOT EXISTS (SELECT 1 FROM database_instance)",
+        [],
+    )?;
     Ok(())
 }
 
@@ -351,23 +356,35 @@ const SCHEMA: &str = "
         PRIMARY KEY (organization_id, block_id, commit_id)
     );
 
-    -- Each commit added to a block's history or thinned from it, in order, which a listing
-    -- of the history asks for after the sequence it last read (`history-query.since`). A
-    -- block keeps its last `HISTORY_CHANGES`; `history_floors` is the last sequence let go.
+    -- Each commit added to a block's history or thinned from it, numbered by the block's
+    -- own count (`block_histories.last`), which a listing of the history asks after
+    -- (`history-query.since`). A block keeps its last `HISTORY_CHANGES`.
     CREATE TABLE history_changes (
-        seq             INTEGER PRIMARY KEY AUTOINCREMENT,
-        organization_id TEXT NOT NULL,
-        block_id        TEXT NOT NULL,
-        commit_id       TEXT NOT NULL,
-        removed         INTEGER NOT NULL CHECK (removed IN (0, 1))
-    );
-    CREATE INDEX history_changes_by_block ON history_changes (organization_id, block_id, seq);
-
-    CREATE TABLE history_floors (
         organization_id TEXT NOT NULL,
         block_id        TEXT NOT NULL,
         seq             INTEGER NOT NULL,
+        commit_id       TEXT NOT NULL,
+        removed         INTEGER NOT NULL CHECK (removed IN (0, 1)),
+        PRIMARY KEY (organization_id, block_id, seq)
+    );
+
+    -- A block's count of history changes: `generation`, random, made with the row, so a
+    -- block forgotten and made again under its id names none of its old changes; `last`,
+    -- the newest change; `floor`, the newest let go.
+    CREATE TABLE block_histories (
+        organization_id TEXT NOT NULL,
+        block_id        TEXT NOT NULL,
+        generation      BLOB NOT NULL,
+        last            INTEGER NOT NULL,
+        floor           INTEGER NOT NULL,
         PRIMARY KEY (organization_id, block_id)
+    );
+
+    -- This database, random, made anew when it is restored from a backup (`backup::restore`):
+    -- a history cursor names it, so one from another server, or from before a restore, is
+    -- answered whole.
+    CREATE TABLE database_instance (
+        id BLOB NOT NULL
     );
 
     CREATE TABLE commit_objects (

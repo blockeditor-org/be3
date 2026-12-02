@@ -970,11 +970,16 @@ through another tree's change sequence stops at the next block of its own;
 guides/blocks/keys.md). Each budget, with the largest summary and
 `FRAME_ENVELOPE_BYTES`, is held under `MAX_FRAME_BYTES` by a const assertion.
 `query.history` answers every entry kept at once when asked whole; asked
-`since` the `sequence` a listing answered, it answers only the commits added
-and thinned since (`history_changes`, the block's last `HISTORY_CHANGES`; one
-asking from before those, or from a sequence never answered, is answered
-whole), behind the same View check. `Peer::history` keeps the last listing of
-up to `LISTED_HISTORIES` blocks and asks after it. Code that walks a block's references must stay linear at `MAX_REFERENCES`:
+`since` the opaque `cursor` a listing answered, it answers only the commits
+added and thinned since, behind the same View check. Each block numbers its own
+changes (`block_histories`, `history_changes`, its last `HISTORY_CHANGES` kept),
+so a cursor says nothing of other blocks; a cursor also names the database
+(`database_instance`, made anew by `backup::restore`) and the block's random
+`generation` (made anew when a forgotten block is made again), and one that
+does not match, or is from before the changes kept, is answered whole.
+`Peer::history` keeps the last listing of up to `LISTED_HISTORIES` blocks
+(letting go of the least recently listed), lays a page of changes only over
+the listing it was asked after, and forgets them all on `attach` and `detach`. Code that walks a block's references must stay linear at `MAX_REFERENCES`:
 `BlockGraph::set_references`, `relinked`, `ReferenceChange::apply`, the
 hub's `Links::hold` (`BlockGraph::refers`) and be-host-stack's `Graph::holds_in` use sets, not
 `Vec::contains`.
