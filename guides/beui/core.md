@@ -403,7 +403,8 @@ them:
   the second leaves more reactive values alive. Its seeds and steps are
   compiled in: `./scripts/buck test -c beui.fuzz_seeds=60 -c
   beui.fuzz_steps=400 //crates/beui-demo:test -- --test-arg --nocapture
-  seeded_input` runs it longer than verify's few seeds.
+  seeded_input` runs it longer than verify's few seeds, and `-c
+  beui.fuzz_seed=N` replays the one seed a failure names.
 
 ## Cores
 

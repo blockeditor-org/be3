@@ -4,19 +4,17 @@ use beui::input::{
     TouchId, TouchPhase,
 };
 
-/// How many seeds and how many inputs each a run tries: a few, within a test's time, unless
+/// Which seeds a run tries and how many inputs each: a few, within a test's time, unless
 /// `BEUI_FUZZ_SEEDS` and `BEUI_FUZZ_STEPS` ask for more when it is compiled (a long run by
-/// hand: beui-demo's BUCK sets them from `-c beui.fuzz_seeds=N -c beui.fuzz_steps=M`).
-fn budget() -> (u64, usize) {
-    let read = |value: Option<&str>, default: u64| {
-        value
-            .and_then(|value| value.parse().ok())
-            .unwrap_or(default)
-    };
-    (
-        read(option_env!("BEUI_FUZZ_SEEDS"), 2),
-        read(option_env!("BEUI_FUZZ_STEPS"), 80) as usize,
-    )
+/// hand: beui-demo's BUCK sets them from `-c beui.fuzz_seeds=N -c beui.fuzz_steps=M`), or
+/// `BEUI_FUZZ_SEED` (`-c beui.fuzz_seed=N`) names the one seed to replay.
+fn budget() -> (std::ops::RangeInclusive<u64>, usize) {
+    let read = |value: Option<&str>| value.and_then(|value| value.parse::<u64>().ok());
+    let steps = read(option_env!("BEUI_FUZZ_STEPS")).unwrap_or(80) as usize;
+    match read(option_env!("BEUI_FUZZ_SEED")) {
+        Some(seed) => (seed..=seed, steps),
+        None => (1..=read(option_env!("BEUI_FUZZ_SEEDS")).unwrap_or(2), steps),
+    }
 }
 
 /// Drives the whole demo with input drawn from `seed`, as a person at a window gives it:
@@ -28,11 +26,18 @@ fn budget() -> (u64, usize) {
 #[test]
 fn seeded_input_keeps_the_demo_painting_settled_and_deterministic() {
     beui::native::verify_paint(true);
+    // A panic in a frame aborts the wasm test, so it says which frame of which seed and run.
+    let reported = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        let (seed, run, frame) = AT.get();
+        eprintln!("in frame {frame} of seed {seed}'s run {run}");
+        reported(panic);
+    }));
     let (seeds, steps) = budget();
-    for seed in 1..=seeds {
-        let first = run(seed, steps);
+    for seed in seeds {
+        let first = run(seed, 1, steps);
         let live = beui::reactive::live_values();
-        let second = run(seed, steps);
+        let second = run(seed, 2, steps);
         assert_eq!(
             beui::reactive::live_values(),
             live,
@@ -242,8 +247,13 @@ fn trace(output: &beui::native::FrameOutput) -> Traced {
     }
 }
 
+thread_local! {
+    /// The seed, run and frame being drawn.
+    static AT: std::cell::Cell<(u64, u32, usize)> = const { std::cell::Cell::new((0, 0, 0)) };
+}
+
 /// The frames a run of the inputs `seed` draws.
-fn run(seed: u64, steps: usize) -> Vec<Traced> {
+fn run(seed: u64, run: u32, steps: usize) -> Vec<Traced> {
     let mut input = Seeded(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let mut test = demo(SIZES[0]);
     let mut traced = Vec::new();
@@ -251,6 +261,7 @@ fn run(seed: u64, steps: usize) -> Vec<Traced> {
     let mut pointer = pos2(0.0, 0.0);
     let mut targets: Vec<beui::Rect> = Vec::new();
     let mut frame = |test: &mut DocumentTest, inputs: Vec<Raw>, targets: &mut Vec<beui::Rect>| {
+        AT.set((seed, run, traced.len()));
         let output = test.frame(inputs);
         let shown = trace(&output);
         *targets = shown
