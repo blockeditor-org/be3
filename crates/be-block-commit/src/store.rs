@@ -18,25 +18,57 @@ pub struct CommitStore<S> {
     decoded: Mutex<Decoded>,
 }
 
-/// At most `DECODED` commits, the oldest let go first.
+/// Decoded commits of at most `DECODED_BYTES` in all (`decoded_size`), the oldest let go first.
 #[derive(Default)]
 struct Decoded {
-    commits: HashMap<CommitId, Commit>,
+    commits: HashMap<CommitId, (Commit, usize)>,
     order: VecDeque<CommitId>,
+    bytes: usize,
 }
 
-/// How many decoded commits a store keeps: a few hundred bytes each.
-const DECODED: usize = 16_384;
+/// How many bytes of decoded commits a store keeps. Most commits take a few hundred, but one
+/// may carry up to 64 KiB of metadata and a quarter of a million references.
+const DECODED_BYTES: usize = 32 << 20;
+
+/// The largest commit kept decoded: one larger is read from the vault each time.
+const DECODED_COMMIT_BYTES: usize = 256 << 10;
+
+/// About how much memory `commit` takes decoded.
+fn decoded_size(commit: &Commit) -> usize {
+    let kind = match &commit.kind {
+        crate::CommitKind::Bookmark(name) | crate::CommitKind::Snapshot(name) => name.len(),
+        _ => 0,
+    };
+    std::mem::size_of::<Commit>()
+        + commit.parents.len() * std::mem::size_of::<CommitId>()
+        + commit.references.len() * std::mem::size_of::<Uuid>()
+        + commit.metadata.len()
+        + kind
+}
 
 impl Decoded {
     fn keep(&mut self, id: CommitId, commit: &Commit) {
-        if self.commits.insert(id, commit.clone()).is_none() {
-            self.order.push_back(id);
+        let size = decoded_size(commit);
+        if size > DECODED_COMMIT_BYTES || self.commits.contains_key(&id) {
+            return;
         }
-        while self.order.len() > DECODED {
-            if let Some(oldest) = self.order.pop_front() {
-                self.commits.remove(&oldest);
+        self.commits.insert(id, (commit.clone(), size));
+        self.order.push_back(id);
+        self.bytes += size;
+        while self.bytes > DECODED_BYTES {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            if let Some((_, size)) = self.commits.remove(&oldest) {
+                self.bytes -= size;
             }
+        }
+    }
+
+    fn forget(&mut self, id: CommitId) {
+        if let Some((_, size)) = self.commits.remove(&id) {
+            self.bytes -= size;
+            self.order.retain(|kept| *kept != id);
         }
     }
 }
@@ -63,23 +95,34 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(id)
     }
 
-    /// Commit `id`, which the vault must hold: decoded once, then kept (`decoded`). A commit
-    /// the vault lets go of is not read from here (`try_get` asks the vault whether it holds it).
+    /// Commit `id`, which the vault must hold: decoded once, then kept (`decoded`) while the
+    /// vault holds it.
     pub fn get(&self, id: CommitId) -> Result<Commit, StoreError> {
-        if let Some(commit) = self.decoded().commits.get(&id) {
-            return Ok(commit.clone());
+        match self.try_get(id)? {
+            Some(commit) => Ok(commit),
+            // The vault's own error for what it does not hold.
+            None => self.vault.get_value(id.hash()),
+        }
+    }
+
+    /// Commit `id`, or none where the vault does not hold it: one the vault let go of is never
+    /// answered from what was decoded of it.
+    pub fn try_get(&self, id: CommitId) -> Result<Option<Commit>, StoreError> {
+        if !self.has(id)? {
+            self.decoded().forget(id);
+            return Ok(None);
+        }
+        let kept = self
+            .decoded()
+            .commits
+            .get(&id)
+            .map(|(commit, _)| commit.clone());
+        if let Some(commit) = kept {
+            return Ok(Some(commit));
         }
         let commit: Commit = self.vault.get_value(id.hash())?;
         self.decoded().keep(id, &commit);
-        Ok(commit)
-    }
-
-    pub fn try_get(&self, id: CommitId) -> Result<Option<Commit>, StoreError> {
-        if self.has(id)? {
-            self.get(id).map(Some)
-        } else {
-            Ok(None)
-        }
+        Ok(Some(commit))
     }
 
     pub fn parents_of(&self, id: CommitId) -> Result<Vec<CommitId>, StoreError> {

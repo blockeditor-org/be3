@@ -150,6 +150,10 @@ mod a_guest_makes_only_its_own_shell_and_it_goes_when_the_guest_does;
 mod a_guest_sees_no_members_or_settings_and_leaves_with_its_last_grant;
 mod a_head_another_account_made_up_leaves_the_log_writable;
 mod a_history_listed_again_as_commits_arrive_is_the_whole_history;
+mod a_held_history_is_walked_afresh_once_its_block_is_forgotten;
+mod a_held_history_lists_a_commit_fetched_after_a_listing_missed_it;
+mod a_held_history_lists_again_what_a_head_moved_away_from_and_back_to;
+mod a_held_history_lists_both_sides_of_a_merge;
 mod a_host_and_a_member_whose_access_comes_from_above_meet;
 mod a_host_change_held_during_a_join_and_older_than_its_answer_is_dropped;
 mod a_join_dropped_unanswered_holds_none_of_its_sessions_events;
@@ -590,6 +594,86 @@ fn told_keys_changed(events: &mut tokio::sync::broadcast::Receiver<crate::Event>
             Err(_) => return false,
         }
     }
+}
+
+/// A local account's peer (`Peer::local`), with no server: its history is the one it holds.
+fn local_peer_with(
+    account: Uuid,
+    organization: Uuid,
+    refs: &refs::RefsDb,
+    store: &MemoryStore,
+) -> Peer<MemoryStore> {
+    Peer::local(
+        PeerConfig::new("", identity("local@example.com"), Credentials::Header)
+            .chunker(ChunkerConfig::SMALL)
+            .refs(refs.clone()),
+        account,
+        organization,
+        store.clone(),
+    )
+    .unwrap()
+}
+
+fn local_peer_on(store: &MemoryStore) -> Peer<MemoryStore> {
+    local_peer_with(
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        &refs::RefsDb::memory(),
+        store,
+    )
+}
+
+fn local_peer() -> Peer<MemoryStore> {
+    local_peer_on(&MemoryStore::new())
+}
+
+/// Saves each of `words` into the text `block` in turn, on from `head`: the commits made.
+async fn saved_from(
+    peer: &Peer<MemoryStore>,
+    block: Uuid,
+    mut head: Option<be_block_commit::CommitId>,
+    words: &[&str],
+) -> Vec<be_block_commit::CommitId> {
+    let mut commits = Vec::new();
+    for word in words {
+        let Ok(Saved::Published(commit)) = peer.save(block, &TextBlock::of(*word), head).await
+        else {
+            panic!("a local commit was not final");
+        };
+        head = Some(commit);
+        commits.push(commit);
+    }
+    commits
+}
+
+/// Saves each of `words` into the new text `block` in turn: the commits made.
+async fn saved(
+    peer: &Peer<MemoryStore>,
+    block: Uuid,
+    words: &[&str],
+) -> Vec<be_block_commit::CommitId> {
+    saved_from(peer, block, None, words).await
+}
+
+/// The block's history as `peer` lists it: each commit, and whether it is the head.
+async fn listed(peer: &Peer<MemoryStore>, block: Uuid) -> Vec<(be_block_commit::CommitId, bool)> {
+    peer.history(block)
+        .await
+        .unwrap()
+        .iter()
+        .map(|entry| (entry.commit, entry.head))
+        .collect()
+}
+
+/// `commits`, oldest first, with `head` marked: a history as `listed` lists it.
+fn marked(
+    commits: &[be_block_commit::CommitId],
+    head: be_block_commit::CommitId,
+) -> Vec<(be_block_commit::CommitId, bool)> {
+    commits
+        .iter()
+        .map(|commit| (*commit, *commit == head))
+        .collect()
 }
 
 async fn workspace(peer: &Peer<MemoryStore>, name: &str) -> Uuid {

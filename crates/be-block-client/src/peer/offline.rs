@@ -211,8 +211,11 @@ impl<S: ObjectStore> Peer<S> {
             .held_histories
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !histories.contains_key(&block) && histories.len() >= HELD_HISTORIES {
+            histories.clear();
+        }
         let held = histories.entry(block).or_default();
-        if held.head == head {
+        if held.head == head && held.missing.is_empty() {
             return Ok(held.entries.clone());
         }
         // Each commit after its parents (a walk that puts a commit down once every parent it
@@ -220,7 +223,11 @@ impl<S: ObjectStore> Peer<S> {
         let mut added = Vec::new();
         // A commit missing here is looked for again by the next walk: it may be fetched since.
         let mut missing = HashSet::new();
-        let mut stack: Vec<(CommitId, bool)> = head.into_iter().map(|id| (id, false)).collect();
+        let mut stack: Vec<(CommitId, bool)> = head
+            .into_iter()
+            .chain(held.missing.drain())
+            .map(|id| (id, false))
+            .collect();
         while let Some((id, parents_down)) = stack.pop() {
             if held.done.contains(&id) || missing.contains(&id) {
                 continue;
@@ -249,34 +256,56 @@ impl<S: ObjectStore> Peer<S> {
                 head: false,
             });
         }
-        // What the head reaches, of what any walk put down: a head moved back (another device's
-        // history taking over) leaves out what it does not reach.
-        let mut reached = HashSet::new();
-        let mut queue: Vec<CommitId> = head.into_iter().collect();
-        let parents: HashMap<CommitId, &[CommitId]> = held
-            .entries
-            .iter()
-            .chain(&added)
-            .map(|entry| (entry.commit, entry.parents.as_slice()))
-            .collect();
-        while let Some(id) = queue.pop() {
-            if reached.insert(id)
-                && let Some(parents) = parents.get(&id)
-            {
-                queue.extend(parents.iter().copied());
-            }
-        }
-        let mut entries: Vec<be_block_protocol::HistoryEntry> = held
+        // What the head reaches, of what any walk put down, each after its parents in the order
+        // a walk from the head puts them down: a head moved back (another device's history
+        // taking over) leaves out what it does not reach, and the order is a fresh walk's
+        // whichever walk found each commit.
+        let mut known: HashMap<CommitId, be_block_protocol::HistoryEntry> = held
             .entries
             .drain(..)
             .chain(added)
-            .filter(|entry| reached.contains(&entry.commit))
-            .map(|entry| be_block_protocol::HistoryEntry {
-                head: Some(entry.commit) == head,
-                ..entry
+            .map(|entry| (entry.commit, entry))
+            .collect();
+        let mut entries: Vec<be_block_protocol::HistoryEntry> = Vec::new();
+        let mut visited = HashSet::new();
+        let mut stack: Vec<(CommitId, bool)> = head.into_iter().map(|id| (id, false)).collect();
+        while let Some((id, parents_down)) = stack.pop() {
+            if parents_down {
+                if let Some(entry) = known.remove(&id) {
+                    entries.push(be_block_protocol::HistoryEntry {
+                        head: Some(entry.commit) == head,
+                        ..entry
+                    });
+                }
+                continue;
+            }
+            if !visited.insert(id) {
+                continue;
+            }
+            let Some(entry) = known.get(&id) else {
+                continue;
+            };
+            stack.push((id, true));
+            stack.extend(
+                entry
+                    .parents
+                    .iter()
+                    .filter(|parent| !visited.contains(*parent))
+                    .map(|parent| (*parent, false)),
+            );
+        }
+        entries.sort_by_key(|entry| entry.time);
+        // Only what is listed stops a later walk: a commit left out here (the head moved off
+        // it) is walked again should the head move back.
+        held.done = entries.iter().map(|entry| entry.commit).collect();
+        // Only what is still missing from what the head reaches is looked for again.
+        held.missing = missing
+            .into_iter()
+            .filter(|id| {
+                Some(*id) == head
+                    || entries.iter().any(|entry| entry.parents.contains(id))
             })
             .collect();
-        entries.sort_by_key(|entry| entry.time);
         held.entries = entries;
         held.head = head;
         Ok(held.entries.clone())
@@ -1313,7 +1342,9 @@ impl<S: ObjectStore> Peer<S> {
                 && summary.parent == Some(BlockParent::Root)
                 && !keep(summary.id)
             {
-                forgotten += self.refs.forget(&self.refs.below(summary.id))?;
+                let blocks = self.refs.below(summary.id);
+                self.forget_held_histories(blocks.iter().copied());
+                forgotten += self.refs.forget(&blocks)?;
             }
         }
         Ok(forgotten)
@@ -1322,7 +1353,20 @@ impl<S: ObjectStore> Peer<S> {
     pub fn forget_cached(&self, block: Uuid) -> Result<usize, ClientError> {
         let mut blocks = self.refs.below(block);
         blocks.insert(block);
+        self.forget_held_histories(blocks.iter().copied());
         Ok(self.refs.forget(&blocks)?)
+    }
+
+    /// Lets go of the held histories walked of `blocks` (`HeldHistory`), whose commits this
+    /// device is forgetting.
+    pub(super) fn forget_held_histories(&self, blocks: impl IntoIterator<Item = Uuid>) {
+        let mut histories = self
+            .held_histories
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for block in blocks {
+            histories.remove(&block);
+        }
     }
 
     /// Sets what this device keeps of `block` aside.
@@ -1338,6 +1382,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     fn lose_access(&self, block: Uuid) -> Result<Drained, ClientError> {
+        self.forget_held_histories([block]);
         self.refs.lose_access(block)?;
         self.move_to_unsent(block, None)?;
         Ok(Drained::Unsent { block })
@@ -1461,5 +1506,12 @@ fn never_taken(code: ErrorCode) -> bool {
 pub(super) struct HeldHistory {
     head: Option<CommitId>,
     entries: Vec<be_block_protocol::HistoryEntry>,
+    /// The commits of `entries`, which a walk stops at.
     done: HashSet<CommitId>,
+    /// Commits the head reaches that the vault did not hold at the last walk: each walk looks
+    /// for them again, as they may be fetched since.
+    missing: HashSet<CommitId>,
 }
+
+/// How many blocks' held histories a peer keeps walked (`HeldHistory`).
+const HELD_HISTORIES: usize = 16;
