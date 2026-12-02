@@ -1,7 +1,7 @@
 use std::sync::mpsc;
 
 use be_lib_ui_types::Modifiers;
-use be_sdk_root_testing::STARTS_STACK;
+use be_sdk_root_testing::{STACK_ACCOUNT, STARTS_STACK};
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 
 use super::*;
@@ -50,7 +50,9 @@ impl Socket for Closed {
 
 /// A root built on be-sdk-root spawns the block stack's instance with its grants (a directory
 /// of its own, timers, the network and the sandbox, as its host lets it give them) and starts
-/// it for a local account through `be3:stack`, which keeps its objects in that directory.
+/// it for a local account through `be3:stack`, which keeps its objects in that directory. The
+/// root then reaches the stack through the instance (`Reach::Instance`): the account it adds
+/// with `ask-core` the instance keeps in that directory too, not the host.
 #[test]
 fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let files = std::env::temp_dir().join(format!("be-root-stack-{}", std::process::id()));
@@ -87,6 +89,35 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         woken
             .recv_timeout(Duration::from_secs(60))
             .expect("the stack starts, keeping its objects in the directory granted it");
+    }
+
+    // The accounts database, whose log holds what was added until it is checkpointed.
+    let stack = files.join(be_sdk_root::stack::STACK_FILES);
+    let kept = || {
+        ["accounts.sqlite3", "accounts.sqlite3-wal"]
+            .into_iter()
+            .filter_map(|name| std::fs::read(stack.join(name)).ok())
+            .any(|bytes| {
+                bytes
+                    .windows(STACK_ACCOUNT.len())
+                    .any(|window| window == STACK_ACCOUNT.as_bytes())
+            })
+    };
+    // A wall-clock bound on the wait, not a clock the test reads: the stack runs in real time.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !kept() {
+        time += 1;
+        step(&mut root, time);
+        if kept() {
+            break;
+        }
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        assert!(
+            !left.is_zero(),
+            "the instance keeps the account the root added through it within 10 s"
+        );
+        // Woken or not, the stack's files are looked at again.
+        let _ = woken.recv_timeout(left);
     }
     let _ = std::fs::remove_dir_all(&files);
 }

@@ -142,6 +142,12 @@ thread_local! {
     static CURRENT: RefCell<Vec<Rc<Inner>>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Whether this thread is inside an executor's step, where imports may be called and tasks
+/// spawned: not while an executor is dropped, say, which drops what its tasks held.
+pub fn stepping() -> bool {
+    CURRENT.with(|current| !current.borrow().is_empty())
+}
+
 fn current() -> Rc<Inner> {
     CURRENT.with(|current| {
         current

@@ -87,7 +87,6 @@ use be_sdk_api::{
 use be_sdk_app_host::docks::{DockedChild, Docks};
 use be_wasm_root_api::{
     OpenedIn, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ViewSize,
-    host::guest as host,
 };
 use uuid::Uuid;
 
@@ -737,7 +736,7 @@ impl Editor {
             return;
         }
         self.told_size.set(Some(size));
-        let told = host::assign_size(
+        let told = crate::stack::reach().assign_size(
             app.instance(),
             editor.0,
             ViewSize {
@@ -1897,7 +1896,11 @@ impl Children {
                 }
             }
             for (editor, updates) in updates {
-                let told = host::dock(app.instance(), editor.0, be_wasm_ops::encode(&updates));
+                let told = crate::stack::reach().dock(
+                    app.instance(),
+                    editor.0,
+                    be_wasm_ops::encode(&updates),
+                );
                 be_wasm_ops::guest::spawn(async move {
                     // A host that stopped answering stops the root too.
                     let _ = told.await;
@@ -2248,7 +2251,12 @@ impl Children {
             if self.told.get(&(editor, view)) == Some(&children) {
                 continue;
             }
-            let told = host::show_children(self.instance, editor.0, view.0, children.clone());
+            let told = crate::stack::reach().show_children(
+                self.instance,
+                editor.0,
+                view.0,
+                children.clone(),
+            );
             be_wasm_ops::guest::spawn(async move {
                 // A host that stopped answering stops the root too.
                 let _ = told.await;
@@ -3756,9 +3764,10 @@ enum Unopened {
 /// Opens `shown`'s editor, for a preview only when `preview`, in the app the root's host names
 /// for it (`host.editor-of`): the one the root runs already, or one spawned for it.
 async fn open(shown: Shown, preview: bool, with: &SpawnWith) -> Result<Hosted, Unopened> {
-    let editor = host::editor_of(shown.clone())
+    let editor = crate::stack::reach()
+        .editor_of(shown.clone())
         .await
-        .map_err(|error| format!("the host did not answer which app edits the block: {error:?}"))
+        .map_err(|error| format!("the host did not answer which app edits the block: {error}"))
         .and_then(|editor| editor)
         .map_err(Unopened::Failed)?;
     open_with(editor, shown, preview, with).await
