@@ -1800,6 +1800,12 @@ impl Instances {
             let Some((client_id, (account, organization))) = client else {
                 continue;
             };
+            // The view of the world the host's camera shows it, with its screens, so it lays
+            // them out against it.
+            let view_frame = blocks.state.view.map(|view| be_sdk_api::ViewFrame {
+                view: view.rect,
+                scale: view.scale,
+            });
             let screen_statuses: Vec<ChildStatus> = match blocks.state.opened {
                 true => Vec::new(),
                 false => entry
@@ -1818,10 +1824,14 @@ impl Instances {
                     screen_statuses,
                     presence: presence_wanted(instance),
                     presenting: entry.presenting || entry.presented,
+                    forwarded,
                 },
                 &mut channel_news,
                 &mut opened,
             );
+            for request in &mut regions {
+                request.view_frame = view_frame.clone();
+            }
             screens.extend(regions);
         }
         NextScreens { opened, screens }
@@ -1832,7 +1842,6 @@ impl Instances {
             matches!(
                 message,
                 Outbound::App(AppCall::Screens(_))
-                    | Outbound::Event(_, EditorEvent::ViewChanged(_))
             )
         });
         if !configures {
@@ -1843,7 +1852,20 @@ impl Instances {
         for message in messages {
             match message {
                 Outbound::App(AppCall::Screens(screens)) => {
+                    let mut viewed = HashSet::default();
                     for request in screens {
+                        if let Some(frame) = &request.view_frame
+                            && viewed.insert(request.instance)
+                            && let Some(entry) = self.entries.get_mut(&request.instance)
+                        {
+                            entry.views.push(
+                                serial,
+                                EditorView {
+                                    rect: frame.view,
+                                    scale: frame.scale,
+                                },
+                            );
+                        }
                         if let Some(screen) = self.screen_by_id(request.screen) {
                             screen.scales.push(serial, request.metrics.scale_factor);
                             screen.spaces.push(
@@ -1853,17 +1875,6 @@ impl Instances {
                                     .map(|layers| (layers, request.metrics.raster)),
                             );
                         }
-                    }
-                }
-                Outbound::Event(instance, EditorEvent::ViewChanged(frame)) => {
-                    if let Some(entry) = self.entries.get_mut(instance) {
-                        entry.views.push(
-                            serial,
-                            EditorView {
-                                rect: frame.view,
-                                scale: frame.scale,
-                            },
-                        );
                     }
                 }
                 _ => {}
