@@ -317,12 +317,19 @@ impl Server {
         true
     }
 
-    /// What the surface `surface` of the instance with the op `from` shows now, read back from
-    /// the GPU as rows of RGBA, with its width and height: the one place a picture leaves the
+    /// What the surface `surface` of the instance with the op `from` shows now in the `width` by
+    /// `height` pixels at its top left (what was painted on it, which may be smaller than the
+    /// surface), read back from the GPU as rows of RGBA, with its width and height: the one place a picture leaves the
     /// GPU, to be kept (a block's thumbnail). It waits for the copy, a few hundred pixels across.
     /// None without a display, such a surface, or a format it reads.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn read_surface(&self, from: OpId, surface: u32) -> Option<(Vec<u8>, u32, u32)> {
+    pub fn read_surface(
+        &self,
+        from: OpId,
+        surface: u32,
+        width: u32,
+        height: u32,
+    ) -> Option<(Vec<u8>, u32, u32)> {
         let (device, queue) = self.display.as_ref()?;
         let shown = &self.surface(from, surface)?.texture;
         let swapped = match shown.format() {
@@ -330,8 +337,16 @@ impl Server {
             wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => true,
             _ => return None,
         };
-        let size = shown.size();
+        // What was painted at its top left: a surface may be larger than its painting.
+        let size = wgpu::Extent3d {
+            width: width.min(shown.width()),
+            height: height.min(shown.height()),
+            depth_or_array_layers: 1,
+        };
         let (width, height) = (size.width, size.height);
+        if width == 0 || height == 0 {
+            return None;
+        }
         let row = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
             * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {

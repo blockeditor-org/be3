@@ -1148,7 +1148,7 @@ pub(super) fn serve_thumbnails(
     // A picture to keep is offered to its placer at once, and written beside: shown as kept
     // whether or not this account may write it for others (a reader without Edit).
     for keep in root.take_thumbnail_keeps() {
-        let Some((rgba, width, height)) = root.read_surface(keep.instance, keep.surface) else {
+        let Some((rgba, width, height)) = root.read_surface(keep.instance, keep.surface, keep.width, keep.height) else {
             root.answer_keep(keep.id, Err("the preview's picture could not be read".to_owned()));
             continue;
         };

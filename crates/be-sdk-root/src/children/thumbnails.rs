@@ -446,7 +446,7 @@ pub(super) fn step(
             .as_ref()
             .map(|request| (request.metrics.pixel_width, request.metrics.pixel_height));
         if let Some((surface, _)) = embedded.presented(screen)
-            && asked.is_some()
+            && let Some((width, height)) = asked
             && embedded.painted_size(screen) == asked
             && !embedded.loading(screen)
         {
@@ -457,6 +457,8 @@ pub(super) fn step(
                     placer,
                     instance: embedded.instance(),
                     surface,
+                    width,
+                    height,
                     block: block.block,
                     app: app.clone(),
                     source: source.clone(),
@@ -489,6 +491,9 @@ struct Keep {
     placer: u64,
     instance: u64,
     surface: u32,
+    /// The pixels at the surface's top left the preview was painted in.
+    width: u32,
+    height: u32,
     block: [u8; 16],
     app: String,
     source: Vec<u8>,
@@ -503,6 +508,8 @@ fn keep(editor: Weak<Editor>, keep: Keep, wake: std::rc::Rc<dyn Fn()>) {
             keep.placer,
             keep.instance,
             keep.surface,
+            keep.width,
+            keep.height,
             keep.block,
             keep.app,
             keep.source,

@@ -647,8 +647,14 @@ impl Root {
 
     /// What the surface `surface` of the instance with the op `from` shows, read back as RGBA
     /// (`Sandbox::read_surface`): a picture to keep as a thumbnail.
-    pub fn read_surface(&self, from: u64, surface: u32) -> Option<(Vec<u8>, u32, u32)> {
-        self.core.sandbox.read_surface(from, surface)
+    pub fn read_surface(
+        &self,
+        from: u64,
+        surface: u32,
+        width: u32,
+        height: u32,
+    ) -> Option<(Vec<u8>, u32, u32)> {
+        self.core.sandbox.read_surface(from, surface, width, height)
     }
 
     /// Withdraws the image `image` offered to the instance with the op `to`.
