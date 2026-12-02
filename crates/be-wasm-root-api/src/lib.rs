@@ -64,6 +64,8 @@ be_wasm_ops_bindgen::generate!({
         "pairing-request": ::be_wasm_stack_api::PairingRequest,
         "pairing-approval": ::be_wasm_stack_api::PairingApproval,
         "core-secret": ::be_wasm_stack_api::CoreSecret,
+        "notice": ::be_wasm_stack_api::Notice,
+        "shown-notices": ::be_wasm_stack_api::ShownNotices,
         "core-view": ::be_wasm_stack_api::CoreView,
         "default-server": ::be_wasm_stack_api::DefaultServer,
         "core-command": ::be_wasm_stack_api::CoreCommand,
@@ -83,17 +85,17 @@ pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
-    MemberRole, MemberRow, MembersArea, NewAccount, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
-    PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
+    MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenedEditor, OpenedIn,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
+    PanMode, PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
     SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, ShareLinksArea, SharePreview,
-    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, SigningIn, SyncState, UnlockArea,
-    UnsentEdit, ViewSize,
+    Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState,
+    UnlockArea, UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, BlockCatalog, CoreFailure, DiscardReason, DisplayQuestion, DisplayState,
     HostCommand, HostStatistics, HostView, HostedBlock, KeptThumbnail, LockState, MemoryMinutes,
-    MemoryPoint, Notice, NoticeAction, OpenableBlock, PowerAction, ProfileRow, SessionKind,
-    SessionRow, SessionsArea, ShownNotices, StagedApp, StatisticRow, ThumbnailAnswer, ViewRect,
+    MemoryPoint, OpenableBlock, PowerAction, ProfileRow, SessionKind, SessionRow, SessionsArea,
+    StagedApp, StatisticRow, ThumbnailAnswer, ViewRect,
 };

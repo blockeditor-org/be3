@@ -70,7 +70,7 @@ struct Root {
     /// Its host's notices as toasts, which beui draws, made on its first frame.
     toasts: Rc<RefCell<Option<BeuiSurface>>>,
     /// The toasts that document shows, which the host's notices set.
-    shown: Rc<Cell<Option<Signal<Vec<Toast>>>>>,
+    shown: Rc<Cell<Option<Signal<Vec<Notice>>>>>,
     /// The surface a `RESIZES` frame configures and never presents.
     unpresented: Rc<RefCell<Option<OwnSurface>>>,
     /// The scrim under its dialog, filled with `SCRIM_COLOR` on its first frame.
@@ -226,11 +226,11 @@ impl Root {
             1.0,
             move || waker.wake(),
             move || {
-                let toasts = create_signal(Vec::<Toast>::new());
+                let toasts = create_signal(Vec::<Notice>::new());
                 shown.set(Some(toasts));
                 view! {
                     <Root clear_color=ColorRole::None>
-                        <Notices toasts={toasts} />
+                        <Notices notices={toasts} />
                     </Root>
                 }
             },
@@ -255,7 +255,7 @@ impl Root {
         let mut seen = 0;
         while let Ok(notices) = host::notices(seen).await {
             seen = notices.generation;
-            let toasts: Vec<Toast> = notices.shown.into_iter().map(toast).collect();
+            let toasts = notices.shown;
             if let (Some(surface), Some(shown)) = (&mut *self.toasts.borrow_mut(), self.shown.get())
             {
                 surface.enter(|| shown.set(toasts));
@@ -627,49 +627,78 @@ fn RenameDialog(done: Callback<Option<String>>) -> NodeId {
 }
 
 /// A notice of its host's as a toast: one that says something failed is an alert, which stays
-/// until it is answered.
-fn toast(notice: Notice) -> Toast {
+/// until it is answered; it offers to copy its report and to open its link.
+fn toast(notice: &Notice) -> Toast {
+    let report = notice.report.iter().map(|_| ToastAction {
+        key: COPY_REPORT.to_owned(),
+        label: "Copy report".to_owned(),
+    });
+    let link = notice.link.iter().map(|_| ToastAction {
+        key: OPEN_LINK.to_owned(),
+        label: "Open".to_owned(),
+    });
     Toast {
         id: notice.id,
-        message: notice.message,
+        message: notice.message.clone(),
         danger: notice.failure,
-        actions: notice
-            .actions
-            .into_iter()
-            .map(|action| ToastAction {
-                key: action.key,
-                label: action.label,
-            })
-            .collect(),
+        actions: report.chain(link).collect(),
         ..Toast::default()
     }
 }
 
-/// Tells its host how the person answered its notice `id`: with the key of one of its
-/// actions, or none to dismiss it.
-fn answer(id: u64, action: Option<String>) {
+/// The key of a toast's action that copies its notice's report.
+const COPY_REPORT: &str = "copy-report";
+
+/// The key of a toast's action that opens its notice's link.
+const OPEN_LINK: &str = "open-link";
+
+/// Does what the person chose of the notice `id`, with its own host (copying its report,
+/// opening its link), or dismisses it with none, and tells its host it is gone.
+fn answer(notices: Signal<Vec<Notice>>, id: u64, action: Option<String>) {
+    let notice =
+        notices.with_untracked(|notices| notices.iter().find(|notice| notice.id == id).cloned());
+    let Some(notice) = notice else {
+        return;
+    };
+    let item = |report: String| be_wasm_ops::encode(&be_lib_ui_types::ClipItem::text(report));
+    match (action.as_deref(), notice.report, notice.link) {
+        (None, _, _) => {}
+        (Some(COPY_REPORT), Some(report), _) => {
+            let copied = vec![item(report)];
+            be_wasm_ops::guest::spawn(async move {
+                let _ = host::copy(copied).await;
+            });
+        }
+        (Some(OPEN_LINK), _, Some(link)) => {
+            be_wasm_ops::guest::spawn(async move {
+                let _ = host::open_page(link).await;
+            });
+        }
+        // An action the notice does not offer changes nothing.
+        (Some(_), _, _) => return,
+    }
+    notices.update(|notices| notices.retain(|notice| notice.id != id));
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
-        let _ = host::answer_notice(id, action).await;
+        let _ = host::dismiss_notice(id).await;
     });
 }
 
 /// Its host's notices as toasts at the top right of its surface, each gone at once from here
-/// when dismissed, as its host lets go of it.
+/// when dismissed or done, as its host lets go of it.
 #[component]
-fn Notices(toasts: Signal<Vec<Toast>>) -> NodeId {
+fn Notices(notices: Signal<Vec<Notice>>) -> NodeId {
     let (width, height) = TOAST_AREA;
     let area = Rect::from_min_size(Pos2::ZERO, vec2(width as f32, height as f32));
+    let toasts =
+        create_memo(move || notices.with(|notices| notices.iter().map(toast).collect::<Vec<_>>()));
     view! {
         <Toasts
             anchor={OverlayAnchor::Rect(area)}
             edge=Edge::TopEnd
             toasts={toasts}
-            on_dismiss={move |id: u64| {
-                toasts.update(|toasts| toasts.retain(|toast| toast.id != id));
-                answer(id, None);
-            }}
-            on_action={move |(id, key): (u64, String)| answer(id, Some(key))}
+            on_dismiss={move |id: u64| answer(notices, id, None)}
+            on_action={move |(id, key): (u64, String)| answer(notices, id, Some(key))}
         />
     }
 }

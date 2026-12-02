@@ -28,8 +28,8 @@ use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Ticket};
 pub use be_wasm_password::Password;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, embed, host::BlockCatalog, host::HostStatistics, host::LockState,
-    host::Notice, host::PowerAction, host::ShownNotices, host::StagedApp, host::StatisticRow,
+    FrameDone, FrameRequest, Notice, ShownNotices, embed, host::BlockCatalog, host::HostStatistics,
+    host::LockState, host::PowerAction, host::StagedApp, host::StatisticRow,
 };
 use be_wasm_sandbox_host::Server;
 pub use be_wasm_sandbox_host::{Loader, Staged};
@@ -110,8 +110,8 @@ struct Core<G> {
     notices: ShownNotices,
     /// The root's `host.notices` calls waiting for the notices to change from those it saw.
     watching: Vec<Reply<ShownNotices>>,
-    /// How the root answered notices (`host.answer-notice`), until the host takes them.
-    answers: Vec<(u64, Option<String>)>,
+    /// The notices the root dismissed (`host.dismiss-notice`), until the host takes them.
+    dismissed_notices: Vec<u64>,
     /// What the root copied (`host.copy`), each copy's items, until the host takes them.
     copies: Vec<Vec<Vec<u8>>>,
     /// The pastes the root asked for (`host.paste`), by id with the formats each takes, until
@@ -381,7 +381,7 @@ impl<G: Inline> Core<G> {
                 shown: Vec::new(),
             },
             watching: Vec::new(),
-            answers: Vec::new(),
+            dismissed_notices: Vec::new(),
             copies: Vec::new(),
             pastes: Vec::new(),
             pasting: Vec::new(),
@@ -583,10 +583,9 @@ impl<G: Inline> Core<G> {
         answered
     }
 
-    /// How the root answered the host's notices since the last call, in order: each notice's
-    /// id and the key of the action the person chose, or none where they dismissed it.
-    fn take_answers(&mut self) -> Vec<(u64, Option<String>)> {
-        std::mem::take(&mut self.answers)
+    /// The host's notices the root dismissed since the last call, in order.
+    fn take_dismissed_notices(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.dismissed_notices)
     }
 
     /// What the root copied since the last call (`host.copy`), oldest first: each copy's items,
@@ -1388,8 +1387,8 @@ impl<G: Inline> Core<G> {
                     false => reply.send(&mut self.connection, &self.notices),
                 }
             }
-            embed::Call::Host(embed::host::Call::AnswerNotice { id, action, reply }) => {
-                self.answers.push((id, action));
+            embed::Call::Host(embed::host::Call::DismissNotice { id, reply }) => {
+                self.dismissed_notices.push(id);
                 reply.send(&mut self.connection, &());
             }
             embed::Call::Host(embed::host::Call::Copy { items, reply }) => {

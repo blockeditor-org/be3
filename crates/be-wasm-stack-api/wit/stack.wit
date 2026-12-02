@@ -448,6 +448,35 @@ interface types {
         code: password,
     }
 
+    /// Something a host or the stack tells the person of its own: that
+    /// something failed, or why something they asked for was refused. The
+    /// root shows it however it shows such things (a toast) until the person
+    /// dismisses it or does what it offers, which the root does with its own
+    /// host: copying `report`, opening `link` (`be3:root`'s `open-page`).
+    record notice {
+        /// Its id, which `dismiss-notice` names: the same while it is shown.
+        id: u64,
+        /// What it says, as one line or a few.
+        message: string,
+        /// Whether it says something failed, which reads as an alert and
+        /// stays until it is answered, rather than why something was
+        /// refused, which may go by itself after a while.
+        failure: bool,
+        /// A report of what failed, which it offers to copy.
+        report: option<string>,
+        /// A link it offers to open.
+        link: option<string>,
+    }
+
+    /// The notices shown at one time.
+    record shown-notices {
+        /// Which change of the notices they are, which the next `notices`
+        /// call names as `seen`: never 0.
+        generation: u64,
+        /// Every notice shown, oldest first.
+        shown: list<notice>,
+    }
+
     /// A secret the host hands the person once, as the answer to the command
     /// that made it, never in `core-view`: the root holds it only while it
     /// shows it.
@@ -855,7 +884,7 @@ interface stack {
     use be3:shared/ids@0.1.0.{account-id, organization-id, hash};
     use types.{
         saving-state, sync-state, account-row, signing-in, new-account, core-view, core-command,
-        secret-command, core-secret,
+        secret-command, core-secret, shown-notices,
     };
 
     /// The account whose blocks the stack keeps, in an organization of its.
@@ -930,6 +959,15 @@ interface stack {
     /// and one that cannot be had again the stack undoes: an agent it just made it removes,
     /// saying so in `agents`' error, and a pairing code it withdraws.
     make-secret: async func(command: secret-command) -> option<core-secret>;
+
+    /// The stack's notices, once they differ from those of the generation `seen`: at once for
+    /// any other generation, such as 0.
+    notices: async func(seen: u64) -> shown-notices;
+
+    /// The person dismissed the notice `id`, or did what it offered, which the root did: the
+    /// stack lets it go, and an account's notice from the server it dismisses there too. A
+    /// notice already gone changes nothing.
+    dismiss-notice: async func(id: u64);
 
     /// The pages the stack asked to open since this was last answered (the browser sign-in's),
     /// oldest first, which the root opens through its host's `open-page`: answered once there

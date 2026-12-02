@@ -3473,6 +3473,14 @@ Each step lands on its own.
        - 5f5b. The stack's notices (be-host-base's `notices`: what failed, what was refused, a
          link offered) cross as a `be3:stack` watch beside the host's own, which the root shows
          with them and answers through the stack.
+         - Built: one `notice` (`be3:stack/types`: id, message, failure, report, link), which
+           `be3:stack`'s `notices` and `be3:root`'s host's `notices` both serve, each with a
+           `dismiss-notice`. The root copies a report and opens a link with its own host
+           (`host.copy`, `host.open-page`), either ending the notice, so `answer-notice` and
+           its actions went. `open-page` opens the sign-in's page as before and any other as
+           an app's link. The instance serves be-host-base's notices in its guest, and its core
+           dismisses an account's notice on the server (`Core::dismiss_notice`). The root shows
+           the stack's notices beside the host's once it talks to the stack (5g).
        - 5f5c. What the stack notifies the person of (a chat's messages, mentions) and the push
          registration it keeps (`device_push`) cross to the root, which hands them to the
          host's notifications and push capabilities.

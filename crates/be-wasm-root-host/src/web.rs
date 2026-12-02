@@ -18,7 +18,7 @@ use std::{
 
 use be_wasm_guest_host::Wake;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, host::LockState, host::Notice, host::PowerAction, host::StagedApp,
+    FrameDone, FrameRequest, Notice, host::LockState, host::PowerAction, host::StagedApp,
     host::StatisticRow,
 };
 use be_wasm_sandbox_host::{Loader, Server};
@@ -762,11 +762,11 @@ impl Root {
         self.shared.core.borrow_mut().take_lock_powers()
     }
 
-    /// How the root answered the host's notices since the last call (`host.answer-notice`), in
-    /// order: each notice's id and the key of the action the person chose, or none where they
-    /// dismissed it. The host does what each asks.
-    pub fn take_answers(&self) -> Vec<(u64, Option<String>)> {
-        self.shared.core.borrow_mut().take_answers()
+    /// The host's notices the root dismissed since the last call (`host.dismiss-notice`), in
+    /// order, having done what it offered where the person chose that, which the host lets go
+    /// of.
+    pub fn take_dismissed_notices(&self) -> Vec<u64> {
+        self.shared.core.borrow_mut().take_dismissed_notices()
     }
 
     /// What the root copied since the last call (`host.copy`), oldest first: each copy's items,
