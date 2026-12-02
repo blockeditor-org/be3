@@ -1,7 +1,7 @@
 use be_lib_stable_hash::HashMap;
 use std::collections::VecDeque;
 
-use be_lib_geometry::{Region, Vec2};
+use be_lib_geometry::{Rect, Region, Vec2};
 #[cfg(target_arch = "wasm32")]
 use be_sdk_api::SurfaceRect;
 use be_sdk_api::ViewRef;
@@ -13,18 +13,37 @@ use crate::ShownView;
 #[cfg(target_arch = "wasm32")]
 const REMEMBERED_PAINTS: usize = 4;
 
+/// What a surface paints again, in the view's points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Damage {
     Region(Region),
+    /// What the surface showed in `from` moved by `by` (a scroll), which a painter copies on
+    /// the buffer that holds the frame before before it paints `region`.
+    Moved {
+        region: Region,
+        from: Rect,
+        by: Vec2,
+    },
     Everything,
 }
 
 impl Damage {
+    /// It and `other` together: a move is painted again where it landed, since no one copy
+    /// carries what two frames showed.
     pub fn union(self, other: Option<Self>) -> Self {
         match (self, other) {
-            (Self::Region(region), Some(Self::Region(added))) => Self::Region(region.union(added)),
             (damage, None) => damage,
-            _ => Self::Everything,
+            (Self::Everything, _) | (_, Some(Self::Everything)) => Self::Everything,
+            (damage, Some(added)) => Self::Region(damage.unmoved().union(added.unmoved())),
+        }
+    }
+
+    /// What it paints when nothing is copied: a move's region and where it landed.
+    pub fn unmoved(self) -> Region {
+        match self {
+            Self::Region(region) => region,
+            Self::Moved { region, from, by } => region.union(from.translate(by).into()),
+            Self::Everything => Region::from(Rect::EVERYTHING),
         }
     }
 }
@@ -61,6 +80,11 @@ impl<P> Surface<P> {
         self.pending.is_some()
     }
 
+    /// What it paints next, as it stands.
+    pub fn pending(&self) -> Option<Damage> {
+        self.pending
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     pub fn settle(&mut self) {
         self.pending = None;
@@ -91,8 +115,10 @@ impl<P> Surface<P> {
         drawn.unwrap_or_default()
     }
 
-    #[cfg(target_arch = "wasm32")]
-    fn repaint(&self, painted: Option<Damage>) -> Option<Damage> {
+    /// What a buffer `age` frames old paints to show `painted` and what the frames since it
+    /// was painted changed: a move is copied only on the buffer that holds the frame before.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn repaint(&self, painted: Option<Damage>) -> Option<Damage> {
         let older = self
             .age
             .checked_sub(1)
@@ -104,11 +130,17 @@ impl<P> Surface<P> {
                 .iter()
                 .take(older)
                 .fold(painted, |repaint, damage| match (repaint, damage) {
-                    (None, damage) => *damage,
+                    (None, damage) => damage.map(|damage| Damage::Region(damage.unmoved())),
                     (Some(repaint), damage) => Some(repaint.union(*damage)),
                 }),
             None => Some(Damage::Everything),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn painted(&mut self, age: u32, damage: Option<Damage>) {
+        self.age = age;
+        self.history.push_front(damage);
     }
 }
 

@@ -69,11 +69,17 @@ pub(crate) fn note(
     let painter = &mut surface.painter;
     let moved = painter.look.as_ref() != Some(&look);
     painter.look = Some(look);
-    let damage = match output.damaged() {
+    let damage = match (output.moved(), output.damaged()) {
         _ if moved => Some(Damage::Everything),
-        Some(region) => Some(Damage::Region(region)),
-        None if output.changed => Some(Damage::Everything),
-        None => None,
+        // A scroll is copied on the texture, and only the rest painted.
+        (Some(shift), _) if !output.damage.is_empty() => Some(Damage::Moved {
+            region: output.damage,
+            from: shift.from,
+            by: shift.by,
+        }),
+        (_, Some(region)) => Some(Damage::Region(region)),
+        (_, None) if output.changed => Some(Damage::Everything),
+        (_, None) => None,
     };
     painter.output = Some(output);
     if let Some(damage) = damage {
@@ -100,12 +106,22 @@ pub(crate) fn paint(
         region: Region::from(frame),
         background,
     };
-    let repaint = match damage {
-        Damage::Everything => whole,
-        Damage::Region(region) => Repaint::Region {
-            region: region.clipped(frame),
-            background,
-        },
+    let (repaint, shift) = match damage {
+        Damage::Everything => (whole, None),
+        Damage::Region(region) => (
+            Repaint::Region {
+                region: region.clipped(frame),
+                background,
+            },
+            None,
+        ),
+        Damage::Moved { region, from, by } => (
+            Repaint::Region {
+                region: region.clipped(frame),
+                background,
+            },
+            Some(Moved { from, by }),
+        ),
     };
     if let Repaint::Region { region, .. } = repaint
         && region.is_empty()
@@ -124,6 +140,24 @@ pub(crate) fn paint(
     let renderer = painter
         .renderer
         .get_or_insert_with(|| beui_renderer_wgpu::Renderer::new(&resources));
+    // What the scroll moved, copied on the texture that holds the frame before
+    // (`Surface::repaint` keeps a move only for it), with where it landed changed too.
+    let landed = shift.map(|shift| {
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        renderer.shift(&gpu.device, &mut encoder, target.buffer, shift, scale);
+        gpu.queue.submit([encoder.finish()]);
+        let to = shift.to().intersect(frame);
+        let [left, top] = [(to.min.x * scale).floor(), (to.min.y * scale).floor()];
+        let [right, bottom] = [(to.max.x * scale).ceil(), (to.max.y * scale).ceil()];
+        SurfaceRect {
+            x: left.max(0.0) as u32,
+            y: top.max(0.0) as u32,
+            width: (right - left).max(0.0) as u32,
+            height: (bottom - top).max(0.0) as u32,
+        }
+    });
     renderer.draw_onto(
         &gpu.device,
         &gpu.queue,
@@ -142,6 +176,7 @@ pub(crate) fn paint(
                 width: *width,
                 height: *height,
             })
+            .chain(landed)
             .collect(),
         None => target.whole(),
     })

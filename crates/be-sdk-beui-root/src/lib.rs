@@ -590,16 +590,22 @@ impl OwnRenderer {
         };
         // Only where this frame and those the texture missed damaged it: a root's own surface
         // fills the window, and drawing it whole each frame redrew the window for a tab's drag.
-        // Moved content (a scroll) is drawn whole, as an app's screens draw it.
-        let damage = match self.stale
-            || self.look != Some((scale, background))
-            || output.moved().is_some()
-        {
+        // What a scroll moved is copied on a texture that holds the frame before, as an app's
+        // screens copy it, and painted again where it landed on an older one.
+        let fresh = self.stale || self.look != Some((scale, background));
+        let unmoved = match fresh {
             true => None,
             false => output.damaged(),
         };
+        let shift = output
+            .moved()
+            .filter(|_| !fresh && surface.age() == 1 && !output.damage.is_empty());
+        let damage = match shift {
+            Some(_) => Some(output.damage),
+            None => unmoved,
+        };
         let region = repaint(surface.age(), damage, &self.history);
-        self.history.push_front(damage);
+        self.history.push_front(unmoved);
         self.history.truncate(REMEMBERED_DAMAGE);
         self.look = Some((scale, background));
         let repaint = match region {
@@ -609,6 +615,21 @@ impl OwnRenderer {
             },
             None => whole,
         };
+        let landed = shift.map(|shift| {
+            let mut encoder =
+                device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            renderer.shift(device, &mut encoder, &texture, shift, scale);
+            queue.submit([encoder.finish()]);
+            let to = shift.to().intersect(frame);
+            let [left, top] = [(to.min.x * scale).floor(), (to.min.y * scale).floor()];
+            let [right, bottom] = [(to.max.x * scale).ceil(), (to.max.y * scale).ceil()];
+            [
+                left.max(0.0) as u32,
+                top.max(0.0) as u32,
+                (right - left).max(0.0) as u32,
+                (bottom - top).max(0.0) as u32,
+            ]
+        });
         renderer.draw_onto(
             device,
             queue,
@@ -618,7 +639,10 @@ impl OwnRenderer {
             &view,
             (texture.width(), texture.height()),
         );
-        surface.present(renderer.scissors());
+        let changed: Option<Vec<[u32; 4]>> = renderer
+            .scissors()
+            .map(|scissors| scissors.iter().copied().chain(landed).collect());
+        surface.present(changed.as_deref());
         Ok(())
     }
 }
