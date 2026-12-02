@@ -267,6 +267,7 @@ Landed on 2026-11-24:
 - `beui-tree-2`: KeepAlive and Kept's body move into beui_tree::keep (beui-view keeps only the portal), three more trees (mock DOM, markup, value rows, scene graph) built over beui-tree with a guide section on building one, and CountZero merged into CountZeroOrOne.
 - `beui-insets` (from #1021, docs): a plan for insets: a container's padding is offered to children, which take it with TakesInsets to reach edge to edge; replaces Scroll's bleed and Bleed and the root's safe-rect shrink.
 - `host-adapter-5e2c`: Forwarded drives Serving with no Instances and moves into be-host-blocks, sharing Serving::close_all; the editor calls' types move into be3:stack/types and be3:stack takes the editor calls (5e2b3, 5e2b4, close_all, 5e2c).
+- `frame-latency-3`: the overflow test fails an app hook that answers nothing, and the code says why overflows have two paths.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
