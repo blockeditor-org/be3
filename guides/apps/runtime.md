@@ -697,11 +697,12 @@ A driven host can also hold one app back (`drive hold APP`, `host::holds`): `Run
 keeps everything the app sends (`withheld`), shows none of its frames, and `busy` counts the app
 settled, until the hold ends and the next poll hears it all, after `late`.
 A root does both for its own apps (`frame-request.presents-late`, `frame-request.held`). While
-the driven host's clock is stopped (`frame-request.clock-stopped`), a root also keeps what an
-app sends after the frame it asked of it was answered (its answers relayed through the host,
+the driven host's clock is stopped (`frame-request.clock-stopped`), a root also keeps everything
+an app sends after the frame it asked of it was answered (its answers relayed through the host,
 the work it goes on with) until its next frame starts, which takes it in first (be-sdk-root's
-`State::deferred`): under `drive step on` the host settles every app between frames, so that
-lands in the same frame however soon the app's thread sent it.
+`Deferred`): under `drive step on` the host settles every app between frames, so that lands in
+the same frame however soon the app's thread sent it. Everything is held, an answer to the
+root's own asking too (the app's paintings, which drive's `paint` waits a frame for).
 
 A view its app has not reported a frame of yet (a dock tab's body, mounted
 again each time its tab is shown) is filled with the backdrop its instance

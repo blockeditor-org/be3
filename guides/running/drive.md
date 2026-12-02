@@ -250,7 +250,10 @@ Measured by recording each frame of opening a document on a phone under `present
 (`stress --apart`, 6 at a time on 4 cores): without `step on`, about 1 run in 5 recorded
 different frames (13 in 50 without the waits above, 9 in 50 with them); with it, all 200 runs
 did the same, 50 of them without the waits
-(`on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`). Leave it off
+(`on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`, then on
+be-host's own UI). Under a root, which also takes in what its apps send unasked only as its
+next frame starts while the clock is stopped (guides/apps/runtime.md), the same recording varied
+in 7 of 30 runs before that and in none of 50 after. Leave it off
 where another device in the test needs this one between commands: a held device serves no
 hosted block, so a wait on the other device's side times out. `drive step off` lets frames run
 again. With the clock stopped:
