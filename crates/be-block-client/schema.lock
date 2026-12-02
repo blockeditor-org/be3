@@ -139,6 +139,11 @@ struct Pinned
   2 escrow
   3 made
 
+struct RefusedEntry
+  1 id
+  2 payload
+  3 why
+
 struct SetAside
   1 id
   2 count

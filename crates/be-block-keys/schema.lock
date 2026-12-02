@@ -51,6 +51,12 @@ enum Level
   5 Edit
   6 Manage
 
+struct NameCard
+  1 account
+  2 display_name
+  3 email
+  4 dated
+
 struct Named
   1 identity
   2 maker
