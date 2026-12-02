@@ -2858,15 +2858,15 @@ Each step lands on its own.
                  is without the keyboard, so the blink went on from when the caret last moved,
                  where be-host's own UI built the text anew. A window given the keyboard starts
                  the blink of the carets in it again (`Document::restart_carets_within`;
-                 `a_placed_window_given_the_keyboard_again_shows_its_caret_at_once`). It stays on
-                 be-host's own UI all the same: under the root it records other frames under load
-                 (`stress --apart`, 6 at a time on 4 cores: 16 of 50, 11 of 30 and 4 of 18 runs),
-                 always the second frame recorded, which still shows the Files pane under the
-                 text's bar where the accepted one shows the text's view. Not the caret: the
-                 Files child keeps its old placement that frame. The lead: whether the workspace's
-                 layout answering the tap reaches the root before the frame settles its children
-                 (be-root's `settle_session`, ahead of waiting on the apps' frames) depends on its
-                 app's thread, which `step on` does not order. Left:
+                 `a_placed_window_given_the_keyboard_again_shows_its_caret_at_once`). Under load it
+                 then recorded other frames (`stress --apart`, 6 at a time on 4 cores: 16 of 50),
+                 the second still showing the Files pane under the text's bar: the root settled
+                 the children its session's editors place before waiting on their apps' frames,
+                 and drew with that, so what the workspace placed answering the tap showed in that
+                 frame or the next by how soon its app answered on its thread. It settles them again
+                 once those frames came (be-root's `session_frame`), as be-host lays out again with
+                 its apps' answers in the frame they answer: 0 of 50. The test runs under the root.
+                 Left:
                  `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
                  holds the text app now, but the keyboard its Ctrl+Shift+Tab hands One's view
                  before the held app has opened a window for it stays on the workspace's pane
