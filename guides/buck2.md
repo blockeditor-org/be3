@@ -127,11 +127,12 @@ rebuilds nothing else:
 A file's executable bit is part of every action that reads it, and a Windows checkout has none,
 so `./scripts/verify`'s lint clears the bit outside `scripts/`; scripts are run with `sh`.
 
-**A compile check downloads nothing with `-M none`**: `./scripts/buck build -M none TARGETS`
-builds on the build server and leaves the outputs there. Without it buck2 downloads every output
-it built, and `//crates/X:` (every target in a package) is gigabytes: test harnesses, examples,
-and be-host's three Android APK templates at about 860 MB each. Name the targets a check needs
-(the library, `:test`) rather than a whole package.
+**A build downloads nothing it is not asked for**: `.buckconfig` sets
+`materializations = deferred_skip_final_artifacts`, so `./scripts/buck build` leaves what it built
+on the build server, and a compile check costs no download. `--out DIR` writes what it names and
+`run` fetches its program; to use a built file where `--show-output` says it is, build with
+`-M all`. Still name the targets a check needs (the library, `:test`): `//crates/X:` is every
+target in the package, which builds test harnesses, examples and be-host's Android templates.
 
 ## Adding things
 
@@ -398,7 +399,7 @@ use an editor extension's rust-analyzer: the toolchain's panics on this workspac
   a fix that enables another shows up on the next run. A new package outside `crates/` calls
   `package_fix()` in its BUCK. `:fix` is a build target, not a binary, so `buck run` refuses it
   ("not a binary rule"). To apply one package's fixes without verify, run `./scripts/buck build
-  //crates/NAME:fix --show-full-output`. The output it prints is a directory: copy the files
+  -M all //crates/NAME:fix --show-full-output`. The output it prints is a directory: copy the files
   under its `changed/` over the checkout at the same paths, and delete the paths its `deleted`
   file lists.
 - **`UNAUTHENTICATED`** from the server is a wrong or missing key, which buck2 reports as failing

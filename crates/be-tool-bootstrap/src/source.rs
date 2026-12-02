@@ -22,6 +22,8 @@ fn build_and_run(command: &str, arguments: &[String]) -> Result<ExitCode> {
     let host = target_platform().ok_or("No target platform is defined for this machine.")?;
     let build = [
         "build".to_owned(),
+        "-M".to_owned(),
+        "all".to_owned(),
         "--target-platforms".to_owned(),
         format!("root//buck/platforms:{host}"),
         "//crates/be-tool-bootstrap:bin".to_owned(),

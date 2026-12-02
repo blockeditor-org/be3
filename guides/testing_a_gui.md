@@ -447,7 +447,7 @@ Debugging:
   for verify, fails with what changed, and keeps that variant in target/stress/NAME/N/changed/
   with a `.why` beside it (`rasterize`, then compare the pictures).
 - A crate's own test under load (`stress` runs host tests only): build its harness,
-  `./scripts/buck build //crates/NAME:test-harness --show-full-output`, and run it as verify's
+  `./scripts/buck build -M all //crates/NAME:test-harness --show-full-output`, and run it as verify's
   part does, through `//crates/be-tool-run-test:bin` with `--one-test`, the sysroot's
   `--library-path` and `-- HARNESS --exact MODULE::TEST`, many copies at once (`xargs -P 32`),
   keeping only failing runs' output; count failures before and after as for `stress`. A test
