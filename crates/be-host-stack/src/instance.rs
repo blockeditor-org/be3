@@ -10,9 +10,9 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    CoreCommand, CoreSecret, CoreView, EditorApp, Notice, OpenedEditor, RelayedFrames, SavingState,
-    SecretCommand, Shown, ShownChild, ShownNotices, StartConfig, SyncState, ViewSize,
-    guest::exports::stack,
+    CoreCommand, CoreSecret, CoreView, EditorApp, Notice, OpenedEditor, PushEndpoint, PushService,
+    RelayedFrames, SavingState, SecretCommand, Shown, ShownChild, ShownNotices, ShownNotification,
+    StartConfig, SyncState, ViewSize, guest::exports::stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -541,6 +541,48 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
+    fn push_key(&self) -> LocalFuture<Result<Vec<u8>, String>> {
+        answered(&self.0, crate::push_key)
+    }
+
+    fn register_push(&self, endpoint: PushEndpoint) -> LocalFuture<Result<(), String>> {
+        let endpoint = be_block_protocol::PushEndpoint {
+            service: match endpoint.service {
+                PushService::WebPush => be_block_protocol::PushService::WebPush,
+                PushService::Fcm => be_block_protocol::PushService::Fcm,
+            },
+            address: endpoint.address,
+            p256dh: endpoint.p256dh,
+            auth: endpoint.auth,
+        };
+        answered(&self.0, |reply| {
+            crate::register_push_endpoint(endpoint, reply)
+        })
+    }
+
+    fn unregister_push(&self, address: String) -> LocalFuture<Result<(), String>> {
+        answered(&self.0, |reply| {
+            crate::unregister_push_endpoint(address, reply)
+        })
+    }
+
+    fn open_push(&self, message: Vec<u8>, now: i64) -> LocalFuture<Option<ShownNotification>> {
+        let Some(message) = be_block_protocol::PushMessage::decode(&message) else {
+            return Box::pin(async { None });
+        };
+        let opened = answered(&self.0, |reply| crate::open_push(message, now, reply));
+        Box::pin(async move {
+            let shown = crate::device_push::named_by_stack(opened.await.ok()?);
+            let (organization, block) = shown.opens?;
+            Some(ShownNotification {
+                title: shown.title,
+                body: shown.body,
+                organization: organization.into_bytes(),
+                block: block.into_bytes(),
+            })
+        })
+    }
+
     fn pages(&self) -> LocalFuture<Vec<String>> {
         let held = std::mem::take(&mut *self.0.pages.borrow_mut());
         if !held.is_empty() {
@@ -613,6 +655,23 @@ impl stack::Guest for Stack {
         self.0.editors.borrow_mut().dock(instance, editor, updates);
         Box::pin(async {})
     }
+}
+
+/// What the running stack answers `ask` with, or why not; `served` is held while it waits.
+fn answered<T: Send + 'static>(
+    served: &Rc<Served>,
+    ask: impl FnOnce(Box<dyn FnOnce(Result<T, String>) + Send>),
+) -> LocalFuture<Result<T, String>> {
+    let (reply, answer) = oneshot::channel();
+    ask(Box::new(move |result| {
+        let _ = reply.send(result);
+    }));
+    let served = Rc::clone(served);
+    Box::pin(async move {
+        let answer = answer.await;
+        drop(served);
+        answer.unwrap_or_else(|_| Err("the stack stopped".to_owned()))
+    })
 }
 
 /// The stack's notices as they stand, each with its report and link, which the root offers.

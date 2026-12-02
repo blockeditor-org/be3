@@ -30,8 +30,8 @@ pub use types::{
     DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
     MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenedEditor, OpenedIn,
     OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
-    PanMode, PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, ShareLinksArea, SharePreview,
-    Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState,
-    UnlockArea, UnsentEdit, ViewSize,
+    PanMode, PreviewPicture, PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal,
+    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess,
+    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
+    ShownNotification, ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit, ViewSize,
 };

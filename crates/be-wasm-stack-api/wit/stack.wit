@@ -468,6 +468,36 @@ interface types {
         link: option<string>,
     }
 
+    /// The push service a device's push endpoint belongs to.
+    enum push-service {
+        /// Web Push (RFC 8030): the endpoint's `address` is the URL the
+        /// server posts to, a browser's subscription or a UnifiedPush
+        /// distributor's.
+        web-push,
+        /// Firebase Cloud Messaging: `address` is the device's registration
+        /// token.
+        fcm,
+    }
+
+    /// Where the server sends this device's pushes, and the keys it seals
+    /// them to.
+    record push-endpoint {
+        service: push-service,
+        address: string,
+        p256dh: list<u8>,
+        auth: list<u8>,
+    }
+
+    /// The notification a push this device opened shows: titled with the
+    /// block's name and naming its sender as this device knows them, never
+    /// from what the sender wrote; pressing it opens the block.
+    record shown-notification {
+        title: string,
+        body: string,
+        organization: organization-id,
+        block: block-id,
+    }
+
     /// The notices shown at one time.
     record shown-notices {
         /// Which change of the notices they are, which the next `notices`
@@ -884,7 +914,7 @@ interface stack {
     use be3:shared/ids@0.1.0.{account-id, organization-id, hash};
     use types.{
         saving-state, sync-state, account-row, signing-in, new-account, core-view, core-command,
-        secret-command, core-secret, shown-notices,
+        secret-command, core-secret, shown-notices, push-endpoint, shown-notification,
     };
 
     /// The account whose blocks the stack keeps, in an organization of its.
@@ -968,6 +998,22 @@ interface stack {
     /// stack lets it go, and an account's notice from the server it dismisses there too. A
     /// notice already gone changes nothing.
     dismiss-notice: async func(id: u64);
+
+    /// The server's public key, which a push subscription is made with (VAPID), or why the
+    /// stack could not ask for it.
+    push-key: async func() -> result<list<u8>, string>;
+
+    /// Registers this device's push endpoint for the account signed in, or says why not.
+    register-push: async func(endpoint: push-endpoint) -> result<_, string>;
+
+    /// Forgets the push endpoint at `address` for the account signed in, or says why not.
+    unregister-push: async func(address: string) -> result<_, string>;
+
+    /// Opens a push this device received, `message` its decrypted payload (be-block-protocol's
+    /// `PushMessage`, encoded), at `now` (milliseconds since the epoch): the notification to
+    /// show, or none where this device cannot open it (no key yet, another block's, too old,
+    /// no stack running).
+    open-push: async func(message: list<u8>, now: s64) -> option<shown-notification>;
 
     /// The pages the stack asked to open since this was last answered (the browser sign-in's),
     /// oldest first, which the root opens through its host's `open-page`: answered once there

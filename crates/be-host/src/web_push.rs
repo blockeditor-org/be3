@@ -69,12 +69,7 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     let Ok(opened) = answered(|reply| be_host_stack::open_push(message, now, reply)).await else {
         return Ok(JsValue::NULL);
     };
-    let sender = be_host_stack::contacts()
-        .into_iter()
-        .find(|contact| contact.account == opened.sender)
-        .map(|contact| contact.display_name);
-    let block = be_host_stack::node(opened.block).and_then(|node| node.metadata.name());
-    let shown = be_host_stack::device_push::Shown::opened(opened, sender, block);
+    let shown = be_host_stack::device_push::named_by_stack(opened);
     let Some((organization, block)) = shown.opens else {
         return Ok(JsValue::NULL);
     };

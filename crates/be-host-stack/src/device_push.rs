@@ -47,6 +47,17 @@ impl Shown {
     }
 }
 
+/// The notification for a push the running stack opened, naming its sender and block as the
+/// stack knows them (its contacts, its graph).
+pub fn named_by_stack(opened: be_block_client::OpenedNotification) -> Shown {
+    let sender = crate::contacts()
+        .into_iter()
+        .find(|contact| contact.account == opened.sender)
+        .map(|contact| contact.display_name);
+    let block = crate::node(opened.block).and_then(|node| node.metadata.name());
+    Shown::opened(opened, sender, block)
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub use receiving::*;
 
@@ -152,12 +163,7 @@ mod receiving {
             let _ = reply.send(opened);
         });
         let opened = crate::wait_for_answer(&answer, STACK_PATIENCE)?.ok()?;
-        let sender = crate::contacts()
-            .into_iter()
-            .find(|contact| contact.account == opened.sender)
-            .map(|contact| contact.display_name);
-        let block = crate::node(opened.block).and_then(|node| node.metadata.name());
-        Some(Shown::opened(opened, sender, block))
+        Some(super::named_by_stack(opened))
     }
 
     /// Opens the push with no stack and no network: a peer built from the refs database for

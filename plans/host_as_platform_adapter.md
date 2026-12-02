@@ -3484,6 +3484,14 @@ Each step lands on its own.
        - 5f5c. What the stack notifies the person of (a chat's messages, mentions) and the push
          registration it keeps (`device_push`) cross to the root, which hands them to the
          host's notifications and push capabilities.
+         - Built: the stack notifies only through pushes (guides/chat.md, "Notifications"),
+           so what crosses is the push calls be-host's `web_push` makes of the stack:
+           `be3:stack`'s `push-key`, `register-push`, `unregister-push` and `open-push`, which
+           answers the notification to show (`shown-notification`) as
+           `device_push::named_by_stack` names it, shared with `web_push` and the receiver.
+           The root relays the host's push subscription and the pushes it receives to them
+           once it talks to the stack (5g), and the host shows the notification; Android's
+           receiver, which opens a push with no stack running, is 5i's.
        - 5f5d. The settings the host applies itself (input, displays, the theme; `SettingsSync`)
          cross as `be3:stack` watches of the settings the stack holds, which the root hands to
          the host to apply, and what the host kept or reverted goes back as edits.
