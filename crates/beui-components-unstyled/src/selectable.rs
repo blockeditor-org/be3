@@ -6,8 +6,8 @@ mod browser;
 mod native;
 
 use beui_view::actions::Chord;
-use beui_view::reactive::{component, view};
 use beui_view::reactive::{Callback, Child, ComponentRef, NodeId, Prop};
+use beui_view::reactive::{component, view};
 use beui_view::types::{Color, Key, Rect};
 use beui_view::{CORE, Core};
 
@@ -83,6 +83,8 @@ pub fn Selectable(
                 on_toolbar
             />
         },
-        SelectableState::Browser(state) => browser::selectable(children, state, copy_key, select_all_key),
+        SelectableState::Browser(state) => {
+            browser::selectable(children, state, copy_key, select_all_key)
+        }
     }
 }

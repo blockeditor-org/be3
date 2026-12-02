@@ -600,11 +600,12 @@ impl State {
                 return None;
             }
             Some(
-                replacement(&*rows, previous, key, starts(caret, other))
-                    .map(|(key, after)| match after {
+                replacement(&*rows, previous, key, starts(caret, other)).map(|(key, after)| {
+                    match after {
                         true => Caret::row(list, key, 0, 0),
                         false => Caret::row(list, key, END, END),
-                    }),
+                    }
+                }),
             )
         };
         let (moved_anchor, moved_focus) = (moved(&anchor, &focus), moved(&focus, &anchor));
@@ -743,7 +744,12 @@ fn replacement(
 ) -> Option<(RowKey, bool)> {
     let at = previous.iter().position(|shown| shown == key)?;
     let stayed = |key: &&RowKey| rows.index_of(key).is_some();
-    let after = || previous[at + 1..].iter().find(stayed).map(|key| (key.clone(), true));
+    let after = || {
+        previous[at + 1..]
+            .iter()
+            .find(stayed)
+            .map(|key| (key.clone(), true))
+    };
     let before = || {
         previous[..at]
             .iter()

@@ -163,9 +163,7 @@ pub use search_list::{
     SearchList, SearchListApi, SearchRowHandle, fuzzy_score, rank, substring_score,
 };
 pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
-pub use selectable::{
-    COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection,
-};
+pub use selectable::{COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection};
 pub use sheet::{ModalSheet, Sheet, SheetGripHandle};
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
 pub use split_button::SplitButton;

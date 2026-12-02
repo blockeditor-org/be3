@@ -80,7 +80,6 @@ pub struct Beyond {
     pub scrolled: bool,
 }
 
-
 /// A long list registers its rows here natively, so a selection spans the rows it has not built.
 #[cfg(not(beui_html))]
 pub(crate) fn register_rows(list: NodeId, rows: Rc<dyn SelectableRows>) {

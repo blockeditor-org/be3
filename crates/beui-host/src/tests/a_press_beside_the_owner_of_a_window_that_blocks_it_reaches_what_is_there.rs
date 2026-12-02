@@ -47,10 +47,18 @@ fn a_press_beside_the_owner_of_a_window_that_blocks_it_reaches_what_is_there() {
         1,
         "a window that blocks its owner leaves what is beside the owner live"
     );
-    assert_eq!(dismissed.get_untracked(), 0, "and a press there asks it nothing");
+    assert_eq!(
+        dismissed.get_untracked(),
+        0,
+        "and a press there asks it nothing"
+    );
 
     harness.click(pos2(50.0, 50.0));
     harness.frame(Vec::new());
     assert_eq!(owner_pressed.get_untracked(), 0, "its owner is shut out");
-    assert_eq!(dismissed.get_untracked(), 1, "and a press on it asks the window to close");
+    assert_eq!(
+        dismissed.get_untracked(),
+        1,
+        "and a press on it asks the window to close"
+    );
 }

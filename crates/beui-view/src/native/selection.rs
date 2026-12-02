@@ -13,7 +13,6 @@ use beui_core::current::with_document;
 
 use crate::selection::{Beyond, SelectableRows, SelectionItem};
 
-
 type Lists = Rc<RefCell<HashMap<NodeId, Rc<dyn SelectableRows>>>>;
 
 #[derive(Clone, Default)]

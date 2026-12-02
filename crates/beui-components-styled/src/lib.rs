@@ -178,6 +178,7 @@ pub use treemap::Treemap;
 pub mod choice;
 pub mod radio_group;
 pub mod toggle_button;
+pub use beui_components_unstyled::SelectableState;
 pub use beui_components_unstyled::{
     ButtonApi, CalendarApi, ChoiceApi, ColorAreaApi, ColorWheelApi, CommandPaletteApi,
     ContextMenuApi, DateTimeFieldApi, DateTimeParts, DisclosureApi, Form, InputKind, ItemMenu,
@@ -185,6 +186,5 @@ pub use beui_components_unstyled::{
     TOAST_DURATION, TextAreaApi, TextInputApi, TileGridApi, TileItem, TimeListApi, Toast,
     ToastAction, ToggleApi, TreeApi,
 };
-pub use beui_components_unstyled::SelectableState;
 pub use radio_group::RadioGroup;
 pub use toggle_button::ToggleButton;
