@@ -58,7 +58,7 @@ fn a_screen_turned_off_and_the_arrangement_are_kept_apart_from_its_mode() {
 
     let settings = edited(&settings, [settings.root().set_used(laptop, None)]);
     assert!(
-        settings.root().screens.is_empty(),
+        settings.root().screen_ids().is_empty(),
         "a screen back on the desktop is forgotten"
     );
 }

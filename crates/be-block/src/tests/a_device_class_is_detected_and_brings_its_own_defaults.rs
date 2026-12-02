@@ -39,7 +39,10 @@ fn a_device_class_is_detected_and_brings_its_own_defaults() {
         epaper.screen_off, None,
         "a class never sets when screens go off"
     );
-    assert!(epaper.screens.is_empty(), "a class never sets a rotation");
+    assert!(
+        epaper.screen_ids().is_empty(),
+        "a class never sets a rotation"
+    );
 
     let every_device = DisplaySettings {
         theme: Some(ThemeKind::EPaper),

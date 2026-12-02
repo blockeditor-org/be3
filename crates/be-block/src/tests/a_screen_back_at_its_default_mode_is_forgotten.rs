@@ -36,5 +36,5 @@ fn a_screen_back_at_its_default_mode_is_forgotten() {
     );
 
     let settings = edited(&settings, [settings.root().set_rotation(monitor, None)]);
-    assert!(settings.root().screens.is_empty());
+    assert!(settings.root().screen_ids().is_empty());
 }

@@ -201,7 +201,7 @@ fn field_state<T: Copy + PartialEq>(
     let value = values
         .first()
         .copied()
-        .or(get(&effective.every_pointer))
+        .or(get(&effective.every_pointer()))
         .unwrap_or(fallback);
     FieldState {
         value,

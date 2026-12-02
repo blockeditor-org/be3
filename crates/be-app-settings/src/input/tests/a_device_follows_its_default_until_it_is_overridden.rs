@@ -35,6 +35,6 @@ fn a_device_follows_its_default_until_it_is_overridden() {
 
     reset(&mut editor, TAP);
     assert_eq!(tap(&editor), None);
-    assert!(content(&editor).root().pointers.is_empty());
-    assert_eq!(content(&editor).root().every_pointer.tap_to_click, None);
+    assert!(content(&editor).root().pointer_devices().is_empty());
+    assert_eq!(content(&editor).root().every_pointer().tap_to_click, None);
 }

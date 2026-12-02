@@ -56,8 +56,15 @@ pub struct InputSettings {
     pub keyboard_options: Option<String>,
     pub repeat_delay: Option<RepeatDelay>,
     pub repeat_rate: Option<RepeatRate>,
-    pub every_pointer: PointerSettings,
-    pub pointers: Map<InputDevice, PointerSettings>,
+    /// Every pointer's speed, tapping and scrolling, a field apiece, and each device's own in a
+    /// map apiece keyed by the device: an edit of one never puts back another written
+    /// meanwhile.
+    pub every_pointer_speed: Option<PointerSpeed>,
+    pub every_tap_to_click: Option<bool>,
+    pub every_natural_scroll: Option<bool>,
+    pub pointer_speeds: Map<InputDevice, PointerSpeed>,
+    pub pointer_taps_to_click: Map<InputDevice, bool>,
+    pub pointer_natural_scrolls: Map<InputDevice, bool>,
     pub displays: Map<InputDevice, String>,
     pub middle_click_paste: Option<bool>,
     pub remapper: Option<RemapperChoice>,
@@ -82,12 +89,42 @@ impl InputSettings {
         Self::REMAPPER.set(ObjectId::ROOT, &choice).into()
     }
 
+    /// What every pointer is set to, unless a device's own says otherwise.
+    pub fn every_pointer(&self) -> PointerSettings {
+        PointerSettings {
+            speed: self.every_pointer_speed,
+            tap_to_click: self.every_tap_to_click,
+            natural_scroll: self.every_natural_scroll,
+        }
+    }
+
     pub fn device_pointer(&self, device: &InputDevice) -> PointerSettings {
-        self.pointers.get(device).copied().unwrap_or_default()
+        PointerSettings {
+            speed: self.pointer_speeds.get(device).copied(),
+            tap_to_click: self.pointer_taps_to_click.get(device).copied(),
+            natural_scroll: self.pointer_natural_scrolls.get(device).copied(),
+        }
     }
 
     pub fn pointer(&self, device: &InputDevice) -> PointerSettings {
-        self.device_pointer(device).or(self.every_pointer)
+        self.device_pointer(device).or(self.every_pointer())
+    }
+
+    /// The devices any of their own pointer settings names, each once.
+    pub fn pointer_devices(&self) -> Vec<InputDevice> {
+        let mut devices: Vec<InputDevice> = Vec::new();
+        let speeds = self.pointer_speeds.iter().map(|(device, _)| device);
+        let taps = self.pointer_taps_to_click.iter().map(|(device, _)| device);
+        let scrolls = self
+            .pointer_natural_scrolls
+            .iter()
+            .map(|(device, _)| device);
+        for device in speeds.chain(taps).chain(scrolls) {
+            if !devices.contains(device) {
+                devices.push(device.clone());
+            }
+        }
+        devices
     }
 
     pub fn set_keyboard_layout(layout: Option<&str>) -> Edit {
@@ -120,18 +157,30 @@ impl InputSettings {
             .into()
     }
 
+    /// Sets `setting` for every pointer, letting go of what each device set of it.
     pub fn set_every_pointer(&self, setting: PointerSetting) -> Edit {
-        let every = self.every_pointer.with(setting);
-        std::iter::once(Self::EVERY_POINTER.set(ObjectId::ROOT, &every))
-            .chain(self.pointers.iter().filter_map(|(device, pointer)| {
-                let cleared = pointer.with(setting.cleared());
-                (cleared != *pointer).then(|| Self::store_pointer(device, cleared))
-            }))
-            .collect()
+        let every = match setting {
+            PointerSetting::Speed(speed) => Self::EVERY_POINTER_SPEED.set(
+                ObjectId::ROOT,
+                &speed.map(|speed| PointerSpeed::new(speed.get())),
+            ),
+            PointerSetting::TapToClick(on) => Self::EVERY_TAP_TO_CLICK.set(ObjectId::ROOT, &on),
+            PointerSetting::NaturalScroll(on) => {
+                Self::EVERY_NATURAL_SCROLL.set(ObjectId::ROOT, &on)
+            }
+        };
+        let cleared = self
+            .pointer_devices()
+            .into_iter()
+            .filter(|device| {
+                self.device_pointer(device).with(setting.cleared()) != self.device_pointer(device)
+            })
+            .map(|device| Self::put_pointer(&device, setting.cleared()));
+        std::iter::once(every).chain(cleared).collect()
     }
 
     pub fn set_device_pointer(&self, device: &InputDevice, setting: PointerSetting) -> Edit {
-        Self::store_pointer(device, self.device_pointer(device).with(setting)).into()
+        Self::put_pointer(device, setting).into()
     }
 
     pub fn display(&self, device: &InputDevice) -> Option<&str> {
@@ -144,9 +193,21 @@ impl InputSettings {
             .into()
     }
 
-    fn store_pointer(device: &InputDevice, pointer: PointerSettings) -> Change {
-        let stored = (pointer != PointerSettings::default()).then_some(&pointer);
-        Self::POINTERS.put(ObjectId::ROOT, device, stored)
+    /// `device`'s own `setting`, in the map it is kept in.
+    fn put_pointer(device: &InputDevice, setting: PointerSetting) -> Change {
+        match setting {
+            PointerSetting::Speed(speed) => Self::POINTER_SPEEDS.put(
+                ObjectId::ROOT,
+                device,
+                speed.map(|speed| PointerSpeed::new(speed.get())).as_ref(),
+            ),
+            PointerSetting::TapToClick(on) => {
+                Self::POINTER_TAPS_TO_CLICK.put(ObjectId::ROOT, device, on.as_ref())
+            }
+            PointerSetting::NaturalScroll(on) => {
+                Self::POINTER_NATURAL_SCROLLS.put(ObjectId::ROOT, device, on.as_ref())
+            }
+        }
     }
 }
 
@@ -305,7 +366,7 @@ impl InputSettings {
             field.name(),
             move |settings: &Self| match &read {
                 Some(device) => field.read(&settings.pointer(device)),
-                None => field.read(&settings.every_pointer),
+                None => field.read(&settings.every_pointer()),
             },
             move |own: &Self, value| {
                 let setting = value.unwrap_or(field.unset());
@@ -328,20 +389,27 @@ impl Layered for InputSettings {
     const NAME: &'static str = "Input";
 
     fn over(&self, lower: &Self) -> Self {
-        let pointers = lower
-            .pointers
-            .iter()
-            .map(|(device, pointer)| {
-                let upper = self.device_pointer(device).or(self.every_pointer);
-                (device.clone(), upper.or(*pointer))
-            })
-            .chain(
-                self.pointers
-                    .iter()
-                    .filter(|(device, _)| !lower.pointers.contains_key(*device))
-                    .map(|(device, pointer)| (device.clone(), *pointer)),
-            )
-            .collect();
+        // Each of a device's own settings over what is under it, and over every device's of
+        // the layer above too; one the lower layer does not name is the upper's own.
+        fn over<T: Copy + serde::Serialize + for<'a> serde::Deserialize<'a>>(
+            upper: &Map<InputDevice, T>,
+            upper_every: Option<T>,
+            lower: &Map<InputDevice, T>,
+        ) -> Map<InputDevice, T> {
+            lower
+                .iter()
+                .map(|(device, held)| {
+                    let value = upper.get(device).copied().or(upper_every).unwrap_or(*held);
+                    (device.clone(), value)
+                })
+                .chain(
+                    upper
+                        .iter()
+                        .filter(|(device, _)| !lower.contains_key(*device))
+                        .map(|(device, value)| (device.clone(), *value)),
+                )
+                .collect()
+        }
         Self {
             keyboard_layout: self
                 .keyboard_layout
@@ -357,8 +425,24 @@ impl Layered for InputSettings {
                 .or(lower.keyboard_options.clone()),
             repeat_delay: self.repeat_delay.or(lower.repeat_delay),
             repeat_rate: self.repeat_rate.or(lower.repeat_rate),
-            every_pointer: self.every_pointer.or(lower.every_pointer),
-            pointers,
+            every_pointer_speed: self.every_pointer_speed.or(lower.every_pointer_speed),
+            every_tap_to_click: self.every_tap_to_click.or(lower.every_tap_to_click),
+            every_natural_scroll: self.every_natural_scroll.or(lower.every_natural_scroll),
+            pointer_speeds: over(
+                &self.pointer_speeds,
+                self.every_pointer_speed,
+                &lower.pointer_speeds,
+            ),
+            pointer_taps_to_click: over(
+                &self.pointer_taps_to_click,
+                self.every_tap_to_click,
+                &lower.pointer_taps_to_click,
+            ),
+            pointer_natural_scrolls: over(
+                &self.pointer_natural_scrolls,
+                self.every_natural_scroll,
+                &lower.pointer_natural_scrolls,
+            ),
             displays: lower
                 .displays
                 .iter()
