@@ -55,19 +55,18 @@ fn a_block_whose_replica_waits_for_its_heads_objects_does_not_export() {
         .expect("the replica asked where to download its head's objects");
     harness.relay().offline(true);
 
-    // Each export goes through the worker, after whatever it was told before: one asked as the
-    // read fails may still find the server gone.
-    let exported = (0..10_000)
-        .find_map(|_| {
-            let (sender, receiver) = std::sync::mpsc::channel();
-            export(block, move |exported| {
-                let _ = sender.send(exported);
-            });
-            match receiver.recv().expect("the export answers") {
-                Err(error) if error.contains("not available yet") => Some(error),
-                _ => None,
-            }
-        })
-        .expect("the export failed as not available yet");
+    // Its read fails once the server is gone, however long that takes under load: then the
+    // replica waits to open again, and an export asked of it fails at once.
+    wait_until("the replica waits for its head's objects", |shared| {
+        shared.not_yet.contains(&block)
+    });
+    let (sender, receiver) = std::sync::mpsc::channel();
+    export(block, move |exported| {
+        let _ = sender.send(exported);
+    });
+    let exported = receiver
+        .recv()
+        .expect("the export answers")
+        .expect_err("the export fails");
     assert!(exported.contains("not available yet"), "{exported}");
 }

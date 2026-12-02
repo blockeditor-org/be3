@@ -898,6 +898,10 @@ pub(super) const PEER_MESSAGE_LIMIT: usize = 4096;
 /// value (`seen::publish`); the rest only the worker reads. `Shared` reads as its `Seen` too.
 #[derive(Default)]
 pub struct Shared {
+    /// The blocks whose replica found its head's objects not to be had and waits to open again
+    /// (`Replicas::not_yet`), as the last pass left them: what a test waits for.
+    #[cfg(test)]
+    pub(crate) not_yet: HashSet<Uuid>,
     pub seen: crate::Seen,
     /// The last `Seen` the worker handed over, which the next update says what changed since
     /// (`seen::publish`); `None` until the first, which goes whole.
@@ -1979,6 +1983,15 @@ impl Session<'_> {
             moved |= pumped;
             step(shared, Some("the open blocks"));
             moved |= self.replicas.pump((peer, shared)).await;
+            #[cfg(test)]
+            {
+                let not_yet = self.replicas.not_yet_blocks();
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                if held.not_yet != not_yet {
+                    held.not_yet = not_yet;
+                    held.progressed += 1;
+                }
+            }
             step(shared, Some("the outbox"));
             moved |= self.settle_outbox().await;
             if rekey_changed(peer, self.replicas, &mut keyed, &self.served) {

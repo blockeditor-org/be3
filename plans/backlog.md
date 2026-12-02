@@ -173,7 +173,12 @@ Fixed items are removed as they land.
   be-host-stack's `a_block_whose_replica_waits_for_its_heads_objects_does_not_export` failed
   in 6 of 8 batches that ran the whole crate once among about 500 runs, 12 at a time on 4
   cores ("the export failed as not available yet", its line 67), and passes alone. Done: the
-  cause found and fixed at its source.
+  cause found and fixed at its source. A likely cause is fixed: the test asked for up to 10,000
+  exports in a row until one came while the replica waited, so a read the server's going took
+  longer to fail (under load) than those exports took ran them out. It now waits for the
+  replica to wait (`Shared::not_yet`, test builds) and exports once. Neither failed in 201
+  runs beside the whole crate, 12 at a time on 4 cores, before or after, so the next failure's
+  output, if any, is what to read.
 - **A paired device that stays loading its files.**
   `keep_hosting_outlives_the_editor_until_stop` timed out in 3 of 200 `stress` runs (8 at a
   time) before any hosting: a device just paired (`Approve`) stays on "Loading the files" and
