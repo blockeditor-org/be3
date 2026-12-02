@@ -363,7 +363,14 @@ them:
 - **Retained paint and damage.** A node records a tree (`display.rs`) of
   shapes, children by id and groups; the new tree is set against the old by
   identity to find damage, and a scrolled group becomes a copy
-  (`WindowOutput::moved`) instead. A frame's `opacity` records a
+  (`WindowOutput::moved`) instead. A window copies one move a frame, by a
+  whole number of pixels (`Context::settle_moves`): what its other documents
+  and shapes paint under the moved area, by their shapes rather than their
+  bounds (a document's root spans its window), takes the copy away; what they
+  paint over it, and what they damaged in it, is painted again where it is and
+  where the copy carried it (the inspector beside a page, its repaint flashes).
+  A move inside `Context::clipped` or `scaled` is painted again instead. A
+  frame's `opacity` records a
   `Group::Mask` that fades its subtree as one picture: beui-renderer-wgpu
   draws it as a Vello opacity layer, and a painting holds it as a
   `Content::Group` the rasterizer (beui-paint-raster, vello_cpu) composites the
