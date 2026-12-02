@@ -306,29 +306,37 @@ impl Document {
     }
 
     pub fn focus_into(&mut self, root: NodeId) {
+        self.focus_into_nth(root, 0);
+    }
+
+    /// Moves the focus to the `nth` focusable within `root`, in order, or its first where it has
+    /// fewer, waiting a layout for a root that has none yet (one still being built).
+    pub(crate) fn focus_into_nth(&mut self, root: NodeId, nth: usize) {
         self.focus_into = None;
-        match self.focusables_within(root).first().copied() {
-            Some(first) => self.update_focus(Some(first)),
-            None => self.focus_into = Some((root, self.layout_pass())),
+        let focusables = self.focusables_within(root);
+        match focusables.get(nth).or(focusables.first()).copied() {
+            Some(focusable) => self.update_focus(Some(focusable)),
+            None => self.focus_into = Some((root, self.layout_pass(), nth)),
         }
     }
 
     pub fn focus_pending_within(&self, root: NodeId) -> bool {
         self.focus_into
-            .is_some_and(|(into, _)| self.contains(into) && self.is_within(into, root))
+            .is_some_and(|(into, _, _)| self.contains(into) && self.is_within(into, root))
     }
 
     fn settle_focus_into(&mut self) {
-        let Some((root, pass)) = self.focus_into else {
+        let Some((root, pass, nth)) = self.focus_into else {
             return;
         };
         if !self.contains(root) {
             self.focus_into = None;
             return;
         }
-        if let Some(first) = self.focusables_within(root).first().copied() {
+        let focusables = self.focusables_within(root);
+        if let Some(focusable) = focusables.get(nth).or(focusables.first()).copied() {
             self.focus_into = None;
-            self.update_focus(Some(first));
+            self.update_focus(Some(focusable));
         } else if self.layout_pass() != pass {
             self.focus_into = None;
             if !self.focus_is_within(root) {
