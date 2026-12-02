@@ -2314,9 +2314,11 @@ impl State {
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it, and a close of a child, which its host acts on for a
                 // program window (`shown-child.window`). And what it copied, which its host
-                // puts on the clipboard as be-host's own shell does.
+                // puts on the clipboard, and a paste it asks for, which its host has the platform
+                // hand over as input the root routes to it, as be-host's own shell does.
                 ShellMessage::CloseChild(_)
                 | ShellMessage::Copy(_)
+                | ShellMessage::Paste
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)
