@@ -158,12 +158,7 @@ fn space(pressed: bool) -> Input {
     })
 }
 
-/// The rect the host was told the content shows at last.
+/// The view the editor was told it shows at last.
 fn shown(cameras: &mut Cameras) -> Option<Rect> {
-    cameras.take_placed().pop().map(|placed| {
-        Rect::from_min_max(
-            pos2(placed.content.min_x, placed.content.min_y),
-            pos2(placed.content.max_x, placed.content.max_y),
-        )
-    })
+    cameras.take_placed().pop().map(|(_, _, view)| view.view)
 }

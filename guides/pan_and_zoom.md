@@ -124,15 +124,17 @@ block is placed:
   zoom it asks for goes to the nearest frame above that owns a camera
   (`CameraOwner`), never through the parent. That is why zooming while focused
   into a card moves the canvas under it. Under a root (guides/apps/children.md,
-  Under a root) the root tells the host where such a child's content shows and
-  the size it wants (`be3:root`'s `host.place-content`), and the host hands a
-  pan-and-zoom editor its view from them (`Forwarded::set_view`). Under a root an
+  Under a root) the root works that view out itself and tells a pan-and-zoom
+  editor it (`editor-event.view-changed`, `Embedded::set_view`) in the same
+  batch as the screens it asks of the editor's app, so the app lays the view
+  out against the content its frame shows, as be-host sends an editor's view
+  with its screens under one configure serial. Under a root an
   editor with a frame of its own is shown through a camera of the root's
   (be-sdk-root's `camera`,
   decisions/a_roots_camera_is_the_host_camera_for_its_editors.md): it hears the
   editor's moves (`change-view`, held until the camera shows, as be-host's
   `HeldChanges` holds them) and takes the gestures over its content, and
-  tells the host the view with its scale (`host.place-content`'s `scale`).
+  tells the editor the view with its scale the same way, at once.
   Its gesture area is be-host's: the content area less the frame report's
   `floating` rects, read where the window has the pointer whichever layer the
   router handed the input to, so a gesture over a card is anchored on the
