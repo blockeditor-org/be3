@@ -29,7 +29,9 @@ async fn a_history_asked_after_a_cursor_answers_what_changed_to_who_may_view_it(
     let listed = viewer.history_since(block, None).await;
     assert!(listed.whole);
     assert_eq!(listed.head, Some(first));
-    let unchanged = viewer.history_since(block, Some(listed.cursor.clone())).await;
+    let unchanged = viewer
+        .history_since(block, Some(listed.cursor.clone()))
+        .await;
     assert!(
         !unchanged.whole && unchanged.entries.is_empty() && unchanged.removed.is_empty(),
         "nothing changed, but the page holds {unchanged:?}"
@@ -47,7 +49,9 @@ async fn a_history_asked_after_a_cursor_answers_what_changed_to_who_may_view_it(
             minutes_ago(1),
         )
         .await;
-    let changed = viewer.history_since(block, Some(listed.cursor.clone())).await;
+    let changed = viewer
+        .history_since(block, Some(listed.cursor.clone()))
+        .await;
     assert!(!changed.whole);
     assert_eq!(
         changed
@@ -64,7 +68,10 @@ async fn a_history_asked_after_a_cursor_answers_what_changed_to_who_may_view_it(
     let mut never = changed.cursor.clone();
     *never.last_mut().unwrap() ^= 0x80;
     let unknown = viewer.history_since(block, Some(never)).await;
-    assert!(unknown.whole, "a cursor the server never answered is answered whole");
+    assert!(
+        unknown.whole,
+        "a cursor the server never answered is answered whole"
+    );
     assert_eq!(
         unknown
             .entries

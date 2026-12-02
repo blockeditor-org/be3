@@ -1,6 +1,6 @@
-use uuid::Uuid;
 use be_block_commit::CommitId;
 use be_block_store::Hash;
+use uuid::Uuid;
 
 /// A history cursor holds for its own block's changes alone: it counts only them, so another
 /// block's changes, in this organization or another, leave it as it was; and it names the
@@ -23,7 +23,8 @@ fn a_history_cursor_names_its_database_and_its_blocks_generation() {
         )
         .unwrap()
     };
-    let count = |block: Uuid| crate::blocks::history_count(&connection, organization, block).unwrap();
+    let count =
+        |block: Uuid| crate::blocks::history_count(&connection, organization, block).unwrap();
     for n in 0..3 {
         note(organization, block, n);
     }
@@ -32,8 +33,16 @@ fn a_history_cursor_names_its_database_and_its_blocks_generation() {
 
     note(organization, neighbour, 3);
     note(other, block, 4);
-    assert_eq!(count(block).cursor(), cursor, "only the block's own changes move its cursor");
-    assert_eq!(count(neighbour).after(&cursor), None, "another block's cursor names nothing here");
+    assert_eq!(
+        count(block).cursor(),
+        cursor,
+        "only the block's own changes move its cursor"
+    );
+    assert_eq!(
+        count(neighbour).after(&cursor),
+        None,
+        "another block's cursor names nothing here"
+    );
 
     for table in crate::blocks::BLOCK_ROWS {
         connection
@@ -56,5 +65,9 @@ fn a_history_cursor_names_its_database_and_its_blocks_generation() {
     connection
         .execute("UPDATE database_instance SET id = randomblob(16)", [])
         .unwrap();
-    assert_eq!(count(block).after(&cursor), None, "a restored database names none of its old cursors");
+    assert_eq!(
+        count(block).after(&cursor),
+        None,
+        "a restored database names none of its old cursors"
+    );
 }

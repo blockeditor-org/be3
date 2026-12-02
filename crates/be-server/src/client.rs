@@ -1606,9 +1606,11 @@ impl Client {
                 }
                 Page::Tree(page)
             }
-            Query::History { block, since } => {
-                Page::History(store.list_history(admitted.identity()?, block, since).await?)
-            }
+            Query::History { block, since } => Page::History(
+                store
+                    .list_history(admitted.identity()?, block, since)
+                    .await?,
+            ),
             Query::BlockLog {
                 block,
                 from,

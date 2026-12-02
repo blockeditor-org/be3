@@ -939,7 +939,13 @@ impl<S: ObjectStore> Peer<S> {
     /// The blocks whose server history this peer keeps listed (`Peer::history`).
     #[cfg(test)]
     pub(crate) fn listed_history_blocks(&self) -> Vec<Uuid> {
-        self.listed_histories.lock().unwrap().blocks.keys().copied().collect()
+        self.listed_histories
+            .lock()
+            .unwrap()
+            .blocks
+            .keys()
+            .copied()
+            .collect()
     }
 
     /// This peer's refs, for a test to change what they hold behind its back.
@@ -5130,7 +5136,10 @@ impl<S: ObjectStore> Peer<S> {
         let mut entries = before.entries;
         entries.retain(|entry| {
             !page.removed.contains(&entry.commit)
-                && !page.entries.iter().any(|added| added.commit == entry.commit)
+                && !page
+                    .entries
+                    .iter()
+                    .any(|added| added.commit == entry.commit)
         });
         let mut merged = page.entries.clone();
         merged.append(&mut entries);

@@ -5,7 +5,8 @@ use be_block_graph::{
 };
 use be_block_protocol::{
     AccessEntry, AccessList, AccountName, BlockSummary, ChangeCursor, ChangedPage, ErrorCode,
-    HistoryEntry, HistoryPage, Hold, Listed, Listing, ObjectChange, OrganizationRole, ReferenceChange,
+    HistoryEntry, HistoryPage, Hold, Listed, Listing, ObjectChange, OrganizationRole,
+    ReferenceChange,
 };
 use be_block_store::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -2055,16 +2056,17 @@ impl ServerStore {
             let head = graph.head(block);
             let organization = identity.organization;
             let count = history_count(database, organization, block)?;
-            let delta = since
-                .as_deref()
-                .and_then(|since| count.after(since));
+            let delta = since.as_deref().and_then(|since| count.after(since));
             let (whole, mut entries, removed) = match delta {
                 Some(since) => {
-                    let (entries, removed) =
-                        history_since(database, organization, block, since)?;
+                    let (entries, removed) = history_since(database, organization, block, since)?;
                     (false, entries, removed)
                 }
-                None => (true, read_history(database, organization, block)?, Vec::new()),
+                None => (
+                    true,
+                    read_history(database, organization, block)?,
+                    Vec::new(),
+                ),
             };
             let cursor = count.cursor();
             for entry in &mut entries {

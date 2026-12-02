@@ -26,7 +26,9 @@ async fn a_history_asked_from_before_the_changes_kept_starts_over() {
         }
     }
     let listed = listed.unwrap();
-    let page = client.history_since(block, Some(listed.cursor.clone())).await;
+    let page = client
+        .history_since(block, Some(listed.cursor.clone()))
+        .await;
     assert!(
         page.whole,
         "a cursor from before the changes kept was answered as a delta: {page:?}"
