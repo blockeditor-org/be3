@@ -346,7 +346,13 @@ impl Runner {
 
     fn redraw(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.presents.redrawn();
-        if !std::mem::take(&mut self.prepared) || self.runner.has_events() {
+        let prepared = std::mem::take(&mut self.prepared);
+        if presents::redraw_runs_frame(
+            prepared,
+            self.runner.has_events(),
+            self.next_update,
+            Instant::now(),
+        ) {
             self.update(event_loop);
         }
         if self.runner.present() {
