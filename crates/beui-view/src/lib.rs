@@ -18,6 +18,7 @@ pub mod nodes;
 mod painter;
 pub mod primitives;
 pub mod reactive;
+pub mod selection;
 mod text_children;
 pub mod window;
 

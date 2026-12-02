@@ -11,6 +11,5 @@ pub mod overlay;
 pub mod portal;
 pub mod replica;
 pub mod root;
-pub mod selectable;
 pub mod text;
 pub mod virtual_list;

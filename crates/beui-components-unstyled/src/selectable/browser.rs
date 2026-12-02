@@ -1,10 +1,12 @@
-use crate::actions::Chord;
-use crate::components::selectable::SelectableState;
-use crate::reactive::*;
-use crate::types::{Color, KeyPhase, Rect};
+//! The web's `Selectable`: the browser's own selection, over a region it may select in.
+
+use beui_view::actions::Chord;
+use beui_view::reactive::*;
+use beui_view::selection::{browser_select_all, browser_selected_text, browser_selection_region};
+use beui_view::types::KeyPhase;
 
 #[derive(Clone, Copy)]
-pub(crate) struct State(NodeRef);
+pub(super) struct State(NodeRef);
 
 impl Default for State {
     fn default() -> Self {
@@ -13,46 +15,34 @@ impl Default for State {
 }
 
 impl State {
-    pub(crate) fn selected_text(&self) -> String {
+    pub(super) fn selected_text(&self) -> String {
         self.0
             .try_get()
-            .map(beui_core_html::nodes::selected_text)
+            .map(browser_selected_text)
             .unwrap_or_default()
     }
 
-    pub(crate) fn select_all(&self) {
+    pub(super) fn select_all(&self) {
         if let Some(region) = self.0.try_get() {
-            beui_core_html::nodes::select_all(region);
+            browser_select_all(region);
         }
     }
 }
 
-pub(crate) fn copy_selection(state: State) {
+pub(super) fn copy_selection(state: State) {
     let text = state.selected_text();
     if !text.is_empty() {
         copy(Clip::text(text));
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn selectable(
-    api: ComponentRef<SelectableState>,
-    children: Child,
-    state: SelectableState,
-    color: Prop<Color>,
-    handle_color: Prop<Color>,
-    caret_width: Prop<f32>,
+pub(super) fn selectable(
+    children: NodeId,
+    state: State,
     copy_key: Prop<Option<Chord>>,
     select_all_key: Prop<Option<Chord>>,
-    on_toolbar: Callback<Option<Rect>>,
 ) -> NodeId {
-    let _ = (color, handle_color, caret_width, on_toolbar);
-    api.fill(state);
-    let state = state.0;
-    let region = beui_core_html::document::wrap("Selectable", children);
-    for property in ["-webkit-user-select", "user-select"] {
-        beui_core_html::document::set_style(region, property, Some("text".to_owned()));
-    }
+    let region = browser_selection_region(children);
     state.0.fill(region);
     on_key(
         KeyAt::Node(state.0),

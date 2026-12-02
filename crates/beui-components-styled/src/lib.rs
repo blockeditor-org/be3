@@ -185,6 +185,6 @@ pub use beui_components_unstyled::{
     TOAST_DURATION, TextAreaApi, TextInputApi, TileGridApi, TileItem, TimeListApi, Toast,
     ToastAction, ToggleApi, TreeApi,
 };
-pub use beui_view::components::selectable::SelectableState;
+pub use beui_components_unstyled::SelectableState;
 pub use radio_group::RadioGroup;
 pub use toggle_button::ToggleButton;

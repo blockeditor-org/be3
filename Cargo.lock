@@ -3847,6 +3847,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-datetime",
+ "be-lib-graphemes",
  "be-lib-stable-hash",
  "beui-reactive",
  "beui-text-editor-core",
@@ -4396,7 +4397,6 @@ name = "beui-view"
 version = "0.1.0"
 dependencies = [
  "accesskit",
- "be-lib-graphemes",
  "be-lib-stable-hash",
  "beui-core",
  "beui-core-html",

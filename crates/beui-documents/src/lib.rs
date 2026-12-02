@@ -7,7 +7,6 @@
 
 pub use accesskit;
 pub use beui_view::animation;
-pub use beui_view::components::selectable;
 pub use beui_view::escape;
 pub use beui_view::layers;
 pub use beui_view::primitives;

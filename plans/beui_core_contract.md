@@ -22,13 +22,11 @@ gives (`measure`, `scrolled_by`, the `TreeNode` services as `node_*`, `sort_in_d
 ## Outside the trait, deliberately
 
 - Handles that hold a per-core value in a private field: `TextGeometry` (`measure.rs`),
-  `Painter` and `TextBlock` (`painter.rs`), `Timer` (`animation.rs`), `Escape` (`escape.rs`),
-  `SelectableState` (`components/selectable.rs`, which leaves the base layer with
-  `plans/beui_layers_in_unstyled.md`) and the data a `TextItem` keeps (`text::ItemData`,
-  `text_children.rs`). Putting them on the trait needs an associated type each, for no check
+  `Painter` and `TextBlock` (`painter.rs`), `Timer` (`animation.rs`), `Escape` (`escape.rs`)
+  and the data a `TextItem` keeps (`text::ItemData`, `text_children.rs`). Putting them on the trait needs an associated type each, for no check
   the shared field does not already give.
 - Hooks and helpers that are one function per core with no props: `reactive.rs`, `actions.rs`,
-  `drag.rs`, `window.rs`, `animation.rs`, `colors.rs`, `file_picker.rs`, `file_saver.rs` and
+  `drag.rs`, `window.rs`, `selection.rs`, `animation.rs`, `colors.rs`, `file_picker.rs`, `file_saver.rs` and
   `component_ref.rs` (`tree::set_component_state`), and the per-core helpers they reach in
   `nodes`/`reactive`: `tree_local` and the preference hooks (`use_preferences`,
   `use_preference_layers`, `use_preference_layer`).
