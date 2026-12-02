@@ -11,19 +11,19 @@ use beui::icons::{
 /// sessions, each splitting its own memo off the one view.
 #[component]
 pub(super) fn Onboarding(
-    core: Signal<CoreView>,
+    core: Signal<HostView>,
     want: Callback<Asking>,
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
 ) -> NodeId {
-    let waits = create_memo(move || core.with(|view| view.waits_for.clone()));
-    let recovery = create_memo(move || waits.get() == Some(CoreWait::Recovery));
-    let unlock = create_memo(move || waits.get() == Some(CoreWait::Unlock));
-    let failure = create_memo(move || waits.get() == Some(CoreWait::Failure));
-    let accounts = create_memo(move || waits.get() == Some(CoreWait::Account));
-    let organizations = create_memo(move || waits.get() == Some(CoreWait::Organization));
-    let sessions = create_memo(move || waits.get() == Some(CoreWait::Session));
+    let waits = create_memo(move || core.with(waits_for));
+    let recovery = create_memo(move || waits.get() == Some(Wait::Recovery));
+    let unlock = create_memo(move || waits.get() == Some(Wait::Unlock));
+    let failure = create_memo(move || waits.get() == Some(Wait::Failure));
+    let accounts = create_memo(move || waits.get() == Some(Wait::Account));
+    let organizations = create_memo(move || waits.get() == Some(Wait::Organization));
+    let sessions = create_memo(move || waits.get() == Some(Wait::Session));
     view! {
         <Frame width=Length::FILL height=Length::FILL fill=ColorRole::Background>
             <List spacing=Space::None>
@@ -69,12 +69,12 @@ pub(super) fn Onboarding(
 /// Switch account.
 #[component]
 pub(super) fn RecoveryCard(
-    core: Signal<CoreView>,
+    core: Signal<HostView>,
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
 ) -> NodeId {
-    let area = create_memo(move || core.with(|view| view.recovery.clone()));
+    let area = create_memo(move || core.with(|view| view.stack.recovery.clone()));
     let busy = create_memo(move || pending.get() || area.with(|area| area.busy));
     let error = create_memo(move || area.with(|area| area.error.clone()));
     let replacing = create_memo(move || area.with(|area| area.replacing));
@@ -206,12 +206,12 @@ pub(super) fn RecoveryCard(
 /// shows until it is withdrawn; or Switch account.
 #[component]
 pub(super) fn UnlockCard(
-    core: Signal<CoreView>,
+    core: Signal<HostView>,
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
 ) -> NodeId {
-    let area = create_memo(move || core.with(|view| view.unlock.clone()));
+    let area = create_memo(move || core.with(|view| view.stack.unlock.clone()));
     let error = create_memo(move || area.with(|area| area.error.clone()));
     let title = create_memo(move || area.with(|area| format!("Unlock {}", area.account)));
     let code = create_memo(move || {
@@ -303,7 +303,7 @@ pub(super) fn UnlockCard(
 /// What the block stack's failure leaves the person to do: start it again, delete this
 /// device's copy of the blocks (asked first, saying what is lost), or quit.
 #[component]
-pub(super) fn FailureCard(core: Signal<CoreView>) -> NodeId {
+pub(super) fn FailureCard(core: Signal<HostView>) -> NodeId {
     let failure = create_memo(move || core.with(|view| view.failure.clone()));
     let message = create_memo(move || {
         failure.with(|it| it.as_ref().map(|it| it.message.clone()).unwrap_or_default())
@@ -341,7 +341,7 @@ pub(super) fn FailureCard(core: Signal<CoreView>) -> NodeId {
                 <Button
                     label="Restart"
                     variant=ButtonVariant::Primary
-                    on_click={|| ask_core(CoreCommand::Restart)}
+                    on_click={|| ask_host(HostCommand::Restart)}
                 />
                 <Button label="Copy" variant=ButtonVariant::Secondary on_click={copy} />
                 <Button
@@ -352,7 +352,7 @@ pub(super) fn FailureCard(core: Signal<CoreView>) -> NodeId {
                 <Button
                     label="Exit"
                     variant=ButtonVariant::Ghost
-                    on_click={|| ask_core(CoreCommand::Exit)}
+                    on_click={|| ask_host(HostCommand::Exit)}
                 />
             </List>
             <Dialog
@@ -362,7 +362,7 @@ pub(super) fn FailureCard(core: Signal<CoreView>) -> NodeId {
                 actions={vec![
                     DialogAction::destructive("Delete", move || {
                         asking.set(false);
-                        ask_core(CoreCommand::DeleteClientDatabase);
+                        ask_host(HostCommand::DeleteClientDatabase);
                     }),
                     DialogAction::cancel("Cancel"),
                 ]}
@@ -378,8 +378,8 @@ pub(super) fn FailureCard(core: Signal<CoreView>) -> NodeId {
 /// invitation opened, to join or put aside; creating one; opening an invitation's link, which
 /// the field hands over as a secret and clears; and switching account.
 #[component]
-pub(super) fn OrganizationsCard(core: Signal<CoreView>, want: Callback<Asking>) -> NodeId {
-    let area = create_memo(move || core.with(|view| view.organizations.clone()));
+pub(super) fn OrganizationsCard(core: Signal<HostView>, want: Callback<Asking>) -> NodeId {
+    let area = create_memo(move || core.with(|view| view.stack.organizations.clone()));
     let listed = create_memo(move || area.with(|area| area.listed.clone()));
     let rows = create_memo(move || match listed.get() {
         OrganizationsListed::Loaded(rows) => rows,
@@ -389,7 +389,8 @@ pub(super) fn OrganizationsCard(core: Signal<CoreView>, want: Callback<Asking>) 
     let error = create_memo(move || area.with(|area| area.error.clone()));
     let account = create_memo(move || {
         core.with(|view| {
-            view.accounts
+            view.stack
+                .accounts
                 .iter()
                 .find(|account| account.current)
                 .map(account_row)
@@ -474,7 +475,11 @@ pub(super) fn OrganizationsCard(core: Signal<CoreView>, want: Callback<Asking>) 
                             icon_only=true
                             glyph=ICON_CHEVRON_DOWN
                             label="Choose a session or profile"
-                            on_click={move || ask_core(CoreCommand::ChooseSessionIn(id))}
+                            on_click={move || {
+                                // Opened by the stack; its sessions are the host's to list.
+                                ask_core(CoreCommand::OpenOrganization(id));
+                                ask_host(HostCommand::ChooseSession);
+                            }}
                         />
                     </List>
                 }
@@ -682,11 +687,11 @@ fn CreateOrganization(busy: Memo<bool>) -> NodeId {
 /// open; a new one; this device's profiles, each to use, and a new one; and Close, back in the
 /// session open.
 #[component]
-pub(super) fn SessionsCard(core: Signal<CoreView>) -> NodeId {
+pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
     let area = create_memo(move || core.with(|view| view.sessions.clone()));
     let loading = create_memo(move || !area.with(|area| area.loaded));
     let title =
-        create_memo(move || core.with(|view| view.organization.clone().unwrap_or_default()));
+        create_memo(move || core.with(|view| view.stack.organization.clone().unwrap_or_default()));
     // Which types it lists is the root's own choice, not the host's.
     let every = create_signal(false);
     let kind_name = move |area: &SessionsArea, kind: [u8; 16]| {
@@ -757,7 +762,7 @@ pub(super) fn SessionsCard(core: Signal<CoreView>) -> NodeId {
                         glyph={glyph}
                         variant=ButtonVariant::Secondary
                         @test_id={format!("sessions.profile.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
-                        on_click={move || ask_core(CoreCommand::UseProfile(id))}
+                        on_click={move || ask_host(HostCommand::UseProfile(id))}
                     />
                 }
             }</ForEach>
@@ -767,7 +772,7 @@ pub(super) fn SessionsCard(core: Signal<CoreView>) -> NodeId {
                 variant=ButtonVariant::Ghost
                 disabled={loading}
                 @test_id={"sessions.new-profile"}
-                on_click={|| ask_core(CoreCommand::NewProfile)}
+                on_click={|| ask_host(HostCommand::NewProfile)}
             />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <ListItem grow=1.0>
@@ -790,7 +795,7 @@ pub(super) fn SessionsCard(core: Signal<CoreView>) -> NodeId {
                         label={label}
                         variant=ButtonVariant::Secondary
                         @test_id={format!("sessions.session.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
-                        on_click={move || ask_core(CoreCommand::OpenSession(id))}
+                        on_click={move || ask_host(HostCommand::OpenSession(id))}
                     />
                 }
             }</ForEach>
@@ -810,24 +815,24 @@ pub(super) fn SessionsCard(core: Signal<CoreView>) -> NodeId {
                         view! {
                             <MenuItem
                                 label={label}
-                                on_click={move || ask_core(CoreCommand::NewSession(id))}
+                                on_click={move || ask_host(HostCommand::NewSession(id))}
                             />
                         }
                     }</ForEach>
                 }}
-                on_click={move || ask_core(CoreCommand::NewSession(area.with_untracked(|area| area.session_type)))}
+                on_click={move || ask_host(HostCommand::NewSession(area.with_untracked(|area| area.session_type)))}
             />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button
                     label="Keep the current session"
                     variant=ButtonVariant::Ghost
                     @test_id={"sessions.keep"}
-                    on_click={|| ask_core(CoreCommand::CloseSessions)}
+                    on_click={|| ask_host(HostCommand::CloseSessions)}
                 />
                 <Button
                     label="Back to organizations"
                     variant=ButtonVariant::Ghost
-                    on_click={|| ask_core(CoreCommand::SwitchOrganization)}
+                    on_click={|| ask_host(HostCommand::SwitchOrganization)}
                 />
             </List>
         </be_root_accounts_ui::Column>
@@ -838,13 +843,13 @@ pub(super) fn SessionsCard(core: Signal<CoreView>) -> NodeId {
 /// organization, removing it (asking first for one kept on this device alone, whose blocks go
 /// with it), or adding one, which `want` opens a dialog for.
 #[component]
-pub(super) fn AccountsCard(core: Signal<CoreView>, want: Callback<Asking>) -> NodeId {
+pub(super) fn AccountsCard(core: Signal<HostView>, want: Callback<Asking>) -> NodeId {
     // A memo per area of the core's view: these change only when the accounts do.
-    let shown = create_memo(move || core.with(|view| view.accounts.clone()));
+    let shown = create_memo(move || core.with(|view| view.stack.accounts.clone()));
     let accounts = create_memo(move || {
         shown.with(|accounts| accounts.iter().map(account_row).collect::<Vec<_>>())
     });
-    let error = create_memo(move || core.with(|view| view.account_error.clone()));
+    let error = create_memo(move || core.with(|view| view.stack.account_error.clone()));
     let forget = move |key: String| {
         let local = shown.with_untracked(|accounts| {
             accounts
@@ -906,15 +911,16 @@ pub(super) enum Keeping {
 /// not list when it opened (`known`) is added. Escape steps back to choosing where, or closes.
 #[component]
 pub(super) fn AddAccountDialog(
-    core: Signal<CoreView>,
+    core: Signal<HostView>,
     known: Vec<String>,
     done: Callback<Closed>,
 ) -> NodeId {
-    let signing = create_memo(move || core.with(|view| view.signing_in.clone()));
-    let error = create_memo(move || core.with(|view| view.account_error.clone()));
+    let signing = create_memo(move || core.with(|view| view.stack.signing_in.clone()));
+    let error = create_memo(move || core.with(|view| view.stack.account_error.clone()));
     let added = create_memo(move || {
         core.with(|view| {
-            view.accounts
+            view.stack
+                .accounts
                 .iter()
                 .any(|account| !known.contains(&account.key))
         })
@@ -928,8 +934,8 @@ pub(super) fn AddAccountDialog(
     // (reauthenticating) is no account added, but closes it all the same.
     let showed = StoredCell::new(false);
     create_effect(move || {
-        let signing = core.with(|view| view.signing_in.is_some());
-        let failed = core.with(|view| view.account_error.is_some());
+        let signing = core.with(|view| view.stack.signing_in.is_some());
+        let failed = core.with(|view| view.stack.account_error.is_some());
         match signing {
             true => showed.set(true),
             false if showed.get() && !failed => done.call(Closed::Added),
@@ -938,7 +944,7 @@ pub(super) fn AddAccountDialog(
     });
     // Where to keep it: the default server, this device, or another server, as be-host's own
     // dialog offers them.
-    let default = create_memo(move || core.with(|view| view.default_server.clone()));
+    let default = create_memo(move || core.with(|view| view.stack.default_server.clone()));
     let has_default = create_memo(move || default.with(Option::is_some));
     let default_name = create_memo(move || {
         default.with(|it| it.as_ref().map(|it| it.name.clone()).unwrap_or_default())
@@ -1064,7 +1070,7 @@ pub(super) fn AddAccountDialog(
                         .shown(waiting)
                         .named("check-now"),
                     DialogAction::primary(footer_primary, move || match waiting.get_untracked() {
-                        true => ask_core(CoreCommand::OpenSignInPage),
+                        true => ask_host(HostCommand::OpenSignInPage),
                         false => submit(),
                     })
                     .disabled(move || !waiting.get() && !ready.get())

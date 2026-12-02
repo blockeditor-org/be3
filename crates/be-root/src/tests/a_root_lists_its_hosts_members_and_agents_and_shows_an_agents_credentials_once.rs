@@ -3,8 +3,8 @@ use be_lib_geometry::pos2;
 use be_lib_ui_types::input::{ImeEvent, Input};
 use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_root_api::{
-    AgentCredentials, AgentRow, AgentsArea, CoreCommand, CoreSecret, CoreView, MemberRole,
-    MemberRow, MembersArea, RoleChange, SecretCommand,
+    AgentCredentials, AgentRow, AgentsArea, CoreCommand, CoreSecret, CoreView, HostView,
+    MemberRole, MemberRow, MembersArea, RoleChange, SecretCommand,
 };
 
 use super::*;
@@ -17,11 +17,7 @@ const GRACE: [u8; 16] = [2; 16];
 const BUILDER: [u8; 16] = [3; 16];
 
 /// Hands the root `events` and draws a few frames, answering what it asked of the block stack.
-fn asks(
-    root: &mut Root,
-    time: &mut u64,
-    events: Vec<be_lib_ui_types::input::Timed>,
-) -> Vec<CoreCommand> {
+fn asks(root: &mut Root, time: &mut u64, events: Vec<be_lib_ui_types::input::Timed>) -> Vec<Asked> {
     if !events.is_empty() {
         root.input(None, be_lib_ui_types::input::encode(&events))
             .expect("the root takes input");
@@ -30,7 +26,7 @@ fn asks(
         *time += 1;
         step(root, *time);
     }
-    root.take_core_commands()
+    taken(root)
 }
 
 fn key(key: Key) -> Vec<be_lib_ui_types::input::Timed> {
@@ -47,7 +43,7 @@ fn painting(root: &mut Root, time: &mut u64) -> beui_paint_format::Painting {
         .expect("the root paints its dialog")
 }
 
-fn members() -> CoreView {
+fn members() -> HostView {
     let member = |account, name: &str, role, me, agent| MemberRow {
         account,
         name: name.to_owned(),
@@ -57,36 +53,42 @@ fn members() -> CoreView {
         agent,
         unsigned: false,
     };
-    CoreView {
-        organization: Some("Analytical Engines".to_owned()),
-        administrator: true,
-        members: MembersArea {
-            listed: true,
-            members: vec![
-                member(GRACE, "Grace", MemberRole::Editor, false, false),
-                member(ME, "Ada", MemberRole::Administrator, true, false),
-                member(BUILDER, "Builder", MemberRole::Editor, false, true),
-            ],
-            busy: false,
-            error: None,
+    HostView {
+        stack: CoreView {
+            organization: Some("Analytical Engines".to_owned()),
+            administrator: true,
+            members: MembersArea {
+                listed: true,
+                members: vec![
+                    member(GRACE, "Grace", MemberRole::Editor, false, false),
+                    member(ME, "Ada", MemberRole::Administrator, true, false),
+                    member(BUILDER, "Builder", MemberRole::Editor, false, true),
+                ],
+                busy: false,
+                error: None,
+            },
+            ..CoreView::default()
         },
-        ..CoreView::default()
+        ..HostView::default()
     }
 }
 
-fn agents() -> CoreView {
-    CoreView {
-        organization: Some("Analytical Engines".to_owned()),
-        agents: AgentsArea {
-            listed: true,
-            agents: vec![AgentRow {
-                account: BUILDER,
-                name: "Builder".to_owned(),
-            }],
-            busy: false,
-            error: None,
+fn agents() -> HostView {
+    HostView {
+        stack: CoreView {
+            organization: Some("Analytical Engines".to_owned()),
+            agents: AgentsArea {
+                listed: true,
+                agents: vec![AgentRow {
+                    account: BUILDER,
+                    name: "Builder".to_owned(),
+                }],
+                busy: false,
+                error: None,
+            },
+            ..CoreView::default()
         },
-        ..CoreView::default()
+        ..HostView::default()
     }
 }
 
@@ -100,7 +102,7 @@ fn a_root_lists_its_hosts_members_and_agents_and_shows_an_agents_credentials_onc
     show_core(&mut root, members());
     let commands = menu(&mut root, &mut time, Entry::Members);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ListMembers]),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::ListMembers)]),
         "opening them lists them: {commands:?}"
     );
     show_core(&mut root, members());
@@ -114,10 +116,10 @@ fn a_root_lists_its_hosts_members_and_agents_and_shows_an_agents_credentials_onc
     assert!(
         matches!(
             commands.as_slice(),
-            [CoreCommand::SetMemberRole(RoleChange {
+            [Asked::Core(CoreCommand::SetMemberRole(RoleChange {
                 account: GRACE,
                 role: MemberRole::Administrator
-            })]
+            }))]
         ),
         "Make administrator makes them one: {commands:?}"
     );
@@ -138,7 +140,10 @@ fn a_root_lists_its_hosts_members_and_agents_and_shows_an_agents_credentials_onc
     let _ = asks(&mut root, &mut time, click(pos2(604.0, 285.0)));
     let commands = asks(&mut root, &mut time, click(pos2(516.0, 348.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::RemoveMember(GRACE)]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::RemoveMember(GRACE))]
+        ),
         "Remove removes them: {commands:?}"
     );
     let _ = asks(&mut root, &mut time, key(Key::Escape));
@@ -150,7 +155,7 @@ fn a_root_lists_its_hosts_members_and_agents_and_shows_an_agents_credentials_onc
     // F11 lists the agents; a name makes one, whose credentials come back once.
     let commands = menu(&mut root, &mut time, Entry::Agents);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ListAgents]),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::ListAgents)]),
         "opening them lists them: {commands:?}"
     );
     show_core(&mut root, agents());
@@ -228,13 +233,13 @@ fn a_root_lists_its_hosts_members_and_agents_and_shows_an_agents_credentials_onc
         .expect("the root takes input");
     root.input(None, be_lib_ui_types::input::encode(&key(Key::Escape)))
         .expect("the root takes input");
-    show_core(
-        &mut root,
-        CoreView {
+    show_core(&mut root, {
+        let base = agents();
+        HostView {
             discarding: Some(be_wasm_root_api::DiscardReason::Close),
-            ..agents()
-        },
-    );
+            ..base
+        }
+    });
     let _ = asks(&mut root, &mut time, Vec::new());
     let requests = root.take_secret_requests();
     let [(id, SecretCommand::CreateAgent(name))] = requests.as_slice() else {
@@ -280,10 +285,13 @@ fn a_root_lists_its_hosts_members_and_agents_and_shows_an_agents_credentials_onc
     let _ = asks(&mut root, &mut time, Vec::new());
 
     let _ = menu(&mut root, &mut time, Entry::Agents);
-    let _ = root.take_core_commands();
+    let _ = taken(&mut root);
     let commands = asks(&mut root, &mut time, click(pos2(594.0, 294.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::RemoveAgent(BUILDER)]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::RemoveAgent(BUILDER))]
+        ),
         "Remove removes the agent: {commands:?}"
     );
 }

@@ -2,8 +2,8 @@ use crate::{DIALOG_LAYER, DIALOG_SURFACE};
 use be_lib_geometry::pos2;
 use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_root_api::{
-    BrowserSignIn, CoreCommand, CoreSecret, CoreView, DiscardReason, InvitationRow,
-    InvitationState, InvitationsArea, Reauthenticating, SecretCommand, SigningIn,
+    BrowserSignIn, CoreCommand, CoreSecret, CoreView, DiscardReason, HostCommand, HostView,
+    InvitationRow, InvitationState, InvitationsArea, Reauthenticating, SecretCommand, SigningIn,
 };
 
 use super::*;
@@ -12,7 +12,7 @@ const MINE: [u8; 16] = [8; 16];
 const LINK: &str = "https://example.com/invite#a-secret";
 
 /// Hands the root `key` and draws a few frames, answering what it asked of the block stack.
-fn press(root: &mut Root, time: &mut u64, key: Key) -> Vec<CoreCommand> {
+fn press(root: &mut Root, time: &mut u64, key: Key) -> Vec<Asked> {
     root.input(
         None,
         be_lib_ui_types::input::encode(&chord(key, Modifiers::NONE)),
@@ -22,12 +22,12 @@ fn press(root: &mut Root, time: &mut u64, key: Key) -> Vec<CoreCommand> {
 }
 
 /// Draws a few frames, answering what the root asked of the block stack.
-fn settle(root: &mut Root, time: &mut u64) -> Vec<CoreCommand> {
+fn settle(root: &mut Root, time: &mut u64) -> Vec<Asked> {
     for _ in 0..4 {
         *time += 1;
         step(root, *time);
     }
-    root.take_core_commands()
+    taken(root)
 }
 
 /// Draws frames until the root asks for a secret, answering the one request.
@@ -61,60 +61,66 @@ fn dialog_painting(root: &mut Root, time: &mut u64) -> beui_paint_format::Painti
         .expect("the root paints its dialog")
 }
 
-fn discarding(reason: Option<DiscardReason>) -> CoreView {
-    CoreView {
+fn discarding(reason: Option<DiscardReason>) -> HostView {
+    HostView {
         discarding: reason,
-        ..CoreView::default()
+        ..HostView::default()
     }
 }
 
-fn reauthenticating(signing_in: Option<SigningIn>) -> CoreView {
-    CoreView {
-        reauthenticating: Some(Reauthenticating {
-            key: "https://example.com\u{0}grace".to_owned(),
-            name: "Grace".to_owned(),
-            busy: signing_in.is_some(),
-            error: None,
-        }),
-        signing_in,
-        ..CoreView::default()
-    }
-}
-
-fn invitations() -> CoreView {
-    CoreView {
-        organization: Some("Analytical Engines".to_owned()),
-        administrator: true,
-        invitations: InvitationsArea {
-            listed: true,
-            rows: vec![
-                InvitationRow {
-                    id: MINE,
-                    state: InvitationState::Waiting,
-                    inviter: "Ada".to_owned(),
-                    accepter: None,
-                    created: 1_763_000_000_000,
-                    opened: None,
-                    expires: 1_763_600_000_000,
-                    ended: None,
-                    has_link: true,
-                },
-                InvitationRow {
-                    id: [9; 16],
-                    state: InvitationState::Accepted,
-                    inviter: "Ada".to_owned(),
-                    accepter: Some("Grace".to_owned()),
-                    created: 1_762_000_000_000,
-                    opened: Some(1_762_100_000_000),
-                    expires: 1_762_600_000_000,
-                    ended: Some(1_762_200_000_000),
-                    has_link: false,
-                },
-            ],
-            busy: false,
-            error: None,
+fn reauthenticating(signing_in: Option<SigningIn>) -> HostView {
+    HostView {
+        stack: CoreView {
+            reauthenticating: Some(Reauthenticating {
+                key: "https://example.com\u{0}grace".to_owned(),
+                name: "Grace".to_owned(),
+                busy: signing_in.is_some(),
+                error: None,
+            }),
+            signing_in,
+            ..CoreView::default()
         },
-        ..CoreView::default()
+        ..HostView::default()
+    }
+}
+
+fn invitations() -> HostView {
+    HostView {
+        stack: CoreView {
+            organization: Some("Analytical Engines".to_owned()),
+            administrator: true,
+            invitations: InvitationsArea {
+                listed: true,
+                rows: vec![
+                    InvitationRow {
+                        id: MINE,
+                        state: InvitationState::Waiting,
+                        inviter: "Ada".to_owned(),
+                        accepter: None,
+                        created: 1_763_000_000_000,
+                        opened: None,
+                        expires: 1_763_600_000_000,
+                        ended: None,
+                        has_link: true,
+                    },
+                    InvitationRow {
+                        id: [9; 16],
+                        state: InvitationState::Accepted,
+                        inviter: "Ada".to_owned(),
+                        accepter: Some("Grace".to_owned()),
+                        created: 1_762_000_000_000,
+                        opened: Some(1_762_100_000_000),
+                        expires: 1_762_600_000_000,
+                        ended: Some(1_762_200_000_000),
+                        has_link: false,
+                    },
+                ],
+                busy: false,
+                error: None,
+            },
+            ..CoreView::default()
+        },
+        ..HostView::default()
     }
 }
 
@@ -135,7 +141,10 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
     );
     let commands = press(&mut root, &mut time, Key::Escape);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::CancelDiscard]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Host(HostCommand::CancelDiscard)]
+        ),
         "Escape keeps the changes: {commands:?}"
     );
     show_core(&mut root, discarding(None));
@@ -150,7 +159,10 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
     let _ = press(&mut root, &mut time, Key::Tab);
     let commands = press(&mut root, &mut time, Key::Enter);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ConfirmDiscard]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Host(HostCommand::ConfirmDiscard)]
+        ),
         "Discard and close discards them: {commands:?}"
     );
     show_core(&mut root, discarding(None));
@@ -178,7 +190,10 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
     );
     let commands = press(&mut root, &mut time, Key::Enter);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::Reauthenticate]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::Reauthenticate)]
+        ),
         "Continue in browser signs in again: {commands:?}"
     );
     show_core(
@@ -196,7 +211,7 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
         "the sign-in shows, stopping nothing: {commands:?}"
     );
     assert!(shows_dialog(&mut root, &mut time));
-    show_core(&mut root, CoreView::default());
+    show_core(&mut root, HostView::default());
     let commands = settle(&mut root, &mut time);
     assert!(
         commands.is_empty(),
@@ -212,7 +227,10 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
     let _ = settle(&mut root, &mut time);
     let commands = press(&mut root, &mut time, Key::Escape);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::SwitchAccount]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::SwitchAccount)]
+        ),
         "closed, it switches account: {commands:?}"
     );
     show_core(&mut root, invitations());
@@ -221,7 +239,10 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
     // An administrator's menu lists the invitations, which hold no link.
     let commands = menu(&mut root, &mut time, Entry::Invitations);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ListInvitations]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::ListInvitations)]
+        ),
         "opening them lists them: {commands:?}"
     );
     show_core(&mut root, invitations());
@@ -273,7 +294,7 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
         listed,
         "Done drops the link"
     );
-    let _ = root.take_core_commands();
+    let _ = taken(&mut root);
     let _ = settle(&mut root, &mut time);
     root.input(
         None,
@@ -312,7 +333,10 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
     .expect("the root takes input");
     let commands = settle(&mut root, &mut time);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::RevokeInvitation(MINE)]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::RevokeInvitation(MINE))]
+        ),
         "Revoke revokes it: {commands:?}"
     );
 
@@ -341,7 +365,7 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
     let commands = menu(&mut root, &mut time, Entry::Invitations);
     assert!(matches!(
         commands.as_slice(),
-        [CoreCommand::ListInvitations]
+        [Asked::Core(CoreCommand::ListInvitations)]
     ));
     assert_eq!(
         dialog_painting(&mut root, &mut time),

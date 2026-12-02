@@ -66,6 +66,7 @@ impl Served {
             &mut self.core,
             &self.context,
             Vec::new(),
+            Vec::new(),
             asked,
             |id, secret| {
                 let name = secret.map(|secret| match secret {
