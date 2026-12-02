@@ -268,6 +268,7 @@ struct ShownSignals {
     frame_anchor: Signal<Option<Rect>>,
     editable: Signal<bool>,
     presenting: Signal<bool>,
+    edit_refused: Signal<Option<String>>,
     drag: Signal<Option<Drag>>,
     placed: Signal<Rect>,
     canvas: Signal<Option<CanvasView>>,
@@ -289,6 +290,7 @@ impl ShownSignals {
             frame_anchor: create_signal(shown.frame_anchor),
             editable: create_signal(shown.editable),
             presenting: create_signal(shown.presenting),
+            edit_refused: create_signal(shown.edit_refused.clone()),
             drag: create_signal(shown.drag),
             placed: create_signal(shown.placed),
             canvas: create_signal(shown.canvas),
@@ -309,6 +311,9 @@ impl ShownSignals {
         self.frame_anchor.set(shown.frame_anchor);
         self.editable.set(shown.editable);
         self.presenting.set(shown.presenting);
+        if self.edit_refused.with_untracked(|held| *held != shown.edit_refused) {
+            self.edit_refused.set(shown.edit_refused.clone());
+        }
         self.drag.set(shown.drag);
         self.placed.set(shown.placed);
         self.canvas.set(shown.canvas);
@@ -885,6 +890,12 @@ impl Editor {
 
     pub fn presenting(&self) -> ReadSignal<bool> {
         self.state().shown.presenting.read_only()
+    }
+
+    /// Why the block's replica took none of the last edit `EditorHost::edit_content_toward`
+    /// sent, once it said so; none again once another is sent.
+    pub fn edit_refused(&self) -> ReadSignal<Option<String>> {
+        self.state().shown.edit_refused.read_only()
     }
 
     /// Asks for the whole window with no chrome. The host decides and may take it away

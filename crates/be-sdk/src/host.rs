@@ -653,6 +653,9 @@ pub struct EditorHost {
     web_view_commands: Rc<RefCell<Vec<(WebViewId, WebViewCommand)>>>,
     web_view_events: Rc<RefCell<Vec<(WebViewId, WebViewEvent)>>>,
     presenting: Rc<Cell<bool>>,
+    /// Why the replica took none of the last edit sent toward a state edited by hand
+    /// (`ToEditor::EditRefused`), until another is sent.
+    edit_refused: Rc<RefCell<Option<String>>>,
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
     menus: Rc<RefCell<std::collections::BTreeMap<ViewId, Vec<MenuEntry>>>>,
@@ -1574,6 +1577,10 @@ impl EditorHost {
                     })
                     .collect(),
             ),
+            ToEditor::EditRefused(why) => {
+                *self.edit_refused.borrow_mut() = Some(why);
+                self.changed();
+            }
             content @ (ToEditor::Snapshot(_)
             | ToEditor::GestureEnded { .. }
             | ToEditor::Operations(_)
@@ -1672,6 +1679,9 @@ impl EditorHost {
     /// forms (`FromEditor::EditToward`): the type makes it its own operations, so
     /// undo and sync take it as any edit.
     pub fn edit_content_toward(&self, base: Vec<u8>, wanted: Vec<u8>) {
+        if self.edit_refused.borrow_mut().take().is_some() {
+            self.changed();
+        }
         self.send_to_replica(None, FromEditor::EditToward { base, wanted });
         self.waker.wake();
     }
@@ -2709,6 +2719,12 @@ impl EditorHost {
     pub fn presenting(&self) -> bool {
         self.read();
         self.presenting.get()
+    }
+
+    /// Why the replica took none of the last edit `edit_content_toward` sent, once it said so.
+    pub fn edit_refused(&self) -> Option<String> {
+        self.read();
+        self.edit_refused.borrow().clone()
     }
 
     pub fn present(&self, presenting: bool) {
