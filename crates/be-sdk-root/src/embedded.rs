@@ -1274,6 +1274,39 @@ impl Embedded {
         state.flush();
     }
 
+    /// Of the tree its screen showing on `surface` described (`grafted`), the screen and the
+    /// app's own id of the node `node` names in the root's ids, if it is one of that tree's.
+    pub(crate) fn described_node(
+        &self,
+        surface: u32,
+        node: be_sdk_api::accesskit::NodeId,
+    ) -> Option<(ScreenId, be_sdk_api::accesskit::NodeId)> {
+        let state = self.state.borrow();
+        if state.failure.is_some() || !state.run.session.running() {
+            return None;
+        }
+        let screen = state.surfaces.get(&surface)?.screen;
+        let node = state.described.get(&screen)?.app_node(node)?;
+        Some((screen, node))
+    }
+
+    /// Does an assistive technology's action on a node of the screen `screen`, in the app's
+    /// ids (`described_node`): the app hears it there (`app.node-action`), as be-host's apps
+    /// hear theirs.
+    pub(crate) fn node_action(&self, screen: ScreenId, request: be_sdk_api::accesskit::ActionRequest) {
+        let mut state = self.state.borrow_mut();
+        if state.failure.is_some() || !state.run.session.running() {
+            return;
+        }
+        let action = AppCall::NodeAction {
+            screen,
+            request: request.into(),
+        };
+        let send = state.run.send_for_frame(vec![action.into()], Some);
+        state.wire.send(send);
+        state.flush();
+    }
+
     /// What changed of the tree its screen showing on `surface` described, placed at `placing`,
     /// in the root's ids, the whole of it the first time and when `whole` (the root's tree left
     /// it out since it was last grafted): its focus only while that screen has

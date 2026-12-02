@@ -176,6 +176,19 @@ struct FilesOver {
 }
 
 /// What a window's input did (`Embedding::input`).
+/// Where an assistive technology's action went (`Embedding::act`).
+#[derive(Debug)]
+pub enum Acted {
+    /// To a node of the root's own surface `surface`, in that surface's own ids, which the root
+    /// does there.
+    Own(u32, be_sdk_api::accesskit::ActionRequest),
+    /// To an app's view, which the app heard: what the layers the keyboard left and went to hear
+    /// if it moved.
+    App(Vec<Delivery>),
+    /// Nowhere: its node is not in the tree.
+    Nothing,
+}
+
 #[derive(Debug, Default)]
 pub struct Routed {
     /// What the root's own surfaces hear of it.
@@ -1161,6 +1174,70 @@ impl Embedding {
             tree_id: TreeId::ROOT,
             focus: inner.or(focus).unwrap_or(root),
         })
+    }
+
+    /// Does an assistive technology's action (`be3:root`'s `input.act`) on the node of the tree
+    /// `describe` gave for `window` that `request` targets, where that node is: on an app's
+    /// screen, which takes the keyboard first for an action that focuses, as be-host gives an
+    /// app's view the keyboard for one (`description`'s `request_focus`), or on a surface of
+    /// the root's own, which its caller hands it (`Acted::Own`). Nothing for a node the tree
+    /// no longer holds.
+    pub fn act(
+        &mut self,
+        window: Option<u64>,
+        mut request: be_sdk_api::accesskit::ActionRequest,
+    ) -> Acted {
+        use be_sdk_api::accesskit::Action;
+        let layers: Vec<Layer> = self
+            .windows
+            .layers(window)
+            .iter()
+            .filter(|layer| layer.shown)
+            .cloned()
+            .collect();
+        for layer in layers {
+            match layer.surface {
+                Surface::Root(surface) => {
+                    let node = self
+                        .own_trees
+                        .get(&surface)
+                        .and_then(|(_, graft)| graft.app_node(request.target_node));
+                    if let Some(node) = node {
+                        request.target_node = node;
+                        return Acted::Own(surface, request);
+                    }
+                }
+                Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
+                    let Some(app) = self
+                        .apps
+                        .iter()
+                        .find(|app| app.instance() == instance)
+                        .cloned()
+                    else {
+                        continue;
+                    };
+                    let Some((screen, node)) = app.described_node(surface, request.target_node)
+                    else {
+                        continue;
+                    };
+                    request.target_node = node;
+                    // Its view takes the keyboard before it hears the action, as under be-host.
+                    let focuses = matches!(
+                        request.action,
+                        Action::Focus | Action::Click | Action::SetValue | Action::ReplaceSelectedText
+                    );
+                    let held = self.focused(window).map(|held| held.id);
+                    let told = match focuses && held != Some(layer.id) {
+                        true => self.focus(window, Some(layer.id)),
+                        false => Vec::new(),
+                    };
+                    app.node_action(screen, request);
+                    return Acted::App(told);
+                }
+                Surface::Host(_) => {}
+            }
+        }
+        Acted::Nothing
     }
 
     /// The input method's area in `window`, in its points: the field the app focused there

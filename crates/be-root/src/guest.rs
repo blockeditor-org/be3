@@ -1994,8 +1994,33 @@ impl input::Guest for Root {
         self.waker.wake();
         Box::pin(async {})
     }
-    /// An action on a node of its tree, which it does not act on yet.
-    fn act(&self, _window: Option<u64>, _request: Vec<u8>) -> LocalFuture<()> {
+    /// An assistive technology's action on a node of its tree, done where the node is
+    /// (`Embedding::act`): on one of its own surfaces, or an app's view, which takes the
+    /// keyboard first for one that focuses.
+    fn act(&self, window: Option<u64>, request: Vec<u8>) -> LocalFuture<()> {
+        let Some(request) = be_wasm_ops::decode::<be_sdk_api::accessibility::ActionRequest>(&request)
+        else {
+            return Box::pin(async {});
+        };
+        let acted = self.embedding.borrow_mut().act(window, request.into());
+        match acted {
+            be_sdk_root::Acted::Own(surface, request) => {
+                let mut request = Some(request);
+                self.each_surface(&mut |own| {
+                    if own.id() == surface
+                        && let Some(request) = request.take()
+                    {
+                        own.act(request);
+                    }
+                });
+            }
+            be_sdk_root::Acted::App(told) => {
+                self.heard(&told);
+                self.follow_focus();
+            }
+            be_sdk_root::Acted::Nothing => {}
+        }
+        self.waker.wake();
         Box::pin(async {})
     }
 }
