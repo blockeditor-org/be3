@@ -924,7 +924,9 @@ impl<G: Inline> Core<G> {
     /// steps the root as far as it goes.
     #[cfg(not(target_arch = "wasm32"))]
     fn host_sent(&self) -> usize {
-        self.connection.outbound_len()
+        // Relayed frames wait here until the root asks for them (`host.forwarded`), not in the
+        // connection.
+        self.connection.outbound_len() + self.relaying.len()
     }
 
     /// How the root answered the display questions since the last call, oldest first.
