@@ -98,13 +98,8 @@ leave; `<Spacer />` is an empty one that grows, to push the children after it to
 the end.
 
 **Other trees.** `beui-tree` knows nothing of documents, so its components and
-control flow build any tree (`beui-html`'s DOM, a chat message): the tree's
-child type implements `ChildValue` and `SlotChild`, what keeps children
-`SlotHost` and `IntoSlotHost`. The macros name the first of `beui`,
-`beui-documents`, `beui-view`, `beui-html` and `beui-tree` the calling crate
-depends on (`resolve_tree` in beui-macros), so a crate depending on beui-tree
-alone writes `view!` with no alias. It supplies its own modifiers, and its
-`Kept` over `keep::kept` ([Keeping a subtree](#keeping-a-subtree)).
+control flow build any tree (`beui-html`'s DOM, a chat message):
+[Building a tree](#building-a-tree).
 
 **Value components** return a value instead of a node (`unstyled::MenuItem`,
 `ChoiceOption`); they get a scope as long as their builder's, so data items can
@@ -224,6 +219,42 @@ build stays the first `Kept`'s. Inside, `kept_shown()` is a
 memo of whether the subtree (and every one kept around it) is shown, for what
 it holds outside itself and must let go while hidden. Each `Kept` adds a portal
 node between its slot and what it keeps.
+
+## Building a tree
+
+Any tree gets `view!`, components, props and every control-flow tag from
+beui-tree by saying what its child is and what keeps children. The mock DOM in
+`crates/beui-tree/src/tests.rs` is the whole recipe in about 80 lines; the
+tests beside it build three more (action rows as values serialised to JSON, an
+id-based scene graph, markup rendered once to a string on a server), each
+through `Show`, `ForEach`, `Keyed` and `KeepAlive`.
+
+1. **The child.** A type the parent keeps (`DomNode`, an `Rc` element; a plain
+   value; an entity id) implements `ChildValue` (empty unless a component
+   attaches state to it) and `SlotChild`: `Stored`, how a parent keeps it, and
+   `Node`, what a `ForEachRef` hands out. `child_type!(DomNode)` adds the impls
+   that let it fill a slot, a run or an optional slot; a value with no identity
+   uses `value_child_type!`, which stores it in an `Rc`.
+2. **What keeps children.** The parent holds a `ChildList` of stored children
+   and gives a `SlotHost`: `append` a fixed child, `open` a slot for a run
+   (what `Show` or `ForEach` fills), and `fill` that slot with what the run
+   holds now. `IntoSlotHost` turns the parent (or a handle on it, holding it
+   weakly) into one.
+3. **Components.** An element is a `#[component]` that makes the node, binds
+   each prop with `create_binding`, and calls `children.mount(host)` on its
+   `Children<C>` slot. A slot that takes one node is `Child` or
+   `Option<Child>`; control flow there needs a host node, which the tree gives
+   by implementing `IntoChild` for `OneOf<C>` and `AtMostOneChild` for
+   `ZeroOrOne<C>` (the mock's `host`).
+4. **Kept.** A tree's `Kept` is `keep::kept` given a child of its own that
+   shows a child it does not own while a prop holds it (the mock's `portal`
+   element; a value tree's variant that reads the prop when it is written out)
+   ([Keeping a subtree](#keeping-a-subtree)).
+
+The macros name the first of `beui`, `beui-documents`, `beui-view`,
+`beui-html` and `beui-tree` the calling crate depends on (`resolve_tree` in
+beui-macros), so a crate depending on beui-tree alone writes `view!` with no
+alias. A tree supplies its own modifiers.
 
 ## One layout per frame
 
