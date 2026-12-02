@@ -3,8 +3,8 @@
 
 use be_host_stack::SharePreview;
 
-use crate::share_link::ShareLinks;
 use crate::ui::ShareLinkView;
+use be_host_core::share_link::ShareLinks;
 
 /// The host's own share link dialog, while it is open.
 pub(crate) fn view(links: &ShareLinks) -> Option<ShareLinkView> {

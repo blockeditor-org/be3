@@ -1759,9 +1759,13 @@ name = "be-host-core"
 version = "0.1.0"
 dependencies = [
  "be-block-client",
+ "be-block-graph",
+ "be-block-keys",
  "be-block-protocol",
  "be-host-base",
  "be-host-stack",
+ "be-sdk-api",
+ "be-wasm-root-api",
  "uuid",
 ]
 

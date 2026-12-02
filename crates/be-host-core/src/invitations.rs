@@ -13,22 +13,22 @@ enum Reply {
 }
 
 /// The organization's invitations as the block stack's state deals with them. The host shows
-/// them (`stack_views::invitations`).
-pub(crate) struct Invitations {
+/// them (be-host's `stack_views::invitations`).
+pub struct Invitations {
     /// The Invite member dialog is open.
-    pub(crate) inviting: bool,
+    pub inviting: bool,
     /// The link it made.
-    pub(crate) made: Option<String>,
+    pub made: Option<String>,
     /// Whether an invitation is being made (`invite`), until the server answers it, whatever
     /// else the list's requests are doing.
     creating: bool,
     /// Why making the last invitation failed, apart from the list's own errors.
     make_error: Option<String>,
     /// The invite list is open.
-    pub(crate) listing: bool,
-    pub(crate) rows: Vec<Invite>,
-    pub(crate) busy: bool,
-    pub(crate) error: Option<String>,
+    pub listing: bool,
+    pub rows: Vec<Invite>,
+    pub busy: bool,
+    pub error: Option<String>,
     replies: (Mailbox, Post<Reply>),
 }
 
@@ -43,7 +43,7 @@ impl Default for Invitations {
             rows: Vec::new(),
             busy: false,
             error: None,
-            replies: crate::stack_desk().mailbox(|stack: &mut crate::StackState, reply| {
+            replies: crate::desk().mailbox(|stack: &mut crate::StackState, reply| {
                 stack.invitations.replied(reply);
             }),
         }
@@ -58,7 +58,7 @@ impl Invitations {
 
     /// Opens the Invite member dialog and makes an invitation at once: there is nothing to
     /// fill in, since the link is for whoever it is sent to.
-    pub(crate) fn invite(&mut self) {
+    pub fn invite(&mut self) {
         self.inviting = true;
         self.made = None;
         self.error = None;
@@ -69,20 +69,20 @@ impl Invitations {
         be_host_stack::create_invitation(Box::new(move |made| post.send(Reply::Made(made))));
     }
 
-    pub(crate) fn close_invite(&mut self) {
+    pub fn close_invite(&mut self) {
         self.inviting = false;
         self.made = None;
         self.error = None;
     }
 
-    pub(crate) fn show(&mut self) {
+    pub fn show(&mut self) {
         self.listing = true;
         self.error = None;
         self.busy = true;
         be_host_stack::list_invitations(self.listed());
     }
 
-    pub(crate) fn close(&mut self) {
+    pub fn close(&mut self) {
         let inviting = (
             self.inviting,
             self.made.take(),
@@ -93,7 +93,7 @@ impl Invitations {
         (self.inviting, self.made, self.creating, self.make_error) = inviting;
     }
 
-    pub(crate) fn revoke(&mut self, link: Uuid) {
+    pub fn revoke(&mut self, link: Uuid) {
         self.busy = true;
         self.error = None;
         be_host_stack::revoke_invitation(link, self.listed());
@@ -127,7 +127,7 @@ impl Invitations {
 impl Invitations {
     /// The link of the invitation `id` again, while it is one of the person's own and still
     /// open.
-    pub(crate) fn link_of(&self, id: Uuid) -> Option<String> {
+    pub fn link_of(&self, id: Uuid) -> Option<String> {
         self.rows
             .iter()
             .find(|invite| invite.id == id)
@@ -136,7 +136,7 @@ impl Invitations {
 
     /// How the invitation `invite` asked for stands: its link once made, or why it failed;
     /// none while it is being made.
-    pub(crate) fn made(&self) -> Option<Result<String, String>> {
+    pub fn made(&self) -> Option<Result<String, String>> {
         if let Some(link) = &self.made {
             return Some(Ok(link.clone()));
         }
@@ -150,7 +150,7 @@ impl Invitations {
 
 /// An invitation's link, for one of the person's own still open.
 #[cfg(not(target_os = "android"))]
-pub(crate) fn open_link(invite: &Invite) -> Option<String> {
+pub fn open_link(invite: &Invite) -> Option<String> {
     matches!(
         invite.state,
         be_block_protocol::InvitationState::Waiting | be_block_protocol::InvitationState::Opened

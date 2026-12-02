@@ -3,8 +3,8 @@
 
 use be_block_keys::ContactCard;
 
-use crate::contacts::Contacts;
 use crate::ui::{ContactRow, ContactsView};
+use be_host_core::contacts::Contacts;
 
 /// The host's own contacts dialog, while it is open.
 pub(crate) fn view(contacts: &Contacts) -> Option<ContactsView> {
