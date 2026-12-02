@@ -5,7 +5,8 @@ use beui::input::{
 };
 
 /// How many seeds and how many inputs each a run tries: a few, within a test's time, unless
-/// `BEUI_FUZZ_SEEDS` and `BEUI_FUZZ_STEPS` ask for more (a long run by hand).
+/// `BEUI_FUZZ_SEEDS` and `BEUI_FUZZ_STEPS` ask for more (a long run by hand, which
+/// beui-demo's BUCK sets from `-c beui.fuzz_seeds=N -c beui.fuzz_steps=M`).
 fn budget() -> (u64, usize) {
     let read = |name: &str, default: u64| {
         std::env::var(name)
@@ -115,10 +116,7 @@ impl Traced {
             .zip(&other.shapes)
             .position(|(shape, other)| !shape.same_look(other))
         {
-            return Some(format!(
-                "shape {index}: {:?} and {:?}",
-                self.shapes[index], other.shapes[index]
-            ));
+            return Some(format!("shape {index} of {}", self.shapes.len()));
         }
         if (self.repaint, self.repaint_after) != (other.repaint, other.repaint_after) {
             return Some("when it asks to be painted again".to_owned());
@@ -229,7 +227,7 @@ fn run(seed: u64, steps: usize) -> Vec<Traced> {
                 }]
             }
             7 => {
-                let delta = vec2(input.signed() * 4.0, input.signed() * 4.0);
+                let delta = Vec2::new(input.signed() * 4.0, input.signed() * 4.0);
                 let mut inputs = vec![Raw::Scroll(ScrollDelta::Pixels(delta))];
                 if input.below(2) == 0 {
                     inputs.push(Raw::ScrollEnded);
@@ -285,7 +283,7 @@ fn run(seed: u64, steps: usize) -> Vec<Traced> {
                     0 => std::time::Duration::from_secs(60),
                     _ => std::time::Duration::from_micros(16_667) * input.below(256) as u32,
                 };
-                test.advance_clock(by);
+                test.advance(by);
                 Vec::new()
             }
             14 => {
