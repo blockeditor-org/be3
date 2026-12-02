@@ -360,35 +360,33 @@ them:
 - **Spaces.** Each node lays out and paints from its own origin, so a node that
   only moves keeps its layout and shapes, and a scroll or canvas content space
   (`Document::enter_space`) makes scrolling and panning change one translation.
-- **Retained paint and damage.** A node records a tree (`display.rs`) of
-  shapes, children by id and groups; the new tree is set against the old by
-  identity to find damage, and a scrolled group becomes a copy
-  (`WindowOutput::moved`) instead. A window copies one move a frame, by a
-  whole number of pixels (`Context::settle_moves`): what its other documents
-  and shapes paint under the moved area, by their shapes rather than their
-  bounds (a document's root spans its window), takes the copy away; what they
-  paint over it, and what they damaged in it, is painted again where it is and
-  where the copy carried it (the inspector beside a page, its repaint flashes).
-  A move inside `Context::clipped` or `scaled` (screen simulation, a zoomed
-  inspector) is always painted again instead. Every presenter copies a move on
-  the texture holding the frame before (`Renderer::shift`) and paints the rest:
-  the standalone one, a DRM screen (`Screen::change`), an app's surface
-  (be-sdk's `Damage::Moved`, kept only for a buffer one frame old) and a root's
-  own surface; a move meeting other damage not yet painted is painted where it
-  landed. A
-  frame's `opacity` records a
-  `Group::Mask` that fades its subtree as one picture: beui-renderer-wgpu
-  draws it as a Vello opacity layer, and a painting holds it as a
-  `Content::Group` the rasterizer (beui-paint-raster, vello_cpu) composites the
-  same way, so overlapping shapes inside do not show through each other. Only a
-  group holding a `draw_gpu` drawing or a filter goes offscreen: its bounds
-  within the damage are drawn onto a layer of its own (`group.rs`), which is
-  painted at the opacity. A group holding one shape that cannot overlap itself
-  takes the opacity into its colour when the display is recorded (`paint.rs`,
-  `folded`) instead. A punch inside a group also erases the target beneath it
-  at the group's opacity. Edge fades (`fade_edges`) are one isolated layer
-  holding what is faded, with a destination-in gradient across each faded
-  edge.
+- **Retained paint and damage.** A node records a tree (`display.rs`) of shapes,
+  children by id and groups; the new tree is set against the old by identity to
+  find damage, and a scrolled group becomes a copy (`WindowOutput::moved`)
+  instead. A window copies at most one move a frame, by a whole number of
+  pixels; with two or more, none is copied (`Context::settle_moves`). What its
+  other documents and shapes paint under the moved area, by their shapes rather
+  than their bounds (a document's root spans its window), takes the copy away;
+  what they paint over it, and what they damaged in it, is painted again where
+  it is and where the copy carried it (the inspector beside a page, its repaint
+  flashes). A move inside `Context::clipped` or `scaled` (screen simulation, a
+  zoomed inspector) is always painted again instead. Every presenter copies a
+  move on the texture holding the frame before (`Renderer::shift`) and paints
+  the rest: the standalone one, a DRM screen (`Screen::change`), an app's
+  surface (be-sdk's `Damage::Moved`, kept only for a buffer one frame old) and a
+  root's own surface; a move meeting other damage not yet painted is painted
+  where it landed. A frame's `opacity` records a `Group::Mask` that fades its
+  subtree as one picture: beui-renderer-wgpu draws it as a Vello opacity layer,
+  and a painting holds it as a `Content::Group` the rasterizer
+  (beui-paint-raster, vello_cpu) composites the same way, so overlapping shapes
+  inside do not show through each other. Only a group holding a `draw_gpu`
+  drawing or a filter goes offscreen: its bounds within the damage are drawn
+  onto a layer of its own (`group.rs`), which is painted at the opacity. A group
+  holding one shape that cannot overlap itself takes the opacity into its colour
+  when the display is recorded (`paint.rs`, `folded`) instead. A punch inside a
+  group also erases the target beneath it at the group's opacity. Edge fades
+  (`fade_edges`) are one isolated layer holding what is faded, with a
+  destination-in gradient across each faded edge.
 - **Checking paint.** Tests repaint every frame from scratch and fail when the
   retained painting differs or changed outside the damage (`verify_paint`).
   `BEUI_OVER_REPAINT=1` reports frames that damage over four times what
