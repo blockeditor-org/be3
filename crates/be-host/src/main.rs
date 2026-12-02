@@ -34,6 +34,7 @@ mod surfaces;
 mod ui;
 #[cfg(target_arch = "wasm32")]
 mod web_push;
+mod workspaces;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -296,10 +297,11 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     // An error named `BeSavedData` tells the page (host.js) the saved data could not be read,
     // not that drawing failed.
     let (failures, report) = desk().mailbox(HostCore::host_files_failed);
-    let (host_state, accounts, workspaces) = host_files::open(PathBuf::from(WEB_DATA_DIR), report)
-        .await
-        .map_err(|error| beui_host_window::web::NamedError::new("BeSavedData", error))?;
-    let mut core = HostCore::new(host_state, accounts, workspaces, Some(failures))
+    let (host_state, accounts, workspaces, jobs) =
+        host_files::open(PathBuf::from(WEB_DATA_DIR), report)
+            .await
+            .map_err(|error| beui_host_window::web::NamedError::new("BeSavedData", error))?;
+    let mut core = HostCore::new(host_state, accounts, workspaces, Some(jobs), Some(failures))
         .map_err(|error| error.to_string())?;
     if let Some(status) = web_sys::window()
         .and_then(|window| window.document())
@@ -614,6 +616,9 @@ struct HostCore {
     /// Where the web's host worker tells of a change to the host's files it could not keep.
     #[cfg(target_arch = "wasm32")]
     host_files_failed: Option<host::Mailbox>,
+    /// Where the page sends the host's worker what to keep of the host's files.
+    #[cfg(target_arch = "wasm32")]
+    host_files: Option<host_files::Jobs>,
 
     client_id: Uuid,
     #[cfg(not(target_arch = "wasm32"))]
@@ -766,7 +771,7 @@ struct StackState {
     /// What it asked of the host that the host has not done yet (`HostCore::hear_stack`).
     events: Vec<StackEvent>,
     /// The organizations each saved account last listed (`host_files`).
-    workspaces: host_files::WorkspaceCache,
+    workspaces: workspaces::WorkspaceCache,
     dev_workspace: bool,
     resumed: bool,
     /// The device's accounts, kept apart from the host's own state (`accounts.sqlite3`).
@@ -916,7 +921,7 @@ enum OrganizationOperation {
 
 enum OrganizationResult {
     /// The organizations listed, the account's keys, and the server and account they were
-    /// listed for, under which they are cached (`host_files::WorkspaceCache`).
+    /// listed for, under which they are cached (`workspaces::WorkspaceCache`).
     Loaded(Vec<Organization>, accounts::Keys, (String, Uuid)),
     Cached(Vec<Organization>),
     Created(Organization),
@@ -1849,7 +1854,7 @@ impl HostCore {
         let accounts = AccountStore::open(data_dir.join(host_state::ACCOUNTS_FILE))?;
         let mut core = Self::with_state(host_state, accounts)?;
         core.stack.workspaces =
-            host_files::WorkspaceCache::open(&data_dir, core.stack.book.accounts());
+            workspaces::WorkspaceCache::open(&data_dir, core.stack.book.accounts());
         core.programs.keep_files_in(data_dir.join("files"));
         core.data_dir = data_dir;
         Ok(core)
@@ -1861,10 +1866,12 @@ impl HostCore {
     fn new(
         host_state: HostStateStore,
         accounts: AccountStore,
-        workspaces: host_files::WorkspaceCache,
+        workspaces: workspaces::WorkspaceCache,
+        jobs: Option<host_files::Jobs>,
         failures: Option<host::Mailbox>,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let mut core = Self::with_state(host_state, accounts)?;
+        core.host_files = jobs;
         core.host_files_failed = failures;
         core.stack.workspaces = workspaces;
         core.data_dir = PathBuf::from(WEB_DATA_DIR);
@@ -1918,7 +1925,7 @@ impl HostCore {
                 events: Vec::new(),
                 resumed: false,
                 dev_workspace: false,
-                workspaces: host_files::WorkspaceCache::default(),
+                workspaces: workspaces::WorkspaceCache::default(),
                 store,
                 book: accounts::Book::new(accounts),
                 signed_in,
@@ -1955,6 +1962,8 @@ impl HostCore {
             },
             #[cfg(target_arch = "wasm32")]
             host_files_failed: None,
+            #[cfg(target_arch = "wasm32")]
+            host_files: None,
             client_id,
             #[cfg(not(target_arch = "wasm32"))]
             login_session_mode: false,
@@ -4934,6 +4943,7 @@ impl HostCore {
             host_state,
             accounts,
             workspaces,
+            self.host_files.take(),
             self.host_files_failed.take(),
         ) {
             Ok(fresh) => *self = fresh,
@@ -4944,7 +4954,11 @@ impl HostCore {
     /// Has the host's worker delete the host state, and starts again without it.
     #[cfg(target_arch = "wasm32")]
     fn delete_client_database(&mut self) {
-        match self.stack.workspaces.forget_host_state() {
+        match self
+            .host_files
+            .as_ref()
+            .and_then(host_files::forget_host_state)
+        {
             Some((host_state, accounts)) => {
                 self.host_state = host_state;
                 self.stack.store = accounts;
