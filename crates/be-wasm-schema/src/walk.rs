@@ -268,6 +268,13 @@ impl Typed<'_> {
                 let _ = writeln!(self.out, "{:indent$}]", "");
                 Ok(())
             }
+            (Shape::Result(ok, err), Value::Message(_)) => {
+                let members = [
+                    Member::new(1, "ok", (**ok).clone()),
+                    Member::new(2, "err", (**err).clone()),
+                ];
+                self.fields(value, &members, indent, true)
+            }
             (Shape::Tuple(items), Value::Message(_) | Value::Empty) => {
                 let members: Vec<Member> = items
                     .iter()

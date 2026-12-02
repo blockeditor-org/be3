@@ -47,6 +47,8 @@ pub enum Shape {
     Map(Box<Shape>, Box<Shape>),
     Set(Box<Shape>),
     Tuple(Vec<Shape>),
+    /// A value or an error: a message of one field, 1 for the value, 2 for the error.
+    Result(Box<Shape>, Box<Shape>),
     /// A struct, enum or newtype, by its path (`crate::module::Type`, with its type arguments'
     /// shapes after it when it has any), which the descriptor defines.
     Named(String),
@@ -171,7 +173,11 @@ impl Descriptor {
                 _ => Wire::List,
             },
             Shape::Map(..) | Shape::Set(_) => Wire::List,
-            Shape::Option(_) | Shape::Tuple(_) | Shape::Duration | Shape::Named(_) => {
+            Shape::Option(_)
+            | Shape::Tuple(_)
+            | Shape::Result(..)
+            | Shape::Duration
+            | Shape::Named(_) => {
                 Wire::Message
             }
         }
@@ -184,7 +190,7 @@ impl Descriptor {
 
     fn optional_within(&self, shape: &Shape, seen: &mut BTreeSet<String>) -> bool {
         match self.resolve(shape) {
-            Shape::Reference | Shape::NonZero(_) | Shape::Array(..) => false,
+            Shape::Reference | Shape::NonZero(_) | Shape::Array(..) | Shape::Result(..) => false,
             Shape::Tuple(items) => items.iter().all(|item| self.optional_within(item, seen)),
             Shape::Named(path) => {
                 if !seen.insert(path.clone()) {
@@ -295,6 +301,7 @@ impl fmt::Display for Shape {
             Shape::Array(item, length) => write!(f, "[{item}; {length}]"),
             Shape::Option(inner) => write!(f, "option<{inner}>"),
             Shape::Map(key, value) => write!(f, "map<{key}, {value}>"),
+            Shape::Result(ok, err) => write!(f, "result<{ok}, {err}>"),
             Shape::Set(item) => write!(f, "set<{item}>"),
             Shape::Tuple(items) => {
                 f.write_str("(")?;
@@ -422,13 +429,16 @@ impl Parser<'_> {
             "nonzero" => return Ok(Shape::NonZero(one(self)?)),
             "option" => return Ok(Shape::Option(one(self)?)),
             "set" => return Ok(Shape::Set(one(self)?)),
-            "map" => {
+            "map" | "result" => {
                 self.expect("<")?;
-                let key = Box::new(self.shape()?);
+                let first = Box::new(self.shape()?);
                 self.expect(", ")?;
-                let value = Box::new(self.shape()?);
+                let second = Box::new(self.shape()?);
                 self.expect(">")?;
-                return Ok(Shape::Map(key, value));
+                return Ok(match &*name {
+                    "map" => Shape::Map(first, second),
+                    _ => Shape::Result(first, second),
+                });
             }
             _ => {}
         }
@@ -585,6 +595,10 @@ impl Compare<'_> {
             (Shape::Map(k, v), Shape::Map(l, w)) => {
                 self.shape(k, l, &format!("{at} key"), Items::No);
                 self.shape(v, w, &format!("{at} value"), Items::No);
+            }
+            (Shape::Result(a, b), Shape::Result(c, e)) => {
+                self.shape(a, c, &format!("{at} ok"), Items::No);
+                self.shape(b, e, &format!("{at} err"), Items::No);
             }
             (Shape::Tuple(a), Shape::Tuple(b)) if a.len() == b.len() => {
                 for (index, (a, b)) in a.iter().zip(b).enumerate() {

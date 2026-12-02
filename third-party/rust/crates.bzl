@@ -6102,6 +6102,7 @@ third_party = {
                     "min_const_generics",
                 ],
             },
+            "wasi-html": {},
             "wasm32-bindgen": {
                 "deps": [
                     ":bytemuck_derive-1.10.2",
@@ -62833,7 +62834,15 @@ third_party = {
                     ":serde_core-1.0.228",
                 ],
                 "features": [
+                    "default",
                     "serde",
+                    "std",
+                ],
+            },
+            "wasm32-bindgen": {
+                "features": [
+                    "default",
+                    "std",
                 ],
             },
             "windows-arm64": {

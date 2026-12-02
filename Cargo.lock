@@ -3558,6 +3558,7 @@ name = "be-wasm-ops"
 version = "0.1.0"
 dependencies = [
  "be-wasm-ops-bindgen",
+ "be-wasm-schema",
  "futures-core",
  "postcard",
  "serde",

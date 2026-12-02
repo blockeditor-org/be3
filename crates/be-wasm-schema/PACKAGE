@@ -110,6 +110,30 @@ write_package_value("be3.cargo", {
             "test_deps": [],
             "test_features": [],
         },
+        "wasi-html": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-wasm-schema-derive:be-wasm-schema-derive",
+                "//third-party/rust:bytemuck-1.25.0",
+                "//third-party/rust:uuid-1.29.1",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
+        "wasm32-bindgen": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-wasm-schema-derive:be-wasm-schema-derive",
+                "//third-party/rust:bytemuck-1.25.0",
+                "//third-party/rust:uuid-1.29.1",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "windows-arm64": {
             "binaries": {},
             "deps": [

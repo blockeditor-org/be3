@@ -800,6 +800,44 @@ macro_rules! pointers {
 
 pointers!(Box, Arc, Rc);
 
+/// A value or an error: a message of one field, `ok` (1) or `err` (2). Closed: a reader refuses
+/// any other, and it has no default, so a field of it is never left out.
+impl<T: Encode, E: Encode> Encode for Result<T, E> {
+    const WIRE: Wire = Wire::Message;
+    const FROZEN: bool = T::FROZEN && E::FROZEN;
+
+    fn encode(&self, w: &mut Writer) -> Result<(), Error> {
+        match self {
+            Ok(value) => w.field(Key::new(1), value),
+            Err(error) => w.field(Key::new(2), error),
+        }
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        Shape::Result(Box::new(T::describe(d)), Box::new(E::describe(d)))
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        let ok = example::<T>(depth).map(Ok);
+        let err = example::<E>(depth).map(Err);
+        ok.into_iter().chain(err).collect()
+    }
+}
+
+impl<'de, T: Decode<'de>, E: Decode<'de>> Decode<'de> for Result<T, E> {
+    fn decode(value: Value<'de>) -> Result<Self, Error> {
+        let (key, value) = crate::variant(value)?;
+        match key.id {
+            1 => T::decode(value).map(Ok).map_err(|error| error.within("ok")),
+            2 => E::decode(value).map(Err).map_err(|error| error.within("err")),
+            _ => {
+                understood(key)?;
+                Err(Error::new(ErrorKind::UnknownVariant(key.id)))
+            }
+        }
+    }
+}
+
 /// As a field, `None` is the field left out and `Some` the field written, even when what it
 /// holds is that type's default. Alone or in a list, a message whose field 1 is there or not.
 impl<T: Encode> Encode for Option<T> {
