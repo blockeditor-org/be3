@@ -194,6 +194,8 @@ members = [
     "crates/be-wasm-guest-host",
     "crates/be-wasm-guest-webgpu",
     "crates/be-wasm-host",
+    "crates/be-wasm-interface",
+    "crates/be-wasm-interface-test",
     "crates/be-wasm-link",
     "crates/be-wasm-ops",
     "crates/be-wasm-ops-bindgen",

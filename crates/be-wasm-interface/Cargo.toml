@@ -1,0 +1,18 @@
+[package]
+name = "be-wasm-interface"
+description = "#[interface]: a protocol defined in Rust, generating its guest calls and its host's Call, carried in be-wasm-schema's format"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+heck = "0.5"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+
+[lints]
+workspace = true
