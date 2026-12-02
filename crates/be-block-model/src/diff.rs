@@ -371,7 +371,8 @@ fn formatted(rich: &Rich, mark: &be_lib_sequence::marks::Mark) -> Option<Formatt
 
 /// The marks that make the rich text in `work`'s field `field` of `object` (its text spliced
 /// to `wanted`'s already) format what `wanted`'s do: each of its own that formats what none of
-/// `wanted`'s does unmarked, and each of `wanted`'s it lacks marked anew over its text.
+/// `wanted`'s does unmarked, and each of `wanted`'s it lacks marked anew over its text. Marks
+/// are matched as a multiset of what they format, so it is linear in the marks of both.
 fn mark_changes(
     work: &mut crate::Tree,
     object: ObjectId,
@@ -382,24 +383,38 @@ fn mark_changes(
     let Some(Value::Rich(held)) = work.value(object, field) else {
         return;
     };
-    let mut lacking: Vec<Formatted> = wanted
+    let wanted_formats: Vec<Formatted> = wanted
         .marks
         .marks()
         .iter()
         .filter_map(|mark| formatted(wanted, mark))
         .collect();
+    // How many of each `wanted` holds that no mark held here matches yet.
+    let mut unmatched: HashMap<&Formatted, usize> = HashMap::new();
+    for formats in &wanted_formats {
+        *unmatched.entry(formats).or_default() += 1;
+    }
     let mut unmarked = Vec::new();
     for mark in held.marks.marks() {
         let Some(formats) = formatted(held, mark) else {
             continue;
         };
-        match lacking.iter().position(|wanted| *wanted == formats) {
-            Some(at) => {
-                lacking.swap_remove(at);
-            }
-            None => unmarked.push(mark.id),
+        match unmatched.get_mut(&formats) {
+            Some(left) if *left > 0 => *left -= 1,
+            _ => unmarked.push(mark.id),
         }
     }
+    let mut lacking = Vec::new();
+    for formats in &wanted_formats {
+        if let Some(left) = unmatched.get_mut(formats)
+            && *left > 0
+        {
+            *left -= 1;
+            lacking.push(formats.clone());
+        }
+    }
+    // The text is not changed by marks: its bytes are read once for all the marks made.
+    let bytes = held.text.items();
     for id in unmarked {
         apply(work, Change::Unmark { object, field, id });
     }
@@ -407,9 +422,14 @@ fn mark_changes(
         let Some(Value::Rich(held)) = work.value(object, field) else {
             return;
         };
-        if let Some(mark) = held.format(local_client(), range, scope, expand, &key, value) {
-            apply(work, Change::Mark { object, field, mark });
-        }
+        let Some(op) = Marks::op(&held.text, &bytes, range, scope, expand, &key, value) else {
+            continue;
+        };
+        let mark = be_lib_sequence::marks::Mark {
+            id: held.marks.next_id(local_client()),
+            op,
+        };
+        apply(work, Change::Mark { object, field, mark });
     }
 }
 

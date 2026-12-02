@@ -14,6 +14,7 @@ fn an_edit_toward_a_state_edited_by_hand_lands_and_undoes_as_one_step() {
         0,
         2,
         FromEditor::EditToward {
+            id: 1,
             base: base.encode(),
             wanted: wanted.encode(),
         },

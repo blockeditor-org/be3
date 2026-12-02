@@ -297,3 +297,12 @@ Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/w
 ## 45. A palette Move that can never lift
 
 beui's `Interactive` lists "Move" (`drag.move`) in the command palette for any source given `drag`, whether or not that drag can ever start a carry (interactive.rs `finish`), so a source whose payload is always none offers a Move that does nothing. List it only while the source can lift (a `draggable` signal, or a check before the entry is listed).
+
+## 46. Hand edits splice each changed region
+
+`Document::changes_to` splices a text (or rich text, or series) from where it and the state
+wanted first differ to where they last differ (`diff.rs`, `splice`), so a hand edit that
+changes two words far apart in a long text replaces everything between them: undo and a
+concurrent edit in between see one large change. Done: one splice per region that differs
+(the regions a diff of the two gives), with a test that two changes far apart leave the text
+between them untouched.

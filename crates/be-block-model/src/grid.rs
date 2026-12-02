@@ -231,14 +231,18 @@ impl Cells {
             .collect()
     }
 
-    pub(crate) fn merge(base: &Self, ours: &Self, theirs: &Self, conflicts: &mut usize) -> Self {
+    pub(crate) fn merge(
+        base: &Self,
+        ours: &Self,
+        theirs: &Self,
+        conflicts: &mut crate::merge::Conflicts,
+    ) -> Self {
         let bounds = if ours.bounds == base.bounds {
             theirs.bounds
         } else if theirs.bounds == base.bounds || theirs.bounds == ours.bounds {
             ours.bounds
         } else {
-            *conflicts += 1;
-            ours.bounds
+            *conflicts.settle(&ours.bounds, &theirs.bounds)
         };
         let mut merged = Self::blank(ours.size, bounds);
         for (x, y) in bounds.points() {
@@ -252,8 +256,7 @@ impl Cells {
             } else if other == before || other == mine {
                 mine
             } else {
-                *conflicts += 1;
-                mine
+                conflicts.settle(&mine, &other).clone()
             };
             merged.set(x, y, &value);
         }
@@ -263,7 +266,7 @@ impl Cells {
             })
         });
         if cropped_away {
-            *conflicts += 1;
+            conflicts.count += 1;
         }
         merged
     }
