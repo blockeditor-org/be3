@@ -375,7 +375,11 @@ them:
   the rest: the standalone one, a DRM screen (`Screen::change`), an app's
   surface (be-sdk's `Damage::Moved`, kept only for a buffer one frame old) and a
   root's own surface; a move meeting other damage not yet painted is painted
-  where it landed. A frame's `opacity` records a `Group::Mask` that fades its
+  where it landed. `settle_moves` checks whole pixels at the window's scale
+  only, so a presenter drawing at a scale of its own (a mirrored DRM screen)
+  checks again at that scale and paints the move again when it is not whole.
+  An app's view erased under its overlays paints a move meeting one again. A
+  frame's `opacity` records a `Group::Mask` that fades its
   subtree as one picture: beui-renderer-wgpu draws it as a Vello opacity layer,
   and a painting holds it as a `Content::Group` the rasterizer
   (beui-paint-raster, vello_cpu) composites the same way, so overlapping shapes

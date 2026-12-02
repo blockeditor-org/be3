@@ -140,11 +140,13 @@ impl Screen {
     }
 
     /// Takes in what `window` changed since it was last drawn: what it moved is copied on the
-    /// retained picture when nothing else is waiting to be drawn, and painted again otherwise.
+    /// retained picture when nothing else is waiting to be drawn and it moved by whole pixels at
+    /// this screen's scale (a mirrored screen's scale need not be the window's), and painted
+    /// again otherwise.
     pub fn change(&mut self, window: &WindowOutput, background: beui::Color32) {
         let (repaint, moved) = window.repaint_moving(background);
         match moved {
-            Some(moved) if self.pending.is_none() => {
+            Some(moved) if self.pending.is_none() && moved.whole_pixels(self.scale * self.zoom) => {
                 self.pending = Some(repaint);
                 self.moved = Some(moved);
             }
@@ -219,20 +221,10 @@ impl Screen {
                 .take()
                 .filter(|_| matches!(effective, Repaint::Region { .. }));
             let scale = self.scale * self.zoom;
-            if let Some(moved) = moved {
-                self.renderer
-                    .shift(device, &mut encoder, &self.retained, moved, scale);
-            }
             // Where the copy landed changed on the panel too.
-            let landed = moved.map(|moved| {
-                let to = moved.to();
-                let [left, top, right, bottom] = [
-                    (to.min.x * scale).floor().max(0.0),
-                    (to.min.y * scale).floor().max(0.0),
-                    (to.max.x * scale).ceil().min(self.picture.0 as f32),
-                    (to.max.y * scale).ceil().min(self.picture.1 as f32),
-                ];
-                [left as u32, top as u32, (right - left).max(0.0) as u32, (bottom - top).max(0.0) as u32]
+            let landed = moved.and_then(|moved| {
+                self.renderer
+                    .shift(device, &mut encoder, &self.retained, moved, scale)
             });
             damage = match (effective, self.renderer.scissors()) {
                 (Repaint::Region { .. }, Some(scissors)) => Some(

@@ -216,6 +216,15 @@ impl Moved {
     pub fn to(&self) -> Rect {
         self.from.translate(self.by)
     }
+
+    /// Whether this moves by whole pixels at `pixels_per_point`, which a copy needs: a copy by a
+    /// rounded offset lands off, more with every move.
+    pub fn whole_pixels(&self, pixels_per_point: f32) -> bool {
+        let whole = |value: f32| {
+            ((value * pixels_per_point).round() - value * pixels_per_point).abs() < 0.01
+        };
+        whole(self.by.x) && whole(self.by.y)
+    }
 }
 
 #[derive(Clone)]
@@ -873,9 +882,14 @@ impl Context {
                 }
             }
         }
-        let moved = self
-            .settle_moves(&layers, main_scale)
-            .filter(|_| !main_resampled);
+        // A window painted again at a new scale is painted whole, and so is where a move landed.
+        let moved = match self.settle_moves(&layers, main_scale) {
+            Some(moved) if main_resampled => {
+                self.report_damage(moved.to());
+                None
+            }
+            moved => moved,
+        };
         let reported = std::mem::take(&mut *self.inner.damage.borrow_mut());
         let damage = reported
             .iter()
@@ -929,7 +943,7 @@ impl Context {
                     None,
                 ),
                 false => match shown.moved {
-                    Some(moved) if whole_pixels(moved.by, window_scale) => {
+                    Some(moved) if moved.whole_pixels(window_scale) => {
                         (shown.damage, Some(moved))
                     }
                     Some(moved) => (shown.damage.union(moved.to().into()), None),
@@ -1810,9 +1824,10 @@ impl Context {
     fn settle_moves(&self, layers: &[Layer], pixels_per_point: f32) -> Option<Moved> {
         let moves = std::mem::take(&mut *self.inner.moves.borrow_mut());
         let settled = match moves.as_slice() {
-            [only] if whole_pixels(only.moved.by, pixels_per_point) => {
+            [only] if only.moved.whole_pixels(pixels_per_point) => {
                 let area = only.moved.from.union(only.moved.to());
                 let mut others = Others::default();
+                around(layers, &only.roots, &mut others.around);
                 others.layers(layers, &only.roots, area);
                 (!others.below).then_some((only, others.above))
             }
@@ -2129,12 +2144,6 @@ impl Context {
     }
 }
 
-fn whole_pixels(by: Vec2, pixels_per_point: f32) -> bool {
-    let whole =
-        |value: f32| ((value * pixels_per_point).round() - value * pixels_per_point).abs() < 0.01;
-    whole(by.x) && whole(by.y)
-}
-
 /// A move a document reported (`Context::report_move`): the damage it reported for itself
 /// just before, by its place among the frame's reported damage.
 struct ReportedMove {
@@ -2150,6 +2159,8 @@ struct ReportedMove {
 /// it.
 #[derive(Default)]
 struct Others {
+    /// The groups around the moved document's layers (`around`).
+    around: HashSet<*const Layer>,
     /// Whether the moved document's layers came yet, in painting order.
     passed: bool,
     below: bool,
@@ -2165,7 +2176,7 @@ impl Others {
                 }
                 // A group around the moved document: what it does to the document applies to
                 // what is copied too, so a filter's region is under it.
-                Layer::Group(group, inner) if contains_any(inner, roots) => {
+                Layer::Group(group, inner) if self.around.contains(&std::ptr::from_ref(layer)) => {
                     if let Group::Filter(filter) = group {
                         self.painted(filter.region, area);
                     }
@@ -2237,12 +2248,24 @@ impl Others {
     }
 }
 
-fn contains_any(layers: &[Layer], roots: &[Rc<Display>]) -> bool {
-    layers.iter().any(|layer| match layer {
-        Layer::Display(_, display) => roots.iter().any(|root| Rc::ptr_eq(root, display)),
-        Layer::Group(_, inner) => contains_any(inner, roots),
-        Layer::Shape(_) => false,
-    })
+/// Adds the groups in `layers` that hold any of `roots` to `groups`, visiting each layer once,
+/// and returns whether `layers` hold any.
+fn around(layers: &[Layer], roots: &[Rc<Display>], groups: &mut HashSet<*const Layer>) -> bool {
+    let mut holds = false;
+    for layer in layers {
+        holds |= match layer {
+            Layer::Display(_, display) => roots.iter().any(|root| Rc::ptr_eq(root, display)),
+            Layer::Group(_, inner) => {
+                let inside = around(inner, roots, groups);
+                if inside {
+                    groups.insert(std::ptr::from_ref(layer));
+                }
+                inside
+            }
+            Layer::Shape(_) => false,
+        };
+    }
+    holds
 }
 
 struct Previous {
