@@ -22,21 +22,22 @@
 //! host started) and `embed`, the host's calls into the guest (a function per call answering a
 //! `be_wasm_ops::Ticket`, and a handle per resource). An exported stream is refused.
 //!
-//! Each method's id comes from the crate's `schema.lock` (be-wasm-schema-lock's
-//! `interface_ids`): the interface's id, which the lockfile gives each interface of the crate
-//! and never gives again, above sixteen bits of the method's, which its interface's entry gives
-//! as a struct's gives a field. Each method's arguments' struct has its own entry too, so an
-//! argument list grows as a record does. ./scripts/verify writes them (be-tool-fix-rust-source's
-//! schema_locks.rs) as the macro numbers them.
+//! Each method's id is its interface's above sixteen bits of the method's own (be-wasm-schema-lock's
+//! `interface_ids`). The interface's comes from the repository's `interfaces.lock`, which
+//! numbers every interface of every crate by `package/interface`, so interfaces of any crates
+//! served on one channel never share an id; the method's from its crate's `schema.lock`,
+//! whose entry for the interface gives each method an id as a struct's gives a field. Each
+//! method's arguments' struct has its own entry too, so an argument list grows as a record
+//! does. ./scripts/verify writes both (be-tool-fix-rust-source's schema_locks.rs) as the macro
+//! numbers them.
 //!
-//! The ids are stable as the lockfile keeps them: a method keeps its id however the trait is
+//! The ids are stable as the lockfiles keep them: a method keeps its id however the trait is
 //! reordered, a removed one's id is retired and never given again, and so is a removed
 //! interface's. Renaming a method or an interface is removing it and adding another, unless the
-//! lockfile's entry is renamed with it. An interface the lockfile does not number yet (built
-//! before ./scripts/verify updated it) has a provisional id from its name's hash, at
-//! `be_wasm_schema_lock::PROVISIONAL` or above, which no numbered interface has; the update replaces it. The ids are
-//! the crate's own: interfaces of two crates served on one channel are numbered apart only by
-//! their crates' lockfiles today.
+//! lockfile's entry is renamed with it. An interface `interfaces.lock` does not number yet
+//! (built before ./scripts/verify updated it) has a provisional id from its name's hash, at
+//! `be_wasm_schema_lock::PROVISIONAL` or above, which no numbered interface has; the update
+//! replaces it.
 //!
 //! It refuses clearly what it cannot carry: type parameters and where clauses, a function with
 //! a body, a reference or `impl Trait` argument, a parameter named as the generated code names
@@ -316,6 +317,30 @@ fn methods_of(
     Ok(methods)
 }
 
+/// The repository's `interfaces.lock`, in the nearest directory above the crate that holds
+/// one (its root), or none.
+fn read_interfaces() -> syn::Result<Lock> {
+    let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") else {
+        return Ok(Lock::default());
+    };
+    for directory in std::path::Path::new(&root).ancestors() {
+        let path = directory.join(be_wasm_schema_lock::INTERFACES_FILE);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                return Lock::parse(&text).map_err(|error| syn::Error::new(Span::call_site(), error));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(syn::Error::new(
+                    Span::call_site(),
+                    format!("{}: {error}", path.display()),
+                ));
+            }
+        }
+    }
+    Ok(Lock::default())
+}
+
 /// The crate's `schema.lock`, beside its `Cargo.toml`, or none.
 fn read_lock() -> syn::Result<Lock> {
     let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") else {
@@ -339,8 +364,11 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
     as_written
         .attrs
         .push(syn::parse_quote!(#[interface]));
-    let described = interface_of(&as_written).expect("marked an interface");
-    let ids = interface_ids(&read_lock()?, &described)
+    // The attribute being expanded is no longer among the module's, so its package is taken
+    // from what it was given.
+    let mut described = interface_of(&as_written).expect("marked an interface");
+    described.package = options.package.clone();
+    let ids = interface_ids(&read_interfaces()?, &read_lock()?, &described)
         .map_err(|error| syn::Error::new(Span::call_site(), error))?;
     let Some((_, items)) = module.content.take() else {
         return Err(syn::Error::new_spanned(

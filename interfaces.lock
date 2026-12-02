@@ -1,0 +1,14 @@
+# Written by ./scripts/verify from every #[interface] in the repository (be-wasm-schema-lock):
+# the id of each interface, by package/interface, above sixteen bits of which its methods' ids
+# are. A removed interface is retired, and its id never given again.
+
+interfaces
+  1 be3:capabilities/net
+  2 be3:capabilities/timers
+  3 be3:interface-test/lamp
+  4 be3:interface-test/shelf
+  5 be3:root/frames
+  6 be3:root/host
+  7 be3:root/input
+  8 be3:root/paintings
+  9 be3:stack/stack

@@ -118,7 +118,24 @@ def cargo_manifest_sources(resources = [], foreign_resources = {}):
     for resource in resources + native.glob(["schema.lock", "schema.frozen"]):
         sources[resource] = native.package_name() + "/" + resource
     sources.update(foreign_resources)
+    if _defines_interfaces(native.read_package_value("be3.cargo")):
+        sources["root//:interfaces.lock"] = "interfaces.lock"
     return sources
+
+# Whether the crate may define a protocol with #[interface] (be-wasm-interface,
+# re-exported by be-wasm-ops), whose ids it reads from the repository's
+# interfaces.lock at the root: only such a crate is built from it, so a new
+# interface rebuilds them alone.
+_INTERFACE_CRATES = ["//crates/be-wasm-ops:be-wasm-ops", "//crates/be-wasm-interface:be-wasm-interface"]
+
+def _defines_interfaces(crate):
+    if crate == None:
+        return False
+    for entry in crate["platforms"].values():
+        for dep in entry["deps"] + entry.get("test_deps", []):
+            if dep in _INTERFACE_CRATES:
+                return True
+    return False
 
 # A library's sources, non-Rust files read at compile time included. Tests take
 # all of src/** but src/bin/**, so an asset under a tests/ directory reaches the

@@ -7,6 +7,10 @@
 # paths in the repository, copied, fixed and compared with what they were.
 # fix-rust-source and rustfmt fix the Rust files, starlark_fmt the BUCK,
 # PACKAGE, .bzl and .bxl files.
+# What a package's :fix fixes, by path in the repository, which :interfaces in
+# the root reads every crate's Rust files from.
+SourceFixInfo = provider(fields = {"srcs": dict[str, Artifact]})
+
 def _source_fix_impl(ctx: AnalysisContext) -> list[Provider]:
     sources = ctx.actions.copied_dir("sources", ctx.attrs.srcs)
     out = ctx.actions.declare_output("fix", dir = True)
@@ -26,7 +30,7 @@ def _source_fix_impl(ctx: AnalysisContext) -> list[Provider]:
         category = "fix",
         identifier = ctx.label.package or "root",
     )
-    return [DefaultInfo(default_output = out)]
+    return [DefaultInfo(default_output = out), SourceFixInfo(srcs = ctx.attrs.srcs)]
 
 source_fix = rule(
     attrs = {
@@ -38,6 +42,42 @@ source_fix = rule(
         "_tools": attrs.default_only(attrs.exec_dep(default = "root//crates/be-tool-buck:bin", providers = [RunInfo])),
     },
     impl = _source_fix_impl,
+)
+
+# The repository's interfaces.lock, as fix-rust-source --interfaces makes it
+# from every crate's Rust files, which each crate's :fix names (fixes): an
+# autofix of its own, read as a package's :fix is, since no package's :fix sees
+# the other crates' interfaces.
+def _interfaces_fix_impl(ctx: AnalysisContext) -> list[Provider]:
+    srcs = {"interfaces.lock": ctx.attrs.lock}
+    for fix in ctx.attrs.fixes:
+        for path, source in fix[SourceFixInfo].srcs.items():
+            if path.endswith(".rs"):
+                srcs[path] = source
+    sources = ctx.actions.copied_dir("sources", srcs)
+    out = ctx.actions.declare_output("fix", dir = True)
+    ctx.actions.run(
+        cmd_args(
+            ctx.attrs._tools[RunInfo],
+            "fix",
+            out.as_output(),
+            sources,
+            "--fix-interfaces",
+            ctx.attrs._fix_rust_source[RunInfo],
+        ),
+        category = "fix",
+        identifier = "interfaces",
+    )
+    return [DefaultInfo(default_output = out)]
+
+interfaces_fix = rule(
+    attrs = {
+        "fixes": attrs.list(attrs.dep(providers = [SourceFixInfo])),
+        "lock": attrs.source(),
+        "_fix_rust_source": attrs.default_only(attrs.exec_dep(default = "root//crates/be-tool-fix-rust-source:bin", providers = [RunInfo])),
+        "_tools": attrs.default_only(attrs.exec_dep(default = "root//crates/be-tool-buck:bin", providers = [RunInfo])),
+    },
+    impl = _interfaces_fix_impl,
 )
 
 # The package's :fix, once: every cargo_* macro defines it (buck/cargo/defs.bzl)
@@ -55,7 +95,7 @@ def package_fix(rust = False, starlark = ["BUCK", "PACKAGE", "**/*.bzl", "**/*.b
     prefix = package + "/" if package else ""
     paths = native.glob(starlark + (["**/*.rs", "schema.lock"] if rust else []), exclude = exclude)
     platform = {} if directory == None else {"default_target_platform": "root//buck/platforms:linux_x86_64"}
-    source_fix(name = "fix", srcs = {prefix + path: path for path in paths}, **platform)
+    source_fix(name = "fix", srcs = {prefix + path: path for path in paths}, visibility = ["root//:"], **platform)
 
 # The binaries of crates/be-tool-bootstrap's release, compared with the ones
 # scripts/internal/pins names (crates/be-tool-buck's unpinned), so that nothing

@@ -6,7 +6,9 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use be_wasm_schema_lock::{FILE, FROZEN_FILE, Lock, Source, update};
+use be_wasm_schema_lock::{
+    FILE, FROZEN_FILE, INTERFACES_FILE, Lock, Source, interfaces_in, update, update_interfaces,
+};
 
 use crate::{collect_rust_files, relative};
 
@@ -112,6 +114,61 @@ fn orphaned_records(directory: &Path, lock: &Lock) -> Result<Vec<String>, Box<dy
             )
         })
         .collect())
+}
+
+/// `interfaces.lock` as it is, and as every crate's interfaces make it: none when there are no
+/// interfaces.
+fn plan_interfaces(root: &Path) -> Result<(Option<String>, Option<String>), Box<dyn Error>> {
+    let path = root.join(INTERFACES_FILE);
+    let old = match fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    let mut paths = Vec::new();
+    let crates = root.join("crates");
+    if crates.is_dir() {
+        collect_rust_files(&crates, &mut paths)?;
+    }
+    paths.sort();
+    let mut texts = Vec::new();
+    for file in &paths {
+        let text = fs::read_to_string(file)?;
+        if text.contains("interface(") {
+            texts.push((relative(root, file), text));
+        }
+    }
+    let sources: Vec<Source> = texts
+        .iter()
+        .map(|(path, text)| Source { path, text })
+        .collect();
+    let lock = Lock::parse(old.as_deref().unwrap_or_default())
+        .map_err(|error| vec![error])
+        .and_then(|old| update_interfaces(&interfaces_in(&sources)?, &old))
+        .map_err(|errors| {
+            format!(
+                "interfaces changed in ways {INTERFACES_FILE} refuses:\n{}",
+                errors.join("\n")
+            )
+        })?;
+    Ok((old, (!lock.types.is_empty()).then(|| lock.to_interfaces_text())))
+}
+
+/// `interfaces.lock`, if it is not what the source makes it.
+pub(crate) fn interfaces_stale(root: &Path) -> Result<Option<String>, Box<dyn Error>> {
+    let (old, new) = plan_interfaces(root)?;
+    Ok((old != new).then(|| format!("interfaces lockfile: {INTERFACES_FILE}")))
+}
+
+/// Rewrites `interfaces.lock` from every crate's interfaces, or removes it when there are none.
+pub(crate) fn write_interfaces(root: &Path) -> Result<(), Box<dyn Error>> {
+    let path = root.join(INTERFACES_FILE);
+    match plan_interfaces(root)? {
+        (old, Some(new)) if old.as_ref() != Some(&new) => fs::write(&path, new)?,
+        (Some(_), None) => fs::remove_file(&path)?,
+        _ => {}
+    }
+    Ok(())
 }
 
 /// The lockfiles that are not what the source makes them.

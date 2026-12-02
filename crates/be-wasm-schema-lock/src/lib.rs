@@ -34,14 +34,18 @@ use quote::ToTokens;
 /// The lockfile's name, beside the crate's `Cargo.toml`.
 pub const FILE: &str = "schema.lock";
 
-/// The entry of the crate's interfaces (`Kind::Interfaces`).
+/// The entry of the interfaces (`Kind::Interfaces`), in `INTERFACES_FILE`.
 pub const INTERFACES: &str = "interfaces";
+
+/// The lockfile numbering every interface of the repository, at its root: one numbering, so
+/// interfaces of any crates served on one channel never share a method's id.
+pub const INTERFACES_FILE: &str = "interfaces.lock";
 
 /// The most methods an interface has: a method's id is its interface's id above sixteen bits of
 /// its own.
 pub const MAX_INTERFACE_MEMBERS: u32 = 0xffff;
 
-/// The most interfaces a crate's lockfile numbers: the ids from `PROVISIONAL` up are for
+/// The most interfaces `INTERFACES_FILE` numbers: the ids from `PROVISIONAL` up are for
 /// interfaces it does not number yet (`interface_ids`), so a build between adding an interface
 /// and the lockfile's update gives it an id no numbered interface has.
 pub const MAX_INTERFACES: u32 = PROVISIONAL - 1;
@@ -50,12 +54,20 @@ pub const MAX_INTERFACES: u32 = PROVISIONAL - 1;
 /// the rest, so two such interfaces of one crate are unlikely to share it.
 pub const PROVISIONAL: u32 = 0x8000;
 
-/// A protocol `#[interface]` defines, as its module says: its name, and each method's lockfile
-/// name (`resource.method` for a resource's) with its parameters' names.
+/// A protocol `#[interface]` defines, as its module says: its package and name, and each
+/// method's lockfile name (`resource.method` for a resource's) with its parameters' names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Interface {
+    pub package: String,
     pub name: String,
     pub methods: Vec<(String, Vec<String>)>,
+}
+
+impl Interface {
+    /// Its name in `INTERFACES_FILE`: `package/interface`.
+    pub fn key(&self) -> String {
+        format!("{}/{}", self.package, self.name)
+    }
 }
 
 /// `name`'s FNV-1a hash.
@@ -94,6 +106,26 @@ fn has_attribute(attributes: &[syn::Attribute], name: &str) -> bool {
     })
 }
 
+/// `package = "..."` of `#[interface(..)]` among `attributes`.
+fn package_of(attributes: &[syn::Attribute]) -> Option<String> {
+    let attribute = attributes.iter().find(|attribute| {
+        attribute
+            .path()
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "interface")
+    })?;
+    let mut package = None;
+    let _ = attribute.parse_nested_meta(|meta| {
+        if meta.path.is_ident("package") {
+            let value: syn::LitStr = meta.value()?.parse()?;
+            package = Some(value.value());
+        }
+        Ok(())
+    });
+    package
+}
+
 /// The interface `module` defines, if it is marked `#[interface]`.
 pub fn interface_of(module: &syn::ItemMod) -> Option<Interface> {
     if !has_attribute(&module.attrs, "interface") {
@@ -130,6 +162,7 @@ pub fn interface_of(module: &syn::ItemMod) -> Option<Interface> {
         }
     }
     Some(Interface {
+        package: package_of(&module.attrs).unwrap_or_default(),
         name: module.ident.to_string(),
         methods,
     })
@@ -154,17 +187,23 @@ pub fn interface_entries(interface: &Interface) -> Vec<Described> {
 }
 
 /// The id of `interface` and of each of its methods, in its order: a method's id is the
-/// interface's above sixteen bits of the method's own. An interface the lockfile does not
-/// number yet has a provisional id (`PROVISIONAL`), which the lockfile's update replaces.
-pub fn interface_ids(lock: &Lock, interface: &Interface) -> Result<Vec<u32>, String> {
+/// interface's, from `interfaces` (`INTERFACES_FILE`), above sixteen bits of the method's own,
+/// from its crate's `lock`. An interface `interfaces` does not number yet has a provisional id
+/// (`PROVISIONAL`), which its update replaces.
+pub fn interface_ids(
+    interfaces: &Lock,
+    lock: &Lock,
+    interface: &Interface,
+) -> Result<Vec<u32>, String> {
     if interface.name == INTERFACES {
         return Err(format!(
-            "an interface is not named `{INTERFACES}`, which its crate's {FILE} names the entry of its interfaces"
+            "an interface is not named `{INTERFACES}`, which {INTERFACES_FILE} names the entry of the interfaces"
         ));
     }
-    let id = match lock.types.get(INTERFACES).and_then(|entry| entry.id(&interface.name)) {
+    let key = interface.key();
+    let id = match interfaces.types.get(INTERFACES).and_then(|entry| entry.id(&key)) {
         Some(id) => id,
-        None => PROVISIONAL | (fnv1a(&interface.name) & (PROVISIONAL - 1)),
+        None => PROVISIONAL | (fnv1a(&key) & (PROVISIONAL - 1)),
     };
     let mut errors = Vec::new();
     let entry = update_entry(
@@ -196,6 +235,12 @@ const HEADER: &str = "\
 # Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
+";
+
+const INTERFACES_HEADER: &str = "\
+# Written by ./scripts/verify from every #[interface] in the repository (be-wasm-schema-lock):
+# the id of each interface, by package/interface, above sixteen bits of which its methods' ids
+# are. A removed interface is retired, and its id never given again.
 ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -299,10 +344,15 @@ impl Lock {
                     Some(name) => (true, name),
                     None => (false, rest),
                 };
+                let package = entry.kind == Kind::Interfaces;
                 if name.is_empty()
-                    || !name
-                        .chars()
-                        .all(|c| c.is_alphanumeric() || c == '_' || c == '#' || c == '.')
+                    || !name.chars().all(|c| {
+                        c.is_alphanumeric()
+                            || c == '_'
+                            || c == '#'
+                            || c == '.'
+                            || (package && matches!(c, ':' | '/' | '-'))
+                    })
                 {
                     return Err(fail("not a member's name"));
                 }
@@ -347,6 +397,11 @@ impl Lock {
     fn insert(&mut self, name: String, mut entry: Entry) {
         entry.members.sort_by_key(|member| member.id);
         self.types.insert(name, entry);
+    }
+
+    /// As `INTERFACES_FILE` holds it.
+    pub fn to_interfaces_text(&self) -> String {
+        self.to_text().replacen(HEADER, INTERFACES_HEADER, 1)
     }
 
     pub fn to_text(&self) -> String {
@@ -829,22 +884,6 @@ pub fn update(sources: &[Source], old: &Lock) -> Result<Lock, Vec<String>> {
             }
         }
     }
-    let names: Vec<String> = found
-        .iter()
-        .filter(|(described, _)| described.kind == Kind::Interface)
-        .map(|(described, _)| described.name.clone())
-        .collect();
-    if !names.is_empty() || old.types.contains_key(INTERFACES) {
-        found.push((
-            Described {
-                name: INTERFACES.to_owned(),
-                kind: Kind::Interfaces,
-                frozen: false,
-                members: names,
-            },
-            "",
-        ));
-    }
     let mut lock = Lock::default();
     let mut paths: BTreeMap<&str, &str> = BTreeMap::new();
     for (described, path) in &found {
@@ -873,17 +912,73 @@ pub fn update(sources: &[Source], old: &Lock) -> Result<Lock, Vec<String>> {
             ));
         }
     }
-    if let Some(entry) = lock.types.get(INTERFACES)
-        && entry.next() > MAX_INTERFACES + 1
-    {
-        errors.push(format!("a crate's {FILE} numbers at most {MAX_INTERFACES} interfaces"));
-    }
     if errors.is_empty() {
         Ok(lock)
     } else {
         errors.sort();
         errors.dedup();
         Err(errors)
+    }
+}
+
+/// `INTERFACES_FILE` as `interfaces`, every interface of the repository, make it from `old`:
+/// a new one numbered, a removed one retired, its id never given again.
+pub fn update_interfaces(interfaces: &[Interface], old: &Lock) -> Result<Lock, Vec<String>> {
+    let mut errors = Vec::new();
+    let mut keys: Vec<String> = Vec::new();
+    for interface in interfaces {
+        let key = interface.key();
+        if interface.package.is_empty() {
+            errors.push(format!("{}: #[interface] names no package", interface.name));
+        }
+        if keys.contains(&key) {
+            errors.push(format!("{key} is defined twice: an interface has one name in the repository"));
+        }
+        keys.push(key);
+    }
+    keys.sort();
+    let entry = update_entry(
+        old.types.get(INTERFACES),
+        &Described {
+            name: INTERFACES.to_owned(),
+            kind: Kind::Interfaces,
+            frozen: false,
+            members: keys,
+        },
+        &mut errors,
+    );
+    if entry.next() > MAX_INTERFACES + 1 {
+        errors.push(format!("{INTERFACES_FILE} numbers at most {MAX_INTERFACES} interfaces"));
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let mut lock = Lock::default();
+    if !entry.members.is_empty() {
+        lock.types.insert(INTERFACES.to_owned(), entry);
+    }
+    Ok(lock)
+}
+
+/// Every interface `sources` define (`interface_of`).
+pub fn interfaces_in(sources: &[Source]) -> Result<Vec<Interface>, Vec<String>> {
+    let mut interfaces = Vec::new();
+    let mut errors = Vec::new();
+    for source in sources {
+        if !source.text.contains("interface(") {
+            continue;
+        }
+        match syn::parse_file(source.text) {
+            Ok(file) => {
+                let mut types = Vec::new();
+                collect(&file.items, &mut types, &mut interfaces);
+            }
+            Err(error) => errors.push(format!("{}: {error}", source.path)),
+        }
+    }
+    match errors.is_empty() {
+        true => Ok(interfaces),
+        false => Err(errors),
     }
 }
 

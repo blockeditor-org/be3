@@ -641,11 +641,5 @@ interface input
   1 deliver
   2 drag_files
 
-interfaces
-  1 host
-  2 input
-  3 frames
-  4 paintings
-
 interface paintings
   1 paintings
