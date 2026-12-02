@@ -22,17 +22,22 @@ impl Renaming {
             editing: create_signal(None),
             pending: create_signal(None),
         };
-        let (pending, rows) = (renaming.pending, tree.rows());
+        let (pending, outline) = (renaming.pending, tree.outline());
         create_effect(move || {
             let Some(id) = pending.get() else {
                 return;
             };
-            let editable = rows.with(|rows| {
-                rows.iter()
-                    .filter(|row| row.id == Some(id) && row.can_edit)
+            let placed: Vec<RowKey> = outline.with(|outline| {
+                outline
+                    .iter()
+                    .filter(|row| row.id == Some(id))
                     .map(|row| row.key.clone())
-                    .collect::<Vec<_>>()
+                    .collect()
             });
+            let editable: Vec<RowKey> = placed
+                .into_iter()
+                .filter(|key| tree.find(key).is_some_and(|row| row.can_edit))
+                .collect();
             let shown = keys.with(|keys| keys.iter().find(|key| editable.contains(key)).cloned());
             if let Some(key) = shown {
                 untrack(|| renaming.start(key));

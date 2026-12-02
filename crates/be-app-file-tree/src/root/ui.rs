@@ -89,7 +89,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     };
 
     let open = move |key: RowKey| {
-        let Some(row) = rows.with(|rows| rows.iter().find(|row| row.key == key).cloned()) else {
+        let Some(row) = tree.find(&key) else {
             return;
         };
         // An offer of ownership is accepted in the block's share dialog.

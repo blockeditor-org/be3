@@ -66,7 +66,8 @@ pub(crate) fn IconGrid(
     on_drag_start: Callback<RowKey>,
 ) -> NodeId {
     let shape = Shape::of(display);
-    let rows = tools.tree.rows();
+    // The rows' places, and the one row a note shows: another row's change runs neither.
+    let (places, finding) = (tools.tree.outline(), tools.tree);
     let editor = tools.editor;
     let renaming = tools.renaming;
     // What the container holds directly: a filter keeps a folder holding a match, as the tree
@@ -75,7 +76,7 @@ pub(crate) fn IconGrid(
         let depth = focus.with(|focus| focus.as_ref().map(|focus| focus.depth + 1));
         shown.with(|shown| {
             let shown: HashSet<&RowKey> = shown.iter().collect();
-            rows.with(|rows| {
+            places.with(|rows| {
                 rows.iter()
                     .filter(|row| Some(row.depth) == depth && row.id.is_some())
                     .filter(|row| shown.contains(&row.key))
@@ -91,11 +92,12 @@ pub(crate) fn IconGrid(
         if !tiles.with(Vec::is_empty) {
             return None;
         }
-        rows.with(|rows| {
+        let key = places.with(|rows| {
             rows.iter()
                 .find(|row| Some(row.depth) == depth && row.id.is_none())
-                .map(|row| row.label.clone())
-        })
+                .map(|row| row.key.clone())
+        })?;
+        finding.find(&key).map(|row| row.label)
     });
     let tree = tools.tree;
     let row_of = move |key: &RowKey| tree.find(key);

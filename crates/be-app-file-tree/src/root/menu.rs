@@ -94,14 +94,25 @@ fn ZoomIn(on_click: Callback<()>) -> MenuItem {
 #[component]
 fn UnfiledMenu<F: Fn() + 'static>(tools: RowTools, zoom_in: F) -> ItemMenu {
     let RowTools { editor, tree, .. } = tools;
-    let rows = tree.rows();
+    // Unfiled's own rows alone: another row's change runs it not.
+    let outline = tree.outline();
     let unused = create_memo(move || {
-        rows.with(|rows| {
-            rows.iter()
-                .filter(|row| row.unused && row.can_delete)
-                .filter_map(|row| Some((row.id?, row.block_type)))
-                .collect::<Vec<_>>()
-        })
+        let inside: Vec<RowKey> = outline.with(|outline| {
+            outline
+                .iter()
+                .skip_while(|row| row.key != RowKey::Unfiled)
+                .skip(1)
+                .take_while(|row| row.depth > 0)
+                .filter(|row| row.id.is_some())
+                .map(|row| row.key.clone())
+                .collect()
+        });
+        inside
+            .iter()
+            .filter_map(|key| tree.find(key))
+            .filter(|row| row.unused && row.can_delete)
+            .filter_map(|row| Some((row.id?, row.block_type)))
+            .collect::<Vec<_>>()
     });
     let none = move || unused.with(Vec::is_empty);
     let move_unused = move || {
@@ -292,14 +303,22 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
             })
         })
     };
-    let rows = tree.rows();
+    // The sections' rows alone (a workspace is a section): another row's change runs it not.
+    let outline = tree.outline();
     let destinations = create_memo(move || {
-        rows.with(|rows| {
-            rows.iter()
-                .filter(|other| other.is_workspace())
-                .filter_map(|other| Some((other.id?, other.label.clone())))
-                .collect::<Vec<_>>()
-        })
+        let sections: Vec<RowKey> = outline.with(|outline| {
+            outline
+                .iter()
+                .filter(|row| row.depth == 0 && row.id.is_some())
+                .map(|row| row.key.clone())
+                .collect()
+        });
+        sections
+            .iter()
+            .filter_map(|key| tree.find(key))
+            .filter(|other| other.is_workspace())
+            .filter_map(|other| Some((other.id?, other.label.clone())))
+            .collect::<Vec<_>>()
     });
     let block = menu_block(row);
     let shown = move || row.get_untracked().and_then(|row| Some((row.id?, row)));
