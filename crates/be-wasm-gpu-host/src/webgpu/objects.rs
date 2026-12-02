@@ -1359,7 +1359,9 @@ impl Host for Gpu {
     }
 
     fn gpu_buffer_unmap(&mut self, this: web::GpuBuffer) -> Result<(), web::UnmapError> {
-        self.settling.forget(this.0);
+        if !self.settling.unmap(this.0) {
+            return Ok(());
+        }
         let device = self.device_of(Kind::Buffer, this.0);
         self.wrapped(device, |gpu| {
             if let Ok(buffer) = gpu.buffers.get(this.0, "buffer") {
