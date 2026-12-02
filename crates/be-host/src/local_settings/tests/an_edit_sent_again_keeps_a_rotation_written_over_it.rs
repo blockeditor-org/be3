@@ -4,12 +4,13 @@ use super::*;
 
 #[test]
 fn an_edit_sent_again_keeps_a_rotation_written_over_it() {
+    let fast = showing(FAST);
     let mut outbox = Outbox::default();
-    outbox.queue(slow_mode());
-    outbox.send(4, &showing(FAST));
+    outbox.queue(slow_mode(&fast));
+    outbox.send(4, &fast);
 
-    let mut turned = Document::new(&showing(FAST));
-    turned.apply(&showing(FAST).set_rotation(MONITOR, Some(Rotation::Clockwise180)));
+    let mut turned = Document::new(&fast);
+    turned.apply(&fast.set_rotation(MONITOR, Some(Rotation::Clockwise180)));
     let (read, resent) = outbox.overlay(5, turned.root());
     assert_eq!(
         read.mode(MONITOR),

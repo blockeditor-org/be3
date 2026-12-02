@@ -2,34 +2,32 @@ use super::*;
 
 #[test]
 fn edits_written_to_the_block_cover_its_content_until_it_holds_them() {
-    let edit = DisplaySettings::default().set_mode(MONITOR, Some(SLOW));
+    let fast = showing(FAST);
+    let write = slow_mode(&fast);
+    let (slow, edit) = (write.wanted.clone(), write.edit());
     let mut outbox = Outbox::default();
-    outbox.queue(slow_mode());
-    assert_eq!(outbox.send(4, &showing(FAST)), vec![edit.clone()]);
-    assert_eq!(
-        outbox.send(4, &showing(FAST)),
-        Vec::new(),
-        "an edit is sent once"
-    );
+    outbox.queue(write);
+    assert_eq!(outbox.send(4, &fast), vec![edit.clone()]);
+    assert_eq!(outbox.send(4, &fast), Vec::new(), "an edit is sent once");
 
     assert_eq!(
-        outbox.overlay(4, showing(FAST)),
-        (showing(SLOW), Vec::new()),
+        outbox.overlay(4, fast.clone()),
+        (slow.clone(), Vec::new()),
         "the revision the edit was sent at is read with the edit on top"
     );
     assert_eq!(
-        outbox.overlay(5, showing(FAST)),
-        (showing(SLOW), vec![edit.clone()]),
+        outbox.overlay(5, fast.clone()),
+        (slow.clone(), vec![edit.clone()]),
         "a later revision without the edit is read with it on top, and it is sent again"
     );
     assert_eq!(
-        outbox.overlay(6, showing(SLOW)),
-        (showing(SLOW), Vec::new()),
+        outbox.overlay(6, slow.clone()),
+        (slow, Vec::new()),
         "a revision holding the edit is read as it is"
     );
     assert_eq!(
-        outbox.overlay(7, showing(FAST)),
-        (showing(FAST), Vec::new()),
+        outbox.overlay(7, fast.clone()),
+        (fast, Vec::new()),
         "after that, later changes in the block win"
     );
 }
