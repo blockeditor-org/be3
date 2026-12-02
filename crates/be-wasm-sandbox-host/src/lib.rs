@@ -337,7 +337,11 @@ impl Server {
             wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => true,
             _ => return None,
         };
-        // What was painted at its top left: a surface may be larger than its painting.
+        // What was painted at its top left, within the surface, which may be larger than its
+        // painting. A painting larger than a thumbnail is refused, not cut down.
+        if width.max(height) > MAX_PICTURE_SIDE {
+            return None;
+        }
         let size = wgpu::Extent3d {
             width: width.min(shown.width()),
             height: height.min(shown.height()),
