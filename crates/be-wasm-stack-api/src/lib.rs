@@ -731,6 +731,11 @@ pub mod types {
         ApprovePairing(PairingApproval),
     }
 
+    // unsafe(memory)
+    /// Each secret it carries is a `Password` (a link, a phrase, a pairing code, a gateway
+    /// token), which zeroes itself when dropped, so it may be a `#[secret]` argument.
+    unsafe impl be_wasm_ops::ZeroesOnDrop for CoreCommand {}
+
     /// What the person asked of the block stack that makes a secret the host
     /// hands them, which `make-secret` answers with.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
