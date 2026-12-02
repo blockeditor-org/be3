@@ -3372,7 +3372,23 @@ Each step lands on its own.
      - 5f4. `be3:stack`'s `core-view`, `core-command` and `make-secret` take `be3:root`'s shapes,
        defined in `be3:stack/types` as 5e2c did the editor calls', and the stack's instance
        answers them from that crate; be-host's accounts are handed over to the instance's
-       `/data`.
+       `/data`. In slices:
+       - 5f4a. The core's types (`core-view` and its areas, `core-command`, `secret-command`,
+         `core-secret`) move from `be3:root`'s `host` into `be3:stack/types`, which `be3:root`
+         uses, replacing `be3:stack`'s own smaller `core-view` and `core-command`; `be3:stack`
+         gains `make-secret`. The stack's instance answers what its `accounts::Book` knows, as
+         before, and no secret yet.
+       - 5f4b. be-host-core answers them from `StackState`: the core's view of what only the
+         stack knows (`StackState::core_view`, given what the host adds: its sessions and
+         profiles, its About, whether it can close, the block it shows), and its commands
+         (`StackState::core_command`, handing back those only the host does), which
+         `stack_command` and `HostCore::command` share; root/block_stack.rs keeps the host's
+         part.
+       - 5f4c. The stack's instance answers `core`, `ask-core` and `make-secret` from
+         be-host-core's `StackState`, handed in as `Editors` is (be-host-stack cannot link
+         be-host-core), in place of its `accounts::Book`.
+       - 5f4d. be-host hands its `accounts.sqlite3` to the instance's `/data` when it spawns
+         the stack, which keeps them from then on.
      - 5f5. The host-applied settings and what the stack shows cross from the stack to the
        root and on to the host's own capabilities.
    - 5g. The root spawns the stack: be-root spawns `be-host-stack-instance` at start with its grants and talks
