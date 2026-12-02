@@ -990,7 +990,7 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
 - **Identity**: a twelve-word recovery phrase derives an X25519 key pair, and
   from its secret an Ed25519 signing key (next section); the server stores both
   public halves (`SetRecoveryKey`). A device keeps the secret
-  (`HostStateStore::identity`); without it, or with one that does not match,
+  (`AccountStore::identity`, in `accounts.sqlite3`); without it, or with one that does not match,
   the account opens on the unlock screen (`be-host-stack/src/keys.rs`,
   `ui/keys.rs`). A local account (`ServerLocation::Local`) is never asked to
   save its phrase: its secret sits beside its database anyway, so be-host saves
