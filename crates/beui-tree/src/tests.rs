@@ -32,6 +32,7 @@ mod a_show_over_an_option_hands_its_children_a_signal_of_what_is_in_it;
 mod a_show_with_a_fallback_fills_a_single_child_slot_and_swaps_it;
 mod a_show_with_a_fallback_swaps_runs_of_different_lengths;
 mod a_show_without_a_fallback_fills_an_optional_single_slot;
+mod a_mock_dom_kept_subtree_is_built_once_paused_while_hidden_and_moves_between_parents;
 mod a_tracked_read_in_a_component_body_panics_naming_its_type;
 mod an_optional_prop_passes_on_to_another_component_as_it_is;
 mod children_written_as_an_array_of_segments_fill_the_slot;
@@ -209,6 +210,30 @@ impl crate::reactive::AtMostOneChild<DomNode>
     fn at_most_one_child(self) -> Option<DomNode> {
         Some(host(self.0.into_lazy()))
     }
+}
+
+/// The mock DOM's `Kept`: the shared `kept`, shown through an element that holds a node it does
+/// not own, as a portal does.
+#[component]
+fn Kept<K>(key: K, #[prop(children)] content: crate::reactive::Build<DomNode>) -> DomNode
+where
+    K: crate::reactive::KeptKey,
+{
+    crate::keep::kept(key.into_any_key(), content, |shown| {
+        let portal = DomNode::new("portal");
+        let held = Rc::downgrade(&portal.0);
+        create_binding(move || {
+            let shown = shown.get();
+            if let Some(held) = held.upgrade() {
+                let mut children = held.children.borrow_mut();
+                *children = ChildList::default();
+                if let Some(shown) = shown {
+                    children.push(shown);
+                }
+            }
+        });
+        portal
+    })
 }
 
 mod modifiers {

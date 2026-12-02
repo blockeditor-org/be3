@@ -103,7 +103,8 @@ child type implements `ChildValue` and `SlotChild`, what keeps children
 `SlotHost` and `IntoSlotHost`. The macros name the first of `beui`,
 `beui-documents`, `beui-view`, `beui-html` and `beui-tree` the calling crate
 depends on (`resolve_tree` in beui-macros), so a crate depending on beui-tree
-alone writes `view!` with no alias. It supplies its own modifiers.
+alone writes `view!` with no alias. It supplies its own modifiers, and its
+`Kept` over `keep::kept` ([Keeping a subtree](#keeping-a-subtree)).
 
 **Value components** return a value instead of a node (`unstyled::MenuItem`,
 `ChoiceOption`); they get a scope as long as their builder's, so data items can
@@ -204,6 +205,13 @@ built last is. A `Kept` inside another one's subtree pauses and resumes with
 it. A key in `awake` keeps running while hidden and reads as shown, for a
 subtree whose purpose is shown elsewhere (a dock tab whose own dock joined);
 it is still dropped once `keep` no longer lists it.
+
+`KeepAlive` and everything a `Kept` does with its scope are beui-tree's
+(`beui_tree::keep`), written once for every tree. A tree's `Kept` is
+`keep::kept` given the one thing the tree must supply: a child of its own that
+shows a child it does not own while a prop holds it (beui's is a `Portal`).
+A takeover then moves the kept child from one holder to another, never into two
+slots at once, which neither the DOM nor the retained tree could represent.
 
 A kept subtree belongs to the `KeepAlive`, which owns, pauses and disposes it,
 but reads its context from where it is shown: while a `Kept` shows it, from
