@@ -2222,6 +2222,17 @@ where
             Job::Input(Input::Content { id }) | Job::Input(Input::Seal { id, .. }) => {
                 self.reply(id, Answer::Unknown);
             }
+            // An edit toward a state edited by hand is answered as every one is, refused.
+            Job::Input(Input::Message {
+                from: Endpoint::Editor(editor),
+                bytes,
+                ..
+            }) => {
+                if let Some(FromEditor::EditToward { id, .. }) = FromEditor::decode(&bytes) {
+                    let result = Err("the content cannot be read".to_owned());
+                    self.tell_editor(editor, &ToEditor::EditedToward { id, result });
+                }
+            }
             Job::Seal {
                 reply: Some(id), ..
             }
