@@ -68,6 +68,11 @@ fn an_interface_is_numbered_and_its_id_never_given_again() {
     )
     .unwrap();
     assert!(interface_ids(&both, &named_like_the_entry).is_err());
+    // A lockfile id at or above the provisional ids is refused, rather than overlapping them
+    // or wrapping past sixteen bits.
+    let mut too_high = both.clone();
+    too_high.types.get_mut(INTERFACES).unwrap().members[0].id = PROVISIONAL;
+    assert!(interface_ids(&too_high, &shelf).is_err());
 
     let desk_alone = lock_of(&[("b.rs", DESK)], &both).unwrap();
     assert_eq!(

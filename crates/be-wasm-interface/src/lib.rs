@@ -6,7 +6,10 @@
 //! `#[constructor] fn new(..)` making one and its `&self` methods its methods. A function
 //! `async fn f(..) -> T` is a call answered with `T` (nothing for none); `fn f(..) -> Stream<T>`
 //! streams `T`s. A parameter marked `#[secret]` has the arguments it travels in zeroed once
-//! decoded. Every other item of the module stays as it is, the types the functions take and
+//! decoded, and on every way its host refuses the call; its type zeroes itself when dropped
+//! (be-wasm-password's `Password`), so a secret decoded before a later argument failed to decode
+//! is zeroed as it drops, and a plain `Vec<u8>` or `String` is refused. The frame the arguments
+//! arrived in is the transport's, which this does not zero. Every other item of the module stays as it is, the types the functions take and
 //! give among them, which are `be_wasm_schema::Schema` types.
 //!
 //! It adds to the module what be-wasm-ops-bindgen generates for an import, in its shapes:
@@ -153,6 +156,17 @@ fn has_attribute(attributes: &[syn::Attribute], name: &str) -> bool {
     attributes.iter().any(|attribute| attribute.path().is_ident(name))
 }
 
+/// Whether `ty` is a `Vec`, `String` or `str`, which does not zero itself when dropped.
+fn plain_bytes_or_text(ty: &Type) -> bool {
+    let Type::Path(path) = ty else {
+        return false;
+    };
+    path.path
+        .segments
+        .last()
+        .is_some_and(|last| matches!(last.ident.to_string().as_str(), "Vec" | "String" | "str"))
+}
+
 /// `Stream<T>`'s `T`, if `ty` is one.
 fn stream_of(ty: &Type) -> Option<Type> {
     let Type::Path(path) = ty else {
@@ -241,11 +255,18 @@ fn methods_of(
                             "an interface's arguments are owned Schema types, not references or impl Trait",
                         ));
                     }
+                    let secret = has_attribute(&typed.attrs, "secret");
+                    if secret && plain_bytes_or_text(&typed.ty) {
+                        return Err(syn::Error::new_spanned(
+                            &typed.ty,
+                            "a #[secret] argument's type zeroes itself when dropped (be_wasm_password::Password), not a plain Vec<u8> or String",
+                        ));
+                    }
                     params.push(Param {
                         name: name.ident.clone(),
                         bound: format_ident!("__arg_{}", text),
                         ty: (*typed.ty).clone(),
-                        secret: has_attribute(&typed.attrs, "secret"),
+                        secret,
                     });
                 }
             }
@@ -361,18 +382,9 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
             item => kept.push(item),
         }
     }
-    // What the macro names for two methods, or for a method and the module's own items, would
-    // be one item: refused by name.
-    let mut taken: std::collections::BTreeMap<String, String> = kept
-        .iter()
-        .filter_map(|item| match item {
-            Item::Struct(item) => Some(item.ident.to_string()),
-            Item::Enum(item) => Some(item.ident.to_string()),
-            Item::Type(item) => Some(item.ident.to_string()),
-            _ => None,
-        })
-        .map(|name| (name.clone(), format!("the module's own `{name}`")))
-        .collect();
+    // What the macro names for two methods would be one item: refused by name. (Its names live
+    // in `__args` and `embed::Call`, which the module's own items never meet.)
+    let mut taken: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     for method in &methods {
         let names = [
             method.args.to_string(),
@@ -574,6 +586,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
     let mut refusals = Vec::new();
     let mut ops = Vec::new();
     let mut accepted = Vec::new();
+    let mut debugs = Vec::new();
     let mut scrubs = false;
     for method in methods {
         let (case, constant, args) = (&method.case, &method.constant, &method.args);
@@ -622,6 +635,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
         let parent = needs_parent.then(|| {
             quote! {
                 let ::core::option::Option::Some(__parent) = started.parent else {
+                    ::be_wasm_ops::scrub(&mut started.args);
                     connection.complete(
                         op,
                         ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
@@ -643,6 +657,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                         Call::#case { #(#this_value,)* #answer_value, #(#names: #bound,)* }
                     }
                     ::core::option::Option::None => {
+                        ::be_wasm_ops::scrub(&mut started.args);
                         connection.complete(
                             op,
                             ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
@@ -650,6 +665,28 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                         return ::core::option::Option::None;
                     }
                 }
+            }
+        });
+        // Its Debug leaves out what a secret argument holds.
+        let shown = method.params.iter().map(|param| {
+            let (name, bound) = (&param.name, &param.bound);
+            let text = name.to_string();
+            match param.secret {
+                true => quote!(.field(#text, &"..")),
+                false => quote!(.field(#text, #bound)),
+            }
+        });
+        let names_in_debug: Vec<&Ident> = method.params.iter().map(|param| &param.name).collect();
+        let bound_in_debug: Vec<&Ident> = method.params.iter().map(|param| &param.bound).collect();
+        let case_text = case.to_string();
+        debugs.push(quote! {
+            Call::#case { #(#names_in_debug: #bound_in_debug,)* .. } => {
+                let _ = (#(&#bound_in_debug,)*);
+                formatter
+                    .debug_struct(#case_text)
+                    .field("op", &self.op())
+                    #(#shown)*
+                    .finish_non_exhaustive()
             }
         });
     }
@@ -669,13 +706,20 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
             }
         }
     });
-    let mutable = scrubs.then(|| quote!(let mut started = started;));
+    let _ = scrubs;
     quote! {
         #(#handles)*
 
-        #[derive(Debug)]
         pub enum Call {
             #(#cases,)*
+        }
+
+        impl ::core::fmt::Debug for Call {
+            fn fmt(&self, formatter: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                match self {
+                    #(#debugs)*
+                }
+            }
         }
 
         impl Call {
@@ -683,11 +727,23 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                 connection: &mut ::be_wasm_ops::Connection,
                 started: ::be_wasm_ops::Started,
             ) -> ::core::option::Option<Self> {
-                #mutable
+                let mut started = started;
+                Self::accept_in_place(connection, &mut started)
+            }
+
+            /// `accept`, leaving `started` with its caller, which sees its arguments zeroed
+            /// wherever they may have held a secret: once decoded, and on every way the call is
+            /// refused.
+            #[doc(hidden)]
+            pub fn accept_in_place(
+                connection: &mut ::be_wasm_ops::Connection,
+                started: &mut ::be_wasm_ops::Started,
+            ) -> ::core::option::Option<Self> {
                 let op = started.op;
                 ::core::option::Option::Some(match started.method {
                     #(#arms)*
                     _ => {
+                        ::be_wasm_ops::scrub(&mut started.args);
                         connection.complete(
                             op,
                             ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),

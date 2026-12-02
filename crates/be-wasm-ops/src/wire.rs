@@ -28,7 +28,10 @@ impl<T: be_wasm_schema::Encode> Encode<T> for Schema {
 
 /// Decoded from the frame's bytes where they lie (a call's arguments, which may hold a secret
 /// its host zeroes in the frame once decoded, `crate::scrub`), or, from a deserializer that
-/// copies them, from that copy, zeroed once decoded, whether or not it decoded.
+/// copies them, from that copy, zeroed once decoded, whether or not it decoded. A sequence of
+/// bytes is refused, as postcard never hands one and growing it would leave copies behind.
+/// The transport frame the arguments came in (the `&[u8]` `Connection::receive` reads) is the
+/// transport's, and is not zeroed here.
 impl<T: for<'any> be_wasm_schema::Decode<'any>> Decode<T> for Schema {
     fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<T, D::Error> {
         struct Payload<T>(PhantomData<T>);
@@ -50,16 +53,6 @@ impl<T: for<'any> be_wasm_schema::Decode<'any>> Decode<T> for Schema {
 
             fn visit_byte_buf<E: serde::de::Error>(self, bytes: Vec<u8>) -> Result<T, E> {
                 decode_copy(bytes).0.map_err(E::custom)
-            }
-
-            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut items: A) -> Result<T, A::Error> {
-                let mut bytes = Vec::with_capacity(items.size_hint().unwrap_or(0));
-                while let Some(byte) = items.next_element::<u8>().inspect_err(|_| {
-                    crate::scrub(&mut bytes);
-                })? {
-                    bytes.push(byte);
-                }
-                decode_copy(bytes).0.map_err(serde::de::Error::custom)
             }
         }
 

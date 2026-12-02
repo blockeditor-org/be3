@@ -163,6 +163,12 @@ pub fn interface_ids(lock: &Lock, interface: &Interface) -> Result<Vec<u32>, Str
         ));
     }
     let id = match lock.types.get(INTERFACES).and_then(|entry| entry.id(&interface.name)) {
+        Some(id) if id >= PROVISIONAL => {
+            return Err(format!(
+                "{}: {FILE} numbers it {id}, which is not below {PROVISIONAL}, where provisional ids start",
+                interface.name
+            ));
+        }
         Some(id) => id,
         None => PROVISIONAL | (fnv1a(&interface.name) & (PROVISIONAL - 1)),
     };
