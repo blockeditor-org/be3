@@ -2744,7 +2744,9 @@ impl Refs {
             });
             state.local_thumbnails.insert(block, kept);
             let mut held: u64 = state.local_thumbnails.values().map(|kept| kept.bytes).sum();
-            let limit = state.local_thumbnails_limit.unwrap_or(LOCAL_THUMBNAIL_BYTES);
+            let limit = state
+                .local_thumbnails_limit
+                .unwrap_or(LOCAL_THUMBNAIL_BYTES);
             if held > limit {
                 let mut oldest: Vec<(u64, Uuid, u64)> = state
                     .local_thumbnails

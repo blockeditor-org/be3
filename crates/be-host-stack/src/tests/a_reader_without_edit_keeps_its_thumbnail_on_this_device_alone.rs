@@ -92,12 +92,16 @@ fn a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone() {
     });
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 3);
-    let source = read(block).source.expect("a block with content has a source");
+    let source = read(block)
+        .source
+        .expect("a block with content has a source");
 
     let picture = b"a picture".to_vec();
     assert_eq!(write(block, source.clone(), &picture), Ok(()));
     flush_and_send();
-    let kept = read(block).kept.expect("the thumbnail is kept on this device");
+    let kept = read(block)
+        .kept
+        .expect("the thumbnail is kept on this device");
     assert!(kept.current);
     assert_eq!(kept.picture, picture);
     assert_eq!(kept.header.source, source);
@@ -108,7 +112,9 @@ fn a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone() {
     let summary = runtime
         .block_on(peer.summary(block))
         .expect("the sharer reads the block");
-    let metadata = peer.metadata(&summary).expect("the sharer opens its metadata");
+    let metadata = peer
+        .metadata(&summary)
+        .expect("the sharer opens its metadata");
     assert!(
         !metadata.contains(&be_block_content::THUMBNAIL),
         "no thumbnail is named where the sharer reads"
@@ -125,12 +131,17 @@ fn a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone() {
     assert_eq!(stale.picture, b"another");
 
     let scope = be_block_client::Scope {
-        server: harness.config(harness.directory.join("personal")).socket_url(),
+        server: harness
+            .config(harness.directory.join("personal"))
+            .socket_url(),
         account: harness.account,
         organization: personal,
     };
     let refs = crate::refs_in(&harness.directory.join("personal")).expect("the refs open");
-    let held = || refs.holds_local_thumbnail(&scope, block).expect("the refs are read");
+    let held = || {
+        refs.holds_local_thumbnail(&scope, block)
+            .expect("the refs are read")
+    };
     assert!(held(), "the picture is kept in this device's refs");
 
     // The mirror says this account may no longer read the block, though this device still
@@ -147,7 +158,10 @@ fn a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone() {
         None,
         "a reader the mirror says may not read the block still sees the picture"
     );
-    assert!(!held(), "the picture a reader who may no longer read the block kept is forgotten");
+    assert!(
+        !held(),
+        "the picture a reader who may no longer read the block kept is forgotten"
+    );
     crate::with_shared_mut(|shared| {
         shared.graph.update(block, |node| {
             node.access = be_block_graph::Access::View;
@@ -162,6 +176,12 @@ fn a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone() {
     runtime
         .block_on(peer.grant(block, harness.account, be_block_graph::Access::None))
         .expect("the sharer takes the share back");
-    wait_until("let go of the block", |held| held.graph.get(block).is_none());
-    assert_eq!(read(block).kept, None, "a revoked reader still sees the picture");
+    wait_until("let go of the block", |held| {
+        held.graph.get(block).is_none()
+    });
+    assert_eq!(
+        read(block).kept,
+        None,
+        "a revoked reader still sees the picture"
+    );
 }

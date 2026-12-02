@@ -303,7 +303,15 @@ fn SubregionView(
     on_cleanup(move || editor.hold_frame_child_menu(key, None));
     let handle = ChildBlockHandle { state, menu };
     let picture = view! {
-        <PreviewPicture editor={editor} placed={placed} preview={preview} waiting={waiting} turn={turn} fade={fade} labelled={labelled} />
+        <PreviewPicture
+            editor={editor}
+            placed={placed}
+            preview={preview}
+            waiting={waiting}
+            turn={turn}
+            fade={fade}
+            labelled={labelled}
+        />
     };
     let inner = match content.map(|content| content.call(handle)) {
         Some(child) => view! {

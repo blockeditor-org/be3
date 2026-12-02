@@ -47,7 +47,10 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
     let Answered::Read(Ok(read)) = request(block, Asked::Read) else {
         panic!("the thumbnail is read");
     };
-    assert_eq!(read.kept, None, "another block's content was read as this one's picture");
+    assert_eq!(
+        read.kept, None,
+        "another block's content was read as this one's picture"
+    );
 
     assert_eq!(
         write(block, vec![0; be_block::MAX_THUMBNAIL_BYTES as usize]),

@@ -43,7 +43,10 @@ fn a_thumbnail_is_kept_and_is_current_until_its_blocks_content_changes() {
     wait_for_count(block, 5);
     flush_and_send();
     let before = read(block);
-    assert_eq!(before.kept, None, "a block has no thumbnail until one is drawn");
+    assert_eq!(
+        before.kept, None,
+        "a block has no thumbnail until one is drawn"
+    );
     let source = before.source.expect("a block with content has a source");
 
     let picture = b"a picture".to_vec();
@@ -51,10 +54,17 @@ fn a_thumbnail_is_kept_and_is_current_until_its_blocks_content_changes() {
     flush_and_send();
     let kept = read(block).kept.expect("the thumbnail is kept");
     assert_eq!(
-        (kept.header.app.as_str(), kept.header.width, kept.header.height),
+        (
+            kept.header.app.as_str(),
+            kept.header.width,
+            kept.header.height
+        ),
         ("be3.counter", 2, 1)
     );
-    assert_eq!(kept.header.source, source, "it names the content it was drawn from");
+    assert_eq!(
+        kept.header.source, source,
+        "it names the content it was drawn from"
+    );
     assert_eq!(kept.picture, picture);
     assert!(kept.current);
     assert!(

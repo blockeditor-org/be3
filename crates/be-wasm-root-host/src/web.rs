@@ -183,7 +183,14 @@ impl Root {
     }
 
     /// Offers no picture from pixels either (`offer_surface`).
-    pub fn offer_pixels(&self, _to: u64, _image: u64, _rgba: &[u8], _width: u32, _height: u32) -> bool {
+    pub fn offer_pixels(
+        &self,
+        _to: u64,
+        _image: u64,
+        _rgba: &[u8],
+        _width: u32,
+        _height: u32,
+    ) -> bool {
         false
     }
 

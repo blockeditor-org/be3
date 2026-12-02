@@ -32,9 +32,9 @@ pub mod revisions;
 pub mod search;
 mod seen;
 pub mod terminal_host;
-pub mod thumbnails;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod testing;
+pub mod thumbnails;
 pub mod types;
 pub mod unread;
 mod version;
@@ -1234,8 +1234,9 @@ pub fn operate(block: Uuid, operation: Vec<u8>) {
 
 /// The editors attached to each block on this device, as the host attached them: changed at
 /// once, unlike the replica a detach closes later.
-static ATTACHED: std::sync::Mutex<std::collections::BTreeMap<Uuid, std::collections::BTreeSet<u64>>> =
-    std::sync::Mutex::new(std::collections::BTreeMap::new());
+static ATTACHED: std::sync::Mutex<
+    std::collections::BTreeMap<Uuid, std::collections::BTreeSet<u64>>,
+> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// Whether an editor of `block` is attached on this device now: open here, where what it
 /// shows may be ahead of any picture kept of it.

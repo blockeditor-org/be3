@@ -131,7 +131,10 @@ pub(super) async fn run(
 pub(super) async fn source(peer: &Peer<Store>, block: Uuid) -> Result<Option<Vec<u8>>, String> {
     let head = match peer.local_head(block) {
         Some(head) => Some(head),
-        None => peer.remote_head(block).await.map_err(|error| error.to_string())?,
+        None => peer
+            .remote_head(block)
+            .await
+            .map_err(|error| error.to_string())?,
     };
     let Some(head) = head else {
         return Ok(None);
@@ -172,11 +175,9 @@ async fn named(
         Err(error) if names_none(&error) => return Ok(None),
         Err(error) => return Err(error.to_string()),
     };
-    Ok(
-        (summary.content_type == THUMBNAIL_TYPE
-            && summary.parent == Some(BlockParent::Block(block)))
-        .then_some(named),
-    )
+    Ok((summary.content_type == THUMBNAIL_TYPE
+        && summary.parent == Some(BlockParent::Block(block)))
+    .then_some(named))
 }
 
 /// Whether `error`, from reading the summary of the block a `THUMBNAIL` names, says it is no
@@ -203,7 +204,11 @@ const MAX_SOURCE: usize = 64;
 /// Why a picture is not written: it is larger than a thumbnail may be.
 pub const TOO_LARGE: &str = "the picture is larger than a thumbnail may be";
 
-async fn read(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) -> Result<Read, String> {
+async fn read(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+) -> Result<Read, String> {
     // The one kept here only while this account may still read the block, as the mirror has
     // it: the head and key a revoked reader still holds would show it otherwise. One it may no
     // longer read is forgotten, first, whatever the rest of the read finds.
@@ -342,8 +347,7 @@ async fn write(
             .get(block)
             .is_some_and(|node| node.access.can_edit() && !node.locked)
     };
-    if picture.len() as u64 + HEADER_ROOM > MAX_THUMBNAIL_BYTES
-        || header.source.len() > MAX_SOURCE
+    if picture.len() as u64 + HEADER_ROOM > MAX_THUMBNAIL_BYTES || header.source.len() > MAX_SOURCE
     {
         return Err(TOO_LARGE.to_owned());
     }

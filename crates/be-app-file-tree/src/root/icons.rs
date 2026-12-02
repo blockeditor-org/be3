@@ -6,13 +6,13 @@
 
 use std::collections::HashSet;
 
-use be_sdk_beui::{ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, Editor};
 use be_sdk_beui::beui::ClipItem;
 use be_sdk_beui::beui::clipboard::formats;
 use be_sdk_beui::beui::icons::{ICON_FILE, ICON_FOLDER};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, ImageFit, Key, KeyPhase, NodeId, TextAlign};
+use be_sdk_beui::{ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, Editor};
 use beui::{Align, Justify, Overflow};
 
 use super::arrange::Display;
@@ -254,7 +254,12 @@ fn TilePicture(editor: Editor, row: Memo<Option<Row>>, shape: Shape) -> NodeId {
                             </Text>
                         }}
                     >
-                        <Picture image=None thumbhash={thumbhash} fit=ImageFit::Cover radius=Radius::Sm />
+                        <Picture
+                            image=None
+                            thumbhash={thumbhash}
+                            fit=ImageFit::Cover
+                            radius=Radius::Sm
+                        />
                     </Show>
                 </Show>
                 <Frame width={Size::Custom(shape.picture)} height={Size::Custom(shape.picture)}>

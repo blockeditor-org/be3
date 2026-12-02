@@ -56,7 +56,10 @@ pub(super) enum Thumb {
     },
     /// Its render ended: the next settle closes its editor and shows the picture kept, offered
     /// as `kept`, or else its stale one.
-    Rendered { stale: Option<u64>, kept: Option<u64> },
+    Rendered {
+        stale: Option<u64>,
+        kept: Option<u64>,
+    },
 }
 
 /// A render's place among the `RENDERS_AT_ONCE` that may run.
@@ -318,7 +321,12 @@ fn fail(editor: &Weak<Editor>, why: String, wake: &std::rc::Rc<dyn Fn()>) {
     wake();
 }
 
-pub(super) fn queue(editor: &Weak<Editor>, stale: Option<u64>, app: EditorApp, source: Vec<u8>) -> Thumb {
+pub(super) fn queue(
+    editor: &Weak<Editor>,
+    stale: Option<u64>,
+    app: EditorApp,
+    source: Vec<u8>,
+) -> Thumb {
     RENDERS.with_borrow_mut(|renders| renders.queued.push_back(editor.clone()));
     Thumb::Queued {
         stale,
@@ -517,7 +525,9 @@ fn keep(editor: Weak<Editor>, keep: Keep, wake: std::rc::Rc<dyn Fn()>) {
         )
         .await;
         let kept = matches!(kept, Ok(Ok(_))).then_some(image);
-        let shown = editor.upgrade().is_some_and(|editor| kept_as(&editor, kept));
+        let shown = editor
+            .upgrade()
+            .is_some_and(|editor| kept_as(&editor, kept));
         // Placed live meanwhile, or its place went: the picture offered for it shows nowhere.
         if !shown && let Some(image) = kept {
             let _ = host::forget_thumbnail(keep.placer, image).await;
@@ -534,7 +544,8 @@ pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) -> bool {
     if !rendering(editor) {
         return false;
     }
-    let Thumb::Rendering { stale, source, .. } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
+    let Thumb::Rendering { stale, source, .. } =
+        std::mem::take(&mut *editor.thumbnail.borrow_mut())
     else {
         return false;
     };
@@ -572,11 +583,7 @@ pub(super) const MOST_FAILED: usize = 1024;
 /// editor did not open, or its picture was not kept): one that would fail again is not run
 /// for each place it shows in, until its content changes.
 pub(super) fn failed(block: [u8; 16], source: &[u8]) -> bool {
-    RENDERS.with_borrow(|renders| {
-        renders
-            .failed
-            .contains(&(block, source.to_vec()))
-    })
+    RENDERS.with_borrow(|renders| renders.failed.contains(&(block, source.to_vec())))
 }
 
 /// How many renders run now.
@@ -591,4 +598,3 @@ pub(super) fn slot() -> Slot {
     RENDERS.with_borrow_mut(|renders| renders.running += 1);
     Slot
 }
-

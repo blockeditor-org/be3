@@ -585,13 +585,13 @@ impl Editor {
             None if docked => self.main.borrow().clone(),
             None => None,
         };
-        let preview = preview_place
-            .filter(|_| self.draws_preview())
-            .map(|ask| match thumbnails::rendering(self) {
+        let preview = preview_place.filter(|_| self.draws_preview()).map(|ask| {
+            match thumbnails::rendering(self) {
                 // Drawn as a thumbnail, at its size.
                 true => thumbnails::screen(&ask.placement, editor),
                 false => preview_screen(&ask.placement, editor, ask.raster),
-            });
+            }
+        });
         let mut screens: Vec<ScreenRequest> = main.iter().chain(&preview).cloned().collect();
         for tab in self.tabs.borrow_mut().iter_mut() {
             tab.asked = false;
@@ -1640,7 +1640,12 @@ impl Children {
         } = reconcile(std::mem::take(&mut self.shown), wanted, above);
         self.released.clear();
         for child in &opened {
-            spawn(&kept[*child], self.instance, settling.spawning, settling.now);
+            spawn(
+                &kept[*child],
+                self.instance,
+                settling.spawning,
+                settling.now,
+            );
         }
         thumbnails::pump(settling.spawning, settling.now);
         for mut gone in gone {

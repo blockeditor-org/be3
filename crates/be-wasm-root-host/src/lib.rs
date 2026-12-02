@@ -1495,7 +1495,8 @@ impl<G: Inline> Core<G> {
                     block,
                     image,
                 });
-                self.thumbnail_replies.push((id, ThumbnailReply::Show(reply)));
+                self.thumbnail_replies
+                    .push((id, ThumbnailReply::Show(reply)));
             }
             embed::Call::Host(embed::host::Call::KeepThumbnail {
                 placer,
@@ -1523,7 +1524,8 @@ impl<G: Inline> Core<G> {
                     source,
                     image,
                 });
-                self.thumbnail_replies.push((id, ThumbnailReply::Keep(reply)));
+                self.thumbnail_replies
+                    .push((id, ThumbnailReply::Keep(reply)));
             }
             embed::Call::Host(embed::host::Call::OpenEditor {
                 instance,

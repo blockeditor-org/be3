@@ -31,7 +31,10 @@ fn a_thumbnail_naming_too_many_nested_blocks_is_stale_unread() {
     let within = header(thumbnails::MAX_NESTED);
     assert!(current(&within, b"nested"));
     assert_eq!(reads.get(), thumbnails::MAX_NESTED);
-    assert!(!current(&within, b"changed"), "a nested block's content changed");
+    assert!(
+        !current(&within, b"changed"),
+        "a nested block's content changed"
+    );
 
     reads.set(0);
     assert!(!current(&header(thumbnails::MAX_NESTED + 1), b"nested"));

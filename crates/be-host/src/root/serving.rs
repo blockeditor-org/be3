@@ -1082,7 +1082,14 @@ const UNNAMED_THUMBNAIL_FRAMES: u32 = 120;
 /// The thumbnails the root asked to show and keep that the block stack has yet to answer.
 #[derive(Default)]
 pub(super) struct Thumbnails {
-    read: Arc<Mutex<Vec<(be_wasm_root_host::ThumbnailAsk, be_host_stack::thumbnails::Answered)>>>,
+    read: Arc<
+        Mutex<
+            Vec<(
+                be_wasm_root_host::ThumbnailAsk,
+                be_host_stack::thumbnails::Answered,
+            )>,
+        >,
+    >,
 }
 
 /// Answers the root's thumbnail calls (plans/file_tree_thumbnails.md): `host.thumbnail` from
@@ -1129,10 +1136,11 @@ pub(super) fn serve_thumbnails(
             root.answer_thumbnail(ask.id, ThumbnailAnswer::None(source));
             continue;
         };
-        let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture)
-            .filter(|(rgba, width, height)| {
+        let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture).filter(
+            |(rgba, width, height)| {
                 offer(root, pictures, ask.placer, ask.image, rgba, *width, *height)
-            });
+            },
+        );
         let answer = match offered {
             Some((_, width, height)) => ThumbnailAnswer::Kept(KeptThumbnail {
                 width,
@@ -1148,12 +1156,28 @@ pub(super) fn serve_thumbnails(
     // A picture to keep is offered to its placer at once, and written beside: shown as kept
     // whether or not this account may write it for others (a reader without Edit).
     for keep in root.take_thumbnail_keeps() {
-        let Some((rgba, width, height)) = root.read_surface(keep.instance, keep.surface, keep.width, keep.height) else {
-            root.answer_keep(keep.id, Err("the preview's picture could not be read".to_owned()));
+        let Some((rgba, width, height)) =
+            root.read_surface(keep.instance, keep.surface, keep.width, keep.height)
+        else {
+            root.answer_keep(
+                keep.id,
+                Err("the preview's picture could not be read".to_owned()),
+            );
             continue;
         };
-        if !offer(root, pictures, keep.placer, keep.image, &rgba, width, height) {
-            root.answer_keep(keep.id, Err("the preview's picture could not be offered".to_owned()));
+        if !offer(
+            root,
+            pictures,
+            keep.placer,
+            keep.image,
+            &rgba,
+            width,
+            height,
+        ) {
+            root.answer_keep(
+                keep.id,
+                Err("the preview's picture could not be offered".to_owned()),
+            );
             continue;
         }
         if let Some(picture) = be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height) {

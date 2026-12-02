@@ -53,7 +53,10 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     // By the frame clock, a render past its timeout gives up, ending for the next settle to
     // close its editor; one started later runs on.
     let late = second + thumbnails::RENDER_TIMEOUT + Duration::from_millis(1);
-    assert!(!thumbnails::gave_up(&children[0].editor, second + thumbnails::RENDER_TIMEOUT));
+    assert!(!thumbnails::gave_up(
+        &children[0].editor,
+        second + thumbnails::RENDER_TIMEOUT
+    ));
     assert!(thumbnails::gave_up(&children[0].editor, late));
     assert!(matches!(
         &*children[0].editor.thumbnail.borrow(),
@@ -74,5 +77,8 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
         thumbnails::remember_failed([9; 16], count.to_le_bytes().to_vec());
     }
     assert!(thumbnails::failed_count() <= thumbnails::MOST_FAILED);
-    assert!(thumbnails::failed([9; 16], &(thumbnails::MOST_FAILED as u64 - 1).to_le_bytes()));
+    assert!(thumbnails::failed(
+        [9; 16],
+        &(thumbnails::MOST_FAILED as u64 - 1).to_le_bytes()
+    ));
 }

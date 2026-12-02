@@ -195,7 +195,10 @@ async fn a_thumbnail_takes_exactly_the_access_of_the_block_it_pictures() {
         read.is_err(),
         "a trashed block's thumbnail stayed readable through the folder: {read:?}"
     );
-    assert_eq!(owner.read_block(thumbnail).await.parent, Some(BlockParent::Block(note)));
+    assert_eq!(
+        owner.read_block(thumbnail).await.parent,
+        Some(BlockParent::Block(note))
+    );
 
     harness.stop().await;
 }

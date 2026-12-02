@@ -76,7 +76,11 @@ pub fn copy_texture(
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("picture of a surface"),
     });
-    encoder.copy_texture_to_texture(texture.as_image_copy(), copy.as_image_copy(), texture.size());
+    encoder.copy_texture_to_texture(
+        texture.as_image_copy(),
+        copy.as_image_copy(),
+        texture.size(),
+    );
     queue.submit([encoder.finish()]);
     copy
 }

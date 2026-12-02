@@ -18,19 +18,23 @@ fn local_thumbnails_keep_within_their_room_and_go_with_access() {
     refs.limit_local_thumbnails(250);
     let [first, second, third] = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
     let picture = |byte: u8| vec![byte; 99];
-    refs.keep_local_thumbnail(first, vec![1], picture(1)).unwrap();
-    refs.keep_local_thumbnail(second, vec![2], picture(2)).unwrap();
+    refs.keep_local_thumbnail(first, vec![1], picture(1))
+        .unwrap();
+    refs.keep_local_thumbnail(second, vec![2], picture(2))
+        .unwrap();
     assert_eq!(refs.local_thumbnail(second), Some((vec![2], picture(2))));
     // The first is shown again, so the second is the one shown longest ago once there is no
     // room for a third.
     assert_eq!(refs.local_thumbnail(first), Some((vec![1], picture(1))));
-    refs.keep_local_thumbnail(third, vec![3], picture(3)).unwrap();
+    refs.keep_local_thumbnail(third, vec![3], picture(3))
+        .unwrap();
     assert_eq!(refs.local_thumbnail(second), None);
     assert!(!held(second), "an evicted picture leaves no row");
     assert!(refs.local_thumbnail(first).is_some());
     assert!(refs.local_thumbnail(third).is_some());
     // A newer picture of a block takes the place of its older one.
-    refs.keep_local_thumbnail(third, vec![4], picture(4)).unwrap();
+    refs.keep_local_thumbnail(third, vec![4], picture(4))
+        .unwrap();
     assert_eq!(refs.local_thumbnail(third), Some((vec![4], picture(4))));
 
     // Kept before the third but shown after it, before a reopen, the first outlasts it once
@@ -43,7 +47,11 @@ fn local_thumbnails_keep_within_their_room_and_go_with_access() {
     reopened
         .keep_local_thumbnail(fourth, vec![5], picture(5))
         .unwrap();
-    assert_eq!(reopened.local_thumbnail(third), None, "shown longest ago, it went");
+    assert_eq!(
+        reopened.local_thumbnail(third),
+        None,
+        "shown longest ago, it went"
+    );
     assert!(!held(third));
     assert_eq!(reopened.local_thumbnail(first), Some((vec![1], picture(1))));
     reopened

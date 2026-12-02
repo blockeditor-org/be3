@@ -642,7 +642,9 @@ impl Root {
     /// Offers the instance with the op `to` a picture from pixels, as the image `image`
     /// (be-wasm-sandbox-host's `Sandbox::offer_pixels`): a block's kept thumbnail.
     pub fn offer_pixels(&self, to: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
-        self.core.sandbox.offer_pixels(to, image, rgba, width, height)
+        self.core
+            .sandbox
+            .offer_pixels(to, image, rgba, width, height)
     }
 
     /// What the surface `surface` of the instance with the op `from` shows, read back as RGBA

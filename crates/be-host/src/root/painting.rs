@@ -38,7 +38,11 @@ fn kept_drawn(primitives: &[Primitive], drawn: &mut Vec<u64>) {
     for primitive in primitives {
         match &primitive.content {
             Content::Mesh(triangles) => {
-                drawn.extend(triangles.iter().filter_map(|triangle| previewed(triangle.texture)));
+                drawn.extend(
+                    triangles
+                        .iter()
+                        .filter_map(|triangle| previewed(triangle.texture)),
+                );
             }
             Content::Group(group) => kept_drawn(&group.primitives, drawn),
             _ => {}

@@ -19,7 +19,8 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     let stage = host.place("#infinite-canvas.canvas");
-    let at = |(x, y): (f32, f32)| format!("{:.0},{:.0}", stage.0 + stage.2 * x, stage.1 + stage.3 * y);
+    let at =
+        |(x, y): (f32, f32)| format!("{:.0},{:.0}", stage.0 + stage.2 * x, stage.1 + stage.3 * y);
     host.click("#infinite-canvas.dock.tool.Rectangle");
     host.run(&["drag", &at((0.2, 0.2)), &at((0.4, 0.5))]);
     host.wait(SHAPE);
@@ -44,7 +45,11 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     host.run(&["settle"]);
     host.snapshot("a_closed_blocks_tile_in_large_icons_shows_its_thumbnail");
     // Its picture was kept, and the editor that drew it closed: none stays open for the tile.
-    assert_eq!(canvases(&mut host), 0, "no canvas editor stays open once its picture is kept");
+    assert_eq!(
+        canvases(&mut host),
+        0,
+        "no canvas editor stays open once its picture is kept"
+    );
 
     // Started again, the tile shows the thumbnail kept for it, with no editor drawing it.
     host.synced();
@@ -53,6 +58,10 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     host.run(&["settle"]);
     host.run(&["settle"]);
     host.snapshot("a_closed_blocks_tile_in_large_icons_shows_its_thumbnail_after_a_restart");
-    assert_eq!(canvases(&mut host), 0, "the kept picture shows with no editor drawing it");
+    assert_eq!(
+        canvases(&mut host),
+        0,
+        "the kept picture shows with no editor drawing it"
+    );
     host.close();
 }
