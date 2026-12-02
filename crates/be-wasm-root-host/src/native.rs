@@ -516,6 +516,14 @@ impl Root {
         self.core.input(window, events)
     }
 
+    /// Hands the root an assistive technology's action on a node of its accessibility tree for
+    /// `window` (`input.act`), be-sdk-api's `accessibility::ActionRequest` encoded, in order with
+    /// `input`. A
+    /// root that stopped says why.
+    pub fn act(&mut self, window: Option<u64>, request: Vec<u8>) -> Result<(), String> {
+        self.core.act(window, request)
+    }
+
     /// Hands the root files dragged over `window` from outside it, in order with `input`: the
     /// root carries them to the view under the pointer that takes a drag. A root that stopped
     /// says why.

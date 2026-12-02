@@ -224,6 +224,11 @@ impl input::Guest for Frames {
     ) -> LocalFuture<()> {
         Box::pin(async {})
     }
+
+    /// It describes no tree, so no node of its is acted on.
+    fn act(&self, _window: Option<u64>, _request: Vec<u8>) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
 }
 
 impl paintings::Guest for Frames {

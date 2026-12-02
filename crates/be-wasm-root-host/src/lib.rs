@@ -410,6 +410,18 @@ impl<G: Inline> Core<G> {
         Ok(())
     }
 
+    /// Hands the root an assistive technology's action on a node of its accessibility tree for
+    /// `window` (`input.act`): be-sdk-api's `accessibility::ActionRequest`, encoded, in order with
+    /// its input.
+    /// A root that stopped hears nothing, and says why.
+    fn act(&mut self, window: Option<u64>, request: Vec<u8>) -> Result<(), String> {
+        if let Some(failure) = &self.failure {
+            return Err(failure.clone());
+        }
+        let _answered = embed::exports::input::act(&mut self.connection, window, request);
+        Ok(())
+    }
+
     /// Hands the root files dragged over `window` from outside it (`input.drag-files`), in order
     /// with its input, which it takes in as it does that. A root that stopped hears nothing,
     /// and says why.
