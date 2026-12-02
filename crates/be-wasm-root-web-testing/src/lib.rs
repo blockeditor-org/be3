@@ -73,6 +73,8 @@ pub async fn run() -> Result<String, JsValue> {
     passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
     passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
     passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
+    passed.push(the_web_refuses_what_it_cannot_grant_yet().await?);
+    passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
     passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
     passed.push(an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?);
     Ok(passed.join("; "))
@@ -1058,6 +1060,7 @@ async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<
         // The root guest's bytes: longer than the testing guest's limit, a kilobyte.
         format!("fetch {origin}/root.wasm"),
         "fetch http://[::1/".to_owned(),
+        format!("fetch-bad {origin}/fetched.txt"),
         format!("socket {socket}"),
     ];
     let mut pump = Pump::new();
@@ -1085,7 +1088,8 @@ async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<
         (reports[0] == "fetched 200 hello", "a fetch of a file it serves"),
         (reports[1] == "failed TooLarge", "a fetch of a file past its limit"),
         (reports[2].starts_with("failed Invalid("), "a fetch of a URL the browser refuses"),
-        (reports[3] == "heard hello", "a WebSocket to its echo"),
+        (reports[3].starts_with("failed Invalid("), "a fetch with a header the browser refuses"),
+        (reports[4] == "heard hello", "a WebSocket to its echo"),
     ];
     for (index, (met, what)) in wanted.iter().enumerate() {
         check(*met, || format!("{what} answered {:?}", reports[index]))?;
@@ -1165,4 +1169,130 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
     Ok("an instance granted files kept them in the origin private file system, larger than \
         its window too, where a second found them"
         .to_owned())
+}
+
+/// What only the web refuses, as its sandbox says: a module from bytes granted anything, which
+/// natively is refused too but here before its worker starts, and a staged app granted the sandbox,
+/// which the web cannot grant yet (`NO_GRANTS_YET`).
+async fn the_web_refuses_what_it_cannot_grant_yet() -> Result<String, JsValue> {
+    let bytes = fetch(ECHO).await?;
+    let mut pump = Pump::new();
+    let (from_bytes, staged) = pump
+        .run(async move {
+            let module = guest::sandbox::compile(bytes)
+                .await
+                .map_err(|error| error.to_string())??;
+            let from_bytes = guest::sandbox::Instance::new(
+                Source::Module(FromBytes {
+                    module,
+                    seed: [0; 32],
+                }),
+                Config {
+                    name: "echo".to_owned(),
+                    memory_limit: 16 << 20,
+                    grants: vec![Grant::Timers],
+                },
+            )
+            .started()
+            .await
+            .map_err(|error| error.to_string())?;
+            let staged = guest::sandbox::Instance::new(
+                Source::App(StagedModule {
+                    app: capabilities::APP_ID.to_owned(),
+                    module: capabilities::ENTRY.to_owned(),
+                }),
+                Config {
+                    name: "capabilities".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: vec![Grant::Sandbox],
+                },
+            )
+            .started()
+            .await
+            .map_err(|error| error.to_string())?;
+            Ok::<_, String>((from_bytes, staged))
+        })
+        .await?;
+    check(
+        matches!(&from_bytes, Err(why) if why.contains("module from bytes")),
+        || format!("a module from bytes granted timers started with {from_bytes:?}"),
+    )?;
+    check(
+        matches!(&staged, Err(why) if why == be_wasm_sandbox_host::NO_GRANTS_YET),
+        || format!("a staged app granted the sandbox started with {staged:?}"),
+    )?;
+    Ok("the web refused a module from bytes granted timers, and the sandbox".to_owned())
+}
+
+/// The echo sockets the page's server opened and closed so far (buck/program/browser.mjs).
+async fn echo_sockets() -> Result<(u64, u64), JsValue> {
+    let bytes = fetch("/echo-sockets").await?;
+    let counts = js_sys::JSON::parse(&String::from_utf8_lossy(&bytes))?;
+    let count = |name: &str| {
+        js_sys::Reflect::get(&counts, &name.into())
+            .ok()
+            .and_then(|count| count.as_f64())
+            .map_or(0, |count| count as u64)
+    };
+    Ok((count("opened"), count("closed")))
+}
+
+/// A granted instance that crashes lets go of what its worker held for it: a socket it held open
+/// closes, though its spawner still holds the instance and so its worker.
+async fn a_crashed_instance_lets_go_of_its_sockets() -> Result<String, JsValue> {
+    let origin = web_sys::window()
+        .ok_or("no window")?
+        .location()
+        .origin()?;
+    let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
+    let (_, closed_before) = echo_sockets().await?;
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        net: true,
+        ..Capabilities::default()
+    });
+    let (instance, held, stopped) = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
+                Source::App(StagedModule {
+                    app: capabilities::APP_ID.to_owned(),
+                    module: capabilities::ENTRY.to_owned(),
+                }),
+                Config {
+                    name: "capabilities".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: vec![Grant::Net],
+                },
+            );
+            let held = ran(&instance, [format!("hold {socket}").as_str()]).await?;
+            instance
+                .send(vec![capabilities::command("panic")])
+                .await
+                .map_err(|error| error.to_string())?;
+            let stopped = loop {
+                match instance.next().await.map_err(|error| error.to_string())? {
+                    Ok(_) => {}
+                    Err(why) => break why,
+                }
+            };
+            Ok::<_, String>((instance, held, stopped))
+        })
+        .await?;
+    check(held == ["holding"], || {
+        format!("the instance answered `hold` with {held:?}")
+    })?;
+    // The worker is still there, held by `instance`: only its letting go closes the socket. The
+    // server hears the close in its own time, which each fetch here waits on a round trip for.
+    let mut closed = closed_before;
+    for _ in 0..500 {
+        closed = echo_sockets().await?.1;
+        if closed > closed_before {
+            break;
+        }
+    }
+    drop(instance);
+    check(closed > closed_before, || {
+        format!("the socket a crashed instance held stayed open (it stopped: {stopped})")
+    })?;
+    Ok("a crashed instance let go of the socket it held".to_owned())
 }

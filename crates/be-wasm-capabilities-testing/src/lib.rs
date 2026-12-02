@@ -19,6 +19,10 @@
 //! - `app APP MODULE` and `compile`: spawn a staged app's module, and compile the bytes `hello`,
 //!   reporting `spawned` and `compiled`, or why not;
 //! - `fetch URL`: GETs URL with the same header and reports `fetched STATUS BODY`;
+//! - `fetch-bad URL`: GETs URL with a header whose value holds a line break, which no request
+//!   may send, and reports what it fetched or `failed` and why;
+//! - `hold URL`: opens a WebSocket to URL, reports `holding` once it opened and keeps it open;
+//! - `panic`: panics, which stops the guest;
 //! - `sleep MILLISECONDS`: sleeps that long on the host's monotonic clock and reports `slept` once
 //!   the clock WASI reads has passed it;
 //! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`;
@@ -70,6 +74,8 @@ type Reports = Rc<RefCell<Vec<Vec<u8>>>>;
 thread_local! {
     /// The type module `hang` keeps mid-step, until `let-go`.
     static HANGING: RefCell<Option<Instance>> = const { RefCell::new(None) };
+    /// The socket `hold` keeps open.
+    static HELD: RefCell<Option<net::Socket>> = const { RefCell::new(None) };
 }
 
 /// APP's type module, spawned through the sandbox this guest was granted.
@@ -268,6 +274,33 @@ async fn run(command: &str) -> Result<String, String> {
                 String::from_utf8_lossy(&response.body)
             ))
         }
+        ["fetch-bad", url] => {
+            let response = net::fetch(Request {
+                method: "GET".to_owned(),
+                url: url.to_string(),
+                headers: vec![Header {
+                    name: HEADER.0.to_owned(),
+                    value: "broken\nline".to_owned(),
+                }],
+                body: Vec::new(),
+                limit: 1024,
+                cookies: false,
+            })
+            .await
+            .map_err(|error| format!("{error:?}"))?
+            .map_err(|failure| format!("{failure:?}"))?;
+            Ok(format!("fetched {}", response.status))
+        }
+        ["hold", url] => {
+            let socket = net::Socket::new(url.to_string(), header());
+            socket
+                .opened()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            HELD.set(Some(socket));
+            Ok("holding".to_owned())
+        }
+        ["panic"] => panic!("asked to panic"),
         ["sleep", milliseconds] => {
             let milliseconds: u64 = milliseconds.parse().map_err(|_| "not a number")?;
             let until = monotonic() + milliseconds * 1_000_000;

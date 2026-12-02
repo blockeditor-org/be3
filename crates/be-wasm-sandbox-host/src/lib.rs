@@ -27,7 +27,7 @@ mod web;
 #[cfg(target_arch = "wasm32")]
 use web as sandbox;
 #[cfg(target_arch = "wasm32")]
-pub use web::Staged;
+pub use web::{NO_GRANTS_YET, Staged};
 #[cfg(target_arch = "wasm32")]
 use web::{Compiling, Instance, Module, ModuleId, Source};
 

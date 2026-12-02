@@ -98,9 +98,6 @@ impl<R> Capable<R> {
     fn produced<P>(&mut self, mut produced: Produced<P>) -> Produced<P> {
         if let Some(serving) = &mut self.serving {
             produced.outbound = serving.route(std::mem::take(&mut produced.outbound));
-            if serving.has_answers() {
-                serving.ask_step();
-            }
             let now = Interfaces {
                 unsettled: serving.unsettled(),
                 holds: serving.holds(),

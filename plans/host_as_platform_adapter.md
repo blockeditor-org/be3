@@ -3082,14 +3082,13 @@ Each step lands on its own.
      `an_app_may_not_grant_its_workers_capabilities` and `a_module_from_bytes_is_granted_nothing`
      (over a loopback `Net`, with `be-wasm-capabilities-testing` as the guest), and
      be-block-client's `net::tests` against servers on this machine.
-   - 5b. The same on the web: the instance's worker serves `net` with the browser's WebSocket
-     and `fetch` (refusing headers the browser refuses), `timers` with `setTimeout` on the
-     page's clock, and files as WASI on OPFS through sync access handles in the worker itself,
-     which a dedicated worker may take synchronously, so no `files.js` round trip and no shared
-     memory. Tested in Chromium as 4d's root is. Served by a capabilities host in the worker
-     (decisions/a_web_instances_capabilities_are_served_in_its_worker.md): a wasm module built
-     as the pure guests are, sharing native `Capable`'s frame routing, which `guest.js` loads
-     beside a granted instance, staged by the rule that stages a granted app. In slices:
+   - 5b. The same on the web (decisions/a_web_instances_capabilities_are_served_in_its_worker.md):
+     the instance's worker serves `net` with the browser's WebSocket and `fetch` and `timers`
+     with `setTimeout` on the clock WASI reads, through be-wasm-capabilities-shim, a
+     wasm-bindgen module as the gpu shim is, sharing native `Capable`'s frame routing, which
+     `guest.js` loads beside a granted instance and the `program` rule binds beside every
+     bundle. Files are WASI on OPFS, answered by a files.js worker beside the instance. Tested in
+     Chromium as 4d's root is. In slices:
      - 5b1. Built: the capabilities host and `timers`. The routing native `Capable` uses is
        be-wasm-capabilities-host's `Serving`; be-wasm-capabilities-shim answers with it in the
        worker, with `setTimeout` on the clock WASI reads, and the `program` rule binds it beside

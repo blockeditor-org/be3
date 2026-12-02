@@ -317,3 +317,20 @@ directory (decisions/a_web_instances_capabilities_are_served_in_its_worker.md). 
 one name twice at once yet. Done: when something does, one files worker serves every instance
 granted a name (or the handles are let go between calls), with a page test of two live instances
 writing and reading the same file.
+
+## 47. The network capability's loose ends
+
+Left from serving `be3:capabilities`' `net` (plans/host_as_platform_adapter.md, steps 5a and 5b2):
+- **A fetch cannot be cancelled.** An instance that drops a `fetch` it waits on leaves the request
+  running to its end, natively and in the browser. Done: `Net::fetch` hands back a cancel handle,
+  which the browser's shim answers with an `AbortController` and natively drops the request's
+  task, and a test drops a fetch to a server that never answers and sees the server's connection
+  close.
+- **Nothing bounds what waits.** A socket's sends queued before it opens, and the messages it
+  heard before the instance asked, grow without bound, and a request whose server never answers
+  waits forever. Done: a bound on each queue (a send past it fails; a socket that hears past it
+  ends), a timeout on a response, and tests of each.
+- **`cookies` sends the page's.** In the browser a request with `cookies` sends the page's cookies
+  for its origin (the gateway's credential among them), which is fine while plugins are trusted
+  (decisions/plugins_are_trusted_for_now.md). Done: when they stop being trusted, revisited, with
+  the credential granted to an instance only for the hosts it may reach.

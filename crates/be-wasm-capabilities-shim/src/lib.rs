@@ -53,8 +53,22 @@ pub fn start(net: bool, timers: bool, step: Function) {
     SERVING.set(Some(serving));
 }
 
-/// Takes the capability frames among `frames`, which the guest sent, and answers the rest, for
-/// the page.
+/// How much of a frame's start `claims` needs.
+#[wasm_bindgen]
+pub fn claim_head() -> usize {
+    be_wasm_capabilities_host::CLAIM_HEAD
+}
+
+/// Whether a frame the guest sent, of which `head` is the start (`claim_head` bytes), is one of
+/// its capability calls', which `route` takes: `guest.js` hands over only those, so the page's
+/// frames, however large, are not copied in.
+#[wasm_bindgen]
+pub fn claims(head: &[u8]) -> bool {
+    SERVING.with_borrow(|serving| serving.as_ref().is_some_and(|serving| serving.claims(head)))
+}
+
+/// Takes the capability frames among `frames`, which the guest sent and `claims` claimed, and
+/// answers any it does not take, for the page.
 #[wasm_bindgen]
 pub fn route(frames: Array) -> Array {
     let frames: Vec<Vec<u8>> = frames
@@ -62,16 +76,22 @@ pub fn route(frames: Array) -> Array {
         .map(|frame| frame.unchecked_into::<Uint8Array>().to_vec())
         .collect();
     let onward = SERVING.with_borrow_mut(|serving| match serving {
-        Some(serving) => {
-            let onward = serving.route(frames);
-            if serving.has_answers() {
-                serving.ask_step();
-            }
-            onward
-        }
+        Some(serving) => serving.route(frames),
         None => frames,
     });
     to_array(onward)
+}
+
+/// Lets go of everything the instance held, once it stopped (it failed, or its worker is shutting
+/// down): its sockets close, its sleeps are cleared and nothing asks for its steps again.
+#[wasm_bindgen]
+pub fn stop() {
+    SERVING.take();
+    STEP.take();
+    let sleeps = SLEEPS.take();
+    for sleep in sleeps.held.into_values() {
+        scope().clear_timeout_with_handle(sleep.timeout);
+    }
 }
 
 /// What the instance's capability calls answered since, for its next step.
@@ -104,6 +124,8 @@ struct Sleeps {
 
 struct Sleep {
     fire: Box<dyn FnOnce() + Send>,
+    /// When it falls due, on `monotonic`'s clock.
+    at: f64,
     timeout: i32,
     canceled: Arc<AtomicBool>,
     /// What the browser calls, kept until it does or the sleep is canceled.
@@ -129,17 +151,13 @@ impl Timers for Timeouts {
             let id = sleeps.next;
             sleeps.next = sleeps.next.wrapping_add(1);
             let called = Closure::<dyn FnMut()>::new(move || fired(id));
-            let delay = (at as f64 / 1e6 - monotonic()).max(0.0).ceil();
-            let timeout = scope()
-                .set_timeout_with_callback_and_timeout_and_arguments_0(
-                    called.as_ref().unchecked_ref(),
-                    delay.min(f64::from(i32::MAX)) as i32,
-                )
-                .unwrap_or(-1);
+            let at = at as f64 / 1e6;
+            let timeout = timeout(&called, at);
             sleeps.held.insert(
                 id,
                 Sleep {
                     fire,
+                    at,
                     timeout,
                     canceled: Arc::clone(&canceled),
                     called,
@@ -164,9 +182,27 @@ impl Timers for Timeouts {
     }
 }
 
-/// The sleep `id` fell due: what it waits on hears it, outside any borrow of the sleeps.
+/// Has the browser call `called` once `monotonic` reaches `at`, or as near it as one timeout
+/// reaches (`i32::MAX` milliseconds), after which `fired` waits again.
+fn timeout(called: &Closure<dyn FnMut()>, at: f64) -> i32 {
+    let delay = (at - monotonic()).max(0.0).ceil();
+    scope()
+        .set_timeout_with_callback_and_timeout_and_arguments_0(
+            called.as_ref().unchecked_ref(),
+            delay.min(f64::from(i32::MAX)) as i32,
+        )
+        .unwrap_or(-1)
+}
+
+/// The sleep `id` fell due: what it waits on hears it, outside any borrow of the sleeps, unless
+/// it was further off than one timeout reaches, when it waits again.
 fn fired(id: u32) {
     let sleep = SLEEPS.with_borrow_mut(|sleeps| {
+        let held = sleeps.held.get_mut(&id)?;
+        if monotonic() < held.at {
+            held.timeout = timeout(&held.called, held.at);
+            return None;
+        }
         let sleep = sleeps.held.remove(&id)?;
         sleeps.spent.push(sleep.called);
         Some((sleep.fire, sleep.canceled))
