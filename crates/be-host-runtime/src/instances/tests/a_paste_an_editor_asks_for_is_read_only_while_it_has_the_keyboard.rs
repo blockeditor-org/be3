@@ -11,7 +11,7 @@ fn a_paste_an_editor_asks_for_is_read_only_while_it_has_the_keyboard() {
     // view that has the keyboard, another editor's.
     instances.shell_message(INSTANCE, ShellMessage::Paste);
     assert!(
-        !be_host_base::host::finish().paste,
+        be_host_base::host::finish().pastes.is_empty(),
         "an editor without the keyboard has the clipboard read for no one"
     );
 
@@ -24,7 +24,7 @@ fn a_paste_an_editor_asks_for_is_read_only_while_it_has_the_keyboard() {
     );
     instances.shell_message(INSTANCE, ShellMessage::Paste);
     assert!(
-        be_host_base::host::finish().paste,
+        !be_host_base::host::finish().pastes.is_empty(),
         "with the keyboard, its ask has the platform read the clipboard for it"
     );
 }

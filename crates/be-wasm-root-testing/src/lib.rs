@@ -274,7 +274,6 @@ impl Frames {
             next: None,
             owes: Vec::new(),
             ime: None,
-            pastes: Vec::new(),
             every_sample: self.shows_child.get(),
             cursor: match over_child {
                 true => CHILD_CURSOR,

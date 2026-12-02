@@ -2808,12 +2808,13 @@ Each step lands on its own.
                  root since accessibility actions reach it (`input.act`, 4g7f above), and so does
                  `a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret`, which
                  found the caret by focusing the text as a screen reader does.
-               - Ctrl+V pastes into an editor the root shows: the root says the formats its
-                 focused surface takes (`frame-done.pastes`, new), and be-host delivers the
-                 paste shortcut as a paste natively as a page's browser does
-                 (`host.paste-shortcut` is true there too), which the root routes to the focus.
-                 An editor's own ask to paste is relayed to the host as a copy is, and refused
-                 unless the editor has the keyboard. Under the root:
+               - Ctrl+V pastes into an editor the root shows: the root reads the clipboard for
+                 the app's screen the key reaches through its own `host.paste`, in the formats
+                 that screen's window takes, as it reads one an editor asks for while a screen of
+                 it has the keyboard; what it brings reaches that screen only if it still has the
+                 keyboard when it lands (`Embedded::paste_shortcut`, `State::paste_into`), and a
+                 host that delivers the shortcut itself (a page) hands it over as input. Under
+                 the root:
                  `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`,
                  `a_text_shown_by_the_root_takes_ctrl_v_from_the_windows_clipboard`.
                - Tried under the root: `typing_after_adding_notes_reaches_the_notes` times out.

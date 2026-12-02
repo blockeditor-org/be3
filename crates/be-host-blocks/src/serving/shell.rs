@@ -39,7 +39,7 @@ impl Serving {
                 return Ok(false);
             }
             ShellMessage::Paste => {
-                host.paste();
+                host.paste(&self.app_id, instance);
                 return Ok(false);
             }
             ShellMessage::DragBlock(DragStart {

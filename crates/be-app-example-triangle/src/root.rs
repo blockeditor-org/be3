@@ -33,8 +33,8 @@ pub(crate) struct TriangleViews {
     /// What input each view heard, which tints its background (`Heard::tint`), so a host's
     /// test sees its input reach the triangle.
     heard: HashMap<ViewRef, Heard>,
-    /// Its host, which a view that loses the keyboard asks to paste: a root's test sees the
-    /// paste of an editor without the keyboard refused (be-wasm-root-host's tests).
+    /// Its host, which a view asks to paste on P, and again once it loses the keyboard: a
+    /// root's tests see the first ask read for it and the second refused (be-wasm-root-host's).
     host: EditorHost,
 }
 
@@ -84,12 +84,17 @@ impl ViewHandler for TriangleViews {
     fn input(&mut self, region: &ShownView, event: &TimedInput, _over: Option<ViewRef>) {
         let heard = self.heard.entry(region.id()).or_default();
         let before = *heard;
-        match event.input {
-            Input::Key(_) => heard.key = true,
+        match &event.input {
+            Input::Key(stroke) => {
+                heard.key = true;
+                if stroke.pressed && stroke.key == Some(be_sdk::Key::P) {
+                    self.host.request_paste();
+                }
+            }
             Input::PointerButton { pressed: true, .. } => heard.press = true,
             Input::Touch { .. } => heard.touch = true,
-            // Asked once the keyboard went elsewhere, which its host must refuse: the clipboard
-            // is read only for the editor that has the keyboard.
+            // Asked once the keyboard went elsewhere, which its host refuses: the clipboard is
+            // read only for the editor that has the keyboard.
             Input::Focus(false) => self.host.request_paste(),
             _ => {}
         }
@@ -105,10 +110,15 @@ impl ViewHandler for TriangleViews {
             .retain(|id, _| regions.iter().any(|region| region.id() == *id));
         regions
             .iter()
-            .map(|region| Frame {
-                changed: !self.painted.get(&region.id()).copied().unwrap_or_default(),
-                painted: vec![region.rect],
-                ..Frame::default()
+            .map(|region| {
+                let mut frame = Frame {
+                    changed: !self.painted.get(&region.id()).copied().unwrap_or_default(),
+                    painted: vec![region.rect],
+                    ..Frame::default()
+                };
+                // It takes a paste as plain text, which is what a paste asked for it reads.
+                frame.window.pastes = vec![be_sdk_api::clipboard::formats::TEXT.to_owned()];
+                frame
             })
             .collect()
     }
