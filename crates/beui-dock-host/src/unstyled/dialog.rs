@@ -482,17 +482,6 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
     // its dialogs open over, and a face larger than it still asks for its body's size.
     let own_window = create_memo(move || hosting.get() && !sheeted.get());
     let fits = create_memo(move || Some(viewport.get().max(size.get())));
-    let reports = beui_components_unstyled::use_window_layer(
-        overlay,
-        windowed,
-        blocking,
-        create_memo(|| beui_view::types::LayerLevel::Normal),
-        Callback::new(move |reason: Dismiss| match reason {
-            Dismiss::OutsidePress => outside_press(),
-            Dismiss::Escape | Dismiss::Back => close.call(()),
-            Dismiss::WithParent => {}
-        }),
-    );
     let view = view! {
         <Window
             @node_ref=&overlay
@@ -509,9 +498,11 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             beak={dock.dialog_beak}
             shown_in={shown_in}
             open={windowed}
-            on_escape={reports.on_escape}
-            on_press_outside={reports.on_press_outside}
-            on_closed_with_parent={reports.on_closed_with_parent}
+            on_dismiss={move |reason: Dismiss| match reason {
+                Dismiss::OutsidePress => outside_press(),
+                Dismiss::Escape | Dismiss::Back => close.call(()),
+                Dismiss::WithParent => {}
+            }}
         >|window: WindowHandle| {
             hosted_window.set(Some(window));
             view! {

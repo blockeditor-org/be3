@@ -123,7 +123,6 @@ pub use glide::{Glide, GlideApi, GlideHold, drawn_child};
 pub use layer_policy::LayerPolicy;
 pub use layer_stack::{
     LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, on_back, use_layer,
-    use_window_layer,
 };
 pub use link::{Link, LinkApi, LinkHandle};
 pub use list_row::ListRow;
