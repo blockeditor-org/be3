@@ -1534,9 +1534,14 @@ fn DocumentOrderFixture() -> NodeId {
 /// What a core reports of its layers, and nothing more: a layer that hears Escape and a press
 /// outside it (with whether it fell on its trigger) as reports stays open, and the layer
 /// listener hears back and an Escape with the focus in no layer. Facts reads the open layers.
+/// A modal layer that doesn't take its Escape hears it once and stays open.
 #[component]
 fn LayerReportsFixture() -> NodeId {
     let open = create_signal(false);
+    let modal_open = create_signal(false);
+    let modal_heard = create_signal(0_u32);
+    let modal_report = create_memo(move || format!("Modal heard escape {}", modal_heard.get()));
+    let modal_anchor = NodeRef::new();
     let heard = create_signal((0_u32, 0_u32, 0_u32, 0_u32, 0_u32));
     let facts = create_signal(String::from("none"));
     let anchor = NodeRef::new();
@@ -1614,6 +1619,40 @@ fn LayerReportsFixture() -> NodeId {
             </Overlay>
             <Text color={INK} @test_id="reports.away">{report}</Text>
             <Text color={INK}>{facts}</Text>
+            <Interactive
+                @test_id="reports.modal"
+                @node_ref=&modal_anchor
+                focusable=true
+                on_click={move || modal_open.set(true)}
+            >
+                <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
+                    <Text color={INK}>"Modal"</Text>
+                </Frame>
+            </Interactive>
+            <Overlay
+                anchor={modal_anchor}
+                placement={Placement::BELOW_START}
+                open={modal_open}
+                on_escape={move |()| {
+                    modal_heard.update(|heard| *heard += 1);
+                    false
+                }}
+            >
+                <Frame fill={PAPER} padding={Sides::all(8.0)}>
+                    <List spacing=8.0>
+                        <Interactive @test_id="reports.modal.inside" focusable=true>
+                            <Text color={INK}>"Inside"</Text>
+                        </Interactive>
+                        <Interactive
+                            @test_id="reports.modal.close"
+                            on_click={move || modal_open.set(false)}
+                        >
+                            <Text color={INK}>"Close modal"</Text>
+                        </Interactive>
+                    </List>
+                </Frame>
+            </Overlay>
+            <Text color={INK}>{modal_report}</Text>
         </List>
     }
 }

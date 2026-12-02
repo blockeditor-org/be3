@@ -1,7 +1,8 @@
 # A core reports what its layers hear and decides nothing: a layer that takes
 # reports stays open through Escape and presses outside it, a press on its
 # trigger is reported as one, and the layer listener hears back and an Escape
-# with the focus in no layer.
+# with the focus in no layer. A modal layer that doesn't take its Escape hears
+# it once (on the web, not again as its <dialog>'s cancel) and stays open.
 clock stop
 click '#reports.open'
 wait '#reports.inside'
@@ -20,3 +21,12 @@ key Escape
 wait 'Heard escape 1 outside 1 trigger 1 window 1 back 0'
 back
 wait 'Heard escape 1 outside 1 trigger 1 window 1 back 1'
+click '#reports.modal'
+wait '#reports.modal.inside'
+click '#reports.modal.inside'
+key Escape
+wait 'Modal heard escape 1'
+wait '#reports.modal.inside'
+click '#reports.modal.close'
+wait not '#reports.modal.inside'
+wait 'Modal heard escape 1'
