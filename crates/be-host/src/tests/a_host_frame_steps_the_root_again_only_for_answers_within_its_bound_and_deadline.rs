@@ -5,11 +5,18 @@ use std::time::{Duration, Instant};
 fn a_host_frame_steps_the_root_again_only_for_answers_within_its_bound_and_deadline() {
     let now = Instant::now();
     let deadline = now + Duration::from_millis(4);
-    assert!(another_root_pass(true, 1, now, deadline), "answers served after its frame");
-    assert!(!another_root_pass(false, 1, now, deadline), "nothing to take in");
+    assert!(another_root_pass(true, 1, (now, Duration::ZERO), deadline), "answers served after its frame");
+    assert!(!another_root_pass(false, 1, (now, Duration::ZERO), deadline), "nothing to take in");
     assert!(
-        another_root_pass(true, 2, now, deadline) && !another_root_pass(true, 3, now, deadline),
+        another_root_pass(true, 2, (now, Duration::ZERO), deadline) && !another_root_pass(true, 3, (now, Duration::ZERO), deadline),
         "an app that answers every answer with another call is stepped at most three times a frame"
     );
-    assert!(!another_root_pass(true, 1, deadline, deadline), "never past the frame's deadline");
+    assert!(
+        !another_root_pass(true, 1, (deadline, Duration::ZERO), deadline),
+        "never past the frame's deadline"
+    );
+    assert!(
+        !another_root_pass(true, 1, (now, Duration::from_millis(5)), deadline),
+        "nor when another pass as long as the root's work would end past it"
+    );
 }
