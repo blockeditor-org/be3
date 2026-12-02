@@ -112,7 +112,7 @@ pub struct PerformanceSummary {
     scene: String,
     cache: String,
     reuse: String,
-    frames: std::rc::Rc<[beui_core::performance::FramePerformance]>,
+    frames: std::sync::Arc<[beui_core::performance::FramePerformance]>,
 }
 
 impl From<PerformanceSnapshot> for PerformanceSummary {
@@ -163,7 +163,7 @@ impl From<PerformanceSnapshot> for PerformanceSummary {
             scene,
             cache,
             reuse,
-            frames: snapshot.frames.into(),
+            frames: snapshot.frames,
         }
     }
 }
@@ -801,7 +801,9 @@ fn PerformancePanel(
     state: Stored<State>,
     paused: Signal<bool>,
 ) -> NodeId {
-    let frames = create_memo(move || performance.with(|summary| summary.frames.clone()));
+    let frames = create_memo(move || {
+        performance.with(|summary| crate::profiler::Frames(summary.frames.clone()))
+    });
     let latest_work = performance_text(performance, |summary| &summary.latest_work);
     let scene = performance_text(performance, |summary| &summary.scene);
     let cache = performance_text(performance, |summary| &summary.cache);

@@ -71,8 +71,8 @@ pub struct PerformanceSnapshot {
     pub peak: PerformanceTimings,
     pub layout_cache_hits: usize,
     pub paint_cache_hits: usize,
-    /// The frames kept, oldest first.
-    pub frames: Vec<FramePerformance>,
+    /// The frames kept, oldest first: copied once, and shared by whoever shows them.
+    pub frames: std::sync::Arc<[FramePerformance]>,
 }
 
 #[derive(Default)]

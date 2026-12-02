@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use beui_components_styled::*;
@@ -37,14 +38,11 @@ fn milliseconds(duration: Duration) -> f32 {
 /// picked (clicked, or reached by the keys), which stays told of as newer frames arrive, else
 /// the newest. `paused` keeps the frames shown while the document goes on measuring.
 #[component]
-pub fn FrameProfiler(frames: Prop<Rc<[FramePerformance]>>, paused: Binding<bool>) -> NodeId {
-    let shown =
-        create_memo(
-            move |last: Option<&Rc<[FramePerformance]>>| match (paused.get(), last) {
-                (true, Some(last)) => last.clone(),
-                _ => frames.get(),
-            },
-        );
+pub fn FrameProfiler(frames: Prop<Frames>, paused: Binding<bool>) -> NodeId {
+    let shown = create_memo(move |last: Option<&Frames>| match (paused.get(), last) {
+        (true, Some(last)) => last.clone(),
+        _ => frames.get(),
+    });
     let bars = create_memo(move || {
         shown.with(|frames| {
             frames
@@ -103,12 +101,7 @@ pub fn FrameProfiler(frames: Prop<Rc<[FramePerformance]>>, paused: Binding<bool>
             frames
                 .iter()
                 .find(|frame| frame.number == number)
-                .map(|frame| {
-                    format!(
-                        "Frame {number}: {:.3} ms",
-                        milliseconds(frame.timings.total)
-                    )
-                })
+                .map(|frame| format!("Frame {number}: {:.3} ms", milliseconds(frame.timings.total)))
                 .unwrap_or_default()
         })
     };
@@ -143,5 +136,26 @@ pub fn FrameProfiler(frames: Prop<Rc<[FramePerformance]>>, paused: Binding<bool>
             <Text @test_id={"inspector.performance.frame"} style=TextStyle::CODE>{summary}</Text>
             <ChartLegend series={series()} values />
         </List>
+    }
+}
+
+
+/// The frames a profiler shows, which compare by identity: each new set of frames is a snapshot
+/// of its own (`PerformanceSnapshot::frames`), and the ones kept while paused are the same
+/// snapshot, so a memo of them never compares every frame to tell.
+#[derive(Clone)]
+pub struct Frames(pub Arc<[FramePerformance]>);
+
+impl PartialEq for Frames {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::ops::Deref for Frames {
+    type Target = [FramePerformance];
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
     }
 }
