@@ -141,7 +141,8 @@ mod tests;
 /// - `secret`: types holding a secret (a password): a call taking one, at any depth, has its encoded
 ///   arguments zeroed once decoded (`be_wasm_ops::scrub`), so the secret lives on only in the
 ///   decoded value, whose type zeroes itself (`be_wasm_ops::ZeroesOnDrop`, which the compiler
-///   checks of each type named). No other call pays for it. A type holding one
+///   checks of each type named, so a `with` type standing for one implements it too). No other
+///   call pays for it. A type holding one
 ///   is neither copied nor compared: it derives `Debug` alone.
 /// - `local`: interfaces answered synchronously on the guest's own thread (the GPU);
 ///   only these may have plain `func`s.
