@@ -11,28 +11,28 @@ enum Reply {
 }
 
 /// A contact link opened, which the person accepts or declines.
-pub(crate) struct Offered {
+pub struct Offered {
     code: InviteCode,
-    pub(crate) card: ContactCard,
+    pub card: ContactCard,
 }
 
 /// The person's contacts as the block stack's state deals with them: the dialog open, a link
-/// made or opened, what the server answered. The host shows them (`stack_views::contacts`).
-pub(crate) struct Contacts {
-    pub(crate) open: bool,
-    pub(crate) link: Option<String>,
-    pub(crate) offered: Option<Offered>,
-    pub(crate) removing: Option<Uuid>,
+/// made or opened, what the server answered. The host shows them (be-host's `stack_views::contacts`).
+pub struct Contacts {
+    pub open: bool,
+    pub link: Option<String>,
+    pub offered: Option<Offered>,
+    pub removing: Option<Uuid>,
     waiting: Option<String>,
-    pub(crate) busy: bool,
-    pub(crate) error: Option<String>,
+    pub busy: bool,
+    pub error: Option<String>,
     /// Whether a contact link is being made (`new_link`), until the server answers it, whatever
     /// else is being done.
     making_link: bool,
     /// Why making the last contact link failed, apart from what else failed.
     link_error: Option<String>,
     /// Who the person just connected with.
-    pub(crate) connected: Option<ContactCard>,
+    pub connected: Option<ContactCard>,
     replies: (Mailbox, Post<Reply>),
 }
 
@@ -49,7 +49,7 @@ impl Default for Contacts {
             making_link: false,
             link_error: None,
             connected: None,
-            replies: crate::stack_desk().mailbox(|stack: &mut crate::StackState, reply| {
+            replies: crate::desk().mailbox(|stack: &mut crate::StackState, reply| {
                 // An invitation is a contact link that carries a share link with its code: the
                 // share link opens as a pasted one does, once the contact is made.
                 if let Some(code) = stack.contacts.replied(reply) {
@@ -61,14 +61,14 @@ impl Default for Contacts {
 }
 
 impl Contacts {
-    pub(crate) fn show(&mut self) {
+    pub fn show(&mut self) {
         self.open = true;
         self.link = None;
         self.error = None;
         self.connected = None;
     }
 
-    pub(crate) fn close(&mut self) {
+    pub fn close(&mut self) {
         *self = Self {
             waiting: self.waiting.take(),
             making_link: self.making_link,
@@ -77,7 +77,7 @@ impl Contacts {
         };
     }
 
-    pub(crate) fn new_link(&mut self) {
+    pub fn new_link(&mut self) {
         let post = self.replies.1.clone();
         self.busy = true;
         self.error = None;
@@ -90,11 +90,11 @@ impl Contacts {
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn open_from_address(&mut self, text: &str) {
+    pub fn open_from_address(&mut self, text: &str) {
         self.waiting = Some(text.to_owned());
     }
 
-    pub(crate) fn paste(&mut self, text: &str, base: &str) {
+    pub fn paste(&mut self, text: &str, base: &str) {
         self.open = true;
         self.connected = None;
         let Some(link) = InviteLink::parse_contact(text) else {
@@ -120,7 +120,7 @@ impl Contacts {
         });
     }
 
-    pub(crate) fn accept(&mut self) {
+    pub fn accept(&mut self) {
         let Some(offered) = self.offered.take() else {
             return;
         };
@@ -132,26 +132,26 @@ impl Contacts {
         });
     }
 
-    pub(crate) fn decline(&mut self) {
+    pub fn decline(&mut self) {
         self.offered = None;
     }
 
-    pub(crate) fn ask_remove(&mut self, account: Uuid) {
+    pub fn ask_remove(&mut self, account: Uuid) {
         self.removing = Some(account);
     }
 
-    pub(crate) fn cancel_remove(&mut self) {
+    pub fn cancel_remove(&mut self) {
         self.removing = None;
     }
 
-    pub(crate) fn confirm_remove(&mut self) {
+    pub fn confirm_remove(&mut self) {
         if let Some(account) = self.removing.take() {
             be_host_stack::remove_contact(account);
         }
     }
 
     /// Publishes the contacts, which the host stack changed.
-    pub(crate) fn publish(&mut self) {
+    pub fn publish(&mut self) {
         let contacts: Vec<be_sdk_api::HostContact> = be_host_stack::contacts()
             .into_iter()
             .map(|contact| be_sdk_api::HostContact {
@@ -166,10 +166,10 @@ impl Contacts {
 
     /// Opens a link the page was opened with once the organization is ready; a local account,
     /// which has no server and so no contacts, refuses it.
-    pub(crate) fn poll(&mut self, base: &str, ready: bool, local: bool) {
+    pub fn poll(&mut self, base: &str, ready: bool, local: bool) {
         if ready && let Some(text) = self.waiting.take() {
             match local {
-                true => be_host_base::notices::refuse(be_host_core::NO_SERVER.to_owned()),
+                true => be_host_base::notices::refuse(crate::NO_SERVER.to_owned()),
                 false => self.paste(&text, base),
             }
         }
@@ -207,7 +207,7 @@ impl Contacts {
 impl Contacts {
     /// How the contact link `new_link` asked for stands: the link once made, or why it
     /// failed; none while it is being made.
-    pub(crate) fn made(&self) -> Option<Result<String, String>> {
+    pub fn made(&self) -> Option<Result<String, String>> {
         if let Some(link) = &self.link {
             return Some(Ok(link.clone()));
         }
@@ -219,7 +219,7 @@ impl Contacts {
     }
 
     /// Lets go of the link made, which the root holds once handed it.
-    pub(crate) fn forget_link(&mut self) {
+    pub fn forget_link(&mut self) {
         self.link = None;
     }
 }

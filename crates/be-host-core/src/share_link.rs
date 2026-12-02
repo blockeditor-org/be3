@@ -16,18 +16,18 @@ enum Reply {
 }
 
 /// A share link being opened, as the block stack's state deals with it. The host shows it
-/// (`stack_views::share_links`).
-pub(crate) struct ShareLinks {
-    pub(crate) open: bool,
-    pub(crate) offered: Option<(InviteCode, SharePreview)>,
-    pub(crate) opened: Option<SharePreview>,
+/// (be-host's `stack_views::share_links`).
+pub struct ShareLinks {
+    pub open: bool,
+    pub offered: Option<(InviteCode, SharePreview)>,
+    pub opened: Option<SharePreview>,
     /// The organization a link just opened is in, until the host looks whether it is the one
     /// open (`take_elsewhere`).
     landed: Option<Uuid>,
     /// A link from the address bar, opened once the account is ready.
     waiting: Option<String>,
-    pub(crate) busy: bool,
-    pub(crate) error: Option<String>,
+    pub busy: bool,
+    pub error: Option<String>,
     replies: (Mailbox, Post<Reply>),
 }
 
@@ -41,7 +41,7 @@ impl Default for ShareLinks {
             waiting: None,
             busy: false,
             error: None,
-            replies: crate::stack_desk().mailbox(|stack: &mut crate::StackState, reply| {
+            replies: crate::desk().mailbox(|stack: &mut crate::StackState, reply| {
                 stack.share_links.replied(reply);
             }),
         }
@@ -49,7 +49,7 @@ impl Default for ShareLinks {
 }
 
 impl ShareLinks {
-    pub(crate) fn show(&mut self) {
+    pub fn show(&mut self) {
         self.open = true;
         self.offered = None;
         self.opened = None;
@@ -57,7 +57,7 @@ impl ShareLinks {
     }
 
     /// Closes the dialog, keeping a link from the address bar not yet opened, and the mailbox.
-    pub(crate) fn close(&mut self) {
+    pub fn close(&mut self) {
         self.open = false;
         self.offered = None;
         self.opened = None;
@@ -67,22 +67,22 @@ impl ShareLinks {
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn open_from_address(&mut self, text: &str) {
+    pub fn open_from_address(&mut self, text: &str) {
         self.waiting = Some(text.to_owned());
     }
 
     /// Opens a link the page was opened with once the organization is ready; a local account,
     /// which has no server and so no share links, refuses it.
-    pub(crate) fn poll(&mut self, base: &str, ready: bool, local: bool) {
+    pub fn poll(&mut self, base: &str, ready: bool, local: bool) {
         if ready && let Some(text) = self.waiting.take() {
             match local {
-                true => be_host_base::notices::refuse(be_host_core::NO_SERVER.to_owned()),
+                true => be_host_base::notices::refuse(crate::NO_SERVER.to_owned()),
                 false => self.paste(&text, base),
             }
         }
     }
 
-    pub(crate) fn paste(&mut self, text: &str, base: &str) {
+    pub fn paste(&mut self, text: &str, base: &str) {
         self.open = true;
         self.opened = None;
         let Some(link) = InviteLink::parse_share(text) else {
@@ -111,7 +111,7 @@ impl ShareLinks {
     /// Reads the share link an invitation carries with its contact link's code
     /// (guides/blocks/keys.md, "An invitation"), once the contact is made, and offers it as
     /// a pasted one: a contact link that carries none shows nothing.
-    pub(crate) fn follow_invitation(&mut self, code: InviteCode) {
+    pub fn follow_invitation(&mut self, code: InviteCode) {
         let post = self.replies.1.clone();
         let carried = code.clone();
         be_host_stack::preview_share_link(code, move |previewed| {
@@ -119,7 +119,7 @@ impl ShareLinks {
         });
     }
 
-    pub(crate) fn accept(&mut self) {
+    pub fn accept(&mut self) {
         let Some((code, shown)) = self.offered.take() else {
             return;
         };
@@ -130,13 +130,13 @@ impl ShareLinks {
         });
     }
 
-    pub(crate) fn decline(&mut self) {
+    pub fn decline(&mut self) {
         self.offered = None;
     }
 
     /// The organization a link just opened is in, when it is not the one open: the host opens
     /// that one, where the block is shared with this account.
-    pub(crate) fn take_elsewhere(&mut self, current: Option<Uuid>) -> Option<Uuid> {
+    pub fn take_elsewhere(&mut self, current: Option<Uuid>) -> Option<Uuid> {
         self.landed.take().filter(|landed| Some(*landed) != current)
     }
 

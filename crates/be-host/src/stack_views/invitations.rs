@@ -5,8 +5,8 @@
 use be_block_protocol::InvitationState;
 use be_host_stack::Invite;
 
-use crate::invitations::Invitations;
 use crate::ui::{InvitationRow, InvitationsView, InviteView};
+use be_host_core::invitations::Invitations;
 
 /// The Invite member dialog, while it is open.
 pub(crate) fn invite_view(invitations: &Invitations, organization: String) -> Option<InviteView> {
@@ -92,7 +92,7 @@ pub(crate) fn root_area(invitations: &Invitations) -> be_wasm_root_api::Invitati
                 opened: at(invite.opened),
                 expires: invite.expires,
                 ended: at(invite.ended),
-                has_link: crate::invitations::open_link(invite).is_some(),
+                has_link: be_host_core::invitations::open_link(invite).is_some(),
             })
             .collect(),
         busy: invitations.busy,

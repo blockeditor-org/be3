@@ -4,8 +4,8 @@
 use be_block_protocol::{Member, OrganizationRole};
 use uuid::Uuid;
 
-use crate::members::Members;
 use crate::ui::{MemberRow, MembersView};
+use be_host_core::members::Members;
 
 /// The host's own members dialog, while it is open.
 pub(crate) fn view(members: &Members, me: Uuid) -> Option<MembersView> {
