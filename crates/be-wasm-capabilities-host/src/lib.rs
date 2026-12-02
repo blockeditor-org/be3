@@ -274,7 +274,10 @@ impl Serving {
         // may hold a secret.
         let unparented = be_wasm_ops::unparented_start(&frame);
         be_wasm_ops::scrub(&mut frame);
-        (unparented.unwrap_or_default(), Some(op))
+        (
+            unparented.expect("a frame whose head was read as a start is one"),
+            Some(op),
+        )
     }
 
     fn serves(&self, op: OpId) -> bool {

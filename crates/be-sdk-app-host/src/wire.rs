@@ -873,7 +873,9 @@ impl Wire {
         std::mem::take(&mut self.forwarding.frames)
     }
 
-    /// Whether `frame` is the host's (`take_forwarded`), which keeps it for the host.
+    /// Whether `frame` is the host's (`take_forwarded`), which keeps it for the host. The app
+    /// protocol's interfaces carry no secret (none takes a `ZeroesOnDrop` argument), so neither
+    /// this nor `receive` zeroes the frames an app sends.
     fn forward(&mut self, frame: &[u8]) -> Result<bool, String> {
         if !self.forwarding.relayed {
             return Ok(false);

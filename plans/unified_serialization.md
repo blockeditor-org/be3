@@ -214,9 +214,11 @@ became permanent at the first freeze is done, the rest is below.
    arguments zeroed once decoded, including what `Unknown` and `Kept` copy of them, and the
    input a borrowed decode read them from.
 
-   Zeroing a `secret` on the side that sends it is a later pass: today the bytes a caller
-   encodes its arguments into, the `Start` frame that carries them and the transport's buffers
-   are dropped unzeroed; only the receiver's arguments, decoded or not, are.
+   A connection frames a call's arguments in one buffer sized up front and zeroes them once
+   copied there, and a guest's executor and the hosts zero each frame they took in. Still a
+   later pass: the bytes a caller encoded its arguments into before handing them over, the
+   `Start` frame once sent and the transport's buffers it crossed, and answers that carry a
+   secret (`make-secret`'s), which travel as `Outcome` bytes nothing zeroes.
 5. **Protocols moved.** Every interface in `be-sdk-api`, `be-sdk-type-api`, `be-wasm-root-api` and
    the server protocol rewritten from WIT to Rust (the shapes match one to one, so a one-time
    converter can do most of it), carried in the format in place of postcard. Method ids come from
