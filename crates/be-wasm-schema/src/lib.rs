@@ -89,7 +89,9 @@ pub use writer::Writer;
 pub fn scrub(bytes: &mut [u8]) {
     // unsafe(memory)
     unsafe { std::ptr::write_bytes(bytes.as_mut_ptr(), 0, bytes.len()) };
-    // Neither reordered past nor optimised away as a dead store: the zeros are seen as read.
+    // Neither reordered past nor optimised away as a dead store: the fence keeps it in place,
+    // and `black_box`, which the compiler must assume reads `bytes`, is what keeps the memset
+    // from being removed before the buffer is freed.
     std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
     std::hint::black_box(bytes);
 }

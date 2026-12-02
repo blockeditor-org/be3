@@ -4,7 +4,8 @@ use super::*;
 
 /// An answer may hold a secret (`make-secret`'s): the side that answers zeroes it once framed,
 /// and the side that asked once decoded, or once nobody will decode it, an answer to a call
-/// already dropped and an executor dropped with an answer unread among them, so nothing either side frees still holds it.
+/// already dropped and an executor dropped with an answer unread among them, so nothing either
+/// side frees still holds it.
 #[test]
 fn a_secret_answer_is_zeroed_on_both_sides() {
     let heard = Rc::new(RefCell::new(Vec::new()));

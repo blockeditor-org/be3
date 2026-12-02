@@ -216,6 +216,12 @@ impl std::ops::Deref for ZeroedBytes {
 impl Drop for ZeroedBytes {
     fn drop(&mut self) {
         scrub(&mut self.0);
+        // And the spare capacity, which a buffer handed in may hold stale bytes in.
+        let spare = self.0.spare_capacity_mut();
+        // unsafe(memory)
+        unsafe { std::ptr::write_bytes(spare.as_mut_ptr(), 0, spare.len()) };
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        std::hint::black_box(&mut self.0);
     }
 }
 
