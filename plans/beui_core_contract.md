@@ -29,4 +29,6 @@ gives (`measure`, `scrolled_by`, the `TreeNode` services as `node_*`, `sort_in_d
   the shared field does not already give.
 - Hooks and helpers that are one function per core with no props: `reactive.rs`, `actions.rs`,
   `drag.rs`, `window.rs`, `animation.rs`, `colors.rs`, `file_picker.rs`, `file_saver.rs` and
-  `component_ref.rs` (`tree::set_component_state`).
+  `component_ref.rs` (`tree::set_component_state`), and the per-core helpers they reach in
+  `nodes`/`reactive`: `tree_local` and the preference hooks (`use_preferences`,
+  `use_preference_layers`, `use_preference_layer`).
