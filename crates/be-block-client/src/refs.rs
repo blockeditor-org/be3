@@ -973,6 +973,17 @@ pub struct OpenEdits {
     pub submissions: Vec<Vec<u8>>,
 }
 
+/// What `Refs::keep_open_edits` did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpenEditsKept {
+    Kept,
+    /// The block's local edits were discarded and it may not edit it: none are kept.
+    Discarded,
+    /// Only what changed was given, and the block keeps no edits here to change: they were
+    /// discarded, expired or forgotten since. Nothing is kept; keep them all (`replace`).
+    NothingKept,
+}
+
 /// A submission the server may hold (`OpenEdits::submissions`): its counter under the
 /// replica's origin, the last local edit it holds, and its payload as the module wrote it.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -2574,6 +2585,11 @@ impl Refs {
         self.state.lock().unwrap().open_edits.get(&block).cloned()
     }
 
+    /// Whether `block` keeps open edits here (`open_edits`), without copying them.
+    pub fn keeps_open_edits(&self, block: Uuid) -> bool {
+        self.state.lock().unwrap().open_edits.contains_key(&block)
+    }
+
     /// Keeps `edits` as `block`'s: kept with none too, for its origin and count, which every
     /// later replica of the block on this device goes on with.
     /// Whether `block`'s local edits were discarded and the server has not said since that this
@@ -2604,10 +2620,13 @@ impl Refs {
 
     /// Keeps what `kept` says of `block`'s open edits (all but its `edits`), with the sealed
     /// edits `added` by sequence and those of `gone` dropped, or, `replace`, with `added` alone;
-    /// answering whether it did: not for a block whose local edits were discarded
+    /// answering whether it did. It does not for a block whose local edits were discarded
     /// (`discard_unsent`) until the server says this account may edit it again
-    /// (`may_edit_again`), as kept they would keep it from being forgotten. Each edit is a row
-    /// of its own, so keeping one more writes that one.
+    /// (`may_edit_again`), as kept they would keep it from being forgotten; nor, unless
+    /// `replace`, for a block that keeps no edits here (they were discarded, expired or
+    /// forgotten since its replica last kept them), as only what changed would be kept and not
+    /// what it builds on. Each edit is a row of its own, so keeping one more writes that one, and
+    /// the edits kept already are neither copied nor compared.
     pub fn keep_open_edits(
         &self,
         block: Uuid,
@@ -2615,57 +2634,67 @@ impl Refs {
         added: Vec<(u64, Vec<u8>)>,
         gone: Vec<u64>,
         replace: bool,
-    ) -> Result<bool, StoreError> {
+    ) -> Result<OpenEditsKept, StoreError> {
         let mut state = self.state.lock().unwrap();
         if state.dropped.contains(&block) {
-            return Ok(false);
+            return Ok(OpenEditsKept::Discarded);
         }
-        let was = state.open_edits.get(&block).cloned();
-        let mut now = was.clone().unwrap_or_default();
+        if !replace && !state.open_edits.contains_key(&block) {
+            return Ok(OpenEditsKept::NothingKept);
+        }
+        let rest = OpenEdits {
+            edits: Default::default(),
+            ..kept
+        };
         let mut rows = Vec::new();
-        let mut drop_edit = |now: &mut OpenEdits, sequence: u64| {
+        let mut created = false;
+        let mut changed = false;
+        let now = state.open_edits.entry(block).or_insert_with(|| {
+            created = true;
+            OpenEdits::default()
+        });
+        let dropped: Vec<u64> = match replace {
+            true => now.edits.keys().copied().collect(),
+            false => gone,
+        };
+        for sequence in dropped {
             if now.edits.remove(&sequence).is_some() {
+                changed = true;
                 rows.push(Row {
                     table: Table::OpenEdit,
                     key: open_edit_key(block, sequence),
                     value: None,
                 });
             }
-        };
-        let dropped: Vec<u64> = match replace {
-            true => now.edits.keys().copied().collect(),
-            false => gone,
-        };
-        for sequence in dropped {
-            drop_edit(&mut now, sequence);
         }
         for (sequence, sealed) in added {
             rows.retain(|row| row.key != open_edit_key(block, sequence));
             rows.push(schema_row(Table::OpenEdit, open_edit_key(block, sequence), &sealed));
-            now.edits.insert(sequence, sealed);
+            if now.edits.get(&sequence) != Some(&sealed) {
+                changed = true;
+                now.edits.insert(sequence, sealed);
+            }
         }
-        let rest = OpenEdits {
+        let rest_was = OpenEdits {
             edits: Default::default(),
-            ..kept
+            submissions: std::mem::take(&mut now.submissions),
+            ..*now
         };
-        let rest_was = was.as_ref().map(|was| OpenEdits {
-            edits: Default::default(),
-            ..was.clone()
-        });
-        if rest_was.as_ref() != Some(&rest) {
+        if created || rest_was != rest {
+            changed = true;
             rows.push(schema_row(Table::OpenEdits, block.as_bytes().to_vec(), &rest));
         }
-        let now = OpenEdits {
-            edits: now.edits,
-            ..rest
-        };
-        if was.as_ref() != Some(&now) {
+        now.submissions = rest.submissions;
+        now.origin = rest.origin;
+        now.given_up = rest.given_up;
+        now.submitted_through = rest.submitted_through;
+        now.restarts = rest.restarts;
+        if changed {
             state.unsent_changed(block);
-            state.open_edits.insert(block, now);
         }
         drop(state);
         self.write(rows)?;
-        Ok(true)
+        Ok(OpenEditsKept::Kept)
     }
 
     /// Moves `block`'s kept edits aside (`SetAside`), for a replica to open under a fresh origin.

@@ -34,7 +34,7 @@ pub use peer::{
 };
 pub use refs::{
     Aside, ForkKind, HeadFrom, KeptChange, KeptEdit, KeptLogHead, KeptSubmission, ListedBlock,
-    LogFork, OpenEdits, PendingCounts, RefsDb, SetAside, UnsentBlock,
+    LogFork, OpenEdits, OpenEditsKept, PendingCounts, RefsDb, SetAside, UnsentBlock,
 };
 pub use share_links::ScopeOffer;
 #[cfg(not(target_arch = "wasm32"))]
@@ -178,6 +178,9 @@ pub enum ClientError {
     /// This device's edits to the block were discarded and it may not edit it: it keeps none
     /// (`Refs::keep_open_edits`).
     Discarded(uuid::Uuid),
+    /// Only the block's edits that changed were given to keep, and the device keeps none of its
+    /// edits to change (`Refs::keep_open_edits`): they are to be kept whole.
+    NothingKept(uuid::Uuid),
     /// The block's replica found its head's objects not to be had now and waits to open
     /// again (`be_block_type_host::Replicas::not_yet`): a read or change of it fails at once.
     NotYet(uuid::Uuid),
@@ -227,6 +230,9 @@ impl fmt::Display for ClientError {
             ),
             Self::Discarded(_) => formatter.write_str(
                 "this device's edits to this block were discarded, and it may not edit it",
+            ),
+            Self::NothingKept(_) => formatter.write_str(
+                "this device no longer keeps this block's unsent edits, so they are kept again whole",
             ),
             Self::NotYet(_) => formatter.write_str("this file is not available yet"),
             Self::Unexpected => formatter.write_str("the server answered with the wrong message"),

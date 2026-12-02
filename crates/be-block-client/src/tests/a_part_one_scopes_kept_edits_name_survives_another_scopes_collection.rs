@@ -40,7 +40,7 @@ async fn a_part_one_scopes_kept_edits_name_survives_another_scopes_collection() 
                 },
             )],
             Vec::new(),
-            false,
+            true,
             Vec::new(),
         )
         .await

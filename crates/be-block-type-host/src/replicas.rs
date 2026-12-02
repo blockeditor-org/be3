@@ -1117,23 +1117,6 @@ struct Keeping {
     now: std::collections::BTreeSet<u64>,
 }
 
-impl Keeping {
-    async fn keep<S: be_block_store::ObjectStore>(
-        &self,
-        peer: &Peer<S>,
-        block: Uuid,
-    ) -> Result<(), ClientError> {
-        peer.keep_open_edits(
-            block,
-            self.kept.clone(),
-            self.added.clone(),
-            self.gone.clone(),
-            self.replace,
-            self.submissions.clone(),
-        )
-        .await
-    }
-}
 
 impl Open {
     /// `replayed`, entering `replay`, with the next seq if it is a message or a change.
@@ -1146,20 +1129,14 @@ impl Open {
     }
 
     /// What keeping its edits now writes: those the device does not keep yet, and those it
-    /// keeps that are gone, or all of them for the first keep since it opened.
+    /// keeps that are gone, or all of them for the first keep since it opened. Only the edits
+    /// written are copied.
     fn keeping(&self) -> Keeping {
-        let (kept, edits, submissions) = kept_edits(self);
-        let now = edits.iter().map(|(seq, _)| *seq).collect();
-        let (added, gone, replace) = match &self.kept_seqs {
-            None => (edits, Vec::new(), true),
-            Some(held) => (
-                edits
-                    .into_iter()
-                    .filter(|(seq, _)| !held.contains(seq))
-                    .collect(),
-                held.difference(&now).copied().collect(),
-                false,
-            ),
+        let held = self.kept_seqs.as_ref();
+        let (kept, added, now, submissions) = kept_edits(self, held);
+        let (gone, replace) = match held {
+            None => (Vec::new(), true),
+            Some(held) => (held.difference(&now).copied().collect(), false),
         };
         Keeping {
             kept,
@@ -1169,6 +1146,47 @@ impl Open {
             submissions,
             now,
         }
+    }
+
+    /// Keeps its edits now (`keeping`), answering how many it wrote. Should the device keep none
+    /// of them any more (discarded, expired or forgotten since the last keep while it stayed
+    /// open), they are kept whole at once; should keeping fail, the next keep writes them whole,
+    /// as what the device kept may have gone meanwhile.
+    async fn keep<S: be_block_store::ObjectStore>(
+        &mut self,
+        peer: &Peer<S>,
+    ) -> Result<usize, ClientError> {
+        let mut kept = self.keep_once(peer).await;
+        if matches!(kept, Err(ClientError::NothingKept(_))) {
+            self.kept_seqs = None;
+            kept = self.keep_once(peer).await;
+        }
+        if kept.is_err() {
+            self.kept_seqs = None;
+        }
+        kept
+    }
+
+    async fn keep_once<S: be_block_store::ObjectStore>(
+        &mut self,
+        peer: &Peer<S>,
+    ) -> Result<usize, ClientError> {
+        let Keeping {
+            kept,
+            added,
+            gone,
+            replace,
+            submissions,
+            now,
+        } = self.keeping();
+        let through = kept.submitted_through;
+        let written = added.len();
+        peer.keep_open_edits(self.block, kept, added, gone, replace, submissions)
+            .await?;
+        self.kept_seqs = Some(now);
+        self.kept_submitted_through = through;
+        self.unkept_submissions = false;
+        Ok(written)
     }
     /// The submissions holding edits it would give a replica opened again
     /// (`opening.kept-submissions`).
@@ -2800,7 +2818,7 @@ impl<H: Host> Replicas<H> {
     #[cfg(test)]
     pub(crate) fn kept_restarts_of(&self, block: Uuid) -> Option<u64> {
         let open = self.open.get(self.blocks.get(&block)?)?;
-        Some(kept_edits(open).0.restarts)
+        Some(kept_edits(open, None).0.restarts)
     }
 
     /// Holds every join's answer from here on, until `hold_rejoins(false)` lets them go on the
@@ -3771,18 +3789,13 @@ impl<H: Host> Replicas<H> {
             if !std::mem::take(&mut open.edits_changed) {
                 continue;
             }
-            let keeping = open.keeping();
-            let through = keeping.kept.submitted_through;
-            #[cfg(test)]
-            {
-                self.edits_kept += keeping.added.len();
-            }
             // Kept at the next pass: this one could not seal them (no key yet) or write.
-            match keeping.keep(peer, open.block).await {
-                Ok(()) => {
-                    open.kept_seqs = Some(keeping.now);
-                    open.kept_submitted_through = through;
-                    open.unkept_submissions = false;
+            match open.keep(peer).await {
+                Ok(_written) => {
+                    #[cfg(test)]
+                    {
+                        self.edits_kept += _written;
+                    }
                     open.keep_error = None;
                 }
                 Err(error) => {
@@ -6148,7 +6161,7 @@ impl<H: Host> Replicas<H> {
         );
         // Kept on the device only as far as nothing holds them: none, once it ended clean.
         open.reported_clean(held);
-        let _ = open.keeping().keep(peer, open.block).await;
+        let _ = open.keep(peer).await;
         self.asked.retain(|_, (to, _)| *to != replica);
         // What it relayed that waits for a key goes with it: an opening in its place shows
         // what it holds afresh.
@@ -6286,15 +6299,8 @@ impl<H: Host> Replicas<H> {
         if let Some(open) = self.open.get_mut(&replica)
             && (open.unkept_submissions || open.submitted_through > open.kept_submitted_through)
         {
-            let keeping = open.keeping();
-            let through = keeping.kept.submitted_through;
-            kept = keeping.keep(peer, block).await;
-            if kept.is_ok()
-                && let Some(open) = self.open.get_mut(&replica)
-            {
-                open.kept_seqs = Some(keeping.now);
-                open.kept_submitted_through = through;
-                open.unkept_submissions = false;
+            kept = open.keep(peer).await.map(|_| ());
+            if kept.is_ok() {
                 open.edits_changed = false;
             }
         }
@@ -7584,14 +7590,30 @@ fn journal_through(journal: Option<&be_block_protocol::Journal>) -> Option<u64> 
 /// holding them.
 fn kept_edits(
     open: &Open,
+    held: Option<&std::collections::BTreeSet<u64>>,
 ) -> (
     be_block_client::OpenEdits,
     Vec<(u64, be_block_client::KeptEdit)>,
+    std::collections::BTreeSet<u64>,
     Vec<be_block_client::KeptSubmission>,
 ) {
+    let mut now = std::collections::BTreeSet::new();
     let edits = open
         .replay
         .iter()
+        .filter(|replayed| match replayed {
+            Replayed::Message {
+                from: Endpoint::Editor(_),
+                held: None,
+                seq,
+                ..
+            }
+            | Replayed::Change { seq, .. } => {
+                now.insert(*seq);
+                held.is_none_or(|held| !held.contains(seq))
+            }
+            _ => false,
+        })
         .filter_map(|replayed| match replayed {
             // A held message is not kept: a tentative gesture a crash interrupts leaves nothing.
             Replayed::Message {
@@ -7628,7 +7650,7 @@ fn kept_edits(
         .filter(|submission| submission.through > open.given_up)
         .cloned()
         .collect();
-    (kept, edits, submissions)
+    (kept, edits, now, submissions)
 }
 
 fn kept_change(change: &Change) -> be_block_client::KeptChange {
