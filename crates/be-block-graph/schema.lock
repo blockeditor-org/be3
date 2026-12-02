@@ -1,0 +1,16 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+enum Access
+  1 None
+  2 KnowExists
+  3 Join
+  4 View
+  5 Edit
+  6 Manage
+
+enum BlockParent
+  1 Detached
+  2 Root
+  3 Block

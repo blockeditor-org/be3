@@ -1,14 +1,12 @@
 use be_sdk_type_api::{
     Plain, TypeInfo,
-    ops::{Connection, Incoming, Outcome, Side, encode, method_id},
+    ops::{Connection, Incoming, Outcome, Side},
 };
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 
 use super::*;
 use crate::Modules;
 
-const START: &str = "be3:block-type/replicas@0.1.0#start";
-const ERROR: &str = "be3:block-type/host@0.1.0#error";
 const TYPE: Uuid = Uuid::from_u128(0x7a1c);
 
 /// A module that, as it answers the host's start, also reports an error: two things said in
@@ -35,7 +33,7 @@ impl Guest for Talker {
         }
         while let Some(event) = self.connection.next_event() {
             if let Incoming::Started(started) = event
-                && started.method == method_id(START)
+                && started.method == be_sdk_type_api::replicas::__args::REPLICAS_START
             {
                 let types = vec![TypeInfo {
                     content_type: TYPE,
@@ -51,11 +49,13 @@ impl Guest for Talker {
                     reads: None,
                 }];
                 self.connection
-                    .complete(started.op, Outcome::returned(&types));
+                    .complete(started.op, Outcome::returned_as::<be_sdk_type_api::ops::wire::Schema, _>(&types));
                 let _ = self.connection.start(
                     None,
-                    method_id(ERROR),
-                    encode(&"said while the host waited".to_owned()),
+                    be_sdk_type_api::host::__args::HOST_ERROR,
+                    be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostErrorArgs {
+                        message: "said while the host waited".to_owned(),
+                    }),
                 );
             }
         }

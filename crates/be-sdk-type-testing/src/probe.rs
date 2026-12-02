@@ -11,7 +11,7 @@ use be_block_content::{
     BlockContent, ContentError, LiveEdit, Loads, Merge, MergeParts, PartReader, PartRef,
     SearchDocument,
 };
-use be_sdk_type_api::guest::host;
+use be_sdk_type_api::host::guest as host;
 use be_sdk_type_api::ops::guest as ops;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

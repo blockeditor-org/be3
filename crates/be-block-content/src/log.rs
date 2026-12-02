@@ -9,6 +9,8 @@ use uuid::Uuid;
 /// or its payload unopened), and `Redacted` once its payload is gone, which leaves nothing to
 /// check the signature against.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Signer {
     /// The account's key, verified through a contact link or a key change sealed with the one
     /// before (or this account's own).
@@ -35,6 +37,8 @@ pub enum Signer {
 /// An entry of a block's signed log: its place, who appended it and when the server took it
 /// (neither of which its author chooses), and the bytes the app appended.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct LogItem {
     pub seq: u64,
     pub id: Uuid,
@@ -52,6 +56,8 @@ pub struct LogItem {
 /// Where an imported entry of a log was written: the block, its place in that block's log, and
 /// who imported it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct LogImport {
     pub block: Uuid,
     pub seq: u64,
@@ -84,6 +90,8 @@ pub trait LogFold: crate::BlockContent {
 
 /// What an entry of a block's signed log changes in its searchable text (`LogFold::search`).
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct LogSearch {
     pub place: u64,
     /// None: the document is gone.
@@ -94,6 +102,8 @@ pub struct LogSearch {
 /// server takes it and then does, so neither happens for an entry the server never takes, nor
 /// is lost to a restart before it does.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Along {
     /// What the server pushes to the block's members who are away: several taken at once go
     /// as one (`Announcement::several`).
@@ -123,6 +133,8 @@ pub struct LogNotAppended {
 /// asked for, the entries the device appended that the server has not taken yet, and those the
 /// server refused that the device keeps until let go.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct LogPage {
     pub size: u64,
     pub items: Vec<LogItem>,
@@ -133,6 +145,8 @@ pub struct LogPage {
 /// An entry this device appended that waits for the server: its id and the bytes the app
 /// appended.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct KeptEntry {
     pub id: Uuid,
     #[serde(with = "serde_bytes")]
@@ -142,6 +156,8 @@ pub struct KeptEntry {
 /// An entry this device appended that the server refused, kept until let go: its id, the bytes
 /// the app appended and why.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct RefusedEntry {
     pub id: Uuid,
     #[serde(with = "serde_bytes")]

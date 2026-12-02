@@ -1,4 +1,6 @@
-use be_sdk_type_api::{FileChange, Plain, guest::exports::replicas::Guest};
+use be_sdk_type_api::FileChange;
+use be_sdk_type_api::Plain;
+use be_sdk_type_api::replicas::exports::Guest;
 
 use super::*;
 use crate::DocumentFile;

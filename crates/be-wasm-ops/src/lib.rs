@@ -1015,19 +1015,21 @@ struct Outlet<K> {
     behind: VecDeque<Vec<u8>>,
 }
 
-pub struct Outlets<K> {
+/// Streams of one kind of item, routed by `K`, whose items travel as `S` encodes them.
+pub struct Outlets<K, S = wire::Plain> {
     outlets: HashMap<OpId, Outlet<K>>,
     behind_bytes: usize,
     max_behind_bytes: usize,
+    encoding: PhantomData<fn() -> S>,
 }
 
-impl<K> Default for Outlets<K> {
+impl<K, S> Default for Outlets<K, S> {
     fn default() -> Self {
         Self::within(usize::MAX)
     }
 }
 
-impl<K> Outlets<K> {
+impl<K, S> Outlets<K, S> {
     /// Outlets that together hold back at most `max_behind_bytes` of items waiting for credit;
     /// a send that would hold back more fails as a full queue does.
     pub fn within(max_behind_bytes: usize) -> Self {
@@ -1035,6 +1037,7 @@ impl<K> Outlets<K> {
             outlets: HashMap::new(),
             behind_bytes: 0,
             max_behind_bytes,
+            encoding: PhantomData,
         }
     }
 
@@ -1043,7 +1046,7 @@ impl<K> Outlets<K> {
         self.behind_bytes
     }
 
-    pub fn insert<T>(&mut self, producer: Producer<T>, route: K, backlog: Backlog) {
+    pub fn insert<T>(&mut self, producer: Producer<T, S>, route: K, backlog: Backlog) {
         let outlet = Outlet {
             route,
             backlog,
@@ -1064,13 +1067,16 @@ impl<K> Outlets<K> {
         self.outlets.iter().map(|(op, outlet)| (*op, &outlet.route))
     }
 
-    pub fn send<T: Serialize>(
+    pub fn send<T>(
         &mut self,
         connection: &mut Connection,
         item: &T,
         mut to: impl FnMut(&K) -> bool,
-    ) -> Result<(), WouldBlock> {
-        let item = wire::encode::<wire::Plain, T>(item);
+    ) -> Result<(), WouldBlock>
+    where
+        S: wire::Encode<T>,
+    {
+        let item = wire::encode::<S, T>(item);
         for (op, outlet) in &mut self.outlets {
             if !to(&outlet.route) {
                 continue;

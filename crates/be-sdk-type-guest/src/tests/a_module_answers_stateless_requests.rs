@@ -1,7 +1,10 @@
-use be_sdk_type_api::{
-    Failure, Merged, Plain, PlainFile, embed::exports::replicas, guest::exports::replicas::Guest,
-    ops::OpError,
-};
+use be_sdk_type_api::Failure;
+use be_sdk_type_api::Merged;
+use be_sdk_type_api::Plain;
+use be_sdk_type_api::PlainFile;
+use be_sdk_type_api::replicas::embed as replicas;
+use be_sdk_type_api::replicas::exports::Guest;
+use be_sdk_type_api::ops::OpError;
 
 use super::*;
 

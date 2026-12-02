@@ -2,4 +2,17 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct ChunkRef
+  1 hash
+  2 length
+
 newtype Hash
+
+struct NodeRef
+  1 hash
+  2 length
+
+enum PartRef
+  1 Chunk
+  2 Chunks
+  3 Node

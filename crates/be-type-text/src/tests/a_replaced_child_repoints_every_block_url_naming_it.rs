@@ -1,6 +1,6 @@
 use be_block_content::ChildChange;
 use be_block_content::block_url::block_url;
-use be_sdk_type_guest::api::{Change, guest::exports::replicas::Guest};
+use be_sdk_type_guest::api::{Change, replicas::exports::Guest};
 use uuid::Uuid;
 
 use super::*;

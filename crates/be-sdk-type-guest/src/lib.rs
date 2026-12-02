@@ -11,14 +11,33 @@ use be_block_content::{
     SearchDocument, Undo, Unread, history::History,
 };
 use be_block_protocol::{Journal, JournalEntry};
-use be_sdk_type_api::{
-    BlockPlace, Change, ClientId, CommitId, Description, EditorId, Endpoint, FileChange, Loaded,
-    Merged, MergedParts, Opening, Plain, PlainFile, PublishOutcome, ReplicaId, SessionState,
-    TypeInfo, Written,
-    guest::{exports::replicas, host},
-    ops::guest::{self as ops, Executor, LocalFuture, Pending, Sender},
-    types::Failure,
-};
+use be_sdk_type_api::BlockPlace;
+use be_sdk_type_api::Change;
+use be_sdk_type_api::ClientId;
+use be_sdk_type_api::CommitId;
+use be_sdk_type_api::Description;
+use be_sdk_type_api::EditorId;
+use be_sdk_type_api::Endpoint;
+use be_sdk_type_api::FileChange;
+use be_sdk_type_api::Loaded;
+use be_sdk_type_api::Merged;
+use be_sdk_type_api::MergedParts;
+use be_sdk_type_api::Opening;
+use be_sdk_type_api::Plain;
+use be_sdk_type_api::PlainFile;
+use be_sdk_type_api::PublishOutcome;
+use be_sdk_type_api::ReplicaId;
+use be_sdk_type_api::SessionState;
+use be_sdk_type_api::TypeInfo;
+use be_sdk_type_api::Written;
+use be_sdk_type_api::replicas::exports as replicas;
+use be_sdk_type_api::host::guest as host;
+use be_sdk_type_api::ops::guest as ops;
+use be_sdk_type_api::ops::guest::Executor;
+use be_sdk_type_api::ops::guest::LocalFuture;
+use be_sdk_type_api::ops::guest::Pending;
+use be_sdk_type_api::ops::guest::Sender;
+use be_sdk_type_api::types::Failure;
 use uuid::Uuid;
 
 pub mod editor;
@@ -430,7 +449,7 @@ struct State {
     epochs: BTreeMap<ReplicaId, u64>,
     now: u64,
     wake: Option<u64>,
-    sleep: Option<Pending<()>>,
+    sleep: Option<Pending<(), be_sdk_type_api::ops::wire::Schema>>,
     /// The soonest of the replicas' timers that keep a block in step, as last told the host.
     in_step: Option<u64>,
     waiting: BTreeMap<RequestId, (ReplicaId, Sender<Answer>)>,
@@ -485,7 +504,7 @@ impl Module {
     }
 
     pub fn executor(&self) -> Executor {
-        be_sdk_type_api::guest::executor(self.clone())
+        be_sdk_type_api::executor(self.clone())
     }
 
     pub fn types(&self) -> Vec<TypeInfo> {

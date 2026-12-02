@@ -9,15 +9,15 @@ use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, SeededContent};
 use be_sdk_type_guest::api::{
     Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, PublishOutcome,
     Recipients, Resume, SessionState, SessionTag,
-    embed::{
-        exports::replicas::{self, Replica},
-        host::Call,
-    },
-    ops::{
-        Backlog, Connection, Incoming, OpError, OpId, Outcome, Outlets, Reply, Side, Ticket,
-        guest::Executor, wire,
-    },
+    host::embed::Call,
+    ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Outlets, Side, guest::Executor, wire},
+    replicas::embed::{self as replicas, Replica},
 };
+
+/// A call's answer, which travels as be-sdk-type-api's protocol encodes it.
+type Reply<T, S = wire::Schema> = be_sdk_type_guest::api::ops::Reply<T, S>;
+/// An answer awaited, which travels as be-sdk-type-api's protocol encodes it.
+type Ticket<T, S = wire::Schema> = be_sdk_type_guest::api::ops::Ticket<T, S>;
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, ToEditor};
 use be_sdk_type_guest::holds::{Holds, This, Took};
 use be_sdk_type_guest::{Module, Registration};
@@ -145,7 +145,7 @@ struct Inner {
     module: Module,
     executor: Executor,
     host: Connection,
-    clock: Outlets<()>,
+    clock: Outlets<(), wire::Schema>,
     sleeping: Vec<Reply<()>>,
     /// Whether the server holds appends to signed logs back (`hold_appends`), as one not
     /// reached yet, and those it holds: each block, entry id, bytes and what goes along.
@@ -1319,7 +1319,7 @@ impl ContentStore {
         bytes: Vec<u8>,
         name: &str,
     ) -> Result<be_sdk_beui::SavedFile, be_sdk_api::Failure> {
-        use be_sdk_type_guest::api::guest::exports::replicas::Guest as _;
+        use be_sdk_type_guest::api::replicas::exports::Guest as _;
         let inner = self.0.borrow();
         let mut asked = inner.module.to_file(content_type, bytes);
         let std::task::Poll::Ready(file) = asked

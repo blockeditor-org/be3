@@ -34,3 +34,5 @@ interfaces
   29 be3:desktop/tray
   30 be3:desktop/wifi
   31 be3:desktop/windows
+  32 be3:block-type/host
+  33 be3:block-type/replicas

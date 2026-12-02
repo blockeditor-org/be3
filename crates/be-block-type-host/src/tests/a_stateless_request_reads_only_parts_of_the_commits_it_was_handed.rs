@@ -1,4 +1,7 @@
-use be_sdk_type_api::{Failure, Loaded, OpError, embed::exports::replicas as module};
+use be_sdk_type_api::Failure;
+use be_sdk_type_api::Loaded;
+use be_sdk_type_api::OpError;
+use be_sdk_type_api::replicas::embed as module;
 
 use super::*;
 use crate::{NotSearched, OUTSIDE_REQUEST, Scope};

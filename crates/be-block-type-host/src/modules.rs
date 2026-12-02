@@ -10,12 +10,32 @@ use be_block_store::ObjectStore;
 use be_lib_failure_budget::{Failed, FailureBudget};
 
 use be_sdk_type_api::ops::wire::{self, Decode};
-use be_sdk_type_api::{
-    ByteRange, Change, ClientId, Description, Failure, Loaded, Plain, PlainFile, SessionTag,
-    TypeInfo, Written, WrittenPart,
-    embed::{exports::replicas, host::Call},
-    ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Outlets, Reply, Side, Ticket},
-};
+use be_sdk_type_api::ByteRange;
+use be_sdk_type_api::Change;
+use be_sdk_type_api::ClientId;
+use be_sdk_type_api::Description;
+use be_sdk_type_api::Failure;
+use be_sdk_type_api::Loaded;
+use be_sdk_type_api::Plain;
+use be_sdk_type_api::PlainFile;
+use be_sdk_type_api::SessionTag;
+use be_sdk_type_api::TypeInfo;
+use be_sdk_type_api::Written;
+use be_sdk_type_api::WrittenPart;
+use be_sdk_type_api::replicas::embed as replicas;
+use be_sdk_type_api::host::embed::Call;
+use be_sdk_type_api::ops::Backlog;
+use be_sdk_type_api::ops::Connection;
+use be_sdk_type_api::ops::Incoming;
+use be_sdk_type_api::ops::OpError;
+use be_sdk_type_api::ops::OpId;
+use be_sdk_type_api::ops::Outcome;
+use be_sdk_type_api::ops::Outlets;
+/// A call's answer, which travels as be-sdk-type-api's protocol encodes it.
+type Reply<T, S = be_sdk_type_api::ops::wire::Schema> = be_sdk_type_api::ops::Reply<T, S>;
+use be_sdk_type_api::ops::Side;
+/// An answer awaited, which travels as be-sdk-type-api's protocol encodes it.
+type Ticket<T, S = be_sdk_type_api::ops::wire::Schema> = be_sdk_type_api::ops::Ticket<T, S>;
 use be_wasm_guest_abi::Guest;
 use be_wasm_guest_host::{Channel, InProcess, Wake, Worker};
 use tokio::sync::Notify;
@@ -212,7 +232,7 @@ struct Module {
     worker: Option<Worker<Boxed>>,
     connection: Connection,
     tag: SessionTag,
-    clock: Outlets<()>,
+    clock: Outlets<(), wire::Schema>,
     ticked: Option<u64>,
     sleeping: Option<(u64, Reply<()>)>,
     /// When the module's soonest timer that keeps a block in step comes due (`in-step-at`).
@@ -459,7 +479,7 @@ pub enum Checked {
 
 /// A `read-part` a scope allows, for the host to read and answer (`Scope::answer`).
 pub struct PartRead {
-    reply: Reply<Result<Vec<u8>, String>, wire::Fallible<wire::Bytes, wire::Plain>>,
+    reply: Reply<Result<Vec<u8>, String>>,
     pub part: be_block_store::PartRef,
     pub range: ByteRange,
 }
