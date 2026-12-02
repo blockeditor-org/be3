@@ -7,17 +7,22 @@
 use std::{
     cell::RefCell,
     collections::HashMap,
-    future::poll_fn,
+    future::{Future, poll_fn},
+    pin::Pin,
     rc::Rc,
     task::{Poll, Waker},
 };
 
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket, wire::Decode};
+use be_wasm_root_api::guest::host;
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
     sandbox::{Config, Grant, Source, StagedModule},
 };
-use be_wasm_stack_api::{SavingState, StartConfig, embed::exports::stack};
+use be_wasm_stack_api::{
+    CoreCommand, CoreSecret, EditorApp, OpenedEditor, RelayedFrames, SavingState, SecretCommand,
+    Shown, ShownChild, StartConfig, ViewSize, embed::exports::stack,
+};
 
 /// The directory the host keeps for the stack under its own, preopened to it as `/data`.
 pub const STACK_FILES: &str = "stack";
@@ -40,12 +45,51 @@ struct Spoken {
     failure: RefCell<Option<String>>,
 }
 
-/// A call waited on, whose entry goes with the wait.
-struct Waiting<'a>(&'a Spoken, OpId);
+/// A call started, until its answer is taken: one let go of unanswered is cancelled, as
+/// dropping a call to the host cancels it.
+struct Waiting {
+    stack: Stack,
+    op: OpId,
+}
 
-impl Drop for Waiting<'_> {
+impl Waiting {
+    /// The answer to the call `ticket` started, once it comes.
+    async fn answer<T, S: Decode<T>>(self, ticket: Ticket<T, S>) -> Result<T, String> {
+        let spoken = &self.stack.0;
+        let outcome = poll_fn(|context| {
+            if let Some(failure) = &*spoken.failure.borrow() {
+                return Poll::Ready(Err(failure.clone()));
+            }
+            let mut calls = spoken.calls.borrow_mut();
+            let Some(answering) = calls.get_mut(&self.op) else {
+                return Poll::Ready(Err("the call was let go of".to_owned()));
+            };
+            match answering.outcome.take() {
+                Some(outcome) => {
+                    calls.remove(&self.op);
+                    Poll::Ready(Ok(outcome))
+                }
+                None => {
+                    answering.waker = Some(context.waker().clone());
+                    Poll::Pending
+                }
+            }
+        })
+        .await?;
+        ticket
+            .decode(outcome)
+            .map_err(|error| format!("the stack did not answer: {error:?}"))
+    }
+}
+
+impl Drop for Waiting {
     fn drop(&mut self) {
-        self.0.calls.borrow_mut().remove(&self.1);
+        let waiting = self.stack.0.calls.borrow_mut().remove(&self.op);
+        let unanswered = waiting.is_some_and(|waiting| waiting.outcome.is_none());
+        if unanswered && self.stack.0.failure.borrow().is_none() {
+            self.stack.0.connection.borrow_mut().cancel(self.op);
+            self.stack.send();
+        }
     }
 }
 
@@ -86,22 +130,14 @@ impl Stack {
     }
 
     /// Starts its stack for `config` (`be3:stack`'s `start`).
-    pub async fn start(&self, config: StartConfig) -> Result<(), String> {
-        let ticket = stack::start(&mut self.0.connection.borrow_mut(), config);
-        self.call(ticket).await
-    }
-
-    /// Whether the person's changes are saved, once it differs from the generation `seen`.
-    pub async fn saving(&self, seen: u64) -> Result<SavingState, String> {
-        let ticket = stack::saving(&mut self.0.connection.borrow_mut(), seen);
-        self.call(ticket).await
+    pub fn start(&self, config: StartConfig) -> Answer<()> {
+        self.ask(|connection| stack::start(connection, config))
     }
 
     /// Stops its stack, answering once what its open blocks held is kept, so the root may let
     /// it go.
-    pub async fn stop(&self) -> Result<(), String> {
-        let ticket = stack::stop(&mut self.0.connection.borrow_mut());
-        self.call(ticket).await
+    pub fn stop(&self) -> Answer<()> {
+        self.ask(stack::stop)
     }
 
     /// Why it stopped, if it did.
@@ -109,37 +145,38 @@ impl Stack {
         self.0.failure.borrow().clone()
     }
 
-    /// Sends the call `ticket` started and waits for its answer.
-    async fn call<T, S: Decode<T>>(&self, ticket: Ticket<T, S>) -> Result<T, String> {
-        let op = ticket.op();
-        self.0.calls.borrow_mut().insert(op, Answering::default());
-        // Let go of however the wait ends: answered, failed or dropped.
-        let _waiting = Waiting(&self.0, op);
+    /// Starts the call `make` makes of it now, sent at once, so calls go out in the order they
+    /// are made and an answer that comes before it is awaited is kept: its answer once awaited.
+    /// Dropped unanswered, awaited or not, it is cancelled.
+    fn ask<T: 'static, S: Decode<T> + 'static>(
+        &self,
+        make: impl FnOnce(&mut Connection) -> Ticket<T, S>,
+    ) -> Answer<T> {
+        let ticket = make(&mut self.0.connection.borrow_mut());
+        self.0
+            .calls
+            .borrow_mut()
+            .insert(ticket.op(), Answering::default());
+        let waiting = Waiting {
+            stack: self.clone(),
+            op: ticket.op(),
+        };
         self.send();
-        let outcome = poll_fn(|context| {
-            if let Some(failure) = &*self.0.failure.borrow() {
-                return Poll::Ready(Err(failure.clone()));
-            }
-            let mut calls = self.0.calls.borrow_mut();
-            let Some(answering) = calls.get_mut(&op) else {
-                return Poll::Ready(Err("the call was let go of".to_owned()));
-            };
-            match answering.outcome.take() {
-                Some(outcome) => Poll::Ready(Ok(outcome)),
-                None => {
-                    answering.waker = Some(context.waker().clone());
-                    Poll::Pending
-                }
-            }
-        })
-        .await?;
-        ticket
-            .decode(outcome)
-            .map_err(|error| format!("the stack did not answer: {error:?}"))
+        Box::pin(waiting.answer(ticket))
     }
 
-    /// Sends what was called of it since.
+    /// Starts the call `make` makes of it, its answer not waited for.
+    fn tell<T, S>(&self, make: impl FnOnce(&mut Connection) -> Ticket<T, S>) {
+        make(&mut self.0.connection.borrow_mut());
+        self.send();
+    }
+
+    /// Sends what was called of it since: outside an executor's step, where nothing can be
+    /// sent, it goes with the next send.
     fn send(&self) {
+        if !be_wasm_ops::guest::stepping() {
+            return;
+        }
         let frames = self.0.connection.borrow_mut().take_outbound();
         if frames.is_empty() {
             return;
@@ -211,6 +248,189 @@ impl Stack {
         for answering in self.0.calls.borrow_mut().values_mut() {
             if let Some(waker) = answering.waker.take() {
                 waker.wake();
+            }
+        }
+    }
+}
+
+/// What a call of the stack answers, once it does, or why it could not be asked.
+pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, String>>>>;
+
+/// Where the root reaches the block stack: its host, which serves the stack's calls on
+/// `be3:root` until the root spawns the stack itself, or the stack's instance the root spawned.
+/// Two ways only until the root always spawns it (plans/host_as_platform_adapter.md, 5g4),
+/// which takes the host's way away. Each call starts as it is made, so calls go out in the
+/// order they are made whichever way they go.
+#[derive(Clone, Default)]
+pub enum Reach {
+    #[default]
+    Host,
+    Instance(Stack),
+}
+
+thread_local! {
+    static REACH: RefCell<Reach> = RefCell::default();
+}
+
+/// Where the root reaches the block stack now: its host until `reach_through` says otherwise.
+pub fn reach() -> Reach {
+    REACH.with_borrow(Clone::clone)
+}
+
+/// Reaches the block stack through `reach` from now on: set once, before anything asks the
+/// stack, since what was asked already stays with the way it went.
+pub fn reach_through(reach: Reach) {
+    debug_assert!(
+        matches!(REACH.with_borrow(Clone::clone), Reach::Host),
+        "the root reaches the stack one way, set once"
+    );
+    REACH.set(reach);
+}
+
+/// The host's answer to a call it started, a call it could not answer being why.
+fn hosted<T, E: std::fmt::Debug>(call: impl Future<Output = Result<T, E>> + 'static) -> Answer<T> {
+    Box::pin(async move { call.await.map_err(|error| format!("{error:?}")) })
+}
+
+impl Reach {
+    /// Whether the person's changes are saved, once it differs from the generation `seen`.
+    pub fn saving(&self, seen: u64) -> Answer<SavingState> {
+        match self {
+            Self::Host => hosted(host::saving(seen)),
+            Self::Instance(stack) => stack.ask(|connection| stack::saving(connection, seen)),
+        }
+    }
+
+    /// Does what the person asked.
+    pub fn ask_core(&self, command: CoreCommand) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::ask_core(command)),
+            Self::Instance(stack) => stack.ask(|connection| stack::ask_core(connection, command)),
+        }
+    }
+
+    /// Makes the secret `command` asks for: dropping the answer before it comes cancels it.
+    pub fn make_secret(&self, command: SecretCommand) -> Answer<Option<CoreSecret>> {
+        match self {
+            Self::Host => hosted(host::make_secret(command)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::make_secret(connection, command))
+            }
+        }
+    }
+
+    /// The editor that shows `shown`, or why none does.
+    pub fn editor_of(&self, shown: Shown) -> Answer<Result<EditorApp, String>> {
+        match self {
+            Self::Host => hosted(host::editor_of(shown)),
+            Self::Instance(stack) => stack.ask(|connection| stack::editor_of(connection, shown)),
+        }
+    }
+
+    /// Opens `shown`'s editor in the app the root spawned as `instance`.
+    pub fn open_editor(&self, instance: u64, shown: Shown) -> Answer<Result<OpenedEditor, String>> {
+        match self {
+            Self::Host => hosted(host::open_editor(instance, shown)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::open_editor(connection, instance, shown))
+            }
+        }
+    }
+
+    pub fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::tell_shell(instance, editor, messages)),
+            Self::Instance(stack) => stack.ask(|connection| {
+                stack::tell_shell(connection, instance, editor, messages)
+            }),
+        }
+    }
+
+    pub fn close_editor(&self, instance: u64, editor: u64) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::close_editor(instance, editor)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::close_editor(connection, instance, editor))
+            }
+        }
+    }
+
+    /// The app the root spawned as `instance` stopped: the stack lets go of every editor it
+    /// opened there, its answer not waited for, so it may be told outside an executor's step
+    /// (as an app's last `Embedded` is dropped with the executor). The host hears it of the
+    /// sandbox itself.
+    pub fn let_go(&self, instance: u64) {
+        match self {
+            Self::Host => {}
+            Self::Instance(stack) => stack.tell(|connection| stack::let_go(connection, instance)),
+        }
+    }
+
+    /// The frames the app the root spawned as `instance` sent for the stack.
+    pub fn forward(&self, instance: u64, frames: Vec<Vec<u8>>) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::forward(instance, frames)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::forward(connection, instance, frames))
+            }
+        }
+    }
+
+    /// What the stack sent the apps the root spawned since the last call, once it sent some.
+    pub fn forwarded(&self) -> Answer<Vec<RelayedFrames>> {
+        match self {
+            Self::Host => hosted(host::forwarded()),
+            Self::Instance(stack) => stack.ask(stack::forwarded),
+        }
+    }
+
+    pub fn show_children(
+        &self,
+        instance: u64,
+        editor: u64,
+        view: u64,
+        children: Vec<ShownChild>,
+    ) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::show_children(instance, editor, view, children)),
+            Self::Instance(stack) => stack.ask(|connection| {
+                stack::show_children(connection, instance, editor, view, children)
+            }),
+        }
+    }
+
+    pub fn tell_editor(&self, instance: u64, editor: u64, event: Vec<u8>) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::tell_editor(instance, editor, event)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::tell_editor(connection, instance, editor, event))
+            }
+        }
+    }
+
+    pub fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::show_panel(instance, editor, panel)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::show_panel(connection, instance, editor, panel))
+            }
+        }
+    }
+
+    pub fn assign_size(&self, instance: u64, editor: u64, size: ViewSize) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::assign_size(instance, editor, size)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::assign_size(connection, instance, editor, size))
+            }
+        }
+    }
+
+    pub fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::dock(instance, editor, updates)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::dock(connection, instance, editor, updates))
             }
         }
     }

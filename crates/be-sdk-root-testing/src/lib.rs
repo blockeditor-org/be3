@@ -221,5 +221,10 @@ pub const STACK_ENTRY: &str = "stack.wasm";
 /// The organization the stack the root starts keeps its blocks in.
 pub const STACK_ORGANIZATION: [u8; 16] = [5; 16];
 
+/// The local account the root adds through the stack once it started it, reaching the stack
+/// through the instance (`be_sdk_root::stack::Reach::Instance`): the instance keeps it in its
+/// own directory (`STACK_FILES`).
+pub const STACK_ACCOUNT: &str = "Kept by the stack";
+
 #[cfg(target_arch = "wasm32")]
 mod guest;

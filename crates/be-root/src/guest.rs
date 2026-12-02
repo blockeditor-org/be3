@@ -648,7 +648,7 @@ impl Root {
     /// stops answering: the slow save's toast, in the toasts' document.
     async fn hear_saving(self) {
         let mut seen = 0;
-        while let Ok(saving) = host::saving(seen).await {
+        while let Ok(saving) = be_sdk_root::stack::reach().saving(seen).await {
             seen = saving.generation;
             *self.saving_now.borrow_mut() = saving.clone();
             self.menus_show(None, Some(&saving));
@@ -1595,7 +1595,7 @@ fn secret_asker(
         let wakes = wakes.clone();
         let closing = closing.clone();
         be_wasm_ops::guest::spawn(async move {
-            let mut made = pin!(host::make_secret(command));
+            let mut made = pin!(be_sdk_root::stack::reach().make_secret(command));
             let mut closed = pin!(closing.closed());
             // The answer, or none once the dialog closed first: dropping the call cancels it.
             let answer = std::future::poll_fn(|context| {
@@ -1648,7 +1648,7 @@ impl PartialEq for Held {
 fn ask_core(command: CoreCommand) {
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
-        let _ = host::ask_core(command).await;
+        let _ = be_sdk_root::stack::reach().ask_core(command).await;
     });
 }
 
