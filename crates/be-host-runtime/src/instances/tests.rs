@@ -159,12 +159,12 @@ fn host_call<A: be_wasm_schema::Encode>(
 ) -> bool {
     instances.published_call(
         INSTANCE,
-        be_sdk_api::ops::Started {
-            op: next_op(),
-            parent: None,
+        be_sdk_api::ops::Started::new(
+            next_op(),
+            None,
             method,
-            args: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(args),
-        },
+            be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(args),
+        ),
     )
 }
 

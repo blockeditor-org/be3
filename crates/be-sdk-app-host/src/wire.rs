@@ -37,7 +37,7 @@ use be_sdk_api::host_services::embed as host_services;
 use be_sdk_api::network::embed as network;
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::ops::Connection;
-use be_sdk_api::ops::Frame;
+use be_sdk_api::ops::FrameHead;
 use be_sdk_api::ops::Incoming;
 use be_sdk_api::ops::MethodId;
 use be_sdk_api::ops::OpError;
@@ -48,7 +48,6 @@ use be_sdk_api::ops::Reply;
 use be_sdk_api::ops::Side;
 use be_sdk_api::ops::Started;
 use be_sdk_api::ops::Ticket;
-use be_sdk_api::ops::decode_frame;
 use be_sdk_api::ops::is_relayed;
 use be_sdk_api::ops::wire;
 
@@ -856,10 +855,10 @@ impl Wire {
     /// they are, which complete the ops the app started under the host's editors.
     pub fn relay_forwarded(&mut self, frames: Vec<Vec<u8>>) -> Result<(), String> {
         for frame in frames {
-            let decoded = decode_frame::<Frame>(&frame).map_err(|error| {
+            let head = FrameHead::of(&frame).map_err(|error| {
                 format!("the host relayed a frame that did not decode: {error}")
             })?;
-            if let Frame::Complete { op, .. } = decoded {
+            if let FrameHead::Complete { op } = head {
                 self.forwarding.ops.remove(&op);
             }
             self.forwarding.relayed = true;
@@ -879,11 +878,12 @@ impl Wire {
         if !self.forwarding.relayed {
             return Ok(false);
         }
-        let decoded = decode_frame::<Frame>(frame)
+        // Its head alone, so the arguments of a start are not copied to route it.
+        let head = FrameHead::of(frame)
             .map_err(|error| format!("the app sent a frame that did not decode: {error}"))?;
         let ops = &mut self.forwarding.ops;
-        let forwarded = match decoded {
-            Frame::Start {
+        let forwarded = match head {
+            FrameHead::Start {
                 op,
                 parent: Some(parent),
                 ..
@@ -891,11 +891,11 @@ impl Wire {
                 ops.insert(op);
                 true
             }
-            Frame::Start { .. } => false,
-            Frame::Yield { op, .. }
-            | Frame::Complete { op, .. }
-            | Frame::Cancel { op }
-            | Frame::Credit { op, .. } => is_relayed(op) || ops.contains(&op),
+            FrameHead::Start { .. } => false,
+            FrameHead::Yield { op }
+            | FrameHead::Complete { op }
+            | FrameHead::Cancel { op }
+            | FrameHead::Credit { op } => is_relayed(op) || ops.contains(&op),
         };
         if forwarded {
             self.forwarding.frames.push(frame.to_vec());

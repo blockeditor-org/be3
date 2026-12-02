@@ -140,7 +140,8 @@ mod tests;
 /// - `encodings` (map): the `be_wasm_ops::wire` encoding of a `with` type holding bytes.
 /// - `secret`: types holding a secret (a password): a call taking one, at any depth, has its encoded
 ///   arguments zeroed once decoded (`be_wasm_ops::scrub`), so the secret lives on only in the
-///   decoded value, whose type zeroes itself. No other call pays for it. A type holding one
+///   decoded value, whose type zeroes itself (`be_wasm_ops::ZeroesOnDrop`, which the compiler
+///   checks of each type named). No other call pays for it. A type holding one
 ///   is neither copied nor compared: it derives `Debug` alone.
 /// - `local`: interfaces answered synchronously on the guest's own thread (the GPU);
 ///   only these may have plain `func`s.
@@ -473,9 +474,7 @@ impl Generator {
                 pub fn executor<G: #(#bounds)+*>(guest: G) -> ::be_wasm_ops::guest::Executor {
                     let guest = ::std::rc::Rc::new(guest);
                     ::be_wasm_ops::guest::Executor::new(::std::boxed::Box::new(
-                        move |resources, started| {
-                            #[allow(unused_mut)]
-                            let mut started = started;
+                        move |resources, mut started: ::be_wasm_ops::Started| {
                             #(#dispatches)*
                             ::be_wasm_ops::guest::Serve::Done(::be_wasm_ops::Outcome::Err(
                                 ::be_wasm_ops::OpError::Unsupported,
@@ -1145,6 +1144,16 @@ impl Generator {
                 self.types_of(other, defined, out)?;
                 continue;
             }
+            // A secret's type zeroes itself when dropped, which the compiler checks.
+            if self.options.secret.contains(&name) {
+                let ident = camel(&name);
+                items.extend(quote! {
+                    const _: () = {
+                        fn must<T: ::be_wasm_ops::ZeroesOnDrop>() {}
+                        let _ = must::<#ident>;
+                    };
+                });
+            }
             if let Some(mapped) = self.options.with.get(&name) {
                 let ident = camel(&name);
                 items.extend(quote! { pub type #ident = #mapped; });
@@ -1707,10 +1716,10 @@ impl Generator {
             // only in the call.
             let secret = method.params.iter().any(|(_, ty)| self.holds_secret(ty));
             scrubs |= secret;
-            let scrub = secret.then(|| quote!(::be_wasm_ops::scrub(&mut started.args);));
+            let scrub = secret.then(|| quote!(started.scrub_args();));
             arms.push(quote! {
                 crate::__args::#constant => {
-                    let decoded = ::be_wasm_ops::decode::<crate::__args::#args>(&started.args);
+                    let decoded = ::be_wasm_ops::decode::<crate::__args::#args>(started.args());
                     #scrub
                     match decoded {
                         ::core::option::Option::Some(crate::__args::#args { #(#names),* }) => {
@@ -1868,7 +1877,7 @@ impl Generator {
             let decode = |body: TokenStream| {
                 quote! {
                     crate::__args::#constant => ::core::option::Option::Some(
-                        match ::be_wasm_ops::decode::<crate::__args::#args>(&started.args) {
+                        match ::be_wasm_ops::decode::<crate::__args::#args>(started.args()) {
                             ::core::option::Option::Some(crate::__args::#args { #(#names),* }) => {
                                 #body
                             }

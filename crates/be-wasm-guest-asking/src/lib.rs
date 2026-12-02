@@ -35,7 +35,7 @@ impl Guest for Asking {
             if started.method != GREET {
                 return Serve::Done(Outcome::Err(OpError::Unsupported));
             }
-            let Some(name) = be_wasm_ops::decode::<String>(&started.args) else {
+            let Some(name) = be_wasm_ops::decode::<String>(started.args()) else {
                 return Serve::Done(Outcome::Err(OpError::Unsupported));
             };
             let asked = be_wasm_ops::guest::call::<String, Plain, _>(NAME_OF, &name);
