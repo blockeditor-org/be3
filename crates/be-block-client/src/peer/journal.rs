@@ -140,12 +140,13 @@ impl<S: ObjectStore> Peer<S> {
         if !added.is_empty() || !submissions.is_empty() {
             let key = self.sealing_key(block).await?;
             for (sequence, edit) in &added {
-                let encoded = be_wasm_schema::encode(edit).expect("a kept edit always encodes");
+                let encoded = be_wasm_schema::encode(edit)
+                    .map_err(|error| ClientError::Encoding(error.to_string()))?;
                 sealed.push((*sequence, self.commits.vault().seal(key, &encoded)?));
             }
             for submission in &submissions {
-                let encoded =
-                    be_wasm_schema::encode(submission).expect("a kept submission always encodes");
+                let encoded = be_wasm_schema::encode(submission)
+                    .map_err(|error| ClientError::Encoding(error.to_string()))?;
                 sealed_submissions.push(self.commits.vault().seal(key, &encoded)?);
             }
         }
