@@ -1667,9 +1667,9 @@ enum Wait {
     Failure,
     Account,
     Organization,
-    Session,
     Recovery,
     Unlock,
+    Session,
 }
 
 /// What `view` waits for the person to do: none once an organization's blocks show.

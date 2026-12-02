@@ -41,6 +41,8 @@ impl InstanceCore {
     fn hear(&mut self) {
         for event in std::mem::take(&mut self.stack.events) {
             match event {
+                // Signed out with no push registration to turn off: the instance has none
+                // until it receives pushes itself (plans/host_as_platform_adapter.md, 5i).
                 StackEvent::SignedOut {
                     url,
                     token,

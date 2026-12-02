@@ -1983,6 +1983,8 @@ dependencies = [
  "be-type-example-counter",
  "be-wasm-guest-abi",
  "be-wasm-ops",
+ "be-wasm-password",
+ "be-wasm-stack-api",
  "uuid",
 ]
 

@@ -261,7 +261,7 @@ interface host {
         agent-credentials, role-change, contact-card, contact-mismatch, contact-row,
         contacts-area, share-access, share-preview, share-links-area, leaving, recovery-area,
         unlock-area, pairing-request, pairing-approval, core-secret, core-view, default-server,
-        hosted-block, core-command, secret-command,
+        core-command, secret-command,
     };
 
     /// A session of the organization: the blocks the person had open, as
@@ -329,6 +329,15 @@ interface host {
         build: string,
     }
 
+    /// A block this device keeps hosting with no editor open (Keep hosting).
+    record hosted-block {
+        block: block-id,
+        name: string,
+        /// Whether it hosts it now: its component runs and the server names
+        /// this device host, rather than standing by while another hosts it.
+        now: bool,
+    }
+
     /// What the root is shown of the host and its block stack: the stack's view (`stack`), and
     /// what only the host knows, beside it.
     record host-view {
@@ -367,7 +376,7 @@ interface host {
     }
 
     /// What the person asked of the host itself, beside its block stack
-    /// (`ask-core`).
+    /// (`ask-host`).
     variant host-command {
         /// Open the browser sign-in's page (`signing-in`'s `browser`) in the
         /// person's browser, which the host does until the stack asks the
@@ -457,9 +466,9 @@ interface host {
     /// the change reaches `displays`.
     answer-display: async func(round: u64, keep: bool);
 
-    /// What the block stack shows the person, once it differs from the
-    /// generation `seen`, as `notices` answers: at once for any other
-    /// generation, such as 0.
+    /// What the host and its block stack show the person, once it differs
+    /// from the generation `seen`, as `notices` answers: at once for any
+    /// other generation, such as 0.
     core: async func(seen: u64) -> host-view;
 
     /// The person asked `command` of the block stack, which the host does. It
@@ -484,7 +493,10 @@ interface host {
     /// The person asked `command` of the host itself, which it does. It
     /// answers at once; what changes reaches `core`. A command naming what
     /// `core` no longer lists (a session, a profile, a hosted block) changes
-    /// nothing.
+    /// nothing. The host does every `ask-core` command it took before the
+    /// `ask-host` commands it took with them, so a root that opens an
+    /// organization (`open-organization`) and then chooses its session
+    /// (`choose-session`) has it open first.
     ask-host: async func(command: host-command);
 
     /// The block types, templates and editors the host has, as an app is
