@@ -44,6 +44,7 @@ impl DocumentTest {
 
     fn start(document: Document, size: Vec2, hosting: bool) -> Self {
         beui::native::fail_unsettled_layout(true);
+        beui::native::time_frames(false);
         let fonts = FontLibrary::bundled();
         let context = Context::new(SkrifaFonts::new(fonts.clone()));
         let window = WindowSize { size, scale: 1.0 };

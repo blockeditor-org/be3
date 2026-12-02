@@ -27,6 +27,7 @@ pub use beui_core::font::{
 pub use beui_core::input::InputState;
 pub use beui_core::node::{ClickHandler, Handler, NodeOf};
 pub use beui_core::overflow;
+pub use beui_core::performance::time_frames;
 pub use beui_core::painter::{Painter as NativePainter, Shape};
 pub use beui_core::painting;
 pub use beui_core::path::PathPaint;
