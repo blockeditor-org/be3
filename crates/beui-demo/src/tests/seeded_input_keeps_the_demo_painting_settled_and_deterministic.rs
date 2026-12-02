@@ -27,13 +27,15 @@ fn budget() -> (std::ops::RangeInclusive<u64>, usize) {
 fn seeded_input_keeps_the_demo_painting_settled_and_deterministic() {
     beui::native::verify_paint(true);
     // A panic in a frame aborts the wasm test, so it says which frame of which seed and run.
-    let reported = std::panic::take_hook();
+    let reported: std::sync::Arc<dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync> =
+        std::sync::Arc::from(std::panic::take_hook());
+    let reporting = std::sync::Arc::clone(&reported);
     std::panic::set_hook(Box::new(move |panic| {
         let (seed, run, frame) = AT.get();
         if run > 0 {
             eprintln!("in frame {frame} of seed {seed}'s run {run}");
         }
-        reported(panic);
+        reporting(panic);
     }));
     let (seeds, steps) = budget();
     for seed in seeds {
@@ -60,6 +62,8 @@ fn seeded_input_keeps_the_demo_painting_settled_and_deterministic() {
             }
         }
     }
+    drop(std::panic::take_hook());
+    std::panic::set_hook(Box::new(move |panic| reported(panic)));
 }
 
 const SIZES: [Vec2; 4] = [
@@ -125,7 +129,7 @@ impl Traced {
         for (index, (shape, other)) in self.shapes.iter().zip(&other.shapes).enumerate() {
             if shape.same_look(other)
                 || same_across_runs(shape, other)
-                || (window_id(shape).is_some() && window_id(other).is_some())
+                || same_but_window_ids(shape, other)
             {
                 continue;
             }
@@ -217,6 +221,49 @@ fn same_across_runs(shape: &beui::native::Shape, other: &beui::native::Shape) ->
             placed == other_placed
                 && (image.width(), image.height()) == (other_image.width(), other_image.height())
                 && image.pixels() == other_image.pixels()
+        }
+        _ => false,
+    }
+}
+
+/// Whether `shape` and `other` draw the same text alike but for the number of a window's id in
+/// it (`WindowId(3)` against `WindowId(17)`): a window's id is unique in the process, so the
+/// second run's windows have other ids.
+fn same_but_window_ids(shape: &beui::native::Shape, other: &beui::native::Shape) -> bool {
+    use beui::native::Shape;
+    let masked = |text: &str| -> String {
+        text.chars()
+            .map(|character| match character.is_ascii_digit() {
+                true => '#',
+                false => character,
+            })
+            .collect()
+    };
+    match (shape, other) {
+        (
+            Shape::Text {
+                origin,
+                galley,
+                scale,
+                color,
+                rotation,
+                clip,
+            },
+            Shape::Text {
+                origin: other_origin,
+                galley: other_galley,
+                scale: other_scale,
+                color: other_color,
+                rotation: other_rotation,
+                clip: other_clip,
+            },
+        ) => {
+            window_id(shape).is_some()
+                && window_id(other).is_some()
+                && masked(galley.text()) == masked(other_galley.text())
+                && galley.font() == other_galley.font()
+                && (origin, scale, color, rotation, clip)
+                    == (other_origin, other_scale, other_color, other_rotation, other_clip)
         }
         _ => false,
     }
