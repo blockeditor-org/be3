@@ -960,7 +960,8 @@ struct JournalHead {
 /// host gave them its replica: kept so every replica of the block on this device submits as one
 /// origin, whose count goes on, and one opened after the host stopped is given them again, as
 /// one opened again in the same run is (guides/blocks/host.md, "Opening again").
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct OpenEdits {
     /// The replica's origin, which its submissions name.
     pub origin: u64,
@@ -990,11 +991,13 @@ pub struct KeptSubmission {
 
 /// Kept edits of a block that could not be read when it opened (`Refs::set_aside`): never
 /// sent, and kept until they read and are told so, then only as a tombstone.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct SetAside {
     /// Names it among the block's, as the newest are kept.
     pub id: Uuid,
     /// How many edits were set aside.
+    #[schema(with = u64)]
     pub count: usize,
     /// The edits, until they read and were told so.
     pub kept: Option<OpenEdits>,
@@ -1181,10 +1184,10 @@ impl State {
             }
             Table::Workspaces => {}
             Table::OpenEdits => {
-                self.open_edits.insert(uuid_key(&row.key)?, decode(value)?);
+                self.open_edits.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::SetAside => {
-                self.set_aside.insert(uuid_key(&row.key)?, decode(value)?);
+                self.set_aside.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::Dropped => {
                 self.dropped.insert(uuid_key(&row.key)?);
@@ -1258,7 +1261,7 @@ impl State {
             Table::Announcement => {
                 let (block, key) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
                 let key = String::from_utf8(key.to_vec()).map_err(|_| StoreError::Corrupt)?;
-                let waiting: Waiting = decode(value)?;
+                let waiting: Waiting = decode_schema(value)?;
                 self.next = self.next.max(waiting.order + 1);
                 self.announcements
                     .entry(uuid_key(block)?)
@@ -2583,7 +2586,7 @@ impl Refs {
         if state.open_edits.get(&block) != Some(&edits) {
             state.unsent_changed(block);
             state.open_edits.insert(block, edits.clone());
-            rows.push(row(Table::OpenEdits, block.as_bytes().to_vec(), &edits));
+            rows.push(schema_row(Table::OpenEdits, block.as_bytes().to_vec(), &edits));
         }
         drop(state);
         self.write(rows)?;
@@ -2608,7 +2611,7 @@ impl Refs {
         let aside = aside.clone();
         drop(state);
         self.write(vec![
-            row(Table::SetAside, block.as_bytes().to_vec(), &aside),
+            schema_row(Table::SetAside, block.as_bytes().to_vec(), &aside),
             Row {
                 table: Table::OpenEdits,
                 key: block.as_bytes().to_vec(),
@@ -2659,7 +2662,7 @@ impl Refs {
         entry.kept = None;
         let aside = aside.clone();
         drop(state);
-        self.write(vec![row(
+        self.write(vec![schema_row(
             Table::SetAside,
             block.as_bytes().to_vec(),
             &aside,
