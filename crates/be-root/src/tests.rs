@@ -70,13 +70,13 @@ enum Entry {
 }
 
 thread_local! {
-    /// The block stack's view the root was shown last, which says what its menu offers.
-    static SHOWN: std::cell::RefCell<be_wasm_root_api::CoreView> =
-        std::cell::RefCell::new(be_wasm_root_api::CoreView::default());
+    /// The view the root was shown last, which says what its menu offers.
+    static SHOWN: std::cell::RefCell<be_wasm_root_api::HostView> =
+        std::cell::RefCell::new(be_wasm_root_api::HostView::default());
 }
 
-/// Shows the root `view` as its host's block stack would, keeping it for `menu`.
-fn show_core(root: &mut Root, view: be_wasm_root_api::CoreView) {
+/// Shows the root `view` as its host and its block stack would, keeping it for `menu`.
+fn show_core(root: &mut Root, view: be_wasm_root_api::HostView) {
     SHOWN.with(|shown| *shown.borrow_mut() = view.clone());
     root.show_core(view);
 }
@@ -88,18 +88,18 @@ fn offered() -> Vec<Option<Entry>> {
     SHOWN.with(|shown| {
         let view = shown.borrow();
         let mut rows = vec![None];
-        if !view.unsent.is_empty() {
+        if !view.stack.unsent.is_empty() {
             rows.push(Some(Entry::Unsent));
         }
-        if view.escrow_warning.is_some() {
+        if view.stack.escrow_warning.is_some() {
             rows.push(None);
         }
         rows.extend(view.hosting.iter().map(|_| None));
         rows.extend([Some(Entry::Contacts), Some(Entry::ShareLink)]);
-        if view.company {
+        if view.stack.company {
             rows.push(Some(Entry::Invite));
         }
-        if view.administrator {
+        if view.stack.administrator {
             rows.extend([Some(Entry::Members), Some(Entry::Invitations)]);
         }
         rows.extend(
@@ -326,7 +326,7 @@ fn menu_button() -> be_lib_geometry::Pos2 {
 
 /// Opens the root's menu with a press of its button, then picks `entry` from it with the
 /// keyboard, as a person may, answering what it asked of the block stack.
-fn menu(root: &mut Root, time: &mut u64, entry: Entry) -> Vec<be_wasm_root_api::CoreCommand> {
+fn menu(root: &mut Root, time: &mut u64, entry: Entry) -> Vec<Asked> {
     let at = offered()
         .iter()
         .position(|offered| *offered == Some(entry))
@@ -350,7 +350,23 @@ fn menu(root: &mut Root, time: &mut u64, entry: Entry) -> Vec<be_wasm_root_api::
             be_lib_ui_types::Modifiers::NONE,
         ),
     );
-    root.take_core_commands()
+    taken(root)
+}
+
+/// What the root asked of its host: of the block stack (`host.ask-core`) or of the host itself
+/// (`host.ask-host`).
+#[derive(Debug)]
+enum Asked {
+    Core(be_wasm_root_api::CoreCommand),
+    Host(be_wasm_root_api::HostCommand),
+}
+
+/// What the root asked of its host since this was last called: what it asked of the block
+/// stack, then what it asked of the host itself, as the host takes them in a frame.
+fn taken(root: &mut Root) -> Vec<Asked> {
+    let core = root.take_core_commands().into_iter().map(Asked::Core);
+    let host = root.take_host_commands().into_iter().map(Asked::Host);
+    core.chain(host).collect()
 }
 
 /// What the root paints its menu with, a few frames from `*time` on.

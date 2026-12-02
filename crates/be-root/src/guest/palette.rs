@@ -46,8 +46,10 @@ enum Run {
     },
     /// Opens the block (quick open).
     Open(OpenableBlock),
-    /// Asks the host to do one of its own (`host.ask-core`), the command this makes.
+    /// Asks the block stack to do one of its own (`host.ask-core`), the command this makes.
     Core(fn() -> CoreCommand),
+    /// Asks the host to do one of its own (`host.ask-host`), the command this makes.
+    Host(fn() -> HostCommand),
 }
 
 /// Quick open while the palette shows it: what is typed, the rows it shows, the editor it was
@@ -289,9 +291,9 @@ impl Root {
         // A session shows once nothing is waited for and one is chosen (`settle_session`).
         let shown = {
             let core = self.core.borrow();
-            core.waits_for.is_none() && core.showing.is_some()
+            waits_for(&core).is_none() && core.showing.is_some()
         };
-        let row = |id: &str, title: &str, glyph, enabled: bool, command: fn() -> CoreCommand| Row {
+        let row = |id: &str, title: &str, glyph, enabled: bool, run: Run| Row {
             item: PaletteItem {
                 key: format!("host/{id}"),
                 title: title.to_owned(),
@@ -300,7 +302,7 @@ impl Root {
                 disabled: !enabled,
                 ..PaletteItem::default()
             },
-            run: Run::Core(command),
+            run,
             block: None,
         };
         let mut rows = vec![
@@ -309,14 +311,14 @@ impl Root {
                 "Switch account",
                 beui::icons::ICON_USERS,
                 shown,
-                || CoreCommand::SwitchAccount,
+                Run::Core(|| CoreCommand::SwitchAccount),
             ),
             row(
                 "host.theme",
                 "Switch between system, light and dark theme",
                 beui::icons::ICON_SUN_MOON,
                 true,
-                || CoreCommand::CycleTheme,
+                Run::Host(|| HostCommand::CycleTheme),
             ),
         ];
         rows.sort_by_key(|row| row.item.disabled);
@@ -415,6 +417,7 @@ impl Root {
                         },
                         Run::Open(block) => Run::Open(block.clone()),
                         Run::Core(command) => Run::Core(*command),
+                        Run::Host(command) => Run::Host(*command),
                     },
                 )),
                 (None, true) => Some(None),
@@ -446,8 +449,10 @@ impl Root {
         if let Some((app, screen, id)) = action {
             app.run_action(screen, id);
         }
-        if let Some(Run::Core(command)) = &run {
-            ask_core(command());
+        match &run {
+            Some(Run::Core(command)) => ask_core(command()),
+            Some(Run::Host(command)) => ask_host(command()),
+            _ => {}
         }
         // The block chosen opens as the editor that asked for quick open asked to.
         if let Some(Run::Open(block)) = run {

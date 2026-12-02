@@ -4,7 +4,7 @@ use be_lib_ui_types::input::{ImeEvent, Input};
 use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_root_api::{
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView,
-    Leaving, SecretCommand, ShareAccess, ShareLinksArea, SharePreview,
+    HostView, Leaving, SecretCommand, ShareAccess, ShareLinksArea, SharePreview,
 };
 
 use super::*;
@@ -13,11 +13,7 @@ const NOTES: [u8; 16] = [5; 16];
 const GRACE: [u8; 16] = [2; 16];
 
 /// Hands the root `events` and draws a few frames, answering what it asked of the block stack.
-fn asks(
-    root: &mut Root,
-    time: &mut u64,
-    events: Vec<be_lib_ui_types::input::Timed>,
-) -> Vec<CoreCommand> {
+fn asks(root: &mut Root, time: &mut u64, events: Vec<be_lib_ui_types::input::Timed>) -> Vec<Asked> {
     if !events.is_empty() {
         root.input(None, be_lib_ui_types::input::encode(&events))
             .expect("the root takes input");
@@ -26,7 +22,7 @@ fn asks(
         *time += 1;
         step(root, *time);
     }
-    root.take_core_commands()
+    taken(root)
 }
 
 fn key(key: Key) -> Vec<be_lib_ui_types::input::Timed> {
@@ -55,62 +51,71 @@ fn shows_dialog(root: &mut Root, time: &mut u64) -> bool {
     layer_of(&step(root, *time), DIALOG_LAYER).is_some()
 }
 
-fn leaving(busy: bool) -> CoreView {
-    CoreView {
-        leaving: Some(Leaving {
-            block: NOTES,
-            name: "Notes".to_owned(),
-            within: Some("Projects".to_owned()),
-            busy,
-            refused: None,
-        }),
-        ..CoreView::default()
-    }
-}
-
-fn contacts(offered: Option<ContactCard>) -> CoreView {
-    CoreView {
-        contacts: ContactsArea {
-            contacts: vec![
-                ContactRow {
-                    account: GRACE,
-                    name: "Grace".to_owned(),
-                    email: "grace@example.com".to_owned(),
-                    verified: true,
-                    mismatch: None,
-                },
-                ContactRow {
-                    account: [3; 16],
-                    name: "Lin".to_owned(),
-                    email: String::new(),
-                    verified: true,
-                    mismatch: Some(ContactMismatch::Older),
-                },
-            ],
-            offered,
-            connected: None,
-            busy: false,
-            error: None,
+fn leaving(busy: bool) -> HostView {
+    HostView {
+        stack: CoreView {
+            leaving: Some(Leaving {
+                block: NOTES,
+                name: "Notes".to_owned(),
+                within: Some("Projects".to_owned()),
+                busy,
+                refused: None,
+            }),
+            ..CoreView::default()
         },
-        ..CoreView::default()
+        ..HostView::default()
     }
 }
 
-fn shared(offered: bool) -> CoreView {
+fn contacts(offered: Option<ContactCard>) -> HostView {
+    HostView {
+        stack: CoreView {
+            contacts: ContactsArea {
+                contacts: vec![
+                    ContactRow {
+                        account: GRACE,
+                        name: "Grace".to_owned(),
+                        email: "grace@example.com".to_owned(),
+                        verified: true,
+                        mismatch: None,
+                    },
+                    ContactRow {
+                        account: [3; 16],
+                        name: "Lin".to_owned(),
+                        email: String::new(),
+                        verified: true,
+                        mismatch: Some(ContactMismatch::Older),
+                    },
+                ],
+                offered,
+                connected: None,
+                busy: false,
+                error: None,
+            },
+            ..CoreView::default()
+        },
+        ..HostView::default()
+    }
+}
+
+fn shared(offered: bool) -> HostView {
     let preview = SharePreview {
         name: "Garden plan".to_owned(),
         organization: "Looms".to_owned(),
         access: ShareAccess::Edit,
         guest: true,
     };
-    CoreView {
-        share_links: ShareLinksArea {
-            offered: offered.then(|| preview.clone()),
-            opened: (!offered).then_some(preview),
-            busy: false,
-            error: None,
+    HostView {
+        stack: CoreView {
+            share_links: ShareLinksArea {
+                offered: offered.then(|| preview.clone()),
+                opened: (!offered).then_some(preview),
+                busy: false,
+                error: None,
+            },
+            ..CoreView::default()
         },
-        ..CoreView::default()
+        ..HostView::default()
     }
 }
 
@@ -129,12 +134,15 @@ fn a_root_asks_before_leaving_a_block_and_opens_its_hosts_contact_and_share_link
     let _ = asks(&mut root, &mut time, key(Key::Tab));
     let commands = asks(&mut root, &mut time, key(Key::Enter));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ConfirmLeave(NOTES)]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::ConfirmLeave(NOTES))]
+        ),
         "Leave leaves it: {commands:?}"
     );
     show_core(&mut root, leaving(true));
     assert!(shows_dialog(&mut root, &mut time), "it stays while leaving");
-    show_core(&mut root, CoreView::default());
+    show_core(&mut root, HostView::default());
     let commands = asks(&mut root, &mut time, Vec::new());
     assert!(
         commands.is_empty(),
@@ -145,16 +153,19 @@ fn a_root_asks_before_leaving_a_block_and_opens_its_hosts_contact_and_share_link
     let _ = asks(&mut root, &mut time, Vec::new());
     let commands = asks(&mut root, &mut time, key(Key::Escape));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::CancelLeave]),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::CancelLeave)]),
         "Escape stays: {commands:?}"
     );
-    show_core(&mut root, CoreView::default());
+    show_core(&mut root, HostView::default());
     let _ = asks(&mut root, &mut time, Vec::new());
 
     // F12 opens the contacts afresh; New link makes a contact link, which comes back once.
     let commands = menu(&mut root, &mut time, Entry::Contacts);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ForgetContactLink]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::ForgetContactLink)]
+        ),
         "opening them starts afresh: {commands:?}"
     );
     show_core(&mut root, contacts(None));
@@ -199,12 +210,18 @@ fn a_root_asks_before_leaving_a_block_and_opens_its_hosts_contact_and_share_link
     );
     let commands = asks(&mut root, &mut time, click(pos2(516.0, 332.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::AcceptContact]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::AcceptContact)]
+        ),
         "Connect connects: {commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(425.0, 332.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ForgetContactLink]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::ForgetContactLink)]
+        ),
         "Cancel puts it aside: {commands:?}"
     );
 
@@ -219,7 +236,10 @@ fn a_root_asks_before_leaving_a_block_and_opens_its_hosts_contact_and_share_link
     );
     let commands = asks(&mut root, &mut time, click(pos2(516.0, 340.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::RemoveContact(GRACE)]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::RemoveContact(GRACE))]
+        ),
         "Remove removes them: {commands:?}"
     );
     let _ = asks(&mut root, &mut time, key(Key::Escape));
@@ -227,7 +247,10 @@ fn a_root_asks_before_leaving_a_block_and_opens_its_hosts_contact_and_share_link
     // F8 opens a share link: the pasted link crosses as typed, inside the command alone.
     let commands = menu(&mut root, &mut time, Entry::ShareLink);
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ForgetShareLink]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::ForgetShareLink)]
+        ),
         "opening it starts afresh: {commands:?}"
     );
     let _ = asks(
@@ -237,7 +260,7 @@ fn a_root_asks_before_leaving_a_block_and_opens_its_hosts_contact_and_share_link
     );
     let commands = asks(&mut root, &mut time, key(Key::Enter));
     match commands.as_slice() {
-        [CoreCommand::OpenShareLink(link)] => {
+        [Asked::Core(CoreCommand::OpenShareLink(link))] => {
             assert_eq!(link.as_bytes(), b"https://example.com/share#s3cret");
         }
         other => panic!("Open opens the link: {other:?}"),
@@ -249,7 +272,10 @@ fn a_root_asks_before_leaving_a_block_and_opens_its_hosts_contact_and_share_link
     );
     let commands = asks(&mut root, &mut time, key(Key::Enter));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::AcceptShareLink]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::AcceptShareLink)]
+        ),
         "Open it opens what it shares: {commands:?}"
     );
     show_core(&mut root, shared(false));

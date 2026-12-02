@@ -153,7 +153,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `start` with the account, the staged apps and their type modules' session tags, `stop`,
   which answers once what open blocks held is kept, the `saving` watch, and `core` and
   `ask-core` for its accounts, which it keeps in its own `/data/accounts.sqlite3` with the
-  `accounts::Book` be-host keeps its own in, apart from be-host's until 5f hands those over),
+  `accounts::Book` be-host keeps its own in, apart from be-host's until 5g hands those over,
+  and `make-secret`),
   whose `types` `be3:root` shares. The input remapper runs on
   `be_wasm_host::sandbox` (guides/desktop/login_session.md, Input remaps). In
   the browser the same `Server` answers an app from be-wasm-sandbox-host's `web`
@@ -257,18 +258,21 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   watch of whether the person's changes are saved (unsaved, the saves finished,
   the changes not yet sent, the sync's state; `Root::show_saving`), apart from
   anything slower since it moves at the rate the person types. The rest of
-  the block stack's state is one watch, `host.core`, a `core-view` with a field
-  per area (`unsent`, the blocks whose changes could not be sent, and why, as
-  data the root words; what the stack waits for the person to do, `waits-for`;
-  the accounts, the sign-in in progress and why one failed; the organizations
-  and the invitation opened; the sessions and profiles; `Root::show_core`), and
-  one call, `host.ask-core(core-command)`, a case per request of an area
-  (restoring or discarding unsent changes; opening, forgetting and adding
-  accounts and the browser sign-in; listing, opening, creating and joining
-  organizations; choosing and making sessions and profiles; the invitations,
-  members and agents; contacts, share links and leaving a block; recovery,
-  unlocking, pairing and the stack's failure;
-  `Root::take_core_commands`). A secret the host hands the person (an
+  the block stack's state is one watch, `host.core`, a `host-view`: the stack's `core-view`
+  (`stack`, defined by `be3:stack`), with a field per area (`unsent`, the blocks whose changes
+  could not be sent, and why, as data the root words; what the stack waits for the person to
+  do, `waits-for`; the accounts, the sign-in in progress and why one failed; the organizations
+  and the invitation opened), and beside it what only the host knows: its failure, whether the
+  person is choosing a session, the sessions and profiles, the discard it asks about, the
+  blocks it hosts, the block it shows, its About and whether it closes (`Root::show_core`).
+  One call, `host.ask-core(core-command)`, takes a case per request of a stack's area
+  (restoring or discarding unsent changes; opening, forgetting and adding accounts; listing,
+  opening, creating and joining organizations; the invitations, members and agents; contacts,
+  share links and leaving a block; recovery, unlocking and pairing;
+  `Root::take_core_commands`), and another, `host.ask-host(host-command)`, the host's own
+  (sessions and profiles, the theme, switching organization and its discard, hosting,
+  restarting, closing, the inspector, opening the sign-in page; `Root::take_host_commands`).
+  A secret the host hands the person (an
   invitation's link, a new agent's credentials, the recovery phrase, a
   pairing code) comes from a call of its own,
   `host.make-secret`, answered

@@ -3365,39 +3365,40 @@ Each step lands on its own.
          (`stack_views`, a root's areas), the `UiCommand`s it hands the state
          (`stack_command`) and what it does when the state asks (`hear_stack`); none of those
          is in the crate, which holds no `ui` type and no `be3:root` area, by construction.
-       - Left for 5f4: `root/block_stack.rs`'s `view` and `commands`. They read be-host's own
-         view of the core (`HostCore::view`) and send `UiCommand`s, so they move as the stack's
-         state answers `core-view` and `core-command` itself, sharing its commands with
-         `stack_command` and `HostCore::command`.
+       - `root/block_stack.rs`'s `view` and `commands`, which read be-host's own view of the
+         core (`HostCore::view`) and sent `UiCommand`s, moved in 5f4b.
      - 5f4. `be3:stack`'s `core-view`, `core-command` and `make-secret` take `be3:root`'s shapes,
        defined in `be3:stack/types` as 5e2c did the editor calls', and the stack's instance
-       answers them from that crate; be-host's accounts are handed over to the instance's
-       `/data`. In slices:
+       answers them from that crate. In slices:
        - 5f4a. The core's types (`core-view` and its areas, `core-command`, `secret-command`,
          `core-secret`) move from `be3:root`'s `host` into `be3:stack/types`, which `be3:root`
          uses, replacing `be3:stack`'s own smaller `core-view` and `core-command`; `be3:stack`
-         gains `make-secret`. The stack's instance answers what its `accounts::Book` knows, as
-         before, and no secret yet.
-       - 5f4b. be-host-core answers them from `StackState`: the core's view of what only the
-         stack knows (`StackState::core_view`, given what the host adds: its sessions and
-         profiles, its About, whether it can close, the block it shows), and its commands
-         (`StackState::core_command`, handing back those only the host does), which
-         `stack_command` and `HostCore::command` share; root/block_stack.rs keeps the host's
-         part.
-         - Built: `core_view.rs` and `core_command.rs` in be-host-core. `core_view` fills all
-           but the host's parts (`sessions`, `discarding`, `failure`, `hosting`, `showing`,
-           `about`, `can_close`), which root/block_stack.rs's `view` adds; the areas of
-           contacts, invitations, members and share links are their state's `root_area`.
-           `StackState::waits_for` is the screen `HostCore::view` shows too. `core_command`
-           hands back the host's commands (sessions and profiles, the theme, the discards it
-           asks about, hosting, restarting, closing, the inspector), which root/block_stack.rs's
-           `host_command` turns into `UiCommand`s; the stack's own are `StackState` methods
-           that `stack_command` calls as well.
+         gains `make-secret`. What only the host knows stays in `be3:root`, which the stack's
+         instance could not answer once the root spawns it (5g): its `host-view` holds the
+         stack's `core-view` (`stack`) beside the host's failure, whether the person is choosing
+         a session, the sessions and profiles (the host's settings), the discard it asks about,
+         the blocks it hosts, the block it shows (`showing`, the host's as the sessions are),
+         its About and whether it can close; its `ask-host` takes the host's own commands
+         (`host-command`: the theme, the sessions and profiles, switching organization and the
+         discard it asks about, stopping hosting, restarting, deleting the database, quitting,
+         closing, the inspector, and opening the sign-in page until 5f5 has the stack ask the
+         root to open pages). `core-wait` loses `session` and `failure`, the host's waits. The
+         stack's instance answers what its `accounts::Book` knows, as before, and no secret yet.
+       - 5f4b. be-host-core answers them from `StackState`, with no host inputs: the core's
+         view (`StackState::core_view`) and its commands (`StackState::core_command`), which
+         `stack_command` shares; root/block_stack.rs adds the host's view beside it and does
+         `ask-host` as be-host's own UI's `UiCommand`s.
+         - Built: `core_view.rs` and `core_command.rs` in be-host-core. The areas of contacts,
+           invitations, members and share links are their state's `root_area`.
+           `StackState::waits_for` is what `HostCore::view`'s screen waits for too, after the
+           host's failure and before choosing a session. The stack's commands are `StackState`
+           methods that `stack_command` calls as well.
        - 5f4c. The stack's instance answers `core`, `ask-core` and `make-secret` from
          be-host-core's `StackState`, handed in as `Editors` is (be-host-stack cannot link
-         be-host-core), in place of its `accounts::Book`.
-       - 5f4d. be-host hands its `accounts.sqlite3` to the instance's `/data` when it spawns
-         the stack, which keeps them from then on.
+         be-host-core), in place of its `accounts::Book`. A test has `make-secret` through the
+         instance make a secret, hand it over and let go of it.
+       - Handing be-host's accounts to the instance is 5g's: before it, be-host's `StackState`
+         keeps `accounts.sqlite3` open, so the instance holding it too would make two writers.
      - 5f5. The host-applied settings and what the stack shows cross from the stack to the
        root and on to the host's own capabilities.
    - 5g. The root spawns the stack: be-root spawns `be-host-stack-instance` at start with its grants and talks
@@ -3410,6 +3411,15 @@ Each step lands on its own.
      be-host's `src/root*.rs` and its host tests, so it waits for the root to be the default
      (4g7g2). The web's `?root=` spawns the same instance in a worker (5b) in place of
      `be-worker.js`'s stack.
+     - be-host under `--root`, opening no `AccountStore`, hands its `accounts.sqlite3` to the
+       stack's directory before it spawns the instance, while it holds the data directory's
+       lock: one rename of the database with its `-wal` and `-shm`, under the data directory,
+       so it is never copied or half moved. A stack directory that already holds accounts keeps
+       them, and be-host's are left where they are and not opened (the instance's moved there
+       earlier, or were made there). The stack's directory is the host's alone, never granted
+       to another app: it holds the account's identity secrets. The web has no grants yet, so
+       its worker keeps the accounts in its host state as now until its instance is spawned
+       with a directory of its own.
    - 5h. Smaller updates. Within the instance, the reader reads the worker's `Seen` on its own
      thread, so the postcard handover and its diff (`seen::publish`, `Handover`) go for the
      guest and only native be-host keeps them until step 7. Across to the root, `core-view` is

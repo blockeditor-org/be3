@@ -2,8 +2,9 @@ use crate::{ONBOARDING_LAYER, ONBOARDING_SURFACE};
 use be_lib_geometry::pos2;
 use be_lib_ui_types::input::{ImeEvent, Input};
 use be_wasm_root_api::{
-    AccountRow, CoreCommand, CoreView, CoreWait, Invitation, OrganizationRow, OrganizationsArea,
-    OrganizationsListed, ProfileRow, SessionKind, SessionRow, SessionsArea,
+    AccountRow, CoreCommand, CoreView, CoreWait, HostCommand, HostView, Invitation,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, ProfileRow, SessionKind, SessionRow,
+    SessionsArea,
 };
 
 use super::*;
@@ -14,25 +15,28 @@ const DESKTOP: [u8; 16] = [3; 16];
 const NOTEBOOK: [u8; 16] = [4; 16];
 
 /// The block stack's view while it waits for an organization.
-fn organizations(listed: OrganizationsListed, joining: Option<Invitation>) -> CoreView {
-    CoreView {
-        waits_for: Some(CoreWait::Organization),
-        accounts: vec![AccountRow {
-            key: "https://example.com\u{0}ada".to_owned(),
-            name: "Ada".to_owned(),
-            email: "ada@example.com".to_owned(),
-            server: Some("https://example.com".to_owned()),
-            has_last_organization: true,
-            current: true,
-            organizations: Vec::new(),
-        }],
-        organizations: OrganizationsArea {
-            listed,
-            joining,
-            busy: false,
-            error: None,
+fn organizations(listed: OrganizationsListed, joining: Option<Invitation>) -> HostView {
+    HostView {
+        stack: CoreView {
+            waits_for: Some(CoreWait::Organization),
+            accounts: vec![AccountRow {
+                key: "https://example.com\u{0}ada".to_owned(),
+                name: "Ada".to_owned(),
+                email: "ada@example.com".to_owned(),
+                server: Some("https://example.com".to_owned()),
+                has_last_organization: true,
+                current: true,
+                organizations: Vec::new(),
+            }],
+            organizations: OrganizationsArea {
+                listed,
+                joining,
+                busy: false,
+                error: None,
+            },
+            ..CoreView::default()
         },
-        ..CoreView::default()
+        ..HostView::default()
     }
 }
 
@@ -50,10 +54,9 @@ fn listed() -> OrganizationsListed {
 }
 
 /// The block stack's view while it waits for a session.
-fn sessions() -> CoreView {
-    CoreView {
-        waits_for: Some(CoreWait::Session),
-        organization: Some("Analytical Engines".to_owned()),
+fn sessions() -> HostView {
+    HostView {
+        choosing_session: true,
         sessions: SessionsArea {
             loaded: true,
             sessions: vec![
@@ -87,16 +90,16 @@ fn sessions() -> CoreView {
                 current: true,
             }],
         },
-        ..CoreView::default()
+        stack: CoreView {
+            organization: Some("Analytical Engines".to_owned()),
+            ..CoreView::default()
+        },
+        ..HostView::default()
     }
 }
 
 /// Hands the root `events` and draws a few frames, answering what it asked of the block stack.
-fn asks(
-    root: &mut Root,
-    time: &mut u64,
-    events: Vec<be_lib_ui_types::input::Timed>,
-) -> Vec<CoreCommand> {
+fn asks(root: &mut Root, time: &mut u64, events: Vec<be_lib_ui_types::input::Timed>) -> Vec<Asked> {
     if !events.is_empty() {
         root.input(None, be_lib_ui_types::input::encode(&events))
             .expect("the root takes input");
@@ -105,7 +108,7 @@ fn asks(
         *time += 1;
         step(root, *time);
     }
-    root.take_core_commands()
+    taken(root)
 }
 
 /// `text` committed through the input method into the focused field.
@@ -155,13 +158,19 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     assert!(
         matches!(
             commands.as_slice(),
-            [CoreCommand::OpenOrganization(ENGINES)]
+            [Asked::Core(CoreCommand::OpenOrganization(ENGINES))]
         ),
         "Open opens the organization: {commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(597.0, 254.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ChooseSessionIn(LOOMS)]),
+        matches!(
+            commands.as_slice(),
+            [
+                Asked::Core(CoreCommand::OpenOrganization(LOOMS)),
+                Asked::Host(HostCommand::ChooseSession)
+            ]
+        ),
         "Sessions opens it choosing a session: {commands:?}"
     );
 
@@ -170,7 +179,7 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     let _ = asks(&mut root, &mut time, typed("Lovelace Ltd"));
     let commands = asks(&mut root, &mut time, click(pos2(575.0, 427.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::CreateOrganization(name)] if name == "Lovelace Ltd"),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::CreateOrganization(name))] if name == "Lovelace Ltd"),
         "Create creates it: {commands:?}"
     );
 
@@ -183,7 +192,7 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     );
     let commands = asks(&mut root, &mut time, click(pos2(579.0, 351.0)));
     match commands.as_slice() {
-        [CoreCommand::OpenInvitation(link)] => assert_eq!(
+        [Asked::Core(CoreCommand::OpenInvitation(link))] => assert_eq!(
             link.as_bytes(),
             b"https://example.com/invite#code",
             "the link is handed over as typed"
@@ -210,12 +219,12 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     );
     let commands = asks(&mut root, &mut time, click(pos2(567.0, 345.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::JoinInvited]),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::JoinInvited)]),
         "Join joins it: {commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(490.0, 345.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::CancelJoin]),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::CancelJoin)]),
         "Cancel puts it aside: {commands:?}"
     );
 
@@ -227,7 +236,10 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     );
     let commands = asks(&mut root, &mut time, click(pos2(409.0, 226.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ReloadOrganizations]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::ReloadOrganizations)]
+        ),
         "Retry lists them again: {commands:?}"
     );
 
@@ -239,17 +251,26 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     );
     let commands = asks(&mut root, &mut time, click(pos2(400.0, 295.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::OpenSession([5, ..])]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Host(HostCommand::OpenSession([5, ..]))]
+        ),
         "a session opens: {commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(282.0, 339.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::NewSession(DESKTOP)]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Host(HostCommand::NewSession(DESKTOP))]
+        ),
         "a new session is of this device's type: {commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(400.0, 131.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::UseProfile([7, ..])]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Host(HostCommand::UseProfile([7, ..]))]
+        ),
         "a profile is used: {commands:?}"
     );
 
@@ -258,12 +279,15 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     assert!(commands.is_empty(), "{commands:?}");
     let commands = asks(&mut root, &mut time, click(pos2(400.0, 339.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::OpenSession([6, ..])]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Host(HostCommand::OpenSession([6, ..]))]
+        ),
         "a session of another type shows, and opens: {commands:?}"
     );
 
     // Once an organization's blocks are open, nothing waits.
-    show_core(&mut root, CoreView::default());
+    show_core(&mut root, HostView::default());
     until(
         &mut root,
         &mut time,

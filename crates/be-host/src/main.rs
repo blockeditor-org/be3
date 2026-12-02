@@ -3603,17 +3603,14 @@ impl HostCore {
 
     fn view(&self) -> HostUi {
         use be_host_core::core_view::CoreWait;
-        let screen = match self
-            .stack
-            .waits_for(self.error.is_some(), self.choosing_session)
-        {
-            Some(CoreWait::Failure) => ui::Screen::Error,
-            Some(CoreWait::Account) => ui::Screen::Accounts,
-            Some(CoreWait::Recovery) => ui::Screen::Recovery,
-            Some(CoreWait::Unlock) => ui::Screen::Unlock,
-            Some(CoreWait::Organization) => ui::Screen::Organizations,
-            Some(CoreWait::Session) => ui::Screen::Sessions,
-            None => ui::Screen::Organization,
+        let screen = match (&self.error, self.stack.waits_for()) {
+            (Some(_), _) => ui::Screen::Error,
+            (None, Some(CoreWait::Account)) => ui::Screen::Accounts,
+            (None, Some(CoreWait::Recovery)) => ui::Screen::Recovery,
+            (None, Some(CoreWait::Unlock)) => ui::Screen::Unlock,
+            (None, Some(CoreWait::Organization)) => ui::Screen::Organizations,
+            (None, None) if self.choosing_session => ui::Screen::Sessions,
+            (None, None) => ui::Screen::Organization,
         };
         let be_status = be_host_stack::status();
         let sync = match screen {

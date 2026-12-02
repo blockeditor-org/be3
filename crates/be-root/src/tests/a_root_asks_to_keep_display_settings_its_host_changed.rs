@@ -281,11 +281,12 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         closed.ime.is_none(),
         "no field has the focus: the share link dialog is gone"
     );
-    let commands = root.take_core_commands();
+    let commands = taken(&mut root);
     assert!(
-        !commands
-            .iter()
-            .any(|command| matches!(command, be_wasm_root_api::CoreCommand::OpenShareLink(_))),
+        !commands.iter().any(|command| matches!(
+            command,
+            Asked::Core(be_wasm_root_api::CoreCommand::OpenShareLink(_))
+        )),
         "replaced, the dialog opened no link: {commands:?}"
     );
     let _ = menu(&mut root, &mut time, Entry::ShareLink);

@@ -140,22 +140,20 @@ interface types {
     }
 
     /// What the block stack waits for the person to do before it opens an
-    /// organization's blocks.
+    /// organization's blocks. A host adds its own waits: for the person to
+    /// choose a session, and to decide what to do after it failed
+    /// (`be3:root`'s `host-view`).
     enum core-wait {
         /// Open or add an account.
         account,
         /// Choose, join or create an organization.
         organization,
-        /// Choose a session in the organization.
-        session,
         /// Write down the account's recovery phrase and confirm some of its
         /// words, which it needs before its keys are kept.
         recovery,
         /// Unlock the account's keys on this device: with the recovery phrase,
         /// or by pairing with a device that holds them.
         unlock,
-        /// Decide what to do after the block stack failed (`failure`).
-        failure,
     }
 
     /// An organization the account belongs to.
@@ -199,45 +197,6 @@ interface types {
         error: option<string>,
     }
 
-    /// A session of the organization: the blocks the person had open, as
-    /// they left them.
-    record session-row {
-        id: uuid,
-        name: string,
-        /// The type of session it is, which the editor it opens in names.
-        session-type: block-type-id,
-        /// Whether it is the session the person used last.
-        current: bool,
-    }
-
-    /// A type a new session can be, with its name.
-    record session-kind {
-        id: block-type-id,
-        name: string,
-    }
-
-    /// A profile: which settings this device uses.
-    record profile-row {
-        id: uuid,
-        name: string,
-        /// Whether this device uses it now.
-        current: bool,
-    }
-
-    /// The organization's sessions and this device's profiles.
-    record sessions-area {
-        /// Whether the sessions and profiles are read yet.
-        loaded: bool,
-        /// The organization's sessions, of every type.
-        sessions: list<session-row>,
-        /// The types a new session can be.
-        session-kinds: list<session-kind>,
-        /// The type of session this device opens, which a new session is
-        /// unless the person picks another.
-        session-type: block-type-id,
-        profiles: list<profile-row>,
-    }
-
     /// An account whose sign-in ended, which the person signs in to again.
     record reauthenticating {
         /// The account's key, which `forget-account` names it by.
@@ -247,15 +206,6 @@ interface types {
         busy: bool,
         /// Why signing in again failed, in words.
         error: option<string>,
-    }
-
-    /// What discarding the changes not saved to this device yet would be for,
-    /// which the host asks the person to confirm before it does it.
-    enum discard-reason {
-        /// Switching organizations.
-        switch-organization,
-        /// Closing the host.
-        close,
     }
 
     /// How an invitation into the organization stands.
@@ -498,15 +448,6 @@ interface types {
         code: password,
     }
 
-    /// The block stack failed and cannot go on as it is.
-    record core-failure {
-        /// What failed, in words.
-        message: string,
-        /// How many changes are not saved, which deleting this device's copy
-        /// of the blocks loses.
-        unsaved: u32,
-    }
-
     /// A secret the host hands the person once, as the answer to the command
     /// that made it, never in `core-view`: the root holds it only while it
     /// shows it.
@@ -545,14 +486,9 @@ interface types {
         account-error: option<string>,
         /// The account's organizations.
         organizations: organizations-area,
-        /// The organization's sessions.
-        sessions: sessions-area,
         /// An account whose sign-in ended, while the host asks the person to
         /// sign in to it again.
         reauthenticating: option<reauthenticating>,
-        /// What discarding unsaved changes would be for, while the host asks
-        /// the person to confirm it.
-        discarding: option<discard-reason>,
         /// The organization's invitations.
         invitations: invitations-area,
         /// The organization's members.
@@ -571,8 +507,6 @@ interface types {
         unlock: unlock-area,
         /// Other devices asking to pair with this one, oldest first.
         pairing: list<pairing-request>,
-        /// The block stack's failure, while it has failed.
-        failure: option<core-failure>,
         /// The organization whose blocks are open, by name, while one is. Who
         /// is signed in is the account of `accounts` that is `current`.
         organization: option<string>,
@@ -589,29 +523,9 @@ interface types {
         /// it is not: the host's own reason, in its words, which the root
         /// shows as it is.
         escrow-warning: option<string>,
-        /// The blocks this device keeps hosting with no editor open, oldest
-        /// first.
-        hosting: list<hosted-block>,
         /// The server this build signs in to unless the person names another,
         /// which adding an account offers first.
         default-server: option<default-server>,
-        /// The block of the session this device shows, while the
-        /// organization's blocks are open: the root shows its editor
-        /// (`editor-of`), filling the window under its own UI.
-        showing: option<block-id>,
-        /// What the host is, as its About says it.
-        about: about-host,
-        /// Whether the person can close the host from its menu (`close`), as
-        /// they can but in a browser, which closes its tab instead.
-        can-close: bool,
-    }
-
-    /// What the host is, as its About says it.
-    record about-host {
-        /// Its version.
-        version: string,
-        /// The build it was made from.
-        build: string,
     }
 
     /// The server a build signs in to unless the person names another.
@@ -651,8 +565,6 @@ interface types {
         /// Add an account, which `signing-in` shows until it is added or
         /// fails, unless one is being added already.
         add-account(new-account),
-        /// Open the browser sign-in's page in the person's browser.
-        open-sign-in-page,
         /// Ask the server now whether the browser sign-in finished, rather
         /// than at its next turn.
         check-sign-in,
@@ -660,15 +572,10 @@ interface types {
         cancel-sign-in,
         /// Leave the account open for the accounts, keeping it on this device.
         switch-account,
-        /// Switch the host's theme to the next of following the system's, light and
-        /// dark, on this device.
-        cycle-theme,
         /// List the account's organizations again.
         reload-organizations,
         /// Open the organization, in the session the person used last.
         open-organization(organization-id),
-        /// Open the organization, choosing its session.
-        choose-session-in(organization-id),
         /// Create an organization of this name.
         create-organization(string),
         /// Open the invitation of the link the person pasted: a bearer
@@ -678,28 +585,9 @@ interface types {
         join-invited,
         /// Put the invitation opened aside.
         cancel-join,
-        /// Choose another session of the organization open.
-        choose-session,
-        /// Stop choosing a session, back in the one open.
-        close-sessions,
-        /// Open the session of this id.
-        open-session(uuid),
-        /// Open a new session of this type.
-        new-session(block-type-id),
-        /// Use the profile of this id on this device.
-        use-profile(uuid),
-        /// Make a new profile, and use it on this device.
-        new-profile,
         /// Sign in again to the account `reauthenticating` names, which
         /// `signing-in` shows until it is done.
         reauthenticate,
-        /// Choose another organization, which the host may first ask to
-        /// discard unsaved changes for (`discarding`).
-        switch-organization,
-        /// Discard the unsaved changes, and do what `discarding` named.
-        confirm-discard,
-        /// Keep the unsaved changes, and do nothing.
-        cancel-discard,
         /// List the organization's invitations.
         list-invitations,
         /// Revoke the invitation of this id.
@@ -744,8 +632,6 @@ interface types {
         confirm-recovery(password),
         /// Make a new recovery phrase in place of the one shown.
         new-recovery-phrase,
-        /// Stop hosting a block this device keeps hosting with no editor open.
-        stop-hosting(block-id),
         /// Keep the recovery phrase the account had, making no new one.
         cancel-recovery,
         /// Unlock the account's keys with its recovery phrase: a secret.
@@ -754,19 +640,6 @@ interface types {
         cancel-pairing,
         /// Approve a device's pairing request with the code it shows.
         approve-pairing(pairing-approval),
-        /// Start the block stack again after it failed.
-        restart,
-        /// Delete this device's copy of the blocks, losing the changes not
-        /// saved, after it failed: the root asks the person first.
-        delete-client-database,
-        /// Quit, after it failed.
-        exit,
-        /// Close the host, as its menu's Close be-host does: it asks about
-        /// changes not saved yet first, as it does when its window closes.
-        close,
-        /// Open the host's inspector over its window, as its menu's Inspector
-        /// does.
-        open-inspector,
     }
 
     /// What the person asked of the block stack that makes a secret the host
@@ -1051,11 +924,18 @@ interface stack {
     core: async func(seen: u64) -> core-view;
 
 
-    /// Does what the person asked; what it changed `core` shows.
+    /// Does what the person asked; what it changed `core` shows. It answers at once. A command
+    /// naming what the view no longer lists (it went while the person was asked) changes
+    /// nothing: a block, an account, a contact by its account, a pairing request by its id, or
+    /// a block to leave that `leaving` no longer names. A secret in it (`add-account`'s
+    /// gateway token, a pasted link, a recovery phrase) is zeroed once decoded.
     ask-core: async func(command: core-command);
 
     /// Makes the secret `command` asks for and hands it over once made, then lets go of it:
-    /// none if it cannot be made.
+    /// none if it cannot be made, why reaching `core`. Cancelled before the stack took it, it
+    /// is never made; a secret made once the caller no longer waits for it is lost for good,
+    /// and one that cannot be had again the stack undoes: an agent it just made it removes,
+    /// saying so in `agents`' error, and a pairing code it withdraws.
     make-secret: async func(command: secret-command) -> option<core-secret>;
 
     /// The editors the stack opens in apps the root spawned, which `be3:root`'s host opens with

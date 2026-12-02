@@ -161,12 +161,14 @@ struct Core<G> {
     /// and whether kept, until the host takes them: only answers to the round asked when the
     /// answer came.
     display_answers: Vec<(u64, bool)>,
-    /// What the block stack shows the person, which `host.core` answers.
-    core: be_wasm_root_api::CoreView,
+    /// What the host and its block stack show the person, which `host.core` answers.
+    core: be_wasm_root_api::HostView,
     /// The root's `host.core` calls waiting for it to change from what they saw.
-    core_watchers: Vec<Reply<be_wasm_root_api::CoreView>>,
+    core_watchers: Vec<Reply<be_wasm_root_api::HostView>>,
     /// What the root asked of the block stack (`host.ask-core`), until the host takes it.
     core_commands: Vec<be_wasm_root_api::CoreCommand>,
+    /// What the root asked of the host itself (`host.ask-host`), until the host takes it.
+    host_commands: Vec<be_wasm_root_api::HostCommand>,
     /// What the root asked to make a secret (`host.make-secret`), by the id the host answers it
     /// by, until the host takes it.
     secret_requests: Vec<(u64, be_wasm_root_api::SecretCommand)>,
@@ -358,12 +360,13 @@ impl<G: Inline> Core<G> {
             },
             display_watchers: Vec::new(),
             display_answers: Vec::new(),
-            core: be_wasm_root_api::CoreView {
+            core: be_wasm_root_api::HostView {
                 generation: 1,
-                ..be_wasm_root_api::CoreView::default()
+                ..be_wasm_root_api::HostView::default()
             },
             core_watchers: Vec::new(),
             core_commands: Vec::new(),
+            host_commands: Vec::new(),
             secret_requests: Vec::new(),
             secret_replies: Vec::new(),
             next_secret: 1,
@@ -650,16 +653,16 @@ impl<G: Inline> Core<G> {
     /// Shows the root what the block stack shows the person (`host.core`), in place of what it
     /// showed: `shown`'s generation is the host's to count, so it is ignored. Answers whether a
     /// root's call waited for it.
-    fn show_core(&mut self, shown: be_wasm_root_api::CoreView) -> bool {
+    fn show_core(&mut self, shown: be_wasm_root_api::HostView) -> bool {
         let generation = self.core.generation;
-        if (be_wasm_root_api::CoreView {
+        if (be_wasm_root_api::HostView {
             generation,
             ..shown.clone()
         }) == self.core
         {
             return false;
         }
-        self.core = be_wasm_root_api::CoreView {
+        self.core = be_wasm_root_api::HostView {
             generation: generation + 1,
             ..shown
         };
@@ -674,6 +677,11 @@ impl<G: Inline> Core<G> {
     /// What the root asked of the block stack since the last call, oldest first.
     fn take_core_commands(&mut self) -> Vec<be_wasm_root_api::CoreCommand> {
         std::mem::take(&mut self.core_commands)
+    }
+
+    /// What the root asked of the host itself since the last call, oldest first.
+    fn take_host_commands(&mut self) -> Vec<be_wasm_root_api::HostCommand> {
+        std::mem::take(&mut self.host_commands)
     }
 
     /// What the root asked to make a secret since the last call, oldest first, each by the id
@@ -1278,6 +1286,10 @@ impl<G: Inline> Core<G> {
             }
             embed::Call::Host(embed::host::Call::AskCore { command, reply }) => {
                 self.core_commands.push(command);
+                reply.send(&mut self.connection, &());
+            }
+            embed::Call::Host(embed::host::Call::AskHost { command, reply }) => {
+                self.host_commands.push(command);
                 reply.send(&mut self.connection, &());
             }
             embed::Call::Host(embed::host::Call::MakeSecret { command, reply }) => {

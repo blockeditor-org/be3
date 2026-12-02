@@ -26,7 +26,7 @@ use beui::{Align, NodeId, TextAlign};
 
 use be_wasm_root_api::ShownBlock;
 
-use super::{CoreCommand, Root, Window, ask_core, host};
+use super::{HostCommand, Root, Window, ask_host, host, waits_for};
 use crate::{LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
 
 /// The screen the root asks of the editor of the block its session shows: the window, under
@@ -108,7 +108,7 @@ impl Root {
     pub(super) fn settle_session(&self, time: Duration) {
         let showing = {
             let core = self.core.borrow();
-            core.waits_for.is_none().then_some(core.showing).flatten()
+            waits_for(&core).is_none().then_some(core.showing).flatten()
         };
         let reload = self.session_reload.take();
         let mut session = self.session.borrow_mut();
@@ -162,7 +162,7 @@ impl Root {
                         if !killed {
                             self.toast_stopped(&hosted.name, &why);
                         }
-                        ask_core(CoreCommand::ChooseSession);
+                        ask_host(HostCommand::ChooseSession);
                     }
                     let failure = Failure {
                         title: match hosted.app.started() {

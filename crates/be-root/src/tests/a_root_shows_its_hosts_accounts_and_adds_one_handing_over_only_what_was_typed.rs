@@ -3,18 +3,21 @@ use be_lib_geometry::pos2;
 use be_lib_ui_types::input::{ImeEvent, Input};
 use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_root_api::{
-    AccountRow, BrowserSignIn, CoreCommand, CoreView, CoreWait, DisplayQuestion, NewAccount,
-    SigningIn,
+    AccountRow, BrowserSignIn, CoreCommand, CoreView, CoreWait, DisplayQuestion, HostCommand,
+    HostView, NewAccount, SigningIn,
 };
 
 use super::*;
 
 /// The block stack's view while it waits for an account, with `accounts`.
-fn choosing(accounts: Vec<AccountRow>) -> CoreView {
-    CoreView {
-        waits_for: Some(CoreWait::Account),
-        accounts,
-        ..CoreView::default()
+fn choosing(accounts: Vec<AccountRow>) -> HostView {
+    HostView {
+        stack: CoreView {
+            waits_for: Some(CoreWait::Account),
+            accounts,
+            ..CoreView::default()
+        },
+        ..HostView::default()
     }
 }
 
@@ -45,18 +48,14 @@ fn grace() -> AccountRow {
 }
 
 /// Hands the root `events` and draws a few frames, answering what it asked of the block stack.
-fn asks(
-    root: &mut Root,
-    time: &mut u64,
-    events: Vec<be_lib_ui_types::input::Timed>,
-) -> Vec<CoreCommand> {
+fn asks(root: &mut Root, time: &mut u64, events: Vec<be_lib_ui_types::input::Timed>) -> Vec<Asked> {
     root.input(None, be_lib_ui_types::input::encode(&events))
         .expect("the root takes input");
     for _ in 0..4 {
         *time += 1;
         step(root, *time);
     }
-    root.take_core_commands()
+    taken(root)
 }
 
 /// `text` committed through the input method into the focused field.
@@ -106,12 +105,12 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     // Open, and the chevron beside it, open the account, back where it was or choosing.
     let commands = asks(&mut root, &mut time, click(pos2(528.0, 175.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::OpenAccount(key)] if *key == ada().key),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::OpenAccount(key))] if *key == ada().key),
         "Open opens the account: {commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(582.0, 175.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ChooseOrganization(key)] if *key == ada().key),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::ChooseOrganization(key))] if *key == ada().key),
         "the chevron opens it choosing its organization: {commands:?}"
     );
 
@@ -134,7 +133,7 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     let _ = asks(&mut root, &mut time, chord(Key::Tab, Modifiers::NONE));
     let commands = asks(&mut root, &mut time, chord(Key::Enter, Modifiers::NONE));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::ForgetAccount(key)] if *key == ada().key),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::ForgetAccount(key))] if *key == ada().key),
         "confirmed, it is forgotten: {commands:?}"
     );
 
@@ -144,7 +143,10 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     let _ = asks(&mut root, &mut time, chord(Key::Tab, Modifiers::NONE));
     let commands = asks(&mut root, &mut time, chord(Key::Enter, Modifiers::NONE));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::CancelSignIn]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::CancelSignIn)]
+        ),
         "opening the dialog drops what was being added: {commands:?}"
     );
     beui_paint_snapshot::assert_painting(
@@ -160,7 +162,7 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     let _ = asks(&mut root, &mut time, typed("s3cret"));
     let commands = asks(&mut root, &mut time, chord(Key::Enter, Modifiers::NONE));
     match commands.as_slice() {
-        [CoreCommand::AddAccount(NewAccount::Server(server))] => {
+        [Asked::Core(CoreCommand::AddAccount(NewAccount::Server(server)))] => {
             assert_eq!(server.url, "https://example.com");
             assert_eq!(
                 server.gateway.as_ref().map(|gateway| gateway.as_bytes()),
@@ -172,26 +174,32 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     }
 
     // While it connects, then while the person signs in in their browser.
-    show_core(
-        &mut root,
-        CoreView {
-            signing_in: Some(SigningIn { browser: None }),
-            ..choosing(Vec::new())
-        },
-    );
+    show_core(&mut root, {
+        let base = choosing(Vec::new());
+        HostView {
+            stack: CoreView {
+                signing_in: Some(SigningIn { browser: None }),
+                ..base.stack
+            },
+            ..base
+        }
+    });
     let _ = asks(&mut root, &mut time, Vec::new());
-    show_core(
-        &mut root,
-        CoreView {
-            signing_in: Some(SigningIn {
-                browser: Some(BrowserSignIn {
-                    url: "https://example.com/auth".to_owned(),
-                    code: "WXYZ-1234".to_owned(),
+    show_core(&mut root, {
+        let base = choosing(Vec::new());
+        HostView {
+            stack: CoreView {
+                signing_in: Some(SigningIn {
+                    browser: Some(BrowserSignIn {
+                        url: "https://example.com/auth".to_owned(),
+                        code: "WXYZ-1234".to_owned(),
+                    }),
                 }),
-            }),
-            ..choosing(Vec::new())
-        },
-    );
+                ..base.stack
+            },
+            ..base
+        }
+    });
     let signing_in = painting_of(&mut root, &mut time, DIALOG_SURFACE);
     beui_paint_snapshot::assert_painting(
         "a_root_waits_for_its_hosts_browser_sign_in",
@@ -199,7 +207,10 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     );
     let commands = asks(&mut root, &mut time, chord(Key::Enter, Modifiers::NONE));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::OpenSignInPage]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Host(HostCommand::OpenSignInPage)]
+        ),
         "Open browser opens the sign-in's page: {commands:?}"
     );
 
@@ -236,7 +247,10 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     // Closing it stops adding.
     let commands = asks(&mut root, &mut time, chord(Key::Escape, Modifiers::NONE));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::CancelSignIn]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::CancelSignIn)]
+        ),
         "closing the dialog stops the sign-in: {commands:?}"
     );
     show_core(&mut root, choosing(Vec::new()));
@@ -251,14 +265,17 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     // On this device, under a name; once added, the dialog closes by itself, stopping nothing.
     let commands = asks(&mut root, &mut time, chord(Key::Enter, Modifiers::NONE));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::CancelSignIn]),
+        matches!(
+            commands.as_slice(),
+            [Asked::Core(CoreCommand::CancelSignIn)]
+        ),
         "Add account opens the dialog again, the focus back on it: {commands:?}"
     );
     let _ = asks(&mut root, &mut time, click(pos2(283.0, 272.0)));
     let _ = asks(&mut root, &mut time, typed("Lin"));
     let commands = asks(&mut root, &mut time, chord(Key::Enter, Modifiers::NONE));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::AddAccount(NewAccount::Local(name))] if name == "Lin"),
+        matches!(commands.as_slice(), [Asked::Core(CoreCommand::AddAccount(NewAccount::Local(name)))] if name == "Lin"),
         "Create account adds one on this device: {commands:?}"
     );
     let lin = AccountRow {
@@ -275,18 +292,21 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
         |done| layer_of(done, DIALOG_LAYER).is_none(),
     );
     assert!(
-        root.take_core_commands().is_empty(),
+        taken(&mut root).is_empty(),
         "the dialog closed for the account added stops nothing"
     );
 
     // Once the block stack has an account open, the accounts go.
-    show_core(
-        &mut root,
-        CoreView {
-            waits_for: None,
-            ..choosing(Vec::new())
-        },
-    );
+    show_core(&mut root, {
+        let base = choosing(Vec::new());
+        HostView {
+            stack: CoreView {
+                waits_for: None,
+                ..base.stack
+            },
+            ..base
+        }
+    });
     until(
         &mut root,
         &mut time,
