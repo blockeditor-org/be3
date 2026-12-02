@@ -52,7 +52,7 @@ pub(crate) mod window;
 pub(crate) use beui_core_html::tree;
 pub(crate) use interactive::interactive;
 pub(crate) use overlay::overlay;
-pub(crate) use window::{placed_windows, request_window};
+pub(crate) use window::{forget_window, placed_windows, request_window};
 
 use crate::reactive::{Get, Prop, create_binding};
 

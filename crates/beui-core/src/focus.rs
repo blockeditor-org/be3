@@ -311,16 +311,19 @@ impl Document {
 
     /// Moves the focus to the `nth` focusable within `root`, in order. A root with fewer yet
     /// waits for the layout pending, if one is (it is still being built), and then, as one with
-    /// nothing pending at once, focuses its first; with none, nothing.
+    /// nothing pending does at once, focuses its first; a root with none is left as it is.
     pub(crate) fn focus_into_nth(&mut self, root: NodeId, nth: usize) {
         self.focus_into = None;
         let focusables = self.focusables_within(root);
-        match focusables.get(nth).copied() {
-            Some(focusable) => self.update_focus(Some(focusable)),
-            None if !self.needs_layout() && !focusables.is_empty() => {
-                self.update_focus(focusables.first().copied());
+        match (focusables.get(nth).copied(), self.needs_layout()) {
+            (Some(focusable), _) => self.update_focus(Some(focusable)),
+            (None, true) => self.focus_into = Some((root, self.layout_pass(), nth)),
+            // Nothing left to build: its first, or nothing for a root with none.
+            (None, false) => {
+                if let Some(first) = focusables.first().copied() {
+                    self.update_focus(Some(first));
+                }
             }
-            None => self.focus_into = Some((root, self.layout_pass(), nth)),
         }
     }
 

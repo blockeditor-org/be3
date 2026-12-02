@@ -8,15 +8,15 @@ use beui_view::measure::measure;
 use beui_view::primitives::{Backdrop, Overlay, WindowLayer};
 use beui_view::reactive::{
     Callback, Get, NodeId, NodeRef, OverlayAnchor, Prop, RenderFn, Set, component, create_effect,
-    create_memo, create_signal, untrack, use_context, use_viewport_size, view,
+    create_memo, create_signal, on_cleanup, untrack, use_context, use_viewport_size, view,
 };
 use beui_view::types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRole, WindowSpec,
 };
 use beui_view::types::{Color, Extent, InertBelow, LayerLevel, Placement, Pos2, Rect, Vec2};
 use beui_view::window::{
-    WindowHandle, clear_window, locked as window_locked, opens_windows, placed_windows,
-    provide_window, use_window, window_origin,
+    WindowHandle, clear_window, forget_window, locked as window_locked, opens_windows,
+    placed_windows, provide_window, use_window, window_origin,
 };
 
 use crate::presence::{OverlayPresence, OverlaysWithin};
@@ -88,7 +88,16 @@ pub fn Window(
     #[prop(default = Callback::default())] on_report: Callback<WindowReport>,
     #[prop(children)] content: RenderFn<WindowHandle, NodeId>,
 ) -> NodeId {
-    let id = id.unwrap_or_else(WindowId::next);
+    // An id of its own, made here, is never shown again once this window goes: the document
+    // forgets what it kept for it then (`forget_window`). One given is its giver's to forget.
+    let id = match id {
+        Some(id) => id,
+        None => {
+            let id = WindowId::next();
+            on_cleanup(move || forget_window(id));
+            id
+        }
+    };
     // Only a window that can block has a cover beside its content.
     let may_block = !matches!(blocks, Prop::Static(false));
     let popup = role.clone();

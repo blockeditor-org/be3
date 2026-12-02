@@ -131,6 +131,12 @@ pub fn window_origin(window: WindowId) -> Option<Pos2> {
     crate::core::window::window_origin(window)
 }
 
+/// Tells the document a window named `window` will not open again, so it keeps nothing for it
+/// (`Document::forget_window`): whoever made the id says so as the window goes.
+pub fn forget_window(window: WindowId) {
+    crate::core::forget_window(window);
+}
+
 pub fn set_work_area(window: WindowId, area: Option<Rect>) {
     crate::core::window::set_work_area(window, area);
 }
