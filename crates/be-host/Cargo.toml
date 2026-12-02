@@ -48,6 +48,7 @@ be-block-input = { path = "../be-block-input" }
 be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
 be-block-client = { path = "../be-block-client" }
+be-block-commit = { path = "../be-block-commit" }
 be-block-keys = { path = "../be-block-keys" }
 be-block-graph = { path = "../be-block-graph" }
 be-block-protocol = { path = "../be-block-protocol" }
