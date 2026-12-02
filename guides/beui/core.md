@@ -245,7 +245,7 @@ through `Show`, `ForEach`, `Keyed` and `KeepAlive`.
    `Children<C>` slot. A slot that takes one node is `Child` or
    `Option<Child>`; control flow there needs a host node, which the tree gives
    by implementing `IntoChild` for `OneOf<C>` and `AtMostOneChild` for
-   `ZeroOrOne<C>` (the mock's `host`).
+   `SingleChild<ZeroOrOne<C>>` (the mock's `host`).
 4. **Kept.** A tree's `Kept` is `keep::kept` given a child of its own that
    shows a child it does not own while a prop holds it (the mock's `portal`
    element; a value tree's variant that reads the prop when it is written out)

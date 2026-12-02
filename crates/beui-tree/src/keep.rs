@@ -133,9 +133,13 @@ struct Entry {
     around: Signal<Option<Memo<bool>>>,
 }
 
+/// Where a `KeepAlive` holds an entry: its key, and the type of child it keeps, so that a
+/// nested tree's `Kept` sharing a key with another tree's finds its own entry, not theirs.
+type Slot = (TypeId, AnyKey);
+
 struct Cache {
     owner: Option<ScopeContext>,
-    entries: RefCell<HashMap<AnyKey, Entry>>,
+    entries: RefCell<HashMap<Slot, Entry>>,
     next: Cell<u64>,
     /// The keys kept while nothing shows them, or `None` when every key is.
     keeps: Option<Memo<HashSet<AnyKey>>>,
@@ -161,7 +165,7 @@ impl Cache {
             .borrow()
             .iter()
             .filter(|(_, entry)| entry.borrower.get_untracked().is_none())
-            .map(|(key, entry)| (entry.scope.clone(), self.awake(key)))
+            .map(|((_, key), entry)| (entry.scope.clone(), self.awake(key)))
             .collect();
         for (scope, awake) in hidden {
             match awake {
@@ -175,12 +179,14 @@ impl Cache {
     fn trim(&self) {
         let dropped: Vec<Entry> = {
             let mut entries = self.entries.borrow_mut();
-            let gone: Vec<AnyKey> = entries
+            let gone: Vec<Slot> = entries
                 .iter()
-                .filter(|(key, entry)| entry.borrower.get_untracked().is_none() && !self.kept(key))
-                .map(|(key, _)| key.clone())
+                .filter(|((_, key), entry)| {
+                    entry.borrower.get_untracked().is_none() && !self.kept(key)
+                })
+                .map(|(slot, _)| slot.clone())
                 .collect();
-            gone.iter().filter_map(|key| entries.remove(key)).collect()
+            gone.iter().filter_map(|slot| entries.remove(slot)).collect()
         };
         for entry in dropped {
             entry.scope.dispose();
@@ -271,12 +277,13 @@ pub fn kept<C: Clone + 'static>(
     let around = kept_shown();
     // The kept subtree reads the context of the place that shows it.
     let here = current_scope();
-    let found = cache.entries.borrow().get(&key).map(|entry| {
+    let slot: Slot = (TypeId::of::<C>(), key.clone());
+    let found = cache.entries.borrow().get(&slot).map(|entry| {
         (
             entry
                 .node
                 .downcast_ref::<C>()
-                .expect("one key of a `KeepAlive` keeps one type of child")
+                .expect("an entry's slot names the type of child it keeps")
                 .clone(),
             entry.scope.clone(),
             entry.borrower,
@@ -316,7 +323,7 @@ pub fn kept<C: Clone + 'static>(
                 content.call()
             });
             cache.entries.borrow_mut().insert(
-                key.clone(),
+                slot.clone(),
                 Entry {
                     node: Rc::new(node.clone()),
                     scope,
@@ -330,12 +337,12 @@ pub fn kept<C: Clone + 'static>(
     // Hidden with the subtree around it (a `Kept` of another `KeepAlive`), and shown with it.
     if let Some(around) = around {
         let followed = cache.clone();
-        let key = key.clone();
+        let slot = slot.clone();
         create_effect(move || {
             let shown = around.get();
             let entries = followed.entries.borrow();
             let Some(entry) = entries
-                .get(&key)
+                .get(&slot)
                 .filter(|entry| entry.borrower.get_untracked() == Some(me))
             else {
                 return;
@@ -351,7 +358,7 @@ pub fn kept<C: Clone + 'static>(
     let released = cache.clone();
     on_cleanup(move || {
         let entries = released.entries.borrow();
-        let Some(entry) = entries.get(&key) else {
+        let Some(entry) = entries.get(&slot) else {
             return;
         };
         if entry.borrower.get_untracked() != Some(me) {
@@ -369,7 +376,7 @@ pub fn kept<C: Clone + 'static>(
             true => scope.pause(),
             false => {
                 // Taken out before it is disposed: a `Kept` in it releases into these entries.
-                let removed = released.entries.borrow_mut().remove(&key);
+                let removed = released.entries.borrow_mut().remove(&slot);
                 if let Some(entry) = removed {
                     entry.scope.dispose();
                 }
