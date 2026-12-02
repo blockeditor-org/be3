@@ -18,6 +18,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-protocol:be-block-protocol",
@@ -30,13 +31,16 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block:be-block",
+            ],
             "test_features": [],
         },
         "linux-arm64": {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-protocol:be-block-protocol",
@@ -49,13 +53,16 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block:be-block",
+            ],
             "test_features": [],
         },
         "linux-x86_64": {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-protocol:be-block-protocol",
@@ -68,13 +75,16 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block:be-block",
+            ],
             "test_features": [],
         },
         "macos-arm64": {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-protocol:be-block-protocol",
@@ -87,13 +97,16 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block:be-block",
+            ],
             "test_features": [],
         },
         "macos-x86_64": {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-protocol:be-block-protocol",
@@ -106,13 +119,16 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block:be-block",
+            ],
             "test_features": [],
         },
         "wasi": {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-protocol:be-block-protocol",
@@ -132,6 +148,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-protocol:be-block-protocol",
@@ -151,6 +168,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-protocol:be-block-protocol",
@@ -163,13 +181,16 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block:be-block",
+            ],
             "test_features": [],
         },
         "windows-x86_64": {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-block-content:be-block-content",
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-block-keys:be-block-keys",
                 "//crates/be-block-protocol:be-block-protocol",
@@ -182,7 +203,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block:be-block",
+            ],
             "test_features": [],
         },
     },

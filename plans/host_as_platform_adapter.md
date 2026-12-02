@@ -3506,14 +3506,21 @@ Each step lands on its own.
            sends its writes over what the block holds (`Outbox::held`: the content read, with
            what was sent since), never over the host's own view of the layer, and only once the
            block is read. With nothing read, which layer keeps a setting on this device is read
-           from an empty this-device layer, so such a setting is written to `EveryDevice`. So
+           from an empty this-device layer, so such a setting is written to `EveryDevice`; and a
+           write queued for a layer with no block goes to the other once the layers are read.
+           A write sent again, after the stack restarted or a revision did not hold it, carries
+           its change over whatever the block holds then, so it can overwrite another device's
+           later write to the same field. So
            that a field written beside another stays, a screen's and a pointer's settings are a
            map apiece (`DisplaySettings::screen_modes` and the rest,
            `InputSettings::pointer_speeds` and the rest), since a map entry is written whole;
            plans/deferred/backlog.md has the general fix.
-         - 5f5d2. Holding the layer blocks, layering them and the outbox of writes move to the
-           stack side (be-host-core), be-host keeping only applying and the last value applied
-           in `host_state`, which the seat reads before anyone signs in.
+         - 5f5d2. Built: holding the layer blocks, layering them and the outbox of writes are
+           be-host-core's `HeldSettings<R>` (`held_settings.rs`, with `LayerWrite` and
+           `Landing`), be-host's `SettingsSync` keeping only applying and the last value applied
+           in `host_state`, which the seat reads before anyone signs in. A commit now saves the
+           settings on the device after sending the writes, not before. `HeldSettings` reads
+           and writes its blocks through `LayerBlocks` (`over`; the host's stack by default).
          - 5f5d3. `be3:stack` serves the held settings (each layer's content and the layered
            value, a block's document encoding, by kind) and takes the host's writes, the
            instance answering them; the host names the layer blocks (`hold-settings`) until

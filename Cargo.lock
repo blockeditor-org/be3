@@ -1758,7 +1758,9 @@ dependencies = [
 name = "be-host-core"
 version = "0.1.0"
 dependencies = [
+ "be-block",
  "be-block-client",
+ "be-block-content",
  "be-block-graph",
  "be-block-keys",
  "be-block-protocol",

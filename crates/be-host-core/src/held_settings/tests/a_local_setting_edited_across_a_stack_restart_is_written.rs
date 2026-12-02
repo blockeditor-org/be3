@@ -5,7 +5,7 @@ fn a_local_setting_edited_across_a_stack_restart_is_written() {
     let fast = showing(FAST);
     let write = slow_mode(&fast);
     let edit = write.edit_over(&fast).expect("the write is made");
-    let mut sync = SettingsSync::<DisplaySettings>::default();
+    let mut sync = HeldSettings::<DisplaySettings>::default();
     sync.outboxes[0].queue(write.clone());
     // The block is read, which the writes are sent over.
     sync.outboxes[0].overlay(4, fast.clone());

@@ -1,3 +1,5 @@
+use be_block_content::SettingsLayer;
+
 use super::*;
 
 #[test]
@@ -15,8 +17,10 @@ fn a_reverted_display_mode_is_never_saved() {
     assert!(!display::asking());
     assert_eq!(store.saved(), Some(showing(SLOW)));
     assert_eq!(
-        made(&DisplaySettings::default(), &mut sync.outboxes[0].unwritten.clone()).1,
-        vec![DisplaySettings::default().set_mode(MONITOR, Some(SLOW))],
+        sync.held()
+            .pending_over(SettingsLayer::EveryDevice, &DisplaySettings::default())
+            .mode(MONITOR),
+        Some(SLOW),
         "the block is put back once it can be written"
     );
 }

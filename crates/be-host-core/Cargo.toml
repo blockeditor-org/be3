@@ -10,6 +10,7 @@ license.workspace = true
 # it has no wgpu or V8 either, which natively come with be-host-stack (through be-wasm-host).
 [dependencies]
 be-block-client = { path = "../be-block-client" }
+be-block-content = { path = "../be-block-content" }
 be-block-graph = { path = "../be-block-graph" }
 be-block-keys = { path = "../be-block-keys" }
 be-block-protocol = { path = "../be-block-protocol" }
@@ -19,6 +20,9 @@ be-sdk-api = { path = "../be-sdk-api" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 uuid = { version = "1", features = ["serde", "v4"] }
+
+[dev-dependencies]
+be-block = { path = "../be-block" }
 
 [lints]
 workspace = true

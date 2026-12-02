@@ -18,7 +18,9 @@ fn a_mode_reverted_with_nothing_read_leaves_no_entry() {
     assert_eq!(applied.mode(MONITOR), None);
     assert!(applied.screen_ids().is_empty(), "no screen is named");
 
-    let (written, _) = made(&DisplaySettings::default(), &mut sync.outboxes[1].unwritten.clone());
+    let written = sync
+        .held()
+        .pending_over(SettingsLayer::ThisDevice, &DisplaySettings::default());
     assert!(
         written.screen_ids().is_empty(),
         "the layer, once read, names no screen either"
