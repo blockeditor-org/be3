@@ -359,6 +359,8 @@ struct Editor {
     /// Whether it was last told it shows within an editor that presents
     /// (`Children::tell_presented`).
     presented: Cell<bool>,
+    /// Whether it was last told it is visible to its block's others (`Children::tell_seen`).
+    seen: Cell<bool>,
     /// The size it is laid out at, placed with an intrinsic size, as the host was told last
     /// (`host.assign-size`).
     told_size: Cell<Option<be_lib_geometry::Vec2>>,
@@ -439,6 +441,7 @@ impl Editor {
             nested: RefCell::new(Children::default()),
             tabs: RefCell::new(Vec::new()),
             presented: Cell::new(false),
+            seen: Cell::new(false),
             told_size: Cell::new(None),
             asks: RefCell::new(None),
             tab_asks: RefCell::new(Vec::new()),
@@ -1357,6 +1360,7 @@ impl Children {
             }
         }
         self.tell_presented(parent, false);
+        self.tell_seen();
         self.hear_told(parent, &mut docks);
         self.tell_all();
         self.hear_docks(parent, &mut docks);
@@ -1384,6 +1388,24 @@ impl Children {
                 );
             }
             child.editor.nested.borrow().tell_presented(&app, within);
+        }
+    }
+
+    /// Tells each child's editor, at any depth, that it is visible to its block's others once it
+    /// opened, as be-host's own UI does for each editor a view of it shows
+    /// (`editor-event.presence`): only then does it publish its person's caret and selection,
+    /// and draw those of others. One whose dock a joined dock shows is shown still; one no place
+    /// shows any more closes.
+    fn tell_seen(&self) {
+        for child in &self.shown {
+            let Some((app, editor)) = child.hosted() else {
+                child.editor.seen.set(false);
+                continue;
+            };
+            if !child.editor.seen.replace(true) {
+                tell_editor(app.instance(), editor, &EditorEvent::Presence(true));
+            }
+            child.editor.nested.borrow().tell_seen();
         }
     }
 

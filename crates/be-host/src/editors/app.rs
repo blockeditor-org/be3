@@ -326,7 +326,6 @@ pub(crate) struct AppEditor {
     view_block: Option<Uuid>,
     instance: EditorInstanceId,
     opened: bool,
-    presence_active: bool,
     shown: u32,
 }
 
@@ -353,7 +352,6 @@ impl AppEditor {
             view_block: None,
             instance: next_instance(),
             opened: false,
-            presence_active: false,
             shown: 0,
         }
     }
@@ -371,16 +369,6 @@ impl AppEditor {
     fn capabilities(&self) -> EditorCapabilities {
         self.manifest()
             .map_or_else(EditorCapabilities::default, |editor| editor.capabilities)
-    }
-
-    fn sync_active_presence(&mut self, active: bool) {
-        if self.app.is_none() || active == self.presence_active {
-            return;
-        }
-        self.presence_active = active;
-        if let Some(app) = self.app() {
-            be_host_runtime::set_presence_visible(&app.identity.id, self.instance, active);
-        }
     }
 
     fn presenting(&self) -> bool {
@@ -465,7 +453,6 @@ impl AppEditor {
             }
             false => self.shown = self.shown.saturating_sub(1),
         }
-        self.sync_active_presence(self.shown > 0);
     }
 
     pub(crate) fn block_type(&self) -> Uuid {
@@ -627,7 +614,6 @@ impl AppEditor {
     }
 
     pub(crate) fn tab_closed(&mut self) {
-        self.sync_active_presence(false);
         self.stop_presenting();
         self.close();
     }

@@ -141,6 +141,10 @@ impl ServingHost for Outside {
         super::presence_wanted(instance)
     }
 
+    fn want_presence(&self, instance: EditorInstanceId, visible: bool) {
+        super::want_presence(instance, visible);
+    }
+
     fn focus(&self) -> Focus {
         crate::runtime::focus()
     }

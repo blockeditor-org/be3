@@ -257,6 +257,35 @@ fn next_mount() -> u64 {
     })
 }
 
+thread_local! {
+    /// How many views of each instance show on screen (`AppView`, offscreen ones aside).
+    static LOOKED_AT: std::cell::RefCell<std::collections::HashMap<(String, EditorInstanceId), u32>> =
+        std::cell::RefCell::default();
+}
+
+/// Counts a view of `instance` coming on screen or going, and tells the instance it is visible
+/// to its block's others (`set_presence_visible`) while any of its views is: its editors then
+/// publish where they are and draw where the others are.
+fn looked_at(app: &str, instance: EditorInstanceId, shown: bool) {
+    let changed = LOOKED_AT.with_borrow_mut(|looked| {
+        let key = (app.to_owned(), instance);
+        let count = looked.entry(key.clone()).or_default();
+        let before = *count > 0;
+        match shown {
+            true => *count += 1,
+            false => *count = count.saturating_sub(1),
+        }
+        let after = *count > 0;
+        if !after {
+            looked.remove(&key);
+        }
+        (before != after).then_some(after)
+    });
+    if let Some(visible) = changed {
+        be_host_runtime::set_presence_visible(app, instance, visible);
+    }
+}
+
 #[component]
 pub(crate) fn AppView(
     editor: ViewEditor,
@@ -358,9 +387,17 @@ pub(crate) fn AppView(
     let placed_by = store(placer.clone());
     let mount = next_mount();
     super::desktop::show_view(&app_id.value(), instance, region);
+    // Shown where a person sees it, wherever it is placed (be-host's own frame, or a child an
+    // app places): what makes the instance visible to its block's others (`presence_visible`).
+    if !offscreen {
+        looked_at(&app_id.value(), instance, true);
+    }
     on_cleanup(move || {
         be_host_runtime::unmount_view(&app_id.value(), instance, region.id, mount);
         super::desktop::hide_view(&app_id.value(), instance, region.id);
+        if !offscreen {
+            looked_at(&app_id.value(), instance, false);
+        }
     });
     create_effect(move || {
         let presented = presented.get();
