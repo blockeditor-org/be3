@@ -189,6 +189,8 @@ fn CanvasEditor(editor: Editor) -> NodeId {
 fn CanvasPresented(editor: Editor) -> NodeId {
     let state = CanvasState::new(editor, true);
     state.watch();
+    // Its placer fits it to its place by its size, as it fits the canvas it edits.
+    report_intrinsic_size(editor, state);
     let content = NodeRef::new();
     editor.content(&content);
     editor.keep_fitted(|| Some(Fit::Centre));
