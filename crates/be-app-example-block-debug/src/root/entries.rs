@@ -11,6 +11,9 @@ use uuid::Uuid;
 const UUID_TAG: u64 = 37;
 const SHOWN_BYTES: usize = 32;
 const OPEN_DEPTH: usize = 2;
+/// The key naming an object's kind in the stored form, which says how the rest reads: changed
+/// by hand, the object no longer reads as anything, so it is shown but never changed.
+const KIND: &str = "$kind";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Entry {
@@ -133,7 +136,7 @@ pub(crate) fn content(head: &HeadRead, types: &dyn BlockTypes) -> Entry {
             fields
                 .iter()
                 .enumerate()
-                .map(|(index, (key, value))| stored(&stored_key(key), value, Some(vec![index]))),
+                .map(|(index, (key, value))| field(key, value, Some(vec![index]))),
         ),
         Some(document) => children.push(stored("document", &document, Some(Vec::new()))),
         None => children.push(Entry::leaf("bytes", hex(&content.bytes))),
@@ -146,6 +149,13 @@ fn stored_key(key: &Stored) -> String {
         Stored::Text(text) => text.clone(),
         other => scalar(other).unwrap_or_else(|| "key".to_owned()),
     }
+}
+
+/// A map's field as an entry, changed in place unless it is an object's kind.
+fn field(key: &Stored, value: &Stored, at: Option<Vec<usize>>) -> Entry {
+    let key = stored_key(key);
+    let at = at.filter(|_| key != KIND);
+    stored(&key, value, at)
 }
 
 /// `value` as an entry under `key`; `at`, where it sits in the content, if it may be changed.
@@ -163,7 +173,7 @@ fn stored(key: &str, value: &Stored, at: Option<Vec<usize>>) -> Entry {
             fields
                 .iter()
                 .enumerate()
-                .map(|(index, (key, value))| stored(&stored_key(key), value, within(index)))
+                .map(|(index, (key, value))| field(key, value, within(index)))
                 .collect(),
         ),
         Stored::Array(items) => Entry::branch(

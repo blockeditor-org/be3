@@ -2,11 +2,11 @@
 //! to a whole state (a document edited as data) travels as ordinary changes: merged, rebased
 //! and undone like any other.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 
 use crate::grid::{Cells, Paint};
 use crate::latest::Stamped;
-use crate::marks::Rich;
+use crate::marks::{Expand, Marks, Name, Rich, Scope, Value as MarkValue};
 use crate::{
     Anchor, Change, Document, Items, Model, Object, ObjectId, Place, Sequence, Value, local_client,
 };
@@ -17,8 +17,11 @@ impl<R: Model> Document<R> {
     /// `new`'s order, and every other field set, added to, put, stamped, painted or spliced to
     /// what `new` holds. Applied to this document they give `new`; applied to one edited since
     /// (another device's edits rebased under them), they carry over only what differs between
-    /// the two, as the edit a person would have made by hand. A rich text's marks are matched by
-    /// id, so a mark of `new` over text that changed too lands where its positions still are.
+    /// the two, as the edit a person would have made by hand. A list keeps the longest run of
+    /// items already in `new`'s order where they are and moves only the rest. A rich text's
+    /// marks are matched by what they format (their visible range, key and value), once its text
+    /// is spliced: only `new`'s positions count, never ids or positions `new` minted itself (a
+    /// document loaded from bytes names its text afresh).
     pub fn changes_to(&self, new: &Self) -> Vec<Change> {
         let mut work = self.tree.clone();
         let mut changes = Vec::new();
@@ -47,11 +50,13 @@ impl<R: Model> Document<R> {
                     object: id,
                     field: u16::try_from(field).unwrap_or(u16::MAX),
                 };
+                let wanted = wanted.ids();
+                let stay = staying(&work, place, &wanted);
                 let mut previous: Option<ObjectId> = None;
-                for item in wanted.ids() {
+                for (at, item) in wanted.iter().copied().enumerate() {
                     let anchor = previous.map_or(Anchor::Start, Anchor::After);
                     if work.contains(item) {
-                        if !placed(&work, place, item, previous) {
+                        if !stay[at] {
                             apply(
                                 &mut work,
                                 Change::Move {
@@ -114,22 +119,93 @@ impl<R: Model> Document<R> {
             for change in made {
                 apply(&mut work, change);
             }
+            // Marks, against the text as spliced: what `new` formats where its text now is.
+            let fields = new.tree.object(id).map_or(0, |object| object.fields.len());
+            for field in 0..fields {
+                let Some(Value::Rich(wanted)) = new.tree.object(id).and_then(|o| o.fields.get(field))
+                else {
+                    continue;
+                };
+                let field = u16::try_from(field).unwrap_or(u16::MAX);
+                mark_changes(&mut work, id, field, wanted, &mut apply);
+            }
         }
+        debug_assert!(
+            reads_alike(&work, &new.tree),
+            "the changes made toward a document read as it"
+        );
         changes
     }
 }
 
-/// Whether `item` already stands in `place` right after `previous` (first, with none).
-fn placed(work: &crate::Tree, place: Place, item: ObjectId, previous: Option<ObjectId>) -> bool {
+/// For each of `wanted`'s items, whether it stays where it is in `place`: those of the longest
+/// run already in `wanted`'s order there, so only the rest move.
+fn staying(work: &crate::Tree, place: Place, wanted: &[ObjectId]) -> Vec<bool> {
+    let mut stay = vec![false; wanted.len()];
     let Some(Value::List(items)) = work.value(place.object, place.field) else {
-        return false;
+        return stay;
     };
-    let Some(at) = items.index_of(item) else {
-        return false;
-    };
-    match previous {
-        None => at == 0,
-        Some(previous) => items.index_of(previous).is_some_and(|before| before + 1 == at),
+    let held: HashMap<ObjectId, usize> = items
+        .ids()
+        .into_iter()
+        .enumerate()
+        .map(|(at, id)| (id, at))
+        .collect();
+    // The longest increasing run of held places, by patience: `tails[k]` the item (of `wanted`)
+    // ending the best run of length k + 1 so far, `before` each one's predecessor in its run.
+    let mut tails: Vec<usize> = Vec::new();
+    let mut before: Vec<Option<usize>> = vec![None; wanted.len()];
+    for (at, item) in wanted.iter().enumerate() {
+        let Some(&place) = held.get(item) else {
+            continue;
+        };
+        let length = tails.partition_point(|&tail| held[&wanted[tail]] < place);
+        before[at] = length.checked_sub(1).map(|previous| tails[previous]);
+        match tails.get_mut(length) {
+            Some(tail) => *tail = at,
+            None => tails.push(at),
+        }
+    }
+    let mut at = tails.last().copied();
+    while let Some(item) = at {
+        stay[item] = true;
+        at = before[item];
+    }
+    stay
+}
+
+/// Whether two trees read alike: the same objects in the same places, each field showing the
+/// same (a latest map's stamps, and positions and ids within texts and marks, aside).
+fn reads_alike(work: &crate::Tree, new: &crate::Tree) -> bool {
+    work.objects().len() == new.objects().len()
+        && new.objects().iter().all(|(id, wanted)| {
+            work.object(*id).is_some_and(|held| {
+                held.parent == wanted.parent
+                    && held.fields.len() == wanted.fields.len()
+                    && held
+                        .fields
+                        .iter()
+                        .zip(&wanted.fields)
+                        .all(|(held, wanted)| shows_alike(held, wanted))
+            })
+        })
+}
+
+fn shows_alike(held: &Value, wanted: &Value) -> bool {
+    match (held, wanted) {
+        (Value::List(held), Value::List(wanted)) => held.ids() == wanted.ids(),
+        (Value::Text(held), Value::Text(wanted)) => held.visible() == wanted.visible(),
+        (Value::Series(held), Value::Series(wanted)) => held.visible() == wanted.visible(),
+        (Value::Rich(held), Value::Rich(wanted)) => {
+            held.text.visible() == wanted.text.visible() && held.seeds() == wanted.seeds()
+        }
+        (Value::Latest(held), Value::Latest(wanted)) => {
+            let value = |stamped: Option<&Stamped>| stamped.and_then(|held| held.value.clone());
+            held.keys()
+                .chain(wanted.keys())
+                .all(|key| value(held.get(key)) == value(wanted.get(key)))
+        }
+        (held, wanted) => held == wanted,
     }
 }
 
@@ -166,11 +242,16 @@ fn field_changes(
                 value: wanted.clone(),
             });
         }
-        (Value::Count(held), Value::Count(wanted)) if held != wanted => out.push(Change::Add {
-            object,
-            field,
-            by: wanted.saturating_sub(*held),
-        }),
+        (Value::Count(held), Value::Count(wanted)) => {
+            // As many adds as the difference needs, each within what one can carry: from the
+            // least count to the greatest is more than any one add.
+            let mut left = i128::from(*wanted) - i128::from(*held);
+            while left != 0 {
+                let by = i64::try_from(left).unwrap_or(if left > 0 { i64::MAX } else { i64::MIN });
+                out.push(Change::Add { object, field, by });
+                left -= i128::from(by);
+            }
+        }
         (Value::Map(held), Value::Map(wanted)) => {
             let keys: BTreeSet<&Vec<u8>> = held.keys().chain(wanted.keys()).collect();
             for key in keys {
@@ -216,41 +297,56 @@ fn field_changes(
             out.push(grid_change(object, field, held, wanted));
         }
         (Value::Text(held), Value::Text(wanted)) => {
-            if let Some(op) = splice(held, &wanted.visible()) {
+            if let Some(op) = splice(held, &wanted.visible(), char_boundary) {
                 out.push(Change::Text { object, field, op });
             }
         }
         (Value::Series(held), Value::Series(wanted)) => {
-            if let Some(op) = splice(held, &wanted.visible()) {
+            if let Some(op) = splice(held, &wanted.visible(), |_, _| true) {
                 out.push(Change::Series { object, field, op });
             }
         }
-        (Value::Rich(held), Value::Rich(wanted)) => rich_changes(object, field, held, wanted, out),
+        // Its marks follow once its text is spliced (`mark_changes`).
+        (Value::Rich(held), Value::Rich(wanted)) => {
+            if let Some(op) = splice(&held.text, &wanted.text.visible(), char_boundary) {
+                out.push(Change::Text { object, field, op });
+            }
+        }
         _ => {}
     }
 }
 
 /// The one splice that makes `held` show `wanted`: what lies between what both start and end
-/// with, replaced.
+/// with, replaced, its ends where `boundary` says both may be cut (a text's, between
+/// characters).
 fn splice<T: Clone + PartialEq>(
     held: &Sequence<T>,
     wanted: &[T],
+    boundary: fn(&[T], usize) -> bool,
 ) -> Option<be_lib_sequence::SeqOp<T>> {
     let shown = held.visible();
     if shown.as_ref() == wanted {
         return None;
     }
-    let start = shown
+    let mut start = shown
         .iter()
         .zip(wanted)
         .take_while(|(held, wanted)| held == wanted)
         .count();
-    let end = shown[start..]
+    while start > 0 && !(boundary(&shown, start) && boundary(wanted, start)) {
+        start -= 1;
+    }
+    let mut end = shown[start..]
         .iter()
         .rev()
         .zip(wanted[start..].iter().rev())
         .take_while(|(held, wanted)| held == wanted)
         .count();
+    while end > 0
+        && !(boundary(&shown, shown.len() - end) && boundary(wanted, wanted.len() - end))
+    {
+        end -= 1;
+    }
     held.replace(
         local_client(),
         start..shown.len() - end,
@@ -258,28 +354,61 @@ fn splice<T: Clone + PartialEq>(
     )
 }
 
-/// A rich text's text spliced as a text is, then each mark `held` holds that `wanted` lacks
-/// (or holds otherwise, under the same id) unmarked, and each of `wanted`'s it lacks marked.
-fn rich_changes(object: ObjectId, field: u16, held: &Rich, wanted: &Rich, out: &mut Vec<Change>) {
-    if let Some(op) = splice(&held.text, &wanted.text.visible()) {
-        out.push(Change::Text { object, field, op });
-    }
+/// Whether `at` falls between two characters of the UTF-8 `bytes` (or at either end).
+fn char_boundary(bytes: &[u8], at: usize) -> bool {
+    bytes.get(at).is_none_or(|byte| byte & 0xC0 != 0x80)
+}
+
+/// What a mark formats: its visible range in its text, its scope, how it grows, its key and
+/// value.
+type Formatted = (std::ops::Range<usize>, Scope, Expand, Name, Option<MarkValue>);
+
+fn formatted(rich: &Rich, mark: &be_lib_sequence::marks::Mark) -> Option<Formatted> {
+    let op = &mark.op;
+    let range = Marks::span(&rich.text, op)?;
+    Some((range, op.scope, op.expand, op.key.clone(), op.value.clone()))
+}
+
+/// The marks that make the rich text in `work`'s field `field` of `object` (its text spliced
+/// to `wanted`'s already) format what `wanted`'s do: each of its own that formats what none of
+/// `wanted`'s does unmarked, and each of `wanted`'s it lacks marked anew over its text.
+fn mark_changes(
+    work: &mut crate::Tree,
+    object: ObjectId,
+    field: u16,
+    wanted: &Rich,
+    apply: &mut impl FnMut(&mut crate::Tree, Change),
+) {
+    let Some(Value::Rich(held)) = work.value(object, field) else {
+        return;
+    };
+    let mut lacking: Vec<Formatted> = wanted
+        .marks
+        .marks()
+        .iter()
+        .filter_map(|mark| formatted(wanted, mark))
+        .collect();
+    let mut unmarked = Vec::new();
     for mark in held.marks.marks() {
-        if wanted.marks.get(mark.id) != Some(mark) {
-            out.push(Change::Unmark {
-                object,
-                field,
-                id: mark.id,
-            });
+        let Some(formats) = formatted(held, mark) else {
+            continue;
+        };
+        match lacking.iter().position(|wanted| *wanted == formats) {
+            Some(at) => {
+                lacking.swap_remove(at);
+            }
+            None => unmarked.push(mark.id),
         }
     }
-    for mark in wanted.marks.marks() {
-        if held.marks.get(mark.id) != Some(mark) {
-            out.push(Change::Mark {
-                object,
-                field,
-                mark: mark.clone(),
-            });
+    for id in unmarked {
+        apply(work, Change::Unmark { object, field, id });
+    }
+    for (range, scope, expand, key, value) in lacking {
+        let Some(Value::Rich(held)) = work.value(object, field) else {
+            return;
+        };
+        if let Some(mark) = held.format(local_client(), range, scope, expand, &key, value) {
+            apply(work, Change::Mark { object, field, mark });
         }
     }
 }

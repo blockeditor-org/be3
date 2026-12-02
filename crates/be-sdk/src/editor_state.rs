@@ -184,6 +184,8 @@ pub struct ShownEditor {
     pub frame_anchor: Option<Rect>,
     pub editable: bool,
     pub presenting: bool,
+    /// Why the replica took none of the last edit sent toward a state edited by hand.
+    pub edit_refused: Option<String>,
     pub drag: Option<Drag>,
     pub placed: Rect,
     pub canvas: Option<CanvasView>,
@@ -204,6 +206,7 @@ impl ShownEditor {
             frame_anchor: None,
             editable: host.editable(),
             presenting: false,
+            edit_refused: None,
             drag: None,
             placed: Rect::ZERO,
             canvas: None,
@@ -648,6 +651,7 @@ impl EditorCore {
             shown.frame_anchor = host.frame_anchor().map(|rect| rect.scaled(ratio));
             shown.editable = host.editable();
             shown.presenting = host.presenting();
+            shown.edit_refused = host.edit_refused();
             shown.drag = host.drag().map(|drag| Drag {
                 position: Pos2::new(drag.position.x * ratio, drag.position.y * ratio),
                 block_id: drag.block_id,

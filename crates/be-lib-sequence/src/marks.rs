@@ -864,6 +864,11 @@ impl Marks {
         })
     }
 
+    /// The visible range `op` formats in `text`: what `Marks::op` takes to make it again.
+    pub fn span(text: &Sequence<u8>, op: &FormatOp) -> Option<Range<usize>> {
+        span_of(text, op).map(|(start, end)| start..end)
+    }
+
     pub fn covered(text: &Sequence<u8>, bytes: &[u8], op: &FormatOp) -> Option<Range<usize>> {
         let (start, end) = span_of(text, op)?;
         match op.scope {

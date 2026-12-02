@@ -4777,13 +4777,26 @@ where
             }
             FromEditor::Break if editable => self.history.split(Some(editor)),
             FromEditor::EditToward { base, wanted } if editable => {
-                let operations = C::decode(&base)
-                    .ok()
-                    .zip(C::decode(&wanted).ok())
-                    .and_then(|(base, wanted)| C::operations_toward(&base, &wanted));
+                self.unheld();
+                let live = match &self.beneath {
+                    Some(beneath) if self.layered() => beneath,
+                    _ => &self.visible,
+                };
+                let operations = match (C::decode(&base), C::decode(&wanted)) {
+                    (Ok(base), Ok(wanted)) => C::operations_toward(live, &base, &wanted)
+                        .ok_or("this block's type cannot take an edit made by hand"),
+                    _ => Err("the edited content does not decode as this block's type"),
+                };
+                let operations = match operations {
+                    Ok(operations) => operations,
+                    Err(why) => {
+                        self.tell_editor(editor, &ToEditor::EditRefused(why.to_owned()));
+                        return;
+                    }
+                };
                 // One step of its own: a hand edit, never absorbed into typing before or after.
                 self.history.split(Some(editor));
-                for operation in operations.into_iter().flatten() {
+                for operation in operations {
                     self.record_and_edit(operation, Some(editor), None, at);
                 }
                 self.history.split(Some(editor));
@@ -4877,10 +4890,11 @@ where
                     result: Err("the editor is attached read-only".to_owned()),
                 },
             ),
-            FromEditor::Gesture { .. }
-            | FromEditor::Break
-            | FromEditor::Replace(_)
-            | FromEditor::EditToward { .. } => {}
+            FromEditor::EditToward { .. } => self.tell_editor(
+                editor,
+                &ToEditor::EditRefused("this block cannot be edited here".to_owned()),
+            ),
+            FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_) => {}
         }
     }
 
