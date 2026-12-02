@@ -1,6 +1,6 @@
+use crate::layer_policy::LayerPolicy;
 use accesskit::{HasPopup, Node, Role};
 use beui_view::components::overlay::use_modal;
-use beui_view::types::LayerPolicy;
 use beui_view::types::icons::Glyph;
 
 use crate::anchored::{Anchored, AnchoredHandle, AnchoredStyle, SheetWhen};

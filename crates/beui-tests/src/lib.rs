@@ -27,7 +27,7 @@ use beui::reactive::*;
 use beui::styled;
 use beui::{
     Align, Align2, CanvasView, Color32, Corners, Direction, Dismiss, Extent, FontId, Key, KeyPress,
-    LayerPolicy, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides, TextCaret, TextGlyph,
+    InertBelow, LayerPolicy, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides, TextCaret, TextGlyph,
     TextMark, Vec2,
 };
 
@@ -1582,7 +1582,7 @@ fn LayerReportsFixture() -> NodeId {
             <Overlay
                 anchor={anchor}
                 placement={Placement::BELOW_START}
-                policy={LayerPolicy::Pass}
+                inert_below=InertBelow::Nothing
                 trigger={Some(anchor)}
                 open={open}
                 on_escape={move |()| {

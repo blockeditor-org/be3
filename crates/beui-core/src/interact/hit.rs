@@ -5,7 +5,7 @@ use crate::base::interactive::{InteractiveNode, local_in};
 use crate::base::overlay::OverlayNode;
 use crate::document::Document;
 use crate::node::{NodeOf, Rects};
-use beui_types::LayerPolicy;
+use crate::layer::LayerKind;
 use beui_types::Modifiers;
 use beui_types::NodeId;
 use beui_types::WindowId;
@@ -112,7 +112,7 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
         };
     for index in (0..layers.len()).rev() {
         let layer = &layers[index];
-        if layer.policy == LayerPolicy::Inert {
+        if layer.kind == LayerKind::Inert {
             continue;
         }
         if blocking {
@@ -177,7 +177,7 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
         if inside {
             return settle(doc, index, Hit::default(), outside, &triggered);
         }
-        if layer.policy == LayerPolicy::Pass
+        if layer.kind == LayerKind::Pass
             && layer.hears_outside()
             && let Some(overlay) = layer.overlay
         {
@@ -221,7 +221,7 @@ pub fn claimant(
     }
     for index in (0..layers.len()).rev() {
         let layer = &layers[index];
-        if layer.policy == LayerPolicy::Inert {
+        if layer.kind == LayerKind::Inert {
             continue;
         }
         let top = match index {

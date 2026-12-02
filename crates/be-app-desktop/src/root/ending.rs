@@ -1,6 +1,7 @@
+use be_sdk_beui::beui::InertBelow;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{LayerLevel, LayerPolicy, NodeId, OverlayAnchor, Placement, Rect};
+use be_sdk_beui::beui::{LayerLevel, NodeId, OverlayAnchor, Placement, Rect};
 use be_sdk_beui::desktop;
 use be_sdk_beui::{EndingAnswer, PowerWatch, SessionEnd};
 use be_sdk_shell::Workspace;
@@ -69,9 +70,9 @@ pub(crate) fn EndingBar(workspace: Workspace, area: Memo<Rect>) -> NodeId {
         <Overlay
             anchor={move || OverlayAnchor::Rect(area.get())}
             placement=Placement::InsideTop
-            policy=LayerPolicy::Pass
+            inert_below=InertBelow::Nothing
             level=LayerLevel::Top
-            traps_focus=false
+            contains_focus=false
             open={move || ending.get().is_some()}
             content={move || view! {
                 <Frame padding={Padding::all(MARGIN)}>

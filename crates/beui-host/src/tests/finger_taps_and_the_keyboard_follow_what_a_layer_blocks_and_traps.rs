@@ -20,8 +20,9 @@ fn finger_taps_and_the_keyboard_follow_what_a_layer_blocks_and_traps() {
                 <Overlay
                     anchor=OverlayAnchor::Point(pos2(300.0, 200.0))
                     placement=Placement::At
-                    policy={policy}
-                    traps_focus={traps}
+                    inert_below={move || policy.get().inert_below()}
+                    takes_input={move || policy.get().takes_input()}
+                    contains_focus={traps}
                     open=true
                 >
                     <Frame width=40.0 height=30.0 />

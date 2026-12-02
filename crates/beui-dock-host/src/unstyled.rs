@@ -1,3 +1,4 @@
+use beui_view::types::InertBelow;
 use beui_view::types::icons::Glyph;
 mod bars;
 mod compact;
@@ -13,7 +14,7 @@ mod switch;
 mod tests;
 
 use be_lib_stable_hash::HashMap;
-use beui_view::types::{AboveEmbeds, LayerPolicy};
+use beui_view::types::AboveEmbeds;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -1957,8 +1958,8 @@ fn DockFullscreenView(dock: State) -> NodeId {
                 @node_ref={&dock.fullscreen_layer}
                 anchor
                 placement
-                policy=LayerPolicy::Pass
-                traps_focus=false
+                inert_below=InertBelow::Nothing
+                contains_focus=false
                 open={overlaid}
             >
                 <Portal node={in_overlay} />

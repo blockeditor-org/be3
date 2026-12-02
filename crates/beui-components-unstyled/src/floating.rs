@@ -1,4 +1,4 @@
-use beui_view::types::LayerPolicy;
+use beui_view::types::InertBelow;
 
 use beui_view::components::overlay::Overlay;
 use beui_view::reactive::NodeId;
@@ -32,16 +32,14 @@ pub fn Floating(
         Edge::BottomStart => Placement::InsideBottomStart,
         Edge::BottomEnd => Placement::InsideBottomEnd,
     });
-    let mode = interactive.map(|interactive| match interactive {
-        true => LayerPolicy::Pass,
-        false => LayerPolicy::Inert,
-    });
+
     view! {
         <Overlay
             anchor=anchor
             placement={placement}
-            policy={mode}
-            traps_focus=false
+            inert_below=InertBelow::Nothing
+            takes_input={interactive}
+            contains_focus=false
             open={open}
             content={move || content.call()}
         />

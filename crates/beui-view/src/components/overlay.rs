@@ -11,7 +11,7 @@ use crate::reactive::{
 };
 use crate::types::Color;
 use crate::types::LayerLevel;
-use crate::types::LayerPolicy;
+use crate::types::InertBelow;
 use crate::types::Placement;
 use crate::types::Rect;
 use crate::types::WindowId;
@@ -24,9 +24,17 @@ pub fn Overlay(
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
     #[prop(default = Color::TRANSPARENT)] scrim: Prop<Color>,
     #[prop(default = 0.0)] scrim_radius: Prop<f32>,
-    #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
+    /// What it makes inert beneath it while open: a mechanism (unstyled's `LayerPolicy` picks
+    /// it, with `takes_input`).
+    #[prop(default = InertBelow::Everything)]
+    inert_below: Prop<InertBelow>,
+    /// Whether it takes input itself; false for what only shows (a tooltip, a drag preview).
+    #[prop(default = true)]
+    takes_input: Prop<bool>,
     #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
-    #[prop(default = true)] traps_focus: Prop<bool>,
+    /// Keeps Tab inside it and makes it a key boundary.
+    #[prop(default = true)]
+    contains_focus: Prop<bool>,
     #[prop(default = None)] shown_in: Prop<Option<WindowId>>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
     pointer: Option<NodeRef>,
@@ -42,17 +50,13 @@ pub fn Overlay(
     on_closed_with_parent: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    let blocks = policy;
     let open = create_memo(move || open.get());
     if let Some(within) = use_context::<OverlaysWithin>() {
-        let takes_input = policy;
-        within.follow(create_memo(move || {
-            open.get() && takes_input.get() != LayerPolicy::Inert
-        }));
+        within.follow(create_memo(move || open.get() && takes_input.get()));
     }
     let presence = OverlayPresence::new(
         open,
-        create_memo(move || blocks.get() == LayerPolicy::BlocksAll),
+        create_memo(move || takes_input.get() && inert_below.get() == InertBelow::Everything),
     );
     crate::core::overlay(
         anchor,
@@ -60,9 +64,10 @@ pub fn Overlay(
         bounds,
         scrim,
         scrim_radius,
-        policy,
+        inert_below,
+        takes_input,
         level,
-        traps_focus,
+        contains_focus,
         shown_in,
         trigger,
         pointer,

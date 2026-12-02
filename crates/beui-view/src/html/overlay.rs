@@ -17,7 +17,7 @@ use crate::reactive::store;
 use crate::reactive::untrack;
 use crate::types::Color;
 use crate::types::LayerLevel;
-use crate::types::LayerPolicy;
+use crate::types::InertBelow;
 use crate::types::Placement;
 use crate::types::Rect;
 use crate::types::WindowId;
@@ -38,9 +38,10 @@ pub(crate) fn overlay(
     bounds: Prop<Option<Rect>>,
     scrim: Prop<Color>,
     scrim_radius: Prop<f32>,
-    policy: Prop<LayerPolicy>,
+    inert_below: Prop<InertBelow>,
+    takes_input: Prop<bool>,
     level: Prop<LayerLevel>,
-    traps_focus: Prop<bool>,
+    contains_focus: Prop<bool>,
     shown_in: Prop<Option<WindowId>>,
     trigger: Prop<Option<NodeRef>>,
     pointer: Option<NodeRef>,
@@ -82,11 +83,13 @@ pub(crate) fn overlay(
     let held = layer.clone();
     bind(scrim, move |scrim| held.set_scrim(scrim));
     let held = layer.clone();
-    bind(policy, move |policy| held.set_policy(policy));
+    bind(inert_below, move |inert_below| held.set_inert_below(inert_below));
+    let held = layer.clone();
+    bind(takes_input, move |takes_input| held.set_takes_input(takes_input));
     let held = layer.clone();
     bind(level, move |level| held.set_level(level));
     let held = layer.clone();
-    bind(traps_focus, move |traps| held.set_traps_focus(traps));
+    bind(contains_focus, move |contains| held.set_contains_focus(contains));
     let held = layer.clone();
     bind(beak, move |reach| held.set_beak(reach));
     let held = layer.clone();

@@ -1,5 +1,5 @@
+use crate::InertBelow;
 use super::*;
-use crate::LayerPolicy;
 use crate::primitives::*;
 use crate::reactive::*;
 use beui::layer::{OverlayAnchor, Placement};
@@ -28,7 +28,9 @@ fn overlays_within_hears_every_open_overlay_beneath_it_but_inert_ones() {
                         <Overlay
                             anchor=OverlayAnchor::Point(pos2(60.0, 10.0))
                             placement=Placement::At
-                            policy=LayerPolicy::Inert
+                            takes_input=false
+
+                            inert_below=InertBelow::Nothing
                             open={tip_open}
                         >
                             <Frame width=40.0 height=30.0 />

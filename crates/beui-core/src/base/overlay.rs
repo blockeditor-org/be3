@@ -16,7 +16,8 @@ use beui_tree::callback::Callback;
 use beui_types::NodeId;
 use beui_types::NodeRef;
 use beui_types::WindowId;
-use beui_types::{LayerLevel, LayerPolicy};
+use crate::layer::LayerKind;
+use beui_types::{InertBelow, LayerLevel};
 
 use beui_types::OverlayAnchor;
 
@@ -183,9 +184,10 @@ pub struct OverlayNode {
     pointer: Option<NodeRef>,
     beak: NodeOf<BeakNode>,
     placement: Placement,
-    pub(crate) policy: LayerPolicy,
+    pub(crate) inert_below: InertBelow,
+    pub(crate) takes_input: bool,
     pub(crate) level: LayerLevel,
-    pub(crate) traps_focus: bool,
+    pub(crate) contains_focus: bool,
     pub(crate) trigger: Option<NodeRef>,
     /// Hears that the layer closed because the layer it hangs from closed: a report.
     pub(crate) on_closed_with_parent: Callback<()>,
@@ -222,9 +224,10 @@ impl OverlayNode {
             pointer: None,
             beak,
             placement,
-            policy: LayerPolicy::BlocksAll,
+            inert_below: InertBelow::Everything,
+            takes_input: true,
             level: LayerLevel::Normal,
-            traps_focus: true,
+            contains_focus: true,
             trigger: None,
             on_closed_with_parent: Callback::empty(),
             on_escape: Callback::empty(),
@@ -236,8 +239,9 @@ impl OverlayNode {
         self.open
     }
 
-    pub fn policy(&self) -> LayerPolicy {
-        self.policy
+    /// How it treats input, from its mechanisms.
+    pub fn kind(&self) -> LayerKind {
+        LayerKind::of(self.inert_below, self.takes_input)
     }
 
     pub fn placement(&self) -> Placement {
@@ -351,7 +355,7 @@ impl OverlayNode {
         self.stand_off(doc, painter, content, rect, anchor_rect, area, out);
         self.point_at(doc, painter, anchor_rect, out);
         let painter = outer_painter;
-        if self.policy == LayerPolicy::BlocksParent
+        if self.kind() == LayerKind::BlocksParent
             && self.dims
             && let Some(blocked) = anchored
         {
@@ -462,10 +466,10 @@ impl OverlayNode {
     }
 
     pub(crate) fn scrim_covers(&self) -> bool {
-        match self.policy {
-            LayerPolicy::BlocksAll => true,
-            LayerPolicy::BlocksParent => self.dims,
-            LayerPolicy::Pass | LayerPolicy::Inert => false,
+        match self.kind() {
+            LayerKind::BlocksAll => true,
+            LayerKind::BlocksParent => self.dims,
+            LayerKind::Pass | LayerKind::Inert => false,
         }
     }
 
@@ -521,7 +525,7 @@ impl Element for OverlayNode {
             doc.swap_window_viewport(viewport)
         });
         let viewport = doc.viewport_rect();
-        if self.policy == LayerPolicy::BlocksAll {
+        if self.kind() == LayerKind::BlocksAll {
             crate::layout::layout(doc, painter, self.scrim.id(), viewport, out);
         }
         self.place_content(doc, painter, content, out);
@@ -571,7 +575,7 @@ impl Element for OverlayNode {
     fn properties(&self) -> Vec<(&'static str, String)> {
         vec![
             ("open", self.open.to_string()),
-            ("policy", format!("{:?}", self.policy)),
+            ("kind", format!("{:?}", self.kind())),
             ("level", format!("{:?}", self.level)),
             ("placement", format!("{:?}", self.placement)),
             (
@@ -590,7 +594,7 @@ impl Element for OverlayNode {
                     ),
                 },
             ),
-            ("traps focus", self.traps_focus.to_string()),
+            ("contains focus", self.contains_focus.to_string()),
             (
                 "window",
                 self.window
@@ -799,20 +803,27 @@ impl Document {
         }
     }
 
-    pub fn set_overlay_traps_focus(&mut self, overlay: NodeOf<OverlayNode>, traps_focus: bool) {
-        if self.arena.get_as::<OverlayNode>(overlay).traps_focus != traps_focus {
-            self.arena.touch_mut_as::<OverlayNode>(overlay).traps_focus = traps_focus;
+    pub fn set_overlay_contains_focus(&mut self, overlay: NodeOf<OverlayNode>, contains_focus: bool) {
+        if self.arena.get_as::<OverlayNode>(overlay).contains_focus != contains_focus {
+            self.arena.touch_mut_as::<OverlayNode>(overlay).contains_focus = contains_focus;
             // An open layer that starts or stops trapping keeps the focus it gives back.
             if self.arena.get_as::<OverlayNode>(overlay).open {
-                self.set_layer_scope_traps(overlay.id(), traps_focus);
+                self.set_layer_scope_traps(overlay.id(), contains_focus);
             }
             self.layers_changed();
         }
     }
 
-    pub fn set_overlay_policy(&mut self, overlay: NodeOf<OverlayNode>, policy: LayerPolicy) {
-        if self.arena.get_as::<OverlayNode>(overlay).policy != policy {
-            self.arena.get_mut_as::<OverlayNode>(overlay).policy = policy;
+    pub fn set_overlay_inert_below(&mut self, overlay: NodeOf<OverlayNode>, inert_below: InertBelow) {
+        if self.arena.get_as::<OverlayNode>(overlay).inert_below != inert_below {
+            self.arena.get_mut_as::<OverlayNode>(overlay).inert_below = inert_below;
+            self.layers_changed();
+        }
+    }
+
+    pub fn set_overlay_takes_input(&mut self, overlay: NodeOf<OverlayNode>, takes_input: bool) {
+        if self.arena.get_as::<OverlayNode>(overlay).takes_input != takes_input {
+            self.arena.get_mut_as::<OverlayNode>(overlay).takes_input = takes_input;
             self.layers_changed();
         }
     }

@@ -14,9 +14,10 @@
 //! bottom edge, so no gap opens under it. It rises as it opens, and settles, on the scroll's
 //! spring.
 
+use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
 use beui_view::types::layer::LayerEdge;
-use beui_view::types::{Dismiss, LayerPolicy, OverlayAnchor, Placement, Pos2};
+use beui_view::types::{Dismiss, OverlayAnchor, Placement, Pos2};
 use crate::layer_stack::on_back;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

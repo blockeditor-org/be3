@@ -3,7 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use beui_tree::reactive::Callback;
-use beui_types::{Color, LayerLevel, LayerPolicy, Placement, Rect};
+use beui_types::{Color, InertBelow, LayerLevel, Placement, Rect};
 
 use crate::css::px;
 use crate::document::{set_attribute, set_style, style_value};
@@ -57,14 +57,36 @@ pub struct Parts {
     pub beak: NodeId,
 }
 
+/// How an open layer treats input, from the mechanisms it was given: whether it takes input,
+/// and what it makes inert beneath it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LayerKind {
+    Inert,
+    Pass,
+    BlocksParent,
+    BlocksAll,
+}
+
+impl LayerKind {
+    pub fn of(inert_below: InertBelow, takes_input: bool) -> LayerKind {
+        match (takes_input, inert_below) {
+            (false, _) => LayerKind::Inert,
+            (true, InertBelow::Nothing) => LayerKind::Pass,
+            (true, InertBelow::Owner) => LayerKind::BlocksParent,
+            (true, InertBelow::Everything) => LayerKind::BlocksAll,
+        }
+    }
+}
+
 pub struct Layer {
     parts: Parts,
     name: String,
     anchor: RefCell<OverlayAnchor>,
     placement: Cell<Placement>,
-    policy: Cell<LayerPolicy>,
+    inert_below: Cell<InertBelow>,
+    takes_input: Cell<bool>,
     level: Cell<LayerLevel>,
-    traps: Cell<bool>,
+    contains_focus: Cell<bool>,
     trigger: Cell<Option<NodeRef>>,
     pointer: Option<NodeRef>,
     reach: Cell<f32>,
@@ -101,9 +123,10 @@ pub fn layer(parts: Parts, pointer: Option<NodeRef>, _closed_with_parent: Callba
         parts,
         anchor: RefCell::default(),
         placement: Cell::new(Placement::BELOW_START),
-        policy: Cell::new(LayerPolicy::BlocksAll),
+        inert_below: Cell::new(InertBelow::Everything),
+        takes_input: Cell::new(true),
         level: Cell::new(LayerLevel::Normal),
-        traps: Cell::new(true),
+        contains_focus: Cell::new(true),
         trigger: Cell::new(None),
         pointer,
         reach: Cell::new(0.0),
@@ -147,7 +170,7 @@ pub fn stacked_layers() -> Vec<(NodeId, Rect)> {
     keyed.sort_by_key(|(level, _)| *level);
     let open: Vec<Rc<Layer>> = keyed.into_iter().map(|(_, layer)| layer).collect();
     open.iter()
-        .filter(|layer| layer.policy.get() != LayerPolicy::Inert)
+        .filter(|layer| layer.kind() != LayerKind::Inert)
         .filter_map(|layer| {
             Some((
                 layer.parts.dialog,
@@ -167,7 +190,7 @@ pub fn stacked_layers() -> Vec<(NodeId, Rect)> {
 /// natively.
 #[cfg(target_arch = "wasm32")]
 fn stack_level(layer: &Layer, open: &[Rc<Layer>]) -> LayerLevel {
-    let own = layer.level.get().stacked(layer.policy.get());
+    let own = layer.level.get().stacked(layer.kind() == LayerKind::BlocksAll);
     let Some(host) = crate::dom::element(layer.parts.host) else {
         return own;
     };
@@ -177,7 +200,7 @@ fn stack_level(layer: &Layer, open: &[Rc<Layer>]) -> LayerLevel {
             crate::dom::element(other.parts.dialog)
                 .is_some_and(|dialog| dialog.contains(Some(host.as_ref())))
         })
-        .map(|other| other.level.get().stacked(other.policy.get()))
+        .map(|other| other.level.get().stacked(other.kind() == LayerKind::BlocksAll))
         .fold(own, Ord::max)
 }
 
@@ -213,8 +236,9 @@ impl Layer {
         self.parts.dialog
     }
 
-    pub fn policy(&self) -> LayerPolicy {
-        self.policy.get()
+    /// How it treats input, from its mechanisms.
+    pub fn kind(&self) -> LayerKind {
+        LayerKind::of(self.inert_below.get(), self.takes_input.get())
     }
 
     pub fn host(&self) -> NodeId {
@@ -226,7 +250,7 @@ impl Layer {
     }
 
     pub fn blocks_all(&self) -> bool {
-        self.policy.get() == LayerPolicy::BlocksAll
+        self.kind() == LayerKind::BlocksAll
     }
 
     pub fn set_anchor(&self, anchor: OverlayAnchor) {
@@ -248,13 +272,23 @@ impl Layer {
         );
     }
 
-    pub fn set_policy(&self, policy: LayerPolicy) {
-        self.policy.set(policy);
+    pub fn set_inert_below(&self, inert_below: InertBelow) {
+        self.inert_below.set(inert_below);
+        self.kind_changed();
+    }
+
+    pub fn set_takes_input(&self, takes_input: bool) {
+        self.takes_input.set(takes_input);
+        self.kind_changed();
+    }
+
+    fn kind_changed(&self) {
+        let kind = self.kind();
         crate::back::layers_changed();
         set_style(
             self.parts.dialog,
             "pointer-events",
-            (policy == LayerPolicy::Inert).then(|| "none".to_owned()),
+            (kind == LayerKind::Inert).then(|| "none".to_owned()),
         );
         self.sync_attributes();
         self.sync_inert();
@@ -266,8 +300,8 @@ impl Layer {
         crate::frame::request_frame();
     }
 
-    pub fn set_traps_focus(&self, traps: bool) {
-        self.traps.set(traps);
+    pub fn set_contains_focus(&self, contains_focus: bool) {
+        self.contains_focus.set(contains_focus);
     }
 
     /// The control that opens it: a press on it is left to it, so it toggles the layer.
@@ -344,7 +378,7 @@ impl Layer {
     }
 
     fn blocked(&self) -> Option<NodeId> {
-        if !self.wanted.get() || self.policy.get() != LayerPolicy::BlocksParent {
+        if !self.wanted.get() || self.kind() != LayerKind::BlocksParent {
             return None;
         }
         let blocked = match self.anchor.borrow().clone() {
@@ -446,7 +480,7 @@ impl Layer {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn lay_out(&self) -> bool {
-        let _ = (self.level.get(), self.traps.get(), self.trigger.get());
+        let _ = (self.level.get(), self.contains_focus.get(), self.trigger.get());
         false
     }
 
@@ -579,7 +613,8 @@ mod web {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
-    use beui_types::{LayerPolicy, Placement, Rect, Vec2, pos2};
+    use beui_types::{Placement, Rect, Vec2, pos2};
+    use super::LayerKind;
     use wasm_bindgen::{JsCast, JsValue};
 
     use super::{Layer, OverlayAnchor, PLACED, open_layers};
@@ -737,8 +772,8 @@ mod web {
         let top = open_layers()
             .into_iter()
             .rev()
-            .find(|layer| layer.policy.get() != LayerPolicy::Inert);
-        let Some(layer) = top.filter(|layer| layer.traps.get() && !shown_modal(layer)) else {
+            .find(|layer| layer.kind() != LayerKind::Inert);
+        let Some(layer) = top.filter(|layer| layer.contains_focus.get() && !shown_modal(layer)) else {
             return;
         };
         let Some(dialog) = crate::dom::element(layer.parts.dialog) else {

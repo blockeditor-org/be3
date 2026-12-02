@@ -3,7 +3,7 @@
 Everything that floats over a document. The machinery is in beui-core
 (`layer.rs` for the layer list and stacking, `focus_scope.rs`, `escape.rs` for
 layers that leave their window, `base/overlay.rs` for layout and placement);
-the shared enums (`LayerPolicy`, `LayerLevel`, `Placement`, `OverlayAnchor`,
+the shared enums (`InertBelow`, `LayerLevel`, `Placement`, `OverlayAnchor`,
 `Dismiss`, `LayerSpace`, `EscapedLayer`) are in `beui_types::layer`; the
 `Overlay` component and `use_overlay_presence` are in
 `beui-view/src/components/overlay.rs`. Components built on it (`Modal`,
@@ -134,28 +134,41 @@ menu or panel from the bar is up (guides/beui/docking.md, hidden bands).
 
 ## Policies
 
-Each layer has one `LayerPolicy`:
+The base `Overlay` takes three mechanisms, which say nothing about why:
 
-- `BlocksAll` (default; menus, selects, dialogs): a press anywhere outside is
-  shut out (it asks the layer to close and goes no further) and nothing beneath
-  is hovered. One that draws a scrim or sits at `LayerLevel::Lock` is also
-  modal to assistive technology (`Layer::modal`, `Document::inert`): what it
-  covers is hidden, actions aimed into it are refused, and an `Embed` beneath
-  hears `EmbedSlot::on_inert` so its host leaves that app out of its
-  description. A menu has no scrim, so it isn't modal to assistive technology.
-- `Pass` (windows, toasts, popovers): its content takes the pointer where it
-  is; everything around stays live.
-- `BlocksParent`: modal to the node it hangs from alone. A press there is shut
-  out and asks the layer to close, focus can't enter that node, and assistive
-  technology skips it. A modal `DockDialog` is one.
-- `Inert` (tooltips, drag previews): takes no input.
+- `inert_below` (`InertBelow`): what it shuts out beneath it while open.
+  `Everything` (default): a press anywhere outside goes no further and nothing
+  beneath is hovered. `Owner`: only the node it hangs from (focus can't enter
+  it, a press there goes no further, assistive technology skips it).
+  `Nothing`: everything around stays live.
+- `takes_input` (default true): false for a layer that only shows, which the
+  pointer passes through and which reports nothing.
+- `contains_focus` (default true): keeps Tab inside and makes the layer a key
+  boundary (guides/beui_keyboard.md). It may change while the layer is open:
+  the layer then still gives the focus back to what it held before it opened.
+  A blocking layer that doesn't contain focus (the touch selection's
+  Copy/Paste menu) leaves focus in the field beneath.
 
-`traps_focus` (default on) keeps Tab inside and makes the layer a key boundary
-(guides/beui_keyboard.md). Menus, dialogs and popovers trap; windows don't, unless they
-`block` their owner (a modal `DockDialog`). It may change while the layer is open: the layer
-then still gives the focus back to what it held before it opened. A
-blocking layer that doesn't trap (the touch selection's Copy/Paste menu) leaves
-focus in the field beneath.
+Each core turns the two first into a layer kind (`LayerKind::of`). A layer that
+shuts out everything and draws a scrim or sits at `LayerLevel::Lock` is also
+modal to assistive technology (`Layer::modal`, `Document::inert`): what it
+covers is hidden, actions aimed into it are refused, and an `Embed` beneath
+hears `EmbedSlot::on_inert` so its host leaves that app out of its description.
+A menu has no scrim, so it isn't modal to assistive technology.
+
+Components name a layer by its role with unstyled's `LayerPolicy`, which
+`unstyled::Overlay` maps onto those mechanisms and which the layer stack uses
+to decide dismissal:
+
+- `BlocksAll` (default; menus, selects, dialogs): a press outside asks it to
+  close.
+- `Pass` (windows, toasts, popovers): everything around stays live.
+- `BlocksParent`: modal to the node it hangs from alone; a press there asks it
+  to close. A modal `DockDialog` is one.
+- `Inert` (tooltips, drag previews): takes no input and is never dismissed.
+
+Menus, dialogs and popovers contain focus; windows don't, unless they `block`
+their owner (a modal `DockDialog`).
 
 Which layers the pointer can reach is one rule, `Layers::reachable`, shared by
 hit testing and by forwarding input to a forwarding catcher (an app's region, a

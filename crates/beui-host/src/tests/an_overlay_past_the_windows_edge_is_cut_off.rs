@@ -1,5 +1,5 @@
+use crate::InertBelow;
 use super::*;
-use crate::LayerPolicy;
 use crate::primitives::*;
 use crate::reactive::*;
 use beui::layer::{OverlayAnchor, Placement};
@@ -13,8 +13,8 @@ fn an_overlay_past_the_windows_edge_is_cut_off() {
                 <Overlay
                     anchor=OverlayAnchor::Point(pos2(150.0, 10.0))
                     placement=Placement::At
-                    policy=LayerPolicy::Pass
-                    traps_focus=false
+                    inert_below=InertBelow::Nothing
+                    contains_focus=false
                     open=true
                 >
                     <Frame @test_id="past" width=100.0 height=20.0 />

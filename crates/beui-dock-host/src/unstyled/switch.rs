@@ -1,3 +1,4 @@
+use beui_components_unstyled::LayerPolicy;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyEvent;
 use beui_view::reactive::NodeId;
@@ -8,7 +9,7 @@ use beui_view::types::KeyPhase;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;
 use beui_view::types::icons::Glyph;
-use beui_view::types::{Dismiss, LayerPolicy};
+use beui_view::types::Dismiss;
 
 use super::{DockState, State, TabId};
 
@@ -93,7 +94,7 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
             anchor={OverlayAnchor::Point(Pos2::ZERO)}
             placement=Placement::Center
             policy=LayerPolicy::Pass
-            traps_focus=false
+            contains_focus=false
             open
             on_dismiss={move |_: Dismiss| dock.edit(DockState::cancel_switch)}
         >

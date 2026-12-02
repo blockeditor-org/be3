@@ -18,7 +18,7 @@ pub const TEST_ID_SEPARATOR: char = '\u{1f}';
 use crate::base::text::TextNode;
 use crate::document::Document;
 use crate::node::{Arena, NodeMap, Placed, Rects, SPACE_SLOTS, SpaceId, SpaceTransform};
-use beui_types::LayerPolicy;
+use crate::layer::LayerKind;
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::{Key, KeyPress, Modifiers};
@@ -874,7 +874,7 @@ impl Document {
         if !layers.iter().any(|layer| layer.modal)
             && !layers
                 .iter()
-                .any(|layer| layer.policy == LayerPolicy::BlocksParent)
+                .any(|layer| layer.kind == LayerKind::BlocksParent)
         {
             return HashSet::default();
         }
@@ -893,7 +893,7 @@ impl Document {
         candidates.extend(
             layers
                 .iter()
-                .filter(|layer| layer.policy == LayerPolicy::BlocksParent)
+                .filter(|layer| layer.kind == LayerKind::BlocksParent)
                 .filter_map(|layer| layer.hangs_from),
         );
         for id in &kept {

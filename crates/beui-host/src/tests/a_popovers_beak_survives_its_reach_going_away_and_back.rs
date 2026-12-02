@@ -18,7 +18,7 @@ fn a_popovers_beak_survives_its_reach_going_away_and_back() {
                             anchor={OverlayAnchor::Node(button)}
                             placement
                             policy=LayerPolicy::Pass
-                            traps_focus=false
+                            contains_focus=false
                             pointer={pointer}
                             beak={move || if carded.get() { 10.0 } else { 0.0 }}
                             open=true
@@ -32,7 +32,7 @@ fn a_popovers_beak_survives_its_reach_going_away_and_back() {
                             anchor={OverlayAnchor::Point(Pos2::ZERO)}
                             placement=Placement::At
                             policy=LayerPolicy::Inert
-                            traps_focus=false
+                            contains_focus=false
                             dismissable=false
                             open=true
                             on_dismiss={|_: Dismiss| {}}

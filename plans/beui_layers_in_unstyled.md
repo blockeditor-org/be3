@@ -41,7 +41,8 @@ modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds pre
    (`layer_policy`, run by the document's `layer_stack`; `unstyled::Overlay`, `use_layer`,
    `use_window_layer`, `on_back`, `dismiss_layer`, `escape_layer`). Native `dismiss_target`,
    `escape_index`, `deliver_to`, the back handler registry and HTML's target choice are gone.
-   Left: `inert_below` and `contains_focus` in place of `policy` and `traps_focus`.
+   The base `Overlay` takes `inert_below`, `takes_input` and `contains_focus`; `LayerPolicy`
+   lives in unstyled.
 2. Popovers, sheets, toasts and menus onto the same unstyled policy; `OverlayPresence` and
    `OverlaysWithin` move to unstyled.
 3. Scrim out of `Overlay`; `window` and `shown_in` onto `Window` (which moves to unstyled).

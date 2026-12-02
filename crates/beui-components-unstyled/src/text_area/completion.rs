@@ -1,5 +1,6 @@
+use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
-use beui_view::types::{Dismiss, LayerPolicy};
+use beui_view::types::Dismiss;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Placement;
 use std::ops::Range;
@@ -85,7 +86,7 @@ pub(super) fn Completions(cx: Context, menu: CompletionMenu) -> NodeId {
             anchor={OverlayAnchor::Node(anchor)}
             placement=Placement::BELOW_START
             policy=LayerPolicy::Pass
-            traps_focus=false
+            contains_focus=false
             open=true
             on_dismiss={move |_: Dismiss| cx.dismiss()}
         >

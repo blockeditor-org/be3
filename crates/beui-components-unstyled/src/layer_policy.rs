@@ -2,7 +2,45 @@
 //! layer stack, as plain logic over what the core reports of its layers. The core keeps the
 //! mechanisms (stacking, inertness, focus containment) and reports; this decides.
 
-use beui_view::types::LayerPolicy;
+use beui_view::types::InertBelow;
+
+/// How an open layer treats input around it, and so what closes it: the policy word unstyled's
+/// layers take, which sets the mechanisms a core keeps (`InertBelow`, whether the layer takes
+/// input) and what the policy below decides.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum LayerPolicy {
+    /// Takes no input at all (a tooltip, a drag preview).
+    Inert,
+    /// Takes the pointer where its content is; everything around stays live (a window, a
+    /// toast, a popover).
+    Pass,
+    /// Modal to the node it hangs from alone: a press there asks the layer to close, the
+    /// focus cannot enter it and assistive technology skips it; everything else stays
+    /// live (a modal `DockDialog`).
+    BlocksParent,
+    /// A press anywhere outside is shut out and asks the layer to close, and nothing
+    /// beneath is hovered (a menu, a dialog). With a scrim, or at `LayerLevel::Lock`, it is
+    /// modal to assistive technology too: what it covers is hidden and an `Embed` beneath
+    /// hears it is inert.
+    #[default]
+    BlocksAll,
+}
+
+impl LayerPolicy {
+    /// What the layer makes inert beneath it.
+    pub fn inert_below(self) -> InertBelow {
+        match self {
+            LayerPolicy::Inert | LayerPolicy::Pass => InertBelow::Nothing,
+            LayerPolicy::BlocksParent => InertBelow::Owner,
+            LayerPolicy::BlocksAll => InertBelow::Everything,
+        }
+    }
+
+    /// Whether the layer takes input itself.
+    pub fn takes_input(self) -> bool {
+        self != LayerPolicy::Inert
+    }
+}
 
 /// What the core reports of one open layer, in stacking order: index 0 is the base layer (the
 /// window's own content), and each later one sits above those before it.

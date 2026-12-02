@@ -1418,7 +1418,7 @@ fn OverlaidWindows(editor: ViewEditor, region: View, nodes: ChildNodes) -> NodeI
                             anchor
                             placement=Placement::At
                             policy=LayerPolicy::Pass
-                            traps_focus=false
+                            contains_focus=false
                             open=true
                             dismissable=false
                             on_dismiss={|_: Dismiss| {}}
@@ -1444,7 +1444,7 @@ fn OverlaidWindows(editor: ViewEditor, region: View, nodes: ChildNodes) -> NodeI
                             anchor={OverlayAnchor::Point(Pos2::ZERO)}
                             placement=Placement::At
                             policy=LayerPolicy::Pass
-                            traps_focus=false
+                            contains_focus=false
                             open=true
                             dismissable=false
                             on_dismiss={|_: Dismiss| {}}

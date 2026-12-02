@@ -5,6 +5,7 @@
 //! the payload and where it goes, and the app makes the move
 //! (decisions/beui_a_move_between_drop_sites_is_the_apps.md).
 
+use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 use std::rc::Rc;
@@ -19,10 +20,7 @@ use beui_view::drag::{
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::reactive::{KeyAt, NodeId, OverlayAnchor};
-use beui_view::types::{
-    CursorIcon, Direction, Key, KeyPhase, LayerLevel, LayerPolicy, Placement, PointerPress, Pos2,
-    Rect, TouchDrags, input::PointerId,
-};
+use beui_view::types::{CursorIcon, Direction, Key, KeyPhase, LayerLevel, Placement, PointerPress, Pos2, Rect, TouchDrags, input::PointerId};
 
 use crate::glide::{GlideApi, GlideHold};
 use crate::parting::{Parting, PartingGap, PartingItem};
@@ -597,9 +595,11 @@ where
             <Overlay
                 anchor={anchor}
                 placement=Placement::At
-                policy=LayerPolicy::Inert
+                takes_input=false
+
+                inert_below=InertBelow::Nothing
                 level=LayerLevel::Top
-                traps_focus=false
+                contains_focus=false
                 open={visiting}
             >
                 <Dynamic

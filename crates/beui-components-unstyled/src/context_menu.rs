@@ -1,7 +1,8 @@
+use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
 use beui_view::types::icons::ICON_ELLIPSIS;
 use beui_view::types::{Align, Direction};
-use beui_view::types::{Dismiss, LayerPolicy};
+use beui_view::types::Dismiss;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -234,7 +235,7 @@ fn Toolbar(
             anchor
             placement=Placement::ABOVE_CENTER
             policy=LayerPolicy::Pass
-            traps_focus=false
+            contains_focus=false
             open=true
             on_dismiss={move |reason: Dismiss| {
                 if reason != Dismiss::OutsidePress {

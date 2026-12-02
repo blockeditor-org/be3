@@ -7,6 +7,7 @@
 //! keeps its band out while an overlay opened from it is open (a menu, its grip's menu, a panel;
 //! `OverlaysWithin`), so the band never slides away from under it.
 
+use beui_view::types::InertBelow;
 use be_lib_stable_hash::HashMap;
 
 use beui_view::components::overlay::Overlay;
@@ -14,7 +15,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
-use beui_view::types::{Align2, Direction, Extent, LayerLevel, LayerPolicy, Placement};
+use beui_view::types::{Align2, Direction, Extent, LayerLevel, Placement};
 use beui_view::types::{Rect, Vec2, pos2, vec2};
 
 use super::bars::{BarHolder, DockBarBandHandle, DockBarRun};
@@ -189,9 +190,9 @@ pub(super) fn DockBarHidden(dock: State, edge: DockEdge) -> NodeId {
             @node_ref=&layer
             anchor={anchor}
             placement={Placement::Over(0)}
-            policy=LayerPolicy::Pass
+            inert_below=InertBelow::Nothing
             level=LayerLevel::Raised
-            traps_focus=false
+            contains_focus=false
             open={open}
         >|| {
             let ends = create_signal([0.0_f32; 2]);

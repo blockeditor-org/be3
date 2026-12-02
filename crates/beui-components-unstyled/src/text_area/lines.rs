@@ -1,5 +1,5 @@
+use beui_view::types::InertBelow;
 use be_lib_stable_hash::HashMap;
-use beui_view::types::LayerPolicy;
 use beui_view::types::Overflow;
 use std::rc::Rc;
 
@@ -1066,8 +1066,8 @@ fn WidgetPopup(anchor: NodeRef, render: RenderFn<usize, NodeId>, index: usize) -
         <Overlay
             anchor={OverlayAnchor::Node(anchor)}
             placement=Placement::BELOW_START
-            policy=LayerPolicy::Pass
-            traps_focus=false
+            inert_below=InertBelow::Nothing
+            contains_focus=false
             open=true
         >
             {content}

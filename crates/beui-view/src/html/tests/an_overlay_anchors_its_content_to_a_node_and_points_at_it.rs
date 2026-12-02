@@ -1,3 +1,4 @@
+use crate::types::InertBelow;
 use super::*;
 
 #[test]
@@ -15,7 +16,7 @@ fn an_overlay_anchors_its_content_to_a_node_and_points_at_it() {
                         <Overlay
                             anchor={&menu}
                             placement={Placement::BELOW_START}
-                            policy={LayerPolicy::Pass}
+                            inert_below=InertBelow::Nothing
                             open={true}
                         >
                             <Frame width={100.0} height={60.0} fill={AMBER} />
@@ -23,7 +24,7 @@ fn an_overlay_anchors_its_content_to_a_node_and_points_at_it() {
                         <Overlay
                             anchor={&tip}
                             placement={Placement::BELOW_CENTER.gap(12).margin(8)}
-                            policy={LayerPolicy::Pass}
+                            inert_below=InertBelow::Nothing
                             pointer={bubble}
                             beak={8.0}
                             open={true}

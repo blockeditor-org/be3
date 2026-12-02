@@ -1,10 +1,11 @@
+use be_sdk_beui::beui::InertBelow;
 use std::time::{Duration, Instant};
 
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
-    LayerLevel, LayerPolicy, NodeId, OverlayAnchor, Placement, Rect, TextAlign, vec2,
+    LayerLevel, NodeId, OverlayAnchor, Placement, Rect, TextAlign, vec2,
 };
 use beui::{Align, Direction};
 
@@ -87,9 +88,11 @@ pub(crate) fn LevelOsd(
                 ))
             }}
             placement=Placement::InsideBottom
-            policy=LayerPolicy::Inert
+            takes_input=false
+
+            inert_below=InertBelow::Nothing
             level=LayerLevel::Top
-            traps_focus=false
+            contains_focus=false
             open={open}
             content={move || { let id = id.clone(); view! {
                 <OsdCard level opacity={opacity.read_only()} id />

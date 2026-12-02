@@ -4,7 +4,7 @@ use crate::types::window::{
     WindowEdge, WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRequest, WindowRole,
     WindowSpec,
 };
-use crate::types::{Color, Extent, LayerLevel, LayerPolicy, Placement, Pos2, Rect, Vec2};
+use crate::types::{Color, Extent, InertBelow, LayerLevel, Placement, Pos2, Rect, Vec2};
 
 use crate::components::frame::Frame;
 use crate::components::layers::Layers;
@@ -273,9 +273,9 @@ pub fn Window(
     let policy =
         create_memo(
             move || match (blocking.get() && !hosted.get(), owner.get().is_some()) {
-                (true, true) => LayerPolicy::BlocksParent,
-                (true, false) => LayerPolicy::BlocksAll,
-                (false, _) => LayerPolicy::Pass,
+                (true, true) => InertBelow::Owner,
+                (true, false) => InertBelow::Everything,
+                (false, _) => InertBelow::Nothing,
             },
         );
     let blocking = blocks;
@@ -392,8 +392,8 @@ pub fn Window(
         None => OverlayAnchor::Point(Pos2::ZERO),
     });
     let cover_policy = create_memo(move || match owner.get() {
-        Some(_) => LayerPolicy::BlocksParent,
-        None => LayerPolicy::BlocksAll,
+        Some(_) => InertBelow::Owner,
+        None => InertBelow::Everything,
     });
     let cover_shown_in = create_memo(move || Some(parent.get()));
     let leveled = level;
@@ -427,11 +427,11 @@ pub fn Window(
             <Overlay
                 anchor={cover_anchor}
                 placement=Placement::At
-                policy={cover_policy}
+                inert_below={cover_policy}
                 scrim={scrim}
                 scrim_radius={scrim_radius.clone()}
                 shown_in={cover_shown_in}
-                traps_focus=false
+                contains_focus=false
                 open={covering}
                 on_press_outside={on_press_outside}
             >
@@ -449,7 +449,7 @@ pub fn Window(
         <Overlay
             anchor={anchored}
             placement={placement_of}
-            policy={policy}
+            inert_below={policy}
             scrim={dims}
             scrim_radius={scrim_radius.clone()}
             pointer={pointer}
@@ -457,7 +457,7 @@ pub fn Window(
             level={level}
             shown_in={shown_in}
             window={spec}
-            traps_focus={traps}
+            contains_focus={traps}
             open={shows}
             on_escape={on_escape}
             on_press_outside={on_press_outside}

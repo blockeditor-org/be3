@@ -1,5 +1,6 @@
+use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
-use beui_view::types::{Dismiss, LayerPolicy};
+use beui_view::types::Dismiss;
 use beui_view::measure::measure;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -91,7 +92,7 @@ pub fn Anchored(
     #[prop(default = 0.0)] beak: Prop<f32>,
     open: Binding<bool>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
-    #[prop(default = true)] traps_focus: Prop<bool>,
+    #[prop(default = true)] contains_focus: Prop<bool>,
     #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
     #[prop(default = NodeRef::new())] overlay: NodeRef,
@@ -152,7 +153,7 @@ pub fn Anchored(
                 placement
                 bounds
                 policy
-                traps_focus
+                contains_focus
                 trigger
                 pointer={pointer}
                 beak

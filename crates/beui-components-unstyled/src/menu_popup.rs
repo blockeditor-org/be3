@@ -134,7 +134,7 @@ pub fn MenuPopup(
             bounds
             open
             sheet
-            traps_focus={focusing}
+            contains_focus={focusing}
             trigger
             overlay
             on_gone={on_gone}

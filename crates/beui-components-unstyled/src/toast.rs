@@ -1,3 +1,4 @@
+use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::time::Duration;
@@ -10,7 +11,7 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Image;
 use beui_view::types::Placement;
-use beui_view::types::{LayerLevel, LayerPolicy};
+use beui_view::types::LayerLevel;
 
 use crate::floating::Edge;
 use crate::gestures;
@@ -141,9 +142,9 @@ pub fn Toasts(
         <Overlay
             anchor
             placement={placement}
-            policy=LayerPolicy::Pass
+            inert_below=InertBelow::Nothing
             level=LayerLevel::Top
-            traps_focus=false
+            contains_focus=false
             open={open}
         >
             <Frame width={move || Extent::at_most(width.get() + 2.0 * margin.get())}>

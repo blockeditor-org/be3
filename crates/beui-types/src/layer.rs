@@ -3,24 +3,20 @@ use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 use crate::color::Color32;
 use crate::window::WindowId;
 
-/// How an open layer treats input around it.
+/// What an open layer makes inert beneath it: a mechanism a core keeps for the layer. Which one
+/// a layer picks, and what closes it, is policy (unstyled's `LayerPolicy`).
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub enum LayerPolicy {
-    /// Takes no input at all (a tooltip, a drag preview).
-    Inert,
-    /// Takes the pointer where its content is; everything around stays live (a window, a
-    /// toast, a popover).
-    Pass,
-    /// Modal to the node it hangs from alone: a press there asks the layer to close, the
-    /// focus cannot enter it and assistive technology skips it; everything else stays
-    /// live (a modal `DockDialog`).
-    BlocksParent,
-    /// A press anywhere outside is shut out and asks the layer to close, and nothing
-    /// beneath is hovered (a menu, a dialog). With a scrim, or at `LayerLevel::Lock`, it is
-    /// modal to assistive technology too: what it covers is hidden and an `Embed` beneath
-    /// hears it is inert.
+pub enum InertBelow {
+    /// Nothing: everything around it stays live (a window, a toast, a popover).
+    Nothing,
+    /// The node it hangs from: presses there are shut out, the focus cannot enter it and
+    /// assistive technology skips it; everything else stays live (a modal `DockDialog`).
+    Owner,
+    /// Everything beneath it: presses outside are shut out and nothing beneath is hovered (a
+    /// menu, a dialog). With a scrim, or at `LayerLevel::Lock`, it is modal to assistive
+    /// technology too: what it covers is hidden and an `Embed` beneath hears it is inert.
     #[default]
-    BlocksAll,
+    Everything,
 }
 
 /// Marks a node that must stay above `Embed`s painted before it (`above_embeds`). The marks
@@ -56,9 +52,11 @@ pub enum LayerLevel {
 impl LayerLevel {
     /// The level a layer stacks at: a `Normal` layer that blocks everything counts as
     /// `Raised`, so a menu or modal still opens over `Raised` bars.
-    pub fn stacked(self, policy: LayerPolicy) -> LayerLevel {
-        match (self, policy) {
-            (LayerLevel::Normal, LayerPolicy::BlocksAll) => LayerLevel::Raised,
+    /// The level a layer stacks at: a normal one that makes everything beneath it inert
+    /// stacks raised, over the normal layers that don't.
+    pub fn stacked(self, blocks_all: bool) -> LayerLevel {
+        match (self, blocks_all) {
+            (LayerLevel::Normal, true) => LayerLevel::Raised,
             (level, _) => level,
         }
     }

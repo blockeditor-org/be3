@@ -1,5 +1,5 @@
+use crate::InertBelow;
 use super::*;
-use crate::LayerPolicy;
 use crate::base::overlay::OverlayNode;
 use crate::primitives::*;
 use crate::reactive::*;
@@ -23,8 +23,8 @@ fn an_inert_layer_opening_rises_alone_and_leaves_its_window_where_it_was() {
                     @node_ref=&below
                     anchor=OverlayAnchor::Point(pos2(10.0, 10.0))
                     placement=Placement::At
-                    policy=LayerPolicy::Pass
-                    traps_focus=false
+                    inert_below=InertBelow::Nothing
+                    contains_focus=false
                     open=true
                 >
                     <List spacing=0.0>
@@ -33,8 +33,10 @@ fn an_inert_layer_opening_rises_alone_and_leaves_its_window_where_it_was() {
                             @node_ref=&inert
                             anchor=OverlayAnchor::Point(pos2(20.0, 40.0))
                             placement=Placement::At
-                            policy=LayerPolicy::Inert
-                            traps_focus=false
+                            takes_input=false
+
+                            inert_below=InertBelow::Nothing
+                            contains_focus=false
                             open={tip}
                         >
                             <Frame width=20.0 height=10.0 />
@@ -53,8 +55,8 @@ fn an_inert_layer_opening_rises_alone_and_leaves_its_window_where_it_was() {
                     @node_ref=&above
                     anchor=OverlayAnchor::Point(pos2(30.0, 10.0))
                     placement=Placement::At
-                    policy=LayerPolicy::Pass
-                    traps_focus=false
+                    inert_below=InertBelow::Nothing
+                    contains_focus=false
                     open=true
                 >
                     <Frame width=40.0 height=30.0 />

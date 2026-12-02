@@ -1,5 +1,6 @@
+use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
-use beui_view::types::{Dismiss, LayerLevel, LayerPolicy};
+use beui_view::types::{Dismiss, LayerLevel};
 use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;

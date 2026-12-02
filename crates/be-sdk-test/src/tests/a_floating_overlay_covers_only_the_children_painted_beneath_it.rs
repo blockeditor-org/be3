@@ -1,8 +1,8 @@
+use beui::InertBelow;
 use beui::pos2;
 use beui::styled::Root;
 
 use super::*;
-use beui::LayerPolicy;
 
 const WINDOWED: Uuid = Uuid::from_u128(0x0011);
 const BENEATH: Uuid = Uuid::from_u128(0x0012);
@@ -29,7 +29,7 @@ fn Window(editor: Editor) -> NodeId {
         <List spacing=Space::None>
             <Overlay
                 anchor={OverlayAnchor::Point(pos2(40.0, 40.0))}
-                policy=LayerPolicy::Pass
+                inert_below=InertBelow::Nothing
                 open=true
             >
                 <Frame width=Size::Menu height={Size::Custom(120.0)}>
