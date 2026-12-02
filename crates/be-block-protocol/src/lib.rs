@@ -30,6 +30,7 @@ be_wasm_ops_bindgen::generate!({
     world: "client",
     deps: ["../be-wasm-ops/wit"],
     network: true,
+    schema: true,
     with: {
         "uuid": uuid::Uuid,
         "hash": be_block_store::Hash,
