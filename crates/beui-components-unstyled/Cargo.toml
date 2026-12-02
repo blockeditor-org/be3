@@ -8,6 +8,7 @@ license.workspace = true
 accesskit = "0.24.1"
 beui-view = { path = "../beui-view" }
 be-lib-datetime = { path = "../be-lib-datetime" }
+be-lib-graphemes = { path = "../be-lib-graphemes" }
 emojis = "0.9"
 foldhash = "0.2"
 memchr = "2"

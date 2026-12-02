@@ -17,7 +17,6 @@ write_package_value("be3.cargo", {
         "android-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-lib-graphemes:be-lib-graphemes",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-core:beui-core",
                 "//crates/beui-html:beui-html",
@@ -36,7 +35,6 @@ write_package_value("be3.cargo", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-lib-graphemes:be-lib-graphemes",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-core:beui-core",
                 "//crates/beui-html:beui-html",
@@ -55,7 +53,6 @@ write_package_value("be3.cargo", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
-                "//crates/be-lib-graphemes:be-lib-graphemes",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-core:beui-core",
                 "//crates/beui-html:beui-html",
@@ -92,7 +89,6 @@ write_package_value("be3.cargo", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-lib-graphemes:be-lib-graphemes",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-core:beui-core",
                 "//crates/beui-html:beui-html",
@@ -111,7 +107,6 @@ write_package_value("be3.cargo", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
-                "//crates/be-lib-graphemes:be-lib-graphemes",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-core:beui-core",
                 "//crates/beui-html:beui-html",
@@ -130,7 +125,6 @@ write_package_value("be3.cargo", {
         "wasi": {
             "binaries": {},
             "deps": [
-                "//crates/be-lib-graphemes:be-lib-graphemes",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-core:beui-core",
                 "//crates/beui-html:beui-html",
@@ -147,7 +141,6 @@ write_package_value("be3.cargo", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
-                "//crates/be-lib-graphemes:be-lib-graphemes",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-core:beui-core",
                 "//crates/beui-html:beui-html",
@@ -180,7 +173,6 @@ write_package_value("be3.cargo", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-lib-graphemes:be-lib-graphemes",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-core:beui-core",
                 "//crates/beui-html:beui-html",
@@ -199,7 +191,6 @@ write_package_value("be3.cargo", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
-                "//crates/be-lib-graphemes:be-lib-graphemes",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-core:beui-core",
                 "//crates/beui-html:beui-html",
