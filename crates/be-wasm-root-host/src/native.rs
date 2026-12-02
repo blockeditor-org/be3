@@ -26,6 +26,8 @@ pub struct Root {
     /// root lets the surface go: one it configured afresh (a new size) shows its last frame
     /// until it presents again.
     own: BTreeMap<u32, PresentedTexture>,
+    /// How long the last frame waited on what the root waits on (`frame`).
+    waited: Duration,
 }
 
 impl Inline for App {
@@ -112,6 +114,7 @@ impl Root {
             core: Core::new(app, sandbox)?,
             bell,
             own: BTreeMap::new(),
+            waited: Duration::ZERO,
         })
     }
 
@@ -524,6 +527,7 @@ impl Root {
     /// trapped, panicked or took longer says why, and draws nothing again.
     pub fn frame(&mut self, request: FrameRequest, deadline: Instant) -> Result<FrameDone, String> {
         self.core.begin(request, deadline)?;
+        self.waited = Duration::ZERO;
         loop {
             let since = self.bell.rung();
             match self.core.advance(None) {
@@ -538,11 +542,22 @@ impl Root {
                     return drawn;
                 }
                 // Pending: wait until what the root waits on has something for it.
-                Progress::Pending { until } => self.bell.wait(since, until),
+                Progress::Pending { until } => {
+                    let waiting = Instant::now();
+                    self.bell.wait(since, until);
+                    self.waited += waiting.elapsed();
+                }
                 // Natively the frame thread is the root's alone: it never yields.
                 Progress::Yielded => {}
             }
         }
+    }
+
+    /// How long the last frame (`frame`) waited on what the root waits on, its apps among them:
+    /// the rest of its time was the root's own work, which a host that steps the root again in
+    /// the same frame expects again, while a pass taking only what already arrived never waits.
+    pub fn waited(&self) -> Duration {
+        self.waited
     }
 
     /// How many frames wait to go to the root. Read after the root's frame and again after the

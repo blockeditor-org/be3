@@ -112,11 +112,19 @@ pub(crate) const SHOWN: &str = "root";
 const ROOT_PASSES: usize = 3;
 
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
-/// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end (at
-/// `ends`, now plus the longest pass so far) before the frame's `deadline`.
+/// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end before
+/// the frame's `deadline`, at `now` plus the longest pass so far without its wait on apps
+/// (`work`): a pass that takes only what already arrived never waits, while the first spends
+/// most of a frame waiting for its apps to draw, and counting that wait skipped the re-pass just
+/// when it is wanted.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn another_root_pass(served: bool, passes: usize, ends: Instant, deadline: Instant) -> bool {
-    served && passes < ROOT_PASSES && ends < deadline
+pub(crate) fn another_root_pass(
+    served: bool,
+    passes: usize,
+    (now, work): (Instant, Duration),
+    deadline: Instant,
+) -> bool {
+    served && passes < ROOT_PASSES && now + work < deadline
 }
 
 /// The root a host runs when it names no other: be-root, by its manifest's id
@@ -430,7 +438,7 @@ impl RootShell {
             let started = since(Instant::now());
             let mut passes = 0;
             let mut until = deadline;
-            let mut longest = Duration::ZERO;
+            let mut longest_work = Duration::ZERO;
             let window = loop {
                 let pass_started = Instant::now();
                 let Some(root) = &mut self.root else {
@@ -443,23 +451,24 @@ impl RootShell {
                 // What waits for the root once its frame is done (the completion of a deadline
                 // it dropped when its apps answered first), which serving did not send.
                 let left = root.host_sent();
+                let waited = root.waited();
                 let Some(window) = self.served(context, time, area, done) else {
                     return;
                 };
                 passes += 1;
                 let took = pass_started.elapsed();
                 self.passes.add(took);
-                longest = longest.max(took);
+                longest_work = longest_work.max(took.saturating_sub(waited));
                 // What the host sent the root in serving this pass (a call's answer, frames
                 // relayed to an app) is stepped through it again in this host frame, so it reaches
                 // its app now rather than a frame later, and the app's own answer to it can follow
                 // in the next frame instead of the one after. Never waiting on an app: the pass
                 // takes only what already arrived (its deadline has passed), and passes stop at
-                // ROOT_PASSES, or when another as long as the longest so far would end past the
-                // frame's deadline. Only the last pass's layer list and input method area are
+                // ROOT_PASSES, or when another as long as the longest so far, less its wait on
+                // apps, would end past the frame's deadline. Only the last pass's layer list and input method area are
                 // shown.
                 let served = self.root.as_ref().is_some_and(|root| root.host_sent() > left);
-                if !another_root_pass(served, passes, Instant::now() + longest, deadline) {
+                if !another_root_pass(served, passes, (Instant::now(), longest_work), deadline) {
                     break window;
                 }
                 until = Instant::now();
