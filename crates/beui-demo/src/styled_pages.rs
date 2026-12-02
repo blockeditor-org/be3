@@ -3834,6 +3834,9 @@ pub(crate) fn TreePage() -> NodeId {
             <Sample title="Tile grid" code={vec![DiskTiles::SOURCE]}>
                 <DiskTiles />
             </Sample>
+            <Sample title="Bar chart" code={vec![FrameTimes::SOURCE, frame_time::SOURCE]}>
+                <FrameTimes />
+            </Sample>
         </ScrollPage>
     }
 }
@@ -3916,6 +3919,55 @@ fn DiskTiles() -> NodeId {
                 }</TileGrid>
             </ListItem>
         </List>
+    }
+}
+
+/// The series a frame's time stacks, each in the chart colour of its place.
+const FRAME_PHASES: [&str; 3] = ["Layout", "Paint", "Other"];
+
+#[sample]
+#[component]
+fn FrameTimes() -> NodeId {
+    let series: Vec<ChartSeries> = FRAME_PHASES
+        .iter()
+        .zip(ColorRole::CHART)
+        .map(|(label, color)| ChartSeries::new(*label, color))
+        .collect();
+    let bars: Vec<ChartBar> = (0..48).map(frame_time).collect();
+    let picked = create_signal(None::<u64>);
+    let values = create_memo(move || {
+        let frame = frame_time(picked.get().unwrap_or(47));
+        frame.values.iter().map(|value| format!("{value:.1} ms")).collect::<Vec<_>>()
+    });
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Text style=TextStyle::CAPTION>
+                "Each bar is a frame, stacked by where its time went; the line is one 60 Hz frame. Pointing at a bar, clicking it or the arrow keys pick one."
+            </Text>
+            <BarChart
+                @test_id={"demo.bar_chart"}
+                bars
+                series={series.clone()}
+                slots=60usize
+                top=33.0
+                reference={Some(16.7)}
+                picked
+                label="Frame times"
+                text={move |key: u64| format!("Frame {key}")}
+            />
+            <ChartLegend series values />
+        </List>
+    }
+}
+
+/// A frame's made-up phases, in milliseconds: a steady frame, with a spike now and then.
+#[sample]
+fn frame_time(key: u64) -> ChartBar {
+    let wave = (key % 7) as f32;
+    let spike = if key % 11 == 5 { 14.0 } else { 0.0 };
+    ChartBar {
+        key,
+        values: vec![2.0 + wave * 0.6 + spike, 3.0 + (key % 3) as f32, 1.0 + (key % 5) as f32 * 0.4],
     }
 }
 

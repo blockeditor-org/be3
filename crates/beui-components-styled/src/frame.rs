@@ -41,6 +41,14 @@ pub enum ColorRole {
     OnDanger,
     Warning,
     Success,
+    /// The colours a chart tells its series apart by, in the order series take them
+    /// (`BarChart`): never a status, which `Warning`, `Danger` and `Success` say.
+    Chart1,
+    Chart2,
+    Chart3,
+    Chart4,
+    Chart5,
+    Chart6,
     ScrollThumb,
     ScrollThumbHover,
     ScrollThumbActive,
@@ -57,7 +65,7 @@ pub enum ColorRole {
 }
 
 impl ColorRole {
-    pub const ROLES: [ColorRole; 35] = [
+    pub const ROLES: [ColorRole; 41] = [
         ColorRole::Background,
         ColorRole::Surface,
         ColorRole::Control,
@@ -81,6 +89,12 @@ impl ColorRole {
         ColorRole::OnDanger,
         ColorRole::Warning,
         ColorRole::Success,
+        ColorRole::Chart1,
+        ColorRole::Chart2,
+        ColorRole::Chart3,
+        ColorRole::Chart4,
+        ColorRole::Chart5,
+        ColorRole::Chart6,
         ColorRole::ScrollThumb,
         ColorRole::ScrollThumbHover,
         ColorRole::ScrollThumbActive,
@@ -93,6 +107,16 @@ impl ColorRole {
         ColorRole::Scrim,
         ColorRole::ScrimSoft,
         ColorRole::ScrimStrong,
+    ];
+
+    /// The chart colours in the order series take them.
+    pub const CHART: [ColorRole; 6] = [
+        ColorRole::Chart1,
+        ColorRole::Chart2,
+        ColorRole::Chart3,
+        ColorRole::Chart4,
+        ColorRole::Chart5,
+        ColorRole::Chart6,
     ];
 
     pub fn resolve(self, theme: &ThemeStore) -> Color {
@@ -121,6 +145,12 @@ impl ColorRole {
             ColorRole::OnDanger => theme.on_danger.get(),
             ColorRole::Warning => theme.warning.get(),
             ColorRole::Success => theme.success.get(),
+            ColorRole::Chart1 => theme.chart_1.get(),
+            ColorRole::Chart2 => theme.chart_2.get(),
+            ColorRole::Chart3 => theme.chart_3.get(),
+            ColorRole::Chart4 => theme.chart_4.get(),
+            ColorRole::Chart5 => theme.chart_5.get(),
+            ColorRole::Chart6 => theme.chart_6.get(),
             ColorRole::ScrollThumb => theme.scroll_thumb.get(),
             ColorRole::ScrollThumbHover => theme.scroll_thumb_hover.get(),
             ColorRole::ScrollThumbActive => theme.scroll_thumb_active.get(),
@@ -163,6 +193,12 @@ impl ColorRole {
             ColorRole::OnDanger => "on danger",
             ColorRole::Warning => "warning",
             ColorRole::Success => "success",
+            ColorRole::Chart1 => "chart 1",
+            ColorRole::Chart2 => "chart 2",
+            ColorRole::Chart3 => "chart 3",
+            ColorRole::Chart4 => "chart 4",
+            ColorRole::Chart5 => "chart 5",
+            ColorRole::Chart6 => "chart 6",
             ColorRole::ScrollThumb => "scroll thumb",
             ColorRole::ScrollThumbHover => "scroll thumb hover",
             ColorRole::ScrollThumbActive => "scroll thumb active",

@@ -3,6 +3,7 @@ pub mod action_bar;
 pub mod anchored;
 pub mod back_slide;
 pub mod banner;
+pub mod bar_chart;
 pub mod button;
 pub mod calendar;
 pub mod choice;
@@ -181,6 +182,7 @@ pub use text_menu::TextContextMenu;
 pub use tile_grid::{TileDragOver, TileDrop, TileGrid, TileGridApi, TileHandle, TileItem};
 pub use time_list::{TimeList, TimeListApi, TimeOptionHandle, grid_columns};
 pub use toast::{TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, Toasts};
+pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use tree::{

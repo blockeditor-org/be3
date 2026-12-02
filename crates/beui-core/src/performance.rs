@@ -2,7 +2,8 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-const SAMPLE_CAPACITY: usize = 120;
+/// How many of the last frames a tracker keeps.
+pub const SAMPLE_CAPACITY: usize = 120;
 
 thread_local! {
     static TIMED: Cell<bool> = const { Cell::new(true) };
@@ -52,6 +53,8 @@ pub struct FrameWork {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FramePerformance {
+    /// Which frame of the document it was, counted by the tracker that recorded it from 1.
+    pub number: u64,
     pub timings: PerformanceTimings,
     pub work: FrameWork,
     pub layout_passes: usize,
@@ -68,15 +71,20 @@ pub struct PerformanceSnapshot {
     pub peak: PerformanceTimings,
     pub layout_cache_hits: usize,
     pub paint_cache_hits: usize,
+    /// The frames kept, oldest first.
+    pub frames: Vec<FramePerformance>,
 }
 
 #[derive(Default)]
 pub struct PerformanceTracker {
     frames: VecDeque<FramePerformance>,
+    recorded: u64,
 }
 
 impl PerformanceTracker {
-    pub fn record(&mut self, frame: FramePerformance) {
+    pub fn record(&mut self, mut frame: FramePerformance) {
+        self.recorded += 1;
+        frame.number = self.recorded;
         if self.frames.len() == SAMPLE_CAPACITY {
             self.frames.pop_front();
         }
@@ -91,6 +99,7 @@ impl PerformanceTracker {
         let mut snapshot = PerformanceSnapshot {
             samples: self.frames.len(),
             latest: self.frames.back().copied().unwrap_or_default(),
+            frames: self.frames.iter().copied().collect(),
             ..PerformanceSnapshot::default()
         };
         if self.frames.is_empty() {
@@ -149,6 +158,7 @@ impl FrameMeasurement {
                 + self.timings.accessibility,
         );
         FramePerformance {
+            number: 0,
             timings: self.timings,
             work: self.work,
             layout_passes: self.layout_passes,

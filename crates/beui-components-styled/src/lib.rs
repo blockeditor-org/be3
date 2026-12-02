@@ -4,6 +4,7 @@ pub mod action_row;
 pub mod back_slide;
 pub mod banner;
 pub mod border;
+pub mod bar_chart;
 pub mod button;
 pub mod calendar;
 pub mod card;
@@ -104,6 +105,8 @@ pub use beui_view::primitives::{
     Layers, ListItem, Offset, Portal, SystemBars, TextChild, TextItem, VirtualList,
 };
 pub use beui_view::window::{WindowHandle, opens_windows, use_window};
+pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
+pub use beui_components_unstyled::ChartBar;
 pub use border::Separator;
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use calendar::Calendar;
