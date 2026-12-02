@@ -284,6 +284,10 @@ impl RevisionHistory {
     }
 }
 
+/// About how tall a revision's row is with the space below it, which the list estimates the
+/// rows it has not built by.
+const REVISION_ROW: f32 = 40.0;
+
 /// Empties `rows`: no block's revisions are shown.
 fn clear(rows: KeyedStore<[u8; 32], Revision>, shown: Signal<Option<Uuid>>, state: Stored<Requests>) {
     rows.reconcile_owned(std::iter::empty());
@@ -374,31 +378,38 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                         <Show value={error}>|error: ReadSignal<String>|
                             <ListingFailed history error />
                         </Show>
-                        <ForEach value={history.order}>|commit: [u8; 32]| {
-                            let row = history.rows.get(&commit);
-                            let label = create_memo(move || row.with(|entry| {
+                        <VirtualList
+                            value={history.order}
+                            item_size=REVISION_ROW
+                        >|key: ReadSignal<[u8; 32]>| {
+                            let row = create_memo(move || {
+                                let commit = key.get();
+                                history.rows.try_get(&commit).map(|row| row.get())
+                            });
+                            let label = create_memo(move || row.with(|row| row.map(|entry| {
                                 let date = revision_time(entry.time);
-                                format!("{date}{}", if history.previewed.is_selected(&Some(commit)) { " · Preview" } else if entry.current { " · Current" } else { "" })
-                            }));
+                                format!("{date}{}", if history.previewed.is_selected(&Some(entry.commit)) { " · Preview" } else if entry.current { " · Current" } else { "" })
+                            }).unwrap_or_default()));
                             view! {
-                                <Button
-                                    label
-                                    variant=ButtonVariant::Secondary
-                                    disabled={stale}
-                                    @test_id={format!("workspace.revision.{}", revision_key(&commit))}
-                                    on_click={move || {
-                                        let revision = history.rows.try_get(&commit).map(|row| row.get_untracked());
-                                        if let Some(revision) = revision {
-                                            history.choose(revision);
-                                            if workspace.phone().get_untracked() && let Some(item) = history.target.get_untracked()
-                                                && let Some(tab) = workspace.tab_showing(item.id) {
-                                                workspace.layout().show(&tab);
+                                <Frame padding={Padding::ZERO.bottom(Space::Md)}>
+                                    <Button
+                                        label
+                                        variant=ButtonVariant::Secondary
+                                        disabled={stale}
+                                        @test_id={move || format!("workspace.revision.{}", revision_key(&key.get()))}
+                                        on_click={move || {
+                                            if let Some(revision) = row.get_untracked() {
+                                                history.choose(revision);
+                                                if workspace.phone().get_untracked() && let Some(item) = history.target.get_untracked()
+                                                    && let Some(tab) = workspace.tab_showing(item.id) {
+                                                    workspace.layout().show(&tab);
+                                                }
                                             }
-                                        }
-                                    }}
-                                />
+                                        }}
+                                    />
+                                </Frame>
                             }
-                        }</ForEach>
+                        }</VirtualList>
                     </Loading>
                 </List>
             </Frame>
