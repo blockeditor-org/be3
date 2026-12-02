@@ -71,8 +71,10 @@ filter, while one is typed, and a drag over the tree still read every row (`Tree
 In file-tree's `BeuiTest`, built natively in debug, a rename took 19.4, 35.5 and 156 ms at 50,
 500 and 2,000 rows before. It now takes 3.1, 5.6 and 15.0 ms. What still grows with the rows:
 
-- A container sorted by name reads its children's names, so a rename in it runs the build.
-  The per-container memos of the design would confine that to the one container.
+- A container sorted by anything but block order reads its children's names (`named_shape_of`),
+  so a rename in it runs the build, as a rename among the sections, Shared, offers, pins, tags
+  and backrefs does, which are read with their names too. The per-container memos of the design
+  would confine that to the one container.
 - The graph still compares each answer whole (step 1). That is the decode and comparison the
   rejected deltas would cut.
 
