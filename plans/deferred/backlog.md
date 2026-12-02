@@ -24,30 +24,6 @@ Items set aside until the user picks them up.
   swipe or a half-scrolled child fails as "cut off by a clip nothing scrolls". Let the parent
   report that the child's window moves with its content, and exempt it as a pannable canvas is.
 
-## The root
-
-- **A root frame whose apps all leave their Draw unanswered, past the deadline.** Host test
-  `be_root_in_place_of_the_hosts_ui_moves_the_keyboard_between_views_with_f6` fails right
-  after its last `key F6` in about 1 run in 25 under `stress --apart`, 6 at a time on 4 cores
-  (2 of 50 and 2 of 60 on the beui-layers base, 1 of 50 and 2 of 60 with the host adapter
-  work on top, 4 of 90 instrumented): either "the root be3.root stopped: the root's frame took
-  over 10000ms past its deadline", or the step times out with every embedded app owing the
-  root a frame ("a step on the host's frames is in flight; … be3.workspace-ui / file-tree /
-  infinite-canvas / text … is drawing a frame"). Logged in the failing frame: it reaches
-  be-root's `session_frame`, where every embedded app has a `Draw` asked and in flight
-  (`Embedded::frame`'s wait: session running, nothing held or late, no failure) and none
-  answers; in one run `session_frame` ended after 39 s with its apps' frames, not at the
-  deadline (`host::deadline`, 10 s past the frame's start with the clock stopped), which never
-  answered it. Ruled out: one app stuck in a long step (none over 2 s), an app waking itself
-  in a loop (none over 200 steps in a row), the guest gpu blocking (no `gpu::settle` wait over
-  500 ms), the keyboard bouncing between views (about 12 moves in the run), the root spinning
-  (it is not stepped past its deadline), and the root deferring what apps send while the clock
-  is stopped (the same rate with and without it). The lead: what every app's `Draw` waits on
-  at once, such as the surface textures the host hands back only once the root's frame is
-  drawn, and why the root's `deadline` call goes unanswered in that frame
-  (be-wasm-root-host's `advance` and `pass_deadline`). Logging changes the rate (0 of 60 and
-  1 of 90 with the keyboard logged).
-
 ## Loading part of a document
 
 Documents save as parts chosen by their structure but still load whole
