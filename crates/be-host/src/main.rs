@@ -743,6 +743,11 @@ enum StackEvent {
     OrganizationOpened,
     /// Another account is signed in to: what the host held for the one before goes.
     AccountSwitched,
+    /// A local account was added, whose blocks are kept on this device alone, which the host
+    /// tells the person where its storage may not be kept.
+    LocalAccountAdded,
+    /// Signing in goes on at this page in the person's browser, which the host opens.
+    SignInPage(String),
 }
 
 /// What `HostCore` keeps of the block stack as the person deals with it.
@@ -971,6 +976,124 @@ enum CopyStage {
 }
 
 impl StackState {
+    /// Signs in: as a new local account made on this device, or at the form's server with
+    /// `token` when given, and through the browser otherwise.
+    fn begin_account_request(&mut self, form: AccountForm, token: Option<String>) {
+        if !form.remote {
+            if let Some(saved) = self.book.add_local(&self.host_state, form.display_name) {
+                self.server_url = String::new();
+                self.add_account_open = false;
+                self.events.push(StackEvent::LocalAccountAdded);
+                self.switch_account(saved);
+            }
+            return;
+        }
+        self.book.sign_in(
+            &form.remote_url,
+            Some(form.authorization),
+            token,
+            desk().mailbox(|core: &mut HostCore, answer| {
+                core.stack.account_answered(answer);
+                core.hear_stack();
+            }),
+        );
+    }
+
+    fn account_answered(&mut self, event: accounts::LoginEvent) {
+        let (result, request) = match self.book.answered(event) {
+            Some(accounts::Answered::Browser(browser)) => {
+                self.events
+                    .push(StackEvent::SignInPage(browser.url.clone()));
+                return;
+            }
+            Some(accounts::Answered::Finished(result, request)) => (result, request),
+            None => return,
+        };
+        if self.reauth.is_some() {
+            self.add_account_open = false;
+            self.finish_reauth_request(result);
+            return;
+        }
+        match result {
+            Ok(session) => {
+                if let Some(saved) = self.book.keep(&self.host_state, session, &request) {
+                    self.server_url = request.url;
+                    self.add_account_open = false;
+                    self.switch_account(saved);
+                }
+            }
+            Err(error) => self.book.error = Some(error),
+        }
+    }
+
+    fn begin_reauth_request(&mut self) {
+        let Some(reauth) = &self.reauth else {
+            return;
+        };
+        let account = reauth.account.clone();
+        if self.book.signing_in().is_some() {
+            return;
+        }
+        let ServerLocation::Remote(url) = account.server else {
+            self.reauth.as_mut().unwrap().error = Some(
+                "This local account is no longer available. Create a new local account.".into(),
+            );
+            return;
+        };
+        self.add_account_open = true;
+        self.begin_account_request(
+            AccountForm {
+                remote: true,
+                remote_url: url,
+                authorization: account.authorization.unwrap_or_default(),
+                display_name: String::new(),
+            },
+            None,
+        );
+    }
+
+    fn finish_reauth_request(&mut self, result: Result<Session, String>) {
+        let Some(mut reauth) = self.reauth.take() else {
+            return;
+        };
+        match result {
+            Ok(session) => {
+                if session.account != reauth.account.id {
+                    let url = self.server_url.clone();
+                    let token = session.token;
+                    platform::spawn_request(async move {
+                        let _ = accounts::logout(url, token, None).await;
+                    });
+                    reauth.error =
+                        Some("Sign in to the same account to restore this session.".into());
+                    self.reauth = Some(reauth);
+                    return;
+                }
+                let mut updated = reauth.account.clone();
+                updated.id = session.account;
+                updated.email = session.email;
+                updated.name = session.display_name;
+                updated.token = session.token;
+                if let Err(error) = self.host_state.save_account(&updated) {
+                    reauth.error = Some(error.to_string());
+                    self.reauth = Some(reauth);
+                    return;
+                }
+                self.book.update(&updated);
+                if self.account.server == updated.server && self.account.id == updated.id {
+                    self.account.token = updated.token;
+                }
+                self.organization_error = None;
+                self.organizations_loaded = false;
+                self.organizations_load_failed = false;
+                self.begin_organization_request(OrganizationOperation::Load);
+            }
+            Err(error) => {
+                reauth.error = Some(error);
+                self.reauth = Some(reauth);
+            }
+        }
+    }
     fn resume_organization(&mut self) {
         if !self.signed_in || self.identity.is_none() || self.organization.is_some() {
             return;
@@ -1695,6 +1818,17 @@ impl HostCore {
             match event {
                 StackEvent::OrganizationOpened => self.organization_opened(),
                 StackEvent::AccountSwitched => self.account_switched(),
+                StackEvent::LocalAccountAdded => self.tell_unkept_storage = true,
+                // A login session's own sign-in shows the page itself.
+                #[cfg(not(target_arch = "wasm32"))]
+                StackEvent::SignInPage(url) => {
+                    if !self.login_session_mode {
+                        self.stack.book.error = platform::open_browser(&url).err();
+                    }
+                }
+                // The browser's page signs in on its own tab.
+                #[cfg(target_arch = "wasm32")]
+                StackEvent::SignInPage(url) => drop(url),
             }
         }
     }
@@ -2298,7 +2432,7 @@ impl HostCore {
             return;
         }
         self.stack.add_account_open = remote_url.is_some() && token.is_none();
-        self.begin_account_request(
+        self.stack.begin_account_request(
             AccountForm {
                 remote: remote_url.is_some(),
                 remote_url: remote_url.unwrap_or_default(),
@@ -2307,6 +2441,7 @@ impl HostCore {
             },
             token,
         );
+        self.hear_stack();
     }
 
     /// The companies `account` belongs to, by name, as the device last listed them.
@@ -2322,65 +2457,6 @@ impl HostCore {
             .collect()
     }
 
-    /// Signs in: as a new local account made on this device, or at the form's server with
-    /// `token` when given, and through the browser otherwise.
-    fn begin_account_request(&mut self, form: AccountForm, token: Option<String>) {
-        if !form.remote {
-            if let Some(saved) = self
-                .stack
-                .book
-                .add_local(&self.stack.host_state, form.display_name)
-            {
-                self.stack.server_url = String::new();
-                self.stack.add_account_open = false;
-                self.tell_unkept_storage = true;
-                self.switch_account(saved);
-            }
-            return;
-        }
-        self.stack.book.sign_in(
-            &form.remote_url,
-            Some(form.authorization),
-            token,
-            desk().mailbox(HostCore::account_answered),
-        );
-    }
-
-    fn account_answered(&mut self, event: accounts::LoginEvent) {
-        let (result, request) = match self.stack.book.answered(event) {
-            Some(accounts::Answered::Browser(browser)) => {
-                #[cfg(not(target_arch = "wasm32"))]
-                if !self.login_session_mode {
-                    self.stack.book.error = platform::open_browser(&browser.url).err();
-                }
-                #[cfg(target_arch = "wasm32")]
-                let _ = browser;
-                return;
-            }
-            Some(accounts::Answered::Finished(result, request)) => (result, request),
-            None => return,
-        };
-        if self.stack.reauth.is_some() {
-            self.stack.add_account_open = false;
-            self.finish_reauth_request(result);
-            return;
-        }
-        match result {
-            Ok(session) => {
-                if let Some(saved) = self
-                    .stack
-                    .book
-                    .keep(&self.stack.host_state, session, &request)
-                {
-                    self.stack.server_url = request.url;
-                    self.stack.add_account_open = false;
-                    self.switch_account(saved);
-                }
-            }
-            Err(error) => self.stack.book.error = Some(error),
-        }
-    }
-
     fn open_account(&mut self, mut account: Account, choose_organization: bool) {
         if choose_organization {
             account.last_organization_id = None;
@@ -2389,78 +2465,6 @@ impl HostCore {
             }
         }
         self.switch_account(account);
-    }
-
-    fn begin_reauth_request(&mut self) {
-        let Some(reauth) = &self.stack.reauth else {
-            return;
-        };
-        let account = reauth.account.clone();
-        if self.stack.book.signing_in().is_some() {
-            return;
-        }
-        let ServerLocation::Remote(url) = account.server else {
-            self.stack.reauth.as_mut().unwrap().error = Some(
-                "This local account is no longer available. Create a new local account.".into(),
-            );
-            return;
-        };
-        self.stack.add_account_open = true;
-        self.begin_account_request(
-            AccountForm {
-                remote: true,
-                remote_url: url,
-                authorization: account.authorization.unwrap_or_default(),
-                display_name: String::new(),
-            },
-            None,
-        );
-    }
-
-    fn finish_reauth_request(&mut self, result: Result<Session, String>) {
-        let Some(mut reauth) = self.stack.reauth.take() else {
-            return;
-        };
-        match result {
-            Ok(session) => {
-                if session.account != reauth.account.id {
-                    let url = self.stack.server_url.clone();
-                    let token = session.token;
-                    platform::spawn_request(async move {
-                        let _ = accounts::logout(url, token, None).await;
-                    });
-                    reauth.error =
-                        Some("Sign in to the same account to restore this session.".into());
-                    self.stack.reauth = Some(reauth);
-                    return;
-                }
-                let mut updated = reauth.account.clone();
-                updated.id = session.account;
-                updated.email = session.email;
-                updated.name = session.display_name;
-                updated.token = session.token;
-                if let Err(error) = self.stack.host_state.save_account(&updated) {
-                    reauth.error = Some(error.to_string());
-                    self.stack.reauth = Some(reauth);
-                    return;
-                }
-                self.stack.book.update(&updated);
-                if self.stack.account.server == updated.server
-                    && self.stack.account.id == updated.id
-                {
-                    self.stack.account.token = updated.token;
-                }
-                self.stack.organization_error = None;
-                self.stack.organizations_loaded = false;
-                self.stack.organizations_load_failed = false;
-                self.stack
-                    .begin_organization_request(OrganizationOperation::Load);
-            }
-            Err(error) => {
-                reauth.error = Some(error);
-                self.stack.reauth = Some(reauth);
-            }
-        }
     }
 
     /// Opens `organization`: the block stack's state opens it, and what the host held for the
@@ -4386,7 +4390,7 @@ impl HostCore {
             }
             UiCommand::SubmitAccount(form) => {
                 if self.stack.book.signing_in().is_none() {
-                    self.begin_account_request(form, None);
+                    self.stack.begin_account_request(form, None);
                 }
             }
             UiCommand::OpenLoginBrowser => {
@@ -4402,7 +4406,7 @@ impl HostCore {
             UiCommand::RetryAccount => {
                 self.stack.book.cancel_sign_in();
                 if self.stack.reauth.is_some() {
-                    self.begin_reauth_request();
+                    self.stack.begin_reauth_request();
                 }
             }
             UiCommand::ReloadOrganizations => {
@@ -4475,7 +4479,7 @@ impl HostCore {
                 let account = self.stack.account.clone();
                 self.stack.log_out_account(&account);
             }
-            UiCommand::ReauthSubmit => self.begin_reauth_request(),
+            UiCommand::ReauthSubmit => self.stack.begin_reauth_request(),
             UiCommand::ReauthLogOut => {
                 if let Some(account) = self.stack.reauth.take().map(|reauth| reauth.account) {
                     self.stack.log_out_account(&account);
@@ -4663,6 +4667,8 @@ impl HostCore {
             | UiCommand::CancelRecovery
             | UiCommand::DismissPairing(_)) => self.stack.command(command),
         }
+        // What the block stack's state asked of the host in doing it.
+        self.hear_stack();
     }
 
     fn view(&self) -> HostUi {
