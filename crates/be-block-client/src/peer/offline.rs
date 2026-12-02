@@ -211,10 +211,18 @@ impl<S: ObjectStore> Peer<S> {
             .held_histories
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !histories.contains_key(&block) && histories.len() >= HELD_HISTORIES {
-            histories.clear();
+        if !histories.contains_key(&block)
+            && histories.len() >= HELD_HISTORIES
+            && let Some(least) = histories
+                .iter()
+                .min_by_key(|(_, held)| held.used)
+                .map(|(block, _)| *block)
+        {
+            histories.remove(&least);
         }
+        let used = histories.values().map(|held| held.used).max().unwrap_or(0) + 1;
         let held = histories.entry(block).or_default();
+        held.used = used;
         if held.head == head && held.missing.is_empty() {
             return Ok(held.entries.clone());
         }
@@ -299,12 +307,13 @@ impl<S: ObjectStore> Peer<S> {
         // it) is walked again should the head move back.
         held.done = entries.iter().map(|entry| entry.commit).collect();
         // Only what is still missing from what the head reaches is looked for again.
+        let parents: HashSet<CommitId> = entries
+            .iter()
+            .flat_map(|entry| entry.parents.iter().copied())
+            .collect();
         held.missing = missing
             .into_iter()
-            .filter(|id| {
-                Some(*id) == head
-                    || entries.iter().any(|entry| entry.parents.contains(id))
-            })
+            .filter(|id| Some(*id) == head || parents.contains(id))
             .collect();
         held.entries = entries;
         held.head = head;
@@ -1357,8 +1366,8 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.forget(&blocks)?)
     }
 
-    /// Lets go of the held histories walked of `blocks` (`HeldHistory`), whose commits this
-    /// device is forgetting.
+    /// Lets go of the held histories walked of `blocks` (`HeldHistory`), which this device no
+    /// longer keeps: what they held is not listed of them again.
     pub(super) fn forget_held_histories(&self, blocks: impl IntoIterator<Item = Uuid>) {
         let mut histories = self
             .held_histories
@@ -1504,6 +1513,9 @@ fn never_taken(code: ErrorCode) -> bool {
 /// first, and every commit a walk put down (`done`).
 #[derive(Default)]
 pub(super) struct HeldHistory {
+    /// When it was last listed, by a count each listing raises: the least recent is let go
+    /// first (`HELD_HISTORIES`).
+    used: u64,
     head: Option<CommitId>,
     entries: Vec<be_block_protocol::HistoryEntry>,
     /// The commits of `entries`, which a walk stops at.
