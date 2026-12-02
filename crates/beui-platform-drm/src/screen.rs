@@ -1,5 +1,6 @@
 use beui::{Rect, Vec2, native::WindowOutput, vec2};
-use beui_host::{native::Renderer, native::Repaint};
+use beui_core::context::Moved;
+use beui_host::{native::Renderer, native::Repaint, native::Repainting};
 use smithay::utils::{Physical, Rectangle};
 
 use crate::gpu::{Gpu, Sprite};
@@ -73,6 +74,9 @@ pub struct Screen {
     retained: wgpu::Texture,
     turned: Option<Sprite>,
     pending: Option<Repaint>,
+    /// What the pending frame moved (a scroll), which `draw` copies on the retained picture
+    /// before it repaints the rest: only while that frame is all that is pending.
+    moved: Option<Moved>,
     prepared: Option<Repaint>,
     pub cursor: bool,
     drawn_cursor: Option<Rectangle<i32, Physical>>,
@@ -99,6 +103,7 @@ impl Screen {
             retained,
             turned,
             pending: Some(Repaint::Everything),
+            moved: None,
             prepared: None,
             cursor: false,
             drawn_cursor: None,
@@ -131,6 +136,28 @@ impl Screen {
 
     pub fn invalidate(&mut self) {
         self.pending = Some(Repaint::Everything);
+        self.moved = None;
+    }
+
+    /// Takes in what `window` changed since it was last drawn: what it moved is copied on the
+    /// retained picture when nothing else is waiting to be drawn, and painted again otherwise.
+    pub fn change(&mut self, window: &WindowOutput, background: beui::Color32) {
+        let (repaint, moved) = window.repaint_moving(background);
+        match moved {
+            Some(moved) if self.pending.is_none() => {
+                self.pending = Some(repaint);
+                self.moved = Some(moved);
+            }
+            _ => {
+                if let Some(unmoved) = self.moved.take() {
+                    self.damage(Repaint::Region {
+                        region: unmoved.to().into(),
+                        background,
+                    });
+                }
+                self.damage(window.repaint(background));
+            }
+        }
     }
 
     pub fn damage(&mut self, repaint: Repaint) {
@@ -187,10 +214,31 @@ impl Screen {
         let mut damage = Some(Vec::new());
         if let Some(effective) = self.prepared.take() {
             self.pending = None;
+            let moved = self
+                .moved
+                .take()
+                .filter(|_| matches!(effective, Repaint::Region { .. }));
+            let scale = self.scale * self.zoom;
+            if let Some(moved) = moved {
+                self.renderer
+                    .shift(device, &mut encoder, &self.retained, moved, scale);
+            }
+            // Where the copy landed changed on the panel too.
+            let landed = moved.map(|moved| {
+                let to = moved.to();
+                let [left, top, right, bottom] = [
+                    (to.min.x * scale).floor().max(0.0),
+                    (to.min.y * scale).floor().max(0.0),
+                    (to.max.x * scale).ceil().min(self.picture.0 as f32),
+                    (to.max.y * scale).ceil().min(self.picture.1 as f32),
+                ];
+                [left as u32, top as u32, (right - left).max(0.0) as u32, (bottom - top).max(0.0) as u32]
+            });
             damage = match (effective, self.renderer.scissors()) {
                 (Repaint::Region { .. }, Some(scissors)) => Some(
                     scissors
                         .iter()
+                        .chain(landed.as_ref())
                         .map(|[x, y, width, height]| {
                             let [left, top, right, bottom] = self.on_panel([
                                 *x as f32,
@@ -307,6 +355,7 @@ fn retained(device: &wgpu::Device, size: (u32, u32)) -> wgpu::Texture {
         format: FORMAT,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::COPY_DST
             | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     })
