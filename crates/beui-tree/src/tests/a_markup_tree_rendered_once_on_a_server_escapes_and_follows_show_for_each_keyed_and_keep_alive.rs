@@ -2,7 +2,7 @@
 //! render built in a scope of its own, read and disposed, with text escaped as it is written.
 
 use super::*;
-use crate::reactive::{Build, KeepAlive, Keyed, KeptKey, ReadSignal};
+use crate::reactive::{Build, KeepAlive, KeptKey, Keyed, ReadSignal};
 
 struct Tag {
     name: &'static str,
@@ -88,7 +88,10 @@ impl SlotHost<Markup> for TagHost {
     }
 
     fn open(&self) -> SlotId {
-        let tag = self.0.upgrade().expect("a slot opens while its tag is built");
+        let tag = self
+            .0
+            .upgrade()
+            .expect("a slot opens while its tag is built");
         let mut children = tag.children.borrow_mut();
         children.open()
     }
@@ -133,7 +136,11 @@ where
 }
 
 #[component]
-fn Page(signed_in: bool, items: Vec<&'static str>, featured: Option<(u32, &'static str)>) -> Markup {
+fn Page(
+    signed_in: bool,
+    items: Vec<&'static str>,
+    featured: Option<(u32, &'static str)>,
+) -> Markup {
     let signed_in = create_signal(signed_in);
     let items = create_signal(items);
     let featured = create_signal(featured);
@@ -162,7 +169,8 @@ fn Page(signed_in: bool, items: Vec<&'static str>, featured: Option<(u32, &'stat
 }
 
 #[test]
-fn a_markup_tree_rendered_once_on_a_server_escapes_and_follows_show_for_each_keyed_and_keep_alive() {
+fn a_markup_tree_rendered_once_on_a_server_escapes_and_follows_show_for_each_keyed_and_keep_alive()
+{
     let _root = ::beui_reactive::RootScope::new();
     assert_eq!(
         render(|| view! {

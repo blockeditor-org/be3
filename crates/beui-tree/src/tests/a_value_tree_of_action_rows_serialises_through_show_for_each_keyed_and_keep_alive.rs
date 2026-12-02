@@ -3,7 +3,7 @@
 //! change (a label) is a `Prop` read when the tree is serialised.
 
 use super::*;
-use crate::reactive::{Build, KeepAlive, Keyed, KeptKey, ReadSignal};
+use crate::reactive::{Build, KeepAlive, KeptKey, Keyed, ReadSignal};
 
 #[derive(Clone)]
 enum Action {
@@ -54,7 +54,10 @@ impl SlotHost<Action> for RowHost {
     }
 
     fn open(&self) -> SlotId {
-        let actions = self.0.upgrade().expect("a slot opens while its row is built");
+        let actions = self
+            .0
+            .upgrade()
+            .expect("a slot opens while its row is built");
         actions.borrow_mut().open()
     }
 

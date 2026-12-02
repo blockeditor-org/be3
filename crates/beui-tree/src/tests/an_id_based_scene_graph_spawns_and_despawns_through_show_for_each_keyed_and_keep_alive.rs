@@ -3,7 +3,7 @@
 //! it goes.
 
 use super::*;
-use crate::reactive::{Build, KeepAlive, Keyed, KeptKey, ReadSignal};
+use crate::reactive::{Build, KeepAlive, KeptKey, Keyed, ReadSignal};
 
 struct Entity {
     name: String,
@@ -40,8 +40,12 @@ impl EntityId {
     /// The entity and what it holds, as `name(child child)`, its id when it has no name.
     fn describe(self) -> String {
         flush();
-        let (name, children) =
-            self.with(|entity| (entity.name.clone(), entity.children.iter().copied().collect::<Vec<_>>()));
+        let (name, children) = self.with(|entity| {
+            (
+                entity.name.clone(),
+                entity.children.iter().copied().collect::<Vec<_>>(),
+            )
+        });
         let children: Vec<String> = children.into_iter().map(EntityId::describe).collect();
         match children.is_empty() {
             true => name,
@@ -186,7 +190,11 @@ fn an_id_based_scene_graph_spawns_and_despawns_through_show_for_each_keyed_and_k
     );
     held.set(None);
     flush();
-    assert_eq!(alive(), spawned, "the blade despawned; the dragon moved, not respawned");
+    assert_eq!(
+        alive(),
+        spawned,
+        "the blade despawned; the dragon moved, not respawned"
+    );
 
     drop(scope);
     assert_eq!(alive(), 0, "everything despawns with the scene's scope");
