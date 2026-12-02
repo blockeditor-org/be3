@@ -50,7 +50,7 @@ fn input_settings_keep_their_values_in_bounds() {
     assert_eq!(root.keyboard_variant, None, "a cleared name is no setting");
     assert_eq!(root.repeat_delay(), 600);
     assert!(
-        root.pointers.is_empty(),
+        root.pointer_devices().is_empty(),
         "a device back at its defaults is forgotten"
     );
 }

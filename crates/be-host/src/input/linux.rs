@@ -164,11 +164,14 @@ fn seat(settings: &InputSettings, active_layout: u32) -> InputConfig {
         active_layout,
         repeat_delay: Duration::from_millis(settings.repeat_delay().into()),
         repeat_interval: Duration::from_millis((1000 / settings.repeat_rate()).into()),
-        every_pointer: settings.every_pointer,
+        every_pointer: settings.every_pointer(),
         pointers: settings
-            .pointers
-            .iter()
-            .map(|(device, settings)| (device.clone(), *settings))
+            .pointer_devices()
+            .into_iter()
+            .map(|device| {
+                let pointer = settings.device_pointer(&device);
+                (device, pointer)
+            })
             .collect(),
         displays: settings
             .displays

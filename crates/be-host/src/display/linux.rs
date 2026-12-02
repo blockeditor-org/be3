@@ -177,24 +177,24 @@ pub(crate) fn apply(settings: &DisplaySettings) {
 fn config(settings: &DisplaySettings) -> DisplayConfig {
     DisplayConfig {
         modes: settings
-            .screens
+            .screen_modes
             .iter()
-            .filter_map(|(id, screen)| Some((id.clone(), screen.mode?)))
+            .map(|(id, mode)| (id.clone(), *mode))
             .collect(),
         rotations: settings
-            .screens
+            .screen_rotations
             .iter()
-            .filter_map(|(id, screen)| Some((id.clone(), screen.rotation?)))
+            .map(|(id, rotation)| (id.clone(), *rotation))
             .collect(),
         scales: settings
-            .screens
+            .screen_scale_percents
             .iter()
             .filter_map(|(id, _)| Some((id.clone(), settings.screen_scale(id)?)))
             .collect(),
         uses: settings
-            .screens
+            .screen_uses
             .iter()
-            .filter_map(|(id, screen)| Some((id.clone(), display_use(screen.used.clone()?))))
+            .map(|(id, used)| (id.clone(), display_use(used.clone())))
             .collect(),
         main: settings.main_screen(),
         places: settings

@@ -51,7 +51,7 @@ display-settings prompt (`DisplayChrome`). Test ids repeat across display window
 with `drive click ID in WINDOW`. In a window or headless there is one display, be-host's window.
 
 **Scale.** Each display's scale is the one chosen in Settings > Display
-(`ScreenSettings::scale_percent`, keyed by `HostDisplay::id` like its mode and rotation, handed to
+(`DisplaySettings::screen_scale_percents`, keyed by `HostDisplay::id` like its mode and rotation, handed to
 the platform as `DisplayConfig::scales`), else `HostDisplay::default_scale`: `BEUI_SCALE` when set,
 else one from its pixel density (beui-platform-drm's `density.rs`).
 

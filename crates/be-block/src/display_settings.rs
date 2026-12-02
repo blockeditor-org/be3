@@ -57,25 +57,14 @@ pub enum ScreenUse {
     Off,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+/// A screen's settings as they read (`DisplaySettings::screen`): each is kept in a map of its
+/// own, keyed by the screen, so an edit of one never puts back another written meanwhile.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ScreenSettings {
     pub mode: Option<DisplayMode>,
     pub rotation: Option<Rotation>,
-    #[serde(default)]
     pub scale_percent: Option<u32>,
-    #[serde(default)]
     pub used: Option<ScreenUse>,
-}
-
-impl ScreenSettings {
-    fn over(self, lower: Self) -> Self {
-        Self {
-            mode: self.mode.or(lower.mode),
-            rotation: self.rotation.or(lower.rotation),
-            scale_percent: self.scale_percent.or(lower.scale_percent),
-            used: self.used.or(lower.used),
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -104,7 +93,11 @@ impl Arrangement {
 pub struct DisplaySettings {
     pub theme: Option<ThemeKind>,
     pub scale_percent: Option<u32>,
-    pub screens: Map<String, ScreenSettings>,
+    /// Each screen's mode, rotation, scale and use, by the screen's id, a map apiece.
+    pub screen_modes: Map<String, DisplayMode>,
+    pub screen_rotations: Map<String, Rotation>,
+    pub screen_scale_percents: Map<String, u32>,
+    pub screen_uses: Map<String, ScreenUse>,
     pub rotate_in_bar: Option<bool>,
     pub screen_off: Option<ScreenOff>,
     pub lock_after: Option<LockAfter>,
@@ -164,7 +157,26 @@ impl DisplaySettings {
     }
 
     pub fn screen(&self, id: &str) -> ScreenSettings {
-        self.screens.get(id).cloned().unwrap_or_default()
+        ScreenSettings {
+            mode: self.screen_modes.get(id).cloned(),
+            rotation: self.screen_rotations.get(id).cloned(),
+            scale_percent: self.screen_scale_percents.get(id).cloned(),
+            used: self.screen_uses.get(id).cloned(),
+        }
+    }
+
+    /// The screens any of its settings names.
+    pub fn screen_ids(&self) -> std::collections::BTreeSet<String> {
+        let modes = self.screen_modes.iter().map(|(id, _)| id);
+        let rotations = self.screen_rotations.iter().map(|(id, _)| id);
+        let scales = self.screen_scale_percents.iter().map(|(id, _)| id);
+        let uses = self.screen_uses.iter().map(|(id, _)| id);
+        modes
+            .chain(rotations)
+            .chain(scales)
+            .chain(uses)
+            .cloned()
+            .collect()
     }
 
     pub fn used(&self, id: &str) -> ScreenUse {
@@ -227,54 +239,31 @@ impl DisplaySettings {
     }
 
     pub fn set_mode(&self, id: &str, mode: Option<DisplayMode>) -> Edit {
-        self.store_screen(
-            id,
-            ScreenSettings {
-                mode,
-                ..self.screen(id)
-            },
-        )
+        Self::SCREEN_MODES
+            .put(ObjectId::ROOT, &id.to_owned(), mode.as_ref())
+            .into()
     }
 
     pub fn set_rotation(&self, id: &str, rotation: Option<Rotation>) -> Edit {
-        self.store_screen(
-            id,
-            ScreenSettings {
-                rotation,
-                ..self.screen(id)
-            },
-        )
+        Self::SCREEN_ROTATIONS
+            .put(ObjectId::ROOT, &id.to_owned(), rotation.as_ref())
+            .into()
     }
 
     pub fn set_screen_scale(&self, id: &str, scale_percent: Option<u32>) -> Edit {
-        self.store_screen(
-            id,
-            ScreenSettings {
-                scale_percent,
-                ..self.screen(id)
-            },
-        )
+        Self::SCREEN_SCALE_PERCENTS
+            .put(ObjectId::ROOT, &id.to_owned(), scale_percent.as_ref())
+            .into()
     }
 
     pub fn set_used(&self, id: &str, used: Option<ScreenUse>) -> Edit {
-        self.store_screen(
-            id,
-            ScreenSettings {
-                used,
-                ..self.screen(id)
-            },
-        )
+        Self::SCREEN_USES
+            .put(ObjectId::ROOT, &id.to_owned(), used.as_ref())
+            .into()
     }
 
     pub fn set_arrangement(arrangement: Option<Arrangement>) -> Edit {
         Self::ARRANGEMENT.set(ObjectId::ROOT, &arrangement).into()
-    }
-
-    fn store_screen(&self, id: &str, screen: ScreenSettings) -> Edit {
-        let stored = (screen != ScreenSettings::default()).then_some(&screen);
-        Self::SCREENS
-            .put(ObjectId::ROOT, &id.to_owned(), stored)
-            .into()
     }
 }
 
@@ -438,16 +427,13 @@ impl Layered for DisplaySettings {
     const NAME: &'static str = "Display";
 
     fn over(&self, lower: &Self) -> Self {
-        let screens = lower
-            .screens
-            .iter()
-            .chain(self.screens.iter())
-            .map(|(id, _)| (id.clone(), self.screen(id).over(lower.screen(id))))
-            .collect();
         Self {
             theme: self.theme.or(lower.theme),
             scale_percent: self.scale_percent.or(lower.scale_percent),
-            screens,
+            screen_modes: union(&self.screen_modes, &lower.screen_modes),
+            screen_rotations: union(&self.screen_rotations, &lower.screen_rotations),
+            screen_scale_percents: union(&self.screen_scale_percents, &lower.screen_scale_percents),
+            screen_uses: union(&self.screen_uses, &lower.screen_uses),
             rotate_in_bar: self.rotate_in_bar.or(lower.rotate_in_bar),
             screen_off: self.screen_off.or(lower.screen_off),
             lock_after: self.lock_after.or(lower.lock_after),

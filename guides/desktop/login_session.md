@@ -113,7 +113,7 @@ logind's `Unlock` is not obeyed; only a password unlocks.
 
 ## Rotation and pointing devices
 
-A screen's rotation (`ScreenSettings::rotation`, `DisplayConfig::rotations`) turns its picture
+A screen's rotation (`DisplaySettings::screen_rotations`, `DisplayConfig::rotations`) turns its picture
 clockwise on the panel. The platform's `Screen` lays out and draws upright at the turned size
 (`Rotation::turned`), so beui and Wayland clients only see an upright screen with
 `Transform::Normal`, and turns it onto the scanout buffer on the GPU (`gpu.rs`, `rotation.rs`). It

@@ -48,6 +48,20 @@ Set aside by the owner.
   through `Document::changes_to`, applying what differs as one ordinary step that undo
   reverts and that leaves others' edits alone. Done when a replacement's lost undo is felt.
 
+## Map values with fields of their own
+
+- **A `Map` whose values are objects.** A `be_block_model::Map` value is a whole serialized
+  value: a write puts the entry whole (`Change::Put`), in sync as in `changes_to`, so one
+  field written while another device or an earlier write changed a different field of the
+  same entry loses that one. `DisplaySettings` and `InputSettings` keep each of a screen's and
+  a pointer's settings in a map of its own instead (plans/host_as_platform_adapter.md, 5f5d1).
+  The general fix is a map whose values are objects, each field merged and diffed apart, as a
+  `List`'s items are. Deferred: it changes the model's tree (objects keyed by a map key rather
+  than an id), its sync and `changes_to` together, while no other type writes a map entry field
+  by field (`BoatSettings`' keys and terminals are written whole). Done when a type needs
+  per-field merging of map values a map apiece does not suit (fields added at run time, or
+  many of them).
+
 ## Reconnecting on Android
 
 - **Why a reconnect hits "the session has a newer owner"** is still not known:
