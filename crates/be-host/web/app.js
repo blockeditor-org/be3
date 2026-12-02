@@ -127,7 +127,9 @@ export async function link({ bytes, module: app, guest, imports, initialize, wak
     const answering = own ?? wasi;
     if (files) {
         if (own) throw new Error("a guest on a page is granted no files");
-        wasi.bindFiles(await new Promise((resolve) => (files.onmessage = (event) => resolve(event.data))));
+        const channel = await new Promise((resolve) => (files.onmessage = (event) => resolve(event.data)));
+        if (channel.error) throw new Error(channel.error);
+        wasi.bindFiles(channel);
     }
     const shimModule = await import(new URL("./block_gpu_shim.js", import.meta.url).href);
     const shim = await shimModule.default();

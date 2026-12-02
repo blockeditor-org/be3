@@ -149,7 +149,10 @@ The web build keeps the same files as native be-host, under `/be-host` in the or
 system. WASI file calls go from `web/wasi.js` to `web/files.js`, a worker that owns the sync
 access handles; without OPFS (some private windows) it answers from memory and nothing
 survives a reload. Only the host's worker (below) and the threads it starts make file calls,
-in its memory, which it names to `files.js` (`filesMemory`, `web/threads.js`). The page binds
+in its memory, which it names to `files.js` (`filesMemory`, `web/threads.js`), besides a
+sandbox instance granted files, which has a `files.js` worker of its own that it reaches
+through a window of shared memory
+(decisions/a_web_instances_capabilities_are_served_in_its_worker.md). The page binds
 no channel (`refuseFiles`): a file call on it fails at once and says so on the console, naming
 the call (`own-memory-web-host-test`). Traps that shape this code:
 

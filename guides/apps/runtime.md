@@ -156,8 +156,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `ran`. Its network is the browser's WebSockets and `fetch`: a socket's handshake carries no
   header the guest gives, the headers the browser sets itself are dropped from a request, one it
   refuses fails it as `invalid`, and `cookies` sends the page's for the URL's origin. A web host
-  lets its root grant the network with `Capabilities::net`. The web grants only the network and
-  `timers`, to staged apps, so far (`NO_GRANTS_YET`). The block stack's instance
+  lets its root grant the network with `Capabilities::net`. Files granted on the web are a
+  directory of the origin private file system (`Capabilities::files` names where they are
+  kept), which a files.js worker started beside the instance answers as its `/data`. The web
+  grants staged apps everything but the sandbox so far (`NO_GRANTS_YET`). The block stack's instance
   (`crates/be-host-stack-instance`, be-host-stack's `instance`) is such a guest: granted
   `/data`, timers and the sandbox, it serves `be3:stack` (`crates/be-wasm-stack-api`:
   `start` with the account, the staged apps and their type modules' session tags, `stop`,

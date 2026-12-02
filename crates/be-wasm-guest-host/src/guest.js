@@ -316,7 +316,6 @@ export function runtime(post) {
                     report("stepped", performance.now() - started);
                 } else if (data.kind === "shutdown") {
                     if (guest.exports !== null) guest.exports.app_shutdown();
-                    stopCapabilities();
                     self.close();
                 } else if (!running) {
                     held.push(data);

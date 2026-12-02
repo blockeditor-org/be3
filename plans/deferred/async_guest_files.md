@@ -16,9 +16,9 @@ WASI instead).
 
 Only the block stack's instance takes the files grant (be-sdk-root's `stack.rs`, `STACK_FILES`),
 and 5g leaves it the only one: its refs database (be-block-client's `refs/sqlite.rs`,
-`be-refs.sqlite3`), its accounts (be-host-core's `accounts.sqlite3`), its object store
-(be-block-store's `FileStore`) and the data directory's lock (be-host-stack's `lock_data_dir`).
-No app is granted files.
+`be-refs.sqlite3`), its accounts (`accounts.sqlite3`, opened by be-host-base's
+`host_state/accounts.rs`) and its object store (be-block-store's `FileStore`). No app is granted
+files.
 
 ## What blocks it
 
@@ -28,7 +28,7 @@ the obstacle: `FileStore`'s `put` (a temporary file renamed into place), `get`, 
 `remove`, `hashes` and `sync` are whole-object calls the stack makes from its own tasks, so
 `ObjectStore` could become async on the guest's executor (an awaitable `files` capability per
 call) without SQLite. Blobs are objects in the same store. What stays synchronous is SQLite
-alone, and the data directory's lock, which an instance-wide grant could stand in for.
+alone.
 
 ## Options for SQLite
 

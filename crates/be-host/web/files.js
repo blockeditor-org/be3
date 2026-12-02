@@ -93,6 +93,9 @@ function errnoOf(error) {
             return ENOTEMPTY;
         case "NoModificationAllowedError":
             return EBUSY;
+        // A name the origin private file system refuses (`..`, a separator in it).
+        case "TypeError":
+            return EINVAL;
         case "QuotaExceededError":
             return ENOSPC;
         default:
@@ -290,15 +293,38 @@ function closeIdle() {
     }
 }
 
+// How long opening a file another worker still holds is tried again: a guest's
+// files worker ended with its instance lets go of its handles only once the
+// browser has torn it down, which an instance of the same grant spawned right
+// after may not wait for otherwise.
+const BUSY_PATIENCE_MS = 2000;
+const BUSY_RETRY_MS = 20;
+
 async function access(parts, file) {
     const key = keyOf(parts);
     let held = handles.get(key);
     if (!held) {
-        held = { access: await file.createSyncAccessHandle(), open: 0, used: 0 };
+        held = { access: await syncAccess(file), open: 0, used: 0 };
         handles.set(key, held);
     }
     held.used = ++tick;
     return held;
+}
+
+// A sync access handle on `file`, tried again while another worker holds it,
+// up to BUSY_PATIENCE_MS.
+async function syncAccess(file) {
+    const until = performance.now() + BUSY_PATIENCE_MS;
+    for (;;) {
+        try {
+            return await file.createSyncAccessHandle();
+        } catch (error) {
+            if (error?.name !== "NoModificationAllowedError" || performance.now() >= until) {
+                throw error;
+            }
+            await new Promise((resolve) => setTimeout(resolve, BUSY_RETRY_MS));
+        }
+    }
 }
 
 // A path is about to stop naming what it names: its handle, and those of
@@ -758,18 +784,33 @@ async function serve(control, args) {
 }
 
 async function openRoot() {
+    let opfs;
     try {
-        const opfs = await navigator.storage.getDirectory();
+        opfs = await navigator.storage.getDirectory();
         // The probe a private window fails: it can list the directory but
-        // cannot open a file in it for synchronous access.
-        const probe = await opfs.getFileHandle(".probe", { create: true });
+        // cannot open a file in it for synchronous access. Each worker probes
+        // a file of its own, so two starting at once do not find each other's
+        // busy.
+        const name = `.probe-${crypto.randomUUID()}`;
+        const probe = await opfs.getFileHandle(name, { create: true });
         (await probe.createSyncAccessHandle()).close();
-        await opfs.removeEntry(".probe");
+        await opfs.removeEntry(name).catch(() => {});
         return { root: opfs, persistent: true };
     } catch (error) {
         console.warn("the origin private file system is unavailable, so nothing is saved", error);
         return { root: new MemoryDirectory(), persistent: false };
     }
+}
+
+// The root, then `directory` under it (path components joined by "/", made if
+// need be).
+async function openDirectory(directory) {
+    const opened = await openRoot();
+    let at = opened.root;
+    for (const part of directory.split("/").filter((part) => part !== "")) {
+        at = await at.getDirectoryHandle(part, { create: true });
+    }
+    return { root: at, persistent: opened.persistent };
 }
 
 self.onmessage = async (event) => {
@@ -781,7 +822,22 @@ self.onmessage = async (event) => {
     // be-host's page hands this worker the channel it made (control and args); a guest's page
     // side hands it a port to the guest's worker instead, through which it sends the channel it
     // makes, with the window that stands in for the guest's memory.
+    // The channel goes to a guest only once its directory is open, or the reason
+    // it cannot be, which fails the guest's start rather than leave its first
+    // file call waiting for a worker that never serves it.
     let { control, args, port, directory = "", preopen = "/" } = event.data;
+    preopenName = new TextEncoder().encode(preopen);
+    let opened;
+    try {
+        opened = await openDirectory(directory);
+    } catch (error) {
+        const message = `the directory ${directory} could not be opened: ${error?.message ?? error}`;
+        if (!port) throw new Error(message);
+        port.postMessage({ error: message });
+        port.close();
+        return;
+    }
+    root = opened.root;
     if (port) {
         control = new SharedArrayBuffer(CONTROL.WORDS * 4);
         args = new SharedArrayBuffer(CONTROL.ARGUMENTS * 8);
@@ -790,12 +846,6 @@ self.onmessage = async (event) => {
         port.close();
         memory = { buffer: window };
         memoryBound();
-    }
-    preopenName = new TextEncoder().encode(preopen);
-    const opened = await openRoot();
-    root = opened.root;
-    for (const part of directory.split("/").filter((part) => part !== "")) {
-        root = await root.getDirectoryHandle(part, { create: true });
     }
     self.postMessage({ ready: true, persistent: opened.persistent });
     serve(new Int32Array(control), new BigInt64Array(args));

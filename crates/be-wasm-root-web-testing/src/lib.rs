@@ -984,8 +984,28 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
     check(second[0] == "read hello", || {
         format!("a second instance reading the first's file answered {:?}", second[0])
     })?;
+    // A grant whose directory cannot be opened, since a file the first wrote is where it would
+    // be, fails the instance's start rather than leave its first file call waiting.
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        files: Some("grants/page-test/note".into()),
+        ..Capabilities::default()
+    });
+    let started = pump
+        .run(async move {
+            spawn()
+                .started()
+                .await
+                .map_err(|error| error.to_string())
+        })
+        .await?;
+    check(
+        matches!(&started, Err(why) if why.contains("could not be opened")),
+        || format!("an instance whose files cannot be opened started with {started:?}"),
+    )?;
     Ok("an instance granted files kept them in the origin private file system, larger than \
-        its window too, where a second found them"
+        its window too, where a second found them, and one whose directory could not be opened \
+        did not start"
         .to_owned())
 }
 
