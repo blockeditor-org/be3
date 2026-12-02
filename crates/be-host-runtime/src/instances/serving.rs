@@ -84,8 +84,8 @@ impl ServingHost for Outside {
         });
     }
 
-    fn paste(&self) {
-        host::request_paste();
+    fn paste(&self, app_id: &str, instance: EditorInstanceId) {
+        host::request_paste(app_id, instance);
     }
 
     fn report_failure(&self, message: String) {

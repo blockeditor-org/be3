@@ -282,15 +282,11 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         if let Some(forwarded) = served.get_mut(&instance) {
             forwarded.shell_focus(EditorInstanceId(editor), &messages);
             // Whether a block's editor presents, which the root shows and its editor is told,
-            // what any editor copied, which goes on the clipboard (`frame::app_clip`), and a
-            // paste it asks for, which the platform hands over as input the root routes to it.
+            // and what any editor copied, which goes on the clipboard (`frame::app_clip`).
             let for_any_editor: Vec<ShellMessage> = messages
                 .iter()
                 .filter(|message| {
-                    matches!(
-                        message,
-                        ShellMessage::Present(_) | ShellMessage::Copy(_) | ShellMessage::Paste
-                    )
+                    matches!(message, ShellMessage::Present(_) | ShellMessage::Copy(_))
                 })
                 .cloned()
                 .collect();
@@ -299,7 +295,7 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             }
         }
         // Only a dialog's placer's status says the rest of what it told: a block's editor's are
-        // dropped, and what it copied or asked to paste was handed on above.
+        // dropped, and what it copied was handed on above.
         let dialog = editors
             .opened
             .get(&(instance, editor))
@@ -309,7 +305,7 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         };
         let messages: Vec<ShellMessage> = messages
             .into_iter()
-            .filter(|message| !matches!(message, ShellMessage::Copy(_) | ShellMessage::Paste))
+            .filter(|message| !matches!(message, ShellMessage::Copy(_)))
             .collect();
         if !messages.is_empty() {
             let committed = messages

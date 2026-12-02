@@ -15,6 +15,9 @@ struct Waiting {
     /// Hears the instances' answers to `renders`, while any wait.
     rendered: Option<host::Mailbox>,
     exports: Vec<Export>,
+    /// What the clipboard brought for each paste an editor asked for (`end`), by the editor
+    /// and its view that had the keyboard, until handed over at the next frame's start.
+    pasted: Vec<(host::PasteAsk, be_sdk_api::ScreenId, beui::ClipItem)>,
 }
 
 /// The files of copied blocks a paste asked for, read by the blocks' types.
@@ -189,6 +192,10 @@ pub(crate) fn begin(context: &beui::native::Context) {
         waiting.exports = left;
         done
     });
+    let pasted = WAITING.with(|waiting| std::mem::take(&mut waiting.borrow_mut().pasted));
+    for (ask, screen, item) in pasted {
+        be_host_runtime::paste_into(&ask.app_id, ask.instance, screen, item);
+    }
     for export in exported {
         let files = beui::clipboard::Files {
             files: export.files,
@@ -247,8 +254,22 @@ pub(crate) fn end(context: &beui::native::Context) {
         let id = context.save_file(file);
         WAITING.with(|waiting| waiting.borrow_mut().saves.push((id, deliver)));
     }
-    if output.paste {
-        context.request_paste();
+    // An editor's ask for a paste is read for its view with the keyboard, in the formats that
+    // view takes, and handed to it at the next frame's start only if it still has the keyboard
+    // (`be_host_runtime::paste_into`): never to whatever has the focus once the read lands.
+    for ask in output.pastes {
+        let Some((screen, formats)) = be_host_runtime::paste_formats(&ask.app_id, ask.instance)
+        else {
+            continue;
+        };
+        if formats.is_empty() {
+            continue;
+        }
+        context.read_clipboard(formats, move |item| {
+            if let Some(item) = item {
+                WAITING.with(|waiting| waiting.borrow_mut().pasted.push((ask, screen, item)));
+            }
+        });
     }
     if let Some(grab) = output.grab {
         context.set_pointer_locked(grab);

@@ -507,13 +507,6 @@ impl BeuiSurface {
         Some(be_sdk_root::ime_in_window(area, self.raster, layer))
     }
 
-    /// The clipboard formats the document's focus takes a paste in, preferred first, as its
-    /// last frame asked: what the root hands its host as `frame-done`'s `pastes` while the
-    /// surface has the focus.
-    pub fn pastes(&self) -> Vec<String> {
-        self.runner.window().requests.pastes.clone()
-    }
-
     /// The layer `id` showing the whole surface with its top left at `origin` in its window's
     /// points. It takes input over all of it.
     pub fn layer(&self, id: LayerId, origin: Pos2) -> Layer {

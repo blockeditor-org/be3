@@ -308,7 +308,8 @@ pub struct Output {
     pub fullscreen: Option<bool>,
     pub copied: Option<CopiedClip>,
     pub file_picks: Vec<(FileFilter, PickSlot)>,
-    pub paste: bool,
+    /// The editors that asked for a paste in this frame, in order.
+    pub pastes: Vec<PasteAsk>,
     pub grab: Option<bool>,
     pub repaint: bool,
     pub repaint_after: Option<Duration>,
@@ -512,8 +513,20 @@ pub fn copy(clip: CopiedClip) {
 pub type PickSlot = Option<Box<dyn FnOnce(FilePick)>>;
 pub type SaveSlot = Box<dyn FnOnce(FileSave) + Send>;
 
-pub fn request_paste() {
-    with(|host| host.output.paste = true);
+/// An editor's ask for what the person pastes (`shell-message.paste`), read for its view with
+/// the keyboard and handed to it only while that view still has it.
+pub struct PasteAsk {
+    pub app_id: String,
+    pub instance: be_sdk_api::EditorInstanceId,
+}
+
+pub fn request_paste(app_id: &str, instance: be_sdk_api::EditorInstanceId) {
+    with(|host| {
+        host.output.pastes.push(PasteAsk {
+            app_id: app_id.to_owned(),
+            instance,
+        })
+    });
 }
 
 pub fn pick_file(filter: FileFilter, deliver: impl FnOnce(FilePick) + 'static) {

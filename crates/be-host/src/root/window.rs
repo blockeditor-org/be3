@@ -237,10 +237,7 @@ pub(super) fn start(app: &str, setup: &beui::native::Setup) -> Result<Root, Stri
         gpu.device.clone(),
         gpu.queue.clone(),
     )?
-    .with_fonts(fonts())
-    // The window delivers the paste shortcut as a paste, as the root's frame asks it to
-    // (`RootShell::input`), as a page's browser does.
-    .with_paste_shortcut(true);
+    .with_fonts(fonts());
     let waker = setup.waker.clone();
     root.on_wake(move || waker.wake());
     Ok(root)

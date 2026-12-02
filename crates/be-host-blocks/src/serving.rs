@@ -256,8 +256,8 @@ pub trait ServingHost {
         instance: EditorInstanceId,
         clip: be_sdk_api::shell_types::ClipOffer,
     );
-    /// It asked for what the person pastes.
-    fn paste(&self);
+    /// Its editor `instance` asked for what the person pastes.
+    fn paste(&self, app_id: &str, instance: EditorInstanceId);
     /// It reported a failure for the person to see.
     fn report_failure(&self, message: String);
     /// Asks the person to pick a file.

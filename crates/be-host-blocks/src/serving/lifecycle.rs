@@ -142,7 +142,6 @@ impl Serving {
                     | ShellMessage::ArtifactEdited(_)
                     | ShellMessage::Present(_)
                     | ShellMessage::Copy(_)
-                    | ShellMessage::Paste
             ) {
                 let kept = self.shell_message(host, instance, message);
                 debug_assert!(kept.is_ok(), "`Serving` keeps a dialog's messages");

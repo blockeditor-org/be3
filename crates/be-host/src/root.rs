@@ -189,15 +189,6 @@ struct RootShell {
     requests: Requests,
     /// Whether the window was last made fullscreen for the root (`Requests::fullscreen`).
     fullscreen: bool,
-    /// The clipboard formats the root's focused surface takes a paste in, as its last frame
-    /// said (`frame-done.pastes`): what the window's clipboard is read as for a paste.
-    pastes: Vec<String>,
-    /// The modifiers held, as the window last said, for the paste shortcut.
-    modifiers: be_lib_ui_types::Modifiers,
-    /// The paste shortcut pressed since the last frame, whether plain text only (Ctrl+Shift+V):
-    /// the host delivers it as a paste itself (`host.paste-shortcut`), as be-host's own UI
-    /// does for the editor that has the keyboard.
-    paste_shortcut: Option<bool>,
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
@@ -334,9 +325,6 @@ impl RootShell {
             stopped,
             requests: Requests::default(),
             fullscreen: false,
-            pastes: Vec::new(),
-            modifiers: be_lib_ui_types::Modifiers::NONE,
-            paste_shortcut: None,
             painting: false,
             passes: beui::native::FrameTimes::default(),
             waker: None,
@@ -647,7 +635,6 @@ impl RootShell {
             every_sample: done.every_sample,
             fullscreen: done.fullscreen,
         };
-        self.pastes = done.pastes;
         Some(RootWindow {
             ime: done.ime,
             layers: done.layers,
@@ -784,14 +771,6 @@ impl beui::native::Program for RootShell {
         if every_sample {
             context.want_every_sample(WindowId::MAIN);
         }
-        // The paste shortcut, which the root's host delivers natively as a paste (its window is
-        // built `with_paste_shortcut`), read as the formats its focused surface takes. A page's
-        // browser delivers its own paste event, which reaches the root as input.
-        context.accept_pastes(&self.pastes);
-        let shortcut = self.paste_shortcut.take();
-        if let Some(plain) = shortcut.filter(|_| cfg!(not(target_arch = "wasm32"))) {
-            context.paste_shortcut(plain);
-        }
         // The core closes the window once the session it was asked to end has ended (its
         // programs' windows closed first, `close_requested`), as be-host's own frame closes it
         // (`frame::end`). Its frames come as the root's do, and as what it waits on wakes it
@@ -802,12 +781,6 @@ impl beui::native::Program for RootShell {
         // would hear it (`host.tell-shell`): on the clipboard as be-host's own frame puts it.
         if let Some(copied) = output.copied {
             context.copy(crate::frame::app_clip(copied));
-        }
-        // A paste an editor the root embeds asked for (its Ctrl+V, through the host that serves
-        // it): the platform reads the clipboard and hands it over as input, which the root
-        // routes to the focused view, as be-host's own frame asks for one (`frame::end`).
-        if output.paste {
-            context.request_paste();
         }
         if self.stopped.borrow().is_some() || output.close {
             context.close_window();
@@ -834,18 +807,6 @@ impl beui::native::Program for RootShell {
     /// document, which only shows what the root drew, hears none of it.
     fn input(&mut self, window: WindowId, input: &Input, time: Option<Instant>) -> bool {
         self.active |= activity(input);
-        match input {
-            Input::Modifiers(modifiers) => self.modifiers = *modifiers,
-            Input::Key(stroke)
-                if stroke.pressed
-                    && stroke.key == Some(be_lib_ui_types::Key::V)
-                    && self.modifiers.ctrl
-                    && !self.modifiers.alt =>
-            {
-                self.paste_shortcut = Some(self.modifiers.shift);
-            }
-            _ => {}
-        }
         self.input.push(Taken::Input(window, input.clone(), time));
         true
     }

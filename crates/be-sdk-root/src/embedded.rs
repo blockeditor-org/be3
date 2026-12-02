@@ -219,6 +219,9 @@ struct State {
     palette_asked: Option<(EditorInstanceId, be_sdk_api::PaletteMode)>,
     /// The screens whose layer has the keyboard, as the root's router last said.
     keyboard: HashSet<ScreenId>,
+    /// Itself, for what the root's host answers after (a paste read for one of its screens,
+    /// `ask_paste`) to reach it while it runs.
+    this: Weak<RefCell<State>>,
     /// Each screen's accessibility tree, as its reports described it while the root's host asks
     /// for the root's (`describing`), grafted into the root's in a document of its own.
     described: HashMap<ScreenId, Graft>,
@@ -645,6 +648,7 @@ impl Embedded {
             actions: HashMap::default(),
             palette_asked: None,
             keyboard: HashSet::default(),
+            this: Weak::new(),
             described: HashMap::default(),
             told_describing: false,
             menu_picked: HashMap::default(),
@@ -674,6 +678,7 @@ impl Embedded {
             waiting: Vec::new(),
             stop: Rc::clone(&stop),
         }));
+        state.borrow_mut().this = Rc::downgrade(&state);
         if hosted {
             relay_to(handle, &state);
         }
@@ -1500,6 +1505,25 @@ impl Embedded {
     /// still reach it, so the app holds nothing pressed, and a screen the router gave the
     /// keyboard as soon as its layer was listed, before the app painted it (a tab clicked
     /// shows another text's screen), has it.
+    /// The paste shortcut (Ctrl+V, or Ctrl+Shift+V for plain text, `plain`) the root routed to
+    /// its surface `surface`, as be-host's own UI hands an app's view the paste its key asks
+    /// for: a paste read for the screen it shows (`State::ask_paste`), unless that screen's
+    /// window takes the clipboard's keys itself (`window-requests.clipboard-keys`, a terminal's),
+    /// which hears the key alone.
+    pub(crate) fn paste_shortcut(&self, surface: u32, plain: bool) {
+        let mut state = self.state.borrow_mut();
+        let Some(screen) = state.surfaces.get(&surface).map(|placement| placement.screen) else {
+            return;
+        };
+        let own_keys = state
+            .windows
+            .get(&screen)
+            .is_some_and(|window| window.clipboard_keys);
+        if !own_keys && state.keyboard.contains(&screen) {
+            state.ask_paste(screen, plain);
+        }
+    }
+
     pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>) {
         let mut state = self.state.borrow_mut();
         // An app that does not run yet hears only where the keyboard is, state it is told once it
@@ -2279,17 +2303,68 @@ impl State {
             .painted
             .values()
             .any(|placement| placement.instance == instance);
-        shown && (self.editor_has_keyboard(instance) || picked)
+        shown && (self.keyboard_screen(instance).is_some() || picked)
     }
 
-    /// Whether a screen of its editor `instance` has the keyboard (`has_keyboard` says it of a
-    /// screen).
-    fn editor_has_keyboard(&self, instance: EditorInstanceId) -> bool {
-        self.keyboard.iter().any(|screen| {
+    /// The screen of its editor `instance` that has the keyboard, if one has.
+    fn keyboard_screen(&self, instance: EditorInstanceId) -> Option<ScreenId> {
+        self.keyboard.iter().copied().find(|screen| {
             self.run
                 .placement(*screen)
                 .is_some_and(|placement| placement.instance == instance)
         })
+    }
+
+    /// Reads the clipboard for `screen`, which has the keyboard, in the formats its window takes
+    /// a paste in (`window-requests.pastes`), or as plain text alone for a plain paste
+    /// (`plain`, Ctrl+Shift+V), through the root's own `host.paste`. What it brings reaches
+    /// `screen` only if it still has the keyboard once the read lands (`paste_into`): a paste
+    /// never reaches a view that did not ask for it, however the keyboard moved meanwhile.
+    fn ask_paste(&mut self, screen: ScreenId, plain: bool) {
+        let formats = match plain {
+            true => vec![be_lib_ui_types::clipboard::formats::TEXT.to_owned()],
+            false => self
+                .windows
+                .get(&screen)
+                .map(|window| window.pastes.clone())
+                .unwrap_or_default(),
+        };
+        if formats.is_empty() {
+            return;
+        }
+        let read = host::paste(formats);
+        let state = self.this.clone();
+        be_wasm_ops::guest::spawn(async move {
+            let Some(item) = read
+                .await
+                .ok()
+                .flatten()
+                .and_then(|item| be_wasm_ops::decode::<be_lib_ui_types::ClipItem>(&item))
+            else {
+                return;
+            };
+            if let Some(state) = state.upgrade() {
+                state.borrow_mut().paste_into(screen, item);
+            }
+        });
+    }
+
+    /// Hands `screen` what a paste read for it brought, while it still has the keyboard.
+    fn paste_into(&mut self, screen: ScreenId, item: be_lib_ui_types::ClipItem) {
+        if self.failure.is_some() || !self.keyboard.contains(&screen) {
+            return;
+        }
+        let mut batch = InputBatch::new(screen, false);
+        for input in be_sdk_api::paste_events(item) {
+            batch.push(TimedInput {
+                input,
+                time_micros: None,
+                over: None,
+            });
+        }
+        let send = self.run.send_for_frame(vec![AppCall::Input(batch).into()], Some);
+        self.wire.send(send);
+        self.flush();
     }
 
     /// Keeps what an editor told the shell that its root reads: the size its content wants,
@@ -2314,20 +2389,21 @@ impl State {
                     self.wake();
                     continue;
                 }
-                // A paste asked for by an editor without the keyboard is refused: the platform
-                // hands what it reads to the focused view, so it would paste into another
-                // editor's, and an editor in the background never has the clipboard read for it.
-                ShellMessage::Paste if !self.editor_has_keyboard(instance) => continue,
+                // A paste it asks for, read for its screen that has the keyboard (`ask_paste`).
+                ShellMessage::Paste => {
+                    if let Some(screen) = self.keyboard_screen(instance) {
+                        self.ask_paste(screen, false);
+                    }
+                    continue;
+                }
                 // What a dialog's placer's status says (its pick, its answer, whether it takes
                 // Escape itself or shows as a card), which its host words that status from, the
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it, and a close of a child, which its host acts on for a
                 // program window (`shown-child.window`). And what it copied, which its host
-                // puts on the clipboard, and a paste it asks for, which its host has the platform
-                // hand over as input the root routes to it, as be-host's own shell does.
+                // puts on the clipboard as be-host's own shell does.
                 ShellMessage::CloseChild(_)
                 | ShellMessage::Copy(_)
-                | ShellMessage::Paste
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)

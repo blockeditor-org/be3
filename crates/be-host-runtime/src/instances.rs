@@ -918,16 +918,49 @@ impl Instances {
         })]
     }
 
-    /// Whether a view of the editor `instance`, or one it anchors, has the keyboard.
-    fn editor_has_keyboard(&self, instance: EditorInstanceId) -> bool {
-        self.entries.get(&instance).is_some_and(|entry| {
-            let anchored = entry.anchored.iter().map(|held| &held.screen);
-            entry
-                .screens
-                .values()
-                .chain(anchored)
-                .any(|screen| screen.input.focused())
-        })
+    /// The view of the editor `instance`, or one it anchors, that has the keyboard.
+    fn keyboard_screen(&self, instance: EditorInstanceId) -> Option<&Screen> {
+        let entry = self.entries.get(&instance)?;
+        let anchored = entry.anchored.iter().map(|held| &held.screen);
+        entry
+            .screens
+            .values()
+            .chain(anchored)
+            .find(|screen| screen.input.focused())
+    }
+
+    /// For a paste the editor `instance` asked for: its view with the keyboard, and the
+    /// formats that view's window takes a paste in (`window-requests.pastes`). None without
+    /// the keyboard: nothing is read for an editor without it.
+    pub(super) fn paste_formats(&self, instance: EditorInstanceId) -> Option<(ScreenId, Vec<String>)> {
+        let screen = self.keyboard_screen(instance)?;
+        Some((screen.request.screen, screen.window.pastes.clone()))
+    }
+
+    /// What a paste read for the editor `instance`'s view `screen` brought, for that view while
+    /// it still has the keyboard: a paste never reaches a view that did not ask for it, however
+    /// the keyboard moved while it was read.
+    pub(super) fn paste_into(
+        &self,
+        instance: EditorInstanceId,
+        screen: ScreenId,
+        item: be_sdk_api::ClipItem,
+    ) -> Vec<AppCall> {
+        if self
+            .keyboard_screen(instance)
+            .is_none_or(|held| held.request.screen != screen)
+        {
+            return Vec::new();
+        }
+        vec![AppCall::Input(be_sdk_api::InputBatch {
+            screen,
+            every_sample: false,
+            events: be_sdk_api::paste_events(item)
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            dismissed: Vec::new(),
+        })]
     }
 
     pub(super) fn has_keyboard(&self, instance: EditorInstanceId, region: ViewId) -> bool {
@@ -2863,7 +2896,7 @@ impl Instances {
         // A paste asked for by an editor without the keyboard is refused: the platform hands
         // what it reads to the focused view, so it would paste into another editor's, and an
         // editor in the background never has the clipboard read for it.
-        if matches!(message, ShellMessage::Paste) && !self.editor_has_keyboard(instance) {
+        if matches!(message, ShellMessage::Paste) && self.keyboard_screen(instance).is_none() {
             return false;
         }
         let message = match self.serving.shell_message(&self.outside, instance, message) {

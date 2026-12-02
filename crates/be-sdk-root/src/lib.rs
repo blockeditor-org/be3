@@ -38,11 +38,14 @@
 //! - `stack::Stack` is the block stack's instance, spawned with its grants, which the root asks
 //!   `be3:stack`'s calls of.
 //!
-//! The clipboard is not relayed: an app it embeds copies and pastes only as the app protocol
-//! lets it (a copy as a host service, which this does not serve yet, and a paste as the input
-//! its host delivers), never through the root's own `be3:root` `host.copy` and `host.paste`,
-//! which the host trusts the root alone with. A root never hands an app those calls or their
-//! answers.
+//! An app it embeds copies through its host (`shell-message.copy`, which the root relays as its
+//! shell would) and has pastes read for it by the root: the paste shortcut routed to one of its
+//! screens, or a paste one of its editors asks for (`shell-message.paste`) while a screen of it
+//! has the keyboard, reads the clipboard through the root's own `host.paste` in the formats
+//! that screen's window takes (`Embedded::paste_shortcut`). What it brings reaches that screen
+//! only if it still has the keyboard once the read lands, so no paste reaches a view that did
+//! not ask for it. A host that delivers the paste shortcut itself (`host.paste-shortcut`, a
+//! page's browser) hands it over as input, which the router routes to the focus.
 //!
 //! The root stays single-threaded and never blocks: each app's frames are heard by a task on
 //! the root's executor (`be_wasm_ops::guest::spawn`), and a frame awaits the present as ordinary
@@ -132,6 +135,10 @@ pub struct Embedding {
     /// The chords taken ahead of the focus: the root's own, and the session's editor's
     /// (`Embedding::intercept_for`).
     intercepting: intercept::Intercepting,
+    /// Whether the root's host delivers the paste shortcut as a paste itself
+    /// (`host.paste-shortcut`), so the root asks for none for an app's screen
+    /// (`set_paste_shortcut`).
+    paste_shortcut: bool,
 }
 
 /// An anchored view that asks for the keyboard, as be-host gives it: to the child placed in it,
@@ -223,7 +230,16 @@ impl Embedding {
             grafted: Default::default(),
             host_input: Vec::new(),
             intercepting: intercept::Intercepting::default(),
+            paste_shortcut: false,
         }
+    }
+
+    /// Whether the root's host delivers the paste shortcut (Ctrl+V) as a paste itself, as its
+    /// `host.paste-shortcut` answers: then the paste reaches the focused screen as input, and
+    /// the root reads none for it. Otherwise the root reads one for the app's screen the key
+    /// reaches (`Embedded::paste_shortcut`), as be-host's own UI does for the view it reaches.
+    pub fn set_paste_shortcut(&mut self, delivers: bool) {
+        self.paste_shortcut = delivers;
     }
 
     /// Embeds `app`: input routed to its screens reaches it.
@@ -1259,18 +1275,6 @@ impl Embedding {
         Some(ime_in_window(area, raster, layer))
     }
 
-    /// The clipboard formats the focused surface in `window` takes a paste in, preferred first,
-    /// while it is an app's screen, as the screen asks of its window (`window-requests.pastes`):
-    /// what `be3:root`'s `frame-done.pastes` carries, which its host reads the clipboard as when
-    /// it delivers the paste shortcut itself. None while the focus is on a surface of the root's
-    /// own, whose document says what it takes.
-    pub fn pastes(&self, window: Option<u64>) -> Option<Vec<String>> {
-        let layer = self.windows.focused(window)?;
-        let (instance, surface) = app_surface(layer.surface)?;
-        let app = self.apps.iter().find(|app| app.instance() == instance)?;
-        Some(app.window(surface).map(|asked| asked.pastes).unwrap_or_default())
-    }
-
     /// What `window` asks of its host for the apps it shows, as `be3:root`'s `frame-done`
     /// carries it: the cursor shape of the screen under the pointer, the pointer lock while the
     /// focused screen holds it (`drew` grants it), and every sample of the pointer's moves while
@@ -1395,11 +1399,28 @@ impl Embedding {
                 continue;
             };
             if let Some(app) = self.apps.iter().find(|app| app.instance() == instance) {
+                let shortcut = pastes(&delivery);
                 app.input(surface, delivery.input, delivery.time);
+                // The app hears the key, and, unless the root's host delivers the paste shortcut
+                // itself (`host.paste-shortcut`, a page's browser), the paste it asks for.
+                if let Some(plain) = shortcut.filter(|_| !self.paste_shortcut) {
+                    app.paste_shortcut(surface, plain);
+                }
             }
         }
         own
     }
+}
+
+/// Whether `delivery` is the paste shortcut pressed, and whether for plain text: Ctrl+V, or
+/// Ctrl+Shift+V, without Alt, as beui's `interact` reads it.
+fn pastes(delivery: &Delivery) -> Option<bool> {
+    let input::Input::Key(stroke) = &delivery.input else {
+        return None;
+    };
+    let modifiers = delivery.modifiers;
+    (stroke.pressed && stroke.key == Some(be_lib_ui_types::Key::V) && modifiers.ctrl && !modifiers.alt)
+        .then_some(modifiers.shift)
 }
 
 /// The view the editor shown on `layer` last laid out with (`Embedded::laid_view_on`).

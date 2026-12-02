@@ -2943,6 +2943,27 @@ pub fn intercept_view(
     host::request_repaint();
 }
 
+/// For a paste the editor `instance` asked for: its view with the keyboard and the formats it
+/// takes a paste in (`Instances::paste_formats`); none without the keyboard.
+pub fn paste_formats(app_id: &str, instance: EditorInstanceId) -> Option<(ScreenId, Vec<String>)> {
+    with(app_id, |runtime| runtime.instances.paste_formats(instance)).flatten()
+}
+
+/// Hands the editor `instance`'s view `screen` what a paste read for it brought, while that view
+/// still has the keyboard (`Instances::paste_into`).
+pub fn paste_into(
+    app_id: &str,
+    instance: EditorInstanceId,
+    screen: ScreenId,
+    item: be_sdk_api::ClipItem,
+) {
+    with(app_id, |runtime| {
+        let messages = runtime.instances.paste_into(instance, screen, item);
+        runtime.send_for_frame(messages);
+    });
+    host::request_repaint();
+}
+
 pub fn view_has_keyboard(app_id: &str, instance: EditorInstanceId, region: ViewId) -> bool {
     with(app_id, |runtime| {
         runtime.instances.has_keyboard(instance, region)

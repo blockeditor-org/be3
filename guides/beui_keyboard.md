@@ -360,6 +360,16 @@ document as input the root's router hands its focused layer, and the root
 names the focused field's area (`BeuiSurface::ime`) as `frame-done`'s `ime`,
 where the host shows the input method and its keyboard
 (guides/apps/runtime.md, The root guest).
+An app's paste is read for the app's view that has the keyboard, in the
+formats that view's window takes (`window-requests.pastes`): its own ask
+(`shell-message.paste`), or the paste shortcut routed to it unless its window
+takes the clipboard's keys itself (`clipboard-keys`). Under a root the root
+reads it through `host.paste` (`Embedded::paste_shortcut`), unless its host
+delivers the shortcut itself as a page's browser does
+(`host.paste-shortcut`); under be-host's own UI be-host reads it
+(`be_host_runtime::paste_formats`). Either way what the read brings reaches
+that view only if it still has the keyboard when it lands
+(`paste_into`), and an editor without the keyboard has nothing read.
 The root intercepts F6 and Shift+F6 as the router's chords and moves the keyboard
 between the apps' screens as beui's `forward::cycle_focus` does
 (`Embedding::cycle_focus`: in the order the layers are drawn, skipping popups and

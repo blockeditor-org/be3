@@ -275,7 +275,7 @@ impl ServingHost for InstanceHost {
 
     fn copy(&self, _: &str, _: EditorInstanceId, _: be_sdk_api::shell_types::ClipOffer) {}
 
-    fn paste(&self) {}
+    fn paste(&self, _: &str, _: EditorInstanceId) {}
 
     fn report_failure(&self, message: String) {
         eprintln!("be-host-stack: {message}");
