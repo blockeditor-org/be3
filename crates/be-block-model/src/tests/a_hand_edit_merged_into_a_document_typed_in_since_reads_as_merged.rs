@@ -85,9 +85,9 @@ fn changed(cases: &mut Cases, from: &Everything) -> Everything {
 
 /// A hand edit, made from a state read as bytes (whose texts name fresh positions), is carried
 /// into a document typed into since (`merged_toward`), and the changes `changes_to` then gives
-/// make the typed document read as the merge: whatever both sides changed, with non-ASCII text
-/// and competing marks. Where nothing was typed since, it reads as the hand edit; and a value
-/// both changed takes the hand edit's.
+/// make the typed document read as the merge, with non-ASCII text and competing marks. Each
+/// field only one side changed holds that side's value, one only the hand edit changed the
+/// hand edit's, a name both changed the hand edit's, and the count what both added.
 #[test]
 fn a_hand_edit_merged_into_a_document_typed_in_since_reads_as_merged() {
     let mut cases = Cases(0x7a3c_91e5_0d24_6b8f);
@@ -105,11 +105,36 @@ fn a_hand_edit_merged_into_a_document_typed_in_since_reads_as_merged() {
         let mut carried = live.clone();
         carried.apply(&Edit(live.changes_to(&merged)));
         assert_eq!(carried.root(), merged.root(), "round {round}");
-        if by_hand.name != base.name {
-            assert_eq!(merged.root().name, by_hand.name, "round {round}");
+
+        // Field by field: what only one side changed is that side's, what both changed the
+        // hand edit's, and counts add up as merging counts does.
+        let (merged, typed_read) = (merged.root(), live.root());
+        let hand_read = wanted.root();
+        let base_read = built.root();
+        let take = |typed_field: bool, hand_field: bool| match (typed_field, hand_field) {
+            (_, true) => "hand",
+            (true, false) => "typed",
+            (false, false) => "base",
+        };
+        let pick = |side: &str| match side {
+            "hand" => &hand_read,
+            "typed" => &typed_read,
+            _ => &base_read,
+        };
+        let side = take(typed.name != base.name, by_hand.name != base.name);
+        assert_eq!(merged.name, pick(side).name, "round {round}: the name, {side}'s");
+        let side = take(typed.body != base.body, by_hand.body != base.body);
+        if side != "hand" || typed.body == base.body {
+            assert_eq!(merged.body, pick(side).body, "round {round}: the body, {side}'s");
         }
-        if typed == base {
-            assert_eq!(merged.root(), wanted.root(), "round {round}");
+        let side = take(typed.note != base.note, by_hand.note != base.note);
+        if side != "hand" || typed.note == base.note {
+            assert_eq!(merged.note, pick(side).note, "round {round}: the note, {side}'s");
         }
+        assert_eq!(
+            merged.count.0,
+            typed.count.0 + by_hand.count.0 - base.count.0,
+            "round {round}: the count adds what each side added"
+        );
     }
 }

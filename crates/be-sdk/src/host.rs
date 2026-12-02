@@ -2722,7 +2722,6 @@ impl EditorHost {
         self.presenting.get()
     }
 
-    /// Why the replica took none of the last edit `edit_content_toward` sent, once it said so.
     /// What the replica answered of the latest edits sent toward a state edited by hand
     /// (`edit_content_toward`), by their ids: taken, or refused and why.
     pub fn edited_toward(&self) -> std::collections::BTreeMap<u64, Result<(), String>> {

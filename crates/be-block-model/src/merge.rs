@@ -357,11 +357,17 @@ fn merge_text(
         let mut cursor = 0;
         for conflict in &outcome.conflicts {
             merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
-            merged.extend(split_lines(&merged_characters(
-                &join_lines(&conflict.base),
-                &join_lines(&conflict.ours),
-                &join_lines(&conflict.theirs),
-            )));
+            let (before, mine, other) = (
+                join_lines(&conflict.base),
+                join_lines(&conflict.ours),
+                join_lines(&conflict.theirs),
+            );
+            if before.len().max(mine.len()).max(other.len()) > CHARACTER_MERGE_BYTES {
+                conflicts.refused.get_or_insert_with(|| {
+                    "it and what was written since change the same long line".to_owned()
+                });
+            }
+            merged.extend(split_lines(&merged_characters(&before, &mine, &other)));
             cursor = conflict.at + conflict.ours.len();
         }
         merged.extend_from_slice(&outcome.merged[cursor..]);
@@ -385,11 +391,13 @@ fn merge_text(
 }
 
 /// The most bytes a side of a region both changed may hold for it to be merged a character at a
-/// time: the diff is quadratic in what differs, so a larger region takes theirs whole.
+/// time: the diff is quadratic in what differs, so a larger region refuses the merge
+/// (`Conflicts::refused`) rather than lose what ours wrote there.
 const CHARACTER_MERGE_BYTES: usize = 4096;
 
 /// A region both sides changed, merged a character at a time, theirs where both changed the
-/// same characters; theirs whole past `CHARACTER_MERGE_BYTES`.
+/// same characters (both of them where both only added); theirs whole past
+/// `CHARACTER_MERGE_BYTES`, which the caller refuses.
 fn merged_characters(base: &[u8], ours: &[u8], theirs: &[u8]) -> Vec<u8> {
     if base.len().max(ours.len()).max(theirs.len()) > CHARACTER_MERGE_BYTES {
         return theirs.to_vec();
@@ -414,12 +422,17 @@ fn characters(bytes: &[u8]) -> Vec<Vec<u8>> {
     units
 }
 
-/// A merge's units with theirs wherever both sides changed the same ones.
+/// A merge's units with theirs wherever both sides changed the same ones; where both only added
+/// at the same place (nothing of the base between), ours and then theirs, so nothing either
+/// added is lost.
 fn theirs_where_both_changed<T: Clone>(outcome: &be_block_commit::MergeOutcome<T>) -> Vec<T> {
     let mut merged = Vec::new();
     let mut cursor = 0;
     for conflict in &outcome.conflicts {
         merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
+        if conflict.base.is_empty() {
+            merged.extend_from_slice(&conflict.ours);
+        }
         merged.extend_from_slice(&conflict.theirs);
         cursor = conflict.at + conflict.ours.len();
     }
@@ -811,7 +824,11 @@ fn merge_order(
         .iter()
         .filter(|id| moved_other.contains(id) && (toward || !moved_mine.contains(id)))
     {
-        let index = after_placed(&order, other, *id, |sibling| !moved_mine.contains(sibling));
+        // Merging toward theirs, an item both moved is where theirs put it, so it anchors those
+        // after it as theirs has them.
+        let index = after_placed(&order, other, *id, |sibling| {
+            !moved_mine.contains(sibling) || (toward && moved_other.contains(sibling))
+        });
         order.insert(index, *id);
     }
     order
