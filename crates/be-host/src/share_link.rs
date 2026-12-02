@@ -42,7 +42,7 @@ impl Default for ShareLinks {
             busy: false,
             error: None,
             replies: crate::desk().mailbox(|core: &mut crate::HostCore, reply| {
-                core.share_links.replied(reply);
+                core.stack.share_links.replied(reply);
             }),
         }
     }

@@ -3327,6 +3327,24 @@ Each step lands on its own.
      what the stack shows (notices, notifications, push tokens, opening a URL) cross from the
      stack to the root and on to the host's own capabilities, since the host no longer reads
      the stack.
+     In slices, each landed on its own, the first ones mechanical so they rebase onto other
+     work in be-host's main.rs:
+     - 5f1. Built: in be-host, `HostCore`'s block-stack state (the accounts and signing in,
+       the organizations and joining one, re-authenticating, invitations, members, agents,
+       contacts, share links, the keys and identity, leaving a block and pairing) is a struct of
+       its own, `HostCore::stack` (`StackState`), by renaming field paths alone.
+     - 5f2. The `UiCommand`s that only that part does are done by its own `command`, and what it
+       asks of the host (opening a URL, notices, the window's close, the sessions and profiles
+       of `RootSettings`) goes through a trait, so it holds no beui type.
+     - 5f3. It moves into a crate with no beui, wgpu or V8 that the stack's instance links,
+       with `root/block_stack.rs`'s `view`, `commands` and secrets; be-host under `--root` and
+       be-host's own UI use it from there.
+     - 5f4. `be3:stack`'s `core-view`, `core-command` and `make-secret` take `be3:root`'s shapes,
+       defined in `be3:stack/types` as 5e2c did the editor calls', and the stack's instance
+       answers them from that crate; be-host's accounts are handed over to the instance's
+       `/data`.
+     - 5f5. The host-applied settings and what the stack shows cross from the stack to the
+       root and on to the host's own capabilities.
    - 5g. The root spawns the stack: be-root spawns `be-host-stack-instance` at start with its grants and talks
      `be3:stack` to it, telling it of each instance that stopped (`let-go`); `be3:root` loses the
      calls `be3:stack` took; be-host under `--root` runs

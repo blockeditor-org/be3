@@ -28,7 +28,7 @@ impl Default for Members {
             busy: false,
             error: None,
             replies: crate::desk().mailbox(|core: &mut crate::HostCore, reply| {
-                core.members.replied(reply);
+                core.stack.members.replied(reply);
             }),
         }
     }

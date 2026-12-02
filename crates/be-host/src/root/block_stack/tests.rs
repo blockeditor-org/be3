@@ -19,9 +19,9 @@ type Answers = Vec<(u64, Option<String>)>;
 fn signed_in() -> HostCore {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
     let mut core = HostCore::with_state(state).expect("the app starts");
-    core.signed_in = true;
-    core.account.server = ServerLocation::Remote("http://the-harness".to_owned());
-    core.organization = Some(be_block_protocol::Organization {
+    core.stack.signed_in = true;
+    core.stack.account.server = ServerLocation::Remote("http://the-harness".to_owned());
+    core.stack.organization = Some(be_block_protocol::Organization {
         id: Uuid::new_v4(),
         name: "Counters".to_owned(),
         kind: be_block_protocol::OrganizationKind::Company,
@@ -94,6 +94,10 @@ impl Served {
 
     /// Whether the organization lists an agent named `name`, as the core last heard.
     fn lists(&self, name: &str) -> bool {
-        self.core.agents.iter().any(|agent| agent.name == name)
+        self.core
+            .stack
+            .agents
+            .iter()
+            .any(|agent| agent.name == name)
     }
 }

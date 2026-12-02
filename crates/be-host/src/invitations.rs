@@ -45,7 +45,7 @@ impl Default for Invitations {
             busy: false,
             error: None,
             replies: crate::desk().mailbox(|core: &mut crate::HostCore, reply| {
-                core.invitations.replied(reply);
+                core.stack.invitations.replied(reply);
             }),
         }
     }
