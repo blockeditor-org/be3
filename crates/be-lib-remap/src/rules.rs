@@ -16,7 +16,8 @@ pub struct WindowMatch {
     pub title: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Window {
     pub program_id: String,
     pub title: String,

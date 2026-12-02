@@ -2180,7 +2180,7 @@ dependencies = [
 name = "be-lib-remap"
 version = "0.1.0"
 dependencies = [
- "bincode",
+ "be-wasm-schema",
  "serde",
  "toml",
  "toml_edit",

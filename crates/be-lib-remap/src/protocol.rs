@@ -1,5 +1,3 @@
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "text")]
 use crate::engine::Engine;
@@ -7,7 +5,10 @@ use crate::engine::{Input, Output};
 use crate::names::Source;
 use crate::rules::Window;
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+/// What the host asks a remap module, in be-wasm-schema's format. Open: a module given a request
+/// it does not know answers with a problem.
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub enum Request {
     Start {
         config: Vec<u8>,
@@ -23,21 +24,24 @@ pub enum Request {
     Timer {
         now: u64,
     },
+    #[schema(unknown)]
+    Other(be_wasm_schema::UnknownVariant),
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Reply {
     pub outputs: Vec<Output>,
     pub deadline: Option<u64>,
     pub problem: Option<String>,
 }
 
-pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {
-    bincode::serialize(value).unwrap_or_default()
+pub fn encode<T: be_wasm_schema::Encode>(value: &T) -> Vec<u8> {
+    be_wasm_schema::encode(value).unwrap_or_default()
 }
 
-pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
-    bincode::deserialize(bytes).map_err(|error| error.to_string())
+pub fn decode<T: for<'any> be_wasm_schema::Decode<'any>>(bytes: &[u8]) -> Result<T, String> {
+    be_wasm_schema::decode(bytes).map_err(|error| error.to_string())
 }
 
 #[cfg(feature = "text")]
@@ -84,6 +88,15 @@ impl Module {
             }
             Request::Input { input, now } => self.engine_mut().input(input, now),
             Request::Timer { now } => self.engine_mut().timer(now),
+            Request::Other(request) => {
+                return Reply {
+                    problem: Some(format!(
+                        "the host asked something this module does not know ({})",
+                        request.id
+                    )),
+                    ..Reply::default()
+                };
+            }
         };
         Reply {
             outputs,

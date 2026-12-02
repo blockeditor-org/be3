@@ -9,7 +9,10 @@ pub const WHEEL_NOTCH: i32 = 120;
 const MICROS_PER_MILLI: u64 = 1000;
 const MOST_SCHEDULED: usize = 512;
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// Closed in the remap protocol's format (`protocol`), as `Source` is: what a device does is a
+/// press, a release or a wheel turned.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Input {
     Press(Source),
     Release(Source),
