@@ -532,27 +532,3 @@ pub fn escape_layer() -> Option<NodeId> {
     }
 }
 
-/// The reports a `Window` hands the layer policy: `use_layer` for a window that, while it
-/// `blocks`, keeps everything beneath it out, and may always be asked to close. `window` is
-/// the window's `@node_ref`; the reports are its props.
-pub fn use_window_layer(
-    window: NodeRef,
-    open: Memo<bool>,
-    blocks: Memo<bool>,
-    level: Memo<LayerLevel>,
-    on_dismiss: Callback<Dismiss>,
-) -> LayerReports {
-    use_layer(
-        LayerSpec {
-            open,
-            policy: create_memo(move || match blocks.get() {
-                true => LayerPolicy::BlocksAll,
-                false => LayerPolicy::Pass,
-            }),
-            level,
-            dismissable: create_memo(|| true),
-            on_dismiss,
-        },
-        window,
-    )
-}

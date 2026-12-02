@@ -13,13 +13,6 @@ fn a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while
     let locked = create_signal(false);
     let document = build_node(move || {
         let held = NodeRef::new();
-        let reports = crate::unstyled::use_window_layer(
-            held,
-            create_memo(|| true),
-            create_memo(|| true),
-            create_memo(|| LayerLevel::Normal),
-            Callback::new(move |_: Dismiss| dismissed.update(|n| *n += 1)),
-        );
         view! {
             <List spacing=0.0>
                 <Interactive
@@ -36,9 +29,7 @@ fn a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while
                     anchor={Some(WindowAnchor::Beside(anchor))}
                     blocks=true
                     scrim={SCRIM}
-                    on_escape={reports.on_escape}
-                    on_press_outside={reports.on_press_outside}
-                    on_closed_with_parent={reports.on_closed_with_parent}
+                    on_dismiss={move |_: Dismiss| dismissed.update(|n| *n += 1)}
                 >|_: WindowHandle|
                     <Frame />
                 </Window>

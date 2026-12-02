@@ -8,7 +8,8 @@ use beui_view::measure::measure;
 use beui_view::primitives::{Backdrop, Overlay, WindowLayer};
 use beui_view::reactive::{
     Callback, Get, NodeId, NodeRef, OverlayAnchor, Prop, RenderFn, Set, component, create_effect,
-    create_memo, create_signal, on_cleanup, untrack, use_context, use_viewport_size, view,
+    create_memo, create_signal, node_ref, on_cleanup, untrack, use_context, use_viewport_size,
+    view,
 };
 use beui_view::types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRole, WindowSpec,
@@ -19,7 +20,10 @@ use beui_view::window::{
     placed_windows, provide_window, use_window, window_origin,
 };
 
+use crate::layer_policy::LayerPolicy;
+use crate::layer_stack::{LayerReports, LayerSpec, use_layer};
 use crate::presence::{OverlayPresence, OverlaysWithin};
+use beui_view::types::Dismiss;
 
 /// What a window points at, in the points of the window it is built in: an overlay is placed
 /// against it, and a window of its own opens over its owner's window where it puts it.
@@ -78,13 +82,12 @@ pub fn Window(
     /// Which of the document's windows shows it while it is an overlay (see `Overlay`).
     #[prop(default = None)]
     shown_in: Prop<Option<WindowId>>,
-    /// Hears Escape with the focus in the window, as an overlay's `on_escape` does: a report,
-    /// which whoever owns the window decides on (unstyled's layer policy, `use_layer`).
-    on_escape: Callback<(), bool>,
-    /// Hears a press outside the window, or on the cover it puts over its owner.
-    on_press_outside: Callback<bool>,
-    /// Hears that the window closed because the layer it hangs from closed.
-    on_closed_with_parent: Callback<()>,
+    /// Asked to close, as the layer policy says (Escape, back, a press outside it or on the
+    /// cover it puts over its owner, its parent closing): the owner closes it by writing `open`
+    /// false, or doesn't. Without it the window closes on none of them. It is on the layer
+    /// stack as a layer that blocks everything while it `blocks`, and passes input otherwise.
+    #[prop(default = Callback::default())]
+    on_dismiss: Callback<Dismiss>,
     #[prop(default = Callback::default())] on_report: Callback<WindowReport>,
     #[prop(children)] content: RenderFn<WindowHandle, NodeId>,
 ) -> NodeId {
@@ -98,6 +101,25 @@ pub fn Window(
             id
         }
     };
+    let layer = NodeRef::new();
+    let asked_open = open.clone();
+    let LayerReports {
+        on_escape,
+        on_press_outside,
+        on_closed_with_parent,
+    } = use_layer(
+        LayerSpec {
+            open: create_memo(move || asked_open.get()),
+            policy: create_memo(move || match blocks.get() {
+                true => LayerPolicy::BlocksAll,
+                false => LayerPolicy::Pass,
+            }),
+            level: create_memo(move || level.get()),
+            dismissable: create_memo(|| true),
+            on_dismiss,
+        },
+        layer,
+    );
     // Only a window that can block has a cover beside its content.
     let may_block = !matches!(blocks, Prop::Static(false));
     let popup = role.clone();
@@ -397,6 +419,7 @@ pub fn Window(
     });
     view! {
         <WindowLayer
+            @node_ref=&layer
             anchor={anchored}
             placement={placement_of}
             inert_below={policy}
