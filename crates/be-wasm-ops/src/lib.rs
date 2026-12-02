@@ -379,18 +379,38 @@ pub fn unparented_start(frame: &[u8]) -> Result<Vec<u8>, FrameError> {
     let (FrameHead::Start { op, method, .. }, rest) = FrameHead::split(frame)? else {
         return Err(FrameError::Malformed("not a start".into()));
     };
-    let head = postcard::to_stdvec(&FrameHead::Start {
-        op,
-        parent: None,
-        method,
-    })
-    .expect("a frame's head always encodes");
-    let length = head.len() + rest.len();
-    let mut unparented = Vec::with_capacity(4 + length);
-    unparented.extend_from_slice(&(length as u32).to_be_bytes());
-    unparented.extend_from_slice(&head);
-    unparented.extend_from_slice(rest);
-    Ok(unparented)
+    Ok(framed(FrameHead::Start { op, parent: None, method }, &[], rest))
+}
+
+/// The `Start` frame of `head` with `args`, as `encode_frame` of a `Frame::Start` encodes it, in
+/// one buffer sized up front: no copy of the arguments is left behind by a buffer that grew.
+fn start_frame(head: FrameHead, args: &[u8]) -> Vec<u8> {
+    let mut length = [0; 10];
+    let mut at = 0;
+    let mut left = args.len();
+    // The arguments' length, as postcard writes a `usize`: seven bits a byte, least first.
+    loop {
+        length[at] = (left & 0x7f) as u8;
+        left >>= 7;
+        if left == 0 {
+            break;
+        }
+        length[at] |= 0x80;
+        at += 1;
+    }
+    framed(head, &length[..=at], args)
+}
+
+/// A frame of `head`, then `between`, then `rest`, which are already encoded.
+fn framed(head: FrameHead, between: &[u8], rest: &[u8]) -> Vec<u8> {
+    let head = postcard::to_stdvec(&head).expect("a frame's head always encodes");
+    let length = head.len() + between.len() + rest.len();
+    let mut frame = Vec::with_capacity(4 + length);
+    frame.extend_from_slice(&(length as u32).to_be_bytes());
+    frame.extend_from_slice(&head);
+    frame.extend_from_slice(between);
+    frame.extend_from_slice(rest);
+    frame
 }
 
 /// A call the other side started. It is not cloned, and its arguments are zeroed when it is
@@ -529,12 +549,12 @@ impl Connection {
         self.next += 1;
         let op = self.side.bit() | self.next;
         self.started.insert(op, parent);
-        self.send(&Frame::Start {
-            op,
-            parent,
-            method,
-            args,
-        });
+        // Encoded straight into its frame, and zeroed once copied there, as the arguments may
+        // hold a secret.
+        let mut args = args;
+        self.outbound
+            .push(start_frame(FrameHead::Start { op, parent, method }, &args));
+        scrub(&mut args);
         op
     }
 

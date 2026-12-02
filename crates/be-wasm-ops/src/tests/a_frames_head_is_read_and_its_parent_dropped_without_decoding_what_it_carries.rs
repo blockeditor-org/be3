@@ -1,27 +1,57 @@
 use super::*;
 
 /// A frame's head (its kind, op, a start's parent and method) is read without what it carries,
-/// and a start is given no parent by copying its arguments across as they were encoded.
+/// as decoding the whole frame reads it, and a start is given no parent by copying its arguments
+/// across as they were encoded: whatever the parent and method, and arguments whose length takes
+/// one byte, two or three to encode, as a start the connection frames itself is.
 #[test]
 fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries() {
-    let start = |parent| {
+    let start = |parent, method, args: &[u8]| {
         encode_frame(&Frame::Start {
             op: 7,
             parent,
-            method: 3 << 16 | 2,
-            args: b"hunter2".to_vec(),
+            method,
+            args: args.to_vec(),
         })
     };
-    let parented = start(Some(5));
-    assert_eq!(
-        FrameHead::of(&parented),
-        Ok(FrameHead::Start {
-            op: 7,
-            parent: Some(5),
-            method: 3 << 16 | 2,
-        })
-    );
-    assert_eq!(unparented_start(&parented), Ok(start(None)));
+    for parent in [None, Some(0), Some(u64::MAX)] {
+        for method in [0, u32::MAX] {
+            for args in [vec![], vec![1; 127], vec![2; 128], vec![3; 16384]] {
+                let frame = start(parent, method, &args);
+                let Ok(Frame::Start {
+                    op,
+                    parent: decoded_parent,
+                    method: decoded_method,
+                    ..
+                }) = decode_frame::<Frame>(&frame)
+                else {
+                    panic!("a start decodes");
+                };
+                assert_eq!(
+                    FrameHead::of(&frame),
+                    Ok(FrameHead::Start {
+                        op,
+                        parent: decoded_parent,
+                        method: decoded_method,
+                    }),
+                    "{parent:?} {method} {}",
+                    args.len()
+                );
+                assert_eq!(
+                    start_frame(FrameHead::Start { op: 7, parent, method }, &args),
+                    frame,
+                    "a start is framed as postcard encodes it: {parent:?} {method} {}",
+                    args.len()
+                );
+                assert_eq!(
+                    unparented_start(&frame),
+                    Ok(start(None, method, &args)),
+                    "{parent:?} {method} {}",
+                    args.len()
+                );
+            }
+        }
+    }
 
     let completed = encode_frame(&Frame::Complete {
         op: 9,
@@ -29,5 +59,6 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
     });
     assert_eq!(FrameHead::of(&completed).map(FrameHead::op), Ok(9));
     assert!(unparented_start(&completed).is_err(), "only a start is given no parent");
-    assert!(FrameHead::of(&parented[..parented.len() - 1]).is_err(), "a frame cut short");
+    let frame = start(Some(5), 3, b"args");
+    assert!(FrameHead::of(&frame[..frame.len() - 1]).is_err(), "a frame cut short");
 }

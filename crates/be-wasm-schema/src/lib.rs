@@ -358,7 +358,9 @@ pub trait Decode<'de>: Encode + Sized {
 /// A type whose value zeroes what it holds when it is dropped, as a `#[secret]` argument of an
 /// interface must (`be_wasm_interface`): a secret decoded before a later argument failed to
 /// decode is then zeroed as it drops. A plain `Vec<u8>` or `String` does not, nor does a type
-/// holding one, so only a type that zeroes itself implements this, by hand.
+/// holding one, so only a type that zeroes itself implements this, by hand. A type made to
+/// travel as one (`Via`, a bindgen `with` type) that wraps one implements it too, once it zeroes
+/// what it holds: the check sees the type a parameter names, not what it wraps.
 ///
 /// # Safety
 ///

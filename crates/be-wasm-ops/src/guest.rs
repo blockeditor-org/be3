@@ -13,7 +13,7 @@ use std::{
 use serde::Serialize;
 
 use crate::{
-    Connection, Incoming, MethodId, OpError, OpId, Outcome, Side, Started, encode,
+    Connection, Incoming, MethodId, OpError, OpId, Outcome, Side, Started, encode, scrub,
     wire::{Decode, Plain},
 };
 
@@ -153,8 +153,12 @@ impl Executor {
     pub fn step(&self, frames: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<(), String> {
         let _entered = Entered::enter(&self.inner);
         let mut failure = None;
-        for frame in frames {
-            if let Err(error) = self.inner.connection.borrow_mut().receive(&frame) {
+        for mut frame in frames {
+            let received = self.inner.connection.borrow_mut().receive(&frame);
+            // What it carried (a password) lives on only in what it was decoded into, whether
+            // it decoded or not.
+            scrub(&mut frame);
+            if let Err(error) = received {
                 failure.get_or_insert(error.to_string());
                 continue;
             }

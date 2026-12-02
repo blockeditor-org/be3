@@ -7,6 +7,7 @@ mod a_detached_call_sends_no_cancel_and_its_answer_is_ignored;
 mod a_detached_network_call_sends_no_cancel;
 mod a_dropped_reply_answers_that_it_went_unanswered;
 mod a_frame_cut_short_is_refused;
+mod a_frame_stepped_into_a_guest_is_zeroed_once_taken_in;
 mod a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries;
 mod a_guest_asks_for_a_step_to_send_what_work_outside_one_started;
 mod a_guest_stream_grants_credit_as_it_takes_items;
@@ -109,4 +110,45 @@ fn book(pages: u32) -> shelf::Book {
         title: format!("Book {pages}"),
         pages,
     }
+}
+
+/// What a test hands its code to see where it ends up: no buffer freed while `Watching` is
+/// armed held it, unless it was zeroed first.
+const SENTINEL: &[u8] = b"a-secret-nothing-else-holds";
+
+/// The test binary's allocator: while armed, it notes whether a buffer it frees still holds
+/// `SENTINEL`, so a test sees whether a secret was left in memory it gave back.
+struct Watching;
+
+static ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static FREED_UNZEROED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+// unsafe(memory)
+unsafe impl std::alloc::GlobalAlloc for Watching {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        unsafe { std::alloc::System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        if ARMED.load(std::sync::atomic::Ordering::SeqCst) && layout.size() >= SENTINEL.len() {
+            // Still the caller's until it is freed below.
+            let freed = unsafe { std::slice::from_raw_parts(ptr, layout.size()) };
+            if freed.windows(SENTINEL.len()).any(|window| window == SENTINEL) {
+                FREED_UNZEROED.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        unsafe { std::alloc::System.dealloc(ptr, layout) }
+    }
+}
+
+#[global_allocator]
+static WATCHING: Watching = Watching;
+
+/// Runs `run` with the allocator watching, answering whether it freed `SENTINEL` unzeroed.
+fn frees_the_sentinel_unzeroed(run: impl FnOnce()) -> bool {
+    FREED_UNZEROED.store(false, std::sync::atomic::Ordering::SeqCst);
+    ARMED.store(true, std::sync::atomic::Ordering::SeqCst);
+    run();
+    ARMED.store(false, std::sync::atomic::Ordering::SeqCst);
+    FREED_UNZEROED.load(std::sync::atomic::Ordering::SeqCst)
 }
