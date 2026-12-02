@@ -264,19 +264,24 @@ impl Inner {
                     Serve::Later(future) => {
                         let mut future: LocalFuture<Outcome> =
                             Box::pin(UnderRequest { op, future });
-                        let task = self.next_task.get() + 1;
+                        // Its number is taken before it is first polled, so a task it spawns
+                        // then gets another, and what keeps its waker wakes it.
+                        let task = self.next_task();
                         if let Poll::Ready(outcome) = self.poll_now(task, &mut future) {
                             self.connection.borrow_mut().complete(op, outcome);
                             return;
                         }
                         let inner = Rc::downgrade(self);
-                        let task = self.spawn(Box::pin(async move {
-                            let outcome = future.await;
-                            if let Some(inner) = inner.upgrade() {
-                                inner.serving.borrow_mut().remove(&op);
-                                inner.connection.borrow_mut().complete(op, outcome);
-                            }
-                        }));
+                        self.spawn_as(
+                            task,
+                            Box::pin(async move {
+                                let outcome = future.await;
+                                if let Some(inner) = inner.upgrade() {
+                                    inner.serving.borrow_mut().remove(&op);
+                                    inner.connection.borrow_mut().complete(op, outcome);
+                                }
+                            }),
+                        );
                         self.serving.borrow_mut().insert(op, Serving::Task(task));
                     }
                     Serve::Resource { instance, on_drop } => {
@@ -352,11 +357,22 @@ impl Inner {
     }
 
     fn spawn(&self, future: LocalFuture<()>) -> u64 {
+        let task = self.next_task();
+        self.spawn_as(task, future);
+        task
+    }
+
+    /// A task's number, never given again.
+    fn next_task(&self) -> u64 {
         let task = self.next_task.get() + 1;
         self.next_task.set(task);
+        task
+    }
+
+    /// Runs `future` as the task `task` (from `next_task`), polled first in this settle.
+    fn spawn_as(&self, task: u64, future: LocalFuture<()>) {
         self.tasks.borrow_mut().insert(task, Some(future));
         self.ready.push(task);
-        task
     }
 
     /// The one waker of `task`, made the first time it is asked for.
@@ -373,8 +389,8 @@ impl Inner {
             .clone()
     }
 
-    /// Polls `future` as the task `task` it becomes if it is still pending (`spawn` gives it
-    /// that number next), so what it keeps of its waker wakes that task.
+    /// Polls `future` as the task `task` (taken from `next_task`), which it becomes if it is
+    /// still pending (`spawn_as`), so what it keeps of its waker wakes that task.
     fn poll_now<T>(&self, task: u64, future: &mut LocalFuture<T>) -> Poll<T> {
         let waker = self.waker(task);
         let parent = self.parent.replace(None);

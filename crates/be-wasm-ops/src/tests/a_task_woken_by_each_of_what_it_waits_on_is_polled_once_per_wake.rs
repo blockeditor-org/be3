@@ -1,31 +1,6 @@
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    task::{Poll, Waker},
-};
+use std::{cell::Cell, rc::Rc, task::Poll};
 
 use super::*;
-
-/// What keeps a task's waker until it has news, keeping each waker once (`Waker::will_wake`),
-/// as an embedded app keeps the root frame that waits for it.
-#[derive(Clone, Default)]
-struct Keeper(Rc<RefCell<Vec<Waker>>>);
-
-impl Keeper {
-    fn keep(&self, waker: &Waker) {
-        let mut kept = self.0.borrow_mut();
-        if !kept.iter().any(|known| known.will_wake(waker)) {
-            kept.push(waker.clone());
-        }
-    }
-
-    fn news(&self) {
-        let woken: Vec<Waker> = self.0.borrow_mut().drain(..).collect();
-        for waker in woken {
-            waker.wake();
-        }
-    }
-}
 
 /// A task waiting on two things at once, each told of news in turn, is polled once for each:
 /// its waker is the same at every poll, so each keeps it once, and a task woken again before
@@ -55,6 +30,15 @@ fn a_task_woken_by_each_of_what_it_waits_on_is_polled_once_per_wake() {
         executor.enter(|| right.news());
     }
     assert_eq!(polls.get(), 1 + 16, "one poll for each news");
+    executor.enter(|| {
+        left.news();
+        right.news();
+    });
+    assert_eq!(
+        polls.get(),
+        1 + 16 + 1,
+        "news of both before it is polled is one poll: it is queued once"
+    );
     assert_eq!(
         (left.0.borrow().len(), right.0.borrow().len()),
         (1, 1),
