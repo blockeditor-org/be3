@@ -1,7 +1,7 @@
 use super::*;
 use crate::base::overlay::OverlayNode;
 use crate::native::with_reactive_scope;
-use crate::primitives::Frame;
+use crate::primitives::{Backdrop, Frame};
 use crate::primitives::List;
 use crate::reactive::*;
 use crate::styled::*;
@@ -43,14 +43,15 @@ fn a_locking_overlay_stays_on_top_and_shuts_out_global_keys() {
                     @node_ref=&lock
                     anchor=OverlayAnchor::Point(Pos2::ZERO)
                     placement=Placement::Fill
-                    scrim=Color32::BLACK
                     level=LayerLevel::Lock
                     open={locked}
                     on_dismiss={move |_: Dismiss| dismissed.update(|dismissed| *dismissed += 1)}
                 >
-                    <Frame width=200.0 height=40.0>
-                        <TextInput @test_id={"password"} value={typed} kind={InputKind::Password} />
-                    </Frame>
+                    <Backdrop color=Color32::BLACK>
+                        <Frame width=200.0 height=40.0>
+                            <TextInput @test_id={"password"} value={typed} kind={InputKind::Password} />
+                        </Frame>
+                    </Backdrop>
                 </beui::unstyled::Overlay>
             </List>
         }

@@ -16,9 +16,10 @@ modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds pre
 
 - The cores keep mechanisms: stacking order of layers, inertness and hit filtering below a layer,
   keeping focus inside a subtree, and reports of a press outside a layer, Escape and back.
-- `Overlay` takes an anchor, placement, bounds, a level and what it makes inert. Its scrim is a
-  child the caller places (the `DialogBackdrop` part of plans/beui_unstyled_parts.md); `window`
-  and `shown_in` belong to `Window`.
+- `Overlay` takes an anchor, placement, bounds, a level, what it makes inert and the window it
+  draws in (`shown_in`). Its scrim is a `Backdrop` marker the caller places in its content (the
+  `DialogBackdrop` part of plans/beui_unstyled_parts.md builds on it); `window` belongs to
+  `Window`.
 - Unstyled's `Modal`, `Popover`, `Dialog`, `Sheet` and `Toasts` own the policy: what dismisses
   them, the order Escape and back visit them, which policy blocks what, presence and lingering
   while a face animates out. It is written once.
@@ -49,6 +50,16 @@ modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds pre
    exactly while `open` holds. Toasts, `Floating`, the text area's widget popups and the dock's
    revealed band and fullscreen layer use the unstyled one. A `Window` no longer counts in an
    `OverlaysWithin` nor provides a presence until it moves to unstyled (step 3).
-3. Scrim out of `Overlay`; `window` and `shown_in` onto `Window` (which moves to unstyled).
+3. Scrim out of `Overlay`: a base `Backdrop { color, radius }` the caller places in the
+   overlay's content marks the overlay's scrim. It is a marker and not an arbitrary subtree
+   because the core still lays the scrim over the blocked region, counts it in the layer's covers
+   for presses and embeds, derives modality to assistive technology from it, and hands a host
+   that paints scrims itself across apps (`Context::hosts_scrims`) a colour and a radius. Modal,
+   Dialog, Sheet, Window and the command palette place one from their `scrim` colour until
+   plans/beui_unstyled_parts.md step 3 makes it the `DialogBackdrop` part. `window` moves off the
+   base `Overlay` onto a base `WindowLayer`, which only `Window` uses; `Window` moves to unstyled
+   and gets presence, modality and `OverlaysWithin` counting back. `shown_in` stays on the base
+   `Overlay`: Modal, the command palette, the dock dialog and be-sdk-beui's popover draw an
+   in-window layer in another window with it.
 4. `Selectable` to unstyled.
 5. Update `guides/beui/overlays.md` and `guides/beui/text.md`'s selection section.

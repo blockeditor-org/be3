@@ -8,7 +8,7 @@ use crate::types::{Color, Extent, InertBelow, LayerLevel, Placement, Pos2, Rect,
 
 use crate::components::frame::Frame;
 use crate::components::layers::Layers;
-use crate::components::overlay::Overlay;
+use crate::components::overlay::{Backdrop, Overlay};
 use crate::measure::measure;
 use crate::reactive::{
     Callback, Get, Memo, NodeRef, Prop, RenderFn, Set, create_memo, create_signal, provide_context,
@@ -428,14 +428,14 @@ pub fn Window(
                 anchor={cover_anchor}
                 placement=Placement::At
                 inert_below={cover_policy}
-                scrim={scrim}
-                scrim_radius={scrim_radius.clone()}
                 shown_in={cover_shown_in}
                 contains_focus=false
                 open={covering}
                 on_press_outside={on_press_outside}
             >
-                <Frame />
+                <Backdrop color={scrim} radius={scrim_radius.clone()}>
+                    <Frame />
+                </Backdrop>
             </Overlay>
         }
     };
@@ -450,8 +450,6 @@ pub fn Window(
             anchor={anchored}
             placement={placement_of}
             inert_below={policy}
-            scrim={dims}
-            scrim_radius={scrim_radius.clone()}
             pointer={pointer}
             beak={reach}
             level={level}
@@ -463,7 +461,9 @@ pub fn Window(
             on_press_outside={on_press_outside}
             on_closed_with_parent={on_closed_with_parent}
         >
-            <Frame width=width height=height>{inside()}</Frame>
+            <Backdrop color={dims} radius={scrim_radius.clone()}>
+                <Frame width=width height=height>{inside()}</Frame>
+            </Backdrop>
         </Overlay>
     }
 }
