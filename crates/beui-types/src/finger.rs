@@ -37,6 +37,13 @@ impl FingerMoves {
             FingerMoves::AfterHold => held,
         }
     }
+
+    /// Whether a finger held still on a node with this claim lifts it, `lifts` saying the
+    /// node lifts on a long press: a node that takes no movement never does, and one that
+    /// takes movement after a hold only lifts if it says so. Both cores time the hold by it.
+    pub fn lifts_on_hold(self, lifts: bool) -> bool {
+        lifts && self != FingerMoves::None
+    }
 }
 
 /// Which finger movement an `Interactive` takes, where (`within`, the whole node unless a
@@ -77,15 +84,6 @@ impl FingerClaim {
         Self {
             moves: FingerMoves::All,
             ..Self::none()
-        }
-    }
-
-    /// Takes every movement and two fingers' pinch and pan (a canvas).
-    pub fn canvas() -> Self {
-        Self {
-            moves: FingerMoves::All,
-            pinch: true,
-            within: Area::Whole,
         }
     }
 
@@ -133,10 +131,9 @@ pub struct Settled {
 }
 
 /// Settles a finger that has moved `movement` from where it landed, past `slop`: its axis is
-/// the one it moved along most (vertical on a tie), and of `claims`, innermost first, the first
-/// that takes that axis owns it; the others that do not take it lose the finger. `held` says
-/// whether the finger was held still before it moved. `None` while it has not moved past
-/// `slop`. Both cores call it, so two beui contenders settle alike on each.
+/// the one it moved along most (vertical on a tie), and the claims settle on it
+/// (`settle_on`). `None` while it has not moved past `slop`. Both cores call it, so two beui
+/// contenders settle alike on each.
 pub fn settle_finger(
     movement: Vec2,
     slop: f32,
@@ -150,8 +147,16 @@ pub fn settle_finger(
         true => Direction::Vertical,
         false => Direction::Horizontal,
     };
+    Some(settle_on(axis, held, claims))
+}
+
+/// Settles `claims`, innermost first, on a finger that settled on `axis`: the first that takes
+/// it owns the finger, and the others that do not take it lose it. `held` says whether the
+/// finger was held still before it moved. A caller hands a claim whose area the finger did not
+/// land in as `FingerMoves::None`.
+pub fn settle_on(axis: Direction, held: bool, claims: &[FingerMoves]) -> Settled {
     let takes = |claim: &FingerMoves| claim.takes(axis, held);
-    Some(Settled {
+    Settled {
         axis,
         claimant: claims.iter().position(takes),
         cancelled: claims
@@ -160,7 +165,7 @@ pub fn settle_finger(
             .filter(|(_, claim)| !takes(claim))
             .map(|(index, _)| index)
             .collect(),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -218,5 +223,23 @@ mod tests {
         assert_eq!(moved.claimant, Some(1), "unheld, the scroll takes it");
         let held = settle_finger(Vec2::new(0.0, 20.0), SLOP, true, &claims).unwrap();
         assert_eq!(held.claimant, Some(0), "held first, the handle does");
+    }
+
+    #[test]
+    fn a_claim_whose_area_the_finger_missed_loses_it() {
+        // A drawing surface narrowed to part of its node, handed over as `None` where the
+        // finger landed outside it, loses a finger the scroll around it takes.
+        let claims = [FingerMoves::None, FingerMoves::Along(Direction::Vertical)];
+        let down = settle_on(Direction::Vertical, false, &claims);
+        assert_eq!(down.claimant, Some(1));
+        assert_eq!(down.cancelled, vec![0]);
+    }
+
+    #[test]
+    fn only_a_node_that_takes_movement_lifts_on_a_hold() {
+        assert!(!FingerMoves::None.lifts_on_hold(true));
+        assert!(FingerMoves::Along(Direction::Horizontal).lifts_on_hold(true));
+        assert!(FingerMoves::AfterHold.lifts_on_hold(true));
+        assert!(!FingerMoves::AfterHold.lifts_on_hold(false));
     }
 }

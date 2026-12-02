@@ -153,10 +153,6 @@ impl InteractiveNode {
         !self.on_middle_click.is_empty() || self.forwards()
     }
 
-    pub fn holds_drag(&self, direction: Direction) -> bool {
-        self.takes.moves.takes(direction, false)
-    }
-
     pub fn is_active(&self) -> bool {
         self.armed || self.key_active
     }

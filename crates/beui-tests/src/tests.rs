@@ -90,6 +90,7 @@ mod pointer_lock;
 mod popups;
 mod portal;
 mod progress;
+mod held_reorder;
 mod reorder;
 mod rows;
 mod scroll;

@@ -50,10 +50,24 @@ pub struct Switches {
     pub grabs_pointer: Cell<bool>,
     pub repeat_drag: Cell<bool>,
     pub keyboard: Cell<SoftKeyboard>,
-    /// The movement its finger claim takes. A finger settles on it by `settle_finger`, as
-    /// natively; under `AfterHold` a finger held still past `LONG_PRESS_DELAY` lifts
-    /// (`on_long_press_drag`) and keeps the browser from panning from then on.
-    pub moves: Cell<FingerMoves>,
+    /// The movement its finger claim takes (`set_moves`). A finger settles on it by
+    /// `settle_finger`, as natively, and a finger held still past `LONG_PRESS_DELAY` lifts the
+    /// node where `FingerMoves::lifts_on_hold` says so.
+    moves: Cell<FingerMoves>,
+    /// Told when `moves` changes, to attach or drop the listeners of a node a hold lifts.
+    moves_changed: RefCell<Option<Rc<dyn Fn()>>>,
+}
+
+impl Switches {
+    pub fn set_moves(&self, moves: FingerMoves) {
+        if self.moves.replace(moves) == moves {
+            return;
+        }
+        let changed = self.moves_changed.borrow().clone();
+        if let Some(changed) = changed {
+            changed();
+        }
+    }
 }
 
 pub fn covers(area: &Area, local: Pos2) -> bool {
@@ -122,6 +136,8 @@ mod web {
         holding: RefCell<Option<(i32, Pos2, PointerPress)>>,
         hold_passed: Cell<bool>,
         hold: Cell<Option<crate::frame::Timer>>,
+        /// The listeners `attach_hold` gave, and the element they are on.
+        hold_listeners: RefCell<Option<(web_sys::Element, Vec<Listener>)>>,
     }
 
     const CAPTURED: &str = "beuiCaptured";
@@ -287,11 +303,29 @@ mod web {
     }
 
     impl State {
-        /// Whether a finger held still on this node lifts: a claim after a hold, or a node
-        /// that lifts on a long press whatever it claims (a reorder row).
+        /// Whether a finger held still on this node lifts it.
         fn times_hold(&self) -> bool {
-            self.switches.moves.get() == FingerMoves::AfterHold
-                || !self.handlers.on_long_press_drag.is_empty()
+            let lifts = !self.handlers.on_long_press_drag.is_empty();
+            self.switches.moves.get().lifts_on_hold(lifts)
+        }
+
+        /// Attaches the listeners of a node a hold lifts to its element while it lifts on a
+        /// hold, and drops them when it stops or its element changes.
+        fn sync_hold(self: &Rc<Self>) {
+            let element = self.element().filter(|_| self.times_hold());
+            let mut attached = self.hold_listeners.borrow_mut();
+            if attached.as_ref().map(|(held, _)| held) == element.as_ref() {
+                return;
+            }
+            *attached = element.map(|element| {
+                let listeners = attach_hold(self, &element);
+                (element, listeners)
+            });
+            let dropped = attached.is_none();
+            drop(attached);
+            if dropped {
+                self.let_go_of_hold();
+            }
         }
 
         /// A finger held still on a node that takes it after a hold: from now on the browser
@@ -701,26 +735,48 @@ mod web {
         beui_reactive::flush();
     }
 
-    fn attach(state: &Rc<State>, element: &web_sys::Element) -> Vec<Listener> {
-        let target: &web_sys::EventTarget = element.as_ref();
+    /// Listens for `name` on `element` for `node`, as long as `node` is in the document; a
+    /// pointer event from an overlay opened inside it is not its own.
+    fn listen_on(
+        node: NodeId,
+        element: &web_sys::Element,
+        name: &str,
+        handler: Box<dyn Fn(web_sys::Event)>,
+    ) -> Listener {
+        let pointing = POINTING.contains(&name);
+        let held = element.clone();
+        crate::dom::listen(element.as_ref(), name, false, move |event: web_sys::Event| {
+            if !crate::document::contains(node) {
+                return;
+            }
+            if pointing && from_overlay_within(&held, &event) {
+                return;
+            }
+            handler(event);
+        })
+    }
+
+    const HELD: &str = "beuiHeld";
+
+    /// Whether a node inside this one already times this press's hold, and marks it timed.
+    fn held_by_inner(event: &web_sys::PointerEvent) -> bool {
+        let inner = js_sys::Reflect::get(event, &HELD.into()).is_ok_and(|held| held.is_truthy());
+        let _ = js_sys::Reflect::set(event, &HELD.into(), &true.into());
+        inner
+    }
+
+    /// The listeners of a node a held finger lifts (`State::times_hold`). The hold is timed
+    /// here, on the frame clock, not taken from the browser's `contextmenu`, whose timing
+    /// varies and which some browsers never fire for a finger; once it passes, a non-passive
+    /// `touchmove` keeps the browser from panning. They are attached only while the node lifts
+    /// on a hold, as a non-passive `touchmove` makes the browser wait on the page before it
+    /// scrolls.
+    fn attach_hold(state: &Rc<State>, element: &web_sys::Element) -> Vec<Listener> {
         let mut listeners = Vec::new();
         let node = state.node;
         let on = |name: &str, handler: Box<dyn Fn(web_sys::Event)>| {
-            let pointing = POINTING.contains(&name);
-            let element = element.clone();
-            crate::dom::listen(target, name, false, move |event: web_sys::Event| {
-                if !crate::document::contains(node) {
-                    return;
-                }
-                if pointing && from_overlay_within(&element, &event) {
-                    return;
-                }
-                handler(event);
-            })
+            listen_on(node, element, name, handler)
         };
-        // A claim after a hold, or a node that lifts on a long press: the hold is timed here, on the frame clock, not taken from the
-        // browser's `contextmenu`, whose timing varies and which some browsers never fire for
-        // a finger; once it passes, a non-passive `touchmove` keeps the browser from panning.
         let held = state.clone();
         listeners.push(on(
             "pointerdown",
@@ -730,7 +786,8 @@ mod web {
                 else {
                     return;
                 };
-                if event.pointer_type() != "touch" || !held.times_hold() {
+                // The innermost node that lifts on a hold times it; those around it do not.
+                if event.pointer_type() != "touch" || held_by_inner(event) {
                     return;
                 }
                 let at = press(&element, event);
@@ -790,6 +847,16 @@ mod web {
                 }
             }),
         ));
+        listeners
+    }
+
+    fn attach(state: &Rc<State>, element: &web_sys::Element) -> Vec<Listener> {
+        let target: &web_sys::EventTarget = element.as_ref();
+        let mut listeners = Vec::new();
+        let node = state.node;
+        let on = |name: &str, handler: Box<dyn Fn(web_sys::Event)>| {
+            listen_on(node, element, name, handler)
+        };
         let held = state.clone();
         listeners.push(on(
             "focusin",
@@ -1230,6 +1297,7 @@ mod web {
             holding: RefCell::default(),
             hold_passed: Cell::new(false),
             hold: Cell::new(None),
+            hold_listeners: RefCell::default(),
         });
         let held = state.clone();
         state
@@ -1242,6 +1310,12 @@ mod web {
             }
             None
         })));
+        let weak = Rc::downgrade(&state);
+        *state.switches.moves_changed.borrow_mut() = Some(Rc::new(move || {
+            if let Some(state) = weak.upgrade() {
+                state.sync_hold();
+            }
+        }));
         let attached: RefCell<Option<(web_sys::Element, Vec<Listener>)>> = RefCell::default();
         crate::frame::on_layout(Rc::new(move || {
             let Some(element) = state.element() else {
@@ -1252,6 +1326,7 @@ mod web {
                 return false;
             }
             let listeners = attach(&state, &element);
+            state.sync_hold();
             let active = crate::dom::document().and_then(|document| document.active_element());
             let holds = attached.is_none()
                 && active.is_some_and(|active| element.contains(Some(active.as_ref())));

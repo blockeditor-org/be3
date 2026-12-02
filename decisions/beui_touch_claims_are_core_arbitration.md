@@ -11,10 +11,19 @@ unstyled recognises gestures in what it is given.
   node that takes that axis owns the finger and every other listener gets a cancel
   (`beui-core/src/interact/pointer.rs`, `offer`). A horizontally swiping row inside a vertical
   scroll works this way.
+  A claim holds only where its `within` covers the point the finger landed: elsewhere it
+  counts as taking nothing, so it neither owns the finger nor keeps it from losing it. be-host's
+  `AppView` claims `drawing().within(pen_surface)`, so natively, while `canvas_touch` lets
+  fingers draw, a finger landing on a pen surface is the app's whichever way it moves, and one
+  landing beside it goes to whatever scrolls there (beui-host's
+  `a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_around_it`).
 - **On the HTML core** the browser's own scroller is a contender, and it decides when a touch
-  starts, from CSS alone. The core maps the claim to `touch-action`; for a claim after a hold it
-  blocks the browser's pan with a non-passive `touchmove` once the hold has happened, and turns
-  off the browser's own long-press callout and menu. A loser hears `pointercancel`, which the core
+  starts, from CSS alone. The core maps the claim to `touch-action`. On a node a held finger lifts
+  (`FingerMoves::lifts_on_hold`, which both cores ask) it times the hold, blocks the browser's
+  pan with a non-passive `touchmove` once the hold has happened, and turns off the browser's own
+  long-press callout, menu and text selection; those listeners are attached only while the
+  node lifts on a hold, as a non-passive `touchmove` makes the browser wait on the page before
+  every scroll. A loser hears `pointercancel`, which the core
   delivers as the same cancel. Where both contenders are beui's (a row inside a scroll that owns
   its fingers), the HTML core settles them with the same rule as native, one pure function both
   cores call.
