@@ -608,7 +608,6 @@ struct HostCore {
     /// The block stack as the person deals with it: their accounts, organizations, keys and
     /// what they share (plans/host_as_platform_adapter.md, 5f).
     stack: StackState,
-    host_state: HostStateStore,
     /// The organizations each saved account last listed (`host_files`).
     workspaces: host_files::WorkspaceCache,
     /// Where the web's host worker tells of a change to the host's files it could not keep.
@@ -744,6 +743,7 @@ struct HostCore {
 
 /// What `HostCore` keeps of the block stack as the person deals with it.
 struct StackState {
+    host_state: HostStateStore,
     /// The accounts this device keeps, adding one, and why that last failed: what the block
     /// stack's instance keeps too (be-host-stack's `accounts::Book`).
     book: accounts::Book,
@@ -961,6 +961,112 @@ enum CopyStage {
 }
 
 impl StackState {
+    fn forget_account(&mut self, account: &Account) {
+        let url = account.server.url();
+        let token = account.token.clone();
+        // A local account has no server to sign out of.
+        if account.server != ServerLocation::Local {
+            #[cfg(target_arch = "wasm32")]
+            web_push::sign_out(url, token, self.book.accounts().len() <= 1);
+            #[cfg(target_os = "android")]
+            android_push::sign_out(
+                &self.host_state,
+                url,
+                token,
+                self.book.accounts().len() <= 1,
+            );
+            #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
+            platform::spawn_request(async move {
+                let _ = accounts::logout(url, token, None).await;
+            });
+        }
+        if !self.book.forget(&self.host_state, account) {
+            return;
+        }
+        if self.account.server == account.server && self.account.id == account.id {
+            self.signed_in = false;
+        }
+    }
+
+    fn log_out_account(&mut self, account: &Account) {
+        if account.server == ServerLocation::Local {
+            self.removing_account = Some(account.clone());
+            return;
+        }
+        self.forget_account(account);
+    }
+
+    fn close_reauth(&mut self) {
+        self.reauth = None;
+        self.signed_in = false;
+        if let Err(error) = self.host_state.clear_active_account() {
+            self.book.error = Some(error.to_string());
+        }
+    }
+    fn account_by_key(&self, key: &str) -> Option<Account> {
+        self.book.by_key(key)
+    }
+
+    fn me(&self) -> Option<accounts::Me> {
+        Some(accounts::Me {
+            account: self.account.id,
+            identity: self.identity?,
+            display_name: self.account.name.clone(),
+            email: self.account.email.clone(),
+        })
+    }
+
+    /// The account's role in the organization open, a member while none is: an administrator
+    /// only of a company.
+    fn role(&self) -> be_sdk_api::AccountRole {
+        match self.organization.as_ref() {
+            Some(organization) if organization.role == OrganizationRole::Guest => {
+                be_sdk_api::AccountRole::Guest
+            }
+            Some(organization)
+                if organization.kind == be_block_protocol::OrganizationKind::Company
+                    && organization.role == OrganizationRole::Administrator =>
+            {
+                be_sdk_api::AccountRole::Administrator
+            }
+            _ => be_sdk_api::AccountRole::Member,
+        }
+    }
+
+    fn locked(&self) -> bool {
+        self.identity.is_none() || self.keys.needs_unlock(self.identity)
+    }
+
+    fn begin_reauth(&mut self) {
+        if self.reauth.is_some() {
+            return;
+        }
+        self.reauth = Some(ReauthState {
+            account: self.account.clone(),
+            error: None,
+        });
+    }
+
+    /// Leaving answered: done, or refused with why, which the leave dialog shows.
+    fn left(&mut self, left: Result<(), String>) {
+        self.leave_answers = None;
+        match left {
+            Ok(()) => {
+                self.leaving = None;
+                self.leave_refused = None;
+            }
+            Err(refused) => self.leave_refused = Some(refused),
+        }
+    }
+
+    /// Approving a pairing request answered: a refusal stays on the request's dialog.
+    fn pairing_approved(&mut self, from: u64, approved: Result<(), String>) {
+        self.pairing_answers.remove(&from);
+        match approved {
+            Ok(()) => self.pairing_refused.remove(&from),
+            Err(refused) => self.pairing_refused.insert(from, refused),
+        };
+    }
     /// Does a `UiCommand` that only the block stack's state does, which `HostCore::command`
     /// hands it.
     fn command(&mut self, command: UiCommand) {
@@ -1114,6 +1220,7 @@ impl HostCore {
         let editors = compositor::OwnedEditors::install(Rc::clone(&registry), client_id);
         let mut core = Self {
             stack: StackState {
+                host_state,
                 book: accounts::Book::new(accounts),
                 signed_in,
                 add_account_open: false,
@@ -1147,7 +1254,6 @@ impl HostCore {
                 keys: keys::KeyState::default(),
                 identity,
             },
-            host_state,
             workspaces: host_files::WorkspaceCache::default(),
             #[cfg(target_arch = "wasm32")]
             host_files_failed: None,
@@ -1305,13 +1411,17 @@ impl HostCore {
             login_session::export_environment(Host::environment());
         }
         display::start(setup);
-        be_host_desktop::remap::load_cached(self.host_state.remapper().unwrap_or_else(|error| {
-            eprintln!("be-host: the input remapper kept for this session was not read: {error}");
-            None
-        }));
-        self.input.boot(&self.host_state);
-        self.display.boot(&self.host_state);
-        display::boot(&self.host_state);
+        be_host_desktop::remap::load_cached(self.stack.host_state.remapper().unwrap_or_else(
+            |error| {
+                eprintln!(
+                    "be-host: the input remapper kept for this session was not read: {error}"
+                );
+                None
+            },
+        ));
+        self.input.boot(&self.stack.host_state);
+        self.display.boot(&self.stack.host_state);
+        display::boot(&self.stack.host_state);
     }
 
     /// Stops what `start_platform` and the desktop's OS services started, as the window closes.
@@ -1743,15 +1853,6 @@ impl HostCore {
         self.begin_organization_request(OrganizationOperation::LookUp(code));
     }
 
-    fn me(&self) -> Option<accounts::Me> {
-        Some(accounts::Me {
-            account: self.stack.account.id,
-            identity: self.stack.identity?,
-            display_name: self.stack.account.name.clone(),
-            email: self.stack.account.email.clone(),
-        })
-    }
-
     fn open_any_organization(&mut self) {
         if !std::mem::take(&mut self.dev_workspace) || self.stack.organization.is_some() {
             return;
@@ -1773,10 +1874,6 @@ impl HostCore {
             .collect()
     }
 
-    fn account_by_key(&self, key: &str) -> Option<Account> {
-        self.stack.book.by_key(key)
-    }
-
     /// Signs in: as a new local account made on this device, or at the form's server with
     /// `token` when given, and through the browser otherwise.
     fn begin_account_request(&mut self, form: AccountForm, token: Option<String>) {
@@ -1784,7 +1881,7 @@ impl HostCore {
             if let Some(saved) = self
                 .stack
                 .book
-                .add_local(&self.host_state, form.display_name)
+                .add_local(&self.stack.host_state, form.display_name)
             {
                 self.stack.server_url = String::new();
                 self.stack.add_account_open = false;
@@ -1822,7 +1919,11 @@ impl HostCore {
         }
         match result {
             Ok(session) => {
-                if let Some(saved) = self.stack.book.keep(&self.host_state, session, &request) {
+                if let Some(saved) = self
+                    .stack
+                    .book
+                    .keep(&self.stack.host_state, session, &request)
+                {
                     self.stack.server_url = request.url;
                     self.stack.add_account_open = false;
                     self.switch_account(saved);
@@ -1835,46 +1936,11 @@ impl HostCore {
     fn open_account(&mut self, mut account: Account, choose_organization: bool) {
         if choose_organization {
             account.last_organization_id = None;
-            if let Err(error) = self.host_state.set_last_organization(&account, None) {
+            if let Err(error) = self.stack.host_state.set_last_organization(&account, None) {
                 self.stack.book.error = Some(error.to_string());
             }
         }
         self.switch_account(account);
-    }
-
-    fn log_out_account(&mut self, account: &Account) {
-        if account.server == ServerLocation::Local {
-            self.stack.removing_account = Some(account.clone());
-            return;
-        }
-        self.forget_account(account);
-    }
-
-    fn forget_account(&mut self, account: &Account) {
-        let url = account.server.url();
-        let token = account.token.clone();
-        // A local account has no server to sign out of.
-        if account.server != ServerLocation::Local {
-            #[cfg(target_arch = "wasm32")]
-            web_push::sign_out(url, token, self.stack.book.accounts().len() <= 1);
-            #[cfg(target_os = "android")]
-            android_push::sign_out(
-                &self.host_state,
-                url,
-                token,
-                self.stack.book.accounts().len() <= 1,
-            );
-            #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
-            platform::spawn_request(async move {
-                let _ = accounts::logout(url, token, None).await;
-            });
-        }
-        if !self.stack.book.forget(&self.host_state, account) {
-            return;
-        }
-        if self.stack.account.server == account.server && self.stack.account.id == account.id {
-            self.stack.signed_in = false;
-        }
     }
 
     fn begin_organization_request(&mut self, operation: OrganizationOperation) {
@@ -1883,7 +1949,7 @@ impl HostCore {
         }
         let url = self.stack.server_url.clone();
         let token = self.stack.account.token.clone();
-        let me = self.me();
+        let me = self.stack.me();
         let account = self.stack.account.id;
         let cached = self.workspaces.workspaces(&url, account);
         // A local account's one organization, and its key, are on this device: nothing to ask.
@@ -2105,7 +2171,7 @@ impl HostCore {
                     self.stack.agent_created = created;
                 }
             }
-            Err(error) if error.invalid_token => self.begin_reauth(),
+            Err(error) if error.invalid_token => self.stack.begin_reauth(),
             // A preview read is kept: the account signed in can't take the invitation, and is
             // told whose it is and offered another account.
             Err(error)
@@ -2129,16 +2195,6 @@ impl HostCore {
                 self.stack.organization_error = Some(error.message);
             }
         }
-    }
-
-    fn begin_reauth(&mut self) {
-        if self.stack.reauth.is_some() {
-            return;
-        }
-        self.stack.reauth = Some(ReauthState {
-            account: self.stack.account.clone(),
-            error: None,
-        });
     }
 
     fn begin_reauth_request(&mut self) {
@@ -2189,7 +2245,7 @@ impl HostCore {
                 updated.email = session.email;
                 updated.name = session.display_name;
                 updated.token = session.token;
-                if let Err(error) = self.host_state.save_account(&updated) {
+                if let Err(error) = self.stack.host_state.save_account(&updated) {
                     reauth.error = Some(error.to_string());
                     self.stack.reauth = Some(reauth);
                     return;
@@ -2212,35 +2268,6 @@ impl HostCore {
         }
     }
 
-    /// Leaving answered: done, or refused with why, which the leave dialog shows.
-    fn left(&mut self, left: Result<(), String>) {
-        self.stack.leave_answers = None;
-        match left {
-            Ok(()) => {
-                self.stack.leaving = None;
-                self.stack.leave_refused = None;
-            }
-            Err(refused) => self.stack.leave_refused = Some(refused),
-        }
-    }
-
-    /// Approving a pairing request answered: a refusal stays on the request's dialog.
-    fn pairing_approved(&mut self, from: u64, approved: Result<(), String>) {
-        self.stack.pairing_answers.remove(&from);
-        match approved {
-            Ok(()) => self.stack.pairing_refused.remove(&from),
-            Err(refused) => self.stack.pairing_refused.insert(from, refused),
-        };
-    }
-
-    fn close_reauth(&mut self) {
-        self.stack.reauth = None;
-        self.stack.signed_in = false;
-        if let Err(error) = self.host_state.clear_active_account() {
-            self.stack.book.error = Some(error.to_string());
-        }
-    }
-
     fn resume_organization(&mut self) {
         if !self.stack.signed_in
             || self.stack.identity.is_none()
@@ -2249,6 +2276,7 @@ impl HostCore {
             return;
         }
         let last = self
+            .stack
             .host_state
             .last_organization(&self.stack.account)
             .ok()
@@ -2282,6 +2310,7 @@ impl HostCore {
             Some(listed) if listed == open => {}
             Some(listed) => {
                 let _ = self
+                    .stack
                     .host_state
                     .set_last_organization_details(&self.stack.account, &listed);
                 self.stack.organization = Some(listed);
@@ -2290,7 +2319,7 @@ impl HostCore {
             None => {
                 let mut account = self.stack.account.clone();
                 account.last_organization_id = None;
-                let _ = self.host_state.set_last_organization(&account, None);
+                let _ = self.stack.host_state.set_last_organization(&account, None);
                 self.switch_account(account);
             }
         }
@@ -2323,10 +2352,12 @@ impl HostCore {
         let account = self.stack.account.clone();
         self.stack.book.update(&account);
         if let Err(error) = self
+            .stack
             .host_state
             .set_last_organization(&self.stack.account, Some(organization.id))
             .and_then(|()| {
-                self.host_state
+                self.stack
+                    .host_state
                     .set_last_organization_details(&self.stack.account, &organization)
             })
         {
@@ -2358,7 +2389,11 @@ impl HostCore {
             }
             None => return,
         };
-        if let Err(error) = self.host_state.set_identity(&self.stack.account, secret) {
+        if let Err(error) = self
+            .stack
+            .host_state
+            .set_identity(&self.stack.account, secret)
+        {
             self.stack.organization_error = Some(error.to_string());
             return;
         }
@@ -2368,10 +2403,6 @@ impl HostCore {
             self.stack.organizations_load_failed = false;
             self.begin_organization_request(OrganizationOperation::Load);
         }
-    }
-
-    fn locked(&self) -> bool {
-        self.stack.identity.is_none() || self.stack.keys.needs_unlock(self.stack.identity)
     }
 
     fn retry_organizations(&mut self) {
@@ -2450,14 +2481,22 @@ impl HostCore {
         self.input.set_layers(Default::default());
         self.display.set_layers(Default::default());
         self.stack.keys = keys::KeyState::default();
-        self.stack.identity = self.host_state.identity(&account).unwrap_or_else(|error| {
-            self.stack.organization_error = Some(error.to_string());
-            None
-        });
+        self.stack.identity = self
+            .stack
+            .host_state
+            .identity(&account)
+            .unwrap_or_else(|error| {
+                self.stack.organization_error = Some(error.to_string());
+                None
+            });
         self.stack.account = account;
         self.stack.server_url = server_url;
         self.stack.signed_in = true;
-        if let Err(error) = self.host_state.set_active_account(&self.stack.account) {
+        if let Err(error) = self
+            .stack
+            .host_state
+            .set_active_account(&self.stack.account)
+        {
             self.stack.book.error = Some(error.to_string());
         }
         self.resume_organization();
@@ -2995,7 +3034,7 @@ impl HostCore {
     /// The block of the session this device shows, made with what it needs (My files, Unfiled,
     /// this device's profile) if it has not been yet.
     fn ensure_session(&mut self) -> Option<Uuid> {
-        be_host_stack::set_guest(self.role() == be_sdk_api::AccountRole::Guest);
+        be_host_stack::set_guest(self.stack.role() == be_sdk_api::AccountRole::Guest);
         self.root_settings.ensure_my_files();
         self.root_settings.ensure_unfiled();
         let class = root_settings::device_class();
@@ -3241,7 +3280,7 @@ impl HostCore {
         #[cfg(target_arch = "wasm32")]
         web_push::sync();
         #[cfg(target_os = "android")]
-        android_push::sync(&self.host_state);
+        android_push::sync(&self.stack.host_state);
     }
 
     fn show_block(&mut self, from: Option<Uuid>, open: BlockOpen) {
@@ -3845,8 +3884,8 @@ impl HostCore {
         let now = host::now();
         let mut prompt = display::prompt(now);
         if prompt == display::Prompt::Expired {
-            let edits = display::revert(&self.host_state, &self.display.layers());
-            self.display.commit(&self.host_state, edits);
+            let edits = display::revert(&self.stack.host_state, &self.display.layers());
+            self.display.commit(&self.stack.host_state, edits);
             prompt = display::prompt(now);
         }
         self.display_round = match prompt {
@@ -3876,7 +3915,8 @@ impl HostCore {
         };
         let edit: local_settings::LayerEdit<DisplaySettings> =
             std::rc::Rc::new(move |own: &DisplaySettings| setting.set(own, next));
-        self.display.commit(&self.host_state, vec![(layer, edit)]);
+        self.display
+            .commit(&self.stack.host_state, vec![(layer, edit)]);
     }
 
     fn answer_display(&mut self, round: u64, keep: bool) {
@@ -3887,15 +3927,15 @@ impl HostCore {
             return;
         }
         let edits = match keep {
-            true => display::keep(&self.host_state, &self.display.layers()),
-            false => display::revert(&self.host_state, &self.display.layers()),
+            true => display::keep(&self.stack.host_state, &self.display.layers()),
+            false => display::revert(&self.stack.host_state, &self.display.layers()),
         };
-        self.display.commit(&self.host_state, edits);
+        self.display.commit(&self.stack.host_state, edits);
         self.display_round = None;
     }
 
     fn crashed(&mut self, report: String) {
-        let _ = self.host_state.clear_active_account();
+        let _ = self.stack.host_state.clear_active_account();
         #[cfg(target_os = "linux")]
         if self.login_session.is_some() {
             panic_guard::persist(&report);
@@ -3985,7 +4025,7 @@ impl HostCore {
             self.stack.scheduled_organization_list = false;
             let mut account = self.stack.account.clone();
             account.last_organization_id = None;
-            let _ = self.host_state.set_last_organization(&account, None);
+            let _ = self.stack.host_state.set_last_organization(&account, None);
             self.switch_account(account);
         }
         if self.stack.organization.is_none() {
@@ -3994,7 +4034,7 @@ impl HostCore {
             performance::end_frame();
             return;
         }
-        if self.locked() {
+        if self.stack.locked() {
             be_host_stack::stop();
             if !self.stack.organizations_loaded {
                 self.load_organizations_if_needed();
@@ -4061,7 +4101,7 @@ impl HostCore {
         }
         self.load_organizations_if_needed();
         if self.choosing_session {
-            be_host_stack::set_guest(self.role() == be_sdk_api::AccountRole::Guest);
+            be_host_stack::set_guest(self.stack.role() == be_sdk_api::AccountRole::Guest);
             self.root_settings.ensure();
             performance::end_frame();
             return;
@@ -4097,7 +4137,7 @@ impl HostCore {
         #[cfg(target_os = "linux")]
         {
             self.take_power_request();
-            be_host_desktop::remap::frame(&self.host_state);
+            be_host_desktop::remap::frame(&self.stack.host_state);
         }
         self.poll_artifacts();
         self.record_apps_in_use();
@@ -4111,7 +4151,7 @@ impl HostCore {
             return;
         }
         let shell = self.root_settings.shell().into_bytes();
-        let in_use = self.host_state.warm_apps().unwrap_or_default();
+        let in_use = self.stack.host_state.warm_apps().unwrap_or_default();
         let manifests = be_host_stack::discovery::manifests();
         let opened: Vec<[u8; 16]> = manifests
             .iter()
@@ -4136,7 +4176,7 @@ impl HostCore {
         if in_use.is_empty() || in_use == self.apps_in_use {
             return;
         }
-        if let Err(error) = self.host_state.set_warm_apps(&in_use) {
+        if let Err(error) = self.stack.host_state.set_warm_apps(&in_use) {
             eprintln!("be-host: the apps in use were not saved: {error}");
         }
         self.apps_in_use = in_use;
@@ -4233,25 +4273,8 @@ impl HostCore {
 
     fn publish_role(&self) {
         be_host_base::watches::publish::<be_sdk_api::RoleWatch>(
-            &self.stack.organization.as_ref().map(|_| self.role()),
+            &self.stack.organization.as_ref().map(|_| self.stack.role()),
         );
-    }
-
-    /// The account's role in the organization open, a member while none is: an administrator
-    /// only of a company.
-    fn role(&self) -> be_sdk_api::AccountRole {
-        match self.stack.organization.as_ref() {
-            Some(organization) if organization.role == OrganizationRole::Guest => {
-                be_sdk_api::AccountRole::Guest
-            }
-            Some(organization)
-                if organization.kind == be_block_protocol::OrganizationKind::Company
-                    && organization.role == OrganizationRole::Administrator =>
-            {
-                be_sdk_api::AccountRole::Administrator
-            }
-            _ => be_sdk_api::AccountRole::Member,
-        }
     }
 
     fn sync_local_settings(&mut self, changes: &be_host_stack::Changes) {
@@ -4280,8 +4303,8 @@ impl HostCore {
             self.display
                 .set_layers(settings.layers(DisplaySettings::CONTENT_TYPE, self.client_id));
         }
-        self.input.sync(&self.host_state);
-        self.display.sync(&self.host_state);
+        self.input.sync(&self.stack.host_state);
+        self.display.sync(&self.stack.host_state);
     }
 
     fn sync_ui_settings(&mut self) {
@@ -4318,18 +4341,18 @@ impl HostCore {
                 }
             }
             UiCommand::OpenAccount(key) => {
-                if let Some(account) = self.account_by_key(&key) {
+                if let Some(account) = self.stack.account_by_key(&key) {
                     self.open_account(account, false);
                 }
             }
             UiCommand::ChooseOrganization(key) => {
-                if let Some(account) = self.account_by_key(&key) {
+                if let Some(account) = self.stack.account_by_key(&key) {
                     self.open_account(account, true);
                 }
             }
             UiCommand::LogOut(key) => {
-                if let Some(account) = self.account_by_key(&key) {
-                    self.log_out_account(&account);
+                if let Some(account) = self.stack.account_by_key(&key) {
+                    self.stack.log_out_account(&account);
                 }
             }
             UiCommand::SubmitAccount(form) => {
@@ -4412,25 +4435,25 @@ impl HostCore {
             }
             UiCommand::SwitchAccount | UiCommand::ManageAccounts => {
                 self.stack.signed_in = false;
-                if let Err(error) = self.host_state.clear_active_account() {
+                if let Err(error) = self.stack.host_state.clear_active_account() {
                     self.stack.book.error = Some(error.to_string());
                 }
             }
             UiCommand::LogOutCurrent => {
                 let account = self.stack.account.clone();
-                self.log_out_account(&account);
+                self.stack.log_out_account(&account);
             }
             UiCommand::ReauthSubmit => self.begin_reauth_request(),
             UiCommand::ReauthLogOut => {
                 if let Some(account) = self.stack.reauth.take().map(|reauth| reauth.account) {
-                    self.log_out_account(&account);
+                    self.stack.log_out_account(&account);
                 }
-                self.close_reauth();
+                self.stack.close_reauth();
             }
-            UiCommand::ReauthClose => self.close_reauth(),
+            UiCommand::ReauthClose => self.stack.close_reauth(),
             UiCommand::ConfirmRemoveAccount => {
                 if let Some(account) = self.stack.removing_account.take() {
-                    self.forget_account(&account);
+                    self.stack.forget_account(&account);
                 }
             }
             UiCommand::OpenInspector => self.inspector_requested = Some(true),
@@ -4518,7 +4541,8 @@ impl HostCore {
                 if let Some(block) = confirmed_leave(self.stack.leaving, shown)
                     && self.stack.leave_answers.is_none()
                 {
-                    let (answers, post) = desk().mailbox(HostCore::left);
+                    let (answers, post) =
+                        desk().mailbox(|core: &mut HostCore, answer| core.stack.left(answer));
                     be_host_stack::leave(block, move |left| post.send(left));
                     self.stack.leave_answers = Some(answers);
                     self.stack.leave_refused = None;
@@ -4537,7 +4561,11 @@ impl HostCore {
             }
             UiCommand::UnlockWithPhrase(phrase) => {
                 if let Some(secret) = self.stack.keys.unlock_with_phrase(&phrase) {
-                    if let Err(error) = self.host_state.set_identity(&self.stack.account, secret) {
+                    if let Err(error) = self
+                        .stack
+                        .host_state
+                        .set_identity(&self.stack.account, secret)
+                    {
                         self.stack.organization_error = Some(error.to_string());
                     }
                     self.stack.identity = Some(secret);
@@ -4557,7 +4585,7 @@ impl HostCore {
             UiCommand::ApprovePairing(from, code) => {
                 self.stack.pairing_refused.remove(&from);
                 let (answers, post) = desk().mailbox(move |core: &mut HostCore, approved| {
-                    core.pairing_approved(from, approved)
+                    core.stack.pairing_approved(from, approved)
                 });
                 be_host_stack::approve_pairing(from, code, move |approved| post.send(approved));
                 self.stack.pairing_answers.insert(from, answers);
@@ -4851,7 +4879,8 @@ impl HostCore {
     #[cfg(target_arch = "wasm32")]
     fn restart(&mut self) {
         be_host_stack::stop();
-        let host_state = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
+        let host_state =
+            std::mem::replace(&mut self.stack.host_state, HostStateStore::placeholder());
         let workspaces = std::mem::take(&mut self.workspaces);
         match Self::new(host_state, workspaces, self.host_files_failed.take()) {
             Ok(fresh) => *self = fresh,
@@ -4864,7 +4893,7 @@ impl HostCore {
     fn delete_client_database(&mut self) {
         match self.workspaces.forget_host_state() {
             Some(fresh) => {
-                self.host_state = fresh;
+                self.stack.host_state = fresh;
                 self.restart();
             }
             None => self.error = Some("the host's worker is gone".to_owned()),
@@ -4874,7 +4903,7 @@ impl HostCore {
     #[cfg(not(target_arch = "wasm32"))]
     fn delete_client_database(&mut self) {
         let path = self.data_dir.join("host.sqlite3");
-        let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
+        let _ = std::mem::replace(&mut self.stack.host_state, HostStateStore::placeholder());
         if let Err(error) = std::fs::remove_file(&path)
             && error.kind() != io::ErrorKind::NotFound
         {
