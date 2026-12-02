@@ -5,7 +5,7 @@ use beui_types::{Pos2, Vec2};
 
 use beui_types::{Modifiers, Pen, PenPhase, PointerButton, TouchId, TouchPhase};
 
-pub const LONG_PRESS_DELAY: Duration = Duration::from_millis(500);
+pub use beui_types::input::LONG_PRESS_DELAY;
 pub const FINGER_TAP_TIME: Duration = Duration::from_millis(350);
 const WHEEL_VELOCITY_WINDOW: Duration = Duration::from_millis(100);
 const SYNTHESIZED_SLOP: f32 = 2.0;

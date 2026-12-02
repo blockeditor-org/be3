@@ -163,7 +163,7 @@ pub fn TerminalView(
                             focusable=true
                             @node_ref=&focus
                             @test_id={"terminal.screen"}
-                            claims_touch=false
+                            touch_target=false
                             clipboard_keys={input}
                             on_press={move |_: PointerPress| {
                                 if let Some(node) = focus.try_get() {

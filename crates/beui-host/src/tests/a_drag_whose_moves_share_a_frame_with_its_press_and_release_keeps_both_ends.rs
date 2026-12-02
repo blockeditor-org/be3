@@ -1,3 +1,4 @@
+use crate::FingerClaim;
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
@@ -11,7 +12,7 @@ fn a_drag_whose_moves_share_a_frame_with_its_press_and_release_keeps_both_ends()
     let document = build_node(move || {
         view! {
             <Interactive
-                touch_drags=true
+                takes={FingerClaim::all()}
                 on_press={move |press: PointerPress| presses.update(|presses| presses.push(press.pos))}
                 on_drag={move |press: PointerPress| drags.update(|drags| drags.push(press.pos))}
             >

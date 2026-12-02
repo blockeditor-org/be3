@@ -80,7 +80,7 @@ letting go), and `drop_target`/`switch_to_state_and_follow` handle what is not r
 ## Scope, in three layers
 
 1. **Starting a drag**, for every pointer drag: the threshold, long press on touch,
-   `touch_drags`, `capture_presses`, and choosing between dragging and something else. It lives in
+   the finger claim (`takes`), `capture_presses`, and choosing between dragging and something else. It lives in
    `Interactive`'s `drag` prop, so no component keeps its own press state machine.
 2. **The spec language**, for moves into places (lists, dock, timeline, game pieces, across apps)
    and drags that snap between rests (sheet detents, display arrangement, a switch).
@@ -151,7 +151,7 @@ clamped or quantised, so there is no optimiser until a drag needs one.
 
 What stays below unstyled, and what changes there:
 
-- **Stays in core:** turning pointer input into presses and drags (thresholds, `touch_drags`, long
+- **Stays in core:** turning pointer input into presses and drags (thresholds, the finger claim, long
   presses, re-sending a held drag each frame for edge scrolling), `Space` on `Rects`, the
   `Document::drags` hook, the built-in Escape, `drive`, and the HTML core's window listeners while
   a drag is carried (`beui-core-html` `drags.rs`). Drops outside every window stay as they are.

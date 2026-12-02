@@ -19,7 +19,7 @@ use beui::unstyled::{
 use beui::unstyled::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };
-use beui::{KeyPress, PointerPress, Pos2, TouchDrags, Vec2};
+use beui::{FingerClaim, KeyPress, PointerPress, Pos2, Vec2};
 
 const FACE_PADDING_HORIZONTAL: Space = Space::Xl;
 const FACE_PADDING_VERTICAL: Space = Space::Md;
@@ -1252,7 +1252,7 @@ fn PressedThumb(thumb: usize) -> NodeId {
                     <Interactive
                         @test_id={format!("demo.thumb.{thumb}")}
                         lifts_on_press=true
-                        touch_drags={TouchDrags::Along(Direction::Horizontal)}
+                        takes={FingerClaim::along(Direction::Horizontal)}
                         drag={Func::new(move |_: PointerPress| {
                             Some(
                                 drag::Carry::new(CarriedThumb(thumb))

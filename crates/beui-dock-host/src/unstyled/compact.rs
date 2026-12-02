@@ -1,3 +1,4 @@
+use beui_view::types::FingerClaim;
 use super::*;
 
 const STAGE: u64 = 0;
@@ -181,7 +182,7 @@ fn DockCompactSplitter(
                 Direction::Horizontal => CursorIcon::ResizeHorizontal,
                 Direction::Vertical => CursorIcon::ResizeVertical,
             }}
-            touch_drags={TouchDrags::Along(direction)}
+            takes={FingerClaim::along(direction)}
             on_hover_change={hovered}
             on_active_change={active}
             on_press={move |press: PointerPress| {

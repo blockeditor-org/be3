@@ -1,4 +1,5 @@
 use be_sdk_beui::beui::CanvasView;
+use be_sdk_beui::beui::FingerClaim;
 use std::rc::Rc;
 
 use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasShape};
@@ -201,8 +202,10 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             tab_stop={interactive}
             on_key={move |press: KeyPress| state.key(press)}
             cursor={cursor}
-            touch_drags={interactive}
-            drawing={interactive}
+            takes={match interactive {
+                true => FingerClaim::drawing(),
+                false => FingerClaim::none(),
+            }}
             every_sample={inking}
             on_cancel={move || state.cancel()}
             on_press={move |press: PointerPress| state.press(press)}

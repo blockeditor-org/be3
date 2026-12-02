@@ -1,3 +1,4 @@
+use crate::FingerClaim;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -22,7 +23,7 @@ fn a_carry_whose_touch_is_cancelled_drops_nothing() {
         [
             view! {
                 <Interactive
-                    touch_drags=true
+                    takes={FingerClaim::all()}
                     drag={Func::new(|_: PointerPress| Some(Carry::new(7_u32)))}
                 >
                     <Frame width=40.0 height=40.0 />

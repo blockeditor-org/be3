@@ -9,7 +9,7 @@ use crate::types::CursorIcon;
 
 use crate::types::Pos2;
 use crate::types::SoftKeyboard;
-use crate::types::TouchDrags;
+use crate::types::{FingerClaim, FingerMoves};
 use crate::types::Vec2;
 use crate::types::input::ImeEvent;
 use crate::types::input::ImeText;
@@ -48,9 +48,8 @@ pub(crate) fn interactive(
     key_active: Prop<bool>,
     capture_presses: Prop<Area>,
     repeat_drag: Prop<bool>,
-    touch_drags: Prop<TouchDrags>,
-    claims_touch: Prop<bool>,
-    drawing: Prop<Area>,
+    takes: Prop<FingerClaim>,
+    touch_target: Prop<bool>,
     every_sample: Prop<bool>,
     grabs_pointer: Prop<bool>,
     on_click: Callback<()>,
@@ -67,7 +66,6 @@ pub(crate) fn interactive(
     on_drag: Callback<PointerPress>,
     on_pointer: Callback<PointerInput, bool>,
     on_wheel: Callback<WheelInput, bool>,
-    gesture_area: Prop<Area>,
     hit_area: Prop<Area>,
     on_forward: Callback<ForwardedInput>,
     inhibits_shortcuts: Prop<bool>,
@@ -79,7 +77,7 @@ pub(crate) fn interactive(
 ) -> NodeId {
     let _ = (
         key_active,
-        claims_touch,
+        touch_target,
         inhibits_shortcuts,
         clipboard_keys,
         forwards_wheel,
@@ -133,14 +131,24 @@ pub(crate) fn interactive(
         held.pointer_locked.set(locked);
         beui_core_html::interactive::lock_pointer(node, locked);
     });
+    let held_switches = switches.clone();
     let held = switches.clone();
     bind(keyboard, move |keyboard| {
         held.keyboard.set(keyboard);
         beui_core_html::ime::keyboard(node, keyboard);
     });
+    // A node a held finger lifts keeps the browser's long-press callout off.
+    let lifts_on_hold = !on_long_press_drag.is_empty();
     create_binding(move || {
-        let action = touch_action(touch_drags.get(), &gesture_area.get(), &drawing.get());
-        set_style(node, "touch-action", action.map(str::to_owned));
+        let claim = takes.get();
+        set_style(node, "touch-action", touch_action(&claim).map(str::to_owned));
+        held_switches.moves.set(claim.moves);
+        let held_lifts = lifts_on_hold || claim.moves == FingerMoves::AfterHold;
+        set_style(
+            node,
+            "-webkit-touch-callout",
+            held_lifts.then(|| "none".to_owned()),
+        );
     });
     create_binding(move || beui_core_html::ime::sync(ime_text.get().as_ref()));
     create_binding(move || {
@@ -179,14 +187,21 @@ pub(crate) fn interactive(
     node
 }
 
-fn touch_action(drags: TouchDrags, gestures: &Area, drawing: &Area) -> Option<&'static str> {
-    if *gestures != Area::Nowhere || *drawing != Area::Nowhere {
+/// The browser's own contender, its scroller, is told the claim ahead of time: what it may still
+/// pan. A claim after a hold leaves panning to it until the hold, then blocks it
+/// (beui-core-html's `Switches::moves`).
+fn touch_action(claim: &FingerClaim) -> Option<&'static str> {
+    if claim.within == Area::Nowhere {
+        return None;
+    }
+    if claim.pinch {
         return Some("none");
     }
-    match drags {
-        TouchDrags::None => None,
-        TouchDrags::All => Some("none"),
-        TouchDrags::Along(crate::types::Direction::Horizontal) => Some("pan-y"),
-        TouchDrags::Along(crate::types::Direction::Vertical) => Some("pan-x"),
+    match claim.moves {
+        FingerMoves::None => None,
+        FingerMoves::All | FingerMoves::Draws => Some("none"),
+        FingerMoves::Along(crate::types::Direction::Horizontal) => Some("pan-y"),
+        FingerMoves::Along(crate::types::Direction::Vertical) => Some("pan-x"),
+        FingerMoves::AfterHold => Some("manipulation"),
     }
 }

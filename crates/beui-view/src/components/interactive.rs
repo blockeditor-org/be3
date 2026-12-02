@@ -15,7 +15,7 @@ use crate::reactive::{component, view};
 use crate::types::PointerPress;
 use crate::types::Pos2;
 use crate::types::SoftKeyboard;
-use crate::types::TouchDrags;
+use crate::types::{FingerClaim, FingerMoves};
 use crate::types::Vec2;
 use crate::types::forward::ForwardedInput;
 use crate::types::input::PointerInput;
@@ -47,9 +47,16 @@ pub fn Interactive(
     #[prop(default = false)] key_active: Prop<bool>,
     #[prop(default = Area::Nowhere)] capture_presses: Prop<Area>,
     #[prop(default = false)] repeat_drag: Prop<bool>,
-    #[prop(default = TouchDrags::None)] touch_drags: Prop<TouchDrags>,
-    #[prop(default = true)] claims_touch: Prop<bool>,
-    #[prop(default = Area::Nowhere)] drawing: Prop<Area>,
+    /// Which finger movement it takes, and where: none (a button), along an axis (a swipe row),
+    /// all (a canvas, with `pinching`), after a hold (a reorder handle), or a drawing surface's.
+    /// The core gives a finger to the innermost claim of the axis it settles on and cancels the
+    /// rest (decisions/beui_touch_claims_are_core_arbitration.md).
+    #[prop(default = FingerClaim::none())]
+    takes: Prop<FingerClaim>,
+    /// Whether a finger landing on it hits it directly, rather than the touch reach picking the
+    /// nearest control: off for a catcher that only watches a region.
+    #[prop(default = true)]
+    touch_target: Prop<bool>,
     /// Hears every pointer sample, uncoalesced, and drags from the first move without waiting
     /// for the drag threshold, so a short pen stroke keeps every point.
     #[prop(default = false)]
@@ -72,7 +79,7 @@ pub fn Interactive(
     drag: Option<Func<PointerPress, Option<crate::drag::Carry>>>,
     /// Whether a finger's long press lifts `drag`'s carry. Off by default: a held finger is
     /// a secondary press, the platform's way to a menu, and a finger lifts the carry by
-    /// dragging along `touch_drags`. On for a source with no menu that a finger moves by
+    /// dragging along what it `takes`. On for a source with no menu that a finger moves by
     /// holding it first (a card on a board, a row in a list that scrolls the other way).
     #[prop(default = false)]
     lifts_on_long_press: bool,
@@ -97,7 +104,6 @@ pub fn Interactive(
     lifts_by_keys: bool,
     on_pointer: Callback<PointerInput, bool>,
     on_wheel: Callback<WheelInput, bool>,
-    #[prop(default = Area::Nowhere)] gesture_area: Prop<Area>,
     #[prop(default = Area::Whole)] hit_area: Prop<Area>,
     on_forward: Callback<ForwardedInput>,
     #[prop(default = false)] inhibits_shortcuts: Prop<bool>,
@@ -113,6 +119,18 @@ pub fn Interactive(
     // Whether Space stays the source's, or another's, rather than lifting.
     let keeps_space = activates || !lifts_on_space;
     let source = crate::reactive::NodeRef::new();
+    // A source a finger lifts by holding it first takes the finger after a hold, unless its
+    // own claim already takes more.
+    let takes = match lifts_on_long_press {
+        true => takes.map(|claim| match claim.moves {
+            FingerMoves::None => FingerClaim {
+                moves: FingerMoves::AfterHold,
+                ..claim
+            },
+            _ => claim,
+        }),
+        false => takes,
+    };
     let (on_press, on_drag, on_long_press_drag, on_active_change, on_cancel, on_key, children) =
         match drag {
             Some(drag) => {
@@ -182,9 +200,8 @@ pub fn Interactive(
         key_active,
         capture_presses,
         repeat_drag,
-        touch_drags,
-        claims_touch,
-        drawing,
+        takes,
+        touch_target,
         every_sample,
         grabs_pointer,
         on_click,
@@ -201,7 +218,6 @@ pub fn Interactive(
         on_drag,
         on_pointer,
         on_wheel,
-        gesture_area,
         hit_area,
         on_forward,
         inhibits_shortcuts,

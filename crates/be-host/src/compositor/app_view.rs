@@ -1,3 +1,4 @@
+use beui::FingerClaim;
 use be_sdk_api::DropAction;
 use beui::styled::on_back;
 use std::{
@@ -1208,7 +1209,7 @@ pub(crate) fn AppView(
                 on_forward={forward}
                 hit_area={hit_area}
                 claims={claims}
-                drawing={pen_surface}
+                takes={move || FingerClaim::drawing().within(pen_surface.get())}
                 on_press_outside={pressed_outside}
                 on_focus_change={move |focused: bool| {
                     if focused {

@@ -1,0 +1,16 @@
+# A finger in a list that scrolls down, inside a row that swipes sideways:
+# moved sideways, the row takes it; moved up, it scrolls the list and the row
+# hears no drag. The cores settle the finger by the same rule (settle_finger).
+# Sideways first: a finger landing on a list still flinging stops it and is
+# the list's.
+clock stop
+wait 'value="Row still, list at the start"'
+touch down '#swipe.item3'
+touch move '#swipe.item3.end'
+touch up
+wait 'value="Row swiped, list at the start"'
+touch down '#swipe.item4'
+touch move '#swipe.item3'
+touch move '#swipe.item2'
+touch up
+wait 'value="Row still, list at the middle"'

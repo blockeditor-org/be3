@@ -3,7 +3,8 @@
 //!
 //! A script uses only commands both cores answer: `settle`, `pause`, `clock stop|run`, `tree`,
 //! `ids`, `find TARGET [reveal|shown]`, `wait [not] TEXT`, `click` (also `double`, `right`, `middle`), `move`,
-//! `down`/`up`, `drag`, `wheel` (a tick is 40 pixels in the browser), `type`, `key`,
+//! `down`/`up`, `drag`, `touch down|move|up` (lifting every finger at once), `wheel` (a tick is
+//! 40 pixels in the browser), `type`, `key`,
 //! `clipboard TEXT` (then `key ctrl+v` pastes it), `back` and `resize WxH`. Text metrics
 //! differ between the cores, so a script names nodes by test id or by text the screen writes
 //! itself; a screen checking a layout prints what it `measure`s in a
@@ -221,6 +222,9 @@ pub fn Fixture(name: String) -> Root {
         },
         "scroll_chain" => view! {
             <rows::ScrollChainFixture />
+        },
+        "swipe_row" => view! {
+            <rows::SwipeRowFixture />
         },
         "virtual_anchor" => view! {
             <rows::VirtualAnchorFixture />

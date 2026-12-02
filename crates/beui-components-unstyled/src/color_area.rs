@@ -1,3 +1,4 @@
+use beui_view::types::FingerClaim;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -171,7 +172,7 @@ pub fn ColorArea(
                 true
             }}
             cursor
-            touch_drags=true
+            takes={FingerClaim::all()}
             on_hover_change={hovered}
             on_hover_move={move |press: PointerPress| pointer.set(Some(press))}
             on_press={grabbed}

@@ -22,7 +22,7 @@ use beui_view::reactive::*;
 use beui_view::reactive::{KeyAt, NodeId, OverlayAnchor};
 use beui_view::types::{
     CursorIcon, Direction, Key, KeyPhase, LayerLevel, Placement, PointerPress, Pos2, Rect,
-    TouchDrags, input::PointerId,
+    FingerClaim, input::PointerId,
 };
 
 use crate::glide::{GlideApi, GlideHold};
@@ -791,12 +791,12 @@ where
             <Interactive
                 cursor
                 capture_presses
-                touch_drags={move || match draggable.get() {
-                    true => TouchDrags::Along(match direction.get() {
+                takes={move || match draggable.get() {
+                    true => FingerClaim::along(match direction.get() {
                         Direction::Horizontal => Direction::Vertical,
                         Direction::Vertical => Direction::Horizontal,
                     }),
-                    false => TouchDrags::None,
+                    false => FingerClaim::none(),
                 }}
                 drag={Some(drag)}
                 lifts_on_long_press

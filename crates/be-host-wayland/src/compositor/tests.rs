@@ -250,7 +250,7 @@ fn Shown(windows: Windows) -> NodeId {
         view! {
             <Interactive
                 claims={vec![beui::Claim::holding(beui::Modifiers::LOGO, true)]}
-                claims_touch=false
+                touch_target=false
                 on_press={|press: beui::PointerPress| {
                     if press.modifiers.logo {
                         CLAIMED.with(|claimed| claimed.set(claimed.get() + 1));

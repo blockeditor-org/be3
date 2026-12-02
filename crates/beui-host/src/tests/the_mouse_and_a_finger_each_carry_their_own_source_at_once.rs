@@ -1,3 +1,4 @@
+use crate::FingerClaim;
 use super::*;
 use crate::drag::{Carry, free};
 use crate::primitives::*;
@@ -23,7 +24,7 @@ fn Thumb(name: u32, over: Signal<Vec<(u32, f32)>>, dropped: Signal<Vec<(u32, f32
         <Frame @node_ref=&track width=300.0 height=40.0>
             <Interactive
                 lifts_on_press=true
-                touch_drags={TouchDrags::Along(Direction::Horizontal)}
+                takes={FingerClaim::along(Direction::Horizontal)}
                 drag={Func::new(move |_: PointerPress| Some(Carry::new(name).drawn_by_site()))}
             >
                 <Frame @test_id={format!("thumb{name}")} width=20.0 height=40.0 />

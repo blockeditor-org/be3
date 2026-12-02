@@ -3,7 +3,7 @@ use beui::primitives::Interactive;
 use beui::reactive::*;
 use beui::styled::*;
 use beui::unstyled::{place_on, use_drop_site};
-use beui::{Align, Direction, ScrollPosition};
+use beui::{Align, Direction, FingerClaim, ScrollPosition};
 use beui::{PointerPress, Pos2, Rect, Vec2};
 
 #[component]
@@ -137,6 +137,52 @@ fn reach(at: ScrollPosition) -> &'static str {
         true => "end",
         false if at.offset <= 0.5 => "start",
         false => "middle",
+    }
+}
+
+/// A list that scrolls down inside a row that swipes sideways: a finger settles on the axis it
+/// moves along, and each owner takes its own.
+#[component]
+pub fn SwipeRowFixture() -> NodeId {
+    let swiped = create_signal(false);
+    let list = create_signal("start");
+    let report = create_memo(move || {
+        let row = match swiped.get() {
+            true => "swiped",
+            false => "still",
+        };
+        format!("Row {row}, list at the {}", list.get())
+    });
+    view! {
+        <List spacing=Space::Md>
+            <Interactive
+                takes={FingerClaim::along(Direction::Horizontal)}
+                on_press={move |_: PointerPress| swiped.set(false)}
+                on_drag={move |_: PointerPress| swiped.set(true)}
+            >
+                <Frame width=Size::Custom(240.0) height=Size::Custom(200.0)>
+                    <Scroll on_change={move |at: ScrollPosition| list.set(reach(at))}>
+                        <ForEach value={(1..=20).collect::<Vec<u32>>()}>|row: u32|
+                            <List direction=Direction::Horizontal spacing=Space::None>
+                                <Frame
+                                    width=Size::Custom(120.0)
+                                    height=Size::Custom(40.0)
+                                    @test_id={format!("swipe.item{row}")}
+                                >
+                                    <Text>{format!("Item {row}")}</Text>
+                                </Frame>
+                                <Frame
+                                    width=Size::Custom(120.0)
+                                    height=Size::Custom(40.0)
+                                    @test_id={format!("swipe.item{row}.end")}
+                                />
+                            </List>
+                        </ForEach>
+                    </Scroll>
+                </Frame>
+            </Interactive>
+            <Text>{report}</Text>
+        </List>
     }
 }
 

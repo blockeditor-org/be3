@@ -4,7 +4,7 @@ use std::rc::Rc;
 use beui_tree::reactive::Callback;
 use beui_types::input::{ImeEvent, KeyPress, PointerInput, PointerPress, WheelInput};
 use beui_types::region::{Area, Claim};
-use beui_types::{Pos2, SoftKeyboard, Vec2};
+use beui_types::{FingerMoves, Pos2, SoftKeyboard, Vec2};
 
 use crate::node::NodeId;
 
@@ -50,6 +50,10 @@ pub struct Switches {
     pub grabs_pointer: Cell<bool>,
     pub repeat_drag: Cell<bool>,
     pub keyboard: Cell<SoftKeyboard>,
+    /// The movement its finger claim takes. A finger settles on it by `settle_finger`, as
+    /// natively; under `AfterHold` a finger held still past `LONG_PRESS_DELAY` lifts
+    /// (`on_long_press_drag`) and keeps the browser from panning from then on.
+    pub moves: Cell<FingerMoves>,
 }
 
 pub fn covers(area: &Area, local: Pos2) -> bool {
@@ -83,10 +87,11 @@ mod web {
         ImeEvent, Input, KeyPress, PointerButton, PointerInput, PointerPhase, PointerPress,
         PointerStage, ScrollGesture, WheelInput, ZoomGesture, scrolled,
     };
-    use beui_types::{Pos2, Rect, Vec2, WindowId, pos2, vec2};
+    use beui_types::{FingerMoves, Pos2, Rect, Vec2, WindowId, pos2, settle_finger, vec2};
     use wasm_bindgen::JsCast;
 
     use super::{Handlers, Switches};
+
     use crate::dom::Listener;
     use crate::node::NodeId;
 
@@ -111,6 +116,12 @@ mod web {
         /// `on_drag` hears it only from then, first at the move that crossed it.
         origin: Cell<Option<Pos2>>,
         dragging: Cell<bool>,
+        /// A finger held on a node that takes it after a hold: its pointer, where it went
+        /// down, the press, and whether the hold has passed, after which the browser may no
+        /// longer pan.
+        holding: RefCell<Option<(i32, Pos2, PointerPress)>>,
+        hold_passed: Cell<bool>,
+        hold: Cell<Option<crate::frame::Timer>>,
     }
 
     const CAPTURED: &str = "beuiCaptured";
@@ -276,6 +287,33 @@ mod web {
     }
 
     impl State {
+        /// Whether a finger held still on this node lifts: a claim after a hold, or a node
+        /// that lifts on a long press whatever it claims (a reorder row).
+        fn times_hold(&self) -> bool {
+            self.switches.moves.get() == FingerMoves::AfterHold
+                || !self.handlers.on_long_press_drag.is_empty()
+        }
+
+        /// A finger held still on a node that takes it after a hold: from now on the browser
+        /// may not pan with it, and the hold lifts.
+        fn hold_passes(&self) {
+            let Some((_, _, press)) = self.holding.borrow().clone() else {
+                return;
+            };
+            self.hold_passed.set(true);
+            self.handlers.on_long_press_drag.call(press);
+            beui_reactive::flush();
+        }
+
+        fn let_go_of_hold(&self) {
+            self.holding.borrow_mut().take();
+            self.hold_passed.set(false);
+            if let Some(timer) = self.hold.take() {
+                timer.stop();
+                self.hold.set(Some(timer));
+            }
+        }
+
         fn element(&self) -> Option<web_sys::Element> {
             crate::dom::dom(self.node).and_then(|dom| dom.dyn_into().ok())
         }
@@ -530,7 +568,7 @@ mod web {
                         return;
                     }
                     let at = press(&element, &event);
-                    if held.capture_late(&element, &at) && held.drags_at(&at) {
+                    if held.capture_late(&element, &at) && held.drags_at(&element, &at) {
                         *held.last_press.borrow_mut() = Some(at.clone());
                         held.handlers.on_drag.call(at);
                         beui_reactive::flush();
@@ -541,19 +579,47 @@ mod web {
         }
 
         /// Whether the press drags at `at`: it has moved a drag's threshold from where it
-        /// went down, now or before.
-        fn drags_at(&self, at: &PointerPress) -> bool {
+        /// went down, now or before. A finger settles as natively (`settle_finger`): on an axis
+        /// this node's claim does not take, the node lets it go and hears a cancel, so a
+        /// contender around it takes the moves that follow.
+        fn drags_at(&self, element: &web_sys::Element, at: &PointerPress) -> bool {
             // A node that keeps every sample (a pen's stroke) drags from the first move, so a
             // short stroke keeps every point.
-            if self.dragging.get() {
+            // A finger held until it lifted is this node's, whichever way it moves.
+            if self.dragging.get() || self.hold_passed.get() {
+                self.dragging.set(true);
                 return true;
             }
-            let past = self
-                .origin
-                .get()
-                .is_none_or(|origin| (at.pos - origin).length() >= threshold(at));
+            let moved = self.origin.get().map(|origin| at.pos - origin);
+            let past = match (moved, at.touch, self.switches.moves.get()) {
+                (None, _, _) => true,
+                (Some(moved), true, moves) if moves != FingerMoves::None => {
+                    let settled =
+                        settle_finger(moved, threshold(at), false, &[moves]);
+                    match settled {
+                        None => false,
+                        Some(settled) if settled.claimant.is_some() => true,
+                        Some(_) => {
+                            self.lose_finger(element);
+                            return false;
+                        }
+                    }
+                }
+                (Some(moved), _, _) => moved.length() >= threshold(at),
+            };
             self.dragging.set(past);
             past || self.switches.every_sample.get()
+        }
+
+        /// Gives up a finger that settled on an axis this node does not take.
+        fn lose_finger(&self, element: &web_sys::Element) {
+            let Some(pointer) = self.pressed.get() else {
+                return;
+            };
+            if element.has_pointer_capture(pointer) {
+                let _ = element.release_pointer_capture(pointer);
+            }
+            self.released(pointer, PointerStage::Cancel);
         }
 
         /// Captures the pointer of an uncaptured press once it has moved a drag's
@@ -652,6 +718,78 @@ mod web {
                 handler(event);
             })
         };
+        // A claim after a hold, or a node that lifts on a long press: the hold is timed here, on the frame clock, not taken from the
+        // browser's `contextmenu`, whose timing varies and which some browsers never fire for
+        // a finger; once it passes, a non-passive `touchmove` keeps the browser from panning.
+        let held = state.clone();
+        listeners.push(on(
+            "pointerdown",
+            Box::new(move |event| {
+                let (Some(event), Some(element)) =
+                    (event.dyn_ref::<web_sys::PointerEvent>(), held.element())
+                else {
+                    return;
+                };
+                if event.pointer_type() != "touch" || !held.times_hold() {
+                    return;
+                }
+                let at = press(&element, event);
+                *held.holding.borrow_mut() = Some((event.pointer_id(), at.pos, at));
+                held.hold_passed.set(false);
+                if let Some(timer) = held.hold.take() {
+                    timer.start(beui_types::input::LONG_PRESS_DELAY);
+                    held.hold.set(Some(timer));
+                }
+            }),
+        ));
+        let held = state.clone();
+        listeners.push(on(
+            "pointermove",
+            Box::new(move |event| {
+                let (Some(event), Some(element)) =
+                    (event.dyn_ref::<web_sys::PointerEvent>(), held.element())
+                else {
+                    return;
+                };
+                let moved = held.holding.borrow().as_ref().is_some_and(|(pointer, from, _)| {
+                    *pointer == event.pointer_id()
+                        && !held.hold_passed.get()
+                        && (press(&element, event).pos - *from).length()
+                            >= beui_types::input::TOUCH_DRAG_THRESHOLD
+                });
+                if moved {
+                    held.let_go_of_hold();
+                }
+            }),
+        ));
+        for name in ["pointerup", "pointercancel"] {
+            let held = state.clone();
+            listeners.push(on(
+                name,
+                Box::new(move |event| {
+                    let ours = event
+                        .dyn_ref::<web_sys::PointerEvent>()
+                        .is_some_and(|event| {
+                            held.holding
+                                .borrow()
+                                .as_ref()
+                                .is_some_and(|(pointer, _, _)| *pointer == event.pointer_id())
+                        });
+                    if ours {
+                        held.let_go_of_hold();
+                    }
+                }),
+            ));
+        }
+        let held = state.clone();
+        listeners.push(on(
+            "touchmove",
+            Box::new(move |event| {
+                if held.hold_passed.get() {
+                    event.prevent_default();
+                }
+            }),
+        ));
         let held = state.clone();
         listeners.push(on(
             "focusin",
@@ -899,7 +1037,7 @@ mod web {
                     match held.pressed.get() {
                         Some(pointer) if pointer == event.pointer_id() => {
                             held.capture_late(&element, &at);
-                            if held.drags_at(&at) {
+                            if held.drags_at(&element, &at) {
                                 *held.last_press.borrow_mut() = Some(at.clone());
                                 held.handlers.on_drag.call(at);
                             }
@@ -989,10 +1127,9 @@ mod web {
                 let touch = event
                     .dyn_ref::<web_sys::PointerEvent>()
                     .is_some_and(|event| event.pointer_type() == "touch");
-                if touch && !held.handlers.on_long_press_drag.is_empty() {
-                    held.handlers
-                        .on_long_press_drag
-                        .call(press(&element, event));
+                // A finger's long press is timed (`times_hold`), not taken from here; the
+                // browser's own menu stays off such a node.
+                if touch && held.times_hold() {
                     handled(event, true);
                     return;
                 }
@@ -1090,11 +1227,21 @@ mod web {
             uncaptured: Cell::new(None),
             origin: Cell::new(None),
             dragging: Cell::new(false),
+            holding: RefCell::default(),
+            hold_passed: Cell::new(false),
+            hold: Cell::new(None),
         });
         let held = state.clone();
         state
             .repeating
             .set(Some(crate::frame::create_timer(move || held.repeat())));
+        let weak = Rc::downgrade(&state);
+        state.hold.set(Some(crate::frame::create_timer(move || {
+            if let Some(state) = weak.upgrade() {
+                state.hold_passes();
+            }
+            None
+        })));
         let attached: RefCell<Option<(web_sys::Element, Vec<Listener>)>> = RefCell::default();
         crate::frame::on_layout(Rc::new(move || {
             let Some(element) = state.element() else {

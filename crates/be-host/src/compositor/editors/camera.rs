@@ -1,3 +1,4 @@
+use beui::FingerClaim;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -449,7 +450,7 @@ pub(super) fn Camera(
                 beui::styled::gestures::scroll_wheel(None, scroll),
             ])}
             on_pointer={recognised.pointer}
-            gesture_area={gesture_area}
+            takes={move || FingerClaim::none().pinching().within(gesture_area.get())}
         >
             {shown}
         </Interactive>

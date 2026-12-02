@@ -3,7 +3,6 @@ use std::time::{Duration, Instant};
 use be_lib_geometry::{Pos2, Vec2};
 
 use crate::layout::Direction;
-use beui_tree::reactive::{IntoProp, Memo, Prop, ReadSignal, Signal};
 
 pub use be_lib_ui_types::input::{
     BackEdge, BackGesture, CursorIcon, ImeEvent, ImeText, Input, Key, KeyChord, KeyPress, Keyboard,
@@ -16,6 +15,9 @@ pub mod typing;
 pub const TOUCH_DRAG_THRESHOLD: f32 = 8.0;
 /// How far a mouse or pen moves while pressed before the press is a drag.
 pub const DRAG_THRESHOLD: f32 = 4.0;
+/// How long a finger is held still before it is a long press: a secondary press, or a hold an
+/// `AfterHold` claim takes the finger after.
+pub const LONG_PRESS_DELAY: Duration = Duration::from_millis(500);
 pub const WHEEL_LATCH_TIMEOUT: Duration = Duration::from_millis(500);
 pub const TOUCH_VELOCITY_WINDOW: f32 = 0.12;
 pub const MAX_TOUCH_VELOCITY: f32 = 4_000.0;
@@ -90,60 +92,6 @@ impl PointerId {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum TouchDrags {
-    #[default]
-    None,
-    Along(Direction),
-    All,
-}
-
-impl TouchDrags {
-    pub fn when(on: bool) -> Self {
-        match on {
-            true => TouchDrags::All,
-            false => TouchDrags::None,
-        }
-    }
-
-    pub fn holds(self, direction: Direction) -> bool {
-        match self {
-            TouchDrags::None => false,
-            TouchDrags::Along(along) => along == direction,
-            TouchDrags::All => true,
-        }
-    }
-}
-
-impl IntoProp<TouchDrags> for bool {
-    fn into_prop(self) -> Prop<TouchDrags> {
-        Prop::Static(TouchDrags::when(self))
-    }
-}
-
-impl IntoProp<TouchDrags> for Prop<bool> {
-    fn into_prop(self) -> Prop<TouchDrags> {
-        self.map(TouchDrags::when)
-    }
-}
-
-impl IntoProp<TouchDrags> for Memo<bool> {
-    fn into_prop(self) -> Prop<TouchDrags> {
-        IntoProp::<bool>::into_prop(self).map(TouchDrags::when)
-    }
-}
-
-impl IntoProp<TouchDrags> for Signal<bool> {
-    fn into_prop(self) -> Prop<TouchDrags> {
-        IntoProp::<bool>::into_prop(self).map(TouchDrags::when)
-    }
-}
-
-impl IntoProp<TouchDrags> for ReadSignal<bool> {
-    fn into_prop(self) -> Prop<TouchDrags> {
-        IntoProp::<bool>::into_prop(self).map(TouchDrags::when)
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum SoftKeyboard {

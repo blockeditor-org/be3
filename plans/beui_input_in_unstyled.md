@@ -17,11 +17,10 @@ browser's `contextmenu`, click counting). Only the constants are shared
 
 - `Interactive` takes raw input and mechanisms only: pointer (with capture), wheel, keys, text,
   the input method, focus and tab stops, hit areas (decisions/beui_hit_areas_are_declared.md),
-  and one finger claim, `takes: FingerClaim` (`None`, `Along(Direction)`, `All`, `AfterHold`,
-  with a pinch flag if a user needs it). It delivers "this pointer is yours on this axis" and a
+  one finger claim, `takes: FingerClaim` (done, step 1), and modifier `claims` and
+  `touch_target`, which the decision keeps apart from it. It delivers "this pointer is yours on this axis" and a
   cancel. Around 25 props.
-- `touch_drags`, `claims_touch`, `gesture_area`, the drawing area's touch half, `claims` and
-  `long_press_drag` are folded into `takes`; `click`, `click_at`, `press`, `secondary`,
+- `click`, `click_at`, `press`, `secondary`,
   `middle`, `long_press_drag`, `drag`, `repeat_drag`, `hover`/`pointed`/`active` recognition
   and the `lifts_*` props leave `Interactive`.
 - Unstyled has the recognisers, written once on the frame clock: `Press` (named apart from styled `Pressable`, the ghost-button face
@@ -47,8 +46,8 @@ browser's `contextmenu`, click counting). Only the constants are shared
 
 ## Steps
 
-1. The `FingerClaim` prop and the shared settling function, with the six props folded into it;
-   the HTML mapping, including `AfterHold`.
+1. Done: `takes: FingerClaim` and `settle_finger` in `beui-types/src/finger.rs`, the HTML mapping
+   to `touch-action` with an `AfterHold` timer; `claims_touch` is `touch_target`.
 2. `Press` with the recognisers in unstyled; move every `click`/`press`/`secondary`/`middle`/
    `long_press_drag`/`repeat_drag` user onto it (Button first); delete them from `Interactive`
    and both cores.

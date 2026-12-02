@@ -1,3 +1,4 @@
+use crate::FingerClaim;
 use super::*;
 use crate::drag::{Carry, free};
 use crate::primitives::*;
@@ -23,7 +24,7 @@ fn a_mouse_press_lifts_a_source_that_lifts_on_press_and_a_finger_lifts_past_its_
             <Frame @node_ref=&track width=300.0 height=40.0>
                 <Interactive
                     lifts_on_press=true
-                    touch_drags={TouchDrags::Along(Direction::Horizontal)}
+                    takes={FingerClaim::along(Direction::Horizontal)}
                     drag={Func::new(|_: PointerPress| {
                         Some(Carry::new(7_u32).drawn_by_site().scrolls_nothing())
                     })}

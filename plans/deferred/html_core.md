@@ -10,7 +10,7 @@ Set aside until the user picks them up.
   on the web.
 - Web apps as iframes, which could run the HTML core.
 - The rest of the props the HTML core ignores: `Interactive`'s `key_active`,
-  `claims_touch` and most of the forwarding group (`inhibits_shortcuts`,
+  `touch_target` and most of the forwarding group (`inhibits_shortcuts`,
   `clipboard_keys`, `forwards_wheel`; `on_forward` hears only the pointer, no
   keys, focus or hover); `Overlay`'s `window` and `shown_in`; `Root`'s
   `system_bars`; `Canvas`'s `scrolls_across`; `VirtualList`'s `text`;

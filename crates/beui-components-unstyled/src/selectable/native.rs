@@ -984,7 +984,7 @@ pub(super) fn NativeSelectable(
             focusable=true
             @node_ref=&focusable
             tab_stop=false
-            claims_touch=false
+            touch_target=false
             repeat_drag={autoscroll}
             claims={vec![Claim::always(Area::CaretHandles)]}
             on_press={move |event: PointerPress| press(state, &focusable, on_toolbar, event)}

@@ -3,6 +3,7 @@ pub mod animation;
 pub mod color;
 pub mod drag;
 pub mod drive;
+pub mod finger;
 pub mod forward;
 pub mod image;
 pub mod input;
@@ -43,11 +44,12 @@ pub use color::{
 pub use drag::DragPoint;
 pub use forward::{Aim, Catch, Forwarded, ForwardedInput, Heard, Over, Replay, Replayed};
 pub use image::{CursorImage, Image, ImageFit, ImageId, Thumbhash};
+pub use finger::{FingerClaim, FingerMoves, Settled, settle_finger};
 pub use input::{
     AutoscrollGesture, BackEdge, BackGesture, CursorIcon, DRAG_THRESHOLD, DragGesture, ImeEvent,
     ImeText, Key, KeyPhase, KeyPress, Modifiers, PointerButton, PointerId, PointerInput,
     PointerPress, PointerSample, PointerStage, ScrollGesture, SecondaryDrag, SoftKeyboard,
-    TOUCH_DRAG_THRESHOLD, TouchDrags, WHEEL_LATCH_TIMEOUT, WheelInput, ZoomGesture,
+    TOUCH_DRAG_THRESHOLD, WHEEL_LATCH_TIMEOUT, WheelInput, ZoomGesture,
 };
 pub use input::{
     DroppedFile, Event, FileDrag, Input, KeyChord, Keyboard, Keystroke, Pen, PenPhase,

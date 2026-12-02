@@ -85,7 +85,7 @@ editor's own.
 Wheel, pinch, and middle- or space-drag over the content are the host's, read
 once for the outermost view under the pointer, so a wheel over a block being
 edited inside a canvas moves the canvas, not both. beui hands them to the
-outermost `Interactive` on the hit path whose `gesture_area` holds the point,
+outermost `Interactive` on the hit path whose finger claim pinches (`takes`, `FingerClaim::pinching`) within an area holding the point,
 ahead of the app view's input forwarder, so the app never sees them; the
 `Camera` claims its content rectangle less the floating chrome (dock bars) the
 editor reports. `capabilities.pan` picks which: `TwoFinger` (default), `None`,

@@ -6,6 +6,7 @@ use crate::context::Context;
 use crate::document::{Acted, Document};
 use crate::input::FINGER_TAP_TIME;
 use crate::node::{NodeOf, Rects};
+use beui_types::{FingerMoves, settle_finger};
 use beui_types::Direction;
 use beui_types::NodeId;
 use beui_types::WindowId;
@@ -988,15 +989,11 @@ fn settle(session: &mut Session, pos: Pos2) -> Option<Direction> {
     if !past_threshold(session, pos) {
         return None;
     }
-    let movement = pos - session.origin;
+    let settled = settle_finger(pos - session.origin, 0.0, false, &[])?;
     session.dragged = true;
     session.long_press = None;
-    let axis = match movement.y.abs() >= movement.x.abs() {
-        true => Direction::Vertical,
-        false => Direction::Horizontal,
-    };
-    session.axis = Some(axis);
-    Some(axis)
+    session.axis = Some(settled.axis);
+    Some(settled.axis)
 }
 
 fn offer(
@@ -1018,7 +1015,11 @@ fn offer(
     let mut heard = Vec::new();
     let mut winner = None;
     for id in candidates {
-        if interactive(doc, id).is_some_and(|node| node.holds_drag(axis)) {
+        let holds = interactive(doc, id).is_some_and(|node| {
+            node.holds_drag(axis)
+                && hit::covers(doc, frame.rects, id, &node.takes.within, session.origin)
+        });
+        if holds {
             winner = Some(id);
             break;
         }
@@ -1053,11 +1054,23 @@ fn offer(
     if winner.is_none() || session.claimed {
         return;
     }
-    let (kept, lost): (Vec<NodeId>, Vec<NodeId>) = session
+    // The owners that do not take the axis lose the finger, as `settle_finger` says.
+    let claims: Vec<FingerMoves> = session
         .owners
         .iter()
-        .partition(|id| interactive(doc, **id).is_some_and(|node| node.holds_drag(axis)));
-    session.owners = kept;
+        .map(|id| interactive(doc, *id).map_or(FingerMoves::None, |node| node.takes.moves))
+        .collect();
+    let cancelled = settle_finger(pos - session.origin, 0.0, false, &claims)
+        .map(|settled| settled.cancelled)
+        .unwrap_or_default();
+    let (kept, lost): (Vec<(usize, NodeId)>, Vec<(usize, NodeId)>) = session
+        .owners
+        .iter()
+        .copied()
+        .enumerate()
+        .partition(|(index, _)| !cancelled.contains(index));
+    let lost: Vec<NodeId> = lost.into_iter().map(|(_, id)| id).collect();
+    session.owners = kept.into_iter().map(|(_, id)| id).collect();
     for owner in lost.into_iter().rev() {
         cancel_owner(doc, owner);
     }
@@ -1265,7 +1278,11 @@ fn long_presses(doc: &mut Document, frame: &Frame) -> Vec<LongPressed> {
 fn lift_long_press(doc: &mut Document, frame: &Frame, index: usize) -> bool {
     let session = &doc.pointers.sessions[index];
     let Some(lifter) = session.owners.iter().copied().find(|owner| {
-        interactive(doc, *owner).is_some_and(|node| !node.on_long_press_drag.is_empty())
+        interactive(doc, *owner).is_some_and(|node| {
+            // A hold lifts a node that lifts on one and takes the finger then: after a hold
+            // (`AfterHold`), or for any movement it takes anyway (a row of a list).
+            node.takes.moves != FingerMoves::None && !node.on_long_press_drag.is_empty()
+        })
     }) else {
         return false;
     };
