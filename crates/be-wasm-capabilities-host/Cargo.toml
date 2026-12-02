@@ -1,0 +1,14 @@
+[package]
+name = "be-wasm-capabilities-host"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+postcard = { version = "1", features = ["use-std"] }
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true
