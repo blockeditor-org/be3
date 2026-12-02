@@ -9,7 +9,7 @@ async fn a_notification_sealed_under_another_blocks_key_is_refused() {
     let harness = Harness::start().await;
     let owner = harness.owner("owner@example.com").await;
     let (open, secret) = open_and_secret(&owner).await;
-    let sent = 1_000_000;
+    let sent = be_block_commit::now_milliseconds();
     let pushed = |key: Uuid| PushMessage {
         organization: Uuid::nil(),
         block: secret,
@@ -34,11 +34,11 @@ async fn a_notification_sealed_under_another_blocks_key_is_refused() {
     let secret_key = owner.current_key(secret).expect("a key");
     assert!(
         owner
-            .open_notification(&pushed(secret_key), sent + 1)
+            .open_notification(&pushed(secret_key))
             .is_ok()
     );
     let open_key = owner.current_key(open).expect("a key");
-    let opened = owner.open_notification(&pushed(open_key), sent + 1);
+    let opened = owner.open_notification(&pushed(open_key));
     assert!(
         matches!(opened, Err(ClientError::Forged(block)) if block == secret),
         "a notification sealed under the open note's key is refused: {opened:?}"

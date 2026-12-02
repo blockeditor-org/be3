@@ -11,7 +11,7 @@ async fn a_notification_is_sealed_in_the_one_format() {
     let harness = Harness::start().await;
     let owner = harness.owner("owner@example.com").await;
     let (_, secret) = open_and_secret(&owner).await;
-    let sent = 1_700_000_000_000;
+    let sent = be_block_commit::now_milliseconds();
     let notification = Notification {
         organization: Uuid::nil(),
         block: secret,
@@ -36,7 +36,6 @@ async fn a_notification_is_sealed_in_the_one_format() {
                 sender: owner.account(),
                 sealed,
             },
-            sent + 1,
         )
         .expect("opens");
     assert_eq!(opened.text, "é".repeat(MAX_NOTIFICATION_TEXT / 2));

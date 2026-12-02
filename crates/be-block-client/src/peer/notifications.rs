@@ -216,14 +216,14 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Opens what a push carried with the keys this device already holds: no network. Refuses
     /// one sealed about another block or by another sender than the push names, or sent more
-    /// than
-    /// `MAX_NOTIFICATION_AGE_MILLISECONDS` before `now`, which a server resending it would be.
-    /// A device that cannot open one shows a notification naming nothing.
+    /// than `MAX_NOTIFICATION_AGE_MILLISECONDS` before now by this device's clock (`local_now`,
+    /// what its own notifications are stamped by), which a server resending it would be. A
+    /// device that cannot open one shows a notification naming nothing.
     pub fn open_notification(
         &self,
         message: &PushMessage,
-        now: i64,
     ) -> Result<OpenedNotification, ClientError> {
+        let now = self.local_now();
         let notification = Notification::decode(&self.open_for(message.block, &message.sealed)?)?;
         if notification.organization != message.organization {
             return Err(ClientError::Encoding(

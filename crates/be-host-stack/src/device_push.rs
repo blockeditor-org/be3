@@ -135,20 +135,20 @@ mod receiving {
             return None;
         }
         Some(
-            from_running_stack(&message, now)
-                .or_else(|| from_refs(state, data_dir, &message, now))
+            from_running_stack(&message)
+                .or_else(|| from_refs(state, data_dir, &message))
                 .unwrap_or_else(Shown::generic),
         )
     }
 
     /// Opens the push through the stack when it runs in this process in the push's
     /// organization, naming it from the stack's contacts and graph.
-    fn from_running_stack(message: &PushMessage, now: i64) -> Option<Shown> {
+    fn from_running_stack(message: &PushMessage) -> Option<Shown> {
         if crate::running_organization()? != message.organization {
             return None;
         }
         let (reply, answer) = std::sync::mpsc::channel();
-        crate::open_push(message.clone(), now, move |opened| {
+        crate::open_push(message.clone(), move |opened| {
             let _ = reply.send(opened);
         });
         let opened = crate::wait_for_answer(&answer, STACK_PATIENCE)?.ok()?;
@@ -169,7 +169,6 @@ mod receiving {
         state: &AccountStore,
         data_dir: &Path,
         message: &PushMessage,
-        now: i64,
     ) -> Option<Shown> {
         let refs = crate::refs_in(data_dir).ok()?;
         for account in state.accounts().ok()? {
@@ -199,7 +198,7 @@ mod receiving {
             else {
                 continue;
             };
-            let Ok(opened) = peer.open_notification(message, now) else {
+            let Ok(opened) = peer.open_notification(message) else {
                 continue;
             };
             return Some(named(&peer, opened));
