@@ -184,8 +184,9 @@ pub struct ShownEditor {
     pub frame_anchor: Option<Rect>,
     pub editable: bool,
     pub presenting: bool,
-    /// Why the replica took none of the last edit sent toward a state edited by hand.
-    pub edit_refused: Option<String>,
+    /// What the replica answered of the latest edits sent toward a state edited by hand, by
+    /// their ids (`EditorHost::edited_toward`).
+    pub edited_toward: std::collections::BTreeMap<u64, Result<(), String>>,
     pub drag: Option<Drag>,
     pub placed: Rect,
     pub canvas: Option<CanvasView>,
@@ -206,7 +207,7 @@ impl ShownEditor {
             frame_anchor: None,
             editable: host.editable(),
             presenting: false,
-            edit_refused: None,
+            edited_toward: std::collections::BTreeMap::new(),
             drag: None,
             placed: Rect::ZERO,
             canvas: None,
@@ -651,7 +652,7 @@ impl EditorCore {
             shown.frame_anchor = host.frame_anchor().map(|rect| rect.scaled(ratio));
             shown.editable = host.editable();
             shown.presenting = host.presenting();
-            shown.edit_refused = host.edit_refused();
+            shown.edited_toward = host.edited_toward();
             shown.drag = host.drag().map(|drag| Drag {
                 position: Pos2::new(drag.position.x * ratio, drag.position.y * ratio),
                 block_id: drag.block_id,

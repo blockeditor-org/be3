@@ -654,9 +654,9 @@ pub struct EditorHost {
     web_view_commands: Rc<RefCell<Vec<(WebViewId, WebViewCommand)>>>,
     web_view_events: Rc<RefCell<Vec<(WebViewId, WebViewEvent)>>>,
     presenting: Rc<Cell<bool>>,
-    /// Why the replica took none of the last edit sent toward a state edited by hand
-    /// (`ToEditor::EditRefused`), until another is sent.
-    edit_refused: Rc<RefCell<Option<String>>>,
+    /// The last edit sent toward a state edited by hand (`edit_content_toward`), and what the
+    /// replica answered of the latest of them (`ToEditor::EditedToward`), by their ids.
+    edits_toward: Rc<RefCell<EditsToward>>,
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
     menus: Rc<RefCell<std::collections::BTreeMap<ViewId, Vec<MenuEntry>>>>,
@@ -1578,8 +1578,8 @@ impl EditorHost {
                     })
                     .collect(),
             ),
-            ToEditor::EditRefused(why) => {
-                *self.edit_refused.borrow_mut() = Some(why);
+            ToEditor::EditedToward { id, result } => {
+                self.edits_toward.borrow_mut().answered(id, result);
                 self.changed();
             }
             content @ (ToEditor::Snapshot(_)
@@ -1679,12 +1679,12 @@ impl EditorHost {
     /// Edits this instance's own block by what differs between `base` and `wanted`, two stored
     /// forms (`FromEditor::EditToward`): the type makes it its own operations, so
     /// undo and sync take it as any edit.
-    pub fn edit_content_toward(&self, base: Vec<u8>, wanted: Vec<u8>) {
-        if self.edit_refused.borrow_mut().take().is_some() {
-            self.changed();
-        }
-        self.send_to_replica(None, FromEditor::EditToward { base, wanted });
+    /// Answers the id the replica's answer comes back with (`edited_toward`).
+    pub fn edit_content_toward(&self, base: Vec<u8>, wanted: Vec<u8>) -> u64 {
+        let id = self.edits_toward.borrow_mut().next();
+        self.send_to_replica(None, FromEditor::EditToward { id, base, wanted });
         self.waker.wake();
+        id
     }
 
     pub fn operate_content(&self, operation: Vec<u8>) {
@@ -2723,9 +2723,11 @@ impl EditorHost {
     }
 
     /// Why the replica took none of the last edit `edit_content_toward` sent, once it said so.
-    pub fn edit_refused(&self) -> Option<String> {
+    /// What the replica answered of the latest edits sent toward a state edited by hand
+    /// (`edit_content_toward`), by their ids: taken, or refused and why.
+    pub fn edited_toward(&self) -> std::collections::BTreeMap<u64, Result<(), String>> {
         self.read();
-        self.edit_refused.borrow().clone()
+        self.edits_toward.borrow().answers.clone()
     }
 
     pub fn present(&self, presenting: bool) {
@@ -3078,4 +3080,29 @@ mod tests;
 /// Why a block asked for as a content type other than the one it is projected as reads failed.
 pub(crate) fn another_type(block: Uuid) -> String {
     format!("Block {block} is projected already as another content type")
+}
+
+/// How many answers to edits toward a state edited by hand an editor keeps: the latest only, so
+/// what it keeps stays small however many it sends.
+const EDITS_TOWARD_KEPT: usize = 16;
+
+/// The edits an editor sent toward a state edited by hand, and the replica's latest answers.
+#[derive(Default)]
+struct EditsToward {
+    sent: u64,
+    answers: std::collections::BTreeMap<u64, Result<(), String>>,
+}
+
+impl EditsToward {
+    fn next(&mut self) -> u64 {
+        self.sent += 1;
+        self.sent
+    }
+
+    fn answered(&mut self, id: u64, result: Result<(), String>) {
+        self.answers.insert(id, result);
+        while self.answers.len() > EDITS_TOWARD_KEPT {
+            self.answers.pop_first();
+        }
+    }
 }

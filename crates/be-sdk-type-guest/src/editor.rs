@@ -40,8 +40,10 @@ pub enum FromEditor {
     /// Edits the content by what differs between `base` and `wanted`, each a stored form
     /// (`BlockContent::decode` reads them): a whole state edited by hand (the debug view),
     /// applied as the type's own operations (`LiveEdit::operations_toward`), one undo step that leaves others'
-    /// edits alone. A type that cannot say, or bytes that do not read, change nothing.
+    /// edits alone. A type that cannot say, or bytes that do not read, change nothing. The
+    /// replica answers it by `id` (`ToEditor::EditedToward`).
     EditToward {
+        id: u64,
         #[serde(with = "serde_bytes")]
         base: Vec<u8>,
         #[serde(with = "serde_bytes")]
@@ -242,8 +244,9 @@ pub enum ToEditor {
         id: u64,
         cancelled: bool,
     },
-    /// The replica took none of a `FromEditor::EditToward` the editor sent, and says why.
-    EditRefused(String),
+    /// What became of the `FromEditor::EditToward` the editor sent as `id`: taken, or refused
+    /// and why (the edit then changed nothing).
+    EditedToward { id: u64, result: Result<(), String> },
 }
 
 mod range_result {
@@ -978,8 +981,9 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
                 self.fail(reason);
                 None
             }
-            // The host tells its editor (`EditorHost::edit_refused`); the content is unchanged.
-            ToEditor::EditRefused(_) => None,
+            // The host tells its editor (`EditorHost::edited_toward`); its content changes as the
+            // operations it made reach it.
+            ToEditor::EditedToward { .. } => None,
             // The replica dropped the gesture's edits, and drops what comes before it hears the
             // gesture end: the cancel answering is what ends it for the host and the replica,
             // so only a commit already on its way crosses it.

@@ -630,17 +630,22 @@ impl<R: Model> Document<R> {
     pub fn merge(base: &Self, ours: &Self, theirs: &Self) -> (Self, usize) {
         let (tree, conflicts) =
             merge::merge3(R::kind, &base.tree, &ours.tree, &theirs.tree, false);
-        (Self::from_tree(tree), conflicts)
+        (Self::from_tree(tree), conflicts.count)
     }
 
     /// What changed from `base` to `wanted` carried into `ours`, as `merge` does but finer and
     /// never writing conflicts into the content: texts are merged a character at a time
     /// rather than a line, and wherever both changed the same thing, `wanted`'s change wins.
     /// For an edit made to a whole state read some time ago (a value changed by hand), applied
-    /// to the content as it is now.
-    pub fn merged_toward(base: &Self, ours: &Self, wanted: &Self) -> Self {
-        let (tree, _) = merge::merge3(R::kind, &base.tree, &ours.tree, &wanted.tree, true);
-        Self::from_tree(tree)
+    /// to the content as it is now. Refused, with why, where `wanted` changed an object `ours`
+    /// removed since.
+    pub fn merged_toward(base: &Self, ours: &Self, wanted: &Self) -> Result<Self, String> {
+        let (tree, conflicts) =
+            merge::merge3(R::kind, &base.tree, &ours.tree, &wanted.tree, true);
+        match conflicts.refused {
+            Some(why) => Err(why),
+            None => Ok(Self::from_tree(tree)),
+        }
     }
 }
 
