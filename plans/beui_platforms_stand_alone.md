@@ -49,7 +49,9 @@ needed: "the host keeps the platform adapters… but no widgets, text or fonts".
   interval.
 - **One OS window on the desktop.** winit creates one window, and the runner defaults to
   `WindowHosting::None`, so every beui `Window` is an overlay in it. Only DRM (`Placed`), Space
-  and the headless tests (`Any`) host several.
+  and the headless tests (`Any`) host several. Several OS windows are set aside
+  (plans/deferred/desktop_multiple_windows.md); the contract still names a window on every event
+  and request, so they need no change to it.
 - **Layers.** Space, XR and drive are `beui_runner::Layer`s between the platform and the program,
   and XR's `Incoming::Controller` is a runner type.
 - **Small leaks.**
@@ -91,10 +93,7 @@ needed: "the host keeps the platform adapters… but no widgets, text or fonts".
 
 - No platform crate depends on beui-core, beui-runner or beui-types. Every data type above lives
   in the API crate, and beui-core uses it from there.
-- winit opens one OS window per beui `Window` that asks for one (hosting `Any` on the desktop):
-  - popups and dialogs that escape their window;
-  - dock tabs floated out.
-- An example in the API crate opens two windows and prints every event with winit, and runs the
+- An example in the API crate opens a window and prints every event with winit, and runs the
   same on the web and Android. It draws nothing with beui.
 - `guides/beui/platforms.md` describes the contract, and `guides/beui/programs.md` beui's runner
   on it.
@@ -107,14 +106,12 @@ needed: "the host keeps the platform adapters… but no widgets, text or fonts".
    `Platform::run` takes an `App` instead of a `Launch`. Normalization moves into the runner's
    intake; events carry their own timestamps. be-host's `--root` path takes events as an `App`
    rather than through beui's `Program::input` hook (step 4f1 of the host plan).
-3. **Multiple windows in winit.** One surface per window, reports per window, focus and raising,
-   and popups placed relative to their owner where the OS allows.
-4. **Windows pacing.** Revert the `WM_PAINT` hold (`presents.rs`, `REDRAW_WAIT`) and measure input
+3. **Windows pacing.** Revert the `WM_PAINT` hold (`presents.rs`, `REDRAW_WAIT`) and measure input
    latency with a 1000 Hz mouse again; keep only what the measurement supports.
-5. **Headless.** Split it into a dummy platform (scripted events, a virtual clock, offscreen
+4. **Headless.** Split it into a dummy platform (scripted events, a virtual clock, offscreen
    windows) and beui's test harness on top (document, paintings, drive).
-6. **Layers.** XR's controllers join the input vocabulary. The space layer stays as it is until
+5. **Layers.** XR's controllers join the input vocabulary. The space layer stays as it is until
    plans/space_in_a_guest.md moves it.
-7. **Guides.** `guides/beui/platforms.md`, `guides/beui/programs.md`, `guides/apps/runtime.md`.
+6. **Guides.** `guides/beui/platforms.md`, `guides/beui/programs.md`, `guides/apps/runtime.md`.
 
 Gamepads are not in the vocabulary; add them when a program needs them.
