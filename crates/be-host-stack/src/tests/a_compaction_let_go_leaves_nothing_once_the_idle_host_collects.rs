@@ -24,6 +24,17 @@ fn note(workspace: Uuid, text: &str) -> Uuid {
     open(block, TextContent::CONTENT_TYPE);
     type_text(block, 0, text);
     flush();
+    // Only the lease's holder seals, and only a seal queues the note for search
+    // (`Searching::sealed`): a flush while the device still joins the note's session seals
+    // nothing, and a search then is complete without it. Its edits are all in its head once
+    // it is clean.
+    wait_until("sealed what was typed in the note", |shared| {
+        !shared
+            .seen
+            .unsealed_blocks
+            .iter()
+            .any(|owing| owing.block == block)
+    });
     block
 }
 
