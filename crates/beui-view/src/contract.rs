@@ -10,6 +10,7 @@ use crate::components::grid::GridProps;
 use crate::components::layers::LayersProps;
 use crate::components::list::ListProps;
 use crate::components::offset::OffsetProps;
+use crate::components::overlay::OverlayProps;
 use crate::components::portal::PortalProps;
 use crate::components::replica::ReplicaProps;
 use crate::components::root::{Root, RootProps};
@@ -44,6 +45,7 @@ pub(crate) trait Backend {
     /// A node placed on a canvas, and what the canvas keeps beside it.
     fn canvas_item(props: CanvasItemProps) -> CanvasItem;
     fn virtual_list<K: Clone + Hash + Eq + 'static>(props: VirtualListProps<K>) -> NodeId;
+    fn overlay(props: OverlayProps) -> NodeId;
     fn portal(props: PortalProps) -> NodeId;
     fn replica(props: ReplicaProps) -> NodeId;
     fn root(props: RootProps) -> Root;
