@@ -11,6 +11,7 @@
 extern crate self as beui_reactive;
 
 mod arena;
+pub use arena::live_values;
 mod async_memo;
 mod computation;
 mod keyed;
