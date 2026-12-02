@@ -879,11 +879,7 @@ fn stack_command(stack: &mut StackState, command: UiCommand) {
         }
         UiCommand::CancelJoin => stack.joining = None,
         UiCommand::CancelRemoveAccount => stack.removing_account = None,
-        UiCommand::InviteMember => {
-            if stack.organization.is_some() {
-                stack.invitations.invite();
-            }
-        }
+        UiCommand::InviteMember => stack.invite_member(),
         UiCommand::OpenInvitations => stack.invitations.show(),
         UiCommand::CloseInvitations => stack.invitations.close(),
         UiCommand::RevokeInvitation(link) => stack.invitations.revoke(link),
@@ -3712,18 +3708,8 @@ impl HostCore {
                 }
             }
             UiCommand::StopHosting(block) => self.hosts.keep(block, false),
-            UiCommand::CreateAgent(name) => {
-                if self.stack.organization.is_some() && !name.trim().is_empty() {
-                    self.stack
-                        .begin_organization_request(OrganizationOperation::CreateAgent(name));
-                }
-            }
-            UiCommand::RemoveAgent(account) => {
-                if self.stack.organization.is_some() {
-                    self.stack
-                        .begin_organization_request(OrganizationOperation::RemoveAgent(account));
-                }
-            }
+            UiCommand::CreateAgent(name) => self.stack.create_agent(name),
+            UiCommand::RemoveAgent(account) => self.stack.remove_agent(account),
             UiCommand::Discard => self.discard(context),
             UiCommand::CancelDiscard => self.pending_destructive_action = None,
             UiCommand::ConfirmLeave(shown) => {
@@ -3759,14 +3745,7 @@ impl HostCore {
                     }
                 }
             }
-            UiCommand::StartPairing => {
-                self.stack.keys.start_pairing(
-                    self.stack.server_url.clone(),
-                    self.stack.account.token.clone(),
-                    self.stack.account.id,
-                    StackState::paired(),
-                );
-            }
+            UiCommand::StartPairing => self.stack.start_pairing(),
             UiCommand::ApprovePairing(from, code) => {
                 self.stack.pairing_refused.remove(&from);
                 let (answers, post) =

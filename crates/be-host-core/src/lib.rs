@@ -16,6 +16,8 @@ use uuid::Uuid;
 pub mod contacts;
 pub mod invitations;
 pub mod members;
+#[cfg(not(target_os = "android"))]
+pub mod secrets;
 pub mod share_link;
 pub mod workspaces;
 
@@ -183,6 +185,37 @@ pub struct ReauthState {
 }
 
 impl StackState {
+    /// Makes an invitation to the organization open, which the Invite member dialog shows.
+    pub fn invite_member(&mut self) {
+        if self.organization.is_some() {
+            self.invitations.invite();
+        }
+    }
+
+    /// Makes an agent called `name` in the organization open (guides/blocks/keys.md).
+    pub fn create_agent(&mut self, name: String) {
+        if self.organization.is_some() && !name.trim().is_empty() {
+            self.begin_organization_request(OrganizationOperation::CreateAgent(name));
+        }
+    }
+
+    /// Removes the agent `account` from the organization open.
+    pub fn remove_agent(&mut self, account: Uuid) {
+        if self.organization.is_some() {
+            self.begin_organization_request(OrganizationOperation::RemoveAgent(account));
+        }
+    }
+
+    /// Asks the server for a code that pairs another device with this account.
+    pub fn start_pairing(&mut self) {
+        self.keys.start_pairing(
+            self.server_url.clone(),
+            self.account.token.clone(),
+            self.account.id,
+            Self::paired(),
+        );
+    }
+
     /// Signs in: as a new local account made on this device, or at the form's server with
     /// `token` when given, and through the browser otherwise.
     pub fn begin_account_request(&mut self, form: AccountForm, token: Option<String>) {

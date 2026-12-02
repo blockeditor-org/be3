@@ -7,33 +7,24 @@
 
 use be_wasm_password::Password;
 use be_wasm_root_api::{
-    AboutHost, AgentCredentials, AgentRow, AgentsArea, CoreCommand, CoreFailure, CoreSecret,
-    CoreView, CoreWait, DefaultServer, DiscardReason, HostedBlock, Invitation, Leaving, MemberRole,
-    NewAccount, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingRequest,
-    ProfileRow, Reauthenticating, RecoveryArea, Refusal, SecretCommand, SessionKind, SessionRow,
-    SessionsArea, SetAside, UnlockArea, UnsentEdit,
+    AboutHost, AgentRow, AgentsArea, CoreCommand, CoreFailure, CoreSecret, CoreView, CoreWait,
+    DefaultServer, DiscardReason, HostedBlock, Invitation, Leaving, MemberRole, NewAccount,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingRequest, ProfileRow,
+    Reauthenticating, RecoveryArea, Refusal, SecretCommand, SessionKind, SessionRow, SessionsArea,
+    SetAside, UnlockArea, UnsentEdit,
 };
 use be_wasm_root_host::Root;
 use uuid::Uuid;
 
+use be_host_core::secrets::Secrets;
+
 use crate::{HostCore, PendingDestructiveAction, root_settings, ui};
 
-/// The root's `make-secret` requests the host took and has not answered yet.
+/// What the root asked of the block stack that the host has not answered yet.
 #[derive(Default)]
 pub(super) struct BlockStack {
-    making: Vec<(u64, Making)>,
-    /// Requests the host cannot start yet: an agent asked for while another of the
-    /// organization's requests is in flight (listing the agents), which `HostCore` would drop.
-    deferred: Vec<(u64, SecretCommand)>,
-}
-
-/// A secret `HostCore` is making for the root, which it hands over once made.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Making {
-    Invite,
-    ContactLink,
-    Agent,
-    PairingCode,
+    /// The secrets it asked for being made (`make-secret`).
+    secrets: Secrets,
 }
 
 impl BlockStack {
@@ -67,145 +58,13 @@ impl BlockStack {
         asked: Vec<(u64, SecretCommand)>,
         mut answer: impl FnMut(u64, Option<CoreSecret>) -> bool,
     ) {
-        self.answer_made(core, context, &mut answer);
+        self.secrets.answer_made(&mut core.stack, &mut answer);
         for command in commands {
             for command in self::commands(command) {
                 core.command(context, command);
             }
         }
-        let asked = std::mem::take(&mut self.deferred).into_iter().chain(asked);
-        for (id, command) in asked {
-            if matches!(command, SecretCommand::CreateAgent(_))
-                && core.stack.pending_organization_request.is_some()
-            {
-                self.deferred.push((id, command));
-                continue;
-            }
-            match self.start(core, context, command) {
-                Ok(making) => self.making.push((id, making)),
-                Err(secret) => {
-                    answer(id, secret);
-                }
-            }
-        }
-    }
-
-    /// Answers each secret being made that is made by now, keeping the rest.
-    fn answer_made(
-        &mut self,
-        core: &mut HostCore,
-        context: &beui::native::Context,
-        answer: &mut impl FnMut(u64, Option<CoreSecret>) -> bool,
-    ) {
-        let mut waiting = Vec::new();
-        for (id, making) in std::mem::take(&mut self.making) {
-            // The agent being made, by its account, once it is.
-            let agent = match making {
-                Making::Agent => core
-                    .stack
-                    .agent_created
-                    .as_ref()
-                    .map(|(account, _)| *account),
-                _ => None,
-            };
-            match made(core, making) {
-                Some(secret) => {
-                    // An agent's credentials cannot be had again: one nobody waits for any more
-                    // is removed, as the root's `make-secret` says.
-                    if !answer(id, secret)
-                        && let Some(account) = agent
-                    {
-                        core.command(context, ui::UiCommand::RemoveAgent(account));
-                    }
-                }
-                None => waiting.push((id, making)),
-            }
-        }
-        self.making = waiting;
-    }
-
-    /// Starts making the secret `command` asks for: what it is making, or at once the secret,
-    /// or none if it cannot be made.
-    fn start(
-        &self,
-        core: &mut HostCore,
-        context: &beui::native::Context,
-        command: SecretCommand,
-    ) -> Result<Making, Option<CoreSecret>> {
-        let making = match command {
-            SecretCommand::InvitationLink(id) => {
-                let link = core.stack.invitations.link_of(Uuid::from_bytes(id));
-                return Err(link.map(|link| CoreSecret::Link(Password::from(link))));
-            }
-            SecretCommand::RecoveryPhrase => {
-                let words = core.stack.keys.recovery_view().words;
-                return Err((!words.is_empty())
-                    .then(|| CoreSecret::Phrase(Password::from(words.join(" ")))));
-            }
-            SecretCommand::InviteMember => {
-                core.command(context, ui::UiCommand::InviteMember);
-                Making::Invite
-            }
-            SecretCommand::ContactLink => {
-                core.command(context, ui::UiCommand::NewContactLink);
-                Making::ContactLink
-            }
-            SecretCommand::CreateAgent(name) => {
-                core.stack.agent_created = None;
-                core.command(context, ui::UiCommand::CreateAgent(name));
-                Making::Agent
-            }
-            SecretCommand::PairingCode => {
-                core.command(context, ui::UiCommand::StartPairing);
-                Making::PairingCode
-            }
-        };
-        // Making one can fail at once, before anything waits on it.
-        match made(core, making) {
-            Some(secret) => Err(secret),
-            None => Ok(making),
-        }
-    }
-}
-
-/// The secret `making`, once made or failed, which the host then lets go of: none while it is
-/// still being made.
-fn made(core: &mut HostCore, making: Making) -> Option<Option<CoreSecret>> {
-    let link = |made: Result<String, String>| made.ok().map(|link| CoreSecret::Link(link.into()));
-    match making {
-        Making::Invite => {
-            let made = core.stack.invitations.made()?;
-            core.stack.invitations.close_invite();
-            Some(link(made))
-        }
-        Making::ContactLink => {
-            let made = core.stack.contacts.made()?;
-            core.stack.contacts.forget_link();
-            Some(link(made))
-        }
-        Making::Agent => {
-            if let Some((_, created)) = core.stack.agent_created.take() {
-                return Some(Some(CoreSecret::Agent(AgentCredentials {
-                    name: created.name.clone(),
-                    bundle: Password::from(created.bundle(false)),
-                    proxy_bundle: Password::from(created.bundle(true)),
-                    proxy_header: Password::from(format!("Bearer {}", created.token)),
-                })));
-            }
-            // Making it failed, why in the agents' error.
-            core.stack
-                .pending_organization_request
-                .is_none()
-                .then_some(None)
-        }
-        Making::PairingCode => {
-            let unlock = core.stack.keys.unlock_view(&core.stack.account.name);
-            match (unlock.code, unlock.error) {
-                (Some(code), _) => Some(Some(CoreSecret::Code(Password::from(code)))),
-                (None, Some(_)) => Some(None),
-                (None, None) => None,
-            }
-        }
+        self.secrets.ask(&mut core.stack, asked, answer);
     }
 }
 
