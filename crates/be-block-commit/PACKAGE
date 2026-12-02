@@ -18,6 +18,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
@@ -37,6 +38,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
@@ -56,6 +58,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
@@ -75,6 +78,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
@@ -91,6 +95,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
@@ -110,6 +115,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
@@ -129,6 +135,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
@@ -145,6 +152,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
@@ -161,6 +169,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
@@ -180,6 +189,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",

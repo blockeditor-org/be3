@@ -1321,6 +1321,7 @@ name = "be-block-commit"
 version = "0.1.0"
 dependencies = [
  "be-block-store",
+ "be-wasm-schema",
  "serde",
  "similar",
  "uuid",
@@ -1508,6 +1509,7 @@ version = "0.1.0"
 dependencies = [
  "be-block-keys",
  "be-lib-cbor",
+ "be-wasm-schema",
  "ciborium",
  "libc",
  "rand 0.9.4",

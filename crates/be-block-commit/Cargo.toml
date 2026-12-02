@@ -11,6 +11,7 @@ default = ["store"]
 store = ["be-block-store/vault"]
 
 [dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-store = { path = "../be-block-store", default-features = false }
 serde = { version = "1", features = ["derive"] }
 similar = "3.1"

@@ -4,7 +4,10 @@ use be_block_store::{Hash, Manifest};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Clone, Copy, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen)]
 pub struct CommitId(Hash);
 
 impl CommitId {

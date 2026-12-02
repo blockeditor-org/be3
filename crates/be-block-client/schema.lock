@@ -41,6 +41,17 @@ struct KeptShare
   4 root
   5 made
 
+struct KnownSigner
+  1 key
+  2 verified
+  3 replaced
+  4 superseded
+
+struct ListedBlock
+  1 root
+  2 content_type
+  3 head
+
 struct Notification
   1 organization
   2 block
