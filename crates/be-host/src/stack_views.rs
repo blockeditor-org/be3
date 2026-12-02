@@ -4,3 +4,4 @@
 
 pub(crate) mod contacts;
 pub(crate) mod invitations;
+pub(crate) mod members;

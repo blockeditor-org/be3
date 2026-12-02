@@ -428,7 +428,7 @@ fn view(core: &HostCore) -> CoreView {
                 PendingDestructiveAction::Close => DiscardReason::Close,
             }),
         invitations: crate::stack_views::invitations::root_area(&core.stack.invitations),
-        members: core.stack.members.root_area(core.stack.account.id),
+        members: crate::stack_views::members::root_area(&core.stack.members, core.stack.account.id),
         agents: AgentsArea {
             listed: core.stack.agents_open && core.stack.pending_organization_request.is_none(),
             agents: core
