@@ -81,6 +81,35 @@ pub struct RemoteTextCursor {
     pub color: Color,
 }
 
+/// What a screen reader is told of the others editing a text: each one's selection by its
+/// words, or the line its caret is on; none while no one else is in it.
+fn others(bytes: &[u8], remote: &[RemoteTextCursor]) -> Option<String> {
+    let told: Vec<String> = remote
+        .iter()
+        .map(|cursor| {
+            let within = |at: usize| at.min(bytes.len());
+            let selection = within(cursor.selection.start)..within(cursor.selection.end);
+            match selection.is_empty() {
+                false => format!(
+                    "another person selects \u{201c}{}\u{201d}",
+                    String::from_utf8_lossy(&bytes[selection])
+                ),
+                true => {
+                    let line = bytes[..within(cursor.caret)]
+                        .iter()
+                        .filter(|byte| **byte == b'\n')
+                        .count();
+                    format!("another person's caret is on line {}", line + 1)
+                }
+            }
+        })
+        .collect();
+    let told = told.join("; ");
+    let mut chars = told.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
+}
+
 type GeometryCell = Rc<Cell<Option<NodeId>>>;
 
 #[derive(Clone)]
@@ -1444,6 +1473,11 @@ pub fn TextArea(
         let placeholder = placeholder.get();
         if !placeholder.is_empty() {
             node.set_placeholder(placeholder);
+        }
+        // Where the others editing it are: what each selects, or where each caret is.
+        match remote_cursors.with(|remote| others(&bytes, remote)) {
+            Some(others) => node.set_description(others),
+            None => node.clear_description(),
         }
         match disabled.get() {
             true => node.set_disabled(),
