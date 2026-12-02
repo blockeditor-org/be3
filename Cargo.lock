@@ -3423,6 +3423,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-wasm-capabilities-host"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-capabilities-api",
+ "be-wasm-ops",
+ "postcard",
+ "serde",
+]
+
+[[package]]
 name = "be-wasm-capabilities-testing"
 version = "0.1.0"
 dependencies = [
@@ -3545,7 +3555,7 @@ version = "0.1.0"
 dependencies = [
  "be-sdk-api",
  "be-sdk-type-api",
- "be-wasm-capabilities-api",
+ "be-wasm-capabilities-host",
  "be-wasm-dylink",
  "be-wasm-gpu-abi",
  "be-wasm-gpu-host",

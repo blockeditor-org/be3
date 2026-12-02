@@ -1,0 +1,620 @@
+//! Answering what an instance its spawner granted `be3:capabilities` calls
+//! (plans/host_as_platform_adapter.md, steps 5a and 5b), wherever its end of its channel is: on
+//! its thread natively (be-wasm-host's `Capable`), in its worker on the web
+//! (be-wasm-capabilities-worker). `Serving` splits what the guest sends into its capability calls,
+//! which it answers, and the frames for its spawner, and takes in what the calls answer from
+//! wherever they arrive (`Inbox`), asking the instance for a step of its own to hand them over.
+//! What it needs of its platform is the network (`Net`), a timer (`Timers`) and a way to ask for
+//! that step.
+
+use std::{
+    collections::{BTreeMap, HashMap, VecDeque},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+pub use be_wasm_capabilities_api::host::{Net, Socket, SocketEvent, SocketEvents};
+use be_wasm_capabilities_api::{
+    embed::{net::Call as NetCall, timers::Call as TimersCall},
+    net::{Failure, Response},
+};
+use be_wasm_ops::{Connection, Frame, Incoming, OpError, OpId, Outcome, Side, Started};
+
+/// Why a call to a capability the instance was not granted fails.
+pub const NOT_GRANTED: &str = "the instance was not granted this capability";
+
+/// Sleeping on the clock the instance reads as its monotonic one: a thread natively, the worker's
+/// `setTimeout` on the web.
+pub trait Timers: Send + Sync {
+    /// Calls `fire` once that clock reaches `at` nanoseconds, unless the flag it answers is
+    /// canceled first (`cancel`).
+    fn at(&self, at: u64, fire: Box<dyn FnOnce() + Send>) -> Arc<AtomicBool>;
+    /// Cancels the sleep `canceled` is the flag of, letting go of what it holds at once.
+    fn cancel(&self, canceled: &Arc<AtomicBool>);
+}
+
+/// What an instance is granted that `Serving` answers: the network, timers, and interfaces beside
+/// `be3:capabilities`. Files and randomness are its WASI's, which its platform sets up.
+#[derive(Clone, Default)]
+pub struct Grants {
+    pub net: Option<Arc<dyn Net>>,
+    pub timers: Option<Arc<dyn Timers>>,
+    pub interfaces: Vec<MakeInterface>,
+}
+
+/// An interface beside `be3:capabilities` an instance is granted, answered at its end of its
+/// channel on its thread as the capabilities are, never through its spawner: be-wasm-sandbox-host's
+/// `Server` for the block stack's type modules. Its calls' frames are routed to it by their method
+/// (`accepts`) and their op (`serves`).
+pub trait Interface {
+    /// Whether `started`, whose arguments are left out, is one of its calls.
+    fn accepts(&self, started: &Started) -> bool;
+    /// Whether it serves `op`: a call it took or a resource it made, until it answered or ended.
+    fn serves(&self, op: OpId) -> bool;
+    /// Takes one of its calls, answering it onto `connection` now or later (`poll`).
+    fn call(&mut self, started: Started, connection: &mut Connection);
+    /// The guest canceled `op`, which it serves.
+    fn canceled(&mut self, op: OpId, connection: &mut Connection);
+    /// Answers what finished since, onto `connection`.
+    fn poll(&mut self, connection: &mut Connection);
+    /// Why it has work left that the instance's spawner waits on to call the instance settled
+    /// (be-wasm-host's `Instance::unsettled`), as of its latest `poll`: a type module's step.
+    fn unsettled(&self) -> Option<&'static str>;
+    /// How many resources it holds for the instance: instances it spawned.
+    fn holds(&self) -> usize;
+}
+
+/// Makes an instance's `Interface` as it starts, given what asks for a step of the instance's own
+/// (for an answer that arrived from another thread), after which the interface is polled.
+pub type MakeInterface =
+    Arc<dyn Fn(Arc<dyn Fn() + Send + Sync>) -> Box<dyn Interface> + Send + Sync>;
+
+/// An answer that came back from another thread, waiting for the guest's next step.
+enum Arrived {
+    Socket(OpId, SocketEvent),
+    Sent(OpId, Result<(), String>),
+    Fetched(OpId, Result<Response, Failure>),
+    Slept(OpId),
+}
+
+/// What asks the instance for a step of its own, to hand over what arrived.
+pub type Step = Arc<dyn Fn() + Send + Sync>;
+
+/// Where answers arrive, and how they ask for the step that hands them over.
+#[derive(Clone, Default)]
+struct Inbox {
+    arrived: Arc<Mutex<Vec<Arrived>>>,
+    steps: Arc<OnceLock<Step>>,
+    /// Whether a step was asked for that has not taken what arrived yet, so many arrivals ask for
+    /// one step.
+    asked: Arc<AtomicBool>,
+}
+
+impl Inbox {
+    fn put(&self, arrived: Arrived) {
+        self.arrived
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(arrived);
+        if !self.asked.swap(true, Ordering::AcqRel) {
+            self.step();
+        }
+    }
+
+    fn step(&self) {
+        if let Some(step) = self.steps.get() {
+            step();
+        }
+    }
+
+    fn take(&self) -> Vec<Arrived> {
+        // Cleared first, so what arrives while this takes asks for a step of its own.
+        self.asked.store(false, Ordering::Release);
+        std::mem::take(&mut *self.arrived.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
+
+/// The start of what a frame says, as be-wasm-ops' `Frame` encodes it, variant for variant, up
+/// to the method: what `Serving::ours` reads to tell a capability call's frames apart.
+#[derive(serde::Deserialize)]
+enum Peeked {
+    Start {
+        op: OpId,
+        parent: Option<OpId>,
+        method: be_wasm_ops::MethodId,
+    },
+    /// What follows the kind is left unread.
+    Yield,
+    Complete,
+    Cancel {
+        op: OpId,
+    },
+    Credit {
+        op: OpId,
+    },
+}
+
+/// A socket as its instance holds it.
+struct Held {
+    socket: Box<dyn Socket>,
+    /// Whether it opened, once it said.
+    opened: Option<Result<(), String>>,
+    messages: VecDeque<Vec<u8>>,
+    /// How it ended, once it did.
+    ended: Option<Result<(), String>>,
+    opening: Option<(OpId, Answer<Result<(), String>>)>,
+    next: Option<(OpId, Answer<Result<Option<Vec<u8>>, String>>)>,
+}
+
+impl Held {
+    /// A socket that has said nothing yet, or one that `failed` to open and ended so.
+    fn new(socket: Box<dyn Socket>, failed: Option<Result<(), String>>) -> Self {
+        Self {
+            socket,
+            opened: failed.clone(),
+            messages: VecDeque::new(),
+            ended: failed,
+            opening: None,
+            next: None,
+        }
+    }
+
+    /// Answers what it can of what waits, onto `connection`.
+    fn answer(&mut self, connection: &mut Connection) {
+        if let Some(opened) = &self.opened
+            && let Some((_, answer)) = self.opening.take()
+        {
+            let (op, outcome) = answer(opened);
+            connection.complete(op, outcome);
+        }
+        let next = match (self.messages.pop_front(), &self.ended) {
+            (Some(message), _) => Some(Ok(Some(message))),
+            (None, Some(Ok(()))) => Some(Ok(None)),
+            (None, Some(Err(failure))) => Some(Err(failure.clone())),
+            (None, None) => None,
+        };
+        match (next, self.next.take()) {
+            (Some(next), Some((_, answer))) => {
+                let (op, outcome) = answer(&next);
+                connection.complete(op, outcome);
+            }
+            (Some(Ok(Some(message))), None) => self.messages.push_front(message),
+            (_, waiting) => self.next = waiting,
+        }
+    }
+}
+
+/// The socket of an instance not granted the network, which sends nothing.
+struct Refused;
+
+impl Socket for Refused {
+    fn send(&mut self, _: Vec<u8>, done: Box<dyn FnOnce(Result<(), String>) + Send>) {
+        done(Err(NOT_GRANTED.to_owned()));
+    }
+}
+
+/// The calls answered at the instance's end of its channel: its host connection and what each
+/// call waits on.
+pub struct Serving {
+    grants: Grants,
+    inbox: Inbox,
+    connection: Connection,
+    sockets: BTreeMap<OpId, Held>,
+    sending: HashMap<OpId, Answer<Result<(), String>>>,
+    fetching: HashMap<OpId, Answer<Result<Response, Failure>>>,
+    sleeping: HashMap<OpId, (Answer<()>, Arc<AtomicBool>)>,
+    /// What the host connection answered, for the guest's next step.
+    ready: Vec<Vec<u8>>,
+    /// The other interfaces it was granted (`Grants::interfaces`).
+    interfaces: Vec<Box<dyn Interface>>,
+}
+
+impl Serving {
+    /// Answers the calls `grants` covers, refusing the rest, for an instance that asks for its
+    /// own steps once its platform says how (`set_step`).
+    pub fn new(grants: Grants) -> Self {
+        let inbox = Inbox::default();
+        let interfaces = grants
+            .interfaces
+            .iter()
+            .map(|make| {
+                let inbox = inbox.clone();
+                make(Arc::new(move || inbox.step()))
+            })
+            .collect();
+        Self {
+            interfaces,
+            grants,
+            inbox,
+            connection: Connection::new(Side::Host),
+            sockets: BTreeMap::new(),
+            sending: HashMap::new(),
+            fetching: HashMap::new(),
+            sleeping: HashMap::new(),
+            ready: Vec::new(),
+        }
+    }
+
+    /// Whether `frame`, which the guest sent, is one of its capability calls or about one. Only
+    /// the frame's kind, op and method are read (`Peeked`), never its arguments, so a large frame
+    /// the spawner gets (an editor's snapshot) is not copied to be told apart.
+    fn ours(&self, frame: &[u8]) -> bool {
+        let Some(peeked) = frame
+            .get(4..)
+            .and_then(|payload| postcard::take_from_bytes::<Peeked>(payload).ok())
+        else {
+            return false;
+        };
+        match peeked.0 {
+            Peeked::Start { op, parent, method } => {
+                let started = Started {
+                    op,
+                    parent,
+                    method,
+                    args: Vec::new(),
+                };
+                NetCall::accepts(&started)
+                    || TimersCall::accepts(&started)
+                    || self
+                        .interfaces
+                        .iter()
+                        .any(|interface| interface.accepts(&started))
+            }
+            Peeked::Cancel { op } | Peeked::Credit { op } => {
+                self.serves(op) || self.interfaces.iter().any(|interface| interface.serves(op))
+            }
+            Peeked::Yield | Peeked::Complete => false,
+        }
+    }
+
+    /// A capability call's start, with no parent unless the parent is one of its own resources (a
+    /// socket, an interface's), held or `starting` in this batch (a resource's calls are started
+    /// under it, which is how they name it). A guest may start a call
+    /// under an op its spawner started (as an editor's calls run under its editor's op), which the
+    /// host's connection never saw and would end the call for at once: the call is the
+    /// instance's own, and the guest's connection cancels it itself when that parent ends.
+    /// Answers the frame to take, and the op it starts, if it starts one.
+    fn unparented(&self, frame: Vec<u8>, starting: &[OpId]) -> (Vec<u8>, Option<OpId>) {
+        let Ok(Frame::Start {
+            op,
+            parent,
+            method,
+            args,
+        }) = be_wasm_ops::decode_frame::<Frame>(&frame)
+        else {
+            return (frame, None);
+        };
+        let ours = |parent: &OpId| {
+            self.sockets.contains_key(parent)
+                || starting.contains(parent)
+                || self
+                    .interfaces
+                    .iter()
+                    .any(|interface| interface.serves(*parent))
+        };
+        if parent.is_none_or(|parent| ours(&parent)) {
+            return (frame, Some(op));
+        }
+        let frame = be_wasm_ops::encode_frame(&Frame::Start {
+            op,
+            parent: None,
+            method,
+            args,
+        });
+        (frame, Some(op))
+    }
+
+    fn serves(&self, op: OpId) -> bool {
+        self.sockets.contains_key(&op)
+            || self.sending.contains_key(&op)
+            || self.fetching.contains_key(&op)
+            || self.sleeping.contains_key(&op)
+            || self.sockets.values().any(|held| {
+                held.opening
+                    .as_ref()
+                    .is_some_and(|(waiting, _)| *waiting == op)
+            })
+            || self.sockets.values().any(|held| {
+                held.next
+                    .as_ref()
+                    .is_some_and(|(waiting, _)| *waiting == op)
+            })
+    }
+
+    /// Splits what the guest sent: its capability frames are taken here, the rest returned for the
+    /// spawner.
+    pub fn route(&mut self, outbound: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+        let mut onward = Vec::with_capacity(outbound.len());
+        // The calls this batch starts, which a later frame of it may start a call under (a
+        // socket and its first calls), before `serve` holds them.
+        let mut starting = Vec::new();
+        for frame in outbound {
+            if self.ours(&frame) {
+                let (frame, started) = self.unparented(frame, &starting);
+                starting.extend(started);
+                // A frame that does not decode was not taken for ours.
+                let _ = self.connection.receive(&frame);
+            } else {
+                onward.push(frame);
+            }
+        }
+        self.serve();
+        onward
+    }
+
+    /// How the instance is asked for a step of its own, once what its calls wait on arrives:
+    /// set once, before anything arrives.
+    pub fn set_step(&self, step: Step) {
+        let _ = self.inbox.steps.set(step);
+    }
+
+    /// Asks for that step.
+    pub fn ask_step(&self) {
+        self.inbox.step();
+    }
+
+    /// What its calls answered since, for the guest's next step, with what arrived taken in.
+    pub fn take_answers(&mut self) -> Vec<Vec<u8>> {
+        self.take_arrived();
+        self.ready.extend(self.connection.take_outbound());
+        std::mem::take(&mut self.ready)
+    }
+
+    /// Whether answers wait for the guest's next step.
+    pub fn has_answers(&self) -> bool {
+        !self.ready.is_empty()
+    }
+
+    /// Why its interfaces have work left (`Interface::unsettled`), or answers wait for the
+    /// instance.
+    pub fn unsettled(&self) -> Option<&'static str> {
+        match self.ready.is_empty() {
+            true => self
+                .interfaces
+                .iter()
+                .find_map(|interface| interface.unsettled()),
+            false => Some("answers wait for the instance's next step"),
+        }
+    }
+
+    /// The resources its interfaces hold for the instance.
+    pub fn holds(&self) -> usize {
+        self.interfaces.iter().map(|interface| interface.holds()).sum()
+    }
+
+    /// Takes in what arrived from elsewhere.
+    fn take_arrived(&mut self) {
+        for interface in &mut self.interfaces {
+            interface.poll(&mut self.connection);
+        }
+        for arrived in self.inbox.take() {
+            match arrived {
+                Arrived::Socket(socket, event) => {
+                    let Some(held) = self.sockets.get_mut(&socket) else {
+                        continue;
+                    };
+                    match event {
+                        SocketEvent::Opened(opened) => {
+                            // One that did not open has ended so too, which a waiting `next`
+                            // hears.
+                            if let Err(failure) = &opened {
+                                held.ended.get_or_insert_with(|| Err(failure.clone()));
+                            }
+                            held.opened = Some(opened);
+                        }
+                        SocketEvent::Message(message) => held.messages.push_back(message),
+                        SocketEvent::Ended(ended) => held.ended = Some(ended),
+                    }
+                    held.answer(&mut self.connection);
+                }
+                Arrived::Sent(op, sent) => {
+                    if let Some(answer) = self.sending.remove(&op) {
+                        let (op, outcome) = answer(&sent);
+                        self.connection.complete(op, outcome);
+                    }
+                }
+                Arrived::Fetched(op, fetched) => {
+                    if let Some(answer) = self.fetching.remove(&op) {
+                        let (op, outcome) = answer(&fetched);
+                        self.connection.complete(op, outcome);
+                    }
+                }
+                Arrived::Slept(op) => {
+                    if let Some((answer, _)) = self.sleeping.remove(&op) {
+                        let (op, outcome) = answer(&());
+                        self.connection.complete(op, outcome);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Answers the calls the host connection heard.
+    fn serve(&mut self) {
+        while let Some(incoming) = self.connection.next_event() {
+            match incoming {
+                Incoming::Started(started) if NetCall::accepts(&started) => {
+                    if let Some(call) = NetCall::accept(&mut self.connection, started) {
+                        self.net(call);
+                    }
+                }
+                Incoming::Started(started) if TimersCall::accepts(&started) => {
+                    if let Some(call) = TimersCall::accept(&mut self.connection, started) {
+                        self.timers(call);
+                    }
+                }
+                Incoming::Started(started) => {
+                    match self
+                        .interfaces
+                        .iter_mut()
+                        .find(|interface| interface.accepts(&started))
+                    {
+                        Some(interface) => interface.call(started, &mut self.connection),
+                        None => self
+                            .connection
+                            .complete(started.op, Outcome::Err(OpError::Unsupported)),
+                    }
+                }
+                Incoming::Canceled { op } => {
+                    match self
+                        .interfaces
+                        .iter_mut()
+                        .find(|interface| interface.serves(op))
+                    {
+                        Some(interface) => interface.canceled(op, &mut self.connection),
+                        None => self.canceled(op),
+                    }
+                }
+                Incoming::Yielded { .. }
+                | Incoming::Completed { .. }
+                | Incoming::Credited { .. } => {}
+            }
+        }
+        self.ready.extend(self.connection.take_outbound());
+    }
+
+    fn net(&mut self, call: NetCall) {
+        let net = self.grants.net.clone();
+        match call {
+            NetCall::SocketNew {
+                resource,
+                url,
+                headers,
+            } => {
+                let op = resource.op();
+                let held = match net {
+                    Some(net) => {
+                        let inbox = self.inbox.clone();
+                        let socket = net.connect(
+                            url,
+                            headers,
+                            Box::new(move |event| inbox.put(Arrived::Socket(op, event))),
+                        );
+                        Held::new(socket, None)
+                    }
+                    // Held as a socket that could not open, so its calls say why.
+                    None => Held::new(Box::new(Refused), Some(Err(NOT_GRANTED.to_owned()))),
+                };
+                self.sockets.insert(op, held);
+            }
+            NetCall::SocketOpened { this, reply } => match self.sockets.get_mut(&this.op()) {
+                Some(held) => {
+                    held.opening = Some((reply.op(), Box::new(move |value| reply.answer(value))));
+                    held.answer(&mut self.connection);
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            NetCall::SocketNext { this, reply } => match self.sockets.get_mut(&this.op()) {
+                Some(held) => {
+                    held.next = Some((reply.op(), Box::new(move |value| reply.answer(value))));
+                    held.answer(&mut self.connection);
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            NetCall::SocketSend {
+                this,
+                reply,
+                message,
+            } => match self.sockets.get_mut(&this.op()) {
+                Some(held) => {
+                    let op = reply.op();
+                    self.sending
+                        .insert(op, Box::new(move |value| reply.answer(value)));
+                    let inbox = self.inbox.clone();
+                    held.socket.send(
+                        message,
+                        Box::new(move |sent| inbox.put(Arrived::Sent(op, sent))),
+                    );
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            NetCall::Fetch { reply, request } => {
+                let Some(net) = net else {
+                    reply.fail(&mut self.connection, OpError::Denied);
+                    return;
+                };
+                let op = reply.op();
+                self.fetching
+                    .insert(op, Box::new(move |value| reply.answer(value)));
+                let inbox = self.inbox.clone();
+                net.fetch(
+                    request,
+                    Box::new(move |fetched| inbox.put(Arrived::Fetched(op, fetched))),
+                );
+            }
+        }
+    }
+
+    fn timers(&mut self, call: TimersCall) {
+        let TimersCall::SleepUntil { reply, at } = call;
+        let Some(timers) = self.grants.timers.clone() else {
+            reply.fail(&mut self.connection, OpError::Denied);
+            return;
+        };
+        let op = reply.op();
+        let inbox = self.inbox.clone();
+        let canceled = timers.at(at, Box::new(move || inbox.put(Arrived::Slept(op))));
+        self.sleeping
+            .insert(op, (Box::new(move |value| reply.answer(value)), canceled));
+    }
+
+    fn canceled(&mut self, op: OpId) {
+        if let Some(held) = self.sockets.remove(&op) {
+            for waiting in [held.opening.map(|(op, _)| op), held.next.map(|(op, _)| op)]
+                .into_iter()
+                .flatten()
+            {
+                self.connection
+                    .complete(waiting, Outcome::Err(OpError::Canceled));
+            }
+            drop(held.socket);
+            self.connection.complete(op, Outcome::returned(&()));
+            return;
+        }
+        if let Some((_, canceled)) = self.sleeping.remove(&op) {
+            if let Some(timers) = &self.grants.timers {
+                timers.cancel(&canceled);
+            }
+        } else if self.sending.remove(&op).is_none() && self.fetching.remove(&op).is_none() {
+            let Some(held) = self.sockets.values_mut().find(|held| {
+                held.opening
+                    .as_ref()
+                    .is_some_and(|(waiting, _)| *waiting == op)
+                    || held
+                        .next
+                        .as_ref()
+                        .is_some_and(|(waiting, _)| *waiting == op)
+            }) else {
+                return;
+            };
+            if held
+                .opening
+                .as_ref()
+                .is_some_and(|(waiting, _)| *waiting == op)
+            {
+                held.opening = None;
+            } else {
+                held.next = None;
+            }
+        }
+        self.connection
+            .complete(op, Outcome::Err(OpError::Canceled));
+    }
+}
+
+impl Drop for Serving {
+    /// Its sleeps fire for no one now: the timer lets go of them at once.
+    fn drop(&mut self) {
+        let Some(timers) = &self.grants.timers else {
+            return;
+        };
+        for (_, canceled) in self.sleeping.values() {
+            timers.cancel(canceled);
+        }
+    }
+}
+

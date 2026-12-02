@@ -1,5 +1,7 @@
 use std::convert::Infallible;
 
+use be_wasm_ops::{Connection, OpId, Started};
+
 use super::*;
 
 mod a_step_that_changes_what_granted_interfaces_do_wakes_the_spawner;
