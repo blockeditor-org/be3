@@ -271,7 +271,7 @@ the repository: buck2 fetches it pinned by its hash (`:webgpu.wit` in
 `crates/be-wasm-gpu-abi/BUCK`) and maps it to `wit/deps/webgpu/webgpu.wit`
 for the generator: in be-wasm-gpu-abi itself, and in its `:wit` filegroup,
 which every crate whose WIT uses `be3:gpu` maps. Read it with
-`./scripts/buck build //crates/be-wasm-gpu-abi:webgpu.wit --show-output`.
+`./scripts/buck build -M all //crates/be-wasm-gpu-abi:webgpu.wit --show-output`.
 On wasi:webgpu, each app device keeps the features and limits it asked for
 and its own error scopes: the host wraps creates, queue calls, `finish` and
 pass `end` in wgpu scopes of all three kinds and files what they catch into

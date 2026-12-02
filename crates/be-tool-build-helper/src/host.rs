@@ -184,7 +184,7 @@ impl Host {
         let mut command = Command::new(self.checkout.join("scripts/buck"));
         command
             .current_dir(&self.checkout)
-            .args(["build", "--show-full-output"])
+            .args(["build", "-M", "all", "--show-full-output"])
             .args(arguments);
         let stdout = run(log, &mut command)?;
         Ok(String::from_utf8_lossy(&stdout)

@@ -152,7 +152,7 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
   `target/test-events.json-lines`; when nothing ran, what buck2 said is in `target/test.log`.
 - **A test that hangs**: a test run is stopped after `TEST_TIME_LIMIT` (buck/dev/test.bzl);
   libtest's `has been running for over 60 seconds` line names it. Build the binary with
-  `./scripts/buck build //crates/X:test --show-full-output` and run it here with a name filter
+  `./scripts/buck build -M all //crates/X:test --show-full-output` and run it here with a name filter
   and `CARGO_MANIFEST_DIR=$PWD/crates/X` (painting tests need it). A timing-dependent hang can
   take dozens of runs; run several copies at once in a loop, and
   `gdb -p PID -batch -ex 'thread apply all bt'` shows what a hung one waits on. A `run_apart`

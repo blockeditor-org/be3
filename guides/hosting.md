@@ -251,7 +251,7 @@ embedded in the executable and served under `/auth/assets/HASH/`; its shared was
 pages send COOP/COEP. A server with no `Portal` (every server embedded in a native program or a
 test) answers each page with its `Page` as JSON, with the same routes and checks.
 
-To see it locally: `./scripts/buck build //crates/be-server-bin:dist --show-output`, run the
+To see it locally: `./scripts/buck build -M all //crates/be-server-bin:dist --show-output`, run the
 staged `be-server --allow-login --allow-registration` and open http://127.0.0.1:9090/auth,
 registering with a code from `be-server invite-code create`; mailed codes and links are in its log.
 

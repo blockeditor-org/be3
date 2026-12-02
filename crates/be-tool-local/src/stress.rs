@@ -370,7 +370,7 @@ fn build(options: &Options, tests: &[Test]) -> Result<Vec<Job>, String> {
             .collect(),
     };
     let output = Command::new("./scripts/buck")
-        .args(["build", "--show-full-output"])
+        .args(["build", "-M", "all", "--show-full-output"])
         .args(targets.iter().map(|(_, target)| target))
         .stderr(Stdio::inherit())
         .output()
