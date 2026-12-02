@@ -362,6 +362,11 @@ impl Root {
             both(session, children).await;
         });
         first(drawn, deadline).await;
+        // What the editors placed in the frames just awaited is settled before it is drawn, as
+        // be-host lays out again with its apps' answers in the frame they answer: settled only
+        // from what had come by the frame's start, a child would show where it is placed now in
+        // this frame or the next by how soon its placer's app answered on its thread.
+        self.settle_session(time);
         let mut session = self.session.borrow_mut();
         let Some(Session {
             state: Showing::Running(hosted),
