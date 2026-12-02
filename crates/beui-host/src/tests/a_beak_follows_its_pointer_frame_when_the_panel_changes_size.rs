@@ -1,4 +1,5 @@
 use super::*;
+use crate::unstyled::LayerPolicy;
 
 /// A panel that grows while open moves along its side; on that same frame its beak lies along
 /// it and paints its tip at the anchor's centre.

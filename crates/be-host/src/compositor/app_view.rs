@@ -15,8 +15,9 @@ use beui::native::try_with_document;
 use beui::native::{Embed, EmbedPlacement, EmbedSlot};
 use beui::reactive::*;
 use beui::styled::*;
+use beui::unstyled::LayerPolicy;
 use beui::{
-    Align, CursorIcon, Dismiss, Forwarded, ForwardedInput, ImeCursor, LayerPolicy, Modifiers,
+    Align, CursorIcon, Dismiss, Forwarded, ForwardedInput, ImeCursor, Modifiers,
     NodeId, OverlayAnchor, Placement, PointerButton, PointerEvent, PointerPhase, Pos2, Rect, Vec2,
     WindowId, WindowPlacement, WindowReport, drag, native::Region, pos2,
 };

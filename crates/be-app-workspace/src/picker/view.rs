@@ -8,8 +8,9 @@ use be_sdk_beui::beui::styled::*;
 use beui::Overflow;
 
 use be_sdk_beui::be_sdk_ui::TemplateEntry;
+use be_sdk_beui::beui::unstyled::LayerPolicy;
 use be_sdk_beui::beui::{
-    BackGesture, Color, Color32, Dismiss, LayerPolicy, NodeId, OverlayAnchor, Placement, Pos2,
+    BackGesture, Color, Color32, Dismiss, NodeId, OverlayAnchor, Placement, Pos2,
     TextAlign, Vec2,
 };
 use be_sdk_beui::{BlockParent, ChildMode, ChildState, Subregion, SubregionContent, label_glyph};

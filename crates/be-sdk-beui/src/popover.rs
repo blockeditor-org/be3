@@ -3,7 +3,8 @@ use beui::reactive::*;
 use beui::styled::theme::POINTER_REACH;
 use beui::styled::*;
 use beui::unstyled;
-use beui::{Dismiss, LayerPolicy, NodeId, OverlayAnchor, Placement, Pos2, Rect, Vec2};
+use beui::unstyled::LayerPolicy;
+use beui::{Dismiss, NodeId, OverlayAnchor, Placement, Pos2, Rect, Vec2};
 
 use crate::{ChildState, Editor, PickAnchor, Subregion, SubregionContent};
 
