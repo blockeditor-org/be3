@@ -80,8 +80,9 @@ pub fn rounded(bounds: Rect, radii: [f32; 4]) -> RoundedRect {
 }
 
 /// The largest radius kurbo draws a quarter arc as one cubic at `TOLERANCE`
-/// (`Arc::append_iter`'s subdivisions, `(1.1163 * radius / tolerance)^(1/6) / 4`, reach 1).
-const ONE_CUBIC_RADIUS: f64 = 4096.0 * TOLERANCE / 1.1163;
+/// (`Arc::append_iter`'s subdivisions, `(1.1163 * radius / tolerance)^(1/6) / 4`, reach 1),
+/// less a hair, so a radius that rounds either way at the edge is left to kurbo.
+const ONE_CUBIC_RADIUS: f64 = 4096.0 * TOLERANCE / 1.1163 - 1e-6;
 
 /// `rounded(bounds, radii)` as a path flattened at `TOLERANCE`: the path kurbo makes of it, each
 /// corner one cubic whose arms are 4/3·tan(π/8) of its radius, built without kurbo's arc
@@ -98,7 +99,7 @@ pub fn rounded_path(bounds: Rect, radii: [f32; 4]) -> BezPath {
     } = shape.radii();
     if [top_left, top_right, bottom_right, bottom_left]
         .iter()
-        .any(|radius| *radius > ONE_CUBIC_RADIUS)
+        .any(|radius| *radius >= ONE_CUBIC_RADIUS)
     {
         return shape.to_path(TOLERANCE);
     }

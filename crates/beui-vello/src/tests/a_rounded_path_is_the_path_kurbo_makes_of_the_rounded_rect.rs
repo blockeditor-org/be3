@@ -12,7 +12,7 @@ fn points(element: PathEl) -> Vec<Point> {
 
 #[test]
 fn a_rounded_path_is_the_path_kurbo_makes_of_the_rounded_rect() {
-    let cases: [([f64; 4], [f32; 4]); 7] = [
+    let cases: [([f64; 4], [f32; 4]); 11] = [
         ([10.0, 20.0, 110.0, 70.0], [8.0; 4]),
         ([0.5, 0.5, 4.5, 4.5], [2.0; 4]),
         ([-3.0, 7.0, 40.0, 9.0], [1.0, 0.0, 30.0, 2.5]),
@@ -21,6 +21,12 @@ fn a_rounded_path_is_the_path_kurbo_makes_of_the_rounded_rect() {
         // A corner kurbo splits into more cubics than one.
         ([0.0, 0.0, 900.0, 900.0], [400.0, 4.0, 4.0, 4.0]),
         ([5.0, 5.0, 25.0, 15.0], [-1.0, 50.0, 3.0, 7.0]),
+        // Either side of the radius kurbo stops drawing a corner as one cubic (366.93).
+        ([0.0, 0.0, 800.0, 800.0], [366.9; 4]),
+        ([0.0, 0.0, 800.0, 800.0], [367.0; 4]),
+        // An inverted rect.
+        ([110.0, 70.0, 10.0, 20.0], [8.0; 4]),
+        ([800.0, 800.0, 0.0, 0.0], [366.9, 2.0, 30.0, 0.0]),
     ];
     for ([x0, y0, x1, y1], radii) in cases {
         let bounds = Rect::new(x0, y0, x1, y1);
