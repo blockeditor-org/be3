@@ -284,6 +284,8 @@ pub trait ServingHost {
     fn ask_phone_layout(&self, app_id: &str, instance: EditorInstanceId, on: bool);
     /// Whether `instance` is to hear it is visible to others (`editor-event.presence`).
     fn presence_wanted(&self, instance: EditorInstanceId) -> bool;
+    /// Makes `instance` visible to its block's others or not, as `presence_wanted` answers.
+    fn want_presence(&self, instance: EditorInstanceId, visible: bool);
     /// Where the person's focus is, as the host has it.
     fn focus(&self) -> Focus;
     /// The shell reported where the person's focus is, which becomes the host's.

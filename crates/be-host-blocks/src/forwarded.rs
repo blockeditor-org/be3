@@ -116,13 +116,22 @@ impl<H: ServingHost + Default> Forwarded<H> {
     /// child asked for its details (`child-details`), a pick from one of its menus a dock or a
     /// placer showed (`menu-pick`), or a block dragged over one of its views (`drag`). Whether it
     /// shows within an editor that presents (`presenting-changed`) is the host's to word: it
-    /// becomes the editor's `presented`. Any other event is the host's to send, and is dropped.
+    /// becomes the editor's `presented`. Whether its block's others see it (`presence`), which
+    /// the root tells it once it shows, is the host's to keep, so an app that restarts hears it
+    /// again.
+    /// Any other event is the host's to send, and is dropped.
     pub fn tell(&mut self, instance: EditorInstanceId, event: EditorEvent) {
         match event {
             // That it shows within an editor that presents, which the root works out as be-host's
             // own UI does: the host words `presenting-changed` from it with its own presenting.
             EditorEvent::PresentingChanged(presented) => {
                 self.serving.set_presented(instance, presented);
+                return;
+            }
+            EditorEvent::Presence(visible) => {
+                self.outside.want_presence(instance, visible);
+                let told = self.serving.set_presence_visible(instance, visible);
+                self.wire.send(told);
                 return;
             }
             EditorEvent::MenuPick(_) => self.serving.note_menu_pick(instance),

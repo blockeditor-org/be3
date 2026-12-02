@@ -328,6 +328,8 @@ impl ServingHost for InstanceHost {
         false
     }
 
+    fn want_presence(&self, _: EditorInstanceId, _: bool) {}
+
     fn focus(&self) -> Focus {
         self.focus.borrow().clone()
     }

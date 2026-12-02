@@ -25,9 +25,9 @@ fn a_peer_on_another_device_sees_the_selection() {
 
     laptop.key("ctrl+Home");
     laptop.key("ctrl+shift+Right");
-    phone.wait("Another person selects \u{201c}brave");
+    phone.wait("description=\"Another person selects \u{201c}brave\u{201d}\"");
     laptop.key("ctrl+shift+Right");
-    phone.wait("Another person selects \u{201c}brave new");
+    phone.wait("description=\"Another person selects \u{201c}brave new\u{201d}\"");
     phone.crop("#text.surface");
     phone.snapshot("a_peer_on_another_device_sees_the_selection");
     phone.close();

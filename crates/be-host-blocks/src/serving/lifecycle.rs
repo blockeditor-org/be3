@@ -24,6 +24,7 @@ impl Serving {
         self.withdraw_all(instance);
         self.forget_closed(instance);
         self.early_shows.remove(&instance);
+        host.want_presence(instance, false);
         let Some(mut blocks) = self.blocks.remove(&instance) else {
             return false;
         };
