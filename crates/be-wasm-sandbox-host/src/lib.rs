@@ -320,9 +320,10 @@ impl Server {
 
     /// What the surface `surface` of the instance with the op `from` shows now in the `width` by
     /// `height` pixels at its top left (what was painted on it, which may be smaller than the
-    /// surface), read back from the GPU as rows of RGBA, with its width and height: the one place a picture leaves the
-    /// GPU, to be kept (a block's thumbnail). It waits for the copy, a few hundred pixels across.
-    /// None without a display, such a surface, or a format it reads.
+    /// surface), read back from the GPU as rows of RGBA, with its width and height: the one
+    /// place a picture leaves the GPU, to be kept (a block's thumbnail). It waits for the copy,
+    /// a few hundred pixels across. None without a display, such a surface, or a format it
+    /// reads, or for a painting over `MAX_PICTURE_SIDE` along a side.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn read_surface(
         &self,

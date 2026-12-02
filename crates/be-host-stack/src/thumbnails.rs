@@ -418,17 +418,7 @@ async fn write(
     // What the thumbnail holds now, its picture as a part already saved, so a new picture with
     // the same bytes seals only its header.
     let kept = match head {
-        Some(head) => {
-            let commit = peer
-                .load_head(thumbnail, head)
-                .await
-                .map_err(|error| error.to_string())?;
-            let stored = peer
-                .load_manifest(&commit.manifest)
-                .await
-                .map_err(|error| error.to_string())?;
-            ThumbnailContent::from_stored(&stored).ok()
-        }
+        Some(head) => holding(peer, thumbnail, head, content.data().len()).await,
         None => None,
     };
     let Some(content) = next_content(kept, content) else {
@@ -437,6 +427,30 @@ async fn write(
     seal(peer, thumbnail, &content, head).await?;
     tasks.sync(peer, shared);
     Ok(())
+}
+
+/// What the thumbnail holds at `head`, its picture a part already saved, when that picture may
+/// be the one about to be written (`length` bytes): read as far as its header first, and its
+/// picture only when it is that long and its commit within `MAX_THUMBNAIL_BYTES`. None when it
+/// cannot be read now (offline, with a head known only from a summary): the picture is then
+/// written whole, through the outbox, as any write is.
+async fn holding(
+    peer: &Peer<Store>,
+    thumbnail: Uuid,
+    head: be_block_commit::CommitId,
+    length: usize,
+) -> Option<ThumbnailContent> {
+    let commit = peer.load_head(thumbnail, head).await.ok()?;
+    if commit.manifest.length() > MAX_THUMBNAIL_BYTES {
+        return None;
+    }
+    let header = peer.load_first_part(&commit.manifest).await.ok()?;
+    let held = ThumbnailContent::from_stored(&header).ok()?;
+    if held.payload_length() != length as u64 {
+        return None;
+    }
+    let stored = peer.load_manifest(&commit.manifest).await.ok()?;
+    ThumbnailContent::from_stored(&stored).ok()
 }
 
 /// What a thumbnail holding `kept` is written as to hold `drawn`: nothing when it holds it
