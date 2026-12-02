@@ -609,17 +609,23 @@ impl Document {
     }
 
     /// Forgets what the document keeps for `window`, which will not open again: what it had
-    /// focused (`keep_focus`), and the focus in it now, which would be kept as its content goes
-    /// (`keep_removed_focus`). A window is kept for while it is closed, as a hidden dock tab's
+    /// focused (`keep_focus`), a focus waiting for its controls (`focus_into_nth`), and the
+    /// focus in it now, which would be kept as its content goes (`keep_removed_focus`). A window is kept for while it is closed, as a hidden dock tab's
     /// view is, built again under the same id with its focus given back; whoever names a window
     /// says when it is gone for good (be-sdk-beui, as a dock tab closes).
     pub fn forget_window(&mut self, window: WindowId) {
         self.windows.kept_focus.remove(&window);
         if self
+            .focus_into
+            .is_some_and(|(root, _, _)| self.contains(root) && self.window_of(root) == window)
+        {
+            self.focus_into = None;
+        }
+        if self
             .focused
             .is_some_and(|node| self.window_of(node) == window)
         {
-            self.set_focused(None);
+            crate::current::run_in(self, |document| document.update_focus(None));
         }
     }
 
