@@ -1994,6 +1994,10 @@ impl input::Guest for Root {
         self.waker.wake();
         Box::pin(async {})
     }
+    /// An action on a node of its tree, which it does not act on yet.
+    fn act(&self, _window: Option<u64>, _request: Vec<u8>) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
 }
 
 impl Root {

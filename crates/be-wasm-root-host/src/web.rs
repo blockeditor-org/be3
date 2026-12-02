@@ -787,6 +787,12 @@ impl Root {
         self.shared.core.borrow_mut().input(window, events)
     }
 
+    /// Hands the root an assistive technology's action on a node of its accessibility tree for
+    /// `window` (`input.act`), in order with `input`.
+    pub fn act(&self, window: Option<u64>, request: Vec<u8>) -> Result<(), String> {
+        self.shared.core.borrow_mut().act(window, request)
+    }
+
     /// Hands the root files dragged over `window` from outside it, in order with `input`.
     pub fn drag_files(
         &self,
