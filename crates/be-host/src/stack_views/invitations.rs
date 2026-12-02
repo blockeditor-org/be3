@@ -1,6 +1,6 @@
-//! The organization's invitations as the host shows them: its Invite member dialog and invite
-//! list (`InviteView`, `InvitationsView`) and a root guest's `core-view` (`InvitationsArea`),
-//! from the block stack's state of them (`Invitations`).
+//! The organization's invitations as be-host's Invite member dialog and invite list show them
+//! (`InviteView`, `InvitationsView`), from the block stack's state of them (`Invitations`,
+//! which also words a root guest's `InvitationsArea`).
 
 use be_block_protocol::InvitationState;
 use be_host_stack::Invite;
@@ -63,40 +63,6 @@ fn row(invite: &Invite) -> InvitationRow {
         link: invite.link.clone().filter(|_| open),
         revocable: open,
         renewable: invite.state == InvitationState::Expired,
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-/// The organization's invitations as a root shows them: listed once `show` asked and the
-/// server answered.
-pub(crate) fn root_area(invitations: &Invitations) -> be_wasm_root_api::InvitationsArea {
-    use be_wasm_root_api::InvitationState as State;
-    let at = |milliseconds: i64| (milliseconds != 0).then_some(milliseconds);
-    be_wasm_root_api::InvitationsArea {
-        listed: invitations.listing && !invitations.busy,
-        rows: invitations
-            .rows
-            .iter()
-            .map(|invite| be_wasm_root_api::InvitationRow {
-                id: invite.id.into_bytes(),
-                state: match invite.state {
-                    InvitationState::Waiting => State::Waiting,
-                    InvitationState::Opened => State::Opened,
-                    InvitationState::Accepted => State::Accepted,
-                    InvitationState::Expired => State::Expired,
-                    InvitationState::Revoked => State::Revoked,
-                },
-                inviter: invite.inviter.clone(),
-                accepter: (!invite.accepter.is_empty()).then(|| invite.accepter.clone()),
-                created: invite.created,
-                opened: at(invite.opened),
-                expires: invite.expires,
-                ended: at(invite.ended),
-                has_link: be_host_core::invitations::has_link(invite),
-            })
-            .collect(),
-        busy: invitations.busy,
-        error: invitations.error.clone().filter(|_| !invitations.inviting),
     }
 }
 

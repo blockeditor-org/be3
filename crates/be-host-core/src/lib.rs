@@ -14,6 +14,7 @@ use be_host_stack::keys;
 use uuid::Uuid;
 
 pub mod contacts;
+pub mod core_view;
 pub mod invitations;
 pub mod members;
 #[cfg(not(target_os = "android"))]

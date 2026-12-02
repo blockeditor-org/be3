@@ -151,7 +151,7 @@ impl Invitations {
 /// Whether an invitation has a link the person can be handed again (`link_of`): one of their
 /// own, still open. A view asks this, never for the link itself.
 #[cfg(not(target_os = "android"))]
-pub fn has_link(invite: &Invite) -> bool {
+fn has_link(invite: &Invite) -> bool {
     open_link(invite).is_some()
 }
 
@@ -164,4 +164,41 @@ fn open_link(invite: &Invite) -> Option<String> {
     )
     .then(|| invite.link.clone())
     .flatten()
+}
+
+/// What a root is shown of it (`be3:stack`'s `core-view`).
+#[cfg(not(target_os = "android"))]
+impl Invitations {
+    /// The organization's self as a root shows them: listed once `show` asked and the
+    /// server answered.
+    pub fn root_area(&self) -> be_wasm_root_api::InvitationsArea {
+        use be_wasm_root_api::InvitationState as State;
+        let at = |milliseconds: i64| (milliseconds != 0).then_some(milliseconds);
+        be_wasm_root_api::InvitationsArea {
+            listed: self.listing && !self.busy,
+            rows: self
+                .rows
+                .iter()
+                .map(|invite| be_wasm_root_api::InvitationRow {
+                    id: invite.id.into_bytes(),
+                    state: match invite.state {
+                        be_block_protocol::InvitationState::Waiting => State::Waiting,
+                        be_block_protocol::InvitationState::Opened => State::Opened,
+                        be_block_protocol::InvitationState::Accepted => State::Accepted,
+                        be_block_protocol::InvitationState::Expired => State::Expired,
+                        be_block_protocol::InvitationState::Revoked => State::Revoked,
+                    },
+                    inviter: invite.inviter.clone(),
+                    accepter: (!invite.accepter.is_empty()).then(|| invite.accepter.clone()),
+                    created: invite.created,
+                    opened: at(invite.opened),
+                    expires: invite.expires,
+                    ended: at(invite.ended),
+                    has_link: has_link(invite),
+                })
+                .collect(),
+            busy: self.busy,
+            error: self.error.clone().filter(|_| !self.inviting),
+        }
+    }
 }
