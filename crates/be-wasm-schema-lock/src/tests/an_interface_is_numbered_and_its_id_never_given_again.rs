@@ -55,6 +55,19 @@ fn an_interface_is_numbered_and_its_id_never_given_again() {
         interface_ids(&both, &shelf).unwrap(),
         [1 << 16 | 1, 1 << 16 | 2, 1 << 16 | 3]
     );
+    // Not numbered yet: a provisional id no numbered interface has, its methods numbered
+    // as the lockfile will number them.
+    let provisional = interface_ids(&Lock::default(), &shelf).unwrap();
+    assert!(provisional.iter().all(|id| id >> 16 >= PROVISIONAL), "{provisional:x?}");
+    assert_eq!(
+        provisional.iter().map(|id| id & 0xffff).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    let named_like_the_entry = interface_of(
+        &syn::parse_str(&SHELF.replace("pub mod shelf", "pub mod interfaces")).unwrap(),
+    )
+    .unwrap();
+    assert!(interface_ids(&both, &named_like_the_entry).is_err());
 
     let desk_alone = lock_of(&[("b.rs", DESK)], &both).unwrap();
     assert_eq!(

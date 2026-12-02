@@ -22331,7 +22331,13 @@ third_party = {
         },
         "name": "heck",
         "platforms": {
+            "android-arm64": {},
+            "linux-arm64": {},
             "linux-x86_64": {},
+            "macos-arm64": {},
+            "macos-x86_64": {},
+            "windows-arm64": {},
+            "windows-x86_64": {},
         },
         "profile_flags": [
             "-Cdebuginfo=0",
