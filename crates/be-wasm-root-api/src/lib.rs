@@ -281,7 +281,7 @@ pub mod host {
 
     /// What the root is shown of the host and its block stack: the stack's view (`stack`), and
     /// what only the host knows, beside it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct HostView {
         /// Which change of it this is, which the next `core` call names as
