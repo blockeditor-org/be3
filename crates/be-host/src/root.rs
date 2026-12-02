@@ -485,6 +485,8 @@ impl RootShell {
                 // rename the block) is in before each pass, as be-host's own frame waits for its
                 // own apps, so which pass takes it in does not depend on how fast their threads
                 // run.
+                // Natively only: the page never waits.
+                #[cfg(not(target_arch = "wasm32"))]
                 if request.clock_stopped {
                     root.finish_app_steps(be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET);
                 }
