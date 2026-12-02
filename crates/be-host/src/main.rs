@@ -750,57 +750,6 @@ fn desk() -> host::Desk<HostCore> {
     DESK.with(|desk| *desk)
 }
 
-/// An invite link being opened. Its code is held across signing in or registering, so the
-/// invitation is there to accept once an account is.
-/// How an invite link being opened shows: whose it is and into what, and whether the account
-/// signed in can join it, or why not.
-fn joining_row(joining: &Joining) -> Option<ui::JoiningRow> {
-    use be_block_protocol::InvitationState;
-    let (organization, inviter) = match (&joining.invitation, &joining.preview) {
-        (Some(invited), _) => (invited.organization_name.clone(), invited.inviter.clone()),
-        (None, Some(preview)) => (preview.organization_name.clone(), preview.inviter.clone()),
-        (None, None) => return None,
-    };
-    // An ended invitation names neither.
-    let (organization, inviter) = match organization.is_empty() {
-        true => ("an organization".to_owned(), "Someone".to_owned()),
-        false => (organization, inviter),
-    };
-    let ended = match joining.preview.as_ref().map(|preview| preview.state) {
-        Some(InvitationState::Accepted) => Some("This invitation was already used."),
-        Some(InvitationState::Expired) => Some("This invitation expired."),
-        Some(InvitationState::Revoked) => Some("This invitation was revoked."),
-        _ => None,
-    };
-    let problem = match (ended, &joining.refused) {
-        (Some(ended), _) => format!("{ended} Ask whoever invited you for a new link."),
-        (None, Some(refused)) => format!(
-            "{} Sign in with another account to accept it.",
-            sentence(refused)
-        ),
-        (None, None) => String::new(),
-    };
-    Some(ui::JoiningRow {
-        organization,
-        inviter,
-        can_join: joining.invitation.is_some() && problem.is_empty(),
-        problem,
-    })
-}
-
-/// A refusal as a sentence: capitalized, with a full stop.
-fn sentence(text: &str) -> String {
-    let mut characters = text.trim().chars();
-    let Some(first) = characters.next() else {
-        return String::new();
-    };
-    let mut sentence: String = first.to_uppercase().chain(characters).collect();
-    if !sentence.ends_with('.') {
-        sentence.push('.');
-    }
-    sentence
-}
-
 #[derive(Clone)]
 enum PendingDestructiveAction {
     ChooseOrganization,
@@ -1592,19 +1541,6 @@ impl HostCore {
             token,
         );
         self.hear_stack();
-    }
-
-    /// The companies `account` belongs to, by name, as the device last listed them.
-    fn companies(&self, account: &SavedAccount) -> Vec<String> {
-        self.stack
-            .workspaces
-            .workspaces(&account.server.url(), account.id)
-            .into_iter()
-            .filter(|organization| {
-                organization.kind == be_block_protocol::OrganizationKind::Company
-            })
-            .map(|organization| organization.name)
-            .collect()
     }
 
     fn open_account(&mut self, mut account: Account, choose_organization: bool) {
@@ -3799,18 +3735,18 @@ impl HostCore {
     }
 
     fn view(&self) -> HostUi {
-        let screen = match (&self.error, self.stack.signed_in, &self.stack.organization) {
-            (Some(_), _, _) => ui::Screen::Error,
-            (None, false, _) => ui::Screen::Accounts,
-            (None, true, _) if self.stack.keys.replacing() => ui::Screen::Recovery,
-            (None, true, _) if self.stack.keys.needs_recovery() => ui::Screen::Recovery,
-            (None, true, _) if self.stack.keys.needs_unlock(self.stack.identity) => {
-                ui::Screen::Unlock
-            }
-            (None, true, None) => ui::Screen::Organizations,
-            (None, true, Some(_)) if self.stack.identity.is_none() => ui::Screen::Unlock,
-            (None, true, Some(_)) if self.choosing_session => ui::Screen::Sessions,
-            (None, true, Some(_)) => ui::Screen::Organization,
+        use be_host_core::core_view::CoreWait;
+        let screen = match self
+            .stack
+            .waits_for(self.error.is_some(), self.choosing_session)
+        {
+            Some(CoreWait::Failure) => ui::Screen::Error,
+            Some(CoreWait::Account) => ui::Screen::Accounts,
+            Some(CoreWait::Recovery) => ui::Screen::Recovery,
+            Some(CoreWait::Unlock) => ui::Screen::Unlock,
+            Some(CoreWait::Organization) => ui::Screen::Organizations,
+            Some(CoreWait::Session) => ui::Screen::Sessions,
+            None => ui::Screen::Organization,
         };
         let be_status = be_host_stack::status();
         let sync = match screen {
@@ -3820,7 +3756,7 @@ impl HostCore {
         let listed = matches!(screen, ui::Screen::Accounts | ui::Screen::Organizations);
         let companies = |account: &SavedAccount| -> Vec<String> {
             match listed {
-                true => self.companies(account),
+                true => self.stack.companies(account),
                 false => Vec::new(),
             }
         };
@@ -3902,7 +3838,17 @@ impl HostCore {
                     .iter()
                     .map(|organization| (organization.id, organization.name.clone()))
                     .collect(),
-                joining: self.stack.joining.as_ref().and_then(joining_row),
+                joining: self
+                    .stack
+                    .joining
+                    .as_ref()
+                    .and_then(Joining::invitation)
+                    .map(|invitation| ui::JoiningRow {
+                        organization: invitation.organization,
+                        inviter: invitation.inviter,
+                        problem: invitation.problem.unwrap_or_default(),
+                        can_join: invitation.can_join,
+                    }),
                 busy: self.stack.pending_organization_request.is_some(),
                 error: self.stack.organization_error.clone(),
                 created: self.stack.organization_created,
@@ -4309,15 +4255,7 @@ fn confirmed_leave(pending: Option<Uuid>, shown: Uuid) -> Option<Uuid> {
 
 /// The leave dialog's view of `block`, named from the host's graph.
 fn leaving_view(block: Uuid) -> ui::LeavingView {
-    let node = be_host_stack::node(block);
-    let name = node
-        .as_ref()
-        .and_then(|node| node.metadata.name())
-        .unwrap_or_else(|| "Untitled".to_owned());
-    let within = node
-        .and_then(|node| node.parent?.block())
-        .and_then(be_host_stack::node)
-        .and_then(|parent| parent.metadata.name());
+    let (name, within) = be_host_core::core_view::named_block(block);
     ui::LeavingView {
         block,
         name,
