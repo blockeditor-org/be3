@@ -2793,11 +2793,13 @@ Each step lands on its own.
                `presenting_a_deck_again_and_again_adds_no_blocks`. An editor closed while it
                presents presents no more (`Embedded::close_editor`); no test closes one, since
                nothing under the root closes a deck while it covers the window. Left: the
-               presented slide is drawn at its own size in the stage (960x560 in 1440x810) where
-               be-host fits it to the stage: the slide's canvas takes the stage's frame and its
-               fit reaches no camera (the frame-taking child's moves, above), so
-               `a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck` stays on be-host's
-               own UI until the child's view comes in its screen request.
+               presented slide is drawn at two thirds of the size be-host draws it at, lower in
+               the stage (its text 107 points wide where be-host's is 161), now that its view
+               reaches it with its screens (`screen-request.view-frame`): its scale is its place
+               over its intrinsic size, and two thirds is 960 over 1440, so the intrinsic size the
+               root reads for the slide's canvas is likely the stage's (1440x810), not the
+               slide's. `a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck` stays on
+               be-host's own UI until that is looked into.
                `typing_after_adding_notes_reaches_the_notes` is a keyboard ask into the notes tab,
                not presenting: it stays with the keyboard group, on be-host's own UI.
              - The desktop's windows (the sixth group), looked at: Super+drag on a window's
@@ -2915,18 +2917,20 @@ Each step lands on its own.
                the card was partly scrolled off its world moved with the clip); its place, view and
                frame content alike, is mapped through where its placer's camera looks
                (`camera::looking`, `PlaceAsk::shown_placement`) in place of the camera telling
-               followers their views. Left: its view reaches it through the root's host
-               (`host.place-content`) and its frame's content in its screen request, which arrive
-               a frame apart whichever is sent first, so its canvas's camera (`view - corner`)
-               flips between two origins as it lays out. With its moves routed to its placer's
-               camera, `fit_on_an_active_child_fits_its_content_in_its_view` and
-               `an_active_child_pans_in_the_frame_its_canvas_pans` pass under the root, but an
-               inner canvas's text reveal (`a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones`)
-               then pans the outer canvas on and on (the reveal starts over each time the Canvas
-               is laid out at a new rect, and the flip lays it out anew each frame), so it still
-               keeps its moves and those two tests run be-host's own UI. The fix is to hand the
-               view and the content in one message: the screen request carrying the view of a
-               child whose camera its root keeps, in place of `place-content` for it.
+               followers their views. Built since: the view and the content come in one message.
+               A screen request carries the view of the world its editor shows
+               (`screen-request.view-frame`), from be-host's runtime (its camera's view) and from
+               the root alike (`Embedded::set_view`: a placed child's view as be-host's camera
+               gives it, on a screen that holds content, and its own camera's), and
+               `editor-event.view-changed` and `host.place-content` are gone; a request that
+               differs from the last only in its view draws only the editors whose view moved. A
+               frame-taking child's moves go to its placer's camera, as be-host's `CameraOwner`
+               sends them. The root's own wire cannot send an editor its host opened an event
+               (`Wire::event` knows only the root's own editors), which is why a view had to come
+               in the request. Under the root:
+               `fit_on_an_active_child_fits_its_content_in_its_view`,
+               `an_active_child_pans_in_the_frame_its_canvas_pans`; the two canvas-in-a-canvas
+               paintings are unchanged.
              - The other groups of 4g7g2d's list (from the keyboard on) are not looked at yet.
            With counterparts (whose paintings need not match be-host's since 4g7g2d): the
            desktop shell, F6 between views, the lock screen on Super+L (4g7g1), the groups
