@@ -7,10 +7,10 @@
 use std::{cell::RefCell, sync::Arc};
 
 use be_lib_stable_hash::HashMap;
-use be_sdk_api::{EditorInstanceId, ParentView, shell_types::ShellMessage};
+use be_sdk_api::{EditorInstanceId, shell_types::ShellMessage};
 use be_sdk_manifest::AppManifest;
 use be_wasm_stack_api::{
-    EditorApp, OpenedEditor, PanMode, RelayedFrames, Shown, ShownBlock, ShownChild, ViewSize,
+    EditorApp, OpenedEditor, RelayedFrames, Shown, ShownBlock, ShownChild, ViewSize,
 };
 use uuid::Uuid;
 
@@ -58,7 +58,9 @@ impl StackEditors {
 impl be_host_stack::instance::Editors for StackEditors {
     fn editor_of(&mut self, shown: &Shown) -> Option<Result<EditorApp, String>> {
         let chosen = self.chosen(shown)?;
-        Some(chosen.map(|(app, editor, _)| editor_app(&app, editor)))
+        // Only the desktop shell's editor shows its windows as a desktop's own, and the stack
+        // opens no desktop.
+        Some(chosen.map(|(app, editor, _)| crate::apps::to_spawn(&app, editor, false)))
     }
 
     fn open_editor(
@@ -101,8 +103,6 @@ impl be_host_stack::instance::Editors for StackEditors {
             return;
         };
         let editor = EditorInstanceId(editor);
-        // The block the shell says has the focus is the person's, as be-host's own.
-        forwarded.shell_focus(editor, &messages);
         // Whether a block's editor presents, which the root shows and its editor is told, and
         // what it copied; the rest only a dialog's placer hears, and the stack runs no dialogs.
         let for_any_editor: Vec<ShellMessage> = messages
@@ -121,6 +121,13 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.opened.remove(&(instance, editor));
     }
 
+    fn let_go(&mut self, instance: u64) {
+        if let Some(mut forwarded) = self.served.remove(&instance) {
+            forwarded.close_all();
+        }
+        self.opened.retain(|(of, _), _| *of != instance);
+    }
+
     fn forward(&mut self, instance: u64, frames: Vec<Vec<u8>>) {
         let Some(forwarded) = self.served.get_mut(&instance) else {
             return;
@@ -132,10 +139,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                 eprintln!(
                     "be-host-stack: the root's instance {instance} broke the app protocol: {why}"
                 );
-                if let Some(mut forwarded) = self.served.remove(&instance) {
-                    forwarded.close_all();
-                }
-                self.opened.retain(|(of, _), _| *of != instance);
+                self.let_go(instance);
             }
         }
     }
@@ -258,29 +262,8 @@ fn editor_of(shown: &ShownBlock) -> Result<(Arc<AppManifest>, Uuid, EditorBlock)
     Ok((app, editor, opened))
 }
 
-/// What the root spawns to run `editor` of `app`.
-fn editor_app(app: &AppManifest, editor: Uuid) -> EditorApp {
-    let manifest = app.editor(editor.into_bytes());
-    EditorApp {
-        app: app.identity.id.clone(),
-        module: app.entry_point.clone(),
-        editor: editor.into_bytes(),
-        name: app.identity.name.clone(),
-        preview: manifest.is_some_and(|editor| editor.views.contains(&ParentView::Preview)),
-        pan_and_zoom: manifest.is_some_and(|editor| editor.capabilities.pan_and_zoom),
-        pan: match manifest.map(|editor| editor.capabilities.pan) {
-            Some(be_sdk_api::PanMode::None) => PanMode::None,
-            Some(be_sdk_api::PanMode::OneFinger) => PanMode::OneFinger,
-            Some(be_sdk_api::PanMode::TwoFinger) | None => PanMode::TwoFinger,
-        },
-        // Only the desktop shell's editor shows its windows as a desktop's own, and the stack
-        // opens no desktop.
-        hosts_windows: false,
-    }
-}
-
-/// What the stack's instance reaches of a host for the editors it serves: the person's focus,
-/// which they share; nothing it would show the person (a link, a file picker, the clipboard),
+/// What the stack's instance reaches of a host for the editors it serves: the focus they set;
+/// nothing it would show the person (a link, a file picker, the clipboard),
 /// which reaches the root only through the root (plans/host_as_platform_adapter.md, 5f).
 #[derive(Default)]
 pub struct InstanceHost {

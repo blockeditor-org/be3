@@ -155,6 +155,19 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                     be_host_base::platform::utc_offset()
                 )))
             }
+            // How many blocks the root, or the editor EDITOR (its instance), asks the stack to
+            // list.
+            ["wanted", "root"] => Ok(Some(format!(
+                "wanted {}",
+                be_host_stack::wanted(be_host_stack::Owner::Root).len()
+            ))),
+            ["wanted", "editor", editor] => {
+                let editor = editor.parse().map_err(|_| "not a number")?;
+                Ok(Some(format!(
+                    "wanted {}",
+                    be_host_stack::wanted(be_host_stack::Owner::Editor(editor)).len()
+                )))
+            }
             ["request"] => {
                 be_host_base::platform::spawn_request(async {
                     REQUESTED.with_borrow_mut(|requested| requested.push("requested".to_owned()));

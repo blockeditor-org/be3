@@ -3328,7 +3328,8 @@ Each step lands on its own.
      stack to the root and on to the host's own capabilities, since the host no longer reads
      the stack.
    - 5g. The root spawns the stack: be-root spawns `be-host-stack-instance` at start with its grants and talks
-     `be3:stack` to it; `be3:root` loses the calls `be3:stack` took; be-host under `--root` runs
+     `be3:stack` to it, telling it of each instance that stopped (`let-go`); `be3:root` loses the
+     calls `be3:stack` took; be-host under `--root` runs
      no block stack, no `HostCore` core and no `Forwarded`, and keeps only the data directory's
      lock and the capabilities. drive's `synced` and `offline` reach the stack through the root.
      decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md is rewritten as

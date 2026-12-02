@@ -41,6 +41,8 @@ pub trait Editors {
     ) -> Option<Result<OpenedEditor, String>>;
     fn tell_shell(&mut self, instance: u64, editor: u64, messages: Vec<u8>);
     fn close_editor(&mut self, instance: u64, editor: u64);
+    /// Lets go of every editor opened in the root's `instance`, which is gone.
+    fn let_go(&mut self, instance: u64);
     fn forward(&mut self, instance: u64, frames: Vec<Vec<u8>>);
     fn show_children(&mut self, instance: u64, editor: u64, view: u64, children: Vec<ShownChild>);
     fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>);
@@ -270,7 +272,8 @@ impl Stack {
         answered
     }
 
-    /// Steps the editors, answering a `forwarded` call waiting with what they sent the apps.
+    /// Steps the editors, answering the `forwarded` calls waiting: the first that is still
+    /// waited for with what they sent the apps, and any after it with nothing, as it was taken.
     /// Whether it answered one.
     fn relay(&self) -> bool {
         let relayed = self.0.editors.borrow_mut().step();
@@ -279,14 +282,14 @@ impl Stack {
         if held.is_empty() {
             return false;
         }
-        let mut forwarding = self.0.forwarding.borrow_mut();
-        while let Some(waiting) = forwarding.pop() {
+        let mut answered = false;
+        for waiting in std::mem::take(&mut *self.0.forwarding.borrow_mut()) {
             match waiting.send(std::mem::take(&mut *held)) {
-                Ok(()) => return true,
+                Ok(()) => answered = true,
                 Err(unanswered) => *held = unanswered,
             }
         }
-        false
+        answered
     }
 
     /// This device's id among its account's devices, which an editor opens with.
@@ -488,6 +491,11 @@ impl stack::Guest for Stack {
 
     fn close_editor(&self, instance: u64, editor: u64) -> LocalFuture<()> {
         self.0.editors.borrow_mut().close_editor(instance, editor);
+        Box::pin(async {})
+    }
+
+    fn let_go(&self, instance: u64) -> LocalFuture<()> {
+        self.0.editors.borrow_mut().let_go(instance);
         Box::pin(async {})
     }
 
