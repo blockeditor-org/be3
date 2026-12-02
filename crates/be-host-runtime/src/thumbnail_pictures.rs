@@ -27,7 +27,8 @@ pub fn pixels_of(png: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(side);
     limits.max_image_height = Some(side);
-    limits.max_alloc = Some(u64::from(side) * u64::from(side) * 8);
+    // Room for the decoder's own buffers beside the picture.
+    limits.max_alloc = Some(u64::from(side) * u64::from(side) * 8 * 10);
     reader.limits(limits);
     let picture = reader.decode().ok()?.into_rgba8();
     let (width, height) = picture.dimensions();

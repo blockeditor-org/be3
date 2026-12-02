@@ -1234,7 +1234,7 @@ fn offer(
 /// that it was not offered yet, and withdraws those the root no longer names: each a copy of
 /// the surface showing the preview view, which the placer's app imports by the image's id.
 fn offer_pictures(
-    root: &Root,
+    root: &mut Root,
     shown: &HashMap<(u64, u64, u64), Vec<be_wasm_root_api::ShownChild>>,
     pictures: &mut HashMap<(u64, u64), Offered>,
 ) {
@@ -1267,8 +1267,15 @@ fn offer_pictures(
             }
         }
     }
+    let forgotten: HashSet<(u64, u64)> = root.take_forgotten_thumbnails().into_iter().collect();
     pictures.retain(|(placer, image), offered| {
-        // A thumbnail offered before the root names it waits a while to be named.
+        // A thumbnail offered before the root names it waits a while to be named, unless the
+        // root let go of it.
+        if forgotten.contains(&(*placer, *image)) && !named.contains(&(*placer, *image)) {
+            root.withdraw(*placer, *image);
+            super::painting::forget_pixels(*image);
+            return false;
+        }
         let kept = named.contains(&(*placer, *image))
             || (!offered.named && offered.unnamed_for < UNNAMED_THUMBNAIL_FRAMES);
         offered.unnamed_for += 1;

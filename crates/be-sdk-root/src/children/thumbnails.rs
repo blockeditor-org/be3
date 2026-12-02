@@ -145,6 +145,20 @@ pub(super) fn raster(size: be_lib_geometry::Vec2) -> f32 {
     THUMBNAIL_PIXELS / size.x.max(size.y).max(1.0)
 }
 
+/// The screen a preview placed as `placement` asks of its editor `editor` while it is drawn as
+/// its thumbnail: its preview view at `raster`, never more than `THUMBNAIL_PIXELS` along a
+/// side, which a rounding up of the raster's pixels could pass and the host would refuse.
+pub(super) fn screen(
+    placement: &be_sdk_api::ChildPlacement,
+    editor: be_sdk_api::EditorInstanceId,
+) -> be_sdk_api::ScreenRequest {
+    let mut screen = super::preview_screen(placement, editor, raster(placement.rect.size()));
+    let most = THUMBNAIL_PIXELS as u32;
+    screen.metrics.pixel_width = screen.metrics.pixel_width.min(most);
+    screen.metrics.pixel_height = screen.metrics.pixel_height.min(most);
+    screen
+}
+
 /// Opens `child`, a block placed as a preview by an editor of the app `placer`: from its kept
 /// thumbnail when the host has a current one, live when its block is open here, else queued to
 /// be drawn.
@@ -496,8 +510,10 @@ fn keep(editor: Weak<Editor>, keep: Keep, wake: std::rc::Rc<dyn Fn()>) {
         )
         .await;
         let kept = matches!(kept, Ok(Ok(_))).then_some(image);
-        if let Some(editor) = editor.upgrade() {
-            kept_as(&editor, kept);
+        let shown = editor.upgrade().is_some_and(|editor| kept_as(&editor, kept));
+        // Placed live meanwhile, or its place went: the picture offered for it shows nowhere.
+        if !shown && let Some(image) = kept {
+            let _ = host::forget_thumbnail(keep.placer, image).await;
         }
         wake();
     });
@@ -506,10 +522,14 @@ fn keep(editor: Weak<Editor>, keep: Keep, wake: std::rc::Rc<dyn Fn()>) {
 /// Ends `editor`'s render, its picture kept as `kept` (or not), for the next settle to show:
 /// only while it still renders, so one placed live meanwhile keeps its editor. One not kept is
 /// remembered, so its block is not drawn again from the same content (`failed`).
-pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) {
+/// Answers whether it still rendered.
+pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) -> bool {
+    if !rendering(editor) {
+        return false;
+    }
     let Thumb::Rendering { stale, source, .. } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
     else {
-        return;
+        return false;
     };
     if kept.is_none()
         && let Shown::Block(block) = &editor.shown
@@ -517,6 +537,7 @@ pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) {
         RENDERS.with_borrow_mut(|renders| renders.failed.insert((block.block, source)));
     }
     *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept };
+    true
 }
 
 /// Whether a render of `block` from its content `source` failed already (it timed out, its

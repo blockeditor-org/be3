@@ -576,11 +576,7 @@ impl Editor {
             .filter(|_| self.draws_preview())
             .map(|ask| match thumbnails::rendering(self) {
                 // Drawn as a thumbnail, at its size.
-                true => preview_screen(
-                    &ask.placement,
-                    editor,
-                    thumbnails::raster(ask.placement.rect.size()),
-                ),
+                true => thumbnails::screen(&ask.placement, editor),
                 false => preview_screen(&ask.placement, editor, ask.raster),
             });
         let mut screens: Vec<ScreenRequest> = main.iter().chain(&preview).cloned().collect();

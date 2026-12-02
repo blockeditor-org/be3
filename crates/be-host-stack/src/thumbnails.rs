@@ -169,14 +169,27 @@ async fn named(
     };
     let summary = match peer.summary(named).await {
         Ok(summary) => summary,
-        // One this account may not read, or that is gone, is no thumbnail of this block's.
-        Err(be_block_client::ClientError::Refused(..)) => return Ok(None),
+        Err(error) if names_none(&error) => return Ok(None),
         Err(error) => return Err(error.to_string()),
     };
     Ok(
         (summary.content_type == THUMBNAIL_TYPE
             && summary.parent == Some(BlockParent::Block(block)))
         .then_some(named),
+    )
+}
+
+/// Whether `error`, from reading the summary of the block a `THUMBNAIL` names, says it is no
+/// thumbnail of this block's: it is gone, or this account may not read it. Any other refusal
+/// (the server busy, its storage failing, a sign-in lapsed) is a check not made.
+pub(crate) fn names_none(error: &be_block_client::ClientError) -> bool {
+    use be_block_protocol::ErrorCode;
+    matches!(
+        error,
+        be_block_client::ClientError::Refused(
+            ErrorCode::BlockNotFound | ErrorCode::PermissionDenied,
+            _
+        )
     )
 }
 
@@ -218,7 +231,31 @@ fn kept_here(peer: &Peer<Store>, block: Uuid, now: Option<&Vec<u8>>) -> Option<K
 }
 
 /// The most nested blocks a current thumbnail's header names.
-const MAX_NESTED: usize = 16;
+pub(crate) const MAX_NESTED: usize = 16;
+
+/// Whether a thumbnail with `header` shows its block's content `now` and each nested block's
+/// content as `source_of` reads it. A header naming more than `MAX_NESTED` is no current one,
+/// and none of them is read: a thumbnail is anyone's who may edit its block to write, and each
+/// is a read of that block's head, which may be a round trip.
+pub(crate) async fn current<F, Read>(
+    header: &ThumbnailHeader,
+    now: Option<&Vec<u8>>,
+    mut source_of: F,
+) -> bool
+where
+    F: FnMut(Uuid) -> Read,
+    Read: std::future::Future<Output = Option<Vec<u8>>>,
+{
+    if now != Some(&header.source) || header.nested.len() > MAX_NESTED {
+        return false;
+    }
+    for nested in &header.nested {
+        if source_of(nested.block).await.as_ref() != Some(&nested.source) {
+            return false;
+        }
+    }
+    true
+}
 
 /// `block`'s kept thumbnail, current while its `source` is `now`.
 async fn kept(
@@ -253,15 +290,10 @@ async fn kept(
         .map_err(|error| error.to_string())?;
     let content = ThumbnailContent::decode(&bytes).map_err(|error| error.to_string())?;
     let header = content.header().clone();
-    // A header naming more nested blocks than a picture is drawn with is no current one:
-    // metadata is anyone's who may edit to write, and each is a read of that block's head.
-    let mut current = now == Some(&header.source) && header.nested.len() <= MAX_NESTED;
-    for nested in &header.nested {
-        if !current {
-            break;
-        }
-        current = source(peer, nested.block).await.ok().flatten() == Some(nested.source.clone());
-    }
+    let current = current(&header, now, |nested| async move {
+        source(peer, nested).await.ok().flatten()
+    })
+    .await;
     Ok(Some(Kept {
         header,
         picture: content.data().to_vec(),

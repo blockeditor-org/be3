@@ -235,6 +235,9 @@ struct Core<G> {
     /// The editors the root closed (`host.close-editor`), by instance and editor, in order,
     /// until taken.
     closed_editors: Vec<(u64, u64)>,
+    /// The kept thumbnails the root let go of (`host.forget-thumbnail`): by its placer instance
+    /// and the image.
+    forgotten_thumbnails: Vec<(u64, u64)>,
     /// What the dialogs the root opened told the shell that their placers' statuses say
     /// (`host.tell-shell`), by instance and editor, each encoded, in order, until taken.
     shell_tells: Vec<(u64, u64, Vec<u8>)>,
@@ -454,6 +457,7 @@ impl<G: Inline> Core<G> {
             placed_contents: Vec::new(),
             assigned_sizes: Vec::new(),
             closed_editors: Vec::new(),
+            forgotten_thumbnails: Vec::new(),
             shell_tells: Vec::new(),
         };
         core.received()?;
@@ -971,6 +975,12 @@ impl<G: Inline> Core<G> {
     /// instance and the editor, in order.
     fn take_closed_editors(&mut self) -> Vec<(u64, u64)> {
         std::mem::take(&mut self.closed_editors)
+    }
+
+    /// The kept thumbnails the root let go of since the last call (`host.forget-thumbnail`): by
+    /// its placer instance and the image.
+    fn take_forgotten_thumbnails(&mut self) -> Vec<(u64, u64)> {
+        std::mem::take(&mut self.forgotten_thumbnails)
     }
 
     /// The sizes the root assigned the host's editors it lays out at an intrinsic size since the
@@ -1601,6 +1611,14 @@ impl<G: Inline> Core<G> {
                 reply,
             }) => {
                 self.closed_editors.push((instance, editor));
+                reply.send(&mut self.connection, &());
+            }
+            embed::Call::Host(embed::host::Call::ForgetThumbnail {
+                placer,
+                image,
+                reply,
+            }) => {
+                self.forgotten_thumbnails.push((placer, image));
                 reply.send(&mut self.connection, &());
             }
             embed::Call::Host(embed::host::Call::AssignSize {

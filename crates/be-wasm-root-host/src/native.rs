@@ -423,6 +423,11 @@ impl Root {
         self.core.take_closed_editors()
     }
 
+    /// The kept thumbnails the root let go of since the last call (`host.forget-thumbnail`).
+    pub fn take_forgotten_thumbnails(&mut self) -> Vec<(u64, u64)> {
+        self.core.take_forgotten_thumbnails()
+    }
+
     /// The sizes the root assigned the host's editors it lays out at an intrinsic size since the
     /// last call (`host.assign-size`): by the root's instance and the editor, in order.
     pub fn take_assigned_sizes(&mut self) -> Vec<(u64, u64, be_wasm_root_api::ViewSize)> {
