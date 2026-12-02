@@ -47,15 +47,12 @@ use be_block_graph::{Access, BlockParent};
 use be_block_input::InputSettings;
 use be_block_protocol::{Organization, OrganizationRole};
 use be_host_base::{host, host_state, notices, panic_guard, performance, platform};
-use be_host_core::{
-    Account, Joining, OrganizationOperation, StackEvent, StackState, contacts, invitations,
-    members, share_link, workspaces,
-};
+use be_host_core::{Account, Joining, OrganizationOperation, StackEvent, StackState, workspaces};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_host_runtime::{BlockOpen, EditorAction};
 #[cfg(target_os = "linux")]
 use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
-use be_host_stack::{accounts, keys, offline_choice};
+use be_host_stack::{accounts, offline_choice};
 use be_sdk_api::{
     AccessLevel, ArtifactAction, BlockCommand, BlockLocation, HostPanel, ShellDialog,
 };
@@ -978,73 +975,12 @@ impl HostCore {
         store: AccountStore,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let client_id = store.client_id()?;
-        let accounts = store.accounts()?;
-        let active = store.active_account()?;
-        let account = active
-            .and_then(|(server, id)| {
-                accounts
-                    .iter()
-                    .find(|account| account.server.key() == server && account.id == id)
-            })
-            .cloned();
-        let signed_in = account.is_some();
-        let identity = match &account {
-            Some(account) => store.identity(account)?,
-            None => None,
-        };
-        let account = account.unwrap_or_else(|| Account {
-            server: ServerLocation::Local,
-            id: Uuid::nil(),
-            email: String::new(),
-            name: String::new(),
-            token: String::new(),
-            last_organization_id: None,
-            authorization: None,
-        });
-        let server_url = account.server.url();
+        let stack = StackState::open(store)?;
         let registry = Rc::new(EditorRegistry::new());
         let editors = compositor::OwnedEditors::install(Rc::clone(&registry), client_id);
         let mut core = Self {
             host_state,
-            stack: StackState {
-                events: Vec::new(),
-                resumed: false,
-                dev_workspace: false,
-                workspaces: workspaces::WorkspaceCache::default(),
-                store,
-                book: accounts::Book::new(accounts),
-                signed_in,
-                add_account_open: false,
-                add_account_generation: 0,
-                organization: None,
-                organizations: Vec::new(),
-                joining: None,
-                organizations_loaded: false,
-                organizations_load_failed: false,
-                organizations_cached: false,
-                pending_organization_request: None,
-                organization_created: 0,
-                organization_error: None,
-                reauth: None,
-                removing_account: None,
-                invitations: invitations::Invitations::default(),
-                agents_open: false,
-                agents: Vec::new(),
-                agent_created: None,
-                contacts: contacts::Contacts::default(),
-                share_links: share_link::ShareLinks::default(),
-                members: members::Members::default(),
-                scheduled_organization_list: false,
-                server_url,
-                account,
-                leaving: None,
-                leave_answers: None,
-                leave_refused: None,
-                pairing_answers: HashMap::new(),
-                pairing_refused: HashMap::new(),
-                keys: keys::KeyState::default(),
-                identity,
-            },
+            stack,
             #[cfg(target_arch = "wasm32")]
             host_files_failed: None,
             #[cfg(target_arch = "wasm32")]

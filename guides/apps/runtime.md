@@ -152,9 +152,11 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `/data`, timers and the sandbox, it serves `be3:stack` (`crates/be-wasm-stack-api`:
   `start` with the account, the staged apps and their type modules' session tags, `stop`,
   which answers once what open blocks held is kept, the `saving` watch, and `core` and
-  `ask-core` for its accounts, which it keeps in its own `/data/accounts.sqlite3` with the
-  `accounts::Book` be-host keeps its own in, apart from be-host's until 5g hands those over,
-  and `make-secret`),
+  `ask-core` and `make-secret`, answered from be-host-core's state, `StackState`, as be-host
+  answers a root from its own, over the accounts it keeps in its own `/data/accounts.sqlite3`,
+  apart from be-host's until 5g hands those over; be-host-stack's `instance::Core` is how the
+  instance reaches that state, which it cannot link, and crates/be-host-stack-instance hands in
+  `be_host_core::instance::InstanceCore`),
   whose `types` `be3:root` shares. The input remapper runs on
   `be_wasm_host::sandbox` (guides/desktop/login_session.md, Input remaps). In
   the browser the same `Server` answers an app from be-wasm-sandbox-host's `web`

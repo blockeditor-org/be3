@@ -62,6 +62,7 @@ write_package_value("be3.cargo", {
                 "//crates/be-block-graph:be-block-graph",
                 "//crates/be-host-base:be-host-base",
                 "//crates/be-host-blocks:be-host-blocks",
+                "//crates/be-host-core:be-host-core",
                 "//crates/be-host-stack:be-host-stack",
                 "//crates/be-type-example-counter:be-type-example-counter",
                 "//crates/be-wasm-guest-abi:be-wasm-guest-abi",
