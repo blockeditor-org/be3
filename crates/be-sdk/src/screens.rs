@@ -48,7 +48,44 @@ pub(crate) struct Screens {
     fitted: HashMap<ScreenId, (u32, u32)>,
     /// The view each editor that pans and zooms through its host's camera was last handed
     /// (`screen-request.view-frame`), so one asked for again unchanged changes nothing.
-    views: HashMap<EditorInstanceId, be_sdk_api::ViewFrame>,
+    views: HandedViews,
+}
+
+/// The view of its world each editor that pans and zooms through its host's camera was last
+/// handed (`screen-request.view-frame`), so one asked for again unchanged is not handed again.
+#[derive(Debug, Default)]
+pub(crate) struct HandedViews(HashMap<EditorInstanceId, be_sdk_api::ViewFrame>);
+
+impl HandedViews {
+    /// The views `requests` carry that their editors (those `open` says are) were not handed
+    /// last, each editor's first, now taken as handed. An editor's requests carry the same view
+    /// and of two that differ the first wins; one with none keeps the view it was last handed.
+    pub(crate) fn changed(
+        &mut self,
+        requests: &[ScreenRequest],
+        open: impl Fn(EditorInstanceId) -> bool,
+    ) -> Vec<(EditorInstanceId, be_sdk_api::ViewFrame)> {
+        let mut changed: Vec<(EditorInstanceId, be_sdk_api::ViewFrame)> = Vec::new();
+        for request in requests {
+            let Some(frame) = &request.view_frame else {
+                continue;
+            };
+            if changed.iter().any(|(instance, _)| *instance == request.instance)
+                || self.0.get(&request.instance) == Some(frame)
+                || !open(request.instance)
+            {
+                continue;
+            }
+            self.0.insert(request.instance, frame.clone());
+            changed.push((request.instance, frame.clone()));
+        }
+        changed
+    }
+
+    /// The editor `instance` closed: opened again, it is handed its view anew.
+    pub(crate) fn forget(&mut self, instance: EditorInstanceId) {
+        self.0.remove(&instance);
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -90,7 +127,7 @@ impl Screens {
             laid_out: HashSet::default(),
             serial: 0,
             fitted: HashMap::default(),
-            views: HashMap::default(),
+            views: HandedViews::default(),
         }
     }
 
@@ -373,6 +410,24 @@ impl Screens {
         }
     }
 
+    /// Hands each editor the view of its world its requests carry
+    /// (`screen-request.view-frame`), once it changed (`HandedViews::changed`). The editors
+    /// handed one.
+    fn hand_views(&mut self, requests: &[ScreenRequest]) -> Vec<EditorInstanceId> {
+        let sessions = &self.sessions;
+        let changed = self
+            .views
+            .changed(requests, |instance| sessions.contains_key(&instance));
+        let mut handed = Vec::new();
+        for (instance, frame) in changed {
+            if let Some(session) = self.sessions.get_mut(&instance) {
+                session.set_view(frame.view, frame.scale);
+                handed.push(instance);
+            }
+        }
+        handed
+    }
+
     fn mark(&mut self, instance: EditorInstanceId) {
         if self.sessions.contains_key(&instance) {
             self.dirty
@@ -495,12 +550,16 @@ impl Screens {
                 if !self.sessions.contains_key(&instance) {
                     return false;
                 }
+                // Its screens may have come first, with its view.
+                let requests = std::mem::take(&mut self.requests);
+                self.hand_views(&requests);
+                self.requests = requests;
                 self.mark(instance);
                 return true;
             }
             Delivery::Close(instance) => {
                 self.sessions.remove(&instance);
-                self.views.remove(&instance);
+                self.views.forget(instance);
                 self.requests.retain(|request| request.instance != instance);
                 self.opened.retain(|request| request.instance != instance);
                 self.anchored
@@ -515,17 +574,15 @@ impl Screens {
                 });
                 // The view of the world each request carries, handed to its editor before the
                 // views are laid out against it.
-                for request in &screens {
-                    let Some(frame) = &request.view_frame else {
-                        continue;
-                    };
-                    if self.views.get(&request.instance) == Some(frame) {
-                        continue;
+                let viewed = self.hand_views(&screens);
+                // A camera's move asks for the same screens with another view: only the editors
+                // whose view moved are drawn again, as their view alone changed.
+                if same_but_views(&self.requests, &screens) {
+                    self.requests = screens;
+                    for instance in viewed {
+                        self.mark(instance);
                     }
-                    if let Some(session) = self.sessions.get_mut(&request.instance) {
-                        session.set_view(frame.view, frame.scale);
-                        self.views.insert(request.instance, frame.clone());
-                    }
+                    return true;
                 }
                 self.requests = screens;
                 self.relayout();
@@ -904,6 +961,20 @@ fn anchored_request(
     }
 }
 
+/// Whether `new` asks for the same screens as `old` but for the views of the world they carry.
+fn same_but_views(old: &[ScreenRequest], new: &[ScreenRequest]) -> bool {
+    old.len() == new.len()
+        && old.iter().zip(new).all(|(old, new)| {
+            ScreenRequest {
+                view_frame: None,
+                ..old.clone()
+            } == ScreenRequest {
+                view_frame: None,
+                ..new.clone()
+            }
+        })
+}
+
 fn opened_window(region: &ShownView, view: ViewId, screen: ScreenId, size: Vec2) -> ScreenRequest {
     let side = |points: f32| match points.is_finite() {
         true => points.clamp(1.0, LARGEST_WINDOW),
@@ -963,3 +1034,6 @@ static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(
 pub(crate) fn seen() -> bool {
     SEEN.load(std::sync::atomic::Ordering::Relaxed)
 }
+
+#[cfg(test)]
+mod tests;
