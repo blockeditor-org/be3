@@ -3322,3 +3322,6 @@ enum ComponentNames {
     One(beui_tree::component::ComponentRecord),
     Many(Vec<beui_tree::component::ComponentRecord>),
 }
+
+#[cfg(test)]
+mod tests;
