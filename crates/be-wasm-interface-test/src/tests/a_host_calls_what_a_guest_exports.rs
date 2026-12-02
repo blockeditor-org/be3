@@ -38,7 +38,8 @@ impl lamp::exports::GuestBulb for Bulb {
 fn a_host_calls_what_a_guest_exports() {
     let guest = Rc::new(Lamp);
     let executor = guest::Executor::new(Box::new(move |resources, started| {
-        lamp::exports::dispatch(&guest, resources, started).unwrap_or(guest::Serve::Done(
+        let mut started = started;
+        lamp::exports::dispatch(&guest, resources, &mut started).unwrap_or(guest::Serve::Done(
             Outcome::Err(be_wasm_ops::OpError::Unsupported),
         ))
     }));

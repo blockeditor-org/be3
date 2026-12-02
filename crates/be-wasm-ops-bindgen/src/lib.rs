@@ -414,7 +414,7 @@ impl Generator {
             bounds.push(quote! { exports::#path::Guest });
             dispatches.push(quote! {
                 if let ::core::option::Option::Some(served) =
-                    exports::#path::dispatch(&guest, resources, started.clone())
+                    exports::#path::dispatch(&guest, resources, &mut started)
                 {
                     return served;
                 }
@@ -474,6 +474,8 @@ impl Generator {
                     let guest = ::std::rc::Rc::new(guest);
                     ::be_wasm_ops::guest::Executor::new(::std::boxed::Box::new(
                         move |resources, started| {
+                            #[allow(unused_mut)]
+                            let mut started = started;
                             #(#dispatches)*
                             ::be_wasm_ops::guest::Serve::Done(::be_wasm_ops::Outcome::Err(
                                 ::be_wasm_ops::OpError::Unsupported,
@@ -1955,7 +1957,7 @@ impl Generator {
             pub fn dispatch<G: Guest>(
                 guest: &::std::rc::Rc<G>,
                 resources: &::be_wasm_ops::guest::Resources<'_>,
-                started: ::be_wasm_ops::Started,
+                started: &mut ::be_wasm_ops::Started,
             ) -> ::core::option::Option<::be_wasm_ops::guest::Serve> {
                 let _ = (guest, resources);
                 match started.method {

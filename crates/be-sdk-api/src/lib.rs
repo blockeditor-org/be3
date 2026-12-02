@@ -5174,10 +5174,11 @@ pub mod editor_app {
     ) -> ops::guest::Executor {
         let guest = std::rc::Rc::new(guest);
         ops::guest::Executor::new(Box::new(move |resources, started| {
-            if let Some(served) = app::exports::dispatch(&guest, resources, started.clone()) {
+            let mut started = started;
+            if let Some(served) = app::exports::dispatch(&guest, resources, &mut started) {
                 return served;
             }
-            debug::paintings::exports::dispatch(&guest, resources, started)
+            debug::paintings::exports::dispatch(&guest, resources, &mut started)
                 .unwrap_or(ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)))
         }))
     }
