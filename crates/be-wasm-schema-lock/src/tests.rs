@@ -45,6 +45,7 @@ mod a_removed_member_is_retired_and_its_id_never_given_again;
 mod a_rename_of_a_frozen_member_is_made_in_the_lockfile;
 mod a_schema_type_has_one_name_in_its_crate;
 mod an_enum_says_whether_it_may_grow;
+mod an_interface_is_numbered_and_its_id_never_given_again;
 mod an_unfrozen_type_takes_any_change;
 mod every_type_says_whether_it_is_frozen;
 mod freezing_records_where_later_members_start;
