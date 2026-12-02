@@ -20,7 +20,6 @@ pub(crate) mod portal;
 pub(crate) mod reactive;
 pub(crate) mod replica;
 pub(crate) mod root;
-pub(crate) mod selectable;
 pub(crate) mod selection;
 pub(crate) mod text;
 pub(crate) mod virtual_list;

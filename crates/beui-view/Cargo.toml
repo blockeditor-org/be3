@@ -17,7 +17,6 @@ beui-core-html = { path = "../beui-core-html" }
 
 [target.'cfg(not(beui_html))'.dependencies]
 beui-core = { path = "../beui-core" }
-be-lib-graphemes = { path = "../be-lib-graphemes" }
 
 [dev-dependencies]
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }

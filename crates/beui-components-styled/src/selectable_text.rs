@@ -3,7 +3,7 @@ use crate::text_area::text_area_geometry;
 use crate::theme::use_theme;
 use beui_components_unstyled::MenuItem;
 use beui_view::actions::Chord;
-use beui_view::components::selectable::{
+use beui_components_unstyled::{
     COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection,
 };
 use beui_view::reactive::NodeId;

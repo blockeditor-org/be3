@@ -1,9 +1,9 @@
 use crate::components::virtual_list::VirtualListProps;
-use crate::core::selection::RowKey;
-use crate::core::selection::RowWatcher;
-use crate::core::selection::SelectableRows;
-use crate::core::selection::register_rows;
-use crate::core::selection::unregister_rows;
+use crate::selection::RowKey;
+use crate::selection::RowWatcher;
+use crate::selection::SelectableRows;
+use crate::selection::register_rows;
+use crate::selection::unregister_rows;
 use crate::reactive::Callback;
 use crate::reactive::ForEachFill;
 use crate::reactive::Get;

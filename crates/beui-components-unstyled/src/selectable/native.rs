@@ -1,26 +1,28 @@
+//! The native `Selectable`: a composition over `Interactive` that draws its own selection over
+//! the text nodes and long lists under it (`beui_view::selection`).
+
 use be_lib_graphemes::word_around;
 use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
-use crate::actions::Chord;
-use crate::components::selectable::SelectableState;
-use crate::core::selection::{
+use beui_view::actions::Chord;
+use beui_view::primitives::*;
+use beui_view::reactive::KeyAt;
+use beui_view::reactive::NodeId;
+use beui_view::reactive::*;
+use beui_view::selection::{
     RowKey, RowWatcher, SelectableRows, SelectionItem, rows_of, scroll_toward, selection_items,
     texts_under,
 };
-use crate::primitives::*;
-use crate::reactive::KeyAt;
-use crate::reactive::NodeId;
-use crate::reactive::*;
-use crate::types::CaretHandle;
-use crate::types::Color;
-use crate::types::KeyPhase;
-use crate::types::{Area, Claim};
-use crate::types::{KeyPress, PointerPress};
-use crate::types::{Pos2, Rect, Vec2};
-use crate::types::{handle_center, toolbar_anchor};
+use beui_view::types::CaretHandle;
+use beui_view::types::Color;
+use beui_view::types::KeyPhase;
+use beui_view::types::{Area, Claim};
+use beui_view::types::{KeyPress, PointerPress};
+use beui_view::types::{Pos2, Rect, Vec2};
+use beui_view::types::{handle_center, toolbar_anchor};
 
 const HANDLE_HIT_RADIUS: f32 = 24.0;
 const END: usize = usize::MAX;
@@ -92,7 +94,7 @@ struct Coverage {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct State(Stored<Inner>);
+pub(super) struct State(Stored<Inner>);
 
 impl Default for State {
     fn default() -> Self {
@@ -612,7 +614,7 @@ impl State {
         }
     }
 
-    pub(crate) fn select_all(&self) {
+    pub(super) fn select_all(&self) {
         let items = self.items();
         let first = items.iter().find_map(|item| match item {
             SelectionItem::Text(text) => Some(Caret::text(*text, 0)),
@@ -640,7 +642,7 @@ impl State {
         self.select(Some(start), Some(end));
     }
 
-    pub(crate) fn selected_text(&self) -> String {
+    pub(super) fn selected_text(&self) -> String {
         let items = self.items();
         let Some(ordered) = self.ordered(&items).filter(|(start, end, ..)| start != end) else {
             return String::new();
@@ -764,7 +766,7 @@ fn key(
     false
 }
 
-pub(crate) fn copy_selection(state: State) {
+pub(super) fn copy_selection(state: State) {
     let text = state.selected_text();
     if !text.is_empty() {
         copy(Clip::text(text));
@@ -899,11 +901,11 @@ fn long_press(state: State, on_toolbar: Callback<Option<Rect>>, press: PointerPr
     show_toolbar(state, on_toolbar);
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn selectable(
-    api: ComponentRef<SelectableState>,
+/// The native body of `Selectable`.
+#[component]
+pub(super) fn NativeSelectable(
     children: Child,
-    state: SelectableState,
+    state: State,
     color: Prop<Color>,
     handle_color: Prop<Color>,
     caret_width: Prop<f32>,
@@ -911,8 +913,6 @@ pub(crate) fn selectable(
     select_all_key: Prop<Option<Chord>>,
     on_toolbar: Callback<Option<Rect>>,
 ) -> NodeId {
-    api.fill(state);
-    let state = state.0;
     state.0.value().region.fill(children);
     let focusable = NodeRef::new();
     let autoscroll = create_signal(false);

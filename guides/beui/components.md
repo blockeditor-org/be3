@@ -14,7 +14,7 @@ Work at the highest layer that can express the change. For a new look on existin
 
 Each crate's `lib.rs` re-exports are the list of what exists. Code outside beui reaches the unstyled pieces that draw nothing (`use_drop_site`, `place_on`, `slots_in`, `Floating`, `PointerLock`, `gestures`, `drag_board`, `Anchored` with a styled surface such as `popover_surface`) through `beui::styled`, and names nothing in `unstyled::` (be-tool-fix-rust-source checks it; decisions/beui_outside_crates_use_only_the_styled_layer.md).
 
-`TextArea`, `TextInput`, `Picture` and `Window` are compositions, the same on both cores; `Selectable` is the one component each core builds its own way ([text.md](text.md#selecting-text)).
+`TextArea`, `TextInput`, `Picture` and `Window` are compositions, the same on both cores; unstyled's `Selectable` is the one component built two ways, picked by `CORE` over the mechanisms in `beui_view::selection` ([text.md](text.md#selecting-text)).
 
 ## Base nodes: traps
 

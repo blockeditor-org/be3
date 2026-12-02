@@ -24,10 +24,8 @@ modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds pre
   them, the order Escape and back visit them, which policy blocks what, presence and lingering
   while a face animates out. It is written once.
 - `Selectable` leaves the base layer (decisions/beui_base_layer_kept_small.md): natively an
-  unstyled composition over `Interactive` (its 969-line native body in
-  `beui-view/src/native/selectable.rs` and `selection.rs` moves), on HTML the browser's
-  selection, picked in unstyled on `CORE`, with a raw "the browser may select this" flag on the
-  HTML core's `Text`.
+  unstyled composition over `Interactive`, on HTML the browser's selection over a region it may
+  select in, picked in unstyled on `CORE`, over the mechanisms in `beui_view::selection`.
 - The shared beui-tests scripts for overlays, dialogs, back and selection pass on both cores
   unchanged.
 - Rough size: native `layer.rs`, `back.rs` and `focus_scope.rs` lose about 500 lines, HTML
@@ -63,5 +61,8 @@ modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds pre
    listeners, `Root` and `use_viewport_size` read the window something is built in. `shown_in` stays on the base
    `Overlay`: Modal, the command palette, the dock dialog and be-sdk-beui's popover draw an
    in-window layer in another window with it.
-4. `Selectable` to unstyled.
+4. `Selectable` to unstyled. Done: `unstyled::Selectable` (`selectable.rs`, `selectable/native.rs`,
+   `selectable/browser.rs`) picks by `CORE`; `beui_view::selection` holds the mechanisms both
+   use, each core answering what it has (the native row registry, `texts_under`,
+   `scroll_toward`; the browser's selected text, select all and selectable region).
 5. Update `guides/beui/overlays.md` and `guides/beui/text.md`'s selection section.

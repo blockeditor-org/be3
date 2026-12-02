@@ -1,7 +1,5 @@
 use be_lib_stable_hash::HashMap;
-use std::any::Any;
 use std::cell::RefCell;
-use std::fmt;
 use std::rc::Rc;
 
 use beui_core::base::offset::OffsetNode;
@@ -13,61 +11,8 @@ use beui_types::{Pos2, Rect};
 use crate::core::nodes::tree_local;
 use beui_core::current::with_document;
 
-trait AnyKey {
-    fn as_any(&self) -> &dyn Any;
-    fn same(&self, other: &dyn Any) -> bool;
-}
+use crate::selection::{Beyond, SelectableRows, SelectionItem};
 
-impl<K: PartialEq + 'static> AnyKey for K {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn same(&self, other: &dyn Any) -> bool {
-        other.downcast_ref::<K>().is_some_and(|other| other == self)
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct RowKey(Rc<dyn AnyKey>);
-
-impl RowKey {
-    pub fn new<K: PartialEq + 'static>(key: K) -> Self {
-        Self(Rc::new(key))
-    }
-
-    pub fn get<K: 'static>(&self) -> Option<&K> {
-        self.0.as_any().downcast_ref::<K>()
-    }
-}
-
-impl PartialEq for RowKey {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same(other.0.as_any())
-    }
-}
-
-impl fmt::Debug for RowKey {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("RowKey")
-    }
-}
-
-pub(crate) trait SelectableRows {
-    fn count(&self) -> usize;
-    fn key_at(&self, index: usize) -> Option<RowKey>;
-    fn index_of(&self, key: &RowKey) -> Option<usize>;
-    fn shown(&self) -> Vec<(RowKey, NodeId)>;
-    fn text(&self, key: &RowKey) -> Option<String>;
-    fn previous_index(&self, key: &RowKey) -> Option<usize>;
-    fn replacement(&self, key: &RowKey, forward: bool) -> Option<(RowKey, bool)>;
-    fn watch(&self, watcher: &Rc<dyn RowWatcher>);
-}
-
-pub(crate) trait RowWatcher {
-    fn row_shown(&self, list: NodeId, row: NodeId, key: RowKey);
-    fn keys_changed(&self, list: NodeId);
-}
 
 type Lists = Rc<RefCell<HashMap<NodeId, Rc<dyn SelectableRows>>>>;
 
@@ -94,12 +39,6 @@ pub(crate) fn unregister_rows(list: NodeId) {
 
 pub(crate) fn rows_of(list: NodeId) -> Option<Rc<dyn SelectableRows>> {
     registry().borrow().get(&list).cloned()
-}
-
-#[derive(Clone)]
-pub(crate) enum SelectionItem {
-    Text(NodeId),
-    Rows(NodeId, Rc<dyn SelectableRows>),
 }
 
 pub(crate) fn selection_items(root: NodeId) -> Vec<SelectionItem> {
@@ -147,11 +86,6 @@ pub(crate) fn texts_under(root: NodeId) -> Vec<NodeId> {
         }
         found
     })
-}
-
-pub(crate) struct Beyond {
-    pub inside: Pos2,
-    pub scrolled: bool,
 }
 
 pub(crate) fn scroll_toward(node: NodeId, pos: Pos2, rate: f32) -> Beyond {
@@ -206,4 +140,15 @@ pub(crate) fn scroll_toward(node: NodeId, pos: Pos2, rate: f32) -> Beyond {
 
 fn edges(rect: Rect) -> (f32, f32) {
     (rect.top(), (rect.bottom() - 1.0).max(rect.top()))
+}
+
+/// The browser's selection: none natively, where `Selectable` draws its own.
+pub(crate) fn browser_selected_text(_region: NodeId) -> String {
+    String::new()
+}
+
+pub(crate) fn browser_select_all(_region: NodeId) {}
+
+pub(crate) fn browser_selection_region(children: NodeId) -> NodeId {
+    children
 }

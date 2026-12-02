@@ -1,26 +1,48 @@
-use crate::actions::Chord;
-use crate::reactive::component;
-use crate::reactive::{Callback, Child, ComponentRef, NodeId, Prop};
-use crate::types::{Color, Key, Rect};
+//! `Selectable`: text in it can be selected and copied. Natively the selection is drawn here,
+//! over the text nodes and long lists under it (`native`); on the web it is the browser's own,
+//! over a region the browser may select in (`browser`). Picked by `CORE`.
+
+mod browser;
+mod native;
+
+use beui_view::actions::Chord;
+use beui_view::reactive::{component, view};
+use beui_view::reactive::{Callback, Child, ComponentRef, NodeId, Prop};
+use beui_view::types::{Color, Key, Rect};
+use beui_view::{CORE, Core};
 
 pub const COPY_KEY: Chord = Chord::ctrl(Key::C);
 pub const SELECT_ALL_KEY: Chord = Chord::ctrl(Key::A);
 
+/// A `Selectable`'s selection: what is selected, and asking it to select everything.
 #[derive(Clone, Copy, Default)]
-pub struct SelectableState(pub(crate) crate::core::selectable::State);
+pub struct SelectableState {
+    native: native::State,
+    browser: browser::State,
+}
 
 impl SelectableState {
     pub fn selected_text(&self) -> String {
-        self.0.selected_text()
+        match CORE {
+            Core::Native => self.native.selected_text(),
+            Core::Html => self.browser.selected_text(),
+        }
     }
 
     pub fn select_all(&self) {
-        self.0.select_all();
+        match CORE {
+            Core::Native => self.native.select_all(),
+            Core::Html => self.browser.select_all(),
+        }
     }
 }
 
+/// Puts what `state` has selected on the clipboard, if anything.
 pub fn copy_selection(state: SelectableState) {
-    crate::core::selectable::copy_selection(state.0);
+    match CORE {
+        Core::Native => native::copy_selection(state.native),
+        Core::Html => browser::copy_selection(state.browser),
+    }
 }
 
 #[component]
@@ -35,15 +57,20 @@ pub fn Selectable(
     #[prop(default = Some(SELECT_ALL_KEY))] select_all_key: Prop<Option<Chord>>,
     on_toolbar: Callback<Option<Rect>>,
 ) -> NodeId {
-    crate::core::selectable::selectable(
-        api,
-        children,
-        state,
-        color,
-        handle_color,
-        caret_width,
-        copy_key,
-        select_all_key,
-        on_toolbar,
-    )
+    api.fill(state);
+    match CORE {
+        Core::Native => view! {
+            <native::NativeSelectable
+                children
+                state={state.native}
+                color
+                handle_color
+                caret_width
+                copy_key
+                select_all_key
+                on_toolbar
+            />
+        },
+        Core::Html => browser::selectable(children, state.browser, copy_key, select_all_key),
+    }
 }
