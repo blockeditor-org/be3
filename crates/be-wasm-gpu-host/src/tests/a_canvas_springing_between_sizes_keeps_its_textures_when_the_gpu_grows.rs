@@ -21,6 +21,11 @@ fn a_canvas_springing_between_sizes_keeps_its_textures_when_the_gpu_grows() {
             gpu.resize(context, width, 639);
             let texture = current(&mut gpu, context);
             assert!(texture.width() >= width && texture.height() >= 639);
+            assert_eq!(
+                gpu.age(context),
+                0,
+                "a texture kept across a resize holds the old size's frame, so it is drawn whole"
+            );
             gpu.present(context, None);
             assert_eq!(gpu.presented_surface(0).map(|shown| shown.canvas), Some((width, 639)));
         }
