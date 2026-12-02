@@ -545,6 +545,13 @@ impl Root {
         }
     }
 
+    /// Whether what the host sent since the root's last frame (answers, relayed frames) waits
+    /// for the root to be stepped with it: be-host steps it again in the same host frame
+    /// (`RootShell::frame`), so the answer to an app's call reaches the app in the frame it asked.
+    pub fn owes_host_step(&self) -> bool {
+        self.core.owes_host_step()
+    }
+
     /// What the surface `surface` of the instance the root spawned with the op `instance` shows,
     /// as the root's layer list names it (be-lib-layers' `Surface::Screen` or `Anchored`, whose
     /// `instance` is that instance's `instance` resource's op): the texture it presented last to
