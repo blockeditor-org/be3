@@ -34,7 +34,6 @@ mod surfaces;
 mod ui;
 #[cfg(target_arch = "wasm32")]
 mod web_push;
-mod workspaces;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -53,6 +52,7 @@ use be_block_graph::{Access, BlockParent};
 use be_block_input::InputSettings;
 use be_block_protocol::{Organization, OrganizationRole};
 use be_host_base::{host, host_state, notices, panic_guard, performance, platform};
+use be_host_core::{AccountForm, NO_SERVER, workspaces};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_host_runtime::{BlockOpen, EditorAction};
 #[cfg(target_os = "linux")]
@@ -72,7 +72,7 @@ use invite_link::InviteLink;
 use local_settings::SettingsSync;
 use root_settings::RootSettings;
 use surfaces::SurfaceId;
-use ui::{AccountForm, ErrorAction, HostUi, HostUiStore, UiCommand};
+use ui::{ErrorAction, HostUi, HostUiStore, UiCommand};
 use uuid::Uuid;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -5228,7 +5228,3 @@ mod tests;
 #[cfg(target_arch = "wasm32")]
 const STORAGE_NOT_KEPT: &str = "This browser did not agree to keep this site's data, so it may \
     delete your local account and everything in it when it runs short of space.";
-
-/// What a local account says when asked for contacts or a share link, which need a server.
-pub(crate) const NO_SERVER: &str = "This account is kept on this device only, with no server, so it has no contacts and opens \
-     no share links.";

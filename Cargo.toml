@@ -112,6 +112,7 @@ members = [
     "crates/be-host-stack-guest-testing",
     "crates/be-host-stack-instance",
     "crates/be-host-blocks",
+    "crates/be-host-core",
     "crates/be-host-testing",
     "crates/be-sdk-beui",
     "crates/be-sdk-database",
