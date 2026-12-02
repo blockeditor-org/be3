@@ -20,5 +20,7 @@ be_wasm_ops_bindgen::generate!({
 
 pub use stack::{Account, CoreCommand, CoreView, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, BrowserSignIn, NewAccount, SavingState, ServerAccount, SigningIn, SyncState,
+    AccountRow, BrowserSignIn, EditorApp, NewAccount, OpenedEditor, OpenedIn, PanMode,
+    PreviewPicture, RelayedFrames, SavingState, ServerAccount, Shown, ShownBlock, ShownChild,
+    ShownDialog, ShownPreview, SigningIn, SyncState, ViewSize,
 };
