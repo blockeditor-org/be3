@@ -1,27 +1,1162 @@
-//! The block stack's API (plans/host_as_platform_adapter.md, step 5d3): the WIT world
-//! `be3:stack/stack-instance` and the Rust generated from it. The stack's instance
-//! (crates/be-host-stack-instance) exports `stack`, which its spawner, the root guest, calls;
-//! `be3:root` uses its types: saving, the core's view and commands and the secrets it makes, and
-//! the editors it opens.
+//! The block stack's API (plans/host_as_platform_adapter.md, step 5d3), defined in Rust
+//! (`#[interface]`, plans/unified_serialization.md step 4). The stack's instance
+//! (crates/be-host-stack-instance) exports `stack`, which its spawner, the root guest, calls through
+//! `stack::embed`; `be3:root` uses its `types`: saving, the core's view and commands and the
+//! secrets it makes, and the editors it opens.
+//!
+//! Its enums are closed: the stack's instance, the root guest and the host that runs them are
+//! one build, staged together, so none hears a case it does not know.
 
 pub use be_wasm_ops as ops;
 
-be_wasm_ops_bindgen::generate!({
-    path: "wit",
-    world: "stack-instance",
-    deps: ["../be-wasm-ops/wit"],
-    with: {
-        "uuid": [u8; 16],
-        "hash": [u8; 32],
-        "password": ::be_wasm_password::Password,
-    },
-    encodings: {"uuid": ::be_wasm_ops::wire::Bytes, "hash": ::be_wasm_ops::wire::Bytes},
-    copy: ["uuid", "hash"],
-    default: [
-        "agents-area", "contacts-area", "recovery-area", "unlock-area", "core-view", "share-links-area", "invitations-area", "members-area", "organizations-area", "organizations-listed",
-    ],
-    secret: ["password"],
-});
+/// What the stack says of itself and of the editors it opens in apps the root spawned, defined
+/// here once: `be3:root` passes it on to the root, until the root hears it from the stack itself
+/// (plans/host_as_platform_adapter.md, 5g).
+pub mod types {
+    use be_wasm_schema::Schema;
+    use be_wasm_ops::ids::AccountId;
+    use be_wasm_ops::ids::BlockId;
+    use be_wasm_ops::ids::OrganizationId;
+    use be_wasm_ops::ids::Uuid;
+
+    /// How the block stack's sync stands.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum SyncState {
+        /// Everything is saved and sent.
+        Saved,
+        /// It is connecting to its server.
+        Connecting,
+        /// It is sending and receiving changes.
+        Syncing,
+        /// It is offline, with this many changes waiting to be sent.
+        Offline(u32),
+        /// It stopped syncing, for this reason, in words for the person.
+        Failed(String),
+    }
+
+    /// Whether the person's changes are saved: what the root shows while they
+    /// are not, and when saving takes long (the slow save's toast). It changes
+    /// at the rate the person types, so it is a watch of its own rather than a
+    /// field of anything slower.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SavingState {
+        /// Which change of it this is, which the next `saving` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// Whether some change is not saved to this device yet.
+        pub unsaved: bool,
+        /// Counts the saves finished so far: a save that finishes while others
+        /// are still unsaved still moves it, so a wait for saving starts afresh.
+        pub saves: u64,
+        /// How many saved changes are not sent to the server yet; a host with
+        /// more says as many as fit.
+        pub unsent: u32,
+        /// How the block stack's sync with its server stands.
+        pub sync: SyncState,
+    }
+
+    /// A password or other secret as the person typed it: its bytes, which the host zeroes once
+    /// used (be-wasm-password's `Password`, never printed).
+    pub type Password = be_wasm_password::Password;
+
+    /// An account this device keeps, which the person can open.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AccountRow {
+        /// The stack's name for it, which `core-command`s name it by.
+        pub key: String,
+        pub name: String,
+        pub email: String,
+        /// Its server's address, or none for an account kept on this device
+        /// alone, whose blocks go when it is removed.
+        pub server: Option<String>,
+        /// Whether it remembers the organization it was in last, which opening
+        /// it goes back to.
+        pub has_last_organization: bool,
+        /// Whether it is the account open now.
+        pub current: bool,
+        /// The organizations it belongs to, by name.
+        pub organizations: Vec<String>,
+    }
+
+    /// A sign-in the person finishes in their browser.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct BrowserSignIn {
+        /// The page the person signs in on.
+        pub url: String,
+        /// The code that page asks for, which the root shows.
+        pub code: String,
+    }
+
+    /// Adding an account, while the stack is at it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SigningIn {
+        /// The browser sign-in, once the server gave one.
+        pub browser: Option<BrowserSignIn>,
+    }
+
+    /// A new account on the server at `url`, which the person signs in to in
+    /// their browser.
+    #[derive(Debug, Schema)]
+    #[schema(unfrozen)]
+    pub struct ServerAccount {
+        pub url: String,
+        /// The gateway token the server's address needs, if it needs one: a
+        /// secret, zeroed once the stack decoded it.
+        pub gateway: Option<Password>,
+    }
+
+    /// Where a new account is kept.
+    #[derive(Debug, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum NewAccount {
+        /// On this device alone, under this name.
+        Local(String),
+        /// On a server.
+        Server(ServerAccount),
+    }
+
+    /// Why the server refused a change, which the root words for the person.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Refusal {
+        /// It would go over a limit.
+        OverQuota,
+        /// The server could not take it as it is.
+        Invalid,
+        /// The person's organization does not allow it.
+        Policy,
+        /// The person may not make it there.
+        NotPermitted,
+        /// The server would not say why.
+        Unexplained,
+    }
+
+    /// Why a block's changes were set aside rather than sent, when it was not
+    /// that the person lost access to it.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum SetAside {
+        /// The server refused them.
+        Refused(Refusal),
+        /// They were locked offline with a key someone who lost access to the
+        /// block may hold: only discarding them lets the person edit it again.
+        KeyOutdated,
+        /// They may have been locked with such a key, and the server kept back
+        /// who may see the block now, so they could not be locked again:
+        /// restoring them once it serves that sends them.
+        Withheld,
+        /// They were locked offline under a folder the block is not really
+        /// in: only discarding them lets the person edit it again.
+        Misplaced,
+    }
+
+    /// A block whose changes made on this device could not be sent, which
+    /// stay until the person restores or discards them.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct UnsentEdit {
+        pub block: BlockId,
+        /// The block's name, if it has one.
+        pub name: Option<String>,
+        /// Whether the person may edit it again, so restoring sends them.
+        pub offerable: bool,
+        /// Why they were set aside, or none when access to it was lost.
+        pub aside: Option<SetAside>,
+        /// How many of its changes on this device never became a commit; a
+        /// host with more says as many as fit.
+        pub kept_edits: u32,
+    }
+
+    /// What the block stack waits for the person to do before it opens an
+    /// organization's blocks. A host adds its own waits: for the person to
+    /// choose a session, and to decide what to do after it failed
+    /// (`be3:root`'s `host-view`).
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum CoreWait {
+        /// Open or add an account.
+        Account,
+        /// Choose, join or create an organization.
+        Organization,
+        /// Write down the account's recovery phrase and confirm some of its
+        /// words, which it needs before its keys are kept.
+        Recovery,
+        /// Unlock the account's keys on this device: with the recovery phrase,
+        /// or by pairing with a device that holds them.
+        Unlock,
+    }
+
+    /// An organization the account belongs to.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct OrganizationRow {
+        pub id: OrganizationId,
+        pub name: String,
+    }
+
+    /// Whether the account's organizations are listed yet.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum OrganizationsListed {
+        /// Asked of the server, not answered yet.
+        #[default]
+        Loading,
+        /// The organizations, as the server answered.
+        Loaded(Vec<OrganizationRow>),
+        /// The server could not list them, which `reload-organizations` asks
+        /// again.
+        Failed,
+    }
+
+    /// An invitation into an organization, opened from its link.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Invitation {
+        /// The organization's name.
+        pub organization: String,
+        /// Who invited the person, as their card says.
+        pub inviter: String,
+        /// Why this account cannot take it (already a member, say), or why
+        /// nobody can (it expired), in words; none while it can be joined.
+        pub problem: Option<String>,
+        /// Whether the account open may join it now.
+        pub can_join: bool,
+    }
+
+    /// The account's organizations, and joining or creating one.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct OrganizationsArea {
+        pub listed: OrganizationsListed,
+        /// The invitation opened, until it is joined or put aside.
+        pub joining: Option<Invitation>,
+        /// Whether joining, creating or listing is under way.
+        pub busy: bool,
+        /// Why joining, creating or listing failed last, in words.
+        pub error: Option<String>,
+    }
+
+    /// An account whose sign-in ended, which the person signs in to again.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Reauthenticating {
+        /// The account's key, which `forget-account` names it by.
+        pub key: String,
+        pub name: String,
+        /// Whether its sign-in is under way.
+        pub busy: bool,
+        /// Why signing in again failed, in words.
+        pub error: Option<String>,
+    }
+
+    /// How an invitation into the organization stands.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum InvitationState {
+        /// Made, not opened yet.
+        Waiting,
+        /// Opened by someone, not accepted yet.
+        Opened,
+        Accepted,
+        Expired,
+        Revoked,
+    }
+
+    /// An invitation into the organization, without its link, a secret that
+    /// `invitation-link` hands over.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct InvitationRow {
+        pub id: Uuid,
+        pub state: InvitationState,
+        /// Who made it.
+        pub inviter: String,
+        /// Who accepted it, once someone did.
+        pub accepter: Option<String>,
+        /// When it was made, opened, expires and ended (accepted or revoked),
+        /// in milliseconds since the Unix epoch.
+        pub created: i64,
+        pub opened: Option<i64>,
+        pub expires: i64,
+        pub ended: Option<i64>,
+        /// Whether its link can be had again (one of the person's own, still
+        /// open).
+        pub has_link: bool,
+    }
+
+    /// The organization's invitations, once the root asked for them.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct InvitationsArea {
+        /// Whether they are listed yet since `list-invitations` last asked.
+        pub listed: bool,
+        pub rows: Vec<InvitationRow>,
+        /// Whether inviting, listing or revoking is under way.
+        pub busy: bool,
+        /// Why it failed last, in words.
+        pub error: Option<String>,
+    }
+
+    /// What a member of the organization may do there.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum MemberRole {
+        Administrator,
+        Editor,
+        /// Holds only grants made through share links.
+        Guest,
+    }
+
+    /// A member of the organization.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct MemberRow {
+        pub account: AccountId,
+        /// Their name, or their email when they gave none.
+        pub name: String,
+        pub email: String,
+        pub role: MemberRole,
+        /// Whether it is the person themselves.
+        pub me: bool,
+        /// Whether it is an agent some member made.
+        pub agent: bool,
+        /// Whether the server added them on its own, no record in the
+        /// organization's log signing them in.
+        pub unsigned: bool,
+    }
+
+    /// The organization's members, once the root asked for them.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct MembersArea {
+        /// Whether they are listed yet since `list-members` last asked.
+        pub listed: bool,
+        pub members: Vec<MemberRow>,
+        /// Whether listing, a role's change or a removal is under way.
+        pub busy: bool,
+        pub error: Option<String>,
+    }
+
+    /// An agent of the organization's: an account a program signs in as.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AgentRow {
+        pub account: AccountId,
+        pub name: String,
+    }
+
+    /// The organization's agents, once the root asked for them.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AgentsArea {
+        /// Whether they are listed yet since `list-agents` last asked.
+        pub listed: bool,
+        pub agents: Vec<AgentRow>,
+        /// Whether listing, making or removing one is under way.
+        pub busy: bool,
+        pub error: Option<String>,
+    }
+
+    /// What a program signs in to a new agent with: handed over once, as it
+    /// is made.
+    #[derive(Debug, Schema)]
+    #[schema(unfrozen)]
+    pub struct AgentCredentials {
+        pub name: String,
+        /// What a program reads from BE3_AGENT_CREDENTIALS, as the host's
+        /// block stack encodes it (`AgentCredentials::bundle`), with the
+        /// token it signs in with: a secret the root only shows and copies.
+        pub bundle: Password,
+        /// The same for an agent whose proxy supplies its token, which it
+        /// leaves out.
+        pub proxy_bundle: Password,
+        /// The Authorization header that proxy adds in its place.
+        pub proxy_header: Password,
+    }
+
+    /// A member's new role.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct RoleChange {
+        pub account: AccountId,
+        pub role: MemberRole,
+    }
+
+    /// Who someone is, as their card says.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ContactCard {
+        pub name: String,
+        pub email: String,
+    }
+
+    /// How the server's record of a contact differed from the one this
+    /// device kept.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ContactMismatch {
+        /// An older record, as a server bringing back a replaced key would
+        /// serve.
+        Older,
+        /// One that does not open: changed, or sealed under a recovery phrase
+        /// this account took on another device, which this one needs too.
+        Unreadable,
+    }
+
+    /// A contact: someone the person shares with directly.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ContactRow {
+        pub account: AccountId,
+        pub name: String,
+        pub email: String,
+        /// Whether this device holds their key.
+        pub verified: bool,
+        pub mismatch: Option<ContactMismatch>,
+    }
+
+    /// The person's contacts, and connecting with someone by a contact link.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ContactsArea {
+        pub contacts: Vec<ContactRow>,
+        /// Who the contact link opened is from, while the person is asked to
+        /// connect with them.
+        pub offered: Option<ContactCard>,
+        /// Who the person just connected with.
+        pub connected: Option<ContactCard>,
+        /// Whether making, opening or accepting a link is under way.
+        pub busy: bool,
+        pub error: Option<String>,
+    }
+
+    /// What a share link lets the person do with what it shares.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ShareAccess {
+        View,
+        Edit,
+        /// Join it while someone hosts it.
+        Join,
+    }
+
+    /// What a share link opens: the block's name (its maker's words, sealed
+    /// with the link's code), its organization, what it lets the person do,
+    /// and whether they join the organization as a guest. The name is
+    /// untrusted text from whoever made the link: the root shows it as plain
+    /// text only, on one line and cut short, never as markup or a link.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SharePreview {
+        pub name: String,
+        pub organization: String,
+        pub access: ShareAccess,
+        pub guest: bool,
+    }
+
+    /// Opening a share link someone sent.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShareLinksArea {
+        /// What the link opened would share, while the person is asked.
+        pub offered: Option<SharePreview>,
+        /// What it shared, once accepted.
+        pub opened: Option<SharePreview>,
+        pub busy: bool,
+        pub error: Option<String>,
+    }
+
+    /// A block an editor asked to leave, which the host asks the person to
+    /// confirm: named from the host's graph, never from what the editor says.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Leaving {
+        pub block: BlockId,
+        pub name: String,
+        /// The name of the block it sits in, when it sits in one.
+        pub within: Option<String>,
+        /// Whether leaving is under way.
+        pub busy: bool,
+        /// Why leaving was refused (it needs the server), in words.
+        pub refused: Option<String>,
+    }
+
+    /// The account's recovery phrase, while the person writes it down: its
+    /// words themselves are a secret `make-secret`'s `recovery-phrase` hands
+    /// over.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct RecoveryArea {
+        /// How many words the phrase has.
+        pub words: u32,
+        /// The positions, from 1, of the words the person types back to show
+        /// they wrote it down.
+        pub checked: Vec<u32>,
+        /// Whether a new phrase replaces one the account had.
+        pub replacing: bool,
+        pub busy: bool,
+        pub error: Option<String>,
+    }
+
+    /// Unlocking the account's keys on this device.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct UnlockArea {
+        /// The account's name, which a device it pairs with shows.
+        pub account: String,
+        /// Whether a pairing code is out, waiting for a device to approve it
+        /// (the code itself is `make-secret`'s `pairing-code`).
+        pub pairing: bool,
+        pub error: Option<String>,
+    }
+
+    /// Another device asking to pair, which shows a code its person types
+    /// here to approve it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PairingRequest {
+        /// The host's number for the request.
+        pub id: u64,
+        /// The device, as it names itself: its own untrusted words. Approving
+        /// rests on the code alone, so a root never presents the name as
+        /// verified.
+        pub device: String,
+        /// Why approving it was refused (it needs the server), in words.
+        pub refused: Option<String>,
+    }
+
+    /// Approving a pairing request with the code its device shows: a secret.
+    #[derive(Debug, Schema)]
+    #[schema(unfrozen)]
+    pub struct PairingApproval {
+        pub id: u64,
+        pub code: Password,
+    }
+
+    /// A secret the host hands the person once, as the answer to the command
+    /// that made it, never in `core-view`: the root holds it only while it
+    /// shows it.
+    #[derive(Debug, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum CoreSecret {
+        /// A link whoever holds it may use: an invitation's, or a contact
+        /// link.
+        Link(Password),
+        /// A new agent's credentials.
+        Agent(AgentCredentials),
+        /// The account's recovery phrase, its words separated by spaces.
+        Phrase(Password),
+        /// A pairing code, which a device holding the account's keys
+        /// approves.
+        Code(Password),
+    }
+
+    /// What the block stack shows the person, a field per area, each the
+    /// plain data its area shows; the root words it, and holds what is open
+    /// and what is being asked itself. It changes at the rate its slowest
+    /// areas do; saving, which is fast, is `saving`.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct CoreView {
+        /// Which change of it this is, which the next `core` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// The blocks whose changes could not be sent, oldest first.
+        pub unsent: Vec<UnsentEdit>,
+        /// What the block stack waits for the person to do, which the root
+        /// shows its area for; none once an organization's blocks are open.
+        pub waits_for: Option<CoreWait>,
+        /// The accounts this device keeps.
+        pub accounts: Vec<AccountRow>,
+        /// Adding an account, while the stack is at it.
+        pub signing_in: Option<SigningIn>,
+        /// Why adding, opening or removing an account failed last, in words,
+        /// until the next attempt.
+        pub account_error: Option<String>,
+        /// The account's organizations.
+        pub organizations: OrganizationsArea,
+        /// An account whose sign-in ended, while the host asks the person to
+        /// sign in to it again.
+        pub reauthenticating: Option<Reauthenticating>,
+        /// The organization's invitations.
+        pub invitations: InvitationsArea,
+        /// The organization's members.
+        pub members: MembersArea,
+        /// The organization's agents.
+        pub agents: AgentsArea,
+        /// The person's contacts.
+        pub contacts: ContactsArea,
+        /// Opening a share link.
+        pub share_links: ShareLinksArea,
+        /// A block an editor asked to leave, while the host asks to confirm.
+        pub leaving: Option<Leaving>,
+        /// The recovery phrase, while it is written down.
+        pub recovery: RecoveryArea,
+        /// Unlocking the account's keys on this device.
+        pub unlock: UnlockArea,
+        /// Other devices asking to pair with this one, oldest first.
+        pub pairing: Vec<PairingRequest>,
+        /// The organization whose blocks are open, by name, while one is. Who
+        /// is signed in is the account of `accounts` that is `current`.
+        pub organization: Option<String>,
+        /// Whether the organization is a company's, whose members it invites,
+        /// rather than the person's own.
+        pub company: bool,
+        /// Whether the account is a local one, with no server: it has no
+        /// contacts and opens no share links.
+        pub local: bool,
+        /// Whether the person administers the organization: its members and
+        /// invitations.
+        pub administrator: bool,
+        /// Why the organization's escrow key is not to be trusted yet, while
+        /// it is not: the host's own reason, in its words, which the root
+        /// shows as it is.
+        pub escrow_warning: Option<String>,
+        /// The server this build signs in to unless the person names another,
+        /// which adding an account offers first.
+        pub default_server: Option<DefaultServer>,
+    }
+
+    /// The server a build signs in to unless the person names another.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DefaultServer {
+        /// Its name, in words.
+        pub name: String,
+        /// Its address.
+        pub url: String,
+        /// Whether signing in needs a gateway token.
+        pub gateway_required: bool,
+    }
+
+    /// What the person asked of the block stack, a case per area's request.
+    #[derive(Debug, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum CoreCommand {
+        /// Send a block's unsent changes again.
+        RestoreUnsent(BlockId),
+        /// Drop a block's unsent changes for good, which the root asks the
+        /// person to confirm first.
+        DiscardUnsent(BlockId),
+        /// Open the account of this key, in the organization it was in last.
+        OpenAccount(String),
+        /// Open the account of this key, choosing its organization afresh.
+        ChooseOrganization(String),
+        /// Sign out of the account of this key and forget it on this device;
+        /// one kept on this device alone takes its blocks with it, which the
+        /// root asks the person to confirm first.
+        ForgetAccount(String),
+        /// Add an account, which `signing-in` shows until it is added or
+        /// fails, unless one is being added already.
+        AddAccount(NewAccount),
+        /// Ask the server now whether the browser sign-in finished, rather
+        /// than at its next turn.
+        CheckSignIn,
+        /// Stop adding an account, and forget why the last attempt failed.
+        CancelSignIn,
+        /// Leave the account open for the accounts, keeping it on this device.
+        SwitchAccount,
+        /// List the account's organizations again.
+        ReloadOrganizations,
+        /// Open the organization, in the session the person used last.
+        OpenOrganization(OrganizationId),
+        /// Create an organization of this name.
+        CreateOrganization(String),
+        /// Open the invitation of the link the person pasted: a bearer
+        /// secret, so a `password`, zeroed once decoded.
+        OpenInvitation(Password),
+        /// Join the organization of the invitation opened.
+        JoinInvited,
+        /// Put the invitation opened aside.
+        CancelJoin,
+        /// Sign in again to the account `reauthenticating` names, which
+        /// `signing-in` shows until it is done.
+        Reauthenticate,
+        /// List the organization's invitations.
+        ListInvitations,
+        /// Revoke the invitation of this id.
+        RevokeInvitation(Uuid),
+        /// List the organization's members.
+        ListMembers,
+        /// Give a member another role. The host refuses a change of the
+        /// person's own role, or one leaving the organization no
+        /// administrator, saying why in `members`' error.
+        SetMemberRole(RoleChange),
+        /// Remove a member from the organization, which the root asks the
+        /// person to confirm first.
+        RemoveMember(AccountId),
+        /// List the organization's agents.
+        ListAgents,
+        /// Remove an agent from the organization.
+        RemoveAgent(AccountId),
+        /// Open the contact link the person pasted: a bearer secret, so a
+        /// `password`, zeroed once decoded.
+        OpenContactLink(Password),
+        /// Connect with whoever the contact link opened is from.
+        AcceptContact,
+        /// Put the contact link opened aside, with who the person last
+        /// connected with and why it last failed: the root starts afresh.
+        ForgetContactLink,
+        /// Remove a contact, which the root asks the person to confirm first.
+        RemoveContact(AccountId),
+        /// Open the share link the person pasted: a bearer secret, so a
+        /// `password`.
+        OpenShareLink(Password),
+        /// Open what the share link offered.
+        AcceptShareLink,
+        /// Put the share link offered aside, with what was opened and why it
+        /// last failed: the root starts afresh.
+        ForgetShareLink,
+        /// Leave the block `leaving` names, unless another is asked by then.
+        ConfirmLeave(BlockId),
+        /// Stay in it.
+        CancelLeave,
+        /// Confirm the recovery phrase with the words at `checked`, typed in
+        /// that order and separated by spaces: a secret.
+        ConfirmRecovery(Password),
+        /// Make a new recovery phrase in place of the one shown.
+        NewRecoveryPhrase,
+        /// Keep the recovery phrase the account had, making no new one.
+        CancelRecovery,
+        /// Unlock the account's keys with its recovery phrase: a secret.
+        UnlockWithPhrase(Password),
+        /// Withdraw the pairing code out.
+        CancelPairing,
+        /// Approve a device's pairing request with the code it shows.
+        ApprovePairing(PairingApproval),
+    }
+
+    /// What the person asked of the block stack that makes a secret the host
+    /// hands them, which `make-secret` answers with.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum SecretCommand {
+        /// Make an invitation into the organization: its link.
+        InviteMember,
+        /// The link of the invitation of this id again, while it is one of
+        /// the person's own and still open.
+        InvitationLink(Uuid),
+        /// Make an agent of this name: its credentials.
+        CreateAgent(String),
+        /// Make a contact link, which whoever holds it may connect with the
+        /// person by.
+        ContactLink,
+        /// The recovery phrase being written down, which the host keeps until
+        /// it is confirmed, so it may be had again.
+        RecoveryPhrase,
+        /// A pairing code for this device, putting one out: a new one
+        /// replaces any already out. One nobody waits for any more when the
+        /// host answers (`answer_secret` says so) the host withdraws.
+        PairingCode,
+    }
+
+    /// Which gestures over a pan-and-zoom editor's content move the root's
+    /// camera of it, as its manifest's `pan` capability says.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PanMode {
+        /// The wheel, a pinch, and a middle or Space drag.
+        TwoFinger,
+        /// No gesture: only the editor's own controls move its view.
+        None,
+        /// Also a plain drag, or one finger, when the editor asks
+        /// (`view-change.pan-drag`) for a press on nothing of its own.
+        OneFinger,
+    }
+
+    /// What the root spawns to show a block: the staged app and its entry
+    /// point, by the ids its manifest gives them.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorApp {
+        pub app: String,
+        pub module: String,
+        /// The editor, as its app's manifest names it (an `editor-id`): what
+        /// a placement naming an editor is compared with.
+        pub editor: Uuid,
+        /// The app's name, in words, as its manifest gives it.
+        pub name: String,
+        /// Whether the editor draws a preview of its block (its manifest's
+        /// views name `preview`), which a child placed as one shows.
+        pub preview: bool,
+        /// Whether the editor pans and zooms its own world (its manifest's
+        /// `pan-and-zoom` capability): placed with an intrinsic size, the
+        /// root tells it the part of its world it shows
+        /// (`screen-request.view-frame`, with the screens it asks for)
+        /// rather than laying it out at that size and drawing it at its
+        /// place's zoom.
+        pub pan_and_zoom: bool,
+        /// Which gestures over its content move the root's camera of it
+        /// (its manifest's `pan` capability).
+        pub pan: PanMode,
+        /// Whether the host shows the windows the editor opens from its
+        /// main view as its own, as a desktop shows its shell's: the root
+        /// asks the view with windows (`screen-request.windows`) and floats
+        /// each window the editor opens (`window-request.open`).
+        pub hosts_windows: bool,
+    }
+
+    /// A block the root shows in an editor, as its placement names it.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShownBlock {
+        pub block: BlockId,
+        /// The editor asked for (an editor's id in its app's manifest), as a
+        /// child's placement may name one: none for the editor the host
+        /// chooses, the session's own for its block, else the type's default.
+        pub editor: Option<Uuid>,
+        /// The block the editor is shown through, as a child's placement may
+        /// name one.
+        pub view_block: Option<BlockId>,
+    }
+
+    /// What a child the root opens an editor for shows: a block, or a
+    /// dialog an app runs for its placer, a picker, a rename form or an
+    /// Export dialog (the app protocol's `child-content`, be-sdk-api's
+    /// `ChildContent`, in be-wasm-ops' encoding), which the host opens in
+    /// the editor that runs it, as be-host does: the editor accepting
+    /// `pick` or `rename`, or the one declaring the export's exporter.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Shown {
+        Block(ShownBlock),
+        Dialog(ShownDialog),
+    }
+
+    /// A dialog a child shows.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShownDialog {
+        /// What it runs: the app protocol's `child-content`, in be-wasm-ops' encoding.
+        pub content: Vec<u8>,
+        /// Whether it opens as a sheet, laid out for touch, as be-host opens a dialog placed in
+        /// a view anchored to an edge of its owner's (a phone's sheet).
+        pub sheet: bool,
+        /// For a host panel the root draws, whether it is done with: a pick from the host's
+        /// menu, or Escape in it, which the host tells its placer as the dialog's answer
+        /// (`child-status.dialog`), as be-host tells it of its own panel.
+        pub done: bool,
+    }
+
+    /// An editor the host opened in an app the root spawned.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct OpenedEditor {
+        /// Its instance, as the app protocol names it (`editor-instance-id`):
+        /// what the root's screens of it name.
+        pub editor: u64,
+        /// The frames that open it, which the root sends the app before
+        /// anything that names it.
+        pub frames: Vec<Vec<u8>>,
+        /// The name of the app it opened in, as its manifest says: the
+        /// label of the pane each screen of the app shows in, as be-host
+        /// labels its own.
+        pub name: String,
+    }
+
+    /// Frames for one app the root spawned.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct RelayedFrames {
+        pub instance: u64,
+        pub frames: Vec<Vec<u8>>,
+    }
+
+    /// An editor the host opened in an app the root spawned.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct OpenedIn {
+        /// The op of the app's sandbox `instance` resource.
+        pub instance: u64,
+        /// The editor's instance, as `opened-editor` named it.
+        pub editor: u64,
+    }
+
+    /// A child an editor the host opened placed (the app protocol's
+    /// `child-placement`, which the root reads), as the root shows it.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShownChild {
+        /// The child's id, as the placement names it (`child-id`).
+        pub child: u64,
+        /// The block it shows, as its placement names it, for a block child
+        /// the root opens an editor for: the host words its status from the
+        /// editor that edits it (`editor-of`) until that editor is open, as
+        /// be-host knows a child's editor before it opens (a canvas sizes a
+        /// new card by its `resize`).
+        pub shows: Option<Shown>,
+        /// The program window it shows, for a window child
+        /// (`child-content.window`): the host words its status from the
+        /// window (its title, icon, group, raises, bell, minimizes, full
+        /// screen ask, notice and menu ask), and closes it when its placer
+        /// asks to close the child (`shell-message.close-child`, which the
+        /// root relays with `tell-shell`).
+        pub window: Option<u64>,
+        /// The editor that shows it, once the host opened it (`open-editor`)
+        /// in an app the root spawned for it: none while that is under way,
+        /// or when the root shows nothing of it.
+        pub shown_in: Option<OpenedIn>,
+        /// Whether it takes input where it is placed rather than leaving it
+        /// to its placer: a child placed active, live or in place.
+        pub active: bool,
+        /// Why the root shows nothing of it, said for the person to read:
+        /// its app could not start or stopped, or the root shows no such
+        /// child yet.
+        pub error: Option<String>,
+        /// How the root shows a child placed as a preview.
+        pub preview: ShownPreview,
+        /// For a child placed as a preview whose editor painted its preview
+        /// view, the picture of it its placer draws: the host offers the
+        /// placer's app a copy of what that surface shows as this image (the
+        /// app protocol's `child-preview.image`). The root names a new image
+        /// each time the editor presents the view anew.
+        pub picture: Option<PreviewPicture>,
+        /// The size it wants, in its placer's view's points: for a child placed
+        /// to fit its content (`child-placement.fit`), the room it took once
+        /// it drew, else the size its editor's content wants, as it told the
+        /// shell (`shell-message.intrinsic-size`), which a canvas fits a new
+        /// card to (the app protocol's `child-status.intrinsic`).
+        pub intrinsic: Option<ViewSize>,
+        /// For a child that takes its placer's frame (placed active or live,
+        /// not taken back), the menu of the editor drawing that frame's
+        /// chrome, the innermost child taking it in turn, which its placer
+        /// may show (the app protocol's `child-status.menu`, as that editor
+        /// told it: be-sdk-api's `Vec<MenuItem>` in be-wasm-ops' encoding);
+        /// empty for none. A pick
+        /// from it the placer says (`shell-message.child-menu-pick`) reaches
+        /// that editor.
+        pub menu: Vec<u8>,
+    }
+
+    /// A picture of a child's preview view (`shown-child.picture`).
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct PreviewPicture {
+        /// The surface of the instance `shown-child.shown-in` names that
+        /// shows the preview view, as its app presented it last; none for a
+        /// block's kept thumbnail, which the host offered already (the
+        /// root's `host.thumbnail`).
+        pub surface: Option<u32>,
+        /// The image the placer's app imports it as (`import-texture`), new
+        /// for each frame the view is presented with.
+        pub image: u64,
+    }
+
+    /// How the root shows a child placed as a preview (the app protocol's
+    /// `child-mode.preview`).
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ShownPreview {
+        /// It is not placed as one: the root runs its editor where it is.
+        None,
+        /// Its editor's preview view, which its placer draws as a picture
+        /// (`shown-child.picture`) once the editor painted it.
+        View,
+        /// Its editor draws no preview, so its placer draws the block's
+        /// name in its place.
+        Label,
+    }
+
+    /// A size in a view's points.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ViewSize {
+        pub width: f32,
+        pub height: f32,
+    }
+}
+
+/// The block stack as an instance of its own, which the root guest spawns and talks to
+/// (plans/host_as_platform_adapter.md, step 5): it keeps the person's blocks in the directory
+/// its spawner granted it (`/data`), syncs them with their server and runs their type modules
+/// through the sandbox it was granted.
+#[be_wasm_ops::interface(package = "be3:stack", export)]
+pub mod stack {
+    use be_wasm_schema::Schema;
+    use be_wasm_ops::ids::AccountId;
+    use be_wasm_ops::ids::Hash;
+    use be_wasm_ops::ids::OrganizationId;
+    use super::types::CoreCommand;
+    use super::types::CoreSecret;
+    use super::types::CoreView;
+    use super::types::EditorApp;
+    use super::types::OpenedEditor;
+    use super::types::RelayedFrames;
+    use super::types::SavingState;
+    use super::types::SecretCommand;
+    use super::types::Shown;
+    use super::types::ShownChild;
+    use super::types::ViewSize;
+
+    /// The account whose blocks the stack keeps, in an organization of its.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Account {
+        /// A local account's, which has no server: its blocks are kept on this device alone,
+        /// and `server-url` and `token` are unused.
+        pub local: bool,
+        /// The server it syncs with.
+        pub server_url: String,
+        /// The account's token on that server.
+        pub token: String,
+        pub account: AccountId,
+        pub organization: OrganizationId,
+        /// The seed of this device's identity, which signs what it sends.
+        pub identity: Hash,
+        /// The account's name and address, as the blocks it makes name their maker.
+        pub display_name: String,
+        pub email: String,
+    }
+
+    /// An app staged on this device, which the stack knows the block types of.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StagedApp {
+        /// Its manifest's name among the staged files.
+        pub name: String,
+        /// The manifest's text.
+        pub manifest: String,
+        /// The session tag of its type module, if it has one: the hash staged beside the module
+        /// (`NAME.sha256`), which a replica's state is saved under (guides/type_modules.md).
+        pub type_module_tag: Option<Hash>,
+    }
+
+    /// What a stack starts with.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StartConfig {
+        pub account: Account,
+        /// The apps staged on this device.
+        pub apps: Vec<StagedApp>,
+        /// The build's metadata (be-lib-build-id's `FILE`), if the stack is to know it.
+        pub build: Option<String>,
+        /// The offset of the person's time zone from UTC, in seconds.
+        pub utc_offset: i32,
+    }
+
+    // The editors the stack opens in apps the root spawned, which `be3:root`'s host opens with
+    // the same calls until the root reaches the stack for them (plans/host_as_platform_adapter.md,
+    // 5e2).
+
+    pub trait Stack {
+        /// Starts the stack for `config`, stopping one already running first, as `stop` does
+        /// without waiting for it: the new one opens the store once the last one let it go.
+        async fn start(config: StartConfig);
+        /// Stops the stack: what its open blocks hold is kept on this device, and it answers once
+        /// its worker ended, so the spawner may let the instance go without losing an edit. Answers
+        /// at once when no stack runs.
+        async fn stop();
+        /// Whether the person's changes are saved, once it differs from the
+        /// generation `seen`: at once for any other generation, such as 0.
+        async fn saving(seen: u64) -> SavingState;
+        /// What the stack shows the person, once it differs from the generation `seen`: at once for
+        /// any other generation, such as 0.
+        async fn core(seen: u64) -> CoreView;
+        /// Does what the person asked; what it changed `core` shows. It answers at once. A command
+        /// naming what the view no longer lists (it went while the person was asked) changes
+        /// nothing: a block, an account, a contact by its account, a pairing request by its id, or
+        /// a block to leave that `leaving` no longer names. A secret in it (`add-account`'s
+        /// gateway token, a pasted link, a recovery phrase) is zeroed once decoded.
+        async fn ask_core(#[secret] command: CoreCommand);
+        /// Makes the secret `command` asks for and hands it over once made, then lets go of it:
+        /// none if it cannot be made, why reaching `core`. Cancelled before the stack took it, it
+        /// is never made; a secret made once the caller no longer waits for it is lost for good,
+        /// and one that cannot be had again the stack undoes: an agent it just made it removes,
+        /// saying so in `agents`' error, and a pairing code it withdraws.
+        async fn make_secret(command: SecretCommand) -> Option<CoreSecret>;
+        /// The editor that shows `shown`, or why none does: no app edits its
+        /// block's type, or the person may not view it.
+        async fn editor_of(shown: Shown) -> Result<EditorApp, String>;
+        /// Opens `shown`'s editor in the app the root spawned as `instance` (the
+        /// op of its sandbox `instance` resource), which must run the app that
+        /// `editor-of` names for it, and may run others the stack opened there.
+        /// The stack serves what the editor asks of it from then on (blocks, host services, the
+        /// network, debug and the published interfaces), as be-host serves an app of its own, until
+        /// the app stops: everything the app sends on the editor's ops and on those it starts under
+        /// them the root forwards (`forward`), and what the stack answers (`forwarded`) it sends the
+        /// app unread. The stack's ops carry be-wasm-ops' `RELAYED_BIT`, so they never meet the
+        /// root's.
+        async fn open_editor(instance: u64, shown: Shown) -> Result<OpenedEditor, String>;
+        /// Hands the stack what the editor `editor`, opened in the root's
+        /// `instance`, told the shell that the stack acts on (be-sdk-api's
+        /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): for a dialog
+        /// (`shown.dialog`), what its placer's status says: the block it picked
+        /// (`picked`), its answer (`close-dialog`), whether it takes Escape
+        /// itself (`handles-dismiss`), and whether it shows as a card
+        /// (`show-card`); for any editor, a program window it placed it asks to
+        /// close (`close-child`, of a child whose `shown-child.window` names it),
+        /// and what it copied (`copy`), for the clipboard.
+        /// The root acts on the rest itself, and the stack drops any other.
+        async fn tell_shell(instance: u64, editor: u64, messages: Vec<u8>);
+        /// Closes the editor `editor` the stack opened in the root's `instance`:
+        /// the stack stops serving it, drops what it held for it, and closes it in
+        /// the app (the app protocol's `close`), which keeps running its other
+        /// editors. The root calls it once no place shows the editor.
+        async fn close_editor(instance: u64, editor: u64);
+        /// Lets go of every editor the stack opened in the root's `instance`, which stopped or which
+        /// the root let go of: the stack stops serving them and drops what it held for them (their
+        /// replicas and the blocks it listed for them). The root calls it once the instance is gone.
+        async fn let_go(instance: u64);
+        /// The frames for the stack of the app the root spawned as `instance`, in
+        /// the order it sent them: be-wasm-ops frames, each as it encoded it.
+        /// The stack ignores those for an instance it opened no editor in, or
+        /// that the root let go of (`let-go`).
+        async fn forward(instance: u64, frames: Vec<Vec<u8>>);
+        /// What the stack sent the apps the root spawned since the last call,
+        /// each app's in order: be-wasm-ops frames, each as the stack encoded it.
+        /// Answered once there are some.
+        async fn forwarded() -> Vec<RelayedFrames>;
+        /// The children the editor `editor`, opened in the root's `instance`,
+        /// placed in its view `view` (a `view-id`), as the root shows them now:
+        /// every one, each time any changed. The stack tells the editor each
+        /// child's status from it (the app protocol's `child-status`, with what
+        /// the manifest of the app shown in it says), until the next call for
+        /// that view; a child left out it no longer reports.
+        async fn show_children(instance: u64, editor: u64, view: u64, children: Vec<ShownChild>);
+        /// Tells the editor `editor`, opened in the root's `instance`, what the
+        /// root saw that the app protocol says as an `editor-event` (be-sdk-api's
+        /// `EditorEvent`, in be-wasm-ops' encoding, as `dock` carries its
+        /// updates): the keyboard went into a child it placed (`child-focused`),
+        /// a child asked for its details (`child-details`), the person picked
+        /// from a menu of its that a dock or a placer showed (`menu-pick`), or a
+        /// block is dragged over one of its views (`drag`). The stack sends it as
+        /// be-host sends its own editors those, and drops any other.
+        async fn tell_editor(instance: u64, editor: u64, event: Vec<u8>);
+        /// Asks an editor the stack opened in an app the root spawned to show one of the host
+        /// panels (the app protocol's `host-panel`, be-sdk-api's `HostPanel`, in be-wasm-ops'
+        /// encoding), as be-host asks its shell when its menu opens one: the root asks the
+        /// editor showing its session's block. The stack drops a panel it cannot read.
+        async fn show_panel(instance: u64, editor: u64, panel: Vec<u8>);
+        /// Tells the editor `editor`, opened in the root's `instance`, the size
+        /// it is laid out at as a child placed with an intrinsic size
+        /// (`child-placement.intrinsic`), which the root draws at its place's
+        /// zoom: the app protocol's `editor-event.resized`, as be-host tells a
+        /// child it lays out so. The root calls it once the size changed.
+        async fn assign_size(instance: u64, editor: u64, size: ViewSize);
+        /// Hands the editor `editor`, opened in the root's `instance`, the dock
+        /// updates the root's docks made for it (guides/apps/children.md, Docks
+        /// across apps), in order: the app protocol's `list<dock-update>`
+        /// (be-sdk-api's `DockUpdate`) in be-wasm-ops' encoding
+        /// (`be_wasm_ops::encode`), as `fonts` is. The stack answers the editor's
+        /// `dock-watch` with them, as it does those of its own docks.
+        async fn dock(instance: u64, editor: u64, updates: Vec<u8>);
+    }
+}
+
+/// What runs the stack's instance: its exports (`stack`), served by `guest`.
+pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
+    let guest = std::rc::Rc::new(guest);
+    ops::guest::Executor::new(Box::new(move |resources, started| {
+        stack::exports::dispatch(&guest, resources, started).unwrap_or(ops::guest::Serve::Done(
+            ops::Outcome::Err(ops::OpError::Unsupported),
+        ))
+    }))
+}
 
 pub use stack::{Account, StagedApp, StartConfig};
 pub use types::{

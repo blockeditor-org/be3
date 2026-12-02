@@ -17,7 +17,7 @@ use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
     sandbox::{Config, Grant, Source, StagedModule},
 };
-use be_wasm_stack_api::{SavingState, StartConfig, embed::exports::stack};
+use be_wasm_stack_api::{SavingState, StartConfig, stack::embed as stack};
 
 /// The directory the host keeps for the stack under its own, preopened to it as `/data`.
 pub const STACK_FILES: &str = "stack";

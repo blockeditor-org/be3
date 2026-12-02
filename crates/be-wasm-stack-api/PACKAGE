@@ -17,10 +17,9 @@ write_package_value("be3.cargo", {
         "android-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-wasm-ops-bindgen:be-wasm-ops-bindgen",
                 "//crates/be-wasm-ops:be-wasm-ops",
                 "//crates/be-wasm-password:be-wasm-password",
-                "//third-party/rust:serde-1.0.228",
+                "//crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -30,10 +29,9 @@ write_package_value("be3.cargo", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-wasm-ops-bindgen:be-wasm-ops-bindgen",
                 "//crates/be-wasm-ops:be-wasm-ops",
                 "//crates/be-wasm-password:be-wasm-password",
-                "//third-party/rust:serde-1.0.228",
+                "//crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -43,10 +41,9 @@ write_package_value("be3.cargo", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
-                "//crates/be-wasm-ops-bindgen:be-wasm-ops-bindgen",
                 "//crates/be-wasm-ops:be-wasm-ops",
                 "//crates/be-wasm-password:be-wasm-password",
-                "//third-party/rust:serde-1.0.228",
+                "//crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -56,10 +53,9 @@ write_package_value("be3.cargo", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-wasm-ops-bindgen:be-wasm-ops-bindgen",
                 "//crates/be-wasm-ops:be-wasm-ops",
                 "//crates/be-wasm-password:be-wasm-password",
-                "//third-party/rust:serde-1.0.228",
+                "//crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -69,10 +65,9 @@ write_package_value("be3.cargo", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
-                "//crates/be-wasm-ops-bindgen:be-wasm-ops-bindgen",
                 "//crates/be-wasm-ops:be-wasm-ops",
                 "//crates/be-wasm-password:be-wasm-password",
-                "//third-party/rust:serde-1.0.228",
+                "//crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -82,10 +77,9 @@ write_package_value("be3.cargo", {
         "wasi": {
             "binaries": {},
             "deps": [
-                "//crates/be-wasm-ops-bindgen:be-wasm-ops-bindgen",
                 "//crates/be-wasm-ops:be-wasm-ops",
                 "//crates/be-wasm-password:be-wasm-password",
-                "//third-party/rust:serde-1.0.228",
+                "//crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -95,10 +89,9 @@ write_package_value("be3.cargo", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
-                "//crates/be-wasm-ops-bindgen:be-wasm-ops-bindgen",
                 "//crates/be-wasm-ops:be-wasm-ops",
                 "//crates/be-wasm-password:be-wasm-password",
-                "//third-party/rust:serde-1.0.228",
+                "//crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -108,10 +101,9 @@ write_package_value("be3.cargo", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-wasm-ops-bindgen:be-wasm-ops-bindgen",
                 "//crates/be-wasm-ops:be-wasm-ops",
                 "//crates/be-wasm-password:be-wasm-password",
-                "//third-party/rust:serde-1.0.228",
+                "//crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -121,10 +113,9 @@ write_package_value("be3.cargo", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
-                "//crates/be-wasm-ops-bindgen:be-wasm-ops-bindgen",
                 "//crates/be-wasm-ops:be-wasm-ops",
                 "//crates/be-wasm-password:be-wasm-password",
-                "//third-party/rust:serde-1.0.228",
+                "//crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],

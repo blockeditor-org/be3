@@ -8,9 +8,13 @@ use be_sdk_api::{
 use be_sdk_app_host::wire::Wire;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use be_type_example_counter::CounterContent;
-use be_wasm_stack_api::{
-    Account, RelayedFrames, Shown, ShownBlock, StagedApp, StartConfig, embed::exports::stack,
-};
+use be_wasm_stack_api::Account;
+use be_wasm_stack_api::RelayedFrames;
+use be_wasm_stack_api::Shown;
+use be_wasm_stack_api::ShownBlock;
+use be_wasm_stack_api::StagedApp;
+use be_wasm_stack_api::StartConfig;
+use be_wasm_stack_api::stack::embed as stack;
 
 use super::*;
 

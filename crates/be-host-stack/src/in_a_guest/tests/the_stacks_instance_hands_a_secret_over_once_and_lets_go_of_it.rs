@@ -1,4 +1,7 @@
-use be_wasm_stack_api::{CoreCommand, CoreSecret, SecretCommand, embed::exports::stack};
+use be_wasm_stack_api::CoreCommand;
+use be_wasm_stack_api::CoreSecret;
+use be_wasm_stack_api::SecretCommand;
+use be_wasm_stack_api::stack::embed as stack;
 
 use super::*;
 

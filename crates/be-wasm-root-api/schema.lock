@@ -1,0 +1,651 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct AboutHost
+  1 version
+  2 build
+
+struct AgentCredentials
+  1 name
+  2 bundle
+  3 proxy_bundle
+  4 proxy_header
+
+struct AgentRow
+  1 account
+  2 name
+
+struct AgentsArea
+  1 listed
+  2 agents
+  3 busy
+  4 error
+
+struct BlockCatalog
+  1 generation
+  2 catalog
+  3 debug_templates
+  4 apps
+
+struct ContactCard
+  1 name
+  2 email
+
+enum ContactMismatch
+  1 Older
+  2 Unreadable
+
+struct ContactRow
+  1 account
+  2 name
+  3 email
+  4 verified
+  5 mismatch
+
+struct ContactsArea
+  1 contacts
+  2 offered
+  3 connected
+  4 busy
+  5 error
+
+enum CoreCommand
+  1 RestoreUnsent
+  2 DiscardUnsent
+  3 OpenAccount
+  4 ChooseOrganization
+  5 ForgetAccount
+  6 AddAccount
+  7 OpenSignInPage
+  8 CheckSignIn
+  9 CancelSignIn
+  10 SwitchAccount
+  11 CycleTheme
+  12 ReloadOrganizations
+  13 OpenOrganization
+  14 ChooseSessionIn
+  15 CreateOrganization
+  16 OpenInvitation
+  17 JoinInvited
+  18 CancelJoin
+  19 ChooseSession
+  20 CloseSessions
+  21 OpenSession
+  22 NewSession
+  23 UseProfile
+  24 NewProfile
+  25 Reauthenticate
+  26 SwitchOrganization
+  27 ConfirmDiscard
+  28 CancelDiscard
+  29 ListInvitations
+  30 RevokeInvitation
+  31 ListMembers
+  32 SetMemberRole
+  33 RemoveMember
+  34 ListAgents
+  35 RemoveAgent
+  36 OpenContactLink
+  37 AcceptContact
+  38 ForgetContactLink
+  39 RemoveContact
+  40 OpenShareLink
+  41 AcceptShareLink
+  42 ForgetShareLink
+  43 ConfirmLeave
+  44 CancelLeave
+  45 ConfirmRecovery
+  46 NewRecoveryPhrase
+  47 StopHosting
+  48 CancelRecovery
+  49 UnlockWithPhrase
+  50 CancelPairing
+  51 ApprovePairing
+  52 Restart
+  53 DeleteClientDatabase
+  54 Exit
+  55 Close
+  56 OpenInspector
+
+struct CoreFailure
+  1 message
+  2 unsaved
+
+enum CoreSecret
+  1 Link
+  2 Agent
+  3 Phrase
+  4 Code
+
+struct CoreView
+  1 generation
+  2 unsent
+  3 waits_for
+  4 accounts
+  5 signing_in
+  6 account_error
+  7 organizations
+  8 sessions
+  9 reauthenticating
+  10 discarding
+  11 invitations
+  12 members
+  13 agents
+  14 contacts
+  15 share_links
+  16 leaving
+  17 recovery
+  18 unlock
+  19 pairing
+  20 failure
+  21 organization
+  22 company
+  23 local
+  24 administrator
+  25 escrow_warning
+  26 hosting
+  27 default_server
+  28 showing
+  29 about
+  30 can_close
+
+enum CoreWait
+  1 Account
+  2 Organization
+  3 Session
+  4 Recovery
+  5 Unlock
+  6 Failure
+
+struct DefaultServer
+  1 name
+  2 url
+  3 gateway_required
+
+enum DiscardReason
+  1 SwitchOrganization
+  2 Close
+
+struct DisplayQuestion
+  1 round
+  2 revert_at
+
+struct DisplayState
+  1 generation
+  2 asking
+
+struct DroppedFile
+  1 name
+  2 data
+
+enum FileDrag
+  1 Hovered
+  2 Cancelled
+  3 Dropped
+
+struct FrameDone
+  1 layers
+  2 next
+  3 owes
+  4 ime
+  5 every_sample
+  6 cursor
+  7 pointer_locked
+  8 fullscreen
+  9 accessibility
+  10 host_input
+  11 pastes
+
+struct FrameRequest
+  1 time
+  2 wall_clock
+  3 utc_offset
+  4 preferences
+  5 window
+  6 describe
+  7 phone
+  8 held
+  9 presents_late
+
+struct FramesFrameArgs
+  1 request
+
+struct HostAnswerDisplayArgs
+  1 round
+  2 keep
+
+struct HostAnswerNoticeArgs
+  1 id
+  2 action
+
+struct HostAskCoreArgs
+  1 command
+
+struct HostAssignSizeArgs
+  1 instance
+  2 editor
+  3 size
+
+struct HostBlockNamesArgs
+  1 blocks
+
+struct HostBlockTypesArgs
+  1 seen
+
+struct HostCloseEditorArgs
+  1 instance
+  2 editor
+
+struct HostCopyArgs
+  1 items
+
+struct HostCoreArgs
+  1 seen
+
+struct HostDeadlineArgs
+
+struct HostDisplaysArgs
+  1 seen
+
+struct HostDockArgs
+  1 instance
+  2 editor
+  3 updates
+
+struct HostEditorOfArgs
+  1 shown
+
+struct HostFindBlocksArgs
+  1 text
+
+struct HostFontsArgs
+
+struct HostForwardArgs
+  1 instance
+  2 frames
+
+struct HostForwardedArgs
+
+struct HostInput
+  1 surface
+  2 events
+
+struct HostLockArgs
+  1 seen
+
+struct HostLockPowerArgs
+  1 action
+
+struct HostLockSessionArgs
+
+struct HostMakeSecretArgs
+  1 command
+
+struct HostMemoryHistoryArgs
+  1 seen
+
+struct HostNoticesArgs
+  1 seen
+
+struct HostOpenBlockArgs
+  1 opener
+  2 block
+
+struct HostOpenEditorArgs
+  1 instance
+  2 shown
+
+struct HostPasteArgs
+  1 formats
+
+struct HostPasteShortcutArgs
+
+struct HostSavingArgs
+  1 seen
+
+struct HostShowChildrenArgs
+  1 instance
+  2 editor
+  3 view
+  4 children
+
+struct HostShowPanelArgs
+  1 instance
+  2 editor
+  3 panel
+
+struct HostStatistics
+  1 generation
+  2 performance
+  3 memory
+  4 memory_file
+
+struct HostStatisticsArgs
+  1 seen
+
+struct HostTellEditorArgs
+  1 instance
+  2 editor
+  3 event
+
+struct HostTellShellArgs
+  1 instance
+  2 editor
+  3 messages
+
+struct HostUnlockArgs
+  1 password
+
+struct HostWatchStatisticsArgs
+  1 watching
+
+struct HostedBlock
+  1 block
+  2 name
+  3 now
+
+struct InputDeliverArgs
+  1 window
+  2 events
+
+struct InputDragFilesArgs
+  1 window
+  2 drag
+
+struct Invitation
+  1 organization
+  2 inviter
+  3 problem
+  4 can_join
+
+struct InvitationRow
+  1 id
+  2 state
+  3 inviter
+  4 accepter
+  5 created
+  6 opened
+  7 expires
+  8 ended
+  9 has_link
+
+enum InvitationState
+  1 Waiting
+  2 Opened
+  3 Accepted
+  4 Expired
+  5 Revoked
+
+struct InvitationsArea
+  1 listed
+  2 rows
+  3 busy
+  4 error
+
+struct Leaving
+  1 block
+  2 name
+  3 within
+  4 busy
+  5 refused
+
+struct LockState
+  1 generation
+  2 available
+  3 locked
+  4 checking
+  5 refused
+  6 user
+  7 power
+  8 retry_at
+
+enum MemberRole
+  1 Administrator
+  2 Editor
+  3 Guest
+
+struct MemberRow
+  1 account
+  2 name
+  3 email
+  4 role
+  5 me
+  6 agent
+  7 unsigned
+
+struct MembersArea
+  1 listed
+  2 members
+  3 busy
+  4 error
+
+struct MemoryMinutes
+  1 generation
+  2 points
+  3 now
+
+struct MemoryPoint
+  1 at
+  2 resident
+  3 anonymous
+  4 shared
+  5 wasm
+
+struct Notice
+  1 id
+  2 message
+  3 failure
+  4 actions
+
+struct NoticeAction
+  1 key
+  2 label
+
+struct OpenableBlock
+  1 block
+  2 block_type
+  3 name
+  4 detail
+  5 at
+
+struct OrganizationRow
+  1 id
+  2 name
+
+struct OrganizationsArea
+  1 listed
+  2 joining
+  3 busy
+  4 error
+
+enum OrganizationsListed
+  1 Loading
+  2 Loaded
+  3 Failed
+
+struct PaintingsPaintingsArgs
+
+struct PairingApproval
+  1 id
+  2 code
+
+struct PairingRequest
+  1 id
+  2 device
+  3 refused
+
+enum PowerAction
+  1 Suspend
+  2 Restart
+  3 PowerOff
+  4 LogOut
+
+struct ProfileRow
+  1 id
+  2 name
+  3 current
+
+struct Reauthenticating
+  1 key
+  2 name
+  3 busy
+  4 error
+
+struct RecoveryArea
+  1 words
+  2 checked
+  3 replacing
+  4 busy
+  5 error
+
+enum Refusal
+  1 OverQuota
+  2 Invalid
+  3 Policy
+  4 NotPermitted
+  5 Unexplained
+
+struct RoleChange
+  1 account
+  2 role
+
+enum SecretCommand
+  1 InviteMember
+  2 InvitationLink
+  3 CreateAgent
+  4 ContactLink
+  5 RecoveryPhrase
+  6 PairingCode
+
+struct SessionKind
+  1 id
+  2 name
+
+struct SessionRow
+  1 id
+  2 name
+  3 session_type
+  4 current
+
+struct SessionsArea
+  1 loaded
+  2 sessions
+  3 session_kinds
+  4 session_type
+  5 profiles
+
+enum SetAside
+  1 Refused
+  2 KeyOutdated
+  3 Withheld
+  4 Misplaced
+
+enum ShareAccess
+  1 View
+  2 Edit
+  3 Join
+
+struct ShareLinksArea
+  1 offered
+  2 opened
+  3 busy
+  4 error
+
+struct SharePreview
+  1 name
+  2 organization
+  3 access
+  4 guest
+
+struct ShownNotices
+  1 generation
+  2 shown
+
+struct StagedApp
+  1 id
+  2 version
+  3 name
+
+struct StatisticRow
+  1 heading
+  2 name
+  3 current
+  4 average
+  5 peak
+
+struct UnlockArea
+  1 account
+  2 pairing
+  3 error
+
+struct UnsentEdit
+  1 block
+  2 name
+  3 offerable
+  4 aside
+  5 kept_edits
+
+struct ViewRect
+  1 min_x
+  2 min_y
+  3 max_x
+  4 max_y
+
+struct WindowSize
+  1 width
+  2 height
+  3 pixels_per_point
+
+interface frames
+  1 frame
+
+interface host
+  1 deadline
+  2 fonts
+  3 notices
+  4 answer_notice
+  5 copy
+  6 paste
+  7 paste_shortcut
+  8 memory_history
+  9 watch_statistics
+  10 statistics
+  11 lock
+  12 lock_session
+  13 unlock
+  14 lock_power
+  15 saving
+  16 displays
+  17 answer_display
+  18 core
+  19 ask_core
+  20 make_secret
+  21 block_types
+  22 editor_of
+  23 find_blocks
+  24 block_names
+  25 open_block
+  26 open_editor
+  27 tell_shell
+  28 close_editor
+  29 forward
+  30 forwarded
+  31 show_children
+  32 tell_editor
+  33 show_panel
+  34 assign_size
+  35 dock
+
+interface input
+  1 deliver
+  2 drag_files
+
+interfaces
+  1 host
+  2 input
+  3 frames
+  4 paintings
+
+interface paintings
+  1 paintings

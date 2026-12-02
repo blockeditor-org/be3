@@ -3662,6 +3662,7 @@ version = "0.1.0"
 name = "be-wasm-password"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-schema",
  "serde",
  "serde_bytes",
 ]
@@ -3675,10 +3676,9 @@ name = "be-wasm-root-api"
 version = "0.1.0"
 dependencies = [
  "be-wasm-ops",
- "be-wasm-ops-bindgen",
  "be-wasm-password",
+ "be-wasm-schema",
  "be-wasm-stack-api",
- "serde",
 ]
 
 [[package]]
@@ -3819,9 +3819,8 @@ name = "be-wasm-stack-api"
 version = "0.1.0"
 dependencies = [
  "be-wasm-ops",
- "be-wasm-ops-bindgen",
  "be-wasm-password",
- "serde",
+ "be-wasm-schema",
 ]
 
 [[package]]

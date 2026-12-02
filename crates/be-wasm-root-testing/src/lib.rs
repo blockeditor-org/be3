@@ -33,10 +33,7 @@ use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_root_api::{
     FrameDone, FrameRequest,
-    guest::{
-        exports::{frames, input, paintings},
-        host,
-    },
+    frames, host::guest as host, input, paintings,
 };
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
@@ -165,7 +162,7 @@ impl Frames {
     }
 }
 
-impl frames::Guest for Frames {
+impl frames::exports::Guest for Frames {
     fn frame(&self, request: FrameRequest) -> LocalFuture<FrameDone> {
         if request.time == SPINS {
             self.spinning.set(true);
@@ -205,7 +202,7 @@ impl frames::Guest for Frames {
     }
 }
 
-impl input::Guest for Frames {
+impl input::exports::Guest for Frames {
     fn deliver(&self, window: Option<u64>, events: Vec<u8>) -> LocalFuture<()> {
         let routed = match ui_input::decode(&events) {
             Ok(events) => self.route(window, events),
@@ -231,7 +228,7 @@ impl input::Guest for Frames {
     }
 }
 
-impl paintings::Guest for Frames {
+impl paintings::exports::Guest for Frames {
     /// It draws no surface of its own, so it paints nothing.
     fn paintings(&self) -> LocalFuture<Vec<u8>> {
         Box::pin(async { Vec::new() })
@@ -471,7 +468,7 @@ impl Guest for Settling {
         Ok(Self {
             spinning: Rc::clone(&frames.spinning),
             waking: Rc::clone(&frames.waking),
-            executor: be_wasm_root_api::guest::executor(frames),
+            executor: be_wasm_root_api::executor(frames),
             waker,
         })
     }

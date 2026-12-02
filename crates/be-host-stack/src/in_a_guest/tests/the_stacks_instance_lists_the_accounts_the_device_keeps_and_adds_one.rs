@@ -1,4 +1,4 @@
-use be_wasm_stack_api::{CoreCommand, NewAccount, ServerAccount, embed::exports::stack};
+use be_wasm_stack_api::{CoreCommand, NewAccount, ServerAccount, stack::embed as stack};
 
 use super::*;
 
