@@ -208,6 +208,9 @@ pub struct Children {
     /// The bodies of joined docks' tabs its editors place that the docks do not show yet, by
     /// placer and id: an ask naming one waits until they do.
     unresolved_bodies: Vec<(EditorInstanceId, ChildId)>,
+    /// The layer an ask moved the keyboard into, while it holds it and the view it shows has no
+    /// child filling it yet to hand it on to (`keyboard`): the outermost `Children`' alone.
+    handing: Option<LayerId>,
     /// The docks of every editor shown, the outermost `Children`' alone: the others hand theirs
     /// what their editors place.
     docks: Docks,
@@ -2298,7 +2301,34 @@ impl Children {
     /// the editor's children stays there until then. An ask ends once acted on, or when its
     /// child goes, could not be shown, or is of a kind the root shows nothing of. The first move
     /// asked wins, its own children's after its own.
+    ///
+    /// A view an ask moves the keyboard into hands it on to the child that fills it, as be-host
+    /// does (`filling_child` in its `app_view.rs`): its editor asks that child take it, as if
+    /// it had (`Children::hand_on`), which a later frame acts on (a workspace's Files tab whose
+    /// view is Files alone gives Files the keyboard). A view with no such child yet hands it on
+    /// once one is placed, while it still holds the keyboard.
     pub fn keyboard(
+        &mut self,
+        focused: Option<LayerId>,
+        drawn: &dyn Fn(LayerId) -> bool,
+    ) -> Option<KeyboardMove> {
+        let moved = self.keyboard_at(focused, drawn);
+        match moved {
+            Some(KeyboardMove::Into(layer)) => self.handing = Some(layer),
+            Some(KeyboardMove::Out) => self.handing = None,
+            None if self.handing != focused => self.handing = None,
+            None => {}
+        }
+        if let Some(layer) = self.handing
+            && self.hand_on(layer)
+        {
+            self.handing = None;
+        }
+        moved
+    }
+
+    /// At the level of these children and those below it, the move an ask makes (`keyboard`).
+    fn keyboard_at(
         &mut self,
         focused: Option<LayerId>,
         drawn: &dyn Fn(LayerId) -> bool,
@@ -2383,10 +2413,60 @@ impl Children {
             }
         }
         for child in &self.shown {
-            let inner = child.editor.nested.borrow_mut().keyboard(focused, drawn);
+            let inner = child.editor.nested.borrow_mut().keyboard_at(focused, drawn);
             moved = moved.or(inner);
         }
         moved
+    }
+
+    /// Makes the editor whose view `layer` shows, at whichever level that is, ask that the child
+    /// filling that view take the keyboard (`filling`), as its own ask would. Whether it did.
+    fn hand_on(&mut self, layer: LayerId) -> bool {
+        if let Some((editor, child)) = self.filling(layer) {
+            self.asks.retain(|ask| ask.editor != editor);
+            self.asks.push(Ask {
+                editor,
+                child,
+                new: true,
+            });
+            return true;
+        }
+        if self.placers.iter().any(|(placer, ..)| *placer == layer) {
+            return false;
+        }
+        self.shown
+            .iter()
+            .any(|child| child.editor.nested.borrow_mut().hand_on(layer))
+    }
+
+    /// Of the view `layer` shows, if one of these children's editors': the child that fills it,
+    /// as be-host finds it (`filling_child`): the one child placed live with a frame of its own,
+    /// showing over at least four fifths of the view.
+    fn filling(&self, layer: LayerId) -> Option<(EditorInstanceId, ChildId)> {
+        let (_, editor, view) = *self.placers.iter().find(|(placer, ..)| *placer == layer)?;
+        let size = self
+            .requests
+            .iter()
+            .find(|screen| (screen.instance, screen.view) == (editor, view))?
+            .metrics
+            .logical;
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.x, size.y));
+        let live: Vec<&Child> = self
+            .shown
+            .iter()
+            .filter(|child| {
+                (child.placer, child.view) == (editor, view)
+                    && child.placed
+                    && child.placement.own_frame
+                    && child.placement.mode == ChildMode::Live
+            })
+            .collect();
+        let [child] = live[..] else {
+            return None;
+        };
+        let area = |rect: Rect| rect.width() * rect.height();
+        let shown = child.placement.clip.intersect(whole);
+        (area(shown) >= area(whole) * 0.8).then_some((editor, child.child))
     }
 
     /// Whether the layer `layer` shows one of `editor`'s views or a child it placed, any number

@@ -32,6 +32,7 @@ mod a_press_outside_an_active_child_takes_it_back_and_escape_does_not;
 mod a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted;
 mod a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place;
 mod a_turned_child_is_drawn_turned_about_the_middle_of_its_place;
+mod a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it;
 mod a_view_holding_the_editors_content_is_the_one_whose_frame_a_child_takes;
 mod each_placer_above_a_child_hears_the_keyboard_went_into_it;
 mod only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view;
@@ -123,6 +124,32 @@ fn keyboard(
     hidden: &[LayerId],
 ) -> Option<KeyboardMove> {
     children.keyboard(focused, &|layer| !hidden.contains(&layer))
+}
+
+/// Editor 1's main view, 400 by 300 points at 2 pixels a point.
+fn screen() -> ScreenRequest {
+    ScreenRequest {
+        screen: ScreenId(1),
+        instance: EditorInstanceId(1),
+        view: ViewId::MAIN,
+        placement: be_sdk_api::ViewPlacement::Parent(be_sdk_api::ParentView::Main),
+        frame: None,
+        metrics: be_sdk_api::ViewportMetrics {
+            logical: be_lib_geometry::vec2(400.0, 300.0),
+            visible: pos2(0.0, 0.0),
+            pixel_width: 800,
+            pixel_height: 600,
+            scale_factor: 2.0,
+            raster: 2.0,
+        },
+        windows: false,
+        host_place: None,
+        origin: None,
+        docked: false,
+        anchor_space: None,
+        fit: false,
+        view_frame: None,
+    }
 }
 
 fn rect(min: (f32, f32), max: (f32, f32)) -> Rect {
