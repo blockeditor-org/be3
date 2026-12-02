@@ -6,6 +6,7 @@ use super::shelf::{self, embed::Call};
 
 mod a_call_crosses_as_its_schema_bytes_and_is_answered;
 mod a_resource_is_made_and_its_methods_name_it;
+mod each_method_is_numbered_by_the_lockfile;
 
 /// A guest that runs `task` when the host starts it, and the host's end.
 fn guest_running(

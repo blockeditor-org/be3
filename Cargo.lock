@@ -3600,6 +3600,7 @@ dependencies = [
 name = "be-wasm-interface"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-schema-lock",
  "heck",
  "proc-macro2",
  "quote",
