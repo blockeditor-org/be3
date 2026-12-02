@@ -230,9 +230,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`Root::take_pastes`), reads from its clipboard and answers by id, in a
   later frame if its platform is slow (`Root::answer_paste`); `host.paste-shortcut`
   says whether the host delivers Ctrl+V as a paste itself, as a web page does
-  (`Root::with_paste_shortcut`), so the root does not ask again. The host
-  trusts its root with the clipboard as it trusts no app, and a root never
-  relays these calls for an app it embeds. `host.watch-statistics` says whether
+  (`Root::with_paste_shortcut`), so the root does not ask again; such a host
+  reads its paste event as the formats the focused surface takes, which
+  `frame-done.pastes` says. The host trusts its root with the clipboard as it
+  trusts no app: an app it embeds never calls these itself, and the root reads
+  a paste for one only for its screen with the keyboard, handing what it brings
+  to that screen only while it still has the keyboard (be-sdk-root's
+  `Embedded::paste_shortcut`). `host.watch-statistics` says whether
   the root shows the host's statistics (its debug panels), which the host
   measures only then (`Root::watching_statistics`), and `host.statistics`
   answers them once they change from the generation the root saw, as

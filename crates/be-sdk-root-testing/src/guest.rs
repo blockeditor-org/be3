@@ -1002,6 +1002,21 @@ impl frames::Guest for Root {
                     _ => None,
                 }
             });
+            // What a paste brings the focused surface: an app's screen's formats, or those its
+            // dialog's or lock screen's focus takes.
+            let pastes = embedding.pastes(None).unwrap_or_else(|| {
+                let Some(focused) = embedding.focused(None) else {
+                    return Vec::new();
+                };
+                let dialog = root.dialog.borrow();
+                let lock = root.lock.borrow();
+                let surface = match focused.id {
+                    DIALOG_LAYER => dialog.as_ref().map(|dialog| &dialog.surface),
+                    LOCK_LAYER => lock.as_ref().map(|locked| &locked.surface),
+                    _ => None,
+                };
+                surface.map(BeuiSurface::pastes).unwrap_or_default()
+            });
             // What it delivered to the host's surfaces, the last of this frame's input taken.
             drop(embedding);
             let host_input = root.embedding.borrow_mut().take_host_input();
@@ -1010,6 +1025,7 @@ impl frames::Guest for Root {
                 next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
                 owes,
                 ime: ime.map(|area| area.encode()),
+                pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
                 pointer_locked: requests.pointer_locked,

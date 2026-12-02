@@ -59,6 +59,7 @@ pub async fn run() -> Result<String, JsValue> {
     passed.push(a_frame_waits_for_its_child_and_shows_it().await?);
     passed.push(a_linked_root_draws_its_own_surface_on_the_page().await?);
     passed.push(an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed().await?);
+    passed.push(a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes().await?);
     passed.push(a_frame_past_its_deadline_draws_without_the_child_it_waits_for().await?);
     passed.push(a_root_with_something_to_step_between_frames_wakes_its_page().await?);
     passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
@@ -316,6 +317,105 @@ async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed()
         "an app a linked root spawned drew its screen into a canvas its worker was handed"
             .to_owned(),
     )
+}
+
+/// A page delivers the paste shortcut itself, from the browser's paste event, reading the
+/// clipboard in the formats the root says its focused surface takes (`frame-done.pastes`): an
+/// app's screen with the keyboard says the triangle's plain text, the root reads nothing of its
+/// own for the key, and the paste the page hands over reaches the triangle, which copies it back.
+async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes()
+-> Result<String, JsValue> {
+    use be_lib_ui_types::input::{Input, Keystroke, PointerButton, Timed, encode};
+    use be_lib_ui_types::{ClipItem, Key, Modifiers, clipboard::formats};
+    use be_sdk_api::shell_types::ShellMessage;
+    let root = Rc::new(
+        Root::load(EMBEDDING_ROOT, Box::new(triangle))
+            .await?
+            .with_fonts(fonts())
+            .with_patience(PATIENT)
+            .with_paste_shortcut(true),
+    );
+    let done = frame(&root, 1, PATIENT).await??;
+    let list = LayerList::decode(&done.layers)
+        .map_err(|error| format!("the frame is no layer list: {error}"))?;
+    let screen = list
+        .windows
+        .iter()
+        .flat_map(|window| window.layers.iter())
+        .find(|layer| matches!(layer.surface, Surface::Screen { .. }))
+        .ok_or("the frame shows no screen of the triangle's")?;
+    let mut at = screen.transform.origin();
+    at.x += 10.0;
+    at.y += 10.0;
+    let button = |pressed| {
+        Timed::from(Input::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+        })
+    };
+    let click = vec![Input::PointerMoved(at).into(), button(true), button(false)];
+    root.input(None, encode(&click))?;
+    // The triangle has the keyboard: the frame says the formats it takes a paste in.
+    let mut time = 2;
+    let mut pastes = Vec::new();
+    for _ in 0..12 {
+        pastes = frame(&root, time, PATIENT).await??.pastes;
+        time += 1;
+        if !pastes.is_empty() {
+            break;
+        }
+    }
+    check(pastes == [formats::TEXT.to_owned()], || {
+        format!("the frame names the triangle's paste formats, not {pastes:?}")
+    })?;
+    // Ctrl+V: the page delivers the paste, so the root reads nothing for the key.
+    let stroke = |pressed| {
+        Timed::from(Input::Key(Keystroke {
+            key: Some(Key::V),
+            pressed,
+            ..Keystroke::default()
+        }))
+    };
+    let ctrl = Modifiers {
+        ctrl: true,
+        ..Modifiers::NONE
+    };
+    let chord = vec![
+        Input::Modifiers(ctrl).into(),
+        stroke(true),
+        stroke(false),
+        Input::Modifiers(Modifiers::NONE).into(),
+        Input::Paste(ClipItem::text("pasted")).into(),
+    ];
+    root.input(None, encode(&chord))?;
+    let mut copied = None;
+    for _ in 0..12 {
+        frame(&root, time, PATIENT).await??;
+        time += 1;
+        check(root.take_pastes().is_empty(), || {
+            "the root read the clipboard for a key its page delivers the paste of".to_owned()
+        })?;
+        copied = root
+            .take_shell_tells()
+            .into_iter()
+            .filter_map(|(_, _, told)| be_wasm_ops::decode::<Vec<ShellMessage>>(&told))
+            .flatten()
+            .find_map(|message| match message {
+                ShellMessage::Copy(offer) => offer
+                    .items
+                    .into_iter()
+                    .find_map(|item| String::from_utf8(item.body?.data).ok()),
+                _ => None,
+            });
+        if copied.is_some() {
+            break;
+        }
+    }
+    check(copied.as_deref() == Some("pasted"), || {
+        format!("the paste the page handed over reaches the triangle, which copied {copied:?}")
+    })?;
+    Ok("a page pasted into the app with the keyboard, in the formats it takes".to_owned())
 }
 
 /// The colour at the middle of what the canvas element shows, whose drawing a worker took over.

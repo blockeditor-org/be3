@@ -1943,6 +1943,22 @@ impl frames::Guest for Root {
                     _ => None,
                 }
             });
+            // What a paste brings the focused surface: an app's screen's formats, or those its
+            // own document's focus takes.
+            let pastes = embedding.pastes(None).unwrap_or_else(|| {
+                let Some(be_lib_layers::Surface::Root(focused)) =
+                    embedding.focused(None).map(|layer| layer.surface)
+                else {
+                    return Vec::new();
+                };
+                let mut pastes = Vec::new();
+                root.each_surface(&mut |surface| {
+                    if surface.id() == focused {
+                        pastes = surface.pastes();
+                    }
+                });
+                pastes
+            });
             // Its accessibility tree while its host asks for it: its own surfaces' and its
             // apps' screens', in the order its layers are drawn.
             let window = root.window.get();
@@ -1956,6 +1972,7 @@ impl frames::Guest for Root {
                 next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
                 owes,
                 ime: ime.map(|area| area.encode()),
+                pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
                 pointer_locked: requests.pointer_locked,

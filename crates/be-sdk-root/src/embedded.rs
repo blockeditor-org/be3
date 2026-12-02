@@ -1486,13 +1486,6 @@ impl Embedded {
         state.windows.get(&placement.screen).cloned()
     }
 
-    /// Sends the app `input` routed to its surface `surface`, its positions in the surface's
-    /// pixels, sampled at the frame clock's `time` in nanoseconds if the platform said: the
-    /// screen showing it hears it in its own points, at that time, and the app is asked for a
-    /// frame. While the screen is not shown, only what ends a press and where the keyboard is
-    /// still reach it, so the app holds nothing pressed, and a screen the router gave the
-    /// keyboard as soon as its layer was listed, before the app painted it (a tab clicked
-    /// shows another text's screen), has it.
     /// The paste shortcut (Ctrl+V, or Ctrl+Shift+V for plain text, `plain`) the root routed to
     /// its surface `surface`, as be-host's own UI hands an app's view the paste its key asks
     /// for: a paste read for the screen it shows (`State::ask_paste`), unless that screen's
@@ -1512,6 +1505,13 @@ impl Embedded {
         }
     }
 
+    /// Sends the app `input` routed to its surface `surface`, its positions in the surface's
+    /// pixels, sampled at the frame clock's `time` in nanoseconds if the platform said: the
+    /// screen showing it hears it in its own points, at that time, and the app is asked for a
+    /// frame. While the screen is not shown, only what ends a press and where the keyboard is
+    /// still reach it, so the app holds nothing pressed, and a screen the router gave the
+    /// keyboard as soon as its layer was listed, before the app painted it (a tab clicked
+    /// shows another text's screen), has it.
     pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>) {
         let mut state = self.state.borrow_mut();
         // An app that does not run yet hears only where the keyboard is, state it is told once it
@@ -2285,13 +2285,18 @@ impl State {
         shown && (self.keyboard_screen(instance).is_some() || picked)
     }
 
-    /// The screen of its editor `instance` that has the keyboard, if one has.
+    /// The screen of its editor `instance` that has the keyboard, if one has: of two (in two
+    /// windows), the first by id, the same every time.
     fn keyboard_screen(&self, instance: EditorInstanceId) -> Option<ScreenId> {
-        self.keyboard.iter().copied().find(|screen| {
-            self.run
-                .placement(*screen)
-                .is_some_and(|placement| placement.instance == instance)
-        })
+        self.keyboard
+            .iter()
+            .copied()
+            .filter(|screen| {
+                self.run
+                    .placement(*screen)
+                    .is_some_and(|placement| placement.instance == instance)
+            })
+            .min()
     }
 
     /// Reads the clipboard for `screen`, which has the keyboard, in the formats its window takes

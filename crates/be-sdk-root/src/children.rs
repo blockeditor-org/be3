@@ -209,6 +209,9 @@ pub struct Children {
     /// again if that layer goes before the next frame with the keyboard in it, which goes
     /// nowhere (`keyboard_at`).
     given: Option<(Ask, LayerId)>,
+    /// That ask while it stands again, which ends once the keyboard is anywhere: what took it
+    /// meanwhile (a press, another ask) keeps it.
+    restood: Option<Ask>,
     /// The bodies of joined docks' tabs its editors place that the docks do not show yet, by
     /// placer and id: an ask naming one waits until they do.
     unresolved_bodies: Vec<(EditorInstanceId, ChildId)>,
@@ -2397,6 +2400,13 @@ impl Children {
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
         let mut moved = None;
+        if let Some(restood) = self.restood
+            && focused.is_some()
+        {
+            self.restood = None;
+            self.asks
+                .retain(|held| (held.editor, held.child) != (restood.editor, restood.child));
+        }
         // A child shows its content in another layer once it lays out anew (a text whose dock
         // joined its placer's moves it from its main view to its tab's body): the keyboard it
         // was given went with the layer that went, so the ask stands again, for the layer that
@@ -2410,6 +2420,7 @@ impl Children {
                 && !self.asks.iter().any(|held| held.editor == ask.editor)
             {
                 self.asks.push(ask);
+                self.restood = Some(ask);
             }
         }
         for mut ask in std::mem::take(&mut self.asks) {
@@ -2479,6 +2490,7 @@ impl Children {
                     if moved.is_none() {
                         moved = Some(KeyboardMove::Into(layer));
                         self.given = Some((ask, layer));
+                        self.restood = None;
                     }
                     continue;
                 }

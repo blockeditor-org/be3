@@ -189,6 +189,10 @@ struct RootShell {
     requests: Requests,
     /// Whether the window was last made fullscreen for the root (`Requests::fullscreen`).
     fullscreen: bool,
+    /// The clipboard formats the root's focused surface takes a paste in, as its last frame
+    /// said (`frame-done.pastes`): what a window that delivers the paste shortcut itself (a
+    /// page's) reads the clipboard as.
+    pastes: Vec<String>,
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
@@ -325,6 +329,7 @@ impl RootShell {
             stopped,
             requests: Requests::default(),
             fullscreen: false,
+            pastes: Vec::new(),
             painting: false,
             passes: beui::native::FrameTimes::default(),
             waker: None,
@@ -624,6 +629,7 @@ impl RootShell {
             every_sample: done.every_sample,
             fullscreen: done.fullscreen,
         };
+        self.pastes = done.pastes;
         Some(RootWindow {
             ime: done.ime,
             layers: done.layers,
@@ -760,6 +766,10 @@ impl beui::native::Program for RootShell {
         if every_sample {
             context.want_every_sample(WindowId::MAIN);
         }
+        // What a page's browser reads its paste event as, which reaches the root as input that it
+        // routes to the focus when it arrives. A native window delivers no paste of its own: the
+        // root reads its pastes itself (`host.paste`).
+        context.accept_pastes(&self.pastes);
         // The core closes the window once the session it was asked to end has ended (its
         // programs' windows closed first, `close_requested`), as be-host's own frame closes it
         // (`frame::end`). Its frames come as the root's do, and as what it waits on wakes it
