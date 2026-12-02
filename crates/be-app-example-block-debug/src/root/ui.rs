@@ -66,15 +66,20 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
             editing.set(Some(path));
         }
     };
-    // Why the last value typed was not taken: it could not be written where it was typed, or
-    // the block's type refused the edit (`Editor::edit_refused`). Shown until dismissed or
-    // another value is typed.
-    let failed = create_signal(None::<String>);
-    let refused = editor.edit_refused();
-    create_effect(move || {
-        if let Some(why) = refused.get() {
-            failed.set(Some(format!("That change was not made: {why}.")));
-        }
+    // Why the last value typed was not taken: it could not be written where it was typed
+    // (`unwritten`), or the block's replica refused the edit sent as `sent`
+    // (`Editor::edited_toward`). Shown until dismissed or another value is typed.
+    let unwritten = create_signal(None::<String>);
+    let sent = create_signal(None::<u64>);
+    let answers = editor.edited_toward();
+    let failed = create_memo(move || {
+        unwritten.get().or_else(|| {
+            let id = sent.get()?;
+            answers.with(|answers| match answers.get(&id) {
+                Some(Err(why)) => Some(format!("That change was not made: {why}.")),
+                _ => None,
+            })
+        })
     });
     // The value typed goes to the block as an edit of the type's own (`edit_content_toward`),
     // so undo and sync take it as any other.
@@ -93,12 +98,15 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
         });
         match edited {
             Some((base, wanted)) => {
-                failed.set(None);
-                editor.host().edit_content_toward(base, wanted);
+                unwritten.set(None);
+                sent.set(Some(editor.host().edit_content_toward(base, wanted)));
             }
-            None => failed.set(Some(
-                "That change was not made: the content no longer holds that value.".to_owned(),
-            )),
+            None => {
+                sent.set(None);
+                unwritten.set(Some(
+                    "That change was not made: the content no longer holds that value.".to_owned(),
+                ));
+            }
         }
     };
     // The block's first child, in an editor of its own: a block is never placed inside itself.
@@ -138,7 +146,10 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
             <Banner
                 message={failed}
                 id="block-debug.refused"
-                on_dismiss={move || failed.set(None)}
+                on_dismiss={move || {
+                    unwritten.set(None);
+                    sent.set(None);
+                }}
             />
             <Show value={hinted}>
                 <Frame padding={Padding::symmetric(PADDING, Space::Xs)}>

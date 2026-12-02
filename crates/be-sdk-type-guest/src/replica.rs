@@ -4685,10 +4685,7 @@ where
         at: u64,
     ) -> bool {
         self.unheld();
-        let content = match &self.beneath {
-            Some(beneath) if self.layered() => beneath,
-            _ => &self.visible,
-        };
+        let content = edited(&self.beneath, &self.visible, self.layered());
         self.history
             .record(content, &operation, origin, gesture, at);
         self.edit(operation, origin)
@@ -4764,10 +4761,7 @@ where
                     }
                     Gesture::Cancel => {
                         self.unheld();
-                        let content = match &self.beneath {
-                            Some(beneath) if self.layered() => beneath,
-                            _ => &self.visible,
-                        };
+                        let content = edited(&self.beneath, &self.visible, self.layered());
                         self.history.cancel(content, gesture)
                     }
                 };
@@ -4776,12 +4770,9 @@ where
                 }
             }
             FromEditor::Break if editable => self.history.split(Some(editor)),
-            FromEditor::EditToward { base, wanted } if editable => {
+            FromEditor::EditToward { id, base, wanted } if editable => {
                 self.unheld();
-                let live = match &self.beneath {
-                    Some(beneath) if self.layered() => beneath,
-                    _ => &self.visible,
-                };
+                let live = edited(&self.beneath, &self.visible, self.layered());
                 let operations = match (C::decode(&base), C::decode(&wanted)) {
                     // A value its field cannot hold (text where a number goes) decodes as
                     // something else: what reads back differs from what was sent, though the
@@ -4789,16 +4780,16 @@ where
                     (Ok(read), Ok(made))
                         if reads_back(&base, &read) && !reads_back(&wanted, &made) =>
                     {
-                        Err("a value does not fit the field it was typed in")
+                        Err("a value does not fit the field it was typed in".to_owned())
                     }
-                    (Ok(base), Ok(wanted)) => C::operations_toward(live, &base, &wanted)
-                        .ok_or("this block's type cannot take an edit made by hand"),
-                    _ => Err("the edited content does not decode as this block's type"),
+                    (Ok(base), Ok(wanted)) => C::operations_toward(live, &base, &wanted),
+                    _ => Err("the edited content does not decode as this block's type".to_owned()),
                 };
                 let operations = match operations {
                     Ok(operations) => operations,
                     Err(why) => {
-                        self.tell_editor(editor, &ToEditor::EditRefused(why.to_owned()));
+                        let result = Err(why);
+                        self.tell_editor(editor, &ToEditor::EditedToward { id, result });
                         return;
                     }
                 };
@@ -4808,6 +4799,8 @@ where
                     self.record_and_edit(operation, Some(editor), None, at);
                 }
                 self.history.split(Some(editor));
+                let result = Ok(());
+                self.tell_editor(editor, &ToEditor::EditedToward { id, result });
             }
             FromEditor::Replace(bytes) if editable => {
                 if let Ok(content) = C::decode(&bytes) {
@@ -4898,9 +4891,12 @@ where
                     result: Err("the editor is attached read-only".to_owned()),
                 },
             ),
-            FromEditor::EditToward { .. } => self.tell_editor(
+            FromEditor::EditToward { id, .. } => self.tell_editor(
                 editor,
-                &ToEditor::EditRefused("this block cannot be edited here".to_owned()),
+                &ToEditor::EditedToward {
+                    id,
+                    result: Err("this block cannot be edited here".to_owned()),
+                },
             ),
             FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_) => {}
         }
@@ -6143,5 +6139,14 @@ fn reads_back<C: be_block_content::LiveEdit>(bytes: &[u8], content: &C) -> bool 
     match (stored(bytes), stored(&content.encode())) {
         (Some(sent), Some(read)) => sent == read,
         _ => true,
+    }
+}
+
+/// The content an edit is made on and recorded against: what lies beneath a held tentative
+/// layer while there is one (`layered`), else what shows.
+fn edited<'a, C>(beneath: &'a Option<C>, visible: &'a C, layered: bool) -> &'a C {
+    match beneath {
+        Some(beneath) if layered => beneath,
+        _ => visible,
     }
 }

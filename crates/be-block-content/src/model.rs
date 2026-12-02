@@ -175,11 +175,15 @@ impl<R: Root> LiveEdit for Document<R> {
         R::child_edit_in(self, change, client).map(|edit| vec![edit])
     }
 
-    fn operations_toward(live: &Self, base: &Self, wanted: &Self) -> Option<Vec<Self::Op>> {
+    fn operations_toward(
+        live: &Self,
+        base: &Self,
+        wanted: &Self,
+    ) -> Result<Vec<Self::Op>, String> {
         // What changed from `base` to `wanted` merged into `live`, as visible content: then only
         // `live`'s own positions are named.
-        let merged = Document::merged_toward(base, live, wanted);
-        Some(vec![Edit(live.changes_to(&merged))])
+        let merged = Document::merged_toward(base, live, wanted)?;
+        Ok(vec![Edit(live.changes_to(&merged))])
     }
 
     fn absorb_operation(operation: &mut Self::Op, next: Self::Op) -> Option<Self::Op> {

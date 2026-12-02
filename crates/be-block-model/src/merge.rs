@@ -14,12 +14,15 @@ pub(crate) struct Conflicts {
     /// Merging toward `theirs` (`Document::merged_toward`): texts a character at a time rather
     /// than a line, and where both sides changed the same thing, theirs, never conflict text.
     toward: bool,
+    /// Merging toward theirs, why theirs cannot be carried into ours: an object theirs changed
+    /// that ours removed.
+    pub(crate) refused: Option<String>,
 }
 
 impl Conflicts {
     /// `ours` and `theirs` where both changed the same thing: ours, or theirs when merging
     /// toward them.
-    fn settle<'a, T>(&mut self, ours: &'a T, theirs: &'a T) -> &'a T {
+    pub(crate) fn settle<'a, T>(&mut self, ours: &'a T, theirs: &'a T) -> &'a T {
         self.count += 1;
         match self.toward {
             true => theirs,
@@ -34,8 +37,11 @@ pub(crate) fn merge3(
     ours: &Tree,
     theirs: &Tree,
     toward: bool,
-) -> (Tree, usize) {
-    let mut conflicts = Conflicts { count: 0, toward };
+) -> (Tree, Conflicts) {
+    let mut conflicts = Conflicts {
+        toward,
+        ..Conflicts::default()
+    };
     let ids: BTreeSet<ObjectId> = base
         .objects()
         .keys()
@@ -48,6 +54,13 @@ pub(crate) fn merge3(
     let mut dropped = Vec::new();
     for id in ids {
         let resolved = match (base.object(id), ours.object(id), theirs.object(id)) {
+            // Merging toward theirs, what it changed of an object ours removed has nowhere to go.
+            (Some(before), None, Some(other)) if toward && !same_content(before, other) => {
+                conflicts.refused.get_or_insert_with(|| {
+                    "something it changes was removed meanwhile".to_owned()
+                });
+                None
+            }
             (Some(before), None, Some(other)) => removed_or_moved(
                 id,
                 before,
@@ -103,7 +116,7 @@ pub(crate) fn merge3(
     rebuild_lists(root, &mut merged, base, ours, theirs, &mut conflicts);
     // Its sequences keep ours's identities where the merge left them as they were (`spliced`):
     // an edit made on ours and applied after the merge still lands.
-    (merged, conflicts.count)
+    (merged, conflicts)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -207,7 +220,7 @@ fn merge_fields(base: &Object, ours: &Object, theirs: &Object, conflicts: &mut C
                     Value::Map(merge_entries(before, mine, other, conflicts))
                 }
                 (Value::Grid(before), Value::Grid(mine), Value::Grid(other)) => {
-                    Value::Grid(crate::Cells::merge(before, mine, other, &mut conflicts.count))
+                    Value::Grid(crate::Cells::merge(before, mine, other, conflicts))
                 }
                 (Value::Latest(_), Value::Latest(mine), Value::Latest(other)) => {
                     Value::Latest(crate::latest::merge(mine, other))
@@ -335,15 +348,24 @@ fn merge_text(
     conflicts: &mut Conflicts,
 ) -> Sequence<u8> {
     if conflicts.toward {
-        let ours_units = characters(&ours.items());
-        let outcome = merge_slices(
-            &characters(&base.items()),
-            &ours_units,
-            &characters(&theirs.items()),
-        );
+        // By line, then a character at a time only within the lines both changed: what is
+        // compared character by character stays as small as what both sides changed.
+        let ours_lines = split_lines(&ours.items());
+        let outcome = merge_lines(&base.items(), &ours.items(), &theirs.items());
         conflicts.count += outcome.conflicts.len();
-        let merged = theirs_where_both_changed(&outcome);
-        return spliced(ours, &ours_units, &merged, Vec::len, join_lines);
+        let mut merged = Vec::new();
+        let mut cursor = 0;
+        for conflict in &outcome.conflicts {
+            merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
+            merged.extend(split_lines(&merged_characters(
+                &join_lines(&conflict.base),
+                &join_lines(&conflict.ours),
+                &join_lines(&conflict.theirs),
+            )));
+            cursor = conflict.at + conflict.ours.len();
+        }
+        merged.extend_from_slice(&outcome.merged[cursor..]);
+        return spliced(ours, &ours_lines, &merged, Vec::len, join_lines);
     }
     let outcome = merge_lines(&base.items(), &ours.items(), &theirs.items());
     let merged = match outcome.is_clean() {
@@ -360,6 +382,20 @@ fn merge_text(
         Vec::len,
         join_lines,
     )
+}
+
+/// The most bytes a side of a region both changed may hold for it to be merged a character at a
+/// time: the diff is quadratic in what differs, so a larger region takes theirs whole.
+const CHARACTER_MERGE_BYTES: usize = 4096;
+
+/// A region both sides changed, merged a character at a time, theirs where both changed the
+/// same characters; theirs whole past `CHARACTER_MERGE_BYTES`.
+fn merged_characters(base: &[u8], ours: &[u8], theirs: &[u8]) -> Vec<u8> {
+    if base.len().max(ours.len()).max(theirs.len()) > CHARACTER_MERGE_BYTES {
+        return theirs.to_vec();
+    }
+    let outcome = merge_slices(&characters(base), &characters(ours), &characters(theirs));
+    join_lines(&theirs_where_both_changed(&outcome))
 }
 
 /// `bytes` a character at a time, each byte of what is not UTF-8 alone.
@@ -468,6 +504,10 @@ fn join_rich(lines: &[RichLine]) -> Rich {
 /// `merged`'s lines as `ours`'s text made into them by splicing (`spliced`), formatted as
 /// `merged` is.
 fn spliced_rich(ours: &Rich, ours_lines: &[RichLine], merged: &[RichLine]) -> Rich {
+    // Unchanged, it keeps its marks as they are, ids and all.
+    if ours_lines == merged {
+        return ours.clone();
+    }
     let text = spliced(
         &ours.text,
         &rich_lines_bytes(ours_lines),
@@ -753,16 +793,23 @@ fn merge_order(
             .copied();
         order.splice(after_ours..after_ours, only_theirs);
     }
+    // An item both moved goes where ours put it, or, merging toward theirs, where theirs did.
+    let toward = conflicts.toward;
     for id in mine.iter().filter(|id| moved_mine.contains(id)) {
-        if moved_other.contains(id) && predecessor(mine, *id) != predecessor(other, *id) {
-            conflicts.count += 1;
+        if moved_other.contains(id) {
+            if predecessor(mine, *id) != predecessor(other, *id) {
+                conflicts.count += 1;
+            }
+            if toward {
+                continue;
+            }
         }
         let index = after_placed(&order, mine, *id, |_| true);
         order.insert(index, *id);
     }
     for id in other
         .iter()
-        .filter(|id| moved_other.contains(id) && !moved_mine.contains(id))
+        .filter(|id| moved_other.contains(id) && (toward || !moved_mine.contains(id)))
     {
         let index = after_placed(&order, other, *id, |sibling| !moved_mine.contains(sibling));
         order.insert(index, *id);

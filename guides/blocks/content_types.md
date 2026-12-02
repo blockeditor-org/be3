@@ -157,14 +157,16 @@ How the model works:
   text's marks by what they format. A state read as bytes names fresh positions
   of its own, so `LiveEdit::operations_toward(live, base, wanted)` first carries
   what changed from `base` to `wanted` into the live content
-  (`Document::merged_toward`: texts merged a character at a time, the hand
-  edit winning where both changed the same thing), then takes
-  `live.changes_to` that. A replica takes `FromEditor::EditToward { base,
-  wanted }` as those operations, one undo step, and answers
-  `ToEditor::EditRefused` with why when it cannot: the type cannot say, or a
-  value does not fit its field (`wanted` does not read back as itself). The
-  block-debug view edits values this way (`EditorHost::edit_content_toward`,
-  `Editor::edit_refused`).
+  (`Document::merged_toward`: texts merged by line and, within the lines both
+  changed, a character at a time; the hand edit winning wherever both changed
+  the same thing; refused where it changed an object removed meanwhile), then
+  takes `live.changes_to` that. A replica takes `FromEditor::EditToward { id,
+  base, wanted }` as those operations, one undo step, and answers each by its id
+  (`ToEditor::EditedToward`): taken, or refused with why (the type cannot say, a
+  value does not fit its field, as `wanted` does not read back as itself, or the
+  merge refused it). The block-debug view edits values this way
+  (`EditorHost::edit_content_toward` answers the id, `Editor::edited_toward` the
+  answers).
 
 Examples worth reading for identity: the browser tab (current page is an
 `Option<ObjectId>`, not an index), video (attached clips are objects in the

@@ -284,11 +284,15 @@ pub trait LiveEdit: BlockContent {
     /// The operations that make `live`, the content as it is, take what a person changed from
     /// `base` to `wanted`, editing the content as a whole state (a value changed by hand in the
     /// debug view, from a state read some time ago): what changed since `base` stays, and
-    /// `base` and `wanted`, decoded afresh, name no positions `live` holds. None for a type that
-    /// cannot say, which refuses such an edit.
-    fn operations_toward(live: &Self, base: &Self, wanted: &Self) -> Option<Vec<Self::Op>> {
+    /// `base` and `wanted`, decoded afresh, name no positions `live` holds. Refused, with why,
+    /// by a type that cannot say, or where the edit cannot be carried into `live`.
+    fn operations_toward(
+        live: &Self,
+        base: &Self,
+        wanted: &Self,
+    ) -> Result<Vec<Self::Op>, String> {
         let _ = (live, base, wanted);
-        None
+        Err("this block's type cannot take an edit made by hand".to_owned())
     }
 
     fn absorb_operation(operation: &mut Self::Op, next: Self::Op) -> Option<Self::Op> {
