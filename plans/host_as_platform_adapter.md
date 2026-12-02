@@ -2794,17 +2794,15 @@ Each step lands on its own.
                `presenting_a_deck_fills_the_screen_until_escape`,
                `presenting_a_deck_again_and_again_adds_no_blocks`. An editor closed while it
                presents presents no more (`Embedded::close_editor`); no test closes one, since
-               nothing under the root closes a deck while it covers the window. Left: the
-               presented slide is drawn at two thirds of the size be-host draws it at, lower in
-               the stage (its text 107 points wide where be-host's is 161), now that its view
-               reaches it with its screens (`screen-request.view-frame`): its scale is its place
-               over its intrinsic size, and two thirds is 960 over 1440, so either the intrinsic
-               size the root reads for the slide's canvas is the stage's (1440x810), not the
-               slide's, or it has none yet (`Embedded::intrinsic` is none until the editor tells
-               the shell its size) and `placed_view` falls back to a scale of 1: check
-               `Embedded::intrinsic` for the slide's canvas first.
-               `a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck` stays on
-               be-host's own UI until that is looked into.
+               nothing under the root closes a deck while it covers the window. The presented slide drew at two thirds of be-host's size: a
+               presented canvas (`CanvasPresented`) told no intrinsic size, as the canvas it edits
+               and its preview do, so the root handed its view at a scale of 1 (`placed_view`),
+               where be-host's instance still held the size its canvas told before it presented.
+               It tells its size now; under the root:
+               `a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck`, its painting the
+               same picture as be-host's. Left: a placed child's `keep-fitted` and `fit` reach no
+               camera under the root (`Camera::hear_placed`), which a placed canvas with no size
+               would need.
                `typing_after_adding_notes_reaches_the_notes` is a keyboard ask into the notes tab,
                not presenting: it stays with the keyboard group, on be-host's own UI.
              - The desktop's windows (the sixth group), looked at: Super+drag on a window's
