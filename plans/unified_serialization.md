@@ -221,7 +221,11 @@ became permanent at the first freeze is done, the rest is below.
    they drop, an answer to a call already dropped among them. Still a later pass: the bytes a
    caller encoded its arguments into before handing them over; a frame once sent, and the
    buffers of transports that are not into a guest's memory (a socket's, the sandbox's); the
-   keys of a map, which encoding writes apart to sort them; and what be-host's
+   keys of a map, which encoding writes apart to sort them; a stream's items on the side that
+   yields them (`yield_item`'s copy into `Frame::Yield`, the copy an outlet's backlog keeps)
+   and on the host that reads them (`Incoming::Yielded`, `net::Arrival::Item`), as no secret
+   is streamed today; the value `Watch<Encoded>::set` replaces in be-sdk-api's `watch.rs`,
+   dropped unzeroed; and what be-host's
    `root/block_stack.rs` makes a secret from before it is one: the recovery words it joins
    (a `Vec<String>`), the `format!("Bearer {token}")` of a new agent, and its
    `created.bundle`.

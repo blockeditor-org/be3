@@ -1199,16 +1199,30 @@ impl PageGuest {
             if length > capacity as usize {
                 return length as i64;
             }
+            let mut copied = true;
             if let Some(memory) = &*held.memory.borrow() {
-                // Straight into the guest's memory, with no copy on the JS heap, which nothing
-                // could zero.
-                Uint8Array::new(&memory.buffer())
-                    .subarray(pointer, pointer + length as u32)
-                    .copy_from(frame);
+                let memory = Uint8Array::new(&memory.buffer());
+                if pointer as u64 + length as u64 <= memory.byte_length() as u64 {
+                    // Straight into the guest's memory, with no copy on the JS heap, which
+                    // nothing could zero.
+                    memory
+                        .subarray(pointer, pointer + length as u32)
+                        .copy_from(frame);
+                } else {
+                    copied = false;
+                }
             }
-            // Copied into the guest, it lives on only there: it may hold a secret.
+            // Copied into the guest, it lives on only there, and one that could not be is
+            // dropped: either way it is zeroed, as it may hold a secret.
             if let Some(mut frame) = inbox.pop_front() {
                 be_wasm_ops::scrub(&mut frame);
+            }
+            if !copied {
+                // A root that names memory it does not have is refused, not the host panicked.
+                *held.panicked.borrow_mut() = Some(format!(
+                    "the root asked for a frame of {length} bytes at {pointer}, past its memory"
+                ));
+                return NO_MESSAGE;
             }
             length as i64
         });
