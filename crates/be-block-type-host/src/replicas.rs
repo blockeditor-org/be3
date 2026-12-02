@@ -3572,6 +3572,11 @@ impl<H: Host> Replicas<H> {
         self.not_yet.contains_key(&block)
     }
 
+    /// Every block whose replica waits so (`not_yet`).
+    pub fn not_yet_blocks(&self) -> std::collections::HashSet<Uuid> {
+        self.not_yet.keys().copied().collect()
+    }
+
     pub async fn content(&mut self, ctx: Ctx<'_, H>, block: Uuid) -> Option<Vec<u8>> {
         self.on_replica(ctx, block, Asked::Content, Replica::content)
             .await
