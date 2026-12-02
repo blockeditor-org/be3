@@ -1,7 +1,30 @@
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 const SAMPLE_CAPACITY: usize = 120;
+
+thread_local! {
+    static TIMED: Cell<bool> = const { Cell::new(true) };
+}
+
+/// Whether frames on the calling thread time their work. Timings read the real clock, so a page
+/// that shows them (the inspector's performance panel) paints differently every run; off, every
+/// timing is zero. be-sdk-test turns it off, as it turns on `fail_unsettled_layout`.
+pub fn time_frames(enabled: bool) {
+    TIMED.set(enabled);
+}
+
+/// The real clock when frames are timed, and one instant otherwise, so nothing elapses.
+fn stopwatch() -> Instant {
+    thread_local! {
+        static STOPPED: Instant = Instant::now();
+    }
+    match TIMED.get() {
+        true => Instant::now(),
+        false => STOPPED.with(|stopped| *stopped),
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PerformanceTimings {
@@ -102,7 +125,7 @@ impl Default for FrameMeasurement {
 impl FrameMeasurement {
     pub fn new() -> Self {
         Self {
-            started: Instant::now(),
+            started: stopwatch(),
             timings: PerformanceTimings::default(),
             work: FrameWork::default(),
             layout_passes: 0,
@@ -111,14 +134,14 @@ impl FrameMeasurement {
     }
 
     pub fn measure<R>(slot: &mut Duration, work: impl FnOnce() -> R) -> R {
-        let started = Instant::now();
+        let started = stopwatch();
         let result = work();
-        *slot += started.elapsed();
+        *slot += stopwatch().saturating_duration_since(started);
         result
     }
 
     pub fn finish(mut self, nodes: usize, shapes: usize) -> FramePerformance {
-        self.timings.total = self.started.elapsed();
+        self.timings.total = stopwatch().saturating_duration_since(self.started);
         self.timings.other = self.timings.total.saturating_sub(
             self.timings.layout
                 + self.timings.interaction
@@ -164,3 +187,6 @@ fn divide(total: PerformanceTimings, count: u32) -> PerformanceTimings {
         other: total.other / count,
     }
 }
+
+#[cfg(test)]
+mod tests;
