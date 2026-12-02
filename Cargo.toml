@@ -39,6 +39,7 @@ members = [
     "crates/be-wasm-stack-api",
     "crates/be-wasm-capabilities-api",
     "crates/be-wasm-capabilities-host",
+    "crates/be-wasm-capabilities-shim",
     "crates/be-wasm-capabilities-testing",
     "crates/be-sdk-worker",
     "crates/be-sdk-worker-echo",

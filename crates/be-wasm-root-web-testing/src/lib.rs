@@ -17,6 +17,7 @@ use std::{
 };
 
 use be_lib_layers::{LayerId, LayerList, Surface};
+use be_wasm_capabilities_testing as capabilities;
 use be_wasm_guest_host::Wake;
 use be_wasm_ops::{Connection, Incoming, Side};
 use be_wasm_root_api::{FrameDone, FrameRequest};
@@ -26,7 +27,7 @@ use be_wasm_root_testing::{
 };
 use be_wasm_sandbox_api::{
     embed, guest,
-    sandbox::{Config, FromBytes, Source},
+    sandbox::{Config, FromBytes, Grant, Source, StagedModule},
 };
 use be_wasm_sandbox_host::Server;
 use js_sys::{Function, Promise};
@@ -71,16 +72,19 @@ pub async fn run() -> Result<String, JsValue> {
     passed.push(an_instance_of_a_module_from_bytes_is_held_to_its_memory_limit().await?);
     passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
     passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
+    passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
     Ok(passed.join("; "))
 }
 
-/// Finds the one staged module, the echo app's entry point, staged in the bundle with the base
-/// library it links.
+/// Finds the staged modules, the echo app's entry point and be-wasm-capabilities-testing's, each
+/// staged in the bundle with the base library it links.
 fn staged(app: &str, module: &str) -> Result<Staged, String> {
-    if app != CHILD || module != CHILD_ENTRY {
-        return Err(format!("{app} stages no module named {module:?}"));
+    match (app, module) {
+        (CHILD, CHILD_ENTRY) | (capabilities::APP_ID, capabilities::ENTRY) => {
+            Ok(Staged::new(module.to_owned()))
+        }
+        _ => Err(format!("{app} stages no module named {module:?}")),
     }
-    Ok(Staged::new(CHILD_ENTRY.to_owned()))
 }
 
 /// be-sdk-root-testing's app, the triangle, staged in the bundle with the base library it links.
@@ -1006,4 +1010,48 @@ async fn fetch(url: &str) -> Result<Vec<u8>, JsValue> {
     }
     let bytes = JsFuture::from(response.array_buffer()?).await?;
     Ok(js_sys::Uint8Array::new(&bytes).to_vec())
+}
+
+/// An instance granted timers sleeps on a timer its own worker keeps
+/// (decisions/a_web_instances_capabilities_are_served_in_its_worker.md), on the clock WASI reads
+/// to it, and is refused the net it was not granted.
+async fn an_instance_granted_timers_sleeps_on_its_workers_clock() -> Result<String, JsValue> {
+    let mut pump = Pump::new();
+    let reports = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
+                Source::App(StagedModule {
+                    app: capabilities::APP_ID.to_owned(),
+                    module: capabilities::ENTRY.to_owned(),
+                }),
+                Config {
+                    name: "capabilities".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: vec![Grant::Timers],
+                },
+            );
+            let mut reports = Vec::new();
+            for command in ["sleep 20", "fetch http://127.0.0.1/"] {
+                instance
+                    .send(vec![capabilities::command(command)])
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let report = loop {
+                    let frames = instance.next().await.map_err(|error| error.to_string())??;
+                    if let Some(frame) = frames.into_iter().next() {
+                        break String::from_utf8_lossy(&frame).into_owned();
+                    }
+                };
+                reports.push(report);
+            }
+            Ok::<_, String>(reports)
+        })
+        .await?;
+    check(reports[0] == "slept", || {
+        format!("an instance granted timers answered `sleep 20` with {:?}", reports[0])
+    })?;
+    check(reports[1] == "failed Denied", || {
+        format!("an instance not granted net answered a fetch with {:?}", reports[1])
+    })?;
+    Ok("an instance granted timers slept on its worker's clock and was refused net".to_owned())
 }

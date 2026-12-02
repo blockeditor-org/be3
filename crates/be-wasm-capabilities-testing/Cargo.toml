@@ -13,5 +13,10 @@ be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 
+[features]
+# Exports the guest's entry points: only :app builds with it, so the library gives its
+# constants to the tests that spawn it.
+module = []
+
 [lints]
 workspace = true

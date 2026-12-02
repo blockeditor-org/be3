@@ -7,9 +7,12 @@ cargo_package()
 cargo_library()
 
 # The guest as a staged app (manifest.json), linked against the base library and
-# given WASI, which be-wasm-sandbox-host's tests spawn with capabilities granted.
+# given WASI, which be-wasm-sandbox-host's tests and be-wasm-root-web-testing's
+# page spawn with capabilities granted. Only it, with the `module` feature,
+# exports the guest's entry points.
 app_module(
     name = "app",
+    extra_features = ["module"],
     libraries = ["//crates/be-sdk-library-base:module"],
     module = "capabilities",
 )

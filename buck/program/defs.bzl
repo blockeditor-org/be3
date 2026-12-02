@@ -170,7 +170,12 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
             add(cmd_args("--data=", files, delimiter = ""), [files])
         for type_module in types[DefaultInfo].default_outputs if types else []:
             add(cmd_args("--app-type=", type_module, delimiter = ""), [type_module])
-    for module in ctx.attrs.bindgen:
+    # A web bundle (one wasm-bindgen binds modules for) stages the capabilities shim too, which
+    # a granted instance's worker answers its capability calls with
+    # (decisions/a_web_instances_capabilities_are_served_in_its_worker.md): any app it stages may
+    # be granted, so none lists it.
+    bindgen = ctx.attrs.bindgen + ([ctx.attrs._capabilities_shim] if ctx.attrs.bindgen else [])
+    for module in bindgen:
         wasm = module[DefaultInfo].default_outputs[0]
         bindings = ctx.actions.declare_output(wasm.basename.removesuffix(".wasm") + "-bindings", dir = True)
         ctx.actions.run(
@@ -251,6 +256,7 @@ program = rule(
         "run_with": attrs.list(attrs.arg(), default = []),
         "wasm_bindgen": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
         "_archiver": attrs.default_only(attrs.exec_dep(default = "root//crates/be-host-archive:bin")),
+        "_capabilities_shim": attrs.default_only(attrs.dep(default = "root//crates/be-wasm-capabilities-shim:module")),
         "_tools": attrs.default_only(attrs.exec_dep(default = "root//crates/be-tool-buck:bin", providers = [RunInfo])),
         "_unpacker": attrs.default_only(attrs.transition_dep(cfg = _native_core_transition, default = "root//crates/be-host-archive:bin")),
     },

@@ -3090,10 +3090,14 @@ Each step lands on its own.
      (decisions/a_web_instances_capabilities_are_served_in_its_worker.md): a wasm module built
      as the pure guests are, sharing native `Capable`'s frame routing, which `guest.js` loads
      beside a granted instance, staged by the rule that stages a granted app. In slices:
-     - 5b1. The capabilities host and `timers`: the routing shared with native, the module and
-       its staging, `guest.js` stepping the guest with what it answers, the web sandbox granting
-       `timers`. Tested in Chromium by be-wasm-root-web-testing spawning
-       `be-wasm-capabilities-testing` granted timers (`sleep`), and refused when not granted.
+     - 5b1. Built: the capabilities host and `timers`. The routing native `Capable` uses is
+       be-wasm-capabilities-host's `Serving`; be-wasm-capabilities-shim answers with it in the
+       worker, with `setTimeout` on the clock WASI reads, and the `program` rule binds it beside
+       every bundle that has a `bindgen` list. `guest.js` routes the guest's frames through it
+       and steps the guest with what it answered (a step it reports as `ran`), and the web
+       sandbox grants `timers` and still refuses the rest. Tested in Chromium by
+       be-wasm-root-web-testing spawning `be-wasm-capabilities-testing` granted timers: it sleeps,
+       and its fetch is denied.
      - 5b2. `net`: WebSocket and `fetch` from the worker, a header the browser refuses failing as
        `invalid`, `cookies` as the request's credentials. Tested against a server the page test
        reaches.

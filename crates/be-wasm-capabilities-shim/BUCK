@@ -1,0 +1,20 @@
+load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package")
+load("@root//buck/wasm:defs.bzl", "wasm32_bindgen_module")
+
+cargo_package()
+
+# The browser's half of be3:capabilities (plans/host_as_platform_adapter.md,
+# step 5b): what a granted instance's worker answers its capability calls
+# with, in the worker itself, beside the gpu shim. It only exists in the
+# browser, so, as the gpu shim, it is built for wasm32-unknown-unknown alone,
+# and every web bundle has wasm-bindgen write its JavaScript (the program
+# rule binds it beside the bundle's own `bindgen`).
+cargo_library(
+    target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
+)
+
+wasm32_bindgen_module(
+    name = "module",
+    library = ":be-wasm-capabilities-shim",
+    module = "block_capabilities_shim",
+)

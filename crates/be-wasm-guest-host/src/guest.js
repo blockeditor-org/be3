@@ -140,6 +140,11 @@ export function runtime(post) {
     let inbox = [];
     let outbox = [];
     let woken = false;
+    // A granted instance's capability calls, answered here in its worker by the capabilities
+    // shim (be-wasm-capabilities-shim), which takes them out of what the guest sends and asks for
+    // a step of the guest's own when what they wait on arrives.
+    let capabilities = null;
+    let hostStep = false;
 
     const bytes = () => new Uint8Array(guest.memory.buffer);
 
@@ -190,7 +195,8 @@ export function runtime(post) {
 
     function report(kind, step) {
         const extra = extension?.report() ?? {};
-        const frames = outbox.map((frame) => frame.buffer);
+        const sent = capabilities ? Array.from(capabilities.route(outbox)) : outbox;
+        const frames = sent.map((frame) => frame.buffer);
         outbox = [];
         const wasWoken = woken;
         woken = false;
@@ -203,7 +209,39 @@ export function runtime(post) {
     // (be-wasm-sandbox-host's `compile`), which is instantiated as it is,
     // with the memory `data.memory` describes if it imports one. A pure guest
     // draws its randomness from `data.seed`, 32 bytes, or the zero seed.
+    // Steps the guest with what its capability calls answered, from a task of the browser's own
+    // (never inside the shim's call that asked), and reports it as a step its host ran, which the
+    // page never asked for (be-wasm-guest-host's `Event::Ran`).
+    function askStep() {
+        if (hostStep) return;
+        hostStep = true;
+        setTimeout(() => {
+            hostStep = false;
+            if (!running) return;
+            try {
+                const started = performance.now();
+                for (const frame of capabilities.answers()) inbox.push(frame);
+                guest.exports.app_step();
+                report("ran", performance.now() - started);
+            } catch (error) {
+                fail(error);
+            }
+        }, 0);
+    }
+
+    // The capabilities shim, staged beside the extension that links the guest, for an instance
+    // its spawner granted any (`data.grants`).
+    async function grant(data) {
+        if (!data.grants) return;
+        const url = new URL("./block_capabilities_shim.js", new URL(data.extension ?? "./", data.url)).href;
+        const shim = await import(url);
+        await shim.default();
+        shim.start(Boolean(data.grants.timers), askStep);
+        capabilities = shim;
+    }
+
     async function start(data) {
+        await grant(data);
         const loading = data.extension ? import(new URL(data.extension, data.url).href) : null;
         let fetched = null;
         let module = data.module;
@@ -246,6 +284,7 @@ export function runtime(post) {
                 } else if (data.kind === "step") {
                     if (!running) return;
                     const started = performance.now();
+                    if (capabilities) for (const frame of capabilities.answers()) inbox.push(frame);
                     for (const frame of data.frames) inbox.push(new Uint8Array(frame));
                     guest.exports.app_step();
                     report("stepped", performance.now() - started);

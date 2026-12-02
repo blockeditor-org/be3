@@ -350,7 +350,9 @@ def wasm_library(module, libraries = [], rustc_flags = []):
 # against DEFAULT_LIBRARIES; a list names every library in its closure; [] links
 # every crate it uses into it, a standalone app (guides/app_libraries.md, "The
 # raw app interface"), a WASI reactor the host instantiates as it is.
-def app_module(name, module, libraries = None, extra_deps = [], visibility = None, workers = []):
+# extra_features are features only the module builds with, such as one that
+# exports its entry points while its plain library only gives constants.
+def app_module(name, module, libraries = None, extra_deps = [], extra_features = [], visibility = None, workers = []):
     kwargs = {"visibility": visibility} if visibility != None else {}
     facts = cargo_wasm_facts()
     if libraries == None:
@@ -365,7 +367,7 @@ def app_module(name, module, libraries = None, extra_deps = [], visibility = Non
         deps = facts.deps + extra_deps,
         edition = facts.edition,
         env = facts.env,
-        features = facts.features,
+        features = facts.features + extra_features,
         linker_flags = linker_flags,
         mapped_srcs = cargo_manifest_sources(),
         preferred_linkage = "shared",

@@ -3433,6 +3433,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-wasm-capabilities-shim"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-capabilities-host",
+ "js-sys",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "be-wasm-capabilities-testing"
 version = "0.1.0"
 dependencies = [
@@ -3699,6 +3709,7 @@ dependencies = [
  "be-lib-layers",
  "be-lib-ui-types",
  "be-sdk-api",
+ "be-wasm-capabilities-testing",
  "be-wasm-guest-host",
  "be-wasm-ops",
  "be-wasm-pure-wasi",

@@ -1,0 +1,177 @@
+//! The browser's half of `be3:capabilities` (plans/host_as_platform_adapter.md, step 5b;
+//! decisions/a_web_instances_capabilities_are_served_in_its_worker.md): what a granted instance's
+//! worker answers its capability calls with, in the worker itself, as natively they are answered
+//! on its thread. be-wasm-guest-host's `guest.js` hands it every frame the guest sends (`route`),
+//! keeps the ones it gives back for the page, and steps the guest with what its calls answered
+//! (`answers`) when it asks (the `step` it was started with), reporting that step as one its own
+//! host ran. The answering is be-wasm-capabilities-host's `Serving`, native `Capable`'s; this
+//! adds only the browser's timer, `setTimeout` on the clock WASI reads to the guest as its
+//! monotonic one.
+
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use be_wasm_capabilities_host::{Grants, Serving, Timers};
+use js_sys::{Array, Function, Uint8Array};
+use wasm_bindgen::{JsCast, prelude::*};
+
+thread_local! {
+    /// The one instance this worker runs, once started.
+    static SERVING: RefCell<Option<Serving>> = const { RefCell::new(None) };
+    /// What `guest.js` steps the guest with when asked.
+    static STEP: RefCell<Option<Function>> = const { RefCell::new(None) };
+    static SLEEPS: RefCell<Sleeps> = RefCell::default();
+}
+
+/// Starts answering the instance's capability calls, granted `timers` or not, and asks `step`
+/// (called with nothing, later, from the browser's own task) for a step of the guest whenever
+/// answers wait for it.
+#[wasm_bindgen]
+pub fn start(timers: bool, step: Function) {
+    STEP.set(Some(step));
+    let serving = Serving::new(Grants {
+        net: None,
+        timers: timers.then(|| Arc::new(Timeouts) as Arc<dyn Timers>),
+        interfaces: Vec::new(),
+    });
+    serving.set_step(Arc::new(|| {
+        STEP.with_borrow(|step| {
+            if let Some(step) = step {
+                // A failure here is the guest's worker's to report.
+                let _ = step.call0(&JsValue::NULL);
+            }
+        });
+    }));
+    SERVING.set(Some(serving));
+}
+
+/// Takes the capability frames among `frames`, which the guest sent, and answers the rest, for
+/// the page.
+#[wasm_bindgen]
+pub fn route(frames: Array) -> Array {
+    let frames: Vec<Vec<u8>> = frames
+        .iter()
+        .map(|frame| frame.unchecked_into::<Uint8Array>().to_vec())
+        .collect();
+    let onward = SERVING.with_borrow_mut(|serving| match serving {
+        Some(serving) => {
+            let onward = serving.route(frames);
+            if serving.has_answers() {
+                serving.ask_step();
+            }
+            onward
+        }
+        None => frames,
+    });
+    to_array(onward)
+}
+
+/// What the instance's capability calls answered since, for its next step.
+#[wasm_bindgen]
+pub fn answers() -> Array {
+    to_array(SERVING.with_borrow_mut(|serving| {
+        serving.as_mut().map(Serving::take_answers).unwrap_or_default()
+    }))
+}
+
+fn to_array(frames: Vec<Vec<u8>>) -> Array {
+    frames
+        .iter()
+        .map(|frame| JsValue::from(Uint8Array::from(frame.as_slice())))
+        .collect()
+}
+
+/// The worker's `setTimeout`, timing the clock WASI reads to the guest as its monotonic one
+/// (be-host's `wasi.js`: the page's time origin plus `performance.now()`, in nanoseconds).
+struct Timeouts;
+
+#[derive(Default)]
+struct Sleeps {
+    next: u32,
+    held: HashMap<u32, Sleep>,
+    /// The closures of sleeps that fired, which cannot go while the browser still calls them:
+    /// let go of at the next sleep.
+    spent: Vec<Closure<dyn FnMut()>>,
+}
+
+struct Sleep {
+    fire: Box<dyn FnOnce() + Send>,
+    timeout: i32,
+    canceled: Arc<AtomicBool>,
+    /// What the browser calls, kept until it does or the sleep is canceled.
+    called: Closure<dyn FnMut()>,
+}
+
+fn scope() -> web_sys::WorkerGlobalScope {
+    js_sys::global().unchecked_into()
+}
+
+/// The monotonic clock WASI reads to the guest, in milliseconds.
+fn monotonic() -> f64 {
+    scope()
+        .performance()
+        .map_or(0.0, |performance| performance.time_origin() + performance.now())
+}
+
+impl Timers for Timeouts {
+    fn at(&self, at: u64, fire: Box<dyn FnOnce() + Send>) -> Arc<AtomicBool> {
+        let canceled = Arc::new(AtomicBool::new(false));
+        SLEEPS.with_borrow_mut(|sleeps| {
+            sleeps.spent.clear();
+            let id = sleeps.next;
+            sleeps.next = sleeps.next.wrapping_add(1);
+            let called = Closure::<dyn FnMut()>::new(move || fired(id));
+            let delay = (at as f64 / 1e6 - monotonic()).max(0.0).ceil();
+            let timeout = scope()
+                .set_timeout_with_callback_and_timeout_and_arguments_0(
+                    called.as_ref().unchecked_ref(),
+                    delay.min(f64::from(i32::MAX)) as i32,
+                )
+                .unwrap_or(-1);
+            sleeps.held.insert(
+                id,
+                Sleep {
+                    fire,
+                    timeout,
+                    canceled: Arc::clone(&canceled),
+                    called,
+                },
+            );
+        });
+        canceled
+    }
+
+    fn cancel(&self, canceled: &Arc<AtomicBool>) {
+        canceled.store(true, Ordering::Release);
+        let gone = SLEEPS.with_borrow_mut(|sleeps| {
+            let id = sleeps
+                .held
+                .iter()
+                .find_map(|(id, sleep)| Arc::ptr_eq(&sleep.canceled, canceled).then_some(*id))?;
+            sleeps.held.remove(&id)
+        });
+        if let Some(sleep) = gone {
+            scope().clear_timeout_with_handle(sleep.timeout);
+        }
+    }
+}
+
+/// The sleep `id` fell due: what it waits on hears it, outside any borrow of the sleeps.
+fn fired(id: u32) {
+    let sleep = SLEEPS.with_borrow_mut(|sleeps| {
+        let sleep = sleeps.held.remove(&id)?;
+        sleeps.spent.push(sleep.called);
+        Some((sleep.fire, sleep.canceled))
+    });
+    if let Some((fire, canceled)) = sleep
+        && !canceled.load(Ordering::Acquire)
+    {
+        fire();
+    }
+}

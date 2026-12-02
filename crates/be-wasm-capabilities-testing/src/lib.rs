@@ -307,4 +307,5 @@ fn monotonic() -> u64 {
     0
 }
 
+#[cfg(feature = "module")]
 be_wasm_guest_abi::guest!(Capable);

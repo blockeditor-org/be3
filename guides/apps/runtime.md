@@ -147,7 +147,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   thread: `Instance::unsettled` holds while one has work left (a type module mid-step), and
   `Instance::granted_holds` counts what they hold. A spawner that counts an instance's work
   as its own waits on `instance.settled`, answered once the instance has nothing left to do.
-  The web grants nothing yet (`NO_GRANTS_YET`). The block stack's instance
+  `Capable` answers through be-wasm-capabilities-host's `Serving`, which the web shares: there
+  a granted staged app's worker answers its own calls
+  (decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
+  be-wasm-capabilities-shim, which the `program` rule binds beside every bundle with a
+  `bindgen` list, routes the frames `guest.js` hands it, with `setTimeout` as its timers, and
+  asks `guest.js` for the steps that deliver what it answered, which the worker reports as
+  `ran`. The web grants only `timers` to staged apps so far (`NO_GRANTS_YET`). The block stack's instance
   (`crates/be-host-stack-instance`, be-host-stack's `instance`) is such a guest: granted
   `/data`, timers and the sandbox, it serves `be3:stack` (`crates/be-wasm-stack-api`:
   `start` with the account, the staged apps and their type modules' session tags, `stop`,
