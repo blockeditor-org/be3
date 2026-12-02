@@ -143,6 +143,8 @@ pub struct Target {
     format: wgpu::TextureFormat,
     cleared: bool,
     bounded: bool,
+    /// What the last frame `draw_moving` drew damaged besides what it copied.
+    pub damage: beui_types::geometry::Region,
 }
 
 impl Target {
@@ -205,6 +207,7 @@ impl Target {
             format,
             cleared: false,
             bounded: false,
+            damage: beui_types::geometry::Region::NOTHING,
         }
     }
 
@@ -240,6 +243,7 @@ impl Target {
         paint: impl FnOnce(&Painter),
     ) -> Option<beui_core::context::Moved> {
         let output = context.run(|context| paint(&context.painter()));
+        self.damage = output.main().damage;
         let (repaint, moved) = output.main().repaint_moving(background);
         let effective = self.renderer.prepare(
             &self.device,

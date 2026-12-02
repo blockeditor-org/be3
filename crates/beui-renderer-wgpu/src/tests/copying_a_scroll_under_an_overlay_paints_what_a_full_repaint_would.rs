@@ -67,7 +67,7 @@ fn copying_a_scroll_under_an_overlay_paints_what_a_full_repaint_would() {
     });
     let mut moves = 0;
     let mut was = 10.0;
-    for (offset, at) in [(7.0, 10.0), (20.0, 16.0), (13.0, 4.0)] {
+    for (offset, at) in [(3.0, 10.0), (6.0, 10.0), (9.0, 13.0)] {
         document.set_scroll_offset(scroll, offset);
         let moved = target.draw_moving(&context, Color32::BLACK, |painter| {
             document.show(painter.ctx(), everything);
@@ -75,6 +75,21 @@ fn copying_a_scroll_under_an_overlay_paints_what_a_full_repaint_would() {
         });
         was = at;
         moves += usize::from(moved.is_some());
+        // Only the rows the scroll exposed and the overlay where it is and where the copy
+        // carried it are painted: less than the scroll, so the copy did the rest.
+        let scroll_area = 40.0 * SIZE as f32;
+        let painted: f32 = target
+            .damage
+            .rects()
+            .iter()
+            .map(|rect| rect.width() * rect.height())
+            .sum();
+        assert!(
+            painted < scroll_area,
+            "scrolled to {offset}, {painted} points of the {scroll_area} the scroll shows are \
+             painted again: {:?}",
+            target.damage.rects()
+        );
 
         let mut fresh = scrolling();
         let fresh_scroll = fresh.find_test_id("scroll").expect("the scroll is built");
