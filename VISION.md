@@ -203,6 +203,16 @@ simple whatever that costs in application code. Each layer has a picture of what
   with terminal widgets, or with Cocoa and Android views, and apps would not change. We don't
   plan to; it is the measure of the API. Custom-drawn content is the one explicit exception
   (`decisions/beui_styled_api_is_semantic.md`, `plans/beui_styled_semantic.md`).
+- **Collections** are one model shown in interchangeable arrangements: a folder as a tree or as
+  icons keeps its selection, a rename in progress and a drag when the view changes, and a column
+  view or a treemap is another arrangement, not another component (`plans/beui_collections.md`).
+- **The platforms** are a window library, like SDL or GLFW, that knows nothing of beui: windows,
+  every event, pacing, the clipboard, files, the input method and accessibility, on every
+  platform beui runs on. beui's runner is one program on them, and be-host's native shell
+  another. Space and headsets provide the same window interface on top of them, and a window's
+  decorations are drawn by the program wherever the system leaves them to it
+  (`plans/beui_platforms_stand_alone.md`, `plans/beui_platform_drm_split.md`,
+  `plans/client_side_decorations.md`, `plans/space_in_a_guest.md`).
 
 **Why one server order instead of a CRDT.** A single order makes merging, undo
 and the wire protocol simple, and lets an editor use plain data. Offline edits
@@ -232,7 +242,8 @@ view a canvas, not part of it. `plans/deferred/canvas.md` has the plan.
 ### Files, folders and the workspace
 
 Where you find and organize everything. The file tree is today's only entry
-point (see Extension). Search, history, trash and export (`plans/deferred/daily_driver.md`, phase 7) come next.
+point (see Extension). A folder shows as a tree or as icons of either size, one collection
+in different arrangements, with columns to come (`plans/beui_collections.md`). Search, history, trash and export (`plans/deferred/daily_driver.md`, phase 7) come next.
 `be sync` keeps a folder and a directory on disk in step both ways
 (`guides/sync.md`), so that be-host can one day hold its own source code while
 buck2, editors, CI and agents still read real files.

@@ -3325,7 +3325,8 @@ Each step lands on its own.
    and its block serving go with be-host's own apps; `HostCore`'s core part goes. The CLIs (`be`,
    `be sync`) and be-server's tests keep be-block-client's native backend, so each build has one
    transport, but the crate keeps a native one for programs that are not guests.
-6. Space as a guest, offscreen windows, and the host's OpenXR part, with late latching.
+6. Space as a guest, offscreen windows, and the host's OpenXR part, with late latching
+   (plans/space_in_a_guest.md).
 7. Strip the host: drop beui's widgets, text and fonts, the block stack, be-server and audio
    decoding. Update guides/apps/runtime.md, guides/desktop.md, guides/running/web.md,
    guides/running/drive.md, guides/beui/space.md, guides/pan_and_zoom.md and
