@@ -83,7 +83,16 @@ fn a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one() {
     wait_until("heard the new device", |shared| !shared.pairing.is_empty());
     let request = pairing_requests().remove(0);
     assert_eq!(request.device, "test");
-    approve_pairing(request.from, be_block_keys::pairing_code(), |_| {});
+    // Once the worker has taken the wrong code, the request it answered is gone, so a request
+    // listed after is the new device asking again, not the one just answered.
+    let (told, answered) = std::sync::mpsc::channel();
+    approve_pairing(request.from, be_block_keys::pairing_code(), move |result| {
+        let _ = told.send(result);
+    });
+    answered
+        .recv()
+        .expect("the worker answered")
+        .expect("the answer was sent");
     wait_until("heard the new device ask again", |shared| {
         !shared.pairing.is_empty()
     });
