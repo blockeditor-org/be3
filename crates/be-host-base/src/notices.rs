@@ -124,11 +124,17 @@ pub fn dismiss(id: u64) -> Option<u64> {
         .and_then(|notice| notice.account);
     let before = notices.shown.len();
     notices.shown.retain(|notice| notice.id != id);
-    if notices.shown.len() != before {
+    let gone = notices.shown.len() != before;
+    if gone {
         notices.generation += 1;
     }
     if let Some(account) = account {
         notices.dismissed.push(account);
+    }
+    drop(notices);
+    // Whoever shows them hears it, as it hears a notice shown.
+    if gone {
+        crate::host::wake();
     }
     account
 }
