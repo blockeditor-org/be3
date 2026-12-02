@@ -43,6 +43,8 @@ pub const EDIT_KINDS: [Uuid; 2] = [PREFIXES_TYPE, TAGS_TYPE];
 #[derive(
     Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
 )]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum BlockParent {
     #[default]
     Detached,

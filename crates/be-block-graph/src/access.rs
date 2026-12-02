@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 #[derive(
     Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
 )]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Access {
     #[default]
     None,

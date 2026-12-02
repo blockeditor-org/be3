@@ -32,6 +32,7 @@ struct Options {
     local: BTreeSet<String>,
     secret: BTreeSet<String>,
     network: bool,
+    schema: bool,
     root: Option<syn::Path>,
 }
 
@@ -47,6 +48,7 @@ impl Parse for Options {
                 "path" => options.path = content.parse::<LitStr>()?.value(),
                 "world" => options.world = content.parse::<LitStr>()?.value(),
                 "network" => options.network = content.parse::<syn::LitBool>()?.value,
+                "schema" => options.schema = content.parse::<syn::LitBool>()?.value,
                 "root" => options.root = Some(content.parse()?),
                 "with" | "encodings" => {
                     let target = match key.to_string().as_str() {
@@ -147,6 +149,9 @@ mod tests;
 /// - `local`: interfaces answered synchronously on the guest's own thread (the GPU);
 ///   only these may have plain `func`s.
 /// - `network: true`: a client and server over a socket instead of a guest and host.
+/// - `schema: true`: its types derive be-wasm-schema's `Schema` too (unfrozen, their enums
+///   closed), so a protocol moved to `#[interface]` may take them while this one still travels
+///   in postcard (plans/unified_serialization.md, step 5).
 /// - `root` (a path): the module the world is generated in, when not the crate root. It lets a
 ///   world be generated a second time inside a test module, beside the one its crate exports. Every `crate::` path of the
 ///   output, the `with` and `uses` paths too, is read under it. Not with `local`.
@@ -1080,9 +1085,20 @@ impl Generator {
         let derives = derives
             .into_iter()
             .map(|derive| Ident::new(derive, Span::call_site()));
+        let schema = self.options.schema.then(|| {
+            let closed = matches!(
+                self.resolve.types[id].kind,
+                TypeDefKind::Variant(_) | TypeDefKind::Enum(_)
+            );
+            match closed {
+                true => quote!(#[derive(::be_wasm_schema::Schema)] #[schema(unfrozen, closed)]),
+                false => quote!(#[derive(::be_wasm_schema::Schema)] #[schema(unfrozen)]),
+            }
+        });
         quote! {
             #[derive(#(#derives,)* ::serde::Serialize, ::serde::Deserialize)]
             #lenient
+            #schema
         }
     }
 

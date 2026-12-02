@@ -1382,6 +1382,7 @@ dependencies = [
  "be-block-commit",
  "be-block-store",
  "be-tool-bench",
+ "be-wasm-schema",
  "serde",
  "uuid",
 ]

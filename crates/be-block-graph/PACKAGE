@@ -24,6 +24,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -33,6 +34,7 @@ write_package_value("be3.cargo", {
                         "//crates/be-block-commit:be-block-commit",
                         "//crates/be-block-store:be-block-store",
                         "//crates/be-tool-bench:be-tool-bench",
+                        "//crates/be-wasm-schema:be-wasm-schema",
                         "//third-party/rust:serde-1.0.228",
                         "//third-party/rust:uuid-1.29.1",
                     ],
@@ -50,6 +52,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -59,6 +62,7 @@ write_package_value("be3.cargo", {
                         "//crates/be-block-commit:be-block-commit",
                         "//crates/be-block-store:be-block-store",
                         "//crates/be-tool-bench:be-tool-bench",
+                        "//crates/be-wasm-schema:be-wasm-schema",
                         "//third-party/rust:serde-1.0.228",
                         "//third-party/rust:uuid-1.29.1",
                     ],
@@ -76,6 +80,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -85,6 +90,7 @@ write_package_value("be3.cargo", {
                         "//crates/be-block-commit:be-block-commit",
                         "//crates/be-block-store:be-block-store",
                         "//crates/be-tool-bench:be-tool-bench",
+                        "//crates/be-wasm-schema:be-wasm-schema",
                         "//third-party/rust:serde-1.0.228",
                         "//third-party/rust:uuid-1.29.1",
                     ],
@@ -102,6 +108,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -115,6 +122,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -124,6 +132,7 @@ write_package_value("be3.cargo", {
                         "//crates/be-block-commit:be-block-commit",
                         "//crates/be-block-store:be-block-store",
                         "//crates/be-tool-bench:be-tool-bench",
+                        "//crates/be-wasm-schema:be-wasm-schema",
                         "//third-party/rust:serde-1.0.228",
                         "//third-party/rust:uuid-1.29.1",
                     ],
@@ -141,6 +150,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -150,6 +160,7 @@ write_package_value("be3.cargo", {
                         "//crates/be-block-commit:be-block-commit",
                         "//crates/be-block-store:be-block-store",
                         "//crates/be-tool-bench:be-tool-bench",
+                        "//crates/be-wasm-schema:be-wasm-schema",
                         "//third-party/rust:serde-1.0.228",
                         "//third-party/rust:uuid-1.29.1",
                     ],
@@ -167,6 +178,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -180,6 +192,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -193,6 +206,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -202,6 +216,7 @@ write_package_value("be3.cargo", {
                         "//crates/be-block-commit:be-block-commit",
                         "//crates/be-block-store:be-block-store",
                         "//crates/be-tool-bench:be-tool-bench",
+                        "//crates/be-wasm-schema:be-wasm-schema",
                         "//third-party/rust:serde-1.0.228",
                         "//third-party/rust:uuid-1.29.1",
                     ],
@@ -219,6 +234,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-commit:be-block-commit",
                 "//crates/be-block-store:be-block-store",
+                "//crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -228,6 +244,7 @@ write_package_value("be3.cargo", {
                         "//crates/be-block-commit:be-block-commit",
                         "//crates/be-block-store:be-block-store",
                         "//crates/be-tool-bench:be-tool-bench",
+                        "//crates/be-wasm-schema:be-wasm-schema",
                         "//third-party/rust:serde-1.0.228",
                         "//third-party/rust:uuid-1.29.1",
                     ],
