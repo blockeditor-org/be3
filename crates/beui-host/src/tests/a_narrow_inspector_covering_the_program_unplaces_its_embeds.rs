@@ -33,7 +33,7 @@ fn a_narrow_inspector_covering_the_program_unplaces_its_embeds() {
         "the embed is placed where it was once the program shows again"
     );
     assert_eq!(
-        harness.document().performance().latest.work.placed,
+        harness.document().latest_performance().work.placed,
         0,
         "showing the program again keeps the layout it had while hidden"
     );

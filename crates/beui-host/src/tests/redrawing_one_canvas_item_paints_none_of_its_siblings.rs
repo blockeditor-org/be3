@@ -41,7 +41,7 @@ fn painted_on_redraw(count: usize) -> (usize, usize) {
     harness.frame(Vec::new());
     color.set(Color32::from_rgb(0, 0, 200));
     harness.frame(Vec::new());
-    let work = harness.document().performance().latest.work;
+    let work = harness.document().latest_performance().work;
     (work.painted_nodes, work.replayed_nodes)
 }
 

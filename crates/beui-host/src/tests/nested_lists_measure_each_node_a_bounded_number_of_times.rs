@@ -29,7 +29,7 @@ fn nested_lists_measure_each_node_a_bounded_number_of_times() {
         let mut harness = Harness::new(document);
         harness.frame(Vec::new());
 
-        let measured = harness.document().performance().latest.work.measured;
+        let measured = harness.document().latest_performance().work.measured;
         assert!(
             measured <= nodes * 2,
             "{align:?}: laying out {nodes} nodes measured {measured} times"

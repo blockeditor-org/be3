@@ -523,7 +523,7 @@ impl beui::native::Program for Shell {
             context.request_repaint();
         }
         frame::end(context);
-        let timings = self.document.performance().latest.timings;
+        let timings = self.document.latest_performance().timings;
         performance::record_update(
             started,
             &performance::UpdateTimings {

@@ -28,7 +28,7 @@ fn an_unchanged_container_is_not_walked_again_for_accessibility_but_a_moved_one_
 
     harness.document_mut().set_text(labels[3], "group three");
     harness.frame(Vec::new());
-    let latest = harness.document().performance().latest;
+    let latest = harness.document().latest_performance();
     assert!(
         latest.work.walked_nodes * 2 < latest.nodes,
         "changing one label walked {} of {} nodes",

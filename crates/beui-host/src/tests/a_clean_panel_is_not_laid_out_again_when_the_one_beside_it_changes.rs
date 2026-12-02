@@ -21,7 +21,7 @@ fn a_clean_panel_is_not_laid_out_again_when_the_one_beside_it_changes() {
         settled,
         "a panel whose subtree did not change must keep the placement it had"
     );
-    let work = harness.document().performance().latest.work;
+    let work = harness.document().latest_performance().work;
     assert!(work.reused_placements > 0);
 
     harness

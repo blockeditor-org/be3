@@ -43,7 +43,7 @@ fn panning_a_canvas_moves_its_accessibility_spaces_and_describes_none_of_its_ite
         let update = harness
             .frame(Vec::new())
             .accessibility_tree("Test", VIEWPORT);
-        let work = harness.document().performance().latest.work;
+        let work = harness.document().latest_performance().work;
         assert!(
             work.described_nodes <= 1,
             "{step} describes the canvas that changed and none of its items, but described {}",

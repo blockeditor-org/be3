@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use std::time::Duration;
 
 use beui_components_styled::*;
@@ -32,15 +33,17 @@ fn milliseconds(duration: Duration) -> f32 {
 }
 
 /// The last frames a document showed, each a bar of the time its phases took, in milliseconds
-/// against one 60 Hz frame. A frame pointed at, clicked or reached by the arrow keys is told of
-/// below the chart, and a picked one stays told of as newer frames arrive. `paused` keeps the
-/// frames shown while the document goes on measuring.
+/// against one 60 Hz frame. The frame pointed at is told of below the chart, else the one
+/// picked (clicked, or reached by the keys), which stays told of as newer frames arrive, else
+/// the newest. `paused` keeps the frames shown while the document goes on measuring.
 #[component]
-pub fn FrameProfiler(frames: Prop<Vec<FramePerformance>>, paused: Binding<bool>) -> NodeId {
-    let shown = create_memo(move |last: Option<&Vec<FramePerformance>>| match (paused.get(), last) {
-        (true, Some(last)) => last.clone(),
-        _ => frames.get(),
-    });
+pub fn FrameProfiler(frames: Prop<Rc<[FramePerformance]>>, paused: Binding<bool>) -> NodeId {
+    let shown = create_memo(
+        move |last: Option<&Rc<[FramePerformance]>>| match (paused.get(), last) {
+            (true, Some(last)) => last.clone(),
+            _ => frames.get(),
+        },
+    );
     let bars = create_memo(move || {
         shown.with(|frames| {
             frames
@@ -52,16 +55,19 @@ pub fn FrameProfiler(frames: Prop<Vec<FramePerformance>>, paused: Binding<bool>)
                         .map(|(_, read)| milliseconds(read(&frame.timings)))
                         .collect(),
                 })
-                .collect::<Vec<_>>()
+                .collect::<Rc<[ChartBar]>>()
         })
     });
     let picked = create_signal(None::<u64>);
+    let hovered = create_signal(None::<u64>);
     let told = create_memo(move || {
-        let wanted = picked.get();
+        let wanted = [hovered.get(), picked.get()];
         shown.with(|frames| {
             wanted
-                .and_then(|number| frames.iter().find(|frame| frame.number == number))
-                .or(frames.last())
+                .into_iter()
+                .flatten()
+                .find_map(|number| frames.iter().find(|frame| frame.number == number))
+                .or_else(|| frames.last())
                 .copied()
         })
     });
@@ -123,9 +129,10 @@ pub fn FrameProfiler(frames: Prop<Vec<FramePerformance>>, paused: Binding<bool>)
                 picked={Binding::from(picked)}
                 label="Frame times"
                 text
+                on_hover_change={hovered}
             />
             <Text style=TextStyle::CAPTION>
-                "The line is one 60 Hz frame. Point at or click a frame, or use the arrow keys."
+                "The line is one 60 Hz frame. Point at or click a frame, or use the arrow keys; Escape lets it go."
             </Text>
             <Text @test_id={"inspector.performance.frame"} style=TextStyle::CODE>{summary}</Text>
             <ChartLegend series={series()} values />

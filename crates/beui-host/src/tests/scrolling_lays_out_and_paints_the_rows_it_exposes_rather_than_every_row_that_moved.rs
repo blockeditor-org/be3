@@ -35,7 +35,7 @@ fn scrolling_lays_out_and_paints_the_rows_it_exposes_rather_than_every_row_that_
 
     harness.frame(vec![Input::Scroll(ScrollDelta::Pixels(vec2(0.0, -40.0)))]);
     assert_eq!(harness.document().scroll_offset(scroll), 40.0);
-    let work = harness.document().performance().latest.work;
+    let work = harness.document().latest_performance().work;
     let row = LABELS + 2;
     assert!(
         work.placed < row * 3,

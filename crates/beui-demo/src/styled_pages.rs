@@ -3933,16 +3933,18 @@ fn FrameTimes() -> NodeId {
         .zip(ColorRole::CHART)
         .map(|(label, color)| ChartSeries::new(*label, color))
         .collect();
-    let bars: Vec<ChartBar> = (0..48).map(frame_time).collect();
+    let bars: Rc<[ChartBar]> = (0..48).map(frame_time).collect();
     let picked = create_signal(None::<u64>);
+    let hovered = create_signal(None::<u64>);
+    // The legend tells of the bar pointed at, else the one picked, else the newest.
     let values = create_memo(move || {
-        let frame = frame_time(picked.get().unwrap_or(47));
+        let frame = frame_time(hovered.get().or(picked.get()).unwrap_or(47));
         frame.values.iter().map(|value| format!("{value:.1} ms")).collect::<Vec<_>>()
     });
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "Each bar is a frame, stacked by where its time went; the line is one 60 Hz frame. Pointing at a bar, clicking it or the arrow keys pick one."
+                "Each bar is a frame, stacked by where its time went; the line is one 60 Hz frame. Point at a bar to read it; click it or use the arrow keys to pick one, and Escape to let it go."
             </Text>
             <BarChart
                 @test_id={"demo.bar_chart"}
@@ -3954,6 +3956,7 @@ fn FrameTimes() -> NodeId {
                 picked
                 label="Frame times"
                 text={move |key: u64| format!("Frame {key}")}
+                on_hover_change={hovered}
             />
             <ChartLegend series values />
         </List>

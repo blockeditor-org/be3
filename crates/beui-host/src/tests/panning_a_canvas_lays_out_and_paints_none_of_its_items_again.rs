@@ -27,7 +27,7 @@ fn panning_a_canvas_lays_out_and_paints_none_of_its_items_again() {
 
     view.set(Some(CanvasView::new(pos2(25.0, 15.0), 1.0)));
     let output = harness.frame(Vec::new());
-    let work = harness.document().performance().latest.work;
+    let work = harness.document().latest_performance().work;
     assert_eq!(
         work.placed, 1,
         "panning moves the canvas's items without laying any of them out again"

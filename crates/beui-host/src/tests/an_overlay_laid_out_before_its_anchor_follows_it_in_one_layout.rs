@@ -34,7 +34,7 @@ fn an_overlay_laid_out_before_its_anchor_follows_it_in_one_layout() {
         "the pill stays on the stage's top edge"
     );
     assert_eq!(
-        harness.document().performance().latest.layout_passes,
+        harness.document().latest_performance().layout_passes,
         1,
         "the overlay is placed after its anchor within the one layout"
     );

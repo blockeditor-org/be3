@@ -95,7 +95,7 @@ fn frame(test: &mut BeuiTest<CanvasRoot>, events: Vec<Input>) -> Frame {
     let wall = started.elapsed();
     Frame {
         wall,
-        latest: test.document().performance().latest,
+        latest: test.document().latest_performance(),
     }
 }
 
