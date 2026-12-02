@@ -3596,6 +3596,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-wasm-interface"
+version = "0.1.0"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.117",
+]
+
+[[package]]
+name = "be-wasm-interface-test"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-ops",
+ "be-wasm-schema",
+]
+
+[[package]]
 name = "be-wasm-link"
 version = "0.1.0"
 dependencies = [
@@ -3606,6 +3624,7 @@ dependencies = [
 name = "be-wasm-ops"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-interface",
  "be-wasm-ops-bindgen",
  "be-wasm-schema",
  "futures-core",

@@ -1,0 +1,539 @@
+//! `#[interface]`: a protocol defined in Rust (plans/unified_serialization.md, step 4), taking
+//! over from be-wasm-ops-bindgen for our own protocols.
+//!
+//! On a module, it reads the module's traits as the interface's functions: a plain trait's
+//! functions are the interface's, and a `#[resource]` trait is a resource, its
+//! `#[constructor] fn new(..)` making one and its `&self` methods its methods. A function
+//! `async fn f(..) -> T` is a call answered with `T` (nothing for none); `fn f(..) -> Stream<T>`
+//! streams `T`s. A parameter marked `#[secret]` has the arguments it travels in zeroed once
+//! decoded. Every other item of the module stays as it is, the types the functions take and
+//! give among them, which are `be_wasm_schema::Schema` types.
+//!
+//! It adds to the module what be-wasm-ops-bindgen generates for an import, in its shapes:
+//! `guest`, a wasm guest's calls (`guest::f(..) -> Pending<T>`, and a struct per resource);
+//! `embed`, what its host takes them as (`embed::Call`, with `accept`, `accepts`, `refuse` and
+//! `op`, and a handle per resource); `METHODS`, each method's id and name; and `__args`, each
+//! method's id and its arguments as a `Schema` struct. Arguments and answers travel in
+//! be-wasm-schema's format (`be_wasm_ops::wire::Schema`).
+//!
+//! Each method's id is still the hash of its name (`be_wasm_ops::method_id` of
+//! `package/interface#method`) until the lockfile numbers them.
+
+use heck::{ToShoutySnakeCase, ToSnakeCase, ToUpperCamelCase};
+use proc_macro2::{Span, TokenStream};
+use quote::{format_ident, quote};
+use syn::{
+    FnArg, GenericArgument, Ident, Item, ItemMod, ItemTrait, LitStr, Pat, PathArguments,
+    ReturnType, Token, TraitItem, Type, parse_macro_input, punctuated::Punctuated,
+};
+
+#[proc_macro_attribute]
+pub fn interface(
+    attribute: proc_macro::TokenStream,
+    item: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    let options = parse_macro_input!(attribute as Options);
+    let module = parse_macro_input!(item as ItemMod);
+    match expand(&options, module) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
+}
+
+/// `package = "..."`.
+struct Options {
+    package: String,
+}
+
+impl syn::parse::Parse for Options {
+    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+        let mut package = None;
+        let pairs = Punctuated::<syn::MetaNameValue, Token![,]>::parse_terminated(input)?;
+        for pair in pairs {
+            match (pair.path.get_ident().map(ToString::to_string), &pair.value) {
+                (
+                    Some(key),
+                    syn::Expr::Lit(syn::ExprLit {
+                        lit: syn::Lit::Str(value),
+                        ..
+                    }),
+                ) if key == "package" => package = Some(value.value()),
+                _ => {
+                    return Err(syn::Error::new_spanned(
+                        pair,
+                        "#[interface] takes package = \"...\"",
+                    ));
+                }
+            }
+        }
+        Ok(Options {
+            package: package.ok_or_else(|| {
+                syn::Error::new(Span::call_site(), "#[interface] takes package = \"...\"")
+            })?,
+        })
+    }
+}
+
+/// What a method answers.
+enum Answer {
+    /// A resource made.
+    Made,
+    /// A call answered with this.
+    Call(Type),
+    /// A stream of these.
+    Stream(Type),
+}
+
+struct Param {
+    name: Ident,
+    ty: Type,
+    secret: bool,
+}
+
+struct Method {
+    /// Its name in Rust, `fetch` or a resource's `send`.
+    ident: Ident,
+    /// The resource it is of, if any.
+    resource: Option<Ident>,
+    answer: Answer,
+    params: Vec<Param>,
+    /// Its name on the wire: `package/interface#method`, or `#resource.method`.
+    full: String,
+    /// `__args`' constant of its id, and its arguments' struct.
+    constant: Ident,
+    args: Ident,
+    /// `embed::Call`'s case for it.
+    case: Ident,
+}
+
+fn has_attribute(attributes: &[syn::Attribute], name: &str) -> bool {
+    attributes.iter().any(|attribute| attribute.path().is_ident(name))
+}
+
+/// `Stream<T>`'s `T`, if `ty` is one.
+fn stream_of(ty: &Type) -> Option<Type> {
+    let Type::Path(path) = ty else {
+        return None;
+    };
+    let last = path.path.segments.last()?;
+    if last.ident != "Stream" {
+        return None;
+    }
+    let PathArguments::AngleBracketed(arguments) = &last.arguments else {
+        return None;
+    };
+    match arguments.args.first()? {
+        GenericArgument::Type(item) => Some(item.clone()),
+        _ => None,
+    }
+}
+
+fn methods_of(
+    options: &Options,
+    interface: &Ident,
+    item: &ItemTrait,
+    resource: Option<&Ident>,
+) -> syn::Result<Vec<Method>> {
+    let mut methods = Vec::new();
+    for member in &item.items {
+        let TraitItem::Fn(function) = member else {
+            return Err(syn::Error::new_spanned(
+                member,
+                "an interface's traits hold only its functions",
+            ));
+        };
+        let signature = &function.sig;
+        let constructor = has_attribute(&function.attrs, "constructor");
+        let mut params = Vec::new();
+        let mut takes_self = false;
+        for input in &signature.inputs {
+            match input {
+                FnArg::Receiver(receiver) => {
+                    if receiver.reference.is_none() || receiver.mutability.is_some() {
+                        return Err(syn::Error::new_spanned(
+                            receiver,
+                            "a resource's method takes &self",
+                        ));
+                    }
+                    takes_self = true;
+                }
+                FnArg::Typed(typed) => {
+                    let Pat::Ident(name) = &*typed.pat else {
+                        return Err(syn::Error::new_spanned(
+                            &typed.pat,
+                            "an interface's parameters are named",
+                        ));
+                    };
+                    params.push(Param {
+                        name: name.ident.clone(),
+                        ty: (*typed.ty).clone(),
+                        secret: has_attribute(&typed.attrs, "secret"),
+                    });
+                }
+            }
+        }
+        let answer = match (&signature.output, constructor, signature.asyncness.is_some()) {
+            (ReturnType::Default, true, false) => Answer::Made,
+            (_, true, _) => {
+                return Err(syn::Error::new_spanned(
+                    signature,
+                    "a constructor is `#[constructor] fn new(..)`, neither async nor answering",
+                ));
+            }
+            (ReturnType::Default, false, true) => Answer::Call(syn::parse_quote!(())),
+            (ReturnType::Type(_, ty), false, true) => Answer::Call((**ty).clone()),
+            (ReturnType::Type(_, ty), false, false) => match stream_of(ty) {
+                Some(item) => Answer::Stream(item),
+                None => {
+                    return Err(syn::Error::new_spanned(
+                        signature,
+                        "a function is `async fn` answering once, or `fn` answering Stream<T>",
+                    ));
+                }
+            },
+            (ReturnType::Default, false, false) => {
+                return Err(syn::Error::new_spanned(
+                    signature,
+                    "a function is `async fn` answering once, or `fn` answering Stream<T>",
+                ));
+            }
+        };
+        match (resource, takes_self, constructor) {
+            (Some(_), false, false) | (None, true, _) | (Some(_), true, true) => {
+                return Err(syn::Error::new_spanned(
+                    signature,
+                    "a resource's methods take &self, its constructor does not, and an interface's functions do not",
+                ));
+            }
+            (None, false, true) => {
+                return Err(syn::Error::new_spanned(
+                    signature,
+                    "only a #[resource] trait has a constructor",
+                ));
+            }
+            _ => {}
+        }
+        let ident = signature.ident.clone();
+        let local = match resource {
+            Some(resource) => format!("{}.{ident}", resource.to_string().to_snake_case()),
+            None => ident.to_string(),
+        };
+        let qualified = format!("{interface}_{}", local.replace('.', "_"));
+        methods.push(Method {
+            full: format!("{}/{interface}#{local}", options.package),
+            constant: format_ident!("{}", qualified.to_shouty_snake_case()),
+            args: format_ident!("{}Args", qualified.to_upper_camel_case()),
+            case: match resource {
+                Some(resource) => format_ident!("{resource}{}", ident.to_string().to_upper_camel_case()),
+                None => format_ident!("{}", ident.to_string().to_upper_camel_case()),
+            },
+            ident,
+            resource: resource.cloned(),
+            answer,
+            params,
+        });
+    }
+    Ok(methods)
+}
+
+fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
+    let interface = module.ident.clone();
+    let Some((_, items)) = module.content.take() else {
+        return Err(syn::Error::new_spanned(
+            &module,
+            "#[interface] goes on a module with its items inside",
+        ));
+    };
+    let mut kept = Vec::new();
+    let mut methods = Vec::new();
+    let mut resources = Vec::new();
+    for item in items {
+        match item {
+            Item::Trait(item) => {
+                let resource = has_attribute(&item.attrs, "resource").then(|| item.ident.clone());
+                methods.extend(methods_of(options, &interface, &item, resource.as_ref())?);
+                resources.extend(resource);
+            }
+            item => kept.push(item),
+        }
+    }
+    let args = arguments(&methods);
+    let guest = guest(&methods, &resources);
+    let embed = embed(&methods, &resources);
+    let named = methods.iter().map(|method| {
+        let (constant, full) = (&method.constant, &method.full);
+        quote!((__args::#constant, #full))
+    });
+    let (attributes, visibility) = (&module.attrs, &module.vis);
+    Ok(quote! {
+        #(#attributes)*
+        #visibility mod #interface {
+            #(#kept)*
+
+            #[doc(hidden)]
+            pub mod __args {
+                #[allow(unused_imports)]
+                use super::*;
+                #args
+            }
+
+            /// A wasm guest's calls (`be_wasm_ops::guest`).
+            pub mod guest {
+                #[allow(unused_imports)]
+                use super::*;
+                #guest
+            }
+
+            /// What a host takes the calls as.
+            pub mod embed {
+                #[allow(unused_imports)]
+                use super::*;
+                #embed
+            }
+
+            /// Each method's id and name.
+            pub const METHODS: &[(::be_wasm_ops::MethodId, &str)] = &[#(#named),*];
+
+            pub fn method_name(method: ::be_wasm_ops::MethodId) -> ::core::option::Option<&'static str> {
+                METHODS
+                    .iter()
+                    .find(|(id, _)| *id == method)
+                    .map(|(_, name)| *name)
+            }
+        }
+    })
+}
+
+fn arguments(methods: &[Method]) -> TokenStream {
+    let each = methods.iter().map(|method| {
+        let (constant, full, args) = (&method.constant, &method.full, &method.args);
+        let fields = method.params.iter().map(|Param { name, ty, .. }| quote!(pub #name: #ty,));
+        let full = LitStr::new(full, Span::call_site());
+        quote! {
+            pub const #constant: ::be_wasm_ops::MethodId = ::be_wasm_ops::method_id(#full);
+
+            #[derive(::be_wasm_schema::Schema)]
+            #[schema(unfrozen)]
+            pub struct #args { #(#fields)* }
+        }
+    });
+    quote!(#(#each)*)
+}
+
+/// `__args`' struct of `method`'s arguments, from bindings of its parameters' names.
+fn construct(method: &Method) -> TokenStream {
+    let args = &method.args;
+    let names = method.params.iter().map(|param| &param.name);
+    quote! {
+        ::be_wasm_ops::wire::Encoded::<::be_wasm_ops::wire::Schema, _>::new(
+            &__args::#args { #(#names),* }
+        )
+    }
+}
+
+fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
+    let schema = quote!(::be_wasm_ops::wire::Schema);
+    let mut free = Vec::new();
+    let mut of_resource: Vec<(Ident, Vec<TokenStream>)> =
+        resources.iter().map(|resource| (resource.clone(), Vec::new())).collect();
+    for method in methods {
+        let (ident, constant) = (&method.ident, &method.constant);
+        let params = method.params.iter().map(|Param { name, ty, .. }| quote!(#name: #ty));
+        let args = construct(method);
+        let (answer, call) = match &method.answer {
+            Answer::Made => (quote!(Self), quote!(Self(::be_wasm_ops::guest::open(__args::#constant, &#args)))),
+            Answer::Call(ty) => (
+                quote!(::be_wasm_ops::guest::Pending<#ty, #schema>),
+                quote!(::be_wasm_ops::guest::call(__args::#constant, &#args)),
+            ),
+            Answer::Stream(ty) => (
+                quote!(::be_wasm_ops::guest::Stream<#ty, #schema>),
+                quote!(::be_wasm_ops::guest::stream(__args::#constant, &#args)),
+            ),
+        };
+        match &method.resource {
+            None => free.push(quote! {
+                pub fn #ident(#(#params),*) -> #answer {
+                    #call
+                }
+            }),
+            Some(resource) => {
+                let item = match method.answer {
+                    Answer::Made => quote! {
+                        pub fn #ident(#(#params),*) -> #answer {
+                            #call
+                        }
+                    },
+                    _ => quote! {
+                        pub fn #ident(&self, #(#params),*) -> #answer {
+                            ::be_wasm_ops::guest::with_parent(self.0.op(), || #call)
+                        }
+                    },
+                };
+                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource) {
+                    items.push(item);
+                }
+            }
+        }
+    }
+    let structs = of_resource.into_iter().map(|(resource, items)| {
+        quote! {
+            pub struct #resource(::be_wasm_ops::guest::Resource);
+
+            impl #resource {
+                #(#items)*
+
+                pub fn op(&self) -> ::be_wasm_ops::OpId {
+                    self.0.op()
+                }
+
+                pub fn ended(&self) -> bool {
+                    self.0.ended()
+                }
+            }
+        }
+    });
+    quote! {
+        #(#free)*
+        #(#structs)*
+    }
+}
+
+fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
+    let schema = quote!(::be_wasm_ops::wire::Schema);
+    let mut cases = Vec::new();
+    let mut arms = Vec::new();
+    let mut refusals = Vec::new();
+    let mut ops = Vec::new();
+    let mut accepted = Vec::new();
+    let mut scrubs = false;
+    for method in methods {
+        let (case, constant, args) = (&method.case, &method.constant, &method.args);
+        let names: Vec<&Ident> = method.params.iter().map(|param| &param.name).collect();
+        let fields = method.params.iter().map(|Param { name, ty, .. }| quote!(#name: #ty));
+        let this = (method.resource.is_some() && !matches!(method.answer, Answer::Made))
+            .then(|| method.resource.as_ref().map(|resource| (quote!(this: #resource), quote!(this: #resource(started.parent?)))))
+            .flatten();
+        let (this_field, this_value) = match this {
+            Some((field, value)) => (Some(field), Some(value)),
+            None => (None, None),
+        };
+        let (answer_field, answer_value, op_of, refused_op) = match (&method.answer, &method.resource) {
+            (Answer::Made, Some(resource)) => (
+                quote!(resource: #resource),
+                quote!(resource: #resource(op)),
+                quote!(Call::#case { resource, .. } => resource.op()),
+                quote!(Call::#case { resource, .. } => resource.op()),
+            ),
+            (Answer::Call(ty), _) => (
+                quote!(reply: ::be_wasm_ops::Reply<#ty, #schema>),
+                quote!(reply: ::be_wasm_ops::Reply::new(connection, op)),
+                quote!(Call::#case { reply, .. } => reply.op()),
+                quote!(Call::#case { reply, .. } => reply.into_op()),
+            ),
+            (Answer::Stream(ty), _) => (
+                quote!(stream: ::be_wasm_ops::Producer<#ty, #schema>),
+                quote!(stream: ::be_wasm_ops::Producer::new(op)),
+                quote!(Call::#case { stream, .. } => stream.op()),
+                quote!(Call::#case { stream, .. } => stream.op()),
+            ),
+            (Answer::Made, None) => unreachable!("only a resource has a constructor"),
+        };
+        let this_field = this_field.into_iter();
+        let this_value = this_value.into_iter();
+        cases.push(quote! { #case { #(#this_field,)* #answer_field, #(#fields,)* } });
+        ops.push(op_of);
+        refusals.push(refused_op);
+        accepted.push(quote!(__args::#constant));
+        let secret = method.params.iter().any(|param| param.secret);
+        scrubs |= secret;
+        let scrub = secret.then(|| quote!(::be_wasm_ops::scrub(&mut started.args);));
+        arms.push(quote! {
+            __args::#constant => {
+                let decoded = ::be_wasm_ops::decode::<
+                    ::be_wasm_ops::wire::Decoded<#schema, __args::#args>,
+                >(&started.args)
+                .map(|decoded| decoded.0);
+                #scrub
+                match decoded {
+                    ::core::option::Option::Some(__args::#args { #(#names),* }) => {
+                        Call::#case { #(#this_value,)* #answer_value, #(#names,)* }
+                    }
+                    ::core::option::Option::None => {
+                        connection.complete(
+                            op,
+                            ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
+                        );
+                        return ::core::option::Option::None;
+                    }
+                }
+            }
+        });
+    }
+    let handles = resources.iter().map(|resource| {
+        quote! {
+            #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+            pub struct #resource(pub ::be_wasm_ops::OpId);
+
+            impl #resource {
+                pub fn op(self) -> ::be_wasm_ops::OpId {
+                    self.0
+                }
+
+                pub fn end(self, connection: &mut ::be_wasm_ops::Connection) {
+                    connection.complete(self.0, ::be_wasm_ops::Outcome::returned(&()));
+                }
+            }
+        }
+    });
+    let mutable = scrubs.then(|| quote!(let mut started = started;));
+    quote! {
+        #(#handles)*
+
+        #[derive(Debug)]
+        pub enum Call {
+            #(#cases,)*
+        }
+
+        impl Call {
+            pub fn accept(
+                connection: &mut ::be_wasm_ops::Connection,
+                started: ::be_wasm_ops::Started,
+            ) -> ::core::option::Option<Self> {
+                #mutable
+                let op = started.op;
+                ::core::option::Option::Some(match started.method {
+                    #(#arms)*
+                    _ => {
+                        connection.complete(
+                            op,
+                            ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
+                        );
+                        return ::core::option::Option::None;
+                    }
+                })
+            }
+
+            pub fn accepts(started: &::be_wasm_ops::Started) -> bool {
+                false #(|| started.method == #accepted)*
+            }
+
+            pub fn refuse(
+                self,
+                error: ::be_wasm_ops::OpError,
+            ) -> (::be_wasm_ops::OpId, ::be_wasm_ops::Outcome) {
+                let op = match self {
+                    #(#refusals,)*
+                };
+                (op, ::be_wasm_ops::Outcome::Err(error))
+            }
+
+            /// The op the call was started as, which its answer completes.
+            pub fn op(&self) -> ::be_wasm_ops::OpId {
+                match self {
+                    #(#ops,)*
+                }
+            }
+        }
+    }
+}

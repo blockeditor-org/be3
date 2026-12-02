@@ -1,0 +1,13 @@
+[package]
+name = "be-wasm-interface-test"
+description = "A protocol #[interface] defines, and tests of what it generates"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+
+[lints]
+workspace = true
