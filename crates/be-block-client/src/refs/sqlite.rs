@@ -66,7 +66,7 @@ impl SqliteRefs {
         let mut statement = connection
             .prepare_cached(
                 "SELECT kind, key, value FROM refs
-                 WHERE server = ?1 AND account = ?2 AND organization = ?3
+                 WHERE server = ?1 AND account = ?2 AND organization = ?3 AND kind != ?4
                  ORDER BY kind, key",
             )
             .map_err(failed)?;
@@ -75,7 +75,9 @@ impl SqliteRefs {
                 params![
                     scope.server,
                     scope.account.as_bytes().as_slice(),
-                    scope.organization.as_bytes().as_slice()
+                    scope.organization.as_bytes().as_slice(),
+                    // Read one at a time (`get`), never all held at once.
+                    i64::from(Table::LocalThumbnailPicture.code()),
                 ],
                 |row| {
                     Ok((
@@ -99,6 +101,37 @@ impl SqliteRefs {
             });
         }
         Ok(loaded)
+    }
+
+    /// The value of `scope`'s row of `table` keyed `key`, if it has one.
+    pub(crate) fn get(
+        &self,
+        scope: &Scope,
+        table: Table,
+        key: &[u8],
+    ) -> Result<Option<Vec<u8>>, StoreError> {
+        use rusqlite::OptionalExtension;
+        let connection = self.connection.lock().unwrap();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT value FROM refs
+                 WHERE server = ?1 AND account = ?2 AND organization = ?3 AND kind = ?4
+                 AND key = ?5",
+            )
+            .map_err(failed)?;
+        statement
+            .query_row(
+                params![
+                    scope.server,
+                    scope.account.as_bytes().as_slice(),
+                    scope.organization.as_bytes().as_slice(),
+                    i64::from(table.code()),
+                    key,
+                ],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .optional()
+            .map_err(failed)
     }
 
     pub(crate) fn write(&self, scope: &Scope, rows: &[Row]) -> Result<(), StoreError> {

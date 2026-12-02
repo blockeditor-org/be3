@@ -68,4 +68,11 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     assert_eq!(rendering(&children), vec![4, 5]);
     assert!(!thumbnails::gave_up(&children[2].editor, late));
     assert_eq!(thumbnails::running(), 2);
+
+    // Only so many failures are remembered: past the most, those before are let go.
+    for count in 0..thumbnails::MOST_FAILED as u64 {
+        thumbnails::remember_failed([9; 16], count.to_le_bytes().to_vec());
+    }
+    assert!(thumbnails::failed_count() <= thumbnails::MOST_FAILED);
+    assert!(thumbnails::failed([9; 16], &(thumbnails::MOST_FAILED as u64 - 1).to_le_bytes()));
 }

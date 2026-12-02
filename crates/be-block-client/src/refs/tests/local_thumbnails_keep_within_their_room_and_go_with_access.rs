@@ -3,7 +3,7 @@ use uuid::Uuid;
 use super::*;
 
 /// The thumbnails a device keeps for itself stay within their room, those shown longest ago
-/// going first, are kept across a reopen, and go with a block this account lost.
+/// going first, before a reopen too, and go with a block this account lost.
 #[test]
 fn local_thumbnails_keep_within_their_room_and_go_with_access() {
     let path = std::env::temp_dir().join(format!("be-client-refs-{}.sqlite3", Uuid::new_v4()));
@@ -30,9 +30,21 @@ fn local_thumbnails_keep_within_their_room_and_go_with_access() {
     refs.keep_local_thumbnail(third, vec![4], picture(4)).unwrap();
     assert_eq!(refs.local_thumbnail(third), Some((vec![4], picture(4))));
 
+    // Kept before the third but shown after it, before a reopen, the first outlasts it once
+    // room is needed after the reopen.
+    assert!(refs.local_thumbnail(first).is_some());
     let reopened = RefsDb::open(&path).unwrap().scope(scope.clone()).unwrap();
-    assert_eq!(reopened.local_thumbnail(first), Some((vec![1], picture(1))));
+    reopened.limit_local_thumbnails(250);
     assert_eq!(reopened.local_thumbnail(second), None);
+    let fourth = Uuid::new_v4();
+    reopened
+        .keep_local_thumbnail(fourth, vec![5], picture(5))
+        .unwrap();
+    assert_eq!(reopened.local_thumbnail(third), None, "shown longest ago, it went");
+    assert_eq!(reopened.local_thumbnail(first), Some((vec![1], picture(1))));
+    reopened
+        .keep_local_thumbnail(third, vec![4], picture(4))
+        .unwrap();
 
     // A block this account lost takes its picture with it; one forgotten goes too.
     reopened.lose_access(first).unwrap();

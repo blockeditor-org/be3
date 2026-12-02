@@ -2,9 +2,6 @@ use super::*;
 
 const SHAPE: &str = "GenericContainer #infinite-canvas.entity.";
 
-/// A block shown as a tile in Large icons, its editor closed, is drawn once by its editor's
-/// preview view and kept as its thumbnail (plans/file_tree_thumbnails.md), which the tile shows
-/// as a picture in place of its icon, after a restart too.
 /// How many canvas editors the host's root has open (`drive running`).
 fn canvases(host: &mut HostTest) -> usize {
     host.run(&["running"])
@@ -13,6 +10,9 @@ fn canvases(host: &mut HostTest) -> usize {
         .count()
 }
 
+/// A block shown as a tile in Large icons, its editor closed, is drawn once by its editor's
+/// preview view and kept as its thumbnail (plans/file_tree_thumbnails.md), which the tile shows
+/// as a picture in place of its icon, after a restart too.
 #[test]
 fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     let mut host = HostTest::start(Options::default());
@@ -27,8 +27,9 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     host.click("#infinite-canvas.dock.tool.Ellipse");
     host.run(&["drag", &at((0.55, 0.4)), &at((0.8, 0.7))]);
     host.run(&["settle"]);
-    assert!(
-        canvases(&mut host) == 1,
+    assert_eq!(
+        canvases(&mut host),
+        1,
         "the canvas's editor runs while its tab is open"
     );
     host.click("Button \"Close tab\"");

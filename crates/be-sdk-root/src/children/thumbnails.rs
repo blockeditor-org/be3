@@ -534,11 +534,32 @@ pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) -> bool {
     if kept.is_none()
         && let Shown::Block(block) = &editor.shown
     {
-        RENDERS.with_borrow_mut(|renders| renders.failed.insert((block.block, source)));
+        remember_failed(block.block, source);
     }
     *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept };
     true
 }
+
+/// Remembers that a render of `block` from its content `source` failed (`failed`). Each block's
+/// every content would be remembered otherwise: past `MOST_FAILED`, all go, and one that fails
+/// again is drawn once more before it is remembered again.
+pub(super) fn remember_failed(block: [u8; 16], source: Vec<u8>) {
+    RENDERS.with_borrow_mut(|renders| {
+        if renders.failed.len() >= MOST_FAILED {
+            renders.failed.clear();
+        }
+        renders.failed.insert((block, source));
+    });
+}
+
+/// How many failed renders are remembered now.
+#[cfg(test)]
+pub(super) fn failed_count() -> usize {
+    RENDERS.with_borrow(|renders| renders.failed.len())
+}
+
+/// The most failed renders remembered at once (`failed`).
+pub(super) const MOST_FAILED: usize = 1024;
 
 /// Whether a render of `block` from its content `source` failed already (it timed out, its
 /// editor did not open, or its picture was not kept): one that would fail again is not run

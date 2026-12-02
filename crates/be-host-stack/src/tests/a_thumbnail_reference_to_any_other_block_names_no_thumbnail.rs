@@ -53,6 +53,20 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
         write(block, vec![0; be_block::MAX_THUMBNAIL_BYTES as usize]),
         Err(thumbnails::TOO_LARGE.to_owned())
     );
+    // Nor one that names a source longer than a manifest root's hash could be.
+    let Answered::Written(written) = request(
+        block,
+        Asked::Write {
+            source: vec![7; 65],
+            app: "be3.counter".to_owned(),
+            width: 1,
+            height: 1,
+            picture: b"a picture".to_vec(),
+        },
+    ) else {
+        panic!("a write answers written");
+    };
+    assert_eq!(written, Err(thumbnails::TOO_LARGE.to_owned()));
     assert_eq!(write(block, b"a picture".to_vec()), Ok(()));
     flush_and_send();
     let Answered::Read(Ok(thumbnails::Read {

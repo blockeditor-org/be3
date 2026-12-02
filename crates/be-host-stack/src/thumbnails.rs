@@ -197,6 +197,9 @@ pub(crate) fn names_none(error: &be_block_client::ClientError) -> bool {
 /// `MAX_THUMBNAIL_BYTES`.
 const HEADER_ROOM: u64 = 64 * 1024;
 
+/// The most bytes a thumbnail's `source` holds: a manifest root's hash is 32.
+const MAX_SOURCE: usize = 64;
+
 /// Why a picture is not written: it is larger than a thumbnail may be.
 pub const TOO_LARGE: &str = "the picture is larger than a thumbnail may be";
 
@@ -327,7 +330,9 @@ async fn write(
             (node.access.can_edit() && !node.locked, node.access.can_view())
         })
     };
-    if picture.len() as u64 + HEADER_ROOM > MAX_THUMBNAIL_BYTES {
+    if picture.len() as u64 + HEADER_ROOM > MAX_THUMBNAIL_BYTES
+        || header.source.len() > MAX_SOURCE
+    {
         return Err(TOO_LARGE.to_owned());
     }
     let source = header.source.clone();
