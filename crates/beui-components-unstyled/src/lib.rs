@@ -80,6 +80,7 @@ pub use anchored::{
 };
 pub use back_slide::{BackSlide, SlideCurves};
 pub use banner::Banner;
+pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use beui_view::drag::DragPoint;
 pub use button::{Button, ButtonApi, ButtonHandle};
 pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
@@ -182,7 +183,6 @@ pub use text_menu::TextContextMenu;
 pub use tile_grid::{TileDragOver, TileDrop, TileGrid, TileGridApi, TileHandle, TileItem};
 pub use time_list::{TimeList, TimeListApi, TimeOptionHandle, grid_columns};
 pub use toast::{TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, Toasts};
-pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use tree::{

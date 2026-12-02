@@ -120,12 +120,7 @@ fn BarChartFace(
         Rc::new(move |painter: &Painter, rect: Rect| chart.paint(painter, rect)) as Draw
     });
     view! {
-        <Frame
-            height
-            fill=ColorRole::Shade
-            radius=Radius::Sm
-            focus={handle.focused}
-        >
+        <Frame height fill=ColorRole::Shade radius=Radius::Sm focus={handle.focused}>
             <Drawing draw />
         </Frame>
     }
@@ -172,10 +167,8 @@ impl Chart {
             for (path, value) in paths.iter_mut().zip(&bar.values) {
                 let top = bottom - height(*value);
                 if bottom - top > 0.0 {
-                    let segment = grid.snap_rect(Rect::from_min_max(
-                        pos2(left, top),
-                        pos2(right, bottom),
-                    ));
+                    let segment =
+                        grid.snap_rect(Rect::from_min_max(pos2(left, top), pos2(right, bottom)));
                     *path = rectangle(std::mem::take(path), segment);
                 }
                 bottom = top;
@@ -221,12 +214,27 @@ pub fn ChartLegend(
                 let name = create_memo(move || entry.with(|entry| entry.as_ref().map(|entry| entry.label.clone()).unwrap_or_default()));
                 let value = create_memo(move || values.with(|values| values.get(place).cloned().unwrap_or_default()));
                 view! {
-                    <List direction=Direction::Horizontal align=Align::Center spacing=LEGEND_SPACING>
-                        <Frame width={Length::Size(SWATCH)} height={Length::Size(SWATCH)} fill={color} radius=Radius::Xs />
+                    <List
+                        direction=Direction::Horizontal
+                        align=Align::Center
+                        spacing=LEGEND_SPACING
+                    >
+                        <Frame
+                            width={Length::Size(SWATCH)}
+                            height={Length::Size(SWATCH)}
+                            fill={color}
+                            radius=Radius::Xs
+                        />
                         <ListItem grow=1.0>
                             <Text style=TextStyle::CAPTION>{name}</Text>
                         </ListItem>
-                        <Text style=TextStyle::CODE color=TextColor::Muted align={Some(TextAlign::End)}>{value}</Text>
+                        <Text
+                            style=TextStyle::CODE
+                            color=TextColor::Muted
+                            align={Some(TextAlign::End)}
+                        >
+                            {value}
+                        </Text>
                     </List>
                 }
             }</ForEach>

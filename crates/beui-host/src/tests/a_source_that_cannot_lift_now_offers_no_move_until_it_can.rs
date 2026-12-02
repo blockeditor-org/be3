@@ -77,7 +77,13 @@ fn a_source_that_cannot_lift_now_offers_no_move_until_it_can() {
     lifts.set(true);
     harness.frame(Vec::new());
     harness.key(Key::Tab, Modifiers::NONE);
-    harness.key(Key::Tab, Modifiers { shift: true, ..Modifiers::NONE });
+    harness.key(
+        Key::Tab,
+        Modifiers {
+            shift: true,
+            ..Modifiers::NONE
+        },
+    );
     harness.frame(Vec::new());
     let after = shown(&mut harness);
     assert!(

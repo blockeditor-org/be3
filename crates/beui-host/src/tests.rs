@@ -8,7 +8,6 @@ use crate::native::{Embed, EmbedPlacement, EmbedSlot};
 use crate::reactive::Painter;
 use crate::{CanvasView, FontId};
 
-mod a_frame_picked_in_the_profiler_stays_told_of_as_frames_arrive;
 mod a_back_gesture_lowers_a_sheet_and_it_slides_away_from_there;
 mod a_back_gesture_slides_a_dialog_away_once_its_owner_closes_it;
 mod a_back_handler_goes_back_while_enabled_without_moving_its_content;
@@ -256,6 +255,7 @@ mod a_frame_keeps_its_size_between_its_min_and_max;
 mod a_frame_moved_past_the_windows_edge_is_checked_where_it_rests;
 mod a_frame_of_moves_dragging_a_window_changes_the_dock_once;
 mod a_frame_pads_each_side_on_its_own;
+mod a_frame_picked_in_the_profiler_stays_told_of_as_frames_arrive;
 mod a_frame_places_a_smaller_child_by_its_alignment;
 mod a_frame_reports_animating_while_a_fling_glides_and_not_after;
 mod a_frame_rounds_each_corner_on_its_own;

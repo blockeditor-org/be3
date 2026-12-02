@@ -16,7 +16,10 @@ fn the_bar_chart_sample_stacks_each_frame_and_picks_one() {
     test.frame(Vec::new());
     reveal(&mut test, "demo.bar_chart");
     test.frame(Vec::new());
-    assert!(says(&test, "1.8 ms"), "the newest frame is told of before any is picked");
+    assert!(
+        says(&test, "1.8 ms"),
+        "the newest frame is told of before any is picked"
+    );
     test.snapshot("the_bar_chart_stacks_each_frames_phases");
 
     let chart = test.rect_of("demo.bar_chart");
@@ -27,18 +30,33 @@ fn the_bar_chart_sample_stacks_each_frame_and_picks_one() {
     // The bar keyed 16 is a spike.
     test.click(bar(16.0));
     test.frame(vec![Input::PointerMoved(away)]);
-    assert!(says(&test, "17.2 ms"), "the picked frame's layout is told of");
+    assert!(
+        says(&test, "17.2 ms"),
+        "the picked frame's layout is told of"
+    );
     press_key(&mut test, beui::Key::ArrowRight);
     assert!(says(&test, "3.8 ms"), "the arrow keys pick the next frame");
     test.snapshot("a_bar_picked_in_the_bar_chart_is_tinted");
 
     // The bar keyed 27, another spike, pointed at while 17 stays picked.
     test.frame(vec![Input::PointerMoved(bar(27.0))]);
-    assert!(says(&test, "19.6 ms"), "the bar pointed at is told of over the one picked");
+    assert!(
+        says(&test, "19.6 ms"),
+        "the bar pointed at is told of over the one picked"
+    );
     for (theme, name) in [
-        (beui::ThemeKind::Dark, "a_bar_pointed_at_is_banded_apart_from_the_one_picked_dark"),
-        (beui::ThemeKind::Light, "a_bar_pointed_at_is_banded_apart_from_the_one_picked_light"),
-        (beui::ThemeKind::EPaper, "a_bar_pointed_at_is_banded_apart_from_the_one_picked_epaper"),
+        (
+            beui::ThemeKind::Dark,
+            "a_bar_pointed_at_is_banded_apart_from_the_one_picked_dark",
+        ),
+        (
+            beui::ThemeKind::Light,
+            "a_bar_pointed_at_is_banded_apart_from_the_one_picked_light",
+        ),
+        (
+            beui::ThemeKind::EPaper,
+            "a_bar_pointed_at_is_banded_apart_from_the_one_picked_epaper",
+        ),
     ] {
         test.context().set_preference_layer(
             beui::PreferenceSource::Program,
@@ -51,13 +69,19 @@ fn the_bar_chart_sample_stacks_each_frame_and_picks_one() {
         test.snapshot(name);
     }
     test.frame(vec![Input::PointerMoved(away)]);
-    assert!(says(&test, "3.8 ms"), "the pointer gone, the picked frame is told of again");
+    assert!(
+        says(&test, "3.8 ms"),
+        "the pointer gone, the picked frame is told of again"
+    );
 
     press_key(&mut test, beui::Key::Home);
     // The oldest, keyed 0: 2.0 + 0 + 0.
     assert!(says(&test, "2.0 ms"), "Home picks the oldest frame");
     press_key(&mut test, beui::Key::Escape);
-    assert!(says(&test, "1.8 ms"), "Escape lets the pick go, and the newest is told of");
+    assert!(
+        says(&test, "1.8 ms"),
+        "Escape lets the pick go, and the newest is told of"
+    );
     press_key(&mut test, beui::Key::Home);
     press_key(&mut test, beui::Key::End);
     assert!(says(&test, "1.8 ms"), "End picks the newest frame");
@@ -65,5 +89,8 @@ fn the_bar_chart_sample_stacks_each_frame_and_picks_one() {
     assert!(!says(&test, "1.8 ms"), "Left steps back from the newest");
     press_key(&mut test, beui::Key::ArrowRight);
     press_key(&mut test, beui::Key::ArrowRight);
-    assert!(says(&test, "1.8 ms"), "Right past the newest lets the pick go");
+    assert!(
+        says(&test, "1.8 ms"),
+        "Right past the newest lets the pick go"
+    );
 }

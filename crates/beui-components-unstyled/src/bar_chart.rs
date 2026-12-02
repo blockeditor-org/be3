@@ -3,9 +3,9 @@ use std::rc::Rc;
 use accesskit::{Node, Role};
 
 use beui_view::primitives::*;
-use beui_view::types::{Key, KeyPress, PointerPress};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::{Key, KeyPress, PointerPress};
 
 /// One bar of a `BarChart`: its key, which names it while the bars around it come and go, and
 /// the value of each series stacked in it from the baseline up.
@@ -90,8 +90,9 @@ pub fn BarChart(
                 .or_else(|| bars.last().map(|bar| bar.key))
         })
     });
-    let at =
-        move |fraction: f32| bars.with_untracked(|bars| bar_at(bars, slots.get_untracked(), fraction));
+    let at = move |fraction: f32| {
+        bars.with_untracked(|bars| bar_at(bars, slots.get_untracked(), fraction))
+    };
     // Left from the newest, or from none picked, picks the bar before it; Right past the newest
     // lets the pick go, so the newest is told of again as bars arrive.
     let step = move |delta: f32| {

@@ -3939,7 +3939,11 @@ fn FrameTimes() -> NodeId {
     // The legend tells of the bar pointed at, else the one picked, else the newest.
     let values = create_memo(move || {
         let frame = frame_time(hovered.get().or(picked.get()).unwrap_or(47));
-        frame.values.iter().map(|value| format!("{value:.1} ms")).collect::<Vec<_>>()
+        frame
+            .values
+            .iter()
+            .map(|value| format!("{value:.1} ms"))
+            .collect::<Vec<_>>()
     });
     view! {
         <List spacing=SECTION_SPACING>
@@ -3970,7 +3974,11 @@ fn frame_time(key: u64) -> ChartBar {
     let spike = if key % 11 == 5 { 14.0 } else { 0.0 };
     ChartBar {
         key,
-        values: vec![2.0 + wave * 0.6 + spike, 3.0 + (key % 3) as f32, 1.0 + (key % 5) as f32 * 0.4],
+        values: vec![
+            2.0 + wave * 0.6 + spike,
+            3.0 + (key % 3) as f32,
+            1.0 + (key % 5) as f32 * 0.4,
+        ],
     }
 }
 

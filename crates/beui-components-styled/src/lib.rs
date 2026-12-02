@@ -3,8 +3,8 @@ pub mod action_bar;
 pub mod action_row;
 pub mod back_slide;
 pub mod banner;
-pub mod border;
 pub mod bar_chart;
+pub mod border;
 pub mod button;
 pub mod calendar;
 pub mod card;
@@ -69,6 +69,8 @@ pub use action_bar::{ActionBar, ActionLabels};
 pub use action_row::ActionRow;
 pub use back_slide::BackSlide;
 pub use banner::Banner;
+pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
+pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NumberDrag;
 pub use beui_components_unstyled::Window;
 pub use beui_components_unstyled::{
@@ -105,8 +107,6 @@ pub use beui_view::primitives::{
     Layers, ListItem, Offset, Portal, SystemBars, TextChild, TextItem, VirtualList,
 };
 pub use beui_view::window::{WindowHandle, opens_windows, use_window};
-pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
-pub use beui_components_unstyled::ChartBar;
 pub use border::Separator;
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use calendar::Calendar;

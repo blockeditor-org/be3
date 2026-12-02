@@ -38,12 +38,13 @@ fn milliseconds(duration: Duration) -> f32 {
 /// the newest. `paused` keeps the frames shown while the document goes on measuring.
 #[component]
 pub fn FrameProfiler(frames: Prop<Rc<[FramePerformance]>>, paused: Binding<bool>) -> NodeId {
-    let shown = create_memo(
-        move |last: Option<&Rc<[FramePerformance]>>| match (paused.get(), last) {
-            (true, Some(last)) => last.clone(),
-            _ => frames.get(),
-        },
-    );
+    let shown =
+        create_memo(
+            move |last: Option<&Rc<[FramePerformance]>>| match (paused.get(), last) {
+                (true, Some(last)) => last.clone(),
+                _ => frames.get(),
+            },
+        );
     let bars = create_memo(move || {
         shown.with(|frames| {
             frames
@@ -102,7 +103,12 @@ pub fn FrameProfiler(frames: Prop<Rc<[FramePerformance]>>, paused: Binding<bool>
             frames
                 .iter()
                 .find(|frame| frame.number == number)
-                .map(|frame| format!("Frame {number}: {:.3} ms", milliseconds(frame.timings.total)))
+                .map(|frame| {
+                    format!(
+                        "Frame {number}: {:.3} ms",
+                        milliseconds(frame.timings.total)
+                    )
+                })
                 .unwrap_or_default()
         })
     };

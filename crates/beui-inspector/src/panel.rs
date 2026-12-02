@@ -427,7 +427,13 @@ fn PerformanceTool(
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <PerformancePanel @test_id={"inspector.performance"} performance renderer state paused />
+                <PerformancePanel
+                    @test_id={"inspector.performance"}
+                    performance
+                    renderer
+                    state
+                    paused
+                />
             </ListItem>
             <Separator />
             <Frame padding=FOOTER_PADDING>
