@@ -1654,7 +1654,11 @@ impl frames::Guest for Root {
             root.utc_offset.set(request.utc_offset);
             be_sdk_root::set_describing(request.describe);
             be_sdk_root::set_phone(request.phone);
-            be_sdk_root::set_drive(request.held.clone(), request.presents_late);
+            be_sdk_root::set_drive(
+                request.held.clone(),
+                request.presents_late,
+                request.clock_stopped,
+            );
             root.each_surface(&mut |surface| surface.set_describing(request.describe));
             be_sdk_root::set_clock(
                 time,

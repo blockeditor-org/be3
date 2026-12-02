@@ -31,6 +31,7 @@ fn input_reaches_the_root_with_the_time_it_was_sampled() {
                 phone: false,
                 held: None,
                 presents_late: false,
+                clock_stopped: false,
             },
             Instant::now() + PATIENT,
         )

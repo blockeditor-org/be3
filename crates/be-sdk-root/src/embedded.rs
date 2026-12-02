@@ -143,6 +143,15 @@ struct State {
     /// in late (`set_drive`, `drive present late`) until the root's next frame hears it first,
     /// so a frame is drawn between the app's layout and its present.
     late: Vec<Heard>,
+    /// What the app sent after the frame the root asked of it was answered, while the root's
+    /// host has its clock stopped (`set_drive`), kept as it came until the root's next frame
+    /// starts (`receive`): what it sends unasked, an answer relayed through the host or work it
+    /// went on with, lands in that frame however soon it came, so each run of a driven host
+    /// draws the same frames.
+    deferred: Vec<Vec<u8>>,
+    /// Whether the frame the root asked of it in its frame now was answered, until its next
+    /// frame starts (`frame`).
+    answered: bool,
     /// The part of its world each of its editors that pans and zooms shows, as the root keeps
     /// its camera (`Embedded::set_view`), which its screens are asked for with
     /// (`screen-request.view-frame`).
@@ -609,6 +618,8 @@ impl Embedded {
             name: None,
             wire: Wire::default(),
             late: Vec::new(),
+            deferred: Vec::new(),
+            answered: false,
             views: HashMap::default(),
             withheld: Vec::new(),
             run,
@@ -851,6 +862,13 @@ impl Embedded {
             state.pass += 1;
             // The frame asked for now shows the cursor as it is.
             state.restyled = false;
+            // What came after its last frame was answered while the clock is stopped is taken in
+            // first, in the order it came (`receive`).
+            state.answered = false;
+            let deferred = std::mem::take(&mut state.deferred);
+            if !deferred.is_empty() {
+                state.receive(deferred);
+            }
             if state.loaded && *state.run.session.state() == SessionState::Idle {
                 state.run.session.start(millis(now));
             } else if !state.loaded
@@ -893,11 +911,13 @@ impl Embedded {
                 }
                 // Held back, or its present kept for the next frame, it is not waited for.
                 if state.held() || !state.late.is_empty() {
+                    state.answered = clock_stopped();
                     return Poll::Ready(());
                 }
                 // The pacing says whether a frame is in flight, this one's or an earlier one's
                 // (asked again past `FRAME_TIMEOUT`).
                 if asked != Some(Ask::AfterInput) && !state.run.pacing.in_flight() {
+                    state.answered = clock_stopped();
                     return Poll::Ready(());
                 }
             }
@@ -1856,6 +1876,12 @@ impl State {
 
     /// Takes the frames the app sent, answers what it asked, and sends what that readied.
     fn receive(&mut self, frames: Vec<Vec<u8>>) {
+        // The frame asked of it answered while the clock is stopped, what follows waits for the
+        // root's next frame (`deferred`).
+        if self.answered && clock_stopped() {
+            self.deferred.extend(frames);
+            return;
+        }
         let mut heard = Vec::new();
         for frame in frames {
             if let Err(failure) = self.wire.receive(&frame, &mut heard) {
@@ -1941,6 +1967,10 @@ impl State {
             (
                 !self.withheld.is_empty(),
                 "has what it sent while held for the next frame to take in",
+            ),
+            (
+                !self.deferred.is_empty(),
+                "sent after its frame was answered what the next frame takes in",
             ),
             (!self.docks.is_empty(), "has dock messages for the root"),
             (
@@ -2765,7 +2795,8 @@ thread_local! {
     static PHONE: Cell<bool> = const { Cell::new(false) };
     /// The staged app the root's host holds back, and whether it takes presents in late
     /// (`set_drive`).
-    static DRIVE: RefCell<(Option<String>, bool)> = const { RefCell::new((None, false)) };
+    static DRIVE: RefCell<(Option<String>, bool, bool)> =
+        const { RefCell::new((None, false, false)) };
     /// The next document a grafted tree's nodes are numbered in (`next_document`).
     static NEXT_DOCUMENT: Cell<u32> = const { Cell::new(1) };
 }
@@ -2795,17 +2826,23 @@ pub fn phone() -> bool {
 }
 
 /// Takes what `drive` asks of the apps the root runs, as its frame request says
-/// (`frame-request.held`, `frame-request.presents-late`): the staged app whose instances the
-/// root hears nothing from, counting them settled, until the hold ends (`drive hold`), and
-/// whether a present is taken in only as the root's next frame starts, so a frame is drawn
-/// between an app's layout and its present (`drive present late`), as be-host takes in its own
-/// apps'.
-pub fn set_drive(held: Option<String>, presents_late: bool) {
-    DRIVE.set((held, presents_late));
+/// (`frame-request.held`, `frame-request.presents-late`, `frame-request.clock-stopped`): the
+/// staged app whose instances the root hears nothing from, counting them settled, until the
+/// hold ends (`drive hold`); whether a present is taken in only as the root's next frame
+/// starts, so a frame is drawn between an app's layout and its present (`drive present late`),
+/// as be-host takes in its own apps'; and whether the host's clock is stopped (`drive clock
+/// stop`), while which what an app sends after the frame asked of it was answered is taken in
+/// as the next frame starts (`State::deferred`).
+pub fn set_drive(held: Option<String>, presents_late: bool, clock_stopped: bool) {
+    DRIVE.set((held, presents_late, clock_stopped));
 }
 
 fn presents_late() -> bool {
     DRIVE.with_borrow(|drive| drive.1)
+}
+
+fn clock_stopped() -> bool {
+    DRIVE.with_borrow(|drive| drive.2)
 }
 
 /// A document of its own for a tree the root grafts into its own: no two share one, and none is

@@ -1277,6 +1277,12 @@ interface frames {
         /// frame, so a frame is drawn between an app's layout and its present
         /// (`drive present late`), as be-host takes in its own apps'.
         presents-late: bool,
+        /// Whether the host's clock is stopped (`drive clock stop`), so its
+        /// frames are stepped by its driver: what an app sends after the
+        /// frame the root asked of it was answered is taken in as the root's
+        /// next frame starts, so each run draws the same frames however soon
+        /// the app's thread sent it.
+        clock-stopped: bool,
     }
 
     /// A window's size, in points, and the pixels a point is drawn at: a

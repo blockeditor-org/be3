@@ -467,6 +467,7 @@ impl RootShell {
             // `drive present late`).
             held: context.held(),
             presents_late: context.presents_late(),
+            clock_stopped: context.clock_stopped(),
         };
         #[cfg(not(target_arch = "wasm32"))]
         {
