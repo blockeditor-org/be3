@@ -1195,12 +1195,15 @@ impl<G: Inline> Core<G> {
 
     /// Takes the frames the root sent.
     fn received(&mut self) -> Result<(), String> {
-        for mut frame in self.guest.take_outbound() {
-            self.connection
-                .receive(&frame)
+        // Every frame is zeroed, those after one that did not decode too.
+        let mut frames = be_wasm_ops::ZeroedFrames(self.guest.take_outbound());
+        for frame in &mut frames.0 {
+            let received = self.connection.receive(frame);
+            // What it carried (a password) lives on only in what it was decoded into, whether
+            // it decoded or not.
+            be_wasm_ops::scrub(frame);
+            received
                 .map_err(|error| format!("the root sent a frame the host cannot read: {error}"))?;
-            // What it carried (a password) lives on only in what it was decoded into.
-            be_wasm_ops::scrub(&mut frame);
         }
         Ok(())
     }
