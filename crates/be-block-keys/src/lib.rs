@@ -908,8 +908,8 @@ impl PairingMessage {
 ///
 /// The code and seed are zeroized when it drops. These copies are not: the SPAKE2 state each
 /// try makes (spake2's `Spake2`, which holds the password, the secret scalar and the identity,
-/// and does not zeroize), the 64 bytes `Seeded` draws for the scalar inside spake2, and HKDF's
-/// own buffers in `Seeded::fill_bytes`. The key a try agrees is zeroized (`PairingKey`).
+/// and does not zeroize), the 64 bytes `Seeded` draws for the scalar inside spake2, the buffers of
+/// `Seeded::next_u32` and `next_u64`, and HKDF's own state in `Seeded::fill_bytes`. The key a try agrees is zeroized (`PairingKey`).
 pub struct Pairing {
     code: Zeroizing<Vec<u8>>,
     context: Vec<u8>,
