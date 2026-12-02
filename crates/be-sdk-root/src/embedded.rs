@@ -144,14 +144,8 @@ struct State {
     /// so a frame is drawn between the app's layout and its present.
     late: Vec<Heard>,
     /// What the app sent after the frame the root asked of it was answered, while the root's
-    /// host has its clock stopped (`set_drive`), kept as it came until the root's next frame
-    /// starts (`receive`): what it sends unasked, an answer relayed through the host or work it
-    /// went on with, lands in that frame however soon it came, so each run of a driven host
-    /// draws the same frames.
-    deferred: Vec<Vec<u8>>,
-    /// Whether the frame the root asked of it in its frame now was answered, until its next
-    /// frame starts (`frame`).
-    answered: bool,
+    /// host has its clock stopped (`Deferred`).
+    deferred: Deferred,
     /// The part of its world each of its editors that pans and zooms shows, as the root keeps
     /// its camera (`Embedded::set_view`), which its screens are asked for with
     /// (`screen-request.view-frame`).
@@ -618,8 +612,7 @@ impl Embedded {
             name: None,
             wire: Wire::default(),
             late: Vec::new(),
-            deferred: Vec::new(),
-            answered: false,
+            deferred: Deferred::default(),
             views: HashMap::default(),
             withheld: Vec::new(),
             run,
@@ -863,10 +856,9 @@ impl Embedded {
             // The frame asked for now shows the cursor as it is.
             state.restyled = false;
             // What came after its last frame was answered while the clock is stopped is taken in
-            // first, in the order it came (`receive`).
-            state.answered = false;
-            let deferred = std::mem::take(&mut state.deferred);
-            if !deferred.is_empty() {
+            // first, in the order it came (`receive`); an app that stopped acts on none of it.
+            let deferred = state.deferred.next_frame();
+            if !deferred.is_empty() && state.failure.is_none() {
                 state.receive(deferred);
             }
             if state.loaded && *state.run.session.state() == SessionState::Idle {
@@ -911,13 +903,13 @@ impl Embedded {
                 }
                 // Held back, or its present kept for the next frame, it is not waited for.
                 if state.held() || !state.late.is_empty() {
-                    state.answered = clock_stopped();
+                    state.deferred.answered(clock_stopped());
                     return Poll::Ready(());
                 }
                 // The pacing says whether a frame is in flight, this one's or an earlier one's
                 // (asked again past `FRAME_TIMEOUT`).
                 if asked != Some(Ask::AfterInput) && !state.run.pacing.in_flight() {
-                    state.answered = clock_stopped();
+                    state.deferred.answered(clock_stopped());
                     return Poll::Ready(());
                 }
             }
@@ -1878,10 +1870,9 @@ impl State {
     fn receive(&mut self, frames: Vec<Vec<u8>>) {
         // The frame asked of it answered while the clock is stopped, what follows waits for the
         // root's next frame (`deferred`).
-        if self.answered && clock_stopped() {
-            self.deferred.extend(frames);
+        let Some(frames) = self.deferred.came(frames, clock_stopped()) else {
             return;
-        }
+        };
         let mut heard = Vec::new();
         for frame in frames {
             if let Err(failure) = self.wire.receive(&frame, &mut heard) {
@@ -1969,7 +1960,7 @@ impl State {
                 "has what it sent while held for the next frame to take in",
             ),
             (
-                !self.deferred.is_empty(),
+                self.deferred.holds(),
                 "sent after its frame was answered what the next frame takes in",
             ),
             (!self.docks.is_empty(), "has dock messages for the root"),
@@ -2492,6 +2483,8 @@ impl State {
         }
         self.failure.get_or_insert(failure);
         self.opening.clear();
+        // What a stopped app sent is acted on no more.
+        self.deferred.clear();
         self.presenting.fail();
         self.wake();
     }
@@ -2831,8 +2824,8 @@ pub fn phone() -> bool {
 /// hold ends (`drive hold`); whether a present is taken in only as the root's next frame
 /// starts, so a frame is drawn between an app's layout and its present (`drive present late`),
 /// as be-host takes in its own apps'; and whether the host's clock is stopped (`drive clock
-/// stop`), while which what an app sends after the frame asked of it was answered is taken in
-/// as the next frame starts (`State::deferred`).
+/// stop`): while it is, what an app sends after the frame asked of it was answered is taken in
+/// as the next frame starts (`Deferred`).
 pub fn set_drive(held: Option<String>, presents_late: bool, clock_stopped: bool) {
     DRIVE.set((held, presents_late, clock_stopped));
 }
@@ -2843,6 +2836,55 @@ fn presents_late() -> bool {
 
 fn clock_stopped() -> bool {
     DRIVE.with_borrow(|drive| drive.2)
+}
+
+/// What an app sends after the frame the root asked of it was answered, while the root's host
+/// has its clock stopped (`frame-request.clock-stopped`): kept as it came until the root's next
+/// frame starts, which takes it in first. What it sends unasked (an answer relayed through the
+/// host, work it went on with) then lands in that frame however soon it came, so each run of a
+/// driven host, which settles every app between frames under `step on`, draws the same frames.
+/// Everything is held, an answer the root waits for itself too (the app's paintings, which
+/// drive's `paint` waits a frame for): letting one through would let through what was held
+/// before it, by how soon it came.
+#[derive(Debug, Default)]
+pub(crate) struct Deferred {
+    /// Whether the frame asked of the app in the root's frame now was answered while the clock
+    /// is stopped, until the next frame starts.
+    answered: bool,
+    held: Vec<Vec<u8>>,
+}
+
+impl Deferred {
+    /// The frame asked of the app was answered; while `clock_stopped`, what it sends from now on
+    /// waits for the next frame.
+    pub(crate) fn answered(&mut self, clock_stopped: bool) {
+        self.answered = clock_stopped;
+    }
+
+    /// The root's next frame starts: what was held, in the order it came, to take in first.
+    pub(crate) fn next_frame(&mut self) -> Vec<Vec<u8>> {
+        self.answered = false;
+        std::mem::take(&mut self.held)
+    }
+
+    /// `frames` the app sent now: to take in at once, or none while they are held.
+    pub(crate) fn came(&mut self, frames: Vec<Vec<u8>>, clock_stopped: bool) -> Option<Vec<Vec<u8>>> {
+        if self.answered && clock_stopped {
+            self.held.extend(frames);
+            return None;
+        }
+        Some(frames)
+    }
+
+    /// Whether it holds anything for the next frame.
+    pub(crate) fn holds(&self) -> bool {
+        !self.held.is_empty()
+    }
+
+    /// Lets go of what it holds: the app stopped.
+    pub(crate) fn clear(&mut self) {
+        self.held.clear();
+    }
 }
 
 /// A document of its own for a tree the root grafts into its own: no two share one, and none is

@@ -6,6 +6,7 @@ mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;
 mod an_app_owes_its_root_only_what_is_due_now;
 mod presenting_ends_when_its_editor_closes_or_its_app_stops;
 mod two_editors_asking_in_turn_are_shown_their_screens_once;
+mod what_an_app_sends_after_its_frame_was_answered_lands_in_the_next_frame;
 
 const NOW: Duration = Duration::from_secs(5);
 
