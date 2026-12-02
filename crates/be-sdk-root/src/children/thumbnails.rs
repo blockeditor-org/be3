@@ -490,12 +490,31 @@ fn keep(editor: Weak<Editor>, keep: Keep, stale: Option<u64>, wake: std::rc::Rc<
         )
         .await;
         let kept = matches!(kept, Ok(Ok(_))).then_some(image);
-        if let Some(editor) = editor.upgrade()
-            && matches!(&*editor.thumbnail.borrow(), Thumb::Rendering { .. })
-        {
-            *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept };
+        if let Some(editor) = editor.upgrade() {
+            kept_as(&editor, stale, kept);
         }
         wake();
     });
+}
+
+/// Ends `editor`'s render, its picture kept as `kept` (or not), for the next settle to show:
+/// only while it still renders, so one placed live meanwhile keeps its editor.
+pub(super) fn kept_as(editor: &Editor, stale: Option<u64>, kept: Option<u64>) {
+    if rendering(editor) {
+        *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept };
+    }
+}
+
+/// How many renders run now.
+#[cfg(test)]
+pub(super) fn running() -> usize {
+    RENDERS.with_borrow(|renders| renders.running)
+}
+
+/// A place among the renders running, as `pump` takes one.
+#[cfg(test)]
+pub(super) fn slot() -> Slot {
+    RENDERS.with_borrow_mut(|renders| renders.running += 1);
+    Slot
 }
 
