@@ -49,6 +49,7 @@ mod an_instance_the_guest_drops_stops;
 mod clients_of_a_shared_worker_hear_only_their_own_answers;
 mod frames_no_guest_asks_for_are_not_work_in_flight;
 mod frames_sent_to_an_instance_still_starting_are_work_in_flight;
+mod the_calls_an_instance_makes_of_its_host_are_numbered_apart;
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
 
