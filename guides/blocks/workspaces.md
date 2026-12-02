@@ -159,9 +159,11 @@ it has to work before any shell app runs. Each change is a round
 (`Guard::prompt`) with its own countdown; Revert, Escape or 15 s of frame clock
 put back the earlier modes. The modes each monitor showed once answered are
 device memory (`host_state`'s `tried_display_modes`), not a setting. Writes go
-by the layer rule as edits on each layer's own content
-(`SettingsSync::layers`), so a screen's register never picks up a rotation it
-only inherits.
+by the layer rule to each layer's own content, so a screen's maps never pick up
+a rotation they only inherit. A host write is a `LayerWrite`: the content it
+lands on (`SettingsSync::landing`) and the content wanted, whose difference is
+carried into whatever the layer holds when it is applied or sent
+(`Document::merged_toward`), so a setting written there meanwhile stays.
 
 ## Sessions
 

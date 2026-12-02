@@ -10,12 +10,12 @@ fn a_reverted_display_mode_is_never_saved() {
     sync.receive(&store.store, showing(FAST));
     assert!(display::asking());
 
-    let edits = display::revert(&store.store, &sync.layers());
+    let edits = display::revert(&store.store, sync.landing());
     sync.commit(&store.store, edits);
     assert!(!display::asking());
     assert_eq!(store.saved(), Some(showing(SLOW)));
     assert_eq!(
-        made(&DisplaySettings::default(), &sync.outboxes[0].unwritten).1,
+        made(&DisplaySettings::default(), &mut sync.outboxes[0].unwritten.clone()).1,
         vec![DisplaySettings::default().set_mode(MONITOR, Some(SLOW))],
         "the block is put back once it can be written"
     );

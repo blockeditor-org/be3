@@ -12,7 +12,37 @@ pub(crate) trait LocalSettings: Root + Clone + Default + PartialEq {
     fn apply(&self) -> bool;
 }
 
+/// Where the layers' blocks are read and written: the host's block stack (`Stack`), or a
+/// test's blocks.
+pub(crate) trait LayerBlocks {
+    /// Holds `block`, of `content_type`, so the stack reads it.
+    fn hold(&mut self, block: Uuid, content_type: Uuid);
+    /// `block`'s content as the stack last read it: none until it is loaded.
+    fn content(&self, block: Uuid) -> Option<be_host_stack::Content>;
+    /// Sends `block` `operation`, an operation of its type.
+    fn operate(&mut self, block: Uuid, operation: Vec<u8>);
+}
+
+/// The host's block stack.
+pub(crate) struct Stack;
+
+impl LayerBlocks for Stack {
+    fn hold(&mut self, block: Uuid, content_type: Uuid) {
+        be_host_stack::hold(block, content_type);
+    }
+
+    fn content(&self, block: Uuid) -> Option<be_host_stack::Content> {
+        be_host_stack::content(block)
+    }
+
+    fn operate(&mut self, block: Uuid, operation: Vec<u8>) {
+        be_host_stack::operate(block, operation);
+    }
+}
+
 pub(crate) struct SettingsSync<R> {
+    /// Where the layers' blocks are read and written.
+    stack: Box<dyn LayerBlocks>,
     blocks: Layers,
     /// Whether a layer's block changed since its content was read (`heard`).
     due: bool,
@@ -23,10 +53,11 @@ pub(crate) struct SettingsSync<R> {
     outboxes: [Outbox<R>; 2],
 }
 
-/// What the host writes to a layer: the layer's content it worked out the write against
-/// (`base`) and the content it wants (`wanted`). Only what differs between the two is
-/// written (`Document::changes_to`), over whatever the layer holds each time it is applied or
-/// sent, so a rotation written to a screen while its mode was on its way stays.
+/// What the host writes to a layer: the content the write lands on (`base`, as `Landing` gives
+/// it), and the content it wants (`wanted`).
+/// What changed from the one to the other is carried into whatever the layer holds each time
+/// it is applied or sent (`Document::merged_toward`), so a setting written to the layer while
+/// the write was on its way stays.
 #[derive(Clone)]
 pub(crate) struct LayerWrite<R> {
     pub(crate) base: R,
@@ -44,9 +75,74 @@ impl<R: Root + Clone> LayerWrite<R> {
         }
     }
 
-    /// The edit it makes of whatever the layer holds.
-    pub(crate) fn edit(&self) -> Edit {
-        Edit(Document::new(&self.base).changes_to(&Document::new(&self.wanted)))
+    /// The edit it makes of `live`, what the layer holds now, or why it cannot: it changes
+    /// something `live` no longer holds.
+    pub(crate) fn edit_over(&self, live: &R) -> Result<Edit, String> {
+        let live = Document::new(live);
+        let merged = Document::merged_toward(
+            &Document::new(&self.base),
+            &live,
+            &Document::new(&self.wanted),
+        )?;
+        Ok(Edit(live.changes_to(&merged)))
+    }
+}
+
+/// The content each write the host makes lands on (`SettingsSync::commit`): a layer's content,
+/// or the other layer's while only that one is read, or, while neither is, the settings
+/// applied; each write made through it lands on what the ones before left.
+pub(crate) struct Landing<R> {
+    contents: Option<LayerContents<R>>,
+    applied: R,
+}
+
+impl<R: Root + Clone + Default + Layered> Landing<R> {
+    /// The layer a write asked of `layer` lands on, and the content there.
+    pub(crate) fn own(&self, layer: SettingsLayer) -> (SettingsLayer, R) {
+        match self.contents.as_ref().and_then(|contents| {
+            let target = contents.target(layer)?;
+            Some((target, contents.own(target)))
+        }) {
+            Some(landing) => landing,
+            None => (layer, self.applied.clone()),
+        }
+    }
+
+    /// The write of `edit`, made of the content it lands on, asked of `layer`: the layer it
+    /// lands on, and the write, which later ones land on top of.
+    pub(crate) fn write(
+        &mut self,
+        layer: SettingsLayer,
+        edit: impl FnOnce(&R) -> Edit,
+    ) -> (SettingsLayer, LayerWrite<R>) {
+        let (target, own) = self.own(layer);
+        let write = LayerWrite::editing(&own, &edit(&own));
+        match self
+            .contents
+            .as_mut()
+            .filter(|contents| contents.target(layer).is_some())
+        {
+            Some(contents) => contents.set(target, write.wanted.clone()),
+            None => self.applied = write.wanted.clone(),
+        }
+        (target, write)
+    }
+
+    /// What writes land on with `contents` read, as `SettingsSync::landing` gives it.
+    #[cfg(test)]
+    pub(crate) fn of(contents: LayerContents<R>) -> Self {
+        Self {
+            contents: Some(contents),
+            applied: R::default(),
+        }
+    }
+
+    /// Which layer holds a setting kept on this device, read from this device's layer.
+    pub(crate) fn this_device(&self) -> R {
+        self.contents
+            .as_ref()
+            .map(|contents| contents.own(SettingsLayer::ThisDevice))
+            .unwrap_or_default()
     }
 }
 
@@ -115,10 +211,17 @@ fn slot(layer: SettingsLayer) -> usize {
 
 const LAYERS: [SettingsLayer; 2] = [SettingsLayer::EveryDevice, SettingsLayer::ThisDevice];
 
+/// A layer's writes on their way to its block.
 struct Outbox<R> {
+    /// Written by the host and not yet sent, until its block is read.
     unwritten: Vec<LayerWrite<R>>,
+    /// Sent, until the block is read holding them.
     sent: Vec<LayerWrite<R>>,
+    /// The revision of the block's content they were sent at.
     sent_at: Option<u64>,
+    /// What the block holds as last read, with what was sent since: what the next writes are
+    /// sent over, so each sends what it changes of it. None until the block is read.
+    held: Option<R>,
 }
 
 impl<R> Default for Outbox<R> {
@@ -127,34 +230,45 @@ impl<R> Default for Outbox<R> {
             unwritten: Vec::new(),
             sent: Vec::new(),
             sent_at: None,
+            held: None,
         }
     }
 }
 
-impl<R: LocalSettings> Outbox<R> {
+impl<R: LocalSettings + Layered> Outbox<R> {
     fn queue(&mut self, edit: LayerWrite<R>) {
         self.unwritten.push(edit);
     }
 
-    fn send(&mut self, revision: u64, own: &R) -> Vec<Edit> {
+    /// Sends the writes not sent yet over what the block holds, at its content's `revision`:
+    /// the edits they make of it. Nothing until the block is read.
+    fn send(&mut self, revision: u64) -> Vec<Edit> {
+        let Some(held) = &self.held else {
+            return Vec::new();
+        };
         if self.unwritten.is_empty() {
             return Vec::new();
         }
-        let edits = std::mem::take(&mut self.unwritten);
-        let (_, made) = made(own, &edits);
+        let mut edits = std::mem::take(&mut self.unwritten);
+        let (held, made) = made(held, &mut edits);
+        self.held = Some(held);
         self.sent.extend(edits);
         self.sent_at = Some(revision);
         made
     }
 
+    /// Takes in the block's `content` read at `revision`: it with what was sent and is not held
+    /// yet, and what is sent again for that, which a new revision that does not hold it needs.
     fn overlay(&mut self, revision: u64, content: R) -> (R, Vec<Edit>) {
         if self.sent.is_empty() {
+            self.held = Some(content.clone());
             return (content, Vec::new());
         }
-        let (overlaid, made) = made(&content, &self.sent);
+        let (overlaid, made) = made(&content, &mut self.sent);
         if overlaid == content {
             self.sent.clear();
             self.sent_at = None;
+            self.held = Some(content.clone());
             return (content, Vec::new());
         }
         let resend = match self.sent_at == Some(revision) {
@@ -164,6 +278,7 @@ impl<R: LocalSettings> Outbox<R> {
                 made
             }
         };
+        self.held = Some(overlaid.clone());
         (overlaid, resend)
     }
 
@@ -172,23 +287,33 @@ impl<R: LocalSettings> Outbox<R> {
     }
 }
 
-/// Applies `writes` in turn over `own`, each over what the ones before it left.
-fn made<R: Root + Clone>(own: &R, writes: &[LayerWrite<R>]) -> (R, Vec<Edit>) {
+/// Applies `writes` in turn over `own`, each over what the ones before it left: the content
+/// they make, and their edits. One refused (it changes something `own` no longer holds) is
+/// reported and left out of `writes`, so it is reported once.
+fn made<R: Root + Clone + Layered>(own: &R, writes: &mut Vec<LayerWrite<R>>) -> (R, Vec<Edit>) {
     let mut document = Document::new(own);
-    let made = writes
-        .iter()
-        .map(|write| {
-            let made = write.edit();
-            document.apply(&made);
-            made
-        })
-        .collect();
+    let mut made = Vec::with_capacity(writes.len());
+    writes.retain(|write| match write.edit_over(&document.root()) {
+        Ok(edit) => {
+            document.apply(&edit);
+            made.push(edit);
+            true
+        }
+        Err(why) => {
+            be_host_base::notices::report(format!(
+                "A change to the {} settings was not written: {why}",
+                <R as Layered>::NAME
+            ));
+            false
+        }
+    });
     (document.root(), made)
 }
 
 impl<R> Default for SettingsSync<R> {
     fn default() -> Self {
         Self {
+            stack: Box::new(Stack),
             blocks: Layers::default(),
             due: true,
             revisions: std::collections::HashMap::new(),
@@ -237,8 +362,17 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
         self.contents = None;
     }
 
+    #[cfg(test)]
     pub(crate) fn layers(&self) -> LayerContents<R> {
         self.contents.clone().unwrap_or_default()
+    }
+
+    /// What the next writes land on, which they are made of (`Landing::write`).
+    pub(crate) fn landing(&self) -> Landing<R> {
+        Landing {
+            contents: self.contents.clone(),
+            applied: self.applied.clone().unwrap_or_default(),
+        }
     }
 
     /// Notes what the host stack changed: a layer block that changed is read again at the next
@@ -272,11 +406,11 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
                 let Some(block) = blocks.block(layer) else {
                     continue;
                 };
-                be_host_stack::hold(block, R::CONTENT_TYPE);
+                self.stack.hold(block, R::CONTENT_TYPE);
                 // One not loaded yet, or let go (the stack stopped), is read when it arrives,
                 // which the stack tells of. Its revisions count again from one then, so nothing
                 // is sent at the one read before.
-                let Some(content) = be_host_stack::content(block) else {
+                let Some(content) = self.stack.content(block) else {
                     self.revisions.remove(&block);
                     return;
                 };
@@ -286,6 +420,16 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
                 self.revisions.insert(*block, content.revision);
             }
         }
+        // What was read is taken in before anything is sent, so the writes go over it.
+        let mut decoded = Vec::with_capacity(read.len());
+        for (layer, block, content) in &read {
+            let Ok(document) = Document::<R>::decode(content.bytes()) else {
+                return;
+            };
+            let (_, resend) = self.outboxes[slot(*layer)].overlay(content.revision, document.root());
+            self.write(*block, resend);
+            decoded.push(*layer);
+        }
         for layer in LAYERS {
             let Some(block) = blocks.block(layer) else {
                 continue;
@@ -293,21 +437,19 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
             let Some(&revision) = self.revisions.get(&block) else {
                 return;
             };
-            let own = self.layers().own(layer);
-            Self::write(block, self.outboxes[slot(layer)].send(revision, &own));
+            let sent = self.outboxes[slot(layer)].send(revision);
+            self.write(block, sent);
         }
-        if read.is_empty() {
+        if decoded.is_empty() {
             return;
         }
+        // Each layer read anew as its block will hold it, with every write sent.
         let mut contents = LayerContents::default();
-        for (layer, block, content) in read {
-            let Ok(decoded) = Document::<R>::decode(content.bytes()) else {
-                return;
-            };
-            let (decoded, resend) =
-                self.outboxes[slot(layer)].overlay(content.revision, decoded.root());
-            Self::write(block, resend);
-            contents.set(layer, decoded);
+        for layer in decoded {
+            contents.set(
+                layer,
+                self.outboxes[slot(layer)].held.clone().unwrap_or_default(),
+            );
         }
         let settings = contents.layered();
         self.contents = Some(contents);
@@ -335,14 +477,20 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
         for (layer, edit) in edits {
             match contents.target(layer) {
                 Some(target) => {
-                    let (content, _) = made(&contents.own(target), std::slice::from_ref(&edit));
+                    let mut kept = vec![edit];
+                    let (content, _) = made(&contents.own(target), &mut kept);
                     contents.set(target, content);
-                    self.outboxes[slot(target)].queue(edit);
-                    written = true;
+                    if let Some(edit) = kept.pop() {
+                        self.outboxes[slot(target)].queue(edit);
+                        written = true;
+                    }
                 }
                 None => {
-                    (applied, _) = made(&applied, std::slice::from_ref(&edit));
-                    self.outboxes[slot(layer)].queue(edit);
+                    let mut kept = vec![edit];
+                    (applied, _) = made(&applied, &mut kept);
+                    if let Some(edit) = kept.pop() {
+                        self.outboxes[slot(layer)].queue(edit);
+                    }
                 }
             }
         }
@@ -359,15 +507,16 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
             if let Some(block) = self.blocks.block(layer)
                 && let Some(&revision) = self.revisions.get(&block)
             {
-                let own = self.layers().own(layer);
-                Self::write(block, self.outboxes[slot(layer)].send(revision, &own));
+                let sent = self.outboxes[slot(layer)].send(revision);
+                self.write(block, sent);
             }
         }
     }
 
-    fn write(block: Uuid, edits: Vec<Edit>) {
+    fn write(&mut self, block: Uuid, edits: Vec<Edit>) {
         for edit in edits {
-            be_host_stack::operate(block, Document::<R>::encode_operation(&edit));
+            self.stack
+                .operate(block, Document::<R>::encode_operation(&edit));
         }
     }
 

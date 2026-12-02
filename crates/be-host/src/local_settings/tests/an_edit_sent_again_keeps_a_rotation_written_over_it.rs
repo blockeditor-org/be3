@@ -7,7 +7,9 @@ fn an_edit_sent_again_keeps_a_rotation_written_over_it() {
     let fast = showing(FAST);
     let mut outbox = Outbox::default();
     outbox.queue(slow_mode(&fast));
-    outbox.send(4, &fast);
+    // The block is read, which the writes are sent over.
+    outbox.overlay(4, fast.clone());
+    outbox.send(4);
 
     let mut turned = Document::new(&fast);
     turned.apply(&fast.set_rotation(MONITOR, Some(Rotation::Clockwise180)));
