@@ -4,10 +4,7 @@ use super::*;
 /// for a name: back from it, one tap on its row opens it again.
 #[test]
 fn on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back() {
-    let mut host = HostTest::start(Options {
-        own_ui: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     host.run(&["resize", "390x844"]);
     open_add_to_my_files(&mut host);
     // On a phone the picker is a sheet, which slides up on the clock: a tap aimed at a row while
