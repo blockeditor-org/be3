@@ -14,6 +14,20 @@ enum State {
         range: Range<u64>,
         writable: bool,
     },
+    /// Unmapped by the app while the map with this ticket was pending, which the app was told
+    /// failed. The buffer is unmapped on the device only once that map has landed: wgpu maps a
+    /// buffer in a poll without holding its state, so an unmap meeting the background poller
+    /// there is lost and leaves the buffer mapped, failing every later map. A map the app asks
+    /// for meanwhile waits here and starts then.
+    Unmapping { map: u64, then: Option<Asked> },
+}
+
+/// A map the app asked for: its ticket, mode and range.
+#[derive(Clone, Debug, PartialEq)]
+struct Asked {
+    ticket: u64,
+    mode: wgpu::MapMode,
+    range: Range<u64>,
 }
 
 #[derive(Default)]
@@ -54,15 +68,26 @@ impl Held {
         self.tickets
     }
 
-    /// Forgets the buffer's map: a map still pending settles as failed, and answers whether
-    /// one did.
+    /// Forgets the buffer's map, as its buffer is destroyed or dropped: a map still pending
+    /// settles as failed, and answers whether one did.
     fn forget(&mut self, buffer: u32) -> bool {
-        let Some(State::Pending(ticket)) = self.states.remove(&buffer) else {
-            return false;
-        };
-        self.pending -= 1;
-        self.maps.push((ticket, false));
-        true
+        match self.states.remove(&buffer) {
+            Some(State::Pending(ticket)) => {
+                self.pending -= 1;
+                self.maps.push((ticket, false));
+                true
+            }
+            Some(State::Unmapping { then, .. }) => {
+                self.pending -= 1;
+                let Some(asked) = then else {
+                    return false;
+                };
+                self.pending -= 1;
+                self.maps.push((asked.ticket, false));
+                true
+            }
+            _ => false,
+        }
     }
 }
 
@@ -167,7 +192,8 @@ impl Settling {
     /// Whether a buffer is mapping (`Some(false)`), mapped (`Some(true)`) or neither.
     pub(crate) fn map_state(&self, buffer: u32) -> Option<bool> {
         match self.shared.held().states.get(&buffer)? {
-            State::Pending(_) => Some(false),
+            State::Pending(_) | State::Unmapping { then: Some(_), .. } => Some(false),
+            State::Unmapping { then: None, .. } => None,
             State::Mapped { .. } => Some(true),
         }
     }
@@ -190,46 +216,66 @@ impl Settling {
         mode: wgpu::MapMode,
         range: Range<u64>,
     ) -> Result<u64, String> {
-        let number = {
+        let (ticket, now) = {
             let mut held = self.shared.held();
-            if held.states.contains_key(&handle) {
-                return Err(format!(
-                    "buffer {handle} was asked to map while it is mapped or mapping"
-                ));
-            }
-            let number = held.ticket();
-            held.states.insert(handle, State::Pending(number));
-            held.pending += 1;
-            number
-        };
-        let shared = Arc::clone(&self.shared);
-        let wake = self.wake.clone();
-        let writable = mode == wgpu::MapMode::Write;
-        let mapped = range.clone();
-        buffer.map_async(mode, range, move |result| {
-            {
-                let mut held = shared.held();
-                if held.states.get(&handle) == Some(&State::Pending(number)) {
-                    held.pending -= 1;
-                    held.maps.push((number, result.is_ok()));
-                    match result {
-                        Ok(()) => held.states.insert(
-                            handle,
-                            State::Mapped {
-                                range: mapped,
-                                writable,
-                            },
-                        ),
-                        Err(_) => held.states.remove(&handle),
-                    };
+            let ticket = held.ticket();
+            let asked = Asked {
+                ticket,
+                mode,
+                range,
+            };
+            let now = match held.states.get_mut(&handle) {
+                None => {
+                    held.states.insert(handle, State::Pending(ticket));
+                    Some(asked)
                 }
-            }
-            if let Some(wake) = wake {
-                wake();
-            }
-        });
+                Some(State::Unmapping { then: then @ None, .. }) => {
+                    *then = Some(asked);
+                    None
+                }
+                Some(_) => {
+                    return Err(format!(
+                        "buffer {handle} was asked to map while it is mapped or mapping"
+                    ));
+                }
+            };
+            held.pending += 1;
+            (ticket, now)
+        };
+        if let Some(asked) = now {
+            start(&self.shared, self.wake.clone(), buffer, handle, asked);
+        }
         self.poll_in_background(device);
-        Ok(number)
+        Ok(ticket)
+    }
+
+    /// Unmaps the buffer for the app, and answers whether to unmap it on the device now: a map
+    /// still pending fails, and the device's buffer is unmapped once it lands (`Unmapping`).
+    pub(crate) fn unmap(&mut self, buffer: u32) -> bool {
+        let mut held = self.shared.held();
+        let (state, now) = match held.states.remove(&buffer) {
+            Some(State::Pending(map)) => {
+                held.maps.push((map, false));
+                (Some(State::Unmapping { map, then: None }), false)
+            }
+            Some(State::Unmapping { map, then }) => {
+                if let Some(asked) = then {
+                    held.pending -= 1;
+                    held.maps.push((asked.ticket, false));
+                }
+                (Some(State::Unmapping { map, then: None }), false)
+            }
+            _ => (None, true),
+        };
+        let answered = state.is_some();
+        if let Some(state) = state {
+            held.states.insert(buffer, state);
+        }
+        drop(held);
+        if answered {
+            self.wake();
+        }
+        now
     }
 
     pub(crate) fn mapped(
@@ -338,6 +384,66 @@ impl Settling {
             })
             .ok();
     }
+}
+
+/// Maps `buffer` for `asked`, settling it as its callback answers, unless the app let go of
+/// it first. A map the app unmapped while pending unmaps the buffer once it lands, and starts the
+/// map asked for meanwhile.
+fn start(shared: &Arc<Shared>, wake: Option<Wake>, buffer: &wgpu::Buffer, handle: u32, asked: Asked) {
+    let Asked {
+        ticket,
+        mode,
+        range,
+    } = asked;
+    let answered = Arc::clone(shared);
+    let mapped = range.clone();
+    let device_buffer = buffer.clone();
+    buffer.map_async(mode, range, move |result| {
+        let next = {
+            let mut held = answered.held();
+            match held.states.get(&handle) {
+                Some(State::Pending(map)) if *map == ticket => {
+                    held.pending -= 1;
+                    held.maps.push((ticket, result.is_ok()));
+                    match result {
+                        Ok(()) => held.states.insert(
+                            handle,
+                            State::Mapped {
+                                range: mapped,
+                                writable: mode == wgpu::MapMode::Write,
+                            },
+                        ),
+                        Err(_) => held.states.remove(&handle),
+                    };
+                    None
+                }
+                Some(State::Unmapping { map, .. }) if *map == ticket => {
+                    held.pending -= 1;
+                    let then = match held.states.remove(&handle) {
+                        Some(State::Unmapping { then, .. }) => then,
+                        _ => None,
+                    };
+                    if let Some(asked) = &then {
+                        held.states.insert(handle, State::Pending(asked.ticket));
+                    }
+                    Some(then)
+                }
+                _ => None,
+            }
+        };
+        if let Some(then) = next {
+            if result.is_ok() {
+                device_buffer.unmap();
+            }
+            if let Some(asked) = then {
+                start(&answered, wake.clone(), &device_buffer, handle, asked);
+                answered.changed.notify_all();
+            }
+        }
+        if let Some(wake) = wake {
+            wake();
+        }
+    });
 }
 
 struct Waking(Option<Wake>);
