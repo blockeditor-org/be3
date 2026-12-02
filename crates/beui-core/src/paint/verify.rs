@@ -460,7 +460,7 @@ fn moved_same(old: &Shape, new: &Shape, landed: Rect) -> bool {
             && old
                 .iter()
                 .zip(new)
-                .all(|(old, new)| (old - new).abs() <= PLACED)
+                .all(|(old, new)| same_place(*old, *new))
     };
     let corners = |rect: Rect| [rect.min.x, rect.min.y, rect.max.x, rect.max.y];
     let ((old_place, old_look), (new_place, new_look)) = (placement(old), placement(new));
@@ -473,8 +473,17 @@ fn moved_same(old: &Shape, new: &Shape, landed: Rect) -> bool {
             ))
 }
 
-/// How far apart, in points, two places are still the same place (`moved_same`).
+/// How far apart, in points, two places are still the same place (`moved_same`), near the
+/// origin; further out, a few of an `f32`'s steps at that distance.
 const PLACED: f32 = 1.0 / 1024.0;
+
+/// Whether two coordinates of a place are the same within what adding a move to one can lose:
+/// `PLACED`, or four steps of an `f32` at their size, whichever is more. Equal ones are the same
+/// however large, an unbounded clip's infinite edges among them.
+fn same_place(old: f32, new: f32) -> bool {
+    let size = old.abs().max(new.abs());
+    old == new || (old - new).abs() <= PLACED.max(size * f32::EPSILON * 4.0)
+}
 
 /// The coordinates that place `shape`, and `shape` with each at zero and unclipped, so two
 /// shapes alike but for their place compare the same.
