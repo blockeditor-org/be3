@@ -75,7 +75,7 @@ impl Theme {
         surface: Color32::from_rgb(22, 26, 34),
         control: Color32::from_rgb(31, 37, 48),
         shade: Color32::from_rgb(31, 37, 48),
-        hover: Color32::from_rgb(31, 37, 48),
+        hover: Color32::from_rgb(36, 43, 56),
         pressed: Color32::from_rgb(42, 50, 64),
         border: Color32::from_rgb(42, 50, 64),
         text: Color32::from_rgb(230, 235, 243),
