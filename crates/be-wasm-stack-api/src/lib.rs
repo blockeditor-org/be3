@@ -560,6 +560,42 @@ pub mod types {
         pub link: Option<String>,
     }
 
+    /// The push service a device's push endpoint belongs to.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PushService {
+        /// Web Push (RFC 8030): the endpoint's `address` is the URL the
+        /// server posts to, a browser's subscription or a UnifiedPush
+        /// distributor's.
+        WebPush,
+        /// Firebase Cloud Messaging: `address` is the device's registration
+        /// token.
+        Fcm,
+    }
+
+    /// Where the server sends this device's pushes, and the keys it seals
+    /// them to.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PushEndpoint {
+        pub service: PushService,
+        pub address: String,
+        pub p256dh: Vec<u8>,
+        pub auth: Vec<u8>,
+    }
+
+    /// The notification a push this device opened shows: titled with the
+    /// block's name and naming its sender as this device knows them, never
+    /// from what the sender wrote; pressing it opens the block.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShownNotification {
+        pub title: String,
+        pub body: String,
+        pub organization: OrganizationId,
+        pub block: BlockId,
+    }
+
     /// The notices shown at one time.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -1020,12 +1056,14 @@ pub mod stack {
     use super::types::CoreView;
     use super::types::EditorApp;
     use super::types::OpenedEditor;
+    use super::types::PushEndpoint;
     use super::types::RelayedFrames;
     use super::types::SavingState;
     use super::types::SecretCommand;
     use super::types::Shown;
     use super::types::ShownChild;
     use super::types::ShownNotices;
+    use super::types::ShownNotification;
     use super::types::ViewSize;
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::Hash;
@@ -1115,6 +1153,18 @@ pub mod stack {
         /// stack lets it go, and an account's notice from the server it dismisses there too. A
         /// notice already gone changes nothing.
         async fn dismiss_notice(id: u64);
+        /// The server's public key, which a push subscription is made with (VAPID), or why the
+        /// stack could not ask for it.
+        async fn push_key() -> Result<Vec<u8>, String>;
+        /// Registers this device's push endpoint for the account signed in, or says why not.
+        async fn register_push(endpoint: PushEndpoint) -> Result<(), String>;
+        /// Forgets the push endpoint at `address` for the account signed in, or says why not.
+        async fn unregister_push(address: String) -> Result<(), String>;
+        /// Opens a push this device received, `message` its decrypted payload (be-block-protocol's
+        /// `PushMessage`, encoded), by the stack's own clock: the notification to show, or none
+        /// where this device cannot open it (no key yet, another block's, too old, no stack
+        /// running).
+        async fn open_push(message: Vec<u8>) -> Option<ShownNotification>;
         /// The pages the stack asked to open since this was last answered (the browser sign-in's),
         /// oldest first, which the root opens through its host's `open-page`: answered once there
         /// are some.
@@ -1216,8 +1266,8 @@ pub use types::{
     DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
     MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenedEditor, OpenedIn,
     OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
-    PanMode, PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, ShareLinksArea, SharePreview,
-    Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState,
-    UnlockArea, UnsentEdit, ViewSize,
+    PanMode, PreviewPicture, PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal,
+    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess,
+    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
+    ShownNotification, ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit, ViewSize,
 };
