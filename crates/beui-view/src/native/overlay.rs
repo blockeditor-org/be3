@@ -1,25 +1,13 @@
-use crate::reactive::BuildFn;
-use crate::reactive::Callback;
 use crate::reactive::Get;
-use crate::reactive::Memo;
-use crate::reactive::NodeRef;
-use crate::reactive::Prop;
 use crate::reactive::Scope;
 use crate::reactive::create_binding;
 use crate::reactive::create_effect;
 use crate::reactive::owner_scope;
 use crate::reactive::store;
 use crate::reactive::untrack;
-use crate::types::Rect;
 use beui_core::current::with_document;
-use beui_types::Color;
-use beui_types::InertBelow;
-use beui_types::LayerLevel;
 use beui_types::NodeId;
-use beui_types::OverlayAnchor;
 use beui_types::Placement;
-use beui_types::WindowId;
-use beui_types::WindowSpec;
 use std::cell::RefCell;
 
 struct Mounted {
@@ -28,27 +16,28 @@ struct Mounted {
     _scope: Scope,
 }
 
-pub(crate) fn overlay(
-    anchor: Prop<OverlayAnchor>,
-    placement: Prop<Placement>,
-    bounds: Prop<Option<Rect>>,
-    scrim: Prop<Color>,
-    scrim_radius: Prop<f32>,
-    inert_below: Prop<InertBelow>,
-    takes_input: Prop<bool>,
-    level: Prop<LayerLevel>,
-    contains_focus: Prop<bool>,
-    shown_in: Prop<Option<WindowId>>,
-    trigger: Prop<Option<NodeRef>>,
-    pointer: Option<NodeRef>,
-    beak: Prop<f32>,
-    window: Prop<Option<WindowSpec>>,
-    on_escape: Callback<(), bool>,
-    on_press_outside: Callback<bool>,
-    on_closed_with_parent: Callback<()>,
-    open: Memo<bool>,
-    content: BuildFn<NodeId>,
-) -> NodeId {
+pub(crate) fn overlay(props: crate::components::overlay::OverlayProps) -> NodeId {
+    let crate::components::overlay::OverlayProps {
+        anchor,
+        placement,
+        bounds,
+        scrim,
+        scrim_radius,
+        inert_below,
+        takes_input,
+        level,
+        contains_focus,
+        shown_in,
+        trigger,
+        pointer,
+        beak,
+        window,
+        on_escape,
+        on_press_outside,
+        on_closed_with_parent,
+        open,
+        content,
+    } = props;
     let overlay = with_document(|document| {
         let overlay = document.create_overlay(anchor.get_untracked(), Placement::BELOW_START);
         document.set_overlay_pointer(overlay, pointer);

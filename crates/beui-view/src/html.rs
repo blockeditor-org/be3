@@ -51,7 +51,6 @@ pub(crate) mod window;
 
 pub(crate) use beui_core_html::tree;
 pub(crate) use interactive::interactive;
-pub(crate) use overlay::overlay;
 pub(crate) use window::{forget_window, placed_windows, request_window};
 
 use crate::reactive::{Get, Prop, create_binding};
@@ -130,6 +129,10 @@ impl crate::contract::Backend for Html {
         props: crate::components::virtual_list::VirtualListProps<K>,
     ) -> beui_types::NodeId {
         virtual_list::virtual_list(props)
+    }
+
+    fn overlay(props: crate::components::overlay::OverlayProps) -> beui_types::NodeId {
+        overlay::overlay(props)
     }
 
     fn portal(props: crate::components::portal::PortalProps) -> beui_types::NodeId {

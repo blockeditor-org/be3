@@ -1,6 +1,6 @@
 # beui: one typed contract between the two cores
 
-Depends on: none.
+Depends on: plans/beui_input_in_unstyled.md, which puts `Interactive` behind `Backend` (step 1).
 
 `Backend` in `crates/beui-view/src/contract.rs` is the contract between beui-view and its two
 cores: a method per base node taking that node's props struct, plus the node services every core
@@ -15,10 +15,9 @@ gives (`measure`, `scrolled_by`, the `TreeNode` services as `node_*`, `sort_in_d
 
 ## Steps
 
-1. `Interactive` and `Overlay` move behind `Backend` with `InteractiveProps` and `OverlayProps`,
-   written once in the shape `plans/beui_input_in_unstyled.md` leaves for `Interactive` and the
-   base `Overlay` now has (anchor, placement, bounds, level, `inert_below`, `takes_input`,
-   `contains_focus`, `shown_in`, reports).
+1. `Interactive` moves behind `Backend` with `InteractiveProps`, written once in the shape
+   `plans/beui_input_in_unstyled.md` leaves for it (that plan does it). `Overlay` and
+   `WindowLayer` already go through `Backend::overlay` with `OverlayProps`.
 
 ## Outside the trait, deliberately
 
