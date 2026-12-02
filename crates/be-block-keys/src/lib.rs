@@ -894,22 +894,83 @@ impl PairingMessage {
     }
 }
 
-pub struct Pairing(Spake2<Ed25519Group>);
+/// One side of a pairing: its code, and the seed its SPAKE2 secret is drawn from, so the same
+/// state is made again for each answer it tries (`finish`), as a bogus answer must not end the
+/// pairing, and its message is the same each time it is sent.
+pub struct Pairing {
+    code: Zeroizing<Vec<u8>>,
+    context: Vec<u8>,
+    seed: Zeroizing<[u8; 32]>,
+}
 
 impl Pairing {
     pub fn start(code: &str, context: &[u8]) -> (Self, Vec<u8>) {
-        let (state, message) = Spake2::<Ed25519Group>::start_symmetric(
-            &Password::new(code.as_bytes()),
-            &Identity::new(&[PAIRING_CONTEXT, context].concat()),
-        );
-        (Self(state), message)
+        let pairing = Self {
+            code: Zeroizing::new(code.as_bytes().to_vec()),
+            context: [PAIRING_CONTEXT, context].concat(),
+            seed: Zeroizing::new(random()),
+        };
+        let message = pairing.state().1;
+        (pairing, message)
     }
 
-    pub fn finish(self, theirs: &[u8]) -> Result<PairingKey, KeyError> {
-        let key = self.0.finish(theirs).map_err(|_| KeyError::Pairing)?;
+    /// This side's message, as `start` gave it.
+    pub fn message(&self) -> Vec<u8> {
+        self.state().1
+    }
+
+    fn state(&self) -> (Spake2<Ed25519Group>, Vec<u8>) {
+        Spake2::<Ed25519Group>::start_symmetric_with_rng(
+            &Password::new(&self.code[..]),
+            &Identity::new(&self.context),
+            Seeded {
+                seed: &self.seed,
+                drawn: 0,
+            },
+        )
+    }
+
+    /// The key agreed with the side that sent `theirs`; another answer may be tried after.
+    pub fn finish(&self, theirs: &[u8]) -> Result<PairingKey, KeyError> {
+        let key = Zeroizing::new(self.state().0.finish(theirs).map_err(|_| KeyError::Pairing)?);
         Ok(PairingKey(expand(&key, PAIRING_CONTEXT, PAIRING_CONTEXT)))
     }
 }
+
+/// Bytes drawn from a seed, the same each time: HKDF-SHA256 of the seed, by how many draws came
+/// before.
+struct Seeded<'a> {
+    seed: &'a [u8; 32],
+    drawn: u64,
+}
+
+impl rand_core06::RngCore for Seeded<'_> {
+    fn next_u32(&mut self) -> u32 {
+        let mut bytes = [0; 4];
+        self.fill_bytes(&mut bytes);
+        u32::from_le_bytes(bytes)
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        let mut bytes = [0; 8];
+        self.fill_bytes(&mut bytes);
+        u64::from_le_bytes(bytes)
+    }
+
+    fn fill_bytes(&mut self, dest: &mut [u8]) {
+        Hkdf::<Sha256>::new(Some(PAIRING_CONTEXT), self.seed)
+            .expand(&self.drawn.to_le_bytes(), dest)
+            .expect("a draw is far shorter than HKDF's limit");
+        self.drawn += 1;
+    }
+
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core06::Error> {
+        self.fill_bytes(dest);
+        Ok(())
+    }
+}
+
+impl rand_core06::CryptoRng for Seeded<'_> {}
 
 pub struct PairingKey([u8; 32]);
 

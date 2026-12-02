@@ -558,47 +558,50 @@ pub async fn pair(
     let mut paired = client::server::events(&connection);
     let (pairing, message) = be_block_keys::Pairing::start(&code, account.as_bytes());
     let payload = be_block_keys::PairingMessage::Request { message, device }.encode();
-    ask(be_block_protocol::client::server::send(
-        &connection,
-        None,
-        be_block_protocol::Target::Devices(None),
-        payload,
-    ))
-    .await?;
+    let ask_again = || {
+        ask(be_block_protocol::client::server::send(
+            &connection,
+            None,
+            be_block_protocol::Target::Devices(None),
+            payload.clone(),
+        ))
+    };
+    ask_again().await?;
+    // Each answer is tried, and one that does not open (the code typed wrong, or a bogus one
+    // the server path brought) asks again, the same question, so it never ends the pairing:
+    // the other device shows the request again to type the code, and an answer to the first
+    // asking still opens. Only cancelling or the connection closing ends it.
     let reply = async {
         while let Some(heard) = paired.recv().await {
             let be_block_protocol::Event::Paired(heard) = heard else {
                 continue;
             };
-            if let Ok(be_block_keys::PairingMessage::Reply { message, sealed }) =
+            let Ok(be_block_keys::PairingMessage::Reply { message, sealed }) =
                 be_block_keys::PairingMessage::decode(&heard.payload)
-            {
-                return Ok((message, sealed));
+            else {
+                continue;
+            };
+            let opened = pairing
+                .finish(&message)
+                .and_then(|key| key.open(&sealed))
+                .ok()
+                .and_then(|secret| <[u8; 32]>::try_from(secret).ok());
+            match opened {
+                Some(secret) => return Ok(secret),
+                None => ask_again().await?,
             }
         }
         Err(AccountError::from(ClientError::Disconnected(
             "the connection closed while waiting for another device".into(),
         )))
     };
-    let (message, sealed) =
-        match futures_util::future::select(std::pin::pin!(reply), cancelled).await {
-            futures_util::future::Either::Left((reply, _)) => reply?,
-            futures_util::future::Either::Right(_) => {
-                return Err(AccountError {
-                    message: "pairing was cancelled".into(),
-                    invalid_token: false,
-                });
-            }
-        };
-    let wrong = || AccountError {
-        message: "The code was typed wrong on the other device. Try again with a new code.".into(),
-        invalid_token: false,
-    };
-    let key = pairing.finish(&message).map_err(|_| wrong())?;
-    key.open(&sealed)
-        .map_err(|_| wrong())?
-        .try_into()
-        .map_err(|_| wrong())
+    match futures_util::future::select(std::pin::pin!(reply), cancelled).await {
+        futures_util::future::Either::Left((reply, _)) => reply,
+        futures_util::future::Either::Right(_) => Err(AccountError {
+            message: "pairing was cancelled".into(),
+            invalid_token: false,
+        }),
+    }
 }
 
 pub fn authorize(saved: &[be_host_base::host_state::SavedAccount]) {
