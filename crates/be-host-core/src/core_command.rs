@@ -317,6 +317,21 @@ impl StackState {
         self.pairing_answers.insert(from, answers);
     }
 
+    /// Lets go of the notice `id`: an account's notice from the server it dismisses there too,
+    /// for every device of the account.
+    pub fn dismiss_notice(&self, id: u64) {
+        if let Some(account) = notices::dismiss(id) {
+            let dismissing = accounts::dismiss_account_notice(
+                self.server_url.clone(),
+                self.account.token.clone(),
+                account,
+            );
+            be_host_base::platform::spawn_request(async move {
+                let _ = dismissing.await;
+            });
+        }
+    }
+
     /// Lets go of the pairing request `from`.
     pub fn dismiss_pairing(&mut self, from: u64) {
         self.pairing_refused.remove(&from);
