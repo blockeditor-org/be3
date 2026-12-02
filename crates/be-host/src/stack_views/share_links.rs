@@ -1,5 +1,5 @@
-//! A share link being opened as the host shows it: its own dialog (`ShareLinkView`) and a root
-//! guest's `core-view` (`ShareLinksArea`), from the block stack's state of it (`ShareLinks`).
+//! A share link being opened as be-host's own dialog shows it (`ShareLinkView`), from the block
+//! stack's state of it (`ShareLinks`, which also words a root guest's `ShareLinksArea`).
 
 use be_host_stack::SharePreview;
 
@@ -23,28 +23,6 @@ pub(crate) fn view(links: &ShareLinks) -> Option<ShareLinkView> {
         busy: links.busy,
         error: links.error.clone(),
     })
-}
-
-#[cfg(not(target_os = "android"))]
-/// The share link opened as a root shows it, whether or not the host's own dialog is open:
-/// the block's name as its maker gave it, which the root shows as plain text alone.
-pub(crate) fn root_area(links: &ShareLinks) -> be_wasm_root_api::ShareLinksArea {
-    let preview = |preview: &SharePreview| be_wasm_root_api::SharePreview {
-        name: preview.name.clone(),
-        organization: preview.organization_name.clone(),
-        access: match preview.access {
-            be_block_graph::Access::Edit => be_wasm_root_api::ShareAccess::Edit,
-            be_block_graph::Access::Join => be_wasm_root_api::ShareAccess::Join,
-            _ => be_wasm_root_api::ShareAccess::View,
-        },
-        guest: preview.guest,
-    };
-    be_wasm_root_api::ShareLinksArea {
-        offered: links.offered.as_ref().map(|(_, offered)| preview(offered)),
-        opened: links.opened.as_ref().map(preview),
-        busy: links.busy,
-        error: links.error.clone(),
-    }
 }
 
 /// The most of a block's name the dialog shows: the name is its maker's word, sealed with the
