@@ -427,6 +427,14 @@ impl RootShell {
         {
             return self.stopped(&why);
         }
+        // With the clock stopped, what the root's apps still do with what they were sent (their
+        // answer to a key: the calls that rename the block) is in before the root's frame, as
+        // be-host's own frame waits for its own apps, so it lands in the same frame however
+        // fast their threads run.
+        #[cfg(not(target_arch = "wasm32"))]
+        if context.clock_stopped() {
+            root.finish_app_steps(be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET);
+        }
         let deadline = origin
             + self
                 .clock

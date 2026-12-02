@@ -344,6 +344,19 @@ impl Instance {
             .or_else(|| self.interfaces().unsettled)
     }
 
+    /// Whether a step of it on frames it was sent is in flight, or such frames wait for one or
+    /// for it to start, having heard what its worker finished since: what a host whose clock is
+    /// stopped waits out before its next frame, so which frame takes in what the instance did
+    /// with them does not depend on how fast its thread ran. A step it woke itself for (a timer)
+    /// does not count, nor what it sent, which the next frame takes.
+    pub fn steps_on_frames(&mut self) -> bool {
+        if self.failure.is_none() {
+            self.failure = self.worker.poll();
+        }
+        self.failure.is_none()
+            && (self.worker.starting_with_frames() || self.worker.unsettled().is_some())
+    }
+
     /// How many resources the interfaces it was granted hold for it, as of its latest step:
     /// instances it spawned through its sandbox.
     pub fn granted_holds(&self) -> usize {
