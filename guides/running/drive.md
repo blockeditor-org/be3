@@ -243,9 +243,9 @@ does not depend on how fast they are. `drive clock run` restarts it.
 With the clock stopped, be-host starts each frame only once, within `STOPPED_CLOCK_FRAME_BUDGET`
 (10 s), the block store has run every command sent to it that it does not hold for the server,
 its type modules have settled, and every app is idle, steps it woke itself for included
-(guides/apps/runtime.md, Settling); under a root, also once no app the root spawned has a step
-on what it was sent in flight (be-wasm-root-host's `Root::finish_app_steps`), so an app's
-answer to a key lands in the same frame however loaded the machine is. Frames the program asks for still run between commands,
+(guides/apps/runtime.md, Settling); under a root, also before each of the root's passes, once
+no app the root spawned has a step in flight (be-wasm-root-host's `Root::finish_app_steps`),
+so an app's answer to a key lands in the same frame however loaded the machine is. Frames the program asks for still run between commands,
 so which command's frame takes in what a thread did meanwhile depends on how soon that command
 came. `drive step on` stops that: with the clock stopped, no frame runs between commands (the
 drive layer holds them, `Layer::holds_frames`), and a command that does not settle
