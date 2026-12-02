@@ -270,7 +270,9 @@ tests run in exactly one of these places.
 Both run on a worker and print everything the tests wrote, passing or failing; a passing run is
 cached until something it reads changes (the accepted paintings only for the first, which
 compares in-process). Under `./scripts/verify` a failure's output is in the
-build log.
+build log. Since a pass is cached, a flaky test passes again without running: reproduce a flake
+with `./scripts/buck test //crates/X:test -- --test-arg --nocapture` in a loop, which runs the
+whole crate each time (a test that fails only beside others often fails only under load).
 
 - A module's tests run one after another on one thread, in name order, so per-thread state
   (the frame clock, the pinned wall clock) carries from one test into the next; anything a
