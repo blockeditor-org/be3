@@ -424,8 +424,8 @@ impl Stack {
         answered
     }
 
-    /// Answers the `sign-in-pages` calls waiting with the pages the core asked to open: the first still
-    /// waited for with all of them, as `relay` does. Whether it answered one.
+    /// Answers the `sign-in-pages` calls waiting with the pages the core asked to open: the
+    /// first still waited for with all of them, as `relay` does. Whether it answered one.
     fn page(&self) -> bool {
         let mut held = self.0.pages.borrow_mut();
         if held.is_empty() {
