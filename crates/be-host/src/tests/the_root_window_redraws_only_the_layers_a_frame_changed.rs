@@ -46,8 +46,8 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     let damage = changed_area(&drawn, &moved, change).expect("the same layers");
     assert_eq!(
         damage.bounds(),
-        Rect::from_min_max(pos2(100.0, 0.0), pos2(150.0, 20.0)),
-        "a small layer moving redraws where it was and is, not the large layer under it"
+        Rect::from_min_max(pos2(99.0, -1.0), pos2(151.0, 21.0)),
+        "a small layer moving redraws where it was and is, with a point around for the pixels its edges touch, not the large layer under it"
     );
 
     let redrawn = vec![
@@ -55,7 +55,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(2, 100.0, 20.0), (4, 3, None)),
     ];
     let damage = changed_area(&drawn, &redrawn, change).expect("the same layers");
-    assert_eq!(damage.bounds(), Rect::from_min_max(pos2(100.0, 0.0), pos2(120.0, 20.0)));
+    assert_eq!(damage.bounds(), Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0)));
 
     // The large layer presented again, naming the caret it changed: only that part of it.
     let caret = Rect::from_min_max(pos2(300.0, 40.0), pos2(302.0, 56.0));
@@ -66,7 +66,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     let damage = changed_area(&drawn, &typed, change).expect("the same layers");
     assert_eq!(
         damage.bounds(),
-        caret,
+        caret.expand(1.0),
         "a present that names what it changed redraws only that of its layer"
     );
     let skipped = vec![
@@ -76,7 +76,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     let damage = changed_area(&drawn, &skipped, change).expect("the same layers");
     assert_eq!(
         damage.bounds(),
-        Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 1000.0)),
+        Rect::from_min_max(pos2(-1.0, -1.0), pos2(1001.0, 1001.0)),
         "one whose present before was never drawn redraws its layer whole"
     );
 

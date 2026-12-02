@@ -190,16 +190,16 @@ pub(crate) fn changed_area<T>(
             |damage, ((layer, shown), (was, drawn))| {
                 if layer != was {
                     return damage
-                        .union(layer.bounds().into())
-                        .union(was.bounds().into());
+                        .union(around(layer.bounds()))
+                        .union(around(was.bounds()));
                 }
                 match change(shown, drawn) {
                     Change::Nothing => damage,
-                    Change::Whole => damage.union(layer.bounds().into()),
+                    Change::Whole => damage.union(around(layer.bounds())),
                     Change::Parts(parts) => parts.into_iter().fold(damage, |damage, part| {
                         let part = part.intersect(layer.clip);
                         match part.is_positive() {
-                            true => damage.union(layer.to_window(part).into()),
+                            true => damage.union(around(layer.to_window(part))),
                             false => damage,
                         }
                     }),
@@ -207,6 +207,13 @@ pub(crate) fn changed_area<T>(
             },
         )
     })
+}
+
+/// A layer's damage `rect`, in the window's points, grown by a point: a layer at a fraction of a
+/// pixel, or scaled, is drawn into the pixels its edges touch (and an upright quad is rounded to
+/// whole pixels), which the exact rect leaves out, so a stale sliver stayed beside it.
+fn around(rect: beui::Rect) -> beui::native::Region {
+    rect.expand(1.0).into()
 }
 
 /// Starts `app`'s entry point as the root on the window's device, which it and its staged apps,
