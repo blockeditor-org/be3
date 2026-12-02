@@ -220,9 +220,6 @@ struct Core<G> {
     editor_events: Vec<(u64, u64, Vec<u8>)>,
     /// The panels the root asked editors to show (`host.show-panel`), in order.
     panel_shows: Vec<(u64, u64, Vec<u8>)>,
-    /// Where the host's editors the root shows as placed children show their content
-    /// (`host.place-content`), until the host takes them.
-    placed_contents: Vec<be_wasm_root_api::PlacedContent>,
     /// The sizes the root assigned the editors it lays out at an intrinsic size
     /// (`host.assign-size`), by instance and editor, in order, until taken.
     assigned_sizes: Vec<(u64, u64, be_wasm_root_api::ViewSize)>,
@@ -388,7 +385,6 @@ impl<G: Inline> Core<G> {
             editor_events: Vec::new(),
             panel_shows: Vec::new(),
             dock_updates: Vec::new(),
-            placed_contents: Vec::new(),
             assigned_sizes: Vec::new(),
             closed_editors: Vec::new(),
             shell_tells: Vec::new(),
@@ -850,12 +846,6 @@ impl<G: Inline> Core<G> {
     /// (`host.dock`): by the root's instance and the editor, each encoded, in order.
     fn take_dock_updates(&mut self) -> Vec<(u64, u64, Vec<u8>)> {
         std::mem::take(&mut self.dock_updates)
-    }
-
-    /// Where the host's editors the root shows as placed children show their content since the
-    /// last call (`host.place-content`), in order.
-    fn take_placed_contents(&mut self) -> Vec<be_wasm_root_api::PlacedContent> {
-        std::mem::take(&mut self.placed_contents)
     }
 
     /// What the dialogs the root opened told the shell since the last call
@@ -1438,10 +1428,6 @@ impl<G: Inline> Core<G> {
                 reply,
             }) => {
                 self.dock_updates.push((instance, editor, updates));
-                reply.send(&mut self.connection, &());
-            }
-            embed::Call::Host(embed::host::Call::PlaceContent { placed, reply }) => {
-                self.placed_contents.push(placed);
                 reply.send(&mut self.connection, &());
             }
             embed::Call::Host(embed::host::Call::TellShell {

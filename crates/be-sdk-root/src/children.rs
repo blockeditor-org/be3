@@ -80,14 +80,14 @@ use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
     DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, MenuItem,
     ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2,
-    ViewId, ViewPlacement, ViewportMetrics,
+    ViewFrame, ViewId, ViewPlacement, ViewportMetrics,
     app::{EditorEvent, MenuChoice},
     shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
 use be_wasm_root_api::{
-    OpenedIn, PlacedContent, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ViewRect, ViewSize, guest::host,
+    OpenedIn, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview,
+    ViewSize, guest::host,
 };
 use uuid::Uuid;
 
@@ -327,9 +327,6 @@ struct Editor {
     nested: RefCell<Children>,
     /// The views of its dock a joined dock places, each a screen of its app.
     tabs: RefCell<Vec<TabScreen>>,
-    /// Where its content shows in its main view and the size it wants, as the host was told
-    /// last (`host.place-content`).
-    told_content: Cell<Option<(Rect, Option<be_lib_geometry::Vec2>)>>,
     /// Whether it was last told it shows within an editor that presents
     /// (`Children::tell_presented`).
     presented: Cell<bool>,
@@ -409,7 +406,6 @@ impl Editor {
             showing: RefCell::new(showing),
             nested: RefCell::new(Children::default()),
             tabs: RefCell::new(Vec::new()),
-            told_content: Cell::new(None),
             presented: Cell::new(false),
             told_size: Cell::new(None),
             asks: RefCell::new(None),
@@ -554,7 +550,6 @@ impl Editor {
             app.show_editor(editor, vec![presented.clone()]);
             *self.main.borrow_mut() = Some(presented);
             *self.preview.borrow_mut() = None;
-            self.told_content.set(None);
             return;
         }
         let docked = docks.docked(editor);
@@ -665,19 +660,20 @@ impl Editor {
                 });
             }
         }
+        // Placed by its parent, as a card or taking its frame: an editor with a frame of its
+        // own, or whose dock joined its placer's while not taking its frame, keeps its own
+        // camera, as under be-host. Its view goes with the screens asked for below.
+        if let Some(ask) = main_place.filter(|ask| !ask.placement.own_frame && !docked)
+            && self.pans()
+            && main
+                .as_ref()
+                .is_some_and(|main| app.holds_content(main.screen))
+        {
+            app.set_view(editor, placed_view(ask, app.intrinsic(editor)), false);
+        }
         app.show_editor(editor, screens);
         *self.main.borrow_mut() = main;
         *self.preview.borrow_mut() = preview;
-        // Placed by its parent, as a card or taking its frame: an editor with a frame of its
-        // own, or whose dock joined its placer's while not taking its frame, keeps its own
-        // camera, as under be-host.
-        match main_place {
-            Some(ask) if !ask.placement.own_frame && !docked => {
-                self.place_content(&app, editor, ask);
-            }
-            // Told afresh once placed so again.
-            _ => self.told_content.set(None),
-        }
         if let Some(ask) = main_place.filter(|ask| ask.framing.is_none()) {
             self.assign_size(&app, editor, ask);
         }
@@ -687,38 +683,6 @@ impl Editor {
     /// its frame's content.
     fn shown_content(&self) -> Option<Rect> {
         self.main.borrow().as_ref()?.frame.as_ref()?.content
-    }
-
-    /// Tells the host where its content shows in its main view, and the size it wants, once
-    /// either changed (`host.place-content`): its placed rect while it takes its placer's frame,
-    /// else the whole view, which be-host's camera hands a placed child that pans and zooms as
-    /// its view.
-    fn place_content(&self, app: &Embedded, editor: EditorInstanceId, ask: &PlaceAsk) {
-        let content = placed_content(&ask.shown_placement(), ask.framing.is_some());
-        let intrinsic = app.intrinsic(editor);
-        if self.told_content.get() == Some((content, intrinsic)) {
-            return;
-        }
-        self.told_content.set(Some((content, intrinsic)));
-        let told = host::place_content(PlacedContent {
-            instance: app.instance(),
-            editor: editor.0,
-            content: ViewRect {
-                min_x: content.min.x,
-                min_y: content.min.y,
-                max_x: content.max.x,
-                max_y: content.max.y,
-            },
-            intrinsic: intrinsic.map(|size| ViewSize {
-                width: size.x,
-                height: size.y,
-            }),
-            scale: None,
-        });
-        be_wasm_ops::guest::spawn(async move {
-            // A host that stopped answering stops the root too.
-            let _ = told.await;
-        });
     }
 
     /// Tells the host the size it is laid out at, placed with an intrinsic size, once that
@@ -2526,12 +2490,7 @@ impl Children {
             let (Some((app, editor)), Some(layer)) = (child.hosted(), child.shown_layer()) else {
                 continue;
             };
-            // One taking its placer's frame keeps its moves for now: its view reaches it through
-            // the root's host and its frame's content in its screen request, a frame apart, so
-            // its camera flips between two origins as it lays out, and a reveal it asks (an
-            // inner canvas's new text) moved its placer on and on (plan 4g7g2e).
             if !child.previewed()
-                && !child.framing
                 && child.editor.pans()
                 && let Some(request) = child.request()
             {
@@ -3240,6 +3199,20 @@ fn scaled(rect: Rect, by: f32) -> Rect {
 /// editor's world stays where its place is however little of it shows, so a reveal it asks of
 /// its placer's camera is met as the camera moves its place (the frame's `content`, where it
 /// draws, is clipped).
+/// The part of its world a placed child that pans and zooms shows, as be-host's camera hands it
+/// (`Camera`'s `shown`): where its content shows in its main view, at that rect's scale over
+/// the size its content wants (`intrinsic`), or 1 with none. Its content is its place while it
+/// takes its placer's frame, else its whole view (`placed_content`).
+fn placed_view(ask: &PlaceAsk, intrinsic: Option<be_lib_geometry::Vec2>) -> ViewFrame {
+    let view = placed_content(&ask.shown_placement(), ask.framing.is_some());
+    let scale = intrinsic
+        .filter(|intrinsic| intrinsic.x > 0.0 && intrinsic.y > 0.0)
+        .map_or(1.0, |intrinsic| {
+            (view.width() / intrinsic.x).min(view.height() / intrinsic.y)
+        });
+    ViewFrame { view, scale }
+}
+
 fn placed_content(placement: &ChildPlacement, framing: bool) -> Rect {
     match framing {
         true => placement.rect,

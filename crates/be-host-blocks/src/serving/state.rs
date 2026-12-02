@@ -46,8 +46,6 @@ pub struct InstanceState {
     pub unshown_web_views: Vec<WebViewId>,
     /// Where its view is, as the host last placed it (`Serving::set_view`).
     pub view: Option<EditorView>,
-    /// Where it was last told its view is (`editor-event.view-changed`).
-    pub reported_view: Option<EditorView>,
     /// The size it was last told it has (`editor-event.resized`).
     pub reported_size: Option<Vec2>,
 }

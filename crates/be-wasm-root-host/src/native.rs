@@ -379,12 +379,6 @@ impl Root {
         self.core.take_dock_updates()
     }
 
-    /// Where the host's editors the root shows as placed children show their content since the
-    /// last call (`host.place-content`), in order.
-    pub fn take_placed_contents(&mut self) -> Vec<be_wasm_root_api::PlacedContent> {
-        self.core.take_placed_contents()
-    }
-
     /// What the dialogs the root opened told the shell since the last call
     /// (`host.tell-shell`): by the root's instance and the editor, each encoded, in order.
     pub fn take_shell_tells(&mut self) -> Vec<(u64, u64, Vec<u8>)> {

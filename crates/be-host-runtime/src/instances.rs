@@ -1824,7 +1824,6 @@ impl Instances {
                     screen_statuses,
                     presence: presence_wanted(instance),
                     presenting: entry.presenting || entry.presented,
-                    forwarded,
                 },
                 &mut channel_news,
                 &mut opened,

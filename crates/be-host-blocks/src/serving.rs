@@ -392,7 +392,6 @@ impl InstanceBlocks {
         self.shows.clear();
         self.blocks_due = true;
         self.version_sent = None;
-        self.state.reported_view = None;
         self.state.reported_size = None;
         for link in self.content.iter_mut().chain(self.watched.values_mut()) {
             link.delivered = false;

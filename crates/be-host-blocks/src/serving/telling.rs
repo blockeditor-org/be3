@@ -26,9 +26,6 @@ pub struct Telling {
     pub presence: bool,
     /// Whether one of its views presents.
     pub presenting: bool,
-    /// Whether a root serves it, whose screen requests it asks of the app itself: its view goes
-    /// as an event (`editor-event.view-changed`), not with screens be-host asks for.
-    pub forwarded: bool,
 }
 
 impl Serving {
@@ -51,7 +48,6 @@ impl Serving {
             screen_statuses,
             presence,
             presenting,
-            forwarded,
         } = telling;
         let scope = self.scope(instance);
         let focus = &self.focus;
@@ -295,17 +291,5 @@ impl Serving {
             .published
             .report(instance, host.is_shell(instance), published, &mut reported);
         out.extend(reported);
-        if forwarded && blocks.state.view != blocks.state.reported_view {
-            blocks.state.reported_view = blocks.state.view;
-            if let Some(view) = blocks.state.view {
-                out.push(Outbound::Event(
-                    instance,
-                    EditorEvent::ViewChanged(be_sdk_api::ViewFrame {
-                        view: view.rect,
-                        scale: view.scale,
-                    }),
-                ));
-            }
-        }
     }
 }
