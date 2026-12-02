@@ -191,6 +191,14 @@ the block's size, as storage does.
    section beside Search; Metadata names `THUMBNAIL`), guides/blocks/keys.md (thumbnails among
    the blocks that belong to what holds them).
 
+## Open
+
+- **The web.** The page's sandbox draws each app in a worker of its own and hands no surface to
+  another (be-wasm-root-host's web `Root::offer_surface`, `offer_pixels` and `read_surface`
+  answer nothing), so under a root on the web a preview stays waiting and no thumbnail is drawn
+  or shown. It needs the page to pass a picture between workers (an `ImageBitmap`, as be-host's
+  own web runtime offers previews) and to read one back.
+
 ## Rejected
 
 - **An image block as the thumbnail.** The server cannot read metadata, so it could not tell a

@@ -124,8 +124,8 @@ pub fn preview_screen_of(editor: EditorInstanceId) -> ScreenId {
     screen_of(editor, PREVIEW_SCREEN)
 }
 
-/// The image a picture of `instance`'s `screen` is offered as, after it was presented
-/// `presents` times: new for each frame, never 0, and within the 48 bits a painting names a
+/// The image a picture of `instance`'s `screen` is offered as, for its app's present number
+/// `presents`: new for each frame, never 0, and within the 48 bits a painting names a
 /// picture by (beui-paint-format's `preview_key`).
 fn picture_id(instance: u64, screen: ScreenId, presents: u64) -> u64 {
     use std::hash::{Hash, Hasher};

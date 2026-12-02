@@ -48,7 +48,7 @@ use wake::Wake;
 use wasi::Wasi;
 
 pub use be_wasm_dylink::library_file_name;
-pub use be_wasm_gpu_host::Imports;
+pub use be_wasm_gpu_host::{Imports, copy_texture};
 pub use cache::{cache_code_in, persist};
 pub use gauge::memories;
 pub use interrupt::Interrupter;

@@ -165,9 +165,12 @@ struct State {
     pass: u64,
     /// What each screen showed when the app last painted it.
     painted: HashMap<ScreenId, ScreenPlacement>,
-    /// How many times the app presented each screen, which names each picture of a preview
-    /// anew (`Embedded::presented`).
+    /// The number of each laid-out screen's latest present, which names each picture of a
+    /// preview anew (`Embedded::presented`), drawn from `present_serial`.
     presents: HashMap<ScreenId, u64>,
+    /// The presents the app made of all its screens so far: a screen laid out again never
+    /// reuses an earlier one's number.
+    present_serial: u64,
     /// The screens whose last frame was painted while their view still waited for something it
     /// shows (`presented-frame.loading`).
     loading: HashSet<ScreenId>,
@@ -583,6 +586,7 @@ impl Embedded {
             pass: 0,
             painted: HashMap::default(),
             presents: HashMap::default(),
+            present_serial: 0,
             loading: HashSet::default(),
             surfaces: HashMap::default(),
             windows: HashMap::default(),
@@ -884,11 +888,8 @@ impl Embedded {
         }
     }
 
-    /// The layer showing `screen` with its top left at `origin` in its window's points, once
-    /// the app painted it: the surface it painted, by handle, scaled from its pixels to the
-    /// screen's points. Its id is the same every frame for the same instance and screen.
-    /// The surface its screen `screen` was last painted on, and how many times it was presented,
-    /// once it was: what a picture of a preview names (be-sdk-root's `Children`).
+    /// The surface its screen `screen` was last painted on, and the number of that present among
+    /// all the app's, once it was: what a picture of a preview names (be-sdk-root's `Children`).
     pub fn presented(&self, screen: ScreenId) -> Option<(u32, u64)> {
         let state = self.state.borrow();
         let surface = state.painted.get(&screen)?.surface;
@@ -908,6 +909,9 @@ impl Embedded {
         self.state.borrow().loading.contains(&screen)
     }
 
+    /// The layer showing `screen` with its top left at `origin` in its window's points, once
+    /// the app painted it: the surface it painted, by handle, scaled from its pixels to the
+    /// screen's points. Its id is the same every frame for the same instance and screen.
     pub fn layer(&self, screen: ScreenId, origin: Pos2) -> Option<Layer> {
         self.state.borrow().layer(self.instance, screen, origin)
     }
@@ -1806,6 +1810,8 @@ impl State {
                         .any(|placement| placement.screen == *screen)
                 };
                 self.painted.retain(|screen, _| laid_out(screen));
+                self.presents.retain(|screen, _| laid_out(screen));
+                self.loading.retain(laid_out);
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));
@@ -1968,7 +1974,8 @@ impl State {
                     }
                     for placement in presented.painted {
                         self.surfaces.insert(placement.surface, placement.clone());
-                        *self.presents.entry(placement.screen).or_default() += 1;
+                        self.present_serial += 1;
+                        self.presents.insert(placement.screen, self.present_serial);
                         self.painted.insert(placement.screen, placement);
                     }
                 }

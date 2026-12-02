@@ -252,23 +252,7 @@ impl Server {
         let shown = &self.surface(from, surface)?.texture;
         let target = self.instances.get(&to)?.instance.as_ref().ok()?;
         let size = shown.size();
-        let copy = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("preview picture"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: shown.format(),
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("preview picture"),
-        });
-        encoder.copy_texture_to_texture(shown.as_image_copy(), copy.as_image_copy(), size);
-        queue.submit([encoder.finish()]);
+        let copy = be_wasm_host::copy_texture(device, queue, shown);
         target.offer(image, copy);
         Some([size.width, size.height])
     }

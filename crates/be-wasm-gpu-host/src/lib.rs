@@ -31,6 +31,34 @@ static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 
 pub type Imports = Arc<Mutex<HashMap<u64, wgpu::Texture>>>;
 
+/// A copy of `texture`, made on `queue`, which keeps what it shows now whatever is drawn to
+/// `texture` next: a picture of a surface handed to another instance (a preview's), which
+/// samples it and may copy it again.
+pub fn copy_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+) -> wgpu::Texture {
+    let copy = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("picture of a surface"),
+        size: texture.size(),
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: texture.format(),
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("picture of a surface"),
+    });
+    encoder.copy_texture_to_texture(texture.as_image_copy(), copy.as_image_copy(), texture.size());
+    queue.submit([encoder.finish()]);
+    copy
+}
+
 pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
