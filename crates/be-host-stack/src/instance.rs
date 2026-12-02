@@ -10,8 +10,9 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    CoreCommand, CoreSecret, CoreView, EditorApp, OpenedEditor, RelayedFrames, SavingState,
-    SecretCommand, Shown, ShownChild, StartConfig, SyncState, ViewSize, stack::exports as stack,
+    CoreCommand, CoreSecret, CoreView, EditorApp, Notice, OpenedEditor, RelayedFrames, SavingState,
+    SecretCommand, Shown, ShownChild, ShownNotices, StartConfig, SyncState, ViewSize,
+    stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -72,6 +73,9 @@ pub trait Core {
     fn client(&self) -> Result<Uuid, String>;
     /// The pages it asked to open since this was last called, oldest first (`pages`).
     fn pages(&mut self) -> Vec<String>;
+    /// Lets go of the notice `id` (`dismiss-notice`): an account's notice from the server it
+    /// dismisses there too.
+    fn dismiss_notice(&mut self, id: u64);
 }
 
 /// Hands over the secret of a `make-secret` call by its id, saying whether it was still waited
@@ -110,6 +114,8 @@ struct Served {
     saving: Watch<SavingState>,
     /// What the stack shows the person (`core`).
     core: Watch<CoreView>,
+    /// The stack's notices (`notices`), be-host-base's in this guest.
+    notices: Watch<ShownNotices>,
     /// Opens the core.
     open_core: OpenCore,
     /// The core, once a call needed it.
@@ -145,6 +151,16 @@ trait Generations: Clone + PartialEq + 'static {
 }
 
 impl Generations for SavingState {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for ShownNotices {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -218,6 +234,7 @@ impl Stack {
             paging: RefCell::default(),
             saving: Watch::default(),
             core: Watch::default(),
+            notices: Watch::default(),
             open_core,
             core_state: RefCell::default(),
             unread: RefCell::default(),
@@ -279,9 +296,10 @@ impl Stack {
             (None, None) => None,
         };
         let shown = core.is_some_and(|core| self.0.core.count(core));
+        let noticed = self.0.notices.count(notices_now());
         let asked = self.ask_editors();
         let relayed = self.relay();
-        saved || shown || asked || relayed || handed || paged
+        saved || shown || noticed || asked || relayed || handed || paged
     }
 
     /// Asks the editors again for those waiting on the stack to list their block. Whether it
@@ -511,6 +529,18 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
+    fn notices(&self, seen: u64) -> LocalFuture<ShownNotices> {
+        self.0.notices.get(seen, Rc::clone(&self.0))
+    }
+
+    fn dismiss_notice(&self, id: u64) -> LocalFuture<()> {
+        // With no core to dismiss an account's notice on the server, it goes here alone.
+        if self.with_core(|core| core.dismiss_notice(id)).is_none() {
+            be_host_base::notices::dismiss(id);
+        }
+        Box::pin(async {})
+    }
+
     fn pages(&self) -> LocalFuture<Vec<String>> {
         let held = std::mem::take(&mut *self.0.pages.borrow_mut());
         if !held.is_empty() {
@@ -582,6 +612,23 @@ impl stack::Guest for Stack {
     fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> LocalFuture<()> {
         self.0.editors.borrow_mut().dock(instance, editor, updates);
         Box::pin(async {})
+    }
+}
+
+/// The stack's notices as they stand, each with its report and link, which the root offers.
+fn notices_now() -> ShownNotices {
+    ShownNotices {
+        generation: 0,
+        shown: be_host_base::notices::shown()
+            .into_iter()
+            .map(|notice| Notice {
+                id: notice.id,
+                failure: notice.failure(),
+                message: notice.message,
+                report: notice.report,
+                link: notice.link,
+            })
+            .collect(),
     }
 }
 

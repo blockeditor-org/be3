@@ -87,7 +87,8 @@ fn a_root_shows_its_hosts_lock_screen_and_hands_over_only_what_was_typed() {
         id: 1,
         message: "Only the owner can rename this folder.".to_owned(),
         failure: true,
-        actions: Vec::new(),
+        report: None,
+        link: None,
     }]);
     until(
         &mut root,

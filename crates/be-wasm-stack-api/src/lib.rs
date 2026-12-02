@@ -538,6 +538,39 @@ pub mod types {
         pub code: Password,
     }
 
+    /// Something a host or the stack tells the person of its own: that
+    /// something failed, or why something they asked for was refused. The
+    /// root shows it however it shows such things (a toast) until the person
+    /// dismisses it or does what it offers, which the root does with its own
+    /// host: copying `report`, opening `link` (`be3:root`'s `open-page`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Notice {
+        /// Its id, which `dismiss-notice` names: the same while it is shown.
+        pub id: u64,
+        /// What it says, as one line or a few.
+        pub message: String,
+        /// Whether it says something failed, which reads as an alert and
+        /// stays until it is answered, rather than why something was
+        /// refused, which may go by itself after a while.
+        pub failure: bool,
+        /// A report of what failed, which it offers to copy.
+        pub report: Option<String>,
+        /// A link it offers to open.
+        pub link: Option<String>,
+    }
+
+    /// The notices shown at one time.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShownNotices {
+        /// Which change of the notices they are, which the next `notices`
+        /// call names as `seen`: never 0.
+        pub generation: u64,
+        /// Every notice shown, oldest first.
+        pub shown: Vec<Notice>,
+    }
+
     /// A secret the host hands the person once, as the answer to the command
     /// that made it, never in `core-view`: the root holds it only while it
     /// shows it.
@@ -992,6 +1025,7 @@ pub mod stack {
     use super::types::SecretCommand;
     use super::types::Shown;
     use super::types::ShownChild;
+    use super::types::ShownNotices;
     use super::types::ViewSize;
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::Hash;
@@ -1074,6 +1108,13 @@ pub mod stack {
         /// and one that cannot be had again the stack undoes: an agent it just made it removes,
         /// saying so in `agents`' error, and a pairing code it withdraws.
         async fn make_secret(command: SecretCommand) -> Option<CoreSecret>;
+        /// The stack's notices, once they differ from those of the generation `seen`: at once for
+        /// any other generation, such as 0.
+        async fn notices(seen: u64) -> ShownNotices;
+        /// The person dismissed the notice `id`, or did what it offered, which the root did: the
+        /// stack lets it go, and an account's notice from the server it dismisses there too. A
+        /// notice already gone changes nothing.
+        async fn dismiss_notice(id: u64);
         /// The pages the stack asked to open since this was last answered (the browser sign-in's),
         /// oldest first, which the root opens through its host's `open-page`: answered once there
         /// are some.
@@ -1173,10 +1214,10 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
-    MemberRole, MemberRow, MembersArea, NewAccount, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
-    PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
+    MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenedEditor, OpenedIn,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
+    PanMode, PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
     SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, ShareLinksArea, SharePreview,
-    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, SigningIn, SyncState, UnlockArea,
-    UnsentEdit, ViewSize,
+    Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState,
+    UnlockArea, UnsentEdit, ViewSize,
 };
