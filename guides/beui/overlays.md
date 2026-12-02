@@ -188,7 +188,10 @@ nothing from unstyled registered, dismisses nothing: no Escape, back or press
 outside closes anything.
 
 **What a core reports.** The base `Overlay` given `on_escape` hears Escape
-while the focus is in it and says whether it took it; given
+while the focus is in it and says whether it took it. Natively an Escape whose
+layer has no `on_escape` returns false and goes on to the window's listeners,
+not to the layer it was opened from: only a listener sends Escape up the chain.
+Given
 `on_press_outside`, it hears each press that fell outside it, with whether the
 press went on to its `trigger`; given `on_closed_with_parent`, it hears that it
 closed because the layer it hangs from closed. The document's layer listener
@@ -196,7 +199,11 @@ closed because the layer it hangs from closed. The document's layer listener
 Escape while the focus is in no layer; `set_wants_back` says whether back is
 taken (`WindowRequests::handles_back`: Android's `setBackHandled`, the
 browser's history entry). Facts to decide over: `open_layers` (bottom to top,
-with parents), `layer_containing` and `node_shown`. On HTML a modal dialog's
+with parents and each one's `inert_below` and `takes_input`), `layer_containing`
+and `node_shown`, and `revision()`, which changes each time a layer opens,
+closes, is raised or changes how it stacks or blocks, so a listener follows the
+layers without polling. Kept-alive content showing or hiding changes no layer:
+what was made in it follows `kept_shown()`. On HTML a modal dialog's
 `cancel` is such an Escape, its default prevented.
 
 **What decides.** `unstyled::Overlay` is the base `Overlay` registered with the
@@ -211,7 +218,9 @@ layer, as `unstyled::layer_policy::targets` says, the same on both cores:
 
 - Escape nothing on the focus path took: the nearest dismissable layer from the
   one holding the focus outwards through the layers each was opened from, or
-  with the focus in no layer, from the topmost layer that takes input.
+  with the focus in no layer, from the topmost layer that may close or is modal,
+  passing over one that only passes input around it and never closes (a toast
+  stack, a floating panel).
 - Back (Android's gesture, the Back key or mouse button): the topmost layer
   with an enabled `on_back` handler or an `on_dismiss`, stopping at the first
   layer that blocks everything; the root's handlers come last.

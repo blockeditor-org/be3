@@ -75,12 +75,16 @@ pub enum LayerReport {
 }
 
 /// One open layer as a core reports its stack (`open_layers`), bottom to top: the overlay that
-/// is the layer, and the layer it hangs from (`None` for the document's own content).
+/// is the layer, the layer it hangs from (`None` for the document's own content), and the
+/// mechanisms it was given, so a listener knows what a layer no component of its own owns
+/// shuts out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct OpenLayer {
     pub overlay: crate::NodeId,
     pub parent: Option<crate::NodeId>,
     pub window: WindowId,
+    pub inert_below: InertBelow,
+    pub takes_input: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

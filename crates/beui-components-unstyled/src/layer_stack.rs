@@ -112,8 +112,9 @@ impl LayerStack {
                             && !locks,
                     )
                 }
-                // A layer no policy owns (a tooltip, a drag preview) closes on nothing.
-                None => (LayerPolicy::Pass, false),
+                // A layer no policy owns (a tooltip, a drag preview, a window) closes on
+                // nothing, and shuts out what its mechanisms say.
+                None => (LayerPolicy::of(layer.inert_below, layer.takes_input), false),
             };
             facts.push(LayerFacts {
                 parent: Some(parent),

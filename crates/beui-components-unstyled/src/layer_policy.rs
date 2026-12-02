@@ -43,6 +43,16 @@ impl LayerPolicy {
     pub fn takes_input(self) -> bool {
         self != LayerPolicy::Inert
     }
+
+    /// The policy word for a layer given these mechanisms: what a layer no policy owns acts as.
+    pub fn of(inert_below: InertBelow, takes_input: bool) -> LayerPolicy {
+        match (takes_input, inert_below) {
+            (false, _) => LayerPolicy::Inert,
+            (true, InertBelow::Nothing) => LayerPolicy::Pass,
+            (true, InertBelow::Owner) => LayerPolicy::BlocksParent,
+            (true, InertBelow::Everything) => LayerPolicy::BlocksAll,
+        }
+    }
 }
 
 /// One open layer as the layer stack sees it, in stacking order: index 0 is the base layer (the
