@@ -148,9 +148,16 @@ impl Invitations {
     }
 }
 
+/// Whether an invitation has a link the person can be handed again (`link_of`): one of their
+/// own, still open. A view asks this, never for the link itself.
+#[cfg(not(target_os = "android"))]
+pub fn has_link(invite: &Invite) -> bool {
+    open_link(invite).is_some()
+}
+
 /// An invitation's link, for one of the person's own still open.
 #[cfg(not(target_os = "android"))]
-pub fn open_link(invite: &Invite) -> Option<String> {
+fn open_link(invite: &Invite) -> Option<String> {
     matches!(
         invite.state,
         be_block_protocol::InvitationState::Waiting | be_block_protocol::InvitationState::Opened

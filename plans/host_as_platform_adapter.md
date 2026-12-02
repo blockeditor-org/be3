@@ -3370,6 +3370,17 @@ Each step lands on its own.
      - 5f3. It moves into a crate with no beui, wgpu or V8 that the stack's instance links,
        with `root/block_stack.rs`'s `view`, `commands` and secrets; be-host under `--root` and
        be-host's own UI use it from there.
+       - Built: `crates/be-host-core` holds `StackState`, `StackEvent`, its desk and requests,
+         joining and the organizations' requests, re-authenticating, the state of contacts,
+         invitations, members and share links, the organizations' cache, the account form and
+         the secrets a root asks for (`secrets::Secrets`). be-host keeps what shows the state
+         (`stack_views`, a root's areas), the `UiCommand`s it hands the state
+         (`stack_command`) and what it does when the state asks (`hear_stack`); none of those
+         is in the crate, which holds no `ui` type and no `be3:root` area, by construction.
+       - Left for 5f4: `root/block_stack.rs`'s `view` and `commands`. They read be-host's own
+         view of the core (`HostCore::view`) and send `UiCommand`s, so they move as the stack's
+         state answers `core-view` and `core-command` itself, sharing its commands with
+         `stack_command` and `HostCore::command`.
      - 5f4. `be3:stack`'s `core-view`, `core-command` and `make-secret` take `be3:root`'s shapes,
        defined in `be3:stack/types` as 5e2c did the editor calls', and the stack's instance
        answers them from that crate; be-host's accounts are handed over to the instance's

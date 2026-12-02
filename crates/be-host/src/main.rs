@@ -947,7 +947,9 @@ impl HostCore {
     }
 
     /// Delivers the letters that came: the block stack's state's first, the host doing what each
-    /// asked of it before the next is taken, then the host's own.
+    /// asked of it before the next is taken, then the host's own. What the state asks outside a
+    /// letter (a command, a call the host makes) the host hears right after that call
+    /// (`hear_stack`), not here.
     fn deliver_letters(&mut self) {
         be_host_core::desk().deliver_within(self, |core| &mut core.stack, HostCore::hear_stack);
         desk().deliver(self);

@@ -92,7 +92,7 @@ pub(crate) fn root_area(invitations: &Invitations) -> be_wasm_root_api::Invitati
                 opened: at(invite.opened),
                 expires: invite.expires,
                 ended: at(invite.ended),
-                has_link: be_host_core::invitations::open_link(invite).is_some(),
+                has_link: be_host_core::invitations::has_link(invite),
             })
             .collect(),
         busy: invitations.busy,
