@@ -2,12 +2,13 @@
 
 On the web, a sandbox instance granted `be3:capabilities` (plans/host_as_platform_adapter.md,
 step 5b) has its calls answered in its own worker, as natively they are on its own thread: a
-small capabilities host, a wasm module built as the pure guests are, which be-wasm-guest-host's
-`guest.js` loads beside a granted instance. Its frame routing is native `Capable`'s, shared
+small capabilities host, be-wasm-capabilities-shim, a wasm-bindgen module as the gpu shim is,
+which be-wasm-guest-host's `guest.js` loads beside a granted instance. Its frame routing is native `Capable`'s, shared
 rather than copied. It splits what the guest sends into the calls it answers and the frames for
 the page, and steps the guest itself when an answer arrives. Its JS surface is only
 `setTimeout`/`clearTimeout`, `WebSocket`, `fetch` and, for files, OPFS's sync access handles.
-It is staged by the rule that stages a granted app, so no bundle lists it separately.
+The `program` rule binds it beside every bundle that binds anything with wasm-bindgen, so no
+bundle lists it separately.
 
 ## Why
 
