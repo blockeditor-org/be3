@@ -183,6 +183,7 @@ members = [
     "crates/be-type-workspace",
     "crates/be-wasm-capabilities-api",
     "crates/be-wasm-capabilities-host",
+    "crates/be-wasm-capabilities-shim",
     "crates/be-wasm-capabilities-testing",
     "crates/be-wasm-dylink",
     "crates/be-wasm-gpu-abi",

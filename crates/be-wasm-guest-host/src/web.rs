@@ -13,6 +13,15 @@ use crate::{Channel, Event, Presented, Produced, Received, StepTime, Wake};
 
 const WORKER_SOURCE: &str = concat!(include_str!("guest.js"), "\nserve();\n");
 
+/// What a staged app's worker answers at its end beside its frames (`be3:capabilities`), with
+/// the capabilities shim that `guest.js` loads for it (plans/host_as_platform_adapter.md, step
+/// 5b).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Grants {
+    /// Sleeping on the clock WASI reads to it as its monotonic one.
+    pub timers: bool,
+}
+
 pub trait Pictures: Presented + Sized + 'static {
     fn read(report: &JsValue) -> Vec<Self>;
 }
@@ -49,12 +58,18 @@ impl<P: Pictures> WebGuest<P> {
     pub fn start(
         url: &str,
         extension: &str,
+        grants: Option<Grants>,
         wake: Wake,
         waiting: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let message = message("start");
         set(&message, "url", &absolute(url).into());
         set(&message, "extension", &absolute(extension).into());
+        if let Some(grants) = grants {
+            let granted = js_sys::Object::new();
+            set(&granted, "timers", &grants.timers.into());
+            set(&message, "grants", &granted.into());
+        }
         Self::starting(&message, wake, waiting)
     }
 
@@ -215,6 +230,8 @@ fn listen<P: Pictures>(
             }
             "ready" => Event::Ready(produced(&data)),
             "stepped" => Event::Stepped(produced(&data)),
+            // A step the worker ran itself, with what its capability calls answered.
+            "ran" => Event::Ran(produced(&data)),
             _ => Event::Failed(
                 get(&data, "message")
                     .as_string()

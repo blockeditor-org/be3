@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 be-lib-layers = { path = "../be-lib-layers" }
 be-sdk-api = { path = "../be-sdk-api" }
 beui-fonts = { path = "../beui-fonts" }
+be-wasm-capabilities-testing = { path = "../be-wasm-capabilities-testing" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-pure-wasi = { path = "../be-wasm-pure-wasi" }

@@ -19,8 +19,9 @@ wasi_program_module(
 )
 
 # The page's module through wasm-bindgen, with the shims, and what the root's
-# child needs in its worker: the echo guest as a staged app with the base
-# library it links, and be-host's worker.js, which links it through app.js
+# child needs in its worker: the echo guest and be-wasm-capabilities-testing
+# as staged apps with the base libraries they link, and be-host's worker.js,
+# for them.
 # against the gpu shim, which opens no device for it.
 program(
     name = "web",
@@ -37,6 +38,7 @@ program(
     linked = [
         "//crates/be-app-example-triangle:module",
         "//crates/be-sdk-root-testing:module",
+        "//crates/be-wasm-capabilities-testing:app",
         "//crates/be-wasm-guest-echo:app",
     ],
     manifests = [],

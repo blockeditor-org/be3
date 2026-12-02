@@ -73,6 +73,7 @@ const HOST_EXCLUDES: &[Pick] = &[
     Named("be-sdk"),
     Named("be-sdk-beui"),
     Named("be-wasm-gpu-shim"),
+    Named("be-wasm-capabilities-shim"),
     Named("be-server-portal-ui"),
     Named("be-server-bin"),
     Named("be-tool-paint-review-web"),
@@ -173,13 +174,16 @@ pub(crate) const PLANS: &[Plan] = &[
         lib: false,
         programs: false,
     },
-    // The browser's gpu shim, which wasm-bindgen binds to the page: wasm-bindgen code for
-    // wasm32-unknown-unknown, not a guest.
+    // The browser's gpu and capabilities shims, which wasm-bindgen binds to the page:
+    // wasm-bindgen code for wasm32-unknown-unknown, not a guest.
     Plan {
         name: "wasm32-bindgen",
         mode: Mode::Build,
         triple: "wasm32-unknown-unknown",
-        packages: Packages::Only(&[Named("be-wasm-gpu-shim")]),
+        packages: Packages::Only(&[
+            Named("be-wasm-gpu-shim"),
+            Named("be-wasm-capabilities-shim"),
+        ]),
         html: false,
         lib: false,
         programs: true,
