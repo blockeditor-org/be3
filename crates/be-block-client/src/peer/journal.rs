@@ -136,11 +136,12 @@ impl<S: ObjectStore> Peer<S> {
         if !edits.is_empty() || !submissions.is_empty() {
             let key = self.sealing_key(block).await?;
             for edit in &edits {
-                let encoded = be_block_store::encode_value(edit)?;
+                let encoded = be_wasm_schema::encode(edit).expect("a kept edit always encodes");
                 sealed.push(self.commits.vault().seal(key, &encoded)?);
             }
             for submission in &submissions {
-                let encoded = be_block_store::encode_value(submission)?;
+                let encoded =
+                    be_wasm_schema::encode(submission).expect("a kept submission always encodes");
                 sealed_submissions.push(self.commits.vault().seal(key, &encoded)?);
             }
         }
@@ -171,13 +172,13 @@ impl<S: ObjectStore> Peer<S> {
     )> {
         let kept = self.refs.open_edits(block)?;
         let opened = self
-            .open_kept(block, &kept.edits)
+            .open_kept_edits(block, &kept.edits)
             .and_then(|edits| Ok((edits, self.open_kept(block, &kept.submissions)?)));
         Some((kept, opened))
     }
 
     /// Opens each of `sealed`, kept sealed with one of `block`'s keys.
-    fn open_kept<T: serde::de::DeserializeOwned>(
+    fn open_kept<T: for<'any> be_wasm_schema::Decode<'any>>(
         &self,
         block: Uuid,
         sealed: &[Vec<u8>],
@@ -186,9 +187,26 @@ impl<S: ObjectStore> Peer<S> {
             .iter()
             .map(|sealed| {
                 let plain = self.open_for(block, sealed).map_err(locked)?;
-                Ok(be_block_store::decode_value(&plain)?)
+                be_wasm_schema::decode(&plain)
+                    .map_err(|error| ClientError::Encoding(error.to_string()))
             })
             .collect()
+    }
+
+    /// Opens kept edits as `open_kept` does, refusing them when one is a later build's, which
+    /// this build cannot replay: they are set aside as edits that do not read are.
+    fn open_kept_edits(
+        &self,
+        block: Uuid,
+        sealed: &[Vec<u8>],
+    ) -> Result<Vec<crate::KeptEdit>, ClientError> {
+        let edits: Vec<crate::KeptEdit> = self.open_kept(block, sealed)?;
+        match edits.iter().any(crate::KeptEdit::is_later) {
+            true => Err(ClientError::Encoding(
+                "an edit kept by a later build of be".into(),
+            )),
+            false => Ok(edits),
+        }
     }
 
     /// Moves `block`'s kept edits aside, unread and never sent, so a replica opens it under a
@@ -207,7 +225,7 @@ impl<S: ObjectStore> Peer<S> {
                     continue;
                 };
                 let opened = self
-                    .open_kept::<crate::KeptEdit>(block, &kept.edits)
+                    .open_kept_edits(block, &kept.edits)
                     .and_then(|_| {
                         self.open_kept::<crate::KeptSubmission>(block, &kept.submissions)
                     });
