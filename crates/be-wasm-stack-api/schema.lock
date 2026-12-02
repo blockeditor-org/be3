@@ -265,6 +265,16 @@ struct PreviewPicture
   1 surface
   2 image
 
+struct PushEndpoint
+  1 service
+  2 address
+  3 p256dh
+  4 auth
+
+enum PushService
+  1 WebPush
+  2 Fcm
+
 struct Reauthenticating
   1 key
   2 name
@@ -365,6 +375,12 @@ struct ShownNotices
   1 generation
   2 shown
 
+struct ShownNotification
+  1 title
+  2 body
+  3 organization
+  4 block
+
 enum ShownPreview
   1 None
   2 View
@@ -418,7 +434,15 @@ struct StackOpenEditorArgs
   1 instance
   2 shown
 
+struct StackOpenPushArgs
+  1 message
+
 struct StackPagesArgs
+
+struct StackPushKeyArgs
+
+struct StackRegisterPushArgs
+  1 endpoint
 
 struct StackSavingArgs
   1 seen
@@ -448,6 +472,9 @@ struct StackTellShellArgs
   1 instance
   2 editor
   3 messages
+
+struct StackUnregisterPushArgs
+  1 address
 
 struct StagedApp
   1 name
@@ -505,3 +532,7 @@ interface stack
   19 pages
   20 notices
   21 dismiss_notice
+  22 push_key
+  23 register_push
+  24 unregister_push
+  25 open_push
