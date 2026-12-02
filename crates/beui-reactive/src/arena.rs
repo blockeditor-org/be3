@@ -155,8 +155,9 @@ pub(crate) fn remove(key: Key) {
     drop(removed);
 }
 
-#[cfg(test)]
-pub(crate) fn live() -> usize {
+/// How many reactive values this thread holds now: a test of a document's whole life compares
+/// it before and after, so a value its scopes left alive shows.
+pub fn live_values() -> usize {
     ARENA.with(|arena| {
         let arena = arena.borrow();
         arena.slots.len() - arena.free.len()

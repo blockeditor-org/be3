@@ -445,15 +445,77 @@ fn footprint(shape: &Shape) -> Vec<Rect> {
     super::painted(shape, bounds(shape))
 }
 
+/// Whether `old`, placed where the copy carried it, shows what `new` does within `landed`. Its
+/// place is the sum of the move and where it was, which can differ from where `new` was laid out
+/// in the last bits of an `f32` (607.52 − 98 is 509.52002 against 509.52): a copy carries the
+/// pixels exactly, so places within `PLACED` of each other are the same.
 fn moved_same(old: &Shape, new: &Shape, landed: Rect) -> bool {
     let uniform = |shape: &Shape| super::covers(shape, landed);
     let fill = |shape: &Shape| match shape {
         Shape::Rect { color, .. } => Some(*color),
         _ => None,
     };
+    let near = |old: &[f32], new: &[f32]| {
+        old.len() == new.len()
+            && old
+                .iter()
+                .zip(new)
+                .all(|(old, new)| (old - new).abs() <= PLACED)
+    };
+    let corners = |rect: Rect| [rect.min.x, rect.min.y, rect.max.x, rect.max.y];
+    let ((old_place, old_look), (new_place, new_look)) = (placement(old), placement(new));
     (uniform(old) && uniform(new) && fill(old) == fill(new))
-        || (unclipped(old).same_look(&unclipped(new))
-            && clip_of(old).intersect(landed) == clip_of(new).intersect(landed))
+        || (old_look.same_look(&new_look)
+            && near(&old_place, &new_place)
+            && near(
+                &corners(clip_of(old).intersect(landed)),
+                &corners(clip_of(new).intersect(landed)),
+            ))
+}
+
+/// How far apart, in points, two places are still the same place (`moved_same`).
+const PLACED: f32 = 1.0 / 1024.0;
+
+/// The coordinates that place `shape`, and `shape` with each at zero and unclipped, so two
+/// shapes alike but for their place compare the same.
+fn placement(shape: &Shape) -> (Vec<f32>, Shape) {
+    let mut shape = unclipped(shape);
+    let mut place = Vec::new();
+    let mut take = |point: &mut Pos2| {
+        place.extend([point.x, point.y]);
+        *point = Pos2::ZERO;
+    };
+    match &mut shape {
+        Shape::Rect { rect, rotation, .. }
+        | Shape::Image { rect, rotation, .. }
+        | Shape::Punch { rect, rotation, .. } => {
+            take(&mut rect.min);
+            take(&mut rect.max);
+            take(&mut rotation.pivot);
+        }
+        Shape::Text {
+            origin, rotation, ..
+        } => {
+            take(origin);
+            take(&mut rotation.pivot);
+        }
+        Shape::Line { from, to, .. } => {
+            take(from);
+            take(to);
+        }
+        Shape::Drawing { rect, .. } => {
+            take(&mut rect.min);
+            take(&mut rect.max);
+        }
+        Shape::Path {
+            offset, rotation, ..
+        } => {
+            take(&mut (Pos2::ZERO + *offset));
+            *offset = Vec2::ZERO;
+            take(&mut rotation.pivot);
+        }
+    }
+    (place, shape)
 }
 
 fn unclipped(shape: &Shape) -> Shape {
@@ -558,3 +620,6 @@ pub fn changed_area(old: &Seen, new: &Seen) -> Region {
     }
     changed
 }
+
+#[cfg(test)]
+mod tests;

@@ -341,6 +341,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     fn open(kind: Kind, adopted: Adopted, data: Vec<u8>) -> Self {
         beui::native::verify_paint(true);
         beui::native::fail_unsettled_layout(true);
+        beui::native::time_frames(false);
         let host = match &adopted {
             Adopted::Editor(editor, _) | Adopted::Preview(editor) => editor.host(),
             Adopted::Creation(creation) => creation.host().clone(),

@@ -395,6 +395,16 @@ them:
   retained painting differs or changed outside the damage (`verify_paint`).
   `BEUI_OVER_REPAINT=1` reports frames that damage over four times what
   changed.
+- **Seeded input.** beui-demo's
+  `seeded_input_keeps_the_demo_painting_settled_and_deterministic` drives the
+  whole demo with pointer, key, text, touch, back, focus, clock and resize
+  input drawn from a seed, under `verify_paint` and the unsettled-layout check.
+  It runs each seed twice and fails when a frame differs between the runs or
+  the second leaves more reactive values alive. Its seeds and steps are
+  compiled in: `./scripts/buck test -c beui.fuzz_seeds=60 -c
+  beui.fuzz_steps=400 //crates/beui-demo:test -- --test-arg --nocapture
+  seeded_input` runs it longer than verify's few seeds, and `-c
+  beui.fuzz_seed=N` replays the one seed a failure names.
 
 ## Cores
 

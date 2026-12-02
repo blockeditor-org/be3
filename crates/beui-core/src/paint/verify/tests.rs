@@ -1,0 +1,3 @@
+use super::*;
+
+mod a_shape_the_copy_carried_by_a_whole_move_is_the_same_as_the_one_laid_out_there;
