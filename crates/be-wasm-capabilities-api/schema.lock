@@ -41,10 +41,6 @@ struct Response
 struct TimersSleepUntilArgs
   1 at
 
-interfaces
-  1 net
-  2 timers
-
 interface net
   1 fetch
   2 socket.new

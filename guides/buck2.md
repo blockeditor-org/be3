@@ -286,7 +286,9 @@ test the accepted paintings (`hidden`), which it compares in-process to pass or 
 
 `./scripts/verify` and `./scripts/ci` are one `buck2 bxl --keep-going` of `buck/dev/verify.bxl`,
 with `--host` and a `--part` for each part asked for: `lint`, every `source_fix` in the root and
-toolchains cells; `tests`, the `[run]` of every `_be_test` that does not paint and the check
+toolchains cells, and the root's `:interfaces` (an `interfaces_fix`), which rewrites
+`interfaces.lock`, the ids of every `#[interface]`, from every crate's Rust files, since a
+package's own `:fix` sees only its crate; `tests`, the `[run]` of every `_be_test` that does not paint and the check
 pass; `app-tests`, those that paint, with each one's `[again]`; `thorough`, the thorough tests
 (below), which the other two leave out, and `tests` builds be-host's `:web-dist` in their place;
 `previews` and `bootstrap`, what `./scripts/ci` asks for; and always the crates' rules and

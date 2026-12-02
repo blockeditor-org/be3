@@ -17,6 +17,19 @@ use std::thread;
 pub use unsafe_tags::{UnsafeSite, unsafe_sites};
 pub use views::format_views;
 
+/// Rewrites `root`'s `interfaces.lock` from every `#[interface]` under its `crates/`
+/// (be-wasm-schema-lock), alone: a package's fix sees its own crate, and this one, the root's,
+/// every crate's Rust files. With `check`, fails if it is not what they make it.
+pub fn fix_interfaces(root: &Path, check: bool) -> Result<(), Box<dyn Error>> {
+    match check {
+        true => match schema_locks::interfaces_stale(root)? {
+            Some(stale) => Err(format!("Rust source fixes required:\n{stale}").into()),
+            None => Ok(()),
+        },
+        false => schema_locks::write_interfaces(root),
+    }
+}
+
 pub fn fix_repository(root: &Path, check: bool) -> Result<(), Box<dyn Error>> {
     let mut violations = find_violations(root)?;
     violations.extend(schema_locks::stale(root)?);

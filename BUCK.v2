@@ -4,7 +4,7 @@
 
 load("@root//buck/cargo:buckify.bzl", "cargo_plan")
 load("@root//buck/cargo:members.bzl", "members")
-load("@root//buck/dev:verify.bzl", "package_fix")
+load("@root//buck/dev:verify.bzl", "interfaces_fix", "package_fix")
 
 # The root's own Starlark; every other package's :fix is its own.
 package_fix(starlark = ["BUCK.v2", "PACKAGE"])
@@ -22,6 +22,21 @@ cargo_plan(
 export_file(
     name = "starlark_fmt.json",
     src = "buck/starlark_fmt.json",
+)
+
+# The ids of every #[interface] in the repository (be-wasm-schema-lock), which
+# each crate that may define one reads (buck/cargo/defs.bzl), and :interfaces
+# rewrites from every crate's Rust files, as a package's :fix does its own.
+export_file(
+    name = "interfaces.lock",
+    src = "interfaces.lock",
+    visibility = ["PUBLIC"],
+)
+
+interfaces_fix(
+    name = "interfaces",
+    fixes = ["//{}:fix".format(path) for path in members],
+    lock = "interfaces.lock",
 )
 
 # clippy.toml reaches the rust toolchain as a file, so it needs a target.

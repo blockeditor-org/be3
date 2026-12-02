@@ -200,9 +200,13 @@ became permanent at the first freeze is done, the rest is below.
    re-exported as `be_wasm_ops::interface`) on a module: its traits are the interface's
    functions and `#[resource]` traits its resources, and it generates `guest`, `embed::Call`,
    `METHODS` and each method's arguments as a `Schema` struct. Method ids are
-   `interface << 16 | member`, both from the lockfile (`interfaces`, `interface <name>`, and an
-   entry per arguments' struct). Converted: be-wasm-capabilities-api (`net`, `timers`). Still to
-   build: exports, `Future<T>`, worlds, `#[since]` and `#[unstable]`, and a descriptor of each
+   `interface << 16 | member`: the interface's from the repository's `interfaces.lock`, which
+   numbers every interface of every crate by `package/interface` (the root's `:interfaces`
+   autofix writes it, as a package's `:fix` writes its own lockfile), so interfaces of any
+   crates served on one channel never share an id, and one not numbered yet has a
+   provisional id from its name's hash; the member's from its crate's lockfile (`interface
+   <name>`, and an entry per arguments' struct). Converted: be-wasm-capabilities-api (`net`,
+   `timers`). Exports are built. Still to build: `Future<T>`, worlds, `#[since]` and `#[unstable]`, and a descriptor of each
    interface recorded for other languages.
 
    And what the bindgen does today: latest-value `*-watch`es, a dropped `Reply` answering

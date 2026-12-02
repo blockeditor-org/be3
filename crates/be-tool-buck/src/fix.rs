@@ -9,6 +9,8 @@
 //!
 //! With --fix-rust-source and --rustfmt, the Rust files are fixed by
 //! fix-rust-source, then formatted by the sysroot's rustfmt; with
+//! --fix-interfaces, interfaces.lock is made by fix-rust-source --interfaces
+//! from every crate's Rust files, which are left as they are; with
 //! --starlark-fmt and --starlark-config, the BUCK, PACKAGE, .bzl and .bxl files
 //! are formatted by starlark_fmt.
 
@@ -16,11 +18,12 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const USAGE: &str = "usage: fix OUT SOURCES [--fix-rust-source BIN --rustfmt SYSROOT] [--starlark-fmt BIN --starlark-config JSON]";
+const USAGE: &str = "usage: fix OUT SOURCES [--fix-rust-source BIN --rustfmt SYSROOT] [--fix-interfaces BIN] [--starlark-fmt BIN --starlark-config JSON]";
 
 #[derive(Default)]
 struct Fixers {
     fix_rust_source: Option<PathBuf>,
+    fix_interfaces: Option<PathBuf>,
     rustfmt: Option<PathBuf>,
     starlark_fmt: Option<PathBuf>,
     starlark_config: Option<PathBuf>,
@@ -36,6 +39,7 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
         let value = flags.next().map(absolute).ok_or(USAGE)?;
         let slot = match flag.as_str() {
             "--fix-rust-source" => &mut fixers.fix_rust_source,
+            "--fix-interfaces" => &mut fixers.fix_interfaces,
             "--rustfmt" => &mut fixers.rustfmt,
             "--starlark-fmt" => &mut fixers.starlark_fmt,
             "--starlark-config" => &mut fixers.starlark_config,
@@ -71,6 +75,9 @@ fn fix(out: &Path, sources: &Path, tree: &Path, fixers: &Fixers) -> Result<(), S
                     .args(chunk),
             )?;
         }
+    }
+    if let Some(fix_interfaces) = &fixers.fix_interfaces {
+        run_tool(Command::new(fix_interfaces).arg("--interfaces").current_dir(tree))?;
     }
     if let (Some(starlark_fmt), Some(config)) = (&fixers.starlark_fmt, &fixers.starlark_config) {
         let starlark: Vec<_> = files(tree)?

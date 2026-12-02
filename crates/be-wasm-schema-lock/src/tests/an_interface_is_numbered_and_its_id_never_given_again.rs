@@ -16,7 +16,7 @@ const SHELF: &str = r#"
 "#;
 
 const DESK: &str = r#"
-    #[be_wasm_ops::interface(package = "be3:test")]
+    #[be_wasm_ops::interface(package = "be3:other")]
     pub mod desk {
         pub trait Desk {
             async fn lamp(on: bool);
@@ -24,40 +24,60 @@ const DESK: &str = r#"
     }
 "#;
 
-/// An interface's methods are numbered as a struct's fields are, a resource's as
-/// `resource.method`; each method's arguments are a struct of their own; and the crate's
-/// interfaces are numbered too, a removed one retired so its id is never given again. A
-/// method's id is its interface's above sixteen bits of its own.
+fn interfaces_of(files: &[(&str, &str)]) -> Vec<Interface> {
+    let sources: Vec<Source> = files
+        .iter()
+        .map(|(path, text)| Source { path, text })
+        .collect();
+    interfaces_in(&sources).unwrap()
+}
+
+/// An interface's methods are numbered in its crate's lockfile as a struct's fields are, a
+/// resource's as `resource.method`, and each method's arguments are a struct of their own.
+/// Every interface of the repository is numbered in one lockfile of its own
+/// (`INTERFACES_FILE`), by package and name, so interfaces of two crates never share an id;
+/// a removed one is retired so its id is never given again. A method's id is its interface's
+/// above sixteen bits of its own.
 #[test]
 fn an_interface_is_numbered_and_its_id_never_given_again() {
-    let both = lock_of(&[("a.rs", SHELF), ("b.rs", DESK)], &Lock::default()).unwrap();
+    let shelf_crate = lock_of(&[("a.rs", SHELF)], &Lock::default()).unwrap();
+    let desk_crate = lock_of(&[("b.rs", DESK)], &Lock::default()).unwrap();
     assert_eq!(
-        ids(&both, "shelf"),
+        ids(&shelf_crate, "shelf"),
         [
             (1, "cover".into(), false),
             (2, "open_book.new".into(), false),
             (3, "open_book.read".into(), false)
         ]
     );
-    assert_eq!(ids(&both, "ShelfOpenBookReadArgs"), [(1, "at".into(), false)]);
-    assert_eq!(
-        ids(&both, INTERFACES),
-        [(1, "shelf".into(), false), (2, "desk".into(), false)]
+    assert_eq!(ids(&shelf_crate, "ShelfOpenBookReadArgs"), [(1, "at".into(), false)]);
+    assert!(
+        !shelf_crate.types.contains_key(INTERFACES),
+        "a crate's lockfile numbers no interfaces"
     );
-    assert_eq!(Lock::parse(&both.to_text()).unwrap(), both);
 
-    let file = syn::parse_file(SHELF).unwrap();
-    let syn::Item::Mod(module) = &file.items[0] else {
-        panic!("a module");
-    };
-    let shelf = interface_of(module).unwrap();
+    // Two crates' interfaces, each its crate's first, numbered apart.
+    let both = interfaces_of(&[("a/src/lib.rs", SHELF), ("b/src/lib.rs", DESK)]);
+    let interfaces = update_interfaces(&both, &Lock::default()).unwrap();
     assert_eq!(
-        interface_ids(&both, &shelf).unwrap(),
-        [1 << 16 | 1, 1 << 16 | 2, 1 << 16 | 3]
+        ids(&interfaces, INTERFACES),
+        [(1, "be3:other/desk".into(), false), (2, "be3:test/shelf".into(), false)]
     );
+    assert_eq!(
+        Lock::parse(&interfaces.to_interfaces_text()).unwrap(),
+        interfaces
+    );
+    let shelf = &both[0];
+    let desk = &both[1];
+    let shelf_ids = interface_ids(&interfaces, &shelf_crate, shelf).unwrap();
+    let desk_ids = interface_ids(&interfaces, &desk_crate, desk).unwrap();
+    assert_eq!(shelf_ids, [2 << 16 | 1, 2 << 16 | 2, 2 << 16 | 3]);
+    assert_eq!(desk_ids, [1 << 16 | 1]);
+    assert!(shelf_ids.iter().all(|id| !desk_ids.contains(id)));
+
     // Not numbered yet: a provisional id no numbered interface has, its methods numbered
-    // as the lockfile will number them.
-    let provisional = interface_ids(&Lock::default(), &shelf).unwrap();
+    // as its crate's lockfile numbers them.
+    let provisional = interface_ids(&Lock::default(), &shelf_crate, shelf).unwrap();
     assert!(provisional.iter().all(|id| id >> 16 >= PROVISIONAL), "{provisional:x?}");
     assert_eq!(
         provisional.iter().map(|id| id & 0xffff).collect::<Vec<_>>(),
@@ -67,13 +87,19 @@ fn an_interface_is_numbered_and_its_id_never_given_again() {
         &syn::parse_str(&SHELF.replace("pub mod shelf", "pub mod interfaces")).unwrap(),
     )
     .unwrap();
-    assert!(interface_ids(&both, &named_like_the_entry).is_err());
+    assert!(interface_ids(&interfaces, &shelf_crate, &named_like_the_entry).is_err());
 
-    let desk_alone = lock_of(&[("b.rs", DESK)], &both).unwrap();
+    // The desk removed and a drawer added: the desk's id is retired, never given again.
+    let again = interfaces_of(&[("a/src/lib.rs", SHELF), ("c/src/lib.rs", &SHELF.replace("shelf", "drawer"))]);
+    let interfaces = update_interfaces(&again, &interfaces).unwrap();
     assert_eq!(
-        ids(&desk_alone, INTERFACES),
-        [(1, "shelf".into(), true), (2, "desk".into(), false)]
+        ids(&interfaces, INTERFACES),
+        [
+            (1, "be3:other/desk".into(), true),
+            (2, "be3:test/shelf".into(), false),
+            (3, "be3:test/drawer".into(), false)
+        ]
     );
-    let again = lock_of(&[("b.rs", DESK), ("c.rs", &SHELF.replace("shelf", "drawer"))], &desk_alone).unwrap();
-    assert_eq!(ids(&again, INTERFACES)[2], (3, "drawer".into(), false));
+    let twice = interfaces_of(&[("a/src/lib.rs", SHELF), ("c/src/lib.rs", SHELF)]);
+    assert!(update_interfaces(&twice, &interfaces).is_err(), "one name in the repository");
 }

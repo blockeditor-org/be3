@@ -41,10 +41,6 @@ struct ShelfShelveArgs
 struct ShelfUnlockArgs
   1 code
 
-interfaces
-  1 shelf
-  2 lamp
-
 interface lamp
   1 switch
   2 bulb.new
