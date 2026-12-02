@@ -141,8 +141,7 @@ fn a_compaction_let_go_leaves_nothing_once_the_idle_host_collects() {
     send(Command::Sync);
     flush();
     crate::wait_until("collected the merge's parts", |shared| {
-        (shared.search.collected >= collected_before + unnamed.len()
-            && vault.unnamed_count() == 0)
+        (shared.search.collected >= collected_before + unnamed.len() && vault.unnamed_count() == 0)
             .then_some(())
     });
     for object in &unnamed {
