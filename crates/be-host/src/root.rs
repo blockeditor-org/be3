@@ -111,11 +111,12 @@ pub(crate) const SHOWN: &str = "root";
 #[cfg(not(target_arch = "wasm32"))]
 const ROOT_PASSES: usize = 3;
 
-/// Whether one host frame steps the root again after `passes` passes, at `now`: while serving
-/// left it answers to take in (`owes`), up to `ROOT_PASSES` and before the frame's `deadline`.
+/// Whether one host frame steps the root again after `passes` passes: while serving sent it
+/// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end (at
+/// `ends`, now plus the longest pass so far) before the frame's `deadline`.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn another_root_pass(owes: bool, passes: usize, now: Instant, deadline: Instant) -> bool {
-    owes && passes < ROOT_PASSES && now < deadline
+pub(crate) fn another_root_pass(served: bool, passes: usize, ends: Instant, deadline: Instant) -> bool {
+    served && passes < ROOT_PASSES && ends < deadline
 }
 
 /// The root a host runs when it names no other: be-root, by its manifest's id
@@ -179,6 +180,9 @@ struct RootShell {
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
+    /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
+    /// which drive's `frames` lists as "root passes".
+    passes: beui::native::FrameTimes,
     /// Wakes the window for a frame, which asks the root for what drive asked.
     waker: Option<beui::native::Waker>,
     /// The generation of the host's notices the root was last handed.
@@ -284,6 +288,7 @@ impl RootShell {
             stopped,
             requests: Requests::default(),
             painting: false,
+            passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
             block_types: HandedTypes::default(),
@@ -425,7 +430,9 @@ impl RootShell {
             let started = since(Instant::now());
             let mut passes = 0;
             let mut until = deadline;
-            loop {
+            let mut longest = Duration::ZERO;
+            let window = loop {
+                let pass_started = Instant::now();
                 let Some(root) = &mut self.root else {
                     return;
                 };
@@ -433,21 +440,31 @@ impl RootShell {
                     Ok(done) => done,
                     Err(why) => return self.stopped(&why),
                 };
-                self.served(context, time, area, done);
+                // What waits for the root once its frame is done (the completion of a deadline
+                // it dropped when its apps answered first), which serving did not send.
+                let left = root.host_sent();
+                let Some(window) = self.served(context, time, area, done) else {
+                    return;
+                };
                 passes += 1;
-                // What the host answered the root's apps in serving this pass (a call's answer,
-                // a relayed frame) is stepped through the root again in this host frame, so it
-                // reaches its app now rather than a frame later, and the app's own answer to it
-                // can follow in the next frame instead of the one after. Never waiting on an app:
-                // the pass takes only what already arrived (its deadline has passed), and passes
-                // stop at ROOT_PASSES or the frame's deadline. Only the last pass's layer list is
-                // shown: each pass's `served` replaces what the window draws.
-                let owes = self.root.as_ref().is_some_and(Root::owes_host_step);
-                if !another_root_pass(owes, passes, Instant::now(), deadline) {
-                    break;
+                let took = pass_started.elapsed();
+                self.passes.add(took);
+                longest = longest.max(took);
+                // What the host sent the root in serving this pass (a call's answer, frames
+                // relayed to an app) is stepped through it again in this host frame, so it reaches
+                // its app now rather than a frame later, and the app's own answer to it can follow
+                // in the next frame instead of the one after. Never waiting on an app: the pass
+                // takes only what already arrived (its deadline has passed), and passes stop at
+                // ROOT_PASSES, or when another as long as the longest so far would end past the
+                // frame's deadline. Only the last pass's layer list and input method area are
+                // shown.
+                let served = self.root.as_ref().is_some_and(|root| root.host_sent() > left);
+                if !another_root_pass(served, passes, Instant::now() + longest, deadline) {
+                    break window;
                 }
                 until = Instant::now();
-            }
+            };
+            self.show_window(context, window);
             // The root's frame is the wait on its apps; what follows until the window's frame is
             // prepared is the host's own, which the clock measures to place the next deadline.
             let ended = since(Instant::now());
@@ -473,22 +490,25 @@ impl RootShell {
         };
         #[cfg(target_arch = "wasm32")]
         match done {
-            Ok(done) => self.served(context, time, area, done),
+            Ok(done) => {
+                if let Some(window) = self.served(context, time, area, done) {
+                    self.show_window(context, window);
+                }
+            }
             Err(why) => self.stopped(&why),
         }
     }
 
-    /// Serves what the root's frame `done` asked of the host, and shows its layer list.
+    /// Serves what the root's frame `done` asked of the host, and answers what it asks of the
+    /// window (`show_window`), or None once the root stopped.
     fn served(
         &mut self,
         context: &beui::native::Context,
         time: Duration,
         area: beui::Rect,
         done: be_wasm_root_api::FrameDone,
-    ) {
-        let Some(root) = &mut self.root else {
-            return;
-        };
+    ) -> Option<RootWindow> {
+        let root = self.root.as_mut()?;
         // What the root's router delivered to the program windows it placed, which each hears
         // as its view would have caught it.
         if self.core.desktop {
@@ -497,8 +517,8 @@ impl RootShell {
                 let events = match be_lib_ui_types::input::decode(&delivered.events) {
                     Ok(events) => events,
                     Err(why) => {
-                        return self
-                            .stopped(&format!("its input for a window cannot be read: {why}"));
+                        self.stopped(&format!("its input for a window cannot be read: {why}"));
+                        return None;
                     }
                 };
                 let input = events
@@ -542,13 +562,24 @@ impl RootShell {
             pointer_locked: done.pointer_locked,
             every_sample: done.every_sample,
         };
-        let ime = match done.ime.as_deref().map(beui::ImeArea::decode).transpose() {
+        Some(RootWindow {
+            ime: done.ime,
+            layers: done.layers,
+        })
+    }
+
+    /// Shows what the root's frame asks of the window: the platform's input method where its
+    /// focused surface edits, and its layer list.
+    fn show_window(&mut self, context: &beui::native::Context, window: RootWindow) {
+        let Some(root) = &mut self.root else {
+            return;
+        };
+        let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
             Ok(ime) => ime,
             Err(why) => return self.stopped(&why),
         };
-        // The window shows the platform's input method where the root's focused surface edits.
         context.set_ime_area(ime);
-        let list = match LayerList::decode(&done.layers) {
+        let list = match LayerList::decode(&window.layers) {
             Ok(list) => list,
             Err(why) => return self.stopped(&format!("its layer list cannot be read: {why}")),
         };
@@ -563,7 +594,21 @@ impl RootShell {
     }
 }
 
+/// What a root's frame asks of the window (`frame-done`'s `ime` and `layers`), shown after its
+/// host frame's last pass.
+struct RootWindow {
+    ime: Option<Vec<u8>>,
+    layers: Vec<u8>,
+}
+
 impl beui::native::Program for RootShell {
+    /// be-host's own apps' steps, as its own UI lists them, and how often it stepped the root.
+    fn other_frames(&mut self) -> Vec<(String, beui::native::FrameTimes)> {
+        let mut frames = be_host_runtime::take_steps();
+        frames.push(("root passes".to_owned(), std::mem::take(&mut self.passes)));
+        frames
+    }
+
     fn setup(&mut self, setup: &beui::native::Setup) {
         self.waker = Some(setup.waker.clone());
         // A notice shown wakes the window, whose next frame hands it to the root.
