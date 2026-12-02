@@ -1647,12 +1647,13 @@ impl Instances {
         // The view of the world the host's camera shows each, with its screens, so it lays them
         // out against it.
         for request in &mut told {
-            request.view_frame = self.serving.view(request.instance).map(|view| {
-                be_sdk_api::ViewFrame {
-                    view: view.rect,
-                    scale: view.scale,
-                }
-            });
+            request.view_frame =
+                self.serving
+                    .view(request.instance)
+                    .map(|view| be_sdk_api::ViewFrame {
+                        view: view.rect,
+                        scale: view.scale,
+                    });
         }
         NextScreens {
             opened,
@@ -1661,12 +1662,9 @@ impl Instances {
     }
 
     pub(super) fn configure(&mut self, messages: &[Outbound]) -> Option<AppCall> {
-        let configures = messages.iter().any(|message| {
-            matches!(
-                message,
-                Outbound::App(AppCall::Screens(_))
-            )
-        });
+        let configures = messages
+            .iter()
+            .any(|message| matches!(message, Outbound::App(AppCall::Screens(_))));
         if !configures {
             return None;
         }

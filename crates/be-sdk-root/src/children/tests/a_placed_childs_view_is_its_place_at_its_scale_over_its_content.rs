@@ -9,11 +9,22 @@ fn a_placed_childs_view_is_its_place_at_its_scale_over_its_content() {
     let wants = Some(be_lib_geometry::vec2(400.0, 100.0));
 
     let framing = placed_view(&placement, true, wants);
-    assert_eq!(framing.view, rect((100.0, 50.0), (300.0, 150.0)), "its place in the frame");
-    assert_eq!(framing.scale, 0.5, "200 wide over the 400 its content wants");
+    assert_eq!(
+        framing.view,
+        rect((100.0, 50.0), (300.0, 150.0)),
+        "its place in the frame"
+    );
+    assert_eq!(
+        framing.scale, 0.5,
+        "200 wide over the 400 its content wants"
+    );
 
     let card = placed_view(&placement, false, wants);
-    assert_eq!(card.view, rect((0.0, 0.0), (200.0, 100.0)), "its whole view");
+    assert_eq!(
+        card.view,
+        rect((0.0, 0.0), (200.0, 100.0)),
+        "its whole view"
+    );
     assert_eq!(card.scale, 0.5);
 
     assert_eq!(

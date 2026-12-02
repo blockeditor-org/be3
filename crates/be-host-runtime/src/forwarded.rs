@@ -128,7 +128,6 @@ impl Forwarded {
         self.wire.send(vec![Outbound::Event(instance, event)]);
     }
 
-
     /// Takes what the dialog `instance` (a picker, a rename form or an Export dialog) told the
     /// shell that its placer's status says, as its root relays it (`be3:root`'s
     /// `host.tell-shell`): the block it picked, its answer, whether it takes Escape itself and

@@ -70,7 +70,9 @@ impl HandedViews {
             let Some(frame) = &request.view_frame else {
                 continue;
             };
-            if changed.iter().any(|(instance, _)| *instance == request.instance)
+            if changed
+                .iter()
+                .any(|(instance, _)| *instance == request.instance)
                 || self.0.get(&request.instance) == Some(frame)
                 || !open(request.instance)
             {

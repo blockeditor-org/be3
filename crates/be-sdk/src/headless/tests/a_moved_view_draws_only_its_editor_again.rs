@@ -4,8 +4,8 @@ use std::rc::Rc;
 use be_lib_geometry::{Rect, pos2, vec2};
 use be_sdk_api::{
     EditorInstanceId, HelloAccepted, OpenBlock, Opening, OpeningKind, ParentView, ScreenId,
-    ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, Vec2, ViewFrame, ViewId,
-    ViewPlacement, ViewRef, ViewportMetrics,
+    ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, Vec2, ViewFrame, ViewId, ViewPlacement,
+    ViewRef, ViewportMetrics,
 };
 use uuid::Uuid;
 
@@ -23,7 +23,8 @@ impl Instance for Counted {
 
     fn open_view(&mut self, _view: be_sdk_api::View) {
         if !self.0.handles_views() {
-            self.0.handle_views(Box::new(CountedViews(Rc::clone(&self.1))));
+            self.0
+                .handle_views(Box::new(CountedViews(Rc::clone(&self.1))));
         }
     }
 }
@@ -108,7 +109,11 @@ fn panned(x: f32) -> Option<ViewFrame> {
 /// Adopts `instance` in `app`, counting its frames in `drawn`, and opens it.
 fn open(app: &mut HeadlessApp, instance: EditorInstanceId, drawn: &Rc<Cell<u32>>) {
     let host = EditorHost::new(Waker::default());
-    app.adopt(instance, Box::new(Counted(host.clone(), Rc::clone(drawn))), host);
+    app.adopt(
+        instance,
+        Box::new(Counted(host.clone(), Rc::clone(drawn))),
+        host,
+    );
     app.open(opening(instance)).unwrap();
 }
 
@@ -135,16 +140,26 @@ fn a_moved_view_draws_only_its_editor_again() {
     app.draw();
     app.outbound();
     let view = |app: &HeadlessApp| app.host(CANVAS).and_then(|host| host.view());
-    assert_eq!(view(&app), Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0))));
+    assert_eq!(
+        view(&app),
+        Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0)))
+    );
     let (canvas_before, other_before) = (canvas.get(), other.get());
 
     app.screens(vec![request(CANVAS, panned(40.0)), request(OTHER, None)])
         .unwrap();
     app.draw();
     app.outbound();
-    assert_eq!(canvas.get(), canvas_before + 1, "the editor whose view moved draws again");
+    assert_eq!(
+        canvas.get(),
+        canvas_before + 1,
+        "the editor whose view moved draws again"
+    );
     assert_eq!(other.get(), other_before, "and the other does not");
-    assert_eq!(view(&app), Some(Rect::from_min_size(pos2(40.0, 0.0), vec2(100.0, 100.0))));
+    assert_eq!(
+        view(&app),
+        Some(Rect::from_min_size(pos2(40.0, 0.0), vec2(100.0, 100.0)))
+    );
 
     app.screens(vec![request(CANVAS, None), request(OTHER, None)])
         .unwrap();

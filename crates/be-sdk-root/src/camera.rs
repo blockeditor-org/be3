@@ -346,7 +346,11 @@ impl Camera {
         }
         self.told = Some(shown);
         let (view, scale) = shown;
-        Some((self.spec.instance, self.spec.editor, ViewFrame { view, scale }))
+        Some((
+            self.spec.instance,
+            self.spec.editor,
+            ViewFrame { view, scale },
+        ))
     }
 
     /// `at`, in the window's points, in its screen's points, where its layer shows.

@@ -58,7 +58,10 @@ fn a_view_is_handed_once_until_its_editor_opens_again() {
         "none keeps the last view"
     );
     assert_eq!(
-        views.changed(&[request(1, Some(at(10.0))), request(2, Some(at(20.0)))], open),
+        views.changed(
+            &[request(1, Some(at(10.0))), request(2, Some(at(20.0)))],
+            open
+        ),
         [(CANVAS, at(10.0))],
         "of two views for one editor the first wins"
     );

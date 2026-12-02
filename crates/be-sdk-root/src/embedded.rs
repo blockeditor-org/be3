@@ -460,7 +460,12 @@ impl Embedded {
     /// asked for with it (`screen-request.view-frame`): next time they are, or at once if
     /// `now`, as be-host's runtime asks for them, so the app lays the view out against the
     /// content its frame shows.
-    pub(crate) fn set_view(&self, editor: EditorInstanceId, view: be_sdk_api::ViewFrame, now: bool) {
+    pub(crate) fn set_view(
+        &self,
+        editor: EditorInstanceId,
+        view: be_sdk_api::ViewFrame,
+        now: bool,
+    ) {
         let mut state = self.state.borrow_mut();
         state.views.insert(editor, view);
         if now {
