@@ -7,6 +7,24 @@
 pub mod shelf {
     use be_wasm_schema::Schema;
 
+    /// A code as typed: its bytes, zeroed when it is dropped, as a `#[secret]` argument's type
+    /// is, and never printed.
+    #[derive(Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Code(pub Vec<u8>);
+
+    impl Drop for Code {
+        fn drop(&mut self) {
+            be_wasm_ops::scrub(&mut self.0);
+        }
+    }
+
+    impl std::fmt::Debug for Code {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("Code(..)")
+        }
+    }
+
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Cover {
@@ -27,7 +45,7 @@ pub mod shelf {
         /// A book's cover, or why there is none.
         async fn cover(title: String) -> Result<Cover, Missing>;
         /// Unlocks the shelf; nothing to answer.
-        async fn unlock(#[secret] code: Vec<u8>);
+        async fn unlock(#[secret] code: Code);
         /// A book's pages, one at a time.
         fn pages(title: String) -> Stream<Vec<u8>>;
         /// Shelves `count` books at `op`, a shelf's number, answering how many fit: its
@@ -41,6 +59,8 @@ pub mod shelf {
         fn new(title: String);
         /// The page at `at`, none past the last.
         async fn read(&self, at: u32) -> Option<String>;
+        /// Opens the book's lock with `code`, answering whether it opened.
+        async fn open_lock(&self, #[secret] code: Code) -> bool;
     }
 }
 

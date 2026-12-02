@@ -2,6 +2,8 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+newtype Code
+
 struct Cover
   1 title
   2 image
@@ -23,6 +25,9 @@ struct Missing#Lent
 
 struct ShelfBookNewArgs
   1 title
+
+struct ShelfBookOpenLockArgs
+  1 code
 
 struct ShelfBookReadArgs
   1 at
@@ -53,3 +58,4 @@ interface shelf
   4 book.new
   5 book.read
   6 shelve
+  7 book.open_lock

@@ -88,6 +88,11 @@ fn an_interface_is_numbered_and_its_id_never_given_again() {
     )
     .unwrap();
     assert!(interface_ids(&interfaces, &shelf_crate, &named_like_the_entry).is_err());
+    // An id at or above the provisional ids is refused, rather than overlapping them or
+    // wrapping past sixteen bits.
+    let mut too_high = interfaces.clone();
+    too_high.types.get_mut(INTERFACES).unwrap().members[0].id = PROVISIONAL;
+    assert!(interface_ids(&too_high, &shelf_crate, shelf).is_err());
 
     // The desk removed and a drawer added: the desk's id is retired, never given again.
     let again = interfaces_of(&[("a/src/lib.rs", SHELF), ("c/src/lib.rs", &SHELF.replace("shelf", "drawer"))]);

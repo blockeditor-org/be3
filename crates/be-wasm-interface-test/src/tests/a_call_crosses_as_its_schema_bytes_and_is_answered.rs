@@ -15,7 +15,7 @@ fn a_call_crosses_as_its_schema_bytes_and_is_answered() {
                 let answer = shelf::guest::cover(title.to_owned()).await;
                 kept.borrow_mut().push(answer);
             }
-            let answer = shelf::guest::unlock(vec![1, 2, 3]).await;
+            let answer = shelf::guest::unlock(shelf::Code(vec![1, 2, 3])).await;
             kept_unlocked.borrow_mut().push(answer);
         });
     });
@@ -46,7 +46,7 @@ fn a_call_crosses_as_its_schema_bytes_and_is_answered() {
     else {
         panic!("the host was not asked to unlock");
     };
-    assert_eq!(code, vec![1, 2, 3]);
+    assert_eq!(code.0, vec![1, 2, 3]);
     reply.send(&mut host, &());
     step(&executor, &mut host, &mut outbound);
 
