@@ -72,8 +72,13 @@ impl Gpu {
                 && texture.usage() == usage
         });
         if matches {
-            if let Some(existing) = self.surfaces.get_mut(&surface) {
+            // A canvas resized within its textures keeps them, which still hold the old size's
+            // frames: the app draws its next ones whole, as into new textures.
+            if let Some(existing) = self.surfaces.get_mut(&surface)
+                && existing.canvas != (width, height)
+            {
                 existing.canvas = (width, height);
+                existing.ages = crate::Ages::new(existing.textures.len());
             }
             return self.look(surface, look);
         }
