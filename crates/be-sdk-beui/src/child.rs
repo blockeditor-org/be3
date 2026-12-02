@@ -271,6 +271,7 @@ fn SubregionView(
         crate::docked::bridge_child_dock(editor, link, state, docked_tab);
     }
     let preview = create_memo(move || state.with(|state| state.preview));
+    let waiting = create_memo(move || state.with(|state| waits_for_picture(mode.get(), state)));
     // A preview is a picture drawn here, as is its label or nothing while it waits; any other
     // child takes a hole.
     let pictured = create_memo(move || match preview.get() {
@@ -302,7 +303,7 @@ fn SubregionView(
     on_cleanup(move || editor.hold_frame_child_menu(key, None));
     let handle = ChildBlockHandle { state, menu };
     let picture = view! {
-        <PreviewPicture editor={editor} placed={placed} preview={preview} turn={turn} fade={fade} labelled={labelled} />
+        <PreviewPicture editor={editor} placed={placed} preview={preview} waiting={waiting} turn={turn} fade={fade} labelled={labelled} />
     };
     let inner = match content.map(|content| content.call(handle)) {
         Some(child) => view! {
@@ -382,6 +383,7 @@ fn PreviewPicture(
     editor: Editor,
     placed: Memo<Option<SubregionContent>>,
     preview: Memo<ChildPreview>,
+    waiting: Memo<bool>,
     turn: Memo<f32>,
     fade: Memo<f32>,
     labelled: Prop<bool>,
@@ -396,7 +398,6 @@ fn PreviewPicture(
         Some(SubregionContent::Block(target)) => Some(target),
         _ => None,
     });
-    let waiting = create_memo(move || preview.get() == ChildPreview::Waiting);
     view! {
         <Layers>
             <Show value={waiting}>
@@ -407,6 +408,16 @@ fn PreviewPicture(
                 <PreviewLabel editor={editor} target={target} />
             </Show>
         </Layers>
+    }
+}
+
+/// Whether a child placed in `mode`, as `state` says, leaves the view placing it waiting for its
+/// picture (`crate::loading::Loads`): a preview whose picture has not come, including one the
+/// host has said nothing of yet, which reads as no status at all (`ChildState::of`).
+pub(crate) fn waits_for_picture(mode: ChildMode, state: &ChildState) -> bool {
+    match state.preview {
+        ChildPreview::Waiting => true,
+        _ => mode == ChildMode::Preview && state.placed && state.interaction.is_none(),
     }
 }
 
@@ -639,3 +650,6 @@ fn framing_key() -> u64 {
         key
     })
 }
+
+#[cfg(test)]
+mod tests;
