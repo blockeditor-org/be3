@@ -260,6 +260,7 @@ Landed on 2026-11-24:
 - `host-adapter-5e2b2`: Serving runs an app's pass over its instances (stack changes, openings, kinds, wants, tell) and keeps the client, block types, waiting and shell state; the screen side answers through a `Screens` trait.
 - `host-adapter-4g7g2e-9`: the root relays an editor's copy to its host's clipboard, with checkout ids translated.
 - `frame-latency-1`: input waits for a frame run ahead's redraw and timers are fine on Windows, rounded rects draw without trig, a root's frame tells the clock when settling ended so deadlines fit 240 Hz, and a redraw runs a frame only for a timer that came due while held.
+- `frame-latency-2`: raw device events only while the pointer is locked (one WM_INPUT per mouse report on Windows otherwise), and an app finds what overflows only when the host asks for paintings. To check by hand on Windows: Shift, AltGr and Pause with raw events off.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
