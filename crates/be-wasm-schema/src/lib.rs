@@ -87,11 +87,11 @@ pub use writer::Writer;
 /// Zeroes `bytes` in place, in a way the compiler keeps: what a buffer held (a password) is then
 /// gone from it.
 pub fn scrub(bytes: &mut [u8]) {
-    for byte in bytes.iter_mut() {
-        // Volatile, so the zeroing is not optimised away as a dead store.
-        // unsafe(memory)
-        unsafe { std::ptr::write_volatile(byte, 0) };
-    }
+    // unsafe(memory)
+    unsafe { std::ptr::write_bytes(bytes.as_mut_ptr(), 0, bytes.len()) };
+    // Neither reordered past nor optimised away as a dead store: the zeros are seen as read.
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+    std::hint::black_box(bytes);
 }
 
 /// Makes room in `buffer` for `more` bytes as `Vec::reserve` does, but by moving them into a
