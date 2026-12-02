@@ -72,13 +72,18 @@ pub enum Event {
 /// so a slow reader holds the download back instead of the host holding the body.
 pub const CHUNKS_AHEAD: usize = 4;
 
+// A guest sends no request of this kind: its block stack reaches the network through its own
+// transport (be-block-client's), and is handed the apps it knows rather than fetching them, so
+// what its editors ask to send fails (`guest`).
+#[cfg(be_guest)]
+mod guest;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-// A guest sends no request of this kind: its block stack reaches the network through its own
-// transport (be-block-client's), and is handed the apps it knows rather than fetching them.
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
 mod web;
 
+#[cfg(be_guest)]
+pub use guest::{Flow, send};
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{Flow, send};
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
