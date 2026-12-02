@@ -178,7 +178,7 @@ impl<R: Root> LiveEdit for Document<R> {
     fn operations_toward(live: &Self, base: &Self, wanted: &Self) -> Option<Vec<Self::Op>> {
         // What changed from `base` to `wanted` merged into `live`, as visible content: then only
         // `live`'s own positions are named.
-        let (merged, _) = Document::merge(base, live, wanted);
+        let merged = Document::merged_toward(base, live, wanted);
         Some(vec![Edit(live.changes_to(&merged))])
     }
 
