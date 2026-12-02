@@ -377,7 +377,7 @@ impl Inner {
         self.serving.borrow_mut().remove(&op);
         self.connection
             .borrow_mut()
-            .complete(op, Outcome::returned_as::<crate::wire::Plain, _>(&()));
+            .complete(op, Outcome::ended());
         drop(resource);
     }
 

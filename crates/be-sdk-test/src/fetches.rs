@@ -139,7 +139,7 @@ impl Fetches {
             }
             if held.ended && held.items.is_empty() {
                 held.body = None;
-                wire.answer(body, Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()));
+                wire.answer(body, Outcome::ended());
             }
         }
     }

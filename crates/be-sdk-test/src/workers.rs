@@ -156,7 +156,7 @@ impl Workers {
             for settled in running.settling {
                 connection.complete(settled, Outcome::Err(OpError::Canceled));
             }
-            connection.complete(op, Outcome::returned_as::<be_sdk_api::ops::wire::Plain, _>(&()));
+            connection.complete(op, Outcome::ended());
             return true;
         }
         for running in self.running.values_mut() {

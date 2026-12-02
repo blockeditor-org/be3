@@ -59,7 +59,8 @@ the parent ends. A frame is a postcard envelope with a length prefix, stable onl
 source tree; what it carries (arguments, an answer, a stream's items) is in be-wasm-schema's
 format on an `#[interface]` protocol, and postcard on a WIT one. Every site names that
 encoding (`Reply<T, S>`, `Ticket<T, S>`, `Outcome::decode_as`): be-sdk-type-api exports
-`Wire` and its `Reply`, `Ticket` and `Outlets` with it.
+`Wire` and its `Reply`, `Ticket` and `Outlets` with it. A stream or a resource that ends well
+ends with `Outcome::ended()`, no bytes in any protocol, as nothing decodes an end.
 
 Streams are back-pressured by a window of items and bytes; out of credit the
 producer's send answers `WouldBlock` and the producer keeps the item. A host

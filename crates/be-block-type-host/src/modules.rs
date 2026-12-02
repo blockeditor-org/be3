@@ -1005,6 +1005,8 @@ impl Modules {
         self.collect()
     }
 
+    // Generic over the ticket's encoding (`E`), as the generated calls name it, so spelled
+    // `ops::Ticket<T, E>`: be-sdk-type-api's `Ticket` fixes the encoding to its `Wire`.
     pub async fn ask_all<T, E: Decode<T>>(
         &mut self,
         module: usize,

@@ -1458,7 +1458,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             Heard::Published(_, started) => {
                 // Taken whatever it asks: the test hosts no previews or shell, which are all
                 // be-host denies a published call to.
-                self.wire.answer(started.op, Outcome::returned_as::<be_sdk_api::ops::wire::Plain, _>(&()));
+                self.wire.answer(started.op, Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()));
                 self.extension_calls.push(started);
                 return;
             }

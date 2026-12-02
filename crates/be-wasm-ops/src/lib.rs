@@ -257,6 +257,13 @@ impl fmt::Display for OpError {
 impl std::error::Error for OpError {}
 
 impl Outcome {
+    /// How a stream or a resource ends when it ends well: no bytes, in every protocol, as no
+    /// one decodes what an end answers (`Stream` tells only a finished end from a failed one,
+    /// a resource only that it ended).
+    pub fn ended() -> Self {
+        Outcome::Ok(ZeroedBytes::default())
+    }
+
     /// `value` as the answer of a call whose answers travel as `S` encodes them, as its
     /// `Reply<T, S>` would send it.
     pub fn returned_as<S: wire::Encode<T>, T>(value: &T) -> Self {
@@ -974,7 +981,7 @@ impl<T, S> Producer<T, S> {
     }
 
     pub fn finish(self, connection: &mut Connection) {
-        connection.complete(self.op, Outcome::returned_as::<wire::Plain, _>(&()));
+        connection.complete(self.op, Outcome::ended());
     }
 
     pub fn fail(self, connection: &mut Connection, error: OpError) {
@@ -1118,7 +1125,7 @@ impl<K, S> Outlets<K, S> {
         let outcome = match (error, outlet.behind.is_empty()) {
             (Some(error), _) => Outcome::Err(error),
             (None, false) => Outcome::Err(OpError::Canceled),
-            (None, true) => Outcome::returned_as::<wire::Plain, _>(&()),
+            (None, true) => Outcome::ended(),
         };
         connection.complete(op, outcome);
         Some(outlet.route)

@@ -2165,6 +2165,8 @@ impl<H: Host> Replicas<H> {
         }
     }
 
+    // Generic over the ticket's encoding (`E`), as the generated calls name it, so spelled
+    // `ops::Ticket<T, E>`: be-sdk-type-api's `Ticket` fixes the encoding to its `Wire`.
     pub async fn ask<T, E: Decode<T>>(
         &mut self,
         ctx: Ctx<'_, H>,
