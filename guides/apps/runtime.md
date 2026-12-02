@@ -289,7 +289,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   share links and leaving a block; recovery, unlocking and pairing;
   `Root::take_core_commands`), and another, `host.ask-host(host-command)`, the host's own
   (sessions and profiles, the theme, switching organization and its discard, hosting,
-  restarting, closing, the inspector, opening the sign-in page; `Root::take_host_commands`).
+  restarting, closing, the inspector; `Root::take_host_commands`). `host.open-page` opens a
+  page in the person's browser with the host's own capability (the browser sign-in's;
+  `Root::take_pages`), and none in a login session, whose own sign-in shows it; the stack's
+  instance hands the pages it asks to open over through `be3:stack`'s `pages`.
   A secret the host hands the person (an
   invitation's link, a new agent's credentials, the recovery phrase, a
   pairing code) comes from a call of its own,

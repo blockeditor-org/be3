@@ -401,6 +401,8 @@ struct StackOpenEditorArgs
   1 instance
   2 shown
 
+struct StackPagesArgs
+
 struct StackSavingArgs
   1 seen
 
@@ -483,3 +485,4 @@ interface stack
   16 dock
   17 make_secret
   18 let_go
+  19 pages

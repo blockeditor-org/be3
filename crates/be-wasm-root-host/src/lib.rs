@@ -170,6 +170,8 @@ struct Core<G> {
     core_commands: Vec<be_wasm_root_api::CoreCommand>,
     /// What the root asked of the host itself (`host.ask-host`), until the host takes it.
     host_commands: Vec<be_wasm_root_api::HostCommand>,
+    /// The pages the root asked to open (`host.open-page`), until the host takes them.
+    pages: Vec<String>,
     /// What the root asked to make a secret (`host.make-secret`), by the id the host answers it
     /// by, until the host takes it.
     secret_requests: Vec<(u64, be_wasm_root_api::SecretCommand)>,
@@ -441,6 +443,7 @@ impl<G: Inline> Core<G> {
             core_watchers: Vec::new(),
             core_commands: Vec::new(),
             host_commands: Vec::new(),
+            pages: Vec::new(),
             secret_requests: Vec::new(),
             secret_replies: Vec::new(),
             next_secret: 1,
@@ -772,6 +775,11 @@ impl<G: Inline> Core<G> {
     /// What the root asked of the host itself since the last call, oldest first.
     fn take_host_commands(&mut self) -> Vec<be_wasm_root_api::HostCommand> {
         std::mem::take(&mut self.host_commands)
+    }
+
+    /// The pages the root asked to open since the last call, oldest first.
+    fn take_pages(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.pages)
     }
 
     /// What the root asked to make a secret since the last call, oldest first, each by the id
@@ -1442,6 +1450,10 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::AskHost { command, reply } => {
                 self.host_commands.push(command);
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::OpenPage { url, reply } => {
+                self.pages.push(url);
                 reply.send(&mut self.connection, &());
             }
             host::embed::Call::MakeSecret { command, reply } => {

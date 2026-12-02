@@ -35,6 +35,9 @@ impl BlockStack {
     ) {
         let commands = root.take_core_commands();
         let host_commands = root.take_host_commands();
+        for page in root.take_pages() {
+            core.open_page(&page);
+        }
         let asked = root.take_secret_requests();
         self.serve(
             core,
@@ -84,7 +87,6 @@ fn host_command(command: HostCommand) -> Vec<ui::UiCommand> {
     use ui::UiCommand as Ui;
     let id = Uuid::from_bytes;
     match command {
-        HostCommand::OpenSignInPage => vec![Ui::OpenLoginBrowser],
         HostCommand::CycleTheme => vec![Ui::CycleTheme],
         HostCommand::ChooseSession => vec![Ui::SwitchSession],
         HostCommand::CloseSessions => vec![Ui::CloseSessions],

@@ -1651,6 +1651,14 @@ fn ask_core(command: CoreCommand) {
     });
 }
 
+/// Asks the host to open the page at `url` in the person's browser (`host.open-page`).
+fn open_page(url: String) {
+    be_wasm_ops::guest::spawn(async move {
+        // A host that cannot hear it has stopped, which the root hears from its frames.
+        let _ = host::open_page(url).await;
+    });
+}
+
 /// Asks the host to do `command` itself (`host.ask-host`).
 fn ask_host(command: HostCommand) {
     be_wasm_ops::guest::spawn(async move {

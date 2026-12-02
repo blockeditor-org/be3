@@ -3,7 +3,7 @@
 
 use be_block_protocol::OrganizationRole;
 use be_host_base::host_state::ServerLocation;
-use be_host_base::{notices, platform};
+use be_host_base::notices;
 use be_host_stack::accounts;
 use be_wasm_password::Password;
 use be_wasm_root_api::{CoreCommand, MemberRole, NewAccount};
@@ -171,17 +171,6 @@ impl StackState {
     pub fn submit_account(&mut self, form: AccountForm) {
         if self.book.signing_in().is_none() {
             self.begin_account_request(form, None);
-        }
-    }
-
-    /// Opens the page signing in waits on in the person's browser.
-    pub fn open_login_browser(&mut self) {
-        if let Some(browser) = self
-            .book
-            .signing_in()
-            .and_then(|signing_in| signing_in.browser.as_ref())
-        {
-            self.book.error = platform::open_browser(&browser.url).err();
         }
     }
 

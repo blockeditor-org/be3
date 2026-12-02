@@ -95,7 +95,7 @@ struct HostCloseEditorArgs
   2 editor
 
 enum HostCommand
-  1 OpenSignInPage
+  1 retired OpenSignInPage
   2 CycleTheme
   3 ChooseSession
   4 CloseSessions
@@ -186,6 +186,9 @@ struct HostOpenBlockArgs
 struct HostOpenEditorArgs
   1 instance
   2 shown
+
+struct HostOpenPageArgs
+  1 url
 
 struct HostPasteArgs
   1 formats
@@ -416,6 +419,7 @@ interface host
   37 thumbnail
   38 keep_thumbnail
   39 forget_thumbnail
+  40 open_page
 
 interface input
   1 deliver

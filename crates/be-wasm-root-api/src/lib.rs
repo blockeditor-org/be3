@@ -323,10 +323,6 @@ pub mod host {
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostCommand {
-        /// Open the browser sign-in's page (`signing-in`'s `browser`) in the
-        /// person's browser, which the host does until the stack asks the
-        /// root to open pages (plans/host_as_platform_adapter.md, 5f5).
-        OpenSignInPage,
         /// Switch the host's theme to the next of following the system's, light and
         /// dark, on this device.
         CycleTheme,
@@ -618,6 +614,12 @@ pub mod host {
         /// organization (`open-organization`) and then chooses its session
         /// (`choose-session`) has it open first.
         async fn ask_host(command: HostCommand);
+        /// Opens the page at `url` in the person's browser, with the host's own
+        /// capability: the browser sign-in's (`signing-in`'s `browser`), the one
+        /// page the block stack asks to open yet. A login session, whose own
+        /// sign-in shows its page, opens none; why the host could not open one
+        /// shows as `account-error`. It answers at once.
+        async fn open_page(url: String);
         /// The host's catalog, once it differs from the generation `seen`, as
         /// `notices` answers: at once for any other generation, such as 0. The
         /// root tells every app it embeds, which reads its block types' names

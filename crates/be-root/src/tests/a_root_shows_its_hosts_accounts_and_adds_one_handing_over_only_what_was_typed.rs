@@ -3,8 +3,8 @@ use be_lib_geometry::pos2;
 use be_lib_ui_types::input::{ImeEvent, Input};
 use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_root_api::{
-    AccountRow, BrowserSignIn, CoreCommand, CoreView, CoreWait, DisplayQuestion, HostCommand,
-    HostView, NewAccount, SigningIn,
+    AccountRow, BrowserSignIn, CoreCommand, CoreView, CoreWait, DisplayQuestion, HostView,
+    NewAccount, SigningIn,
 };
 
 use super::*;
@@ -207,10 +207,7 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     );
     let commands = asks(&mut root, &mut time, chord(Key::Enter, Modifiers::NONE));
     assert!(
-        matches!(
-            commands.as_slice(),
-            [Asked::Host(HostCommand::OpenSignInPage)]
-        ),
+        matches!(commands.as_slice(), [Asked::Page(page)] if page == "https://example.com/auth"),
         "Open browser opens the sign-in's page: {commands:?}"
     );
 

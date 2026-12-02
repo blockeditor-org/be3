@@ -1074,6 +1074,10 @@ pub mod stack {
         /// and one that cannot be had again the stack undoes: an agent it just made it removes,
         /// saying so in `agents`' error, and a pairing code it withdraws.
         async fn make_secret(command: SecretCommand) -> Option<CoreSecret>;
+        /// The pages the stack asked to open since this was last answered (the browser sign-in's),
+        /// oldest first, which the root opens through its host's `open-page`: answered once there
+        /// are some.
+        async fn pages() -> Vec<String>;
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it.
         async fn editor_of(shown: Shown) -> Result<EditorApp, String>;
