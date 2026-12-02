@@ -1161,33 +1161,24 @@ fn BlockFrame(
     #[prop(default = ChildReporter::default())] reporter: ChildReporter,
 ) -> NodeId {
     let any = super::any();
-    let counted = StoredCell::new(false);
-    let count = move || {
-        if counted.get() {
+    // The editor may open after its frame; it is marked opened once it exists.
+    let framed = StoredCell::new(false);
+    let frame = move || {
+        if framed.get() {
             return;
         }
-        let shown = editors().with(|open| match open.get_mut(&block) {
+        framed.set(editors().with(|open| match open.get_mut(&block) {
             Some(editor) => {
-                editor.shown(true);
+                editor.framed();
                 true
             }
             None => false,
-        });
-        counted.set(shown);
+        }));
     };
-    count();
+    frame();
     create_effect(move || {
         any.track();
-        count();
-    });
-    on_cleanup(move || {
-        if counted.get() {
-            editors().with(|open| {
-                if let Some(editor) = open.get_mut(&block) {
-                    editor.shown(false);
-                }
-            });
-        }
+        frame();
     });
     let shown = create_memo(move || {
         any.track();

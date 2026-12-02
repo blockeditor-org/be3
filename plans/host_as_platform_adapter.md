@@ -3372,6 +3372,11 @@ Each step lands on its own.
            (`ServedEvent`: opening a block, commands, details, menus) and what they copy, and
            says nothing to the root of an instance that broke the app protocol (be-host stops
            it); each reaches the root through `be3:stack` once the root talks to the stack (5g).
+         - Left: the stack's instance ignores presence: `InstanceHost` drops `want_presence`
+           and answers `presence_wanted` with false (`stack_editors.rs`), so its editors open
+           unseen by their blocks' others, as `Forwarded::open` asks otherwise, until the root
+           tells one it shows again (`editor-event.presence`), and forget it as their app
+           restarts.
    - 5f. The core in the stack: what `HostCore` keeps of the block stack (accounts and sign-in,
      the keys and recovery, organizations, sessions, invitations, contacts, share links, the
      unsent edits, agents) and `root/block_stack.rs`'s `view`, `commands` and secrets move into
