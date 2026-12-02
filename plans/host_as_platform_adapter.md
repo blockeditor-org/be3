@@ -3346,7 +3346,7 @@ Each step lands on its own.
        for the one before goes), a local account added, a sign-in page to open, an account to
        sign out at its server (the device's push registration, the platform's); which
        `HostCore::hear_stack` does after each command, each wrapped call and each delivery of
-       the stack's desk. Opening the window's close and the sessions and profiles of
+       the stack's desk. The window's close and the sessions and profiles of
        `RootSettings` stay the host's: no command of the stack's state reaches them.
        - Built: be-host-base's host state is two files. The stack's, `accounts.sqlite3`
          (`AccountStore`, `StackState::store`), keeps the saved accounts and the one open, each
