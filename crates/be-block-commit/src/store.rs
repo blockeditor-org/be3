@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Mutex, PoisonError};
 
 use be_block_store::{ObjectStore, Part, StoreError, Vault};
 use uuid::Uuid;
@@ -10,11 +11,46 @@ use crate::{Commit, CommitId};
 /// retention runs.
 pub struct CommitStore<S> {
     vault: Vault<S>,
+    /// The commits read or written last, decoded: a commit never changes under its id, and
+    /// every walk of a block's history (its version history, each listed again as the block
+    /// changes) read and decrypted each commit from the vault, so a block's history cost every
+    /// keystroke more as it grew.
+    decoded: Mutex<Decoded>,
+}
+
+/// At most `DECODED` commits, the oldest let go first.
+#[derive(Default)]
+struct Decoded {
+    commits: HashMap<CommitId, Commit>,
+    order: VecDeque<CommitId>,
+}
+
+/// How many decoded commits a store keeps: a few hundred bytes each.
+const DECODED: usize = 16_384;
+
+impl Decoded {
+    fn keep(&mut self, id: CommitId, commit: &Commit) {
+        if self.commits.insert(id, commit.clone()).is_none() {
+            self.order.push_back(id);
+        }
+        while self.order.len() > DECODED {
+            if let Some(oldest) = self.order.pop_front() {
+                self.commits.remove(&oldest);
+            }
+        }
+    }
 }
 
 impl<S: ObjectStore> CommitStore<S> {
     pub fn new(vault: Vault<S>) -> Self {
-        Self { vault }
+        Self {
+            vault,
+            decoded: Mutex::default(),
+        }
+    }
+
+    fn decoded(&self) -> std::sync::MutexGuard<'_, Decoded> {
+        self.decoded.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn vault(&self) -> &Vault<S> {
@@ -22,11 +58,20 @@ impl<S: ObjectStore> CommitStore<S> {
     }
 
     pub fn put(&self, key: Uuid, commit: &Commit) -> Result<CommitId, StoreError> {
-        Ok(CommitId::from_hash(self.vault.put_value(key, commit)?))
+        let id = CommitId::from_hash(self.vault.put_value(key, commit)?);
+        self.decoded().keep(id, commit);
+        Ok(id)
     }
 
+    /// Commit `id`, which the vault must hold: decoded once, then kept (`decoded`). A commit
+    /// the vault lets go of is not read from here (`try_get` asks the vault whether it holds it).
     pub fn get(&self, id: CommitId) -> Result<Commit, StoreError> {
-        self.vault.get_value(id.hash())
+        if let Some(commit) = self.decoded().commits.get(&id) {
+            return Ok(commit.clone());
+        }
+        let commit: Commit = self.vault.get_value(id.hash())?;
+        self.decoded().keep(id, &commit);
+        Ok(commit)
     }
 
     pub fn try_get(&self, id: CommitId) -> Result<Option<Commit>, StoreError> {

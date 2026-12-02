@@ -196,7 +196,10 @@ impl<S: ObjectStore> Peer<S> {
 
     /// The block's history as far as this device holds it, from the server's head as last heard
     /// back through every parent it has: what `history` answers offline. A commit it never
-    /// fetched ends the walk there.
+    /// fetched ends the walk there. The walk from a later head stops at the commits the last
+    /// walk of the block already put down (`HeldHistory`): a history listed again as each
+    /// keystroke seals a commit read each commit of it again, which cost a keystroke more the
+    /// longer the history grew.
     pub(super) fn history_held(
         &self,
         block: Uuid,
@@ -204,17 +207,26 @@ impl<S: ObjectStore> Peer<S> {
         let head = self
             .known_remote_head(block)
             .or_else(|| self.refs.summary(block).and_then(|summary| summary.head));
+        let mut histories = self
+            .held_histories
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let held = histories.entry(block).or_default();
+        if held.head == head {
+            return Ok(held.entries.clone());
+        }
         // Each commit after its parents (a walk that puts a commit down once every parent it
         // holds is down), then oldest first, which keeps that order where two share a time.
-        let mut entries = Vec::new();
-        let mut done = HashSet::new();
+        let mut added = Vec::new();
+        // A commit missing here is looked for again by the next walk: it may be fetched since.
+        let mut missing = HashSet::new();
         let mut stack: Vec<(CommitId, bool)> = head.into_iter().map(|id| (id, false)).collect();
         while let Some((id, parents_down)) = stack.pop() {
-            if done.contains(&id) {
+            if held.done.contains(&id) || missing.contains(&id) {
                 continue;
             }
             let Some(commit) = self.commits.try_get(id)? else {
-                done.insert(id);
+                missing.insert(id);
                 continue;
             };
             if !parents_down {
@@ -223,22 +235,51 @@ impl<S: ObjectStore> Peer<S> {
                     commit
                         .parents
                         .iter()
-                        .filter(|parent| !done.contains(*parent))
+                        .filter(|parent| !held.done.contains(*parent) && !missing.contains(*parent))
                         .map(|parent| (*parent, false)),
                 );
                 continue;
             }
-            done.insert(id);
-            entries.push(be_block_protocol::HistoryEntry {
+            held.done.insert(id);
+            added.push(be_block_protocol::HistoryEntry {
                 commit: id,
                 parents: commit.parents,
                 time: commit.time,
                 pinned: matches!(commit.kind, be_block_commit::CommitKind::Bookmark(_)),
-                head: Some(id) == head,
+                head: false,
             });
         }
+        // What the head reaches, of what any walk put down: a head moved back (another device's
+        // history taking over) leaves out what it does not reach.
+        let mut reached = HashSet::new();
+        let mut queue: Vec<CommitId> = head.into_iter().collect();
+        let parents: HashMap<CommitId, &[CommitId]> = held
+            .entries
+            .iter()
+            .chain(&added)
+            .map(|entry| (entry.commit, entry.parents.as_slice()))
+            .collect();
+        while let Some(id) = queue.pop() {
+            if reached.insert(id)
+                && let Some(parents) = parents.get(&id)
+            {
+                queue.extend(parents.iter().copied());
+            }
+        }
+        let mut entries: Vec<be_block_protocol::HistoryEntry> = held
+            .entries
+            .drain(..)
+            .chain(added)
+            .filter(|entry| reached.contains(&entry.commit))
+            .map(|entry| be_block_protocol::HistoryEntry {
+                head: Some(entry.commit) == head,
+                ..entry
+            })
+            .collect();
         entries.sort_by_key(|entry| entry.time);
-        Ok(entries)
+        held.entries = entries;
+        held.head = head;
+        Ok(held.entries.clone())
     }
 
     pub(super) fn define_locally(
@@ -1412,4 +1453,13 @@ fn never_taken(code: ErrorCode) -> bool {
         code,
         ErrorCode::InvalidRequest | ErrorCode::ObjectTooLarge | ErrorCode::CommitAhead
     )
+}
+
+/// A block's history as `Peer::history_held` last walked it: from `head`, `entries` oldest
+/// first, and every commit a walk put down (`done`).
+#[derive(Default)]
+pub(super) struct HeldHistory {
+    head: Option<CommitId>,
+    entries: Vec<be_block_protocol::HistoryEntry>,
+    done: HashSet<CommitId>,
 }
