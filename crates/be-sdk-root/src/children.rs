@@ -2469,14 +2469,15 @@ impl Children {
     /// app's own pacing says what it owes.
     pub fn opening(&self) -> bool {
         self.shown.iter().any(|child| {
-            matches!(
+            let opening = matches!(
                 &*child.editor.showing.borrow(),
                 Showing::Opening
                     | Showing::Shown {
                         embedded: false,
                         ..
                     }
-            ) || child.editor.nested.borrow().opening()
+            );
+            (opening && !thumbnails::kept(&child.editor)) || child.editor.nested.borrow().opening()
         })
     }
 

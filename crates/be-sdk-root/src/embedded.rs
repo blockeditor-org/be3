@@ -895,6 +895,13 @@ impl Embedded {
         Some((surface, state.presents.get(&screen).copied().unwrap_or_default()))
     }
 
+    /// The size in pixels its screen `screen` was last painted at, once it was.
+    pub fn painted_size(&self, screen: ScreenId) -> Option<(u32, u32)> {
+        let state = self.state.borrow();
+        let painted = state.painted.get(&screen)?;
+        Some((painted.width, painted.height))
+    }
+
     /// Whether its screen `screen` was last painted while its view still waited for something
     /// it shows: a picture of it to keep (a thumbnail) waits for a frame that did not.
     pub fn loading(&self, screen: ScreenId) -> bool {

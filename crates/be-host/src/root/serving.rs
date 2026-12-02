@@ -1148,7 +1148,8 @@ pub(super) fn serve_thumbnails(
             |(rgba, width, height)| root.offer_pixels(ask.placer, ask.image, rgba, *width, *height),
         );
         let answer = match offered {
-            Some((_, width, height)) => {
+            Some((rgba, width, height)) => {
+                super::painting::keep_pixels(ask.image, &rgba, width, height);
                 pictures.insert(
                     (ask.placer, ask.image),
                     Offered {
@@ -1260,6 +1261,7 @@ fn offer_pictures(
         offered.unnamed_for += 1;
         if !kept {
             root.withdraw(*placer, *image);
+            super::painting::forget_pixels(*image);
         }
         kept
     });

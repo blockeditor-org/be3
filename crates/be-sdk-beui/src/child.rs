@@ -47,6 +47,11 @@ pub fn ChildBlock(
     /// no view that takes the keyboard is open.
     #[prop(default = 0)]
     keyboard: Prop<u64>,
+    /// Whether a block placed as a preview whose editor draws none shows the block's name and
+    /// icon in its place (`ChildPreview::Label`); a placer that shows its own (the file tree's
+    /// tiles) turns it off.
+    #[prop(default = true)]
+    labelled: Prop<bool>,
     on_state: Callback<ChildState>,
     on_details: Callback<()>,
     on_focus: Callback<()>,
@@ -70,6 +75,7 @@ pub fn ChildBlock(
         dialog: Prop::Static(None),
         fullscreen: Prop::Static(false),
         keyboard,
+        labelled,
         on_state,
         on_details,
         on_focus,
@@ -132,6 +138,7 @@ pub fn Subregion(
         dialog,
         fullscreen,
         keyboard,
+        labelled: Prop::Static(true),
         on_state,
         on_details,
         on_focus,
@@ -158,6 +165,7 @@ struct Placing {
     dialog: Prop<Option<DialogFrame>>,
     fullscreen: Prop<bool>,
     keyboard: Prop<u64>,
+    labelled: Prop<bool>,
     on_state: Callback<ChildState>,
     on_details: Callback<()>,
     on_focus: Callback<()>,
@@ -186,6 +194,7 @@ fn SubregionView(
         dialog,
         fullscreen,
         keyboard,
+        labelled,
         on_state,
         on_details,
         on_focus,
@@ -293,7 +302,7 @@ fn SubregionView(
     on_cleanup(move || editor.hold_frame_child_menu(key, None));
     let handle = ChildBlockHandle { state, menu };
     let picture = view! {
-        <PreviewPicture editor={editor} placed={placed} preview={preview} turn={turn} fade={fade} />
+        <PreviewPicture editor={editor} placed={placed} preview={preview} turn={turn} fade={fade} labelled={labelled} />
     };
     let inner = match content.map(|content| content.call(handle)) {
         Some(child) => view! {
@@ -375,6 +384,7 @@ fn PreviewPicture(
     preview: Memo<ChildPreview>,
     turn: Memo<f32>,
     fade: Memo<f32>,
+    labelled: Prop<bool>,
 ) -> NodeId {
     let drawing = create_memo(move || match preview.get() {
         ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
@@ -393,7 +403,7 @@ fn PreviewPicture(
                 <WaitingForPicture />
             </Show>
             <Drawing draw={move || draw_gpu(drawing.get())} />
-            <Show value={move || preview.get() == ChildPreview::Label}>
+            <Show value={move || labelled.get() && preview.get() == ChildPreview::Label}>
                 <PreviewLabel editor={editor} target={target} />
             </Show>
         </Layers>

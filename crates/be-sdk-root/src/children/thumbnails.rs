@@ -113,6 +113,12 @@ pub(super) fn rendering(editor: &Editor) -> bool {
     matches!(&*editor.thumbnail.borrow(), Thumb::Rendering { .. })
 }
 
+/// Whether it shows its kept thumbnail and opens no editor: nothing is opening for it. One
+/// still asked for or waiting to be drawn is, so a settle waits for its picture.
+pub(super) fn kept(editor: &Editor) -> bool {
+    matches!(&*editor.thumbnail.borrow(), Thumb::Kept { .. })
+}
+
 /// Whether it shows a picture from its thumbnail with no editor open, to open once placed to
 /// run its editor.
 pub(super) fn pictured(editor: &Editor) -> bool {
@@ -136,6 +142,7 @@ pub(super) fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Durati
         return;
     };
     let block = block.block;
+    let place = place_of(child);
     let editor = std::rc::Rc::downgrade(&child.editor);
     *child.editor.thumbnail.borrow_mut() = Thumb::Asking;
     let shown = child.editor.shown.clone();
@@ -168,22 +175,67 @@ pub(super) fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Durati
             return;
         };
         let thumb = match answer {
+            Ok(ThumbnailAnswer::Kept(kept)) if !fits(kept.width, kept.height, place) => {
+                // Of another shape, or smaller than its place: drawn live there, so one kept for
+                // one shape of place is not drawn again for another.
+                {
+                    drop(held);
+                    live(app, shown, &with, &editor, &wake).await;
+                }
+                return;
+            }
             Ok(ThumbnailAnswer::Kept(kept)) if kept.current && kept.app == app.app => {
                 Thumb::Kept { image }
             }
             Ok(ThumbnailAnswer::Kept(_)) => queue(&editor, Some(image), app),
             Ok(ThumbnailAnswer::None) => queue(&editor, None, app),
             Ok(ThumbnailAnswer::Live) | Err(_) => {
-                *held.thumbnail.borrow_mut() = Thumb::Live;
-                drop(held);
-                let opened = open_with(app, shown, true, &with).await;
-                super::opened_editor(&editor, opened, &wake);
+                {
+                    drop(held);
+                    live(app, shown, &with, &editor, &wake).await;
+                }
                 return;
             }
         };
         *held.thumbnail.borrow_mut() = thumb;
         wake();
     });
+}
+
+/// The size in pixels `child` is placed at: as its place last asked of its editor, else as it
+/// is placed now.
+fn place_of(child: &Child) -> be_lib_geometry::Vec2 {
+    match &*child.editor.asks.borrow() {
+        Some(ask) => ask.placement.rect.size() * ask.raster,
+        None => child.placement.rect.size() * child.raster,
+    }
+}
+
+/// Whether a thumbnail `width` by `height` pixels serves a place `place` pixels big: of its
+/// shape, and as large as the place or as large as a thumbnail is.
+fn fits(width: u32, height: u32, place: be_lib_geometry::Vec2) -> bool {
+    let (width, height) = (width as f32, height as f32);
+    if width < 1.0 || height < 1.0 || place.x < 1.0 || place.y < 1.0 {
+        return false;
+    }
+    let shape = (width / height) / (place.x / place.y);
+    let wanted = place.x.max(place.y).min(THUMBNAIL_PIXELS);
+    (0.9..=1.1).contains(&shape) && width.max(height) >= wanted * 0.95
+}
+
+/// Opens `editor`'s editor to draw its preview live.
+async fn live(
+    app: EditorApp,
+    shown: Shown,
+    with: &SpawnWith,
+    editor: &Weak<Editor>,
+    wake: &std::rc::Rc<dyn Fn()>,
+) {
+    if let Some(held) = editor.upgrade() {
+        *held.thumbnail.borrow_mut() = Thumb::Live;
+    }
+    let opened = open_with(app, shown, true, with).await;
+    super::opened_editor(editor, opened, wake);
 }
 
 fn fail(editor: &Weak<Editor>, why: String, wake: &std::rc::Rc<dyn Fn()>) {
@@ -288,7 +340,14 @@ pub(super) fn step(
                     (child.hosted(), &child.shown)
                 {
                     let screen = preview_screen_of(opened);
+                    // A frame of the size it was asked for, with nothing left to load: not one
+                    // painted before it was asked for the thumbnail's size.
+                    let asked = child.editor.preview.borrow().as_ref().map(|request| {
+                        (request.metrics.pixel_width, request.metrics.pixel_height)
+                    });
                     if let Some((surface, _)) = embedded.presented(screen)
+                        && asked.is_some()
+                        && embedded.painted_size(screen) == asked
                         && !embedded.loading(screen)
                     {
                         *keeping = true;
@@ -310,6 +369,9 @@ pub(super) fn step(
     };
     if let Some(rendered) = rendered {
         *editor.thumbnail.borrow_mut() = rendered;
+    }
+    if !matches!(&*editor.thumbnail.borrow(), Thumb::Rendered { .. }) {
+        return;
     }
     let Thumb::Rendered { stale, kept } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
     else {
