@@ -342,7 +342,7 @@ struct Shapes {
     host: be_sdk_beui::EditorHost,
     keyed: Keyed,
     /// The rows each block shows as, by key, as the last build placed them.
-    placed: Rc<RefCell<HashMap<Uuid, Vec<RowKey>>>>,
+    placed: Rc<RefCell<Placed>>,
     held: HashMap<Uuid, Shaped>,
     /// The blocks this build watched, which `finish` keeps.
     seen: HashSet<Uuid>,
@@ -350,6 +350,15 @@ struct Shapes {
     /// What each shown section pins, as a memo: reading its settings reads its blocks' info
     /// whole, its sizes too, which every edit inside it changes.
     pins: HashMap<Uuid, (Scope, Memo<Vec<Uuid>>)>,
+}
+
+/// Where the last build placed each block's rows (`Shapes::finish`).
+#[derive(Default)]
+struct Placed {
+    /// The rows that show it.
+    rows: HashMap<Uuid, Vec<RowKey>>,
+    /// The rows whose inspection names it, by its label, as their parent.
+    children: HashMap<Uuid, Vec<RowKey>>,
 }
 
 struct Shaped {
@@ -421,10 +430,22 @@ impl Shapes {
     fn finish(&mut self, rows: &[Row]) {
         let seen = std::mem::take(&mut self.seen);
         self.held.retain(|id, _| seen.contains(id));
-        let mut placed: HashMap<Uuid, Vec<RowKey>> = HashMap::new();
+        let mut placed = Placed::default();
         for row in rows {
             if let Some(id) = row.id {
-                placed.entry(id).or_default().push(row.key.clone());
+                placed.rows.entry(id).or_default().push(row.key.clone());
+            }
+            // A row placed before its parent's names the parent by id alone (`describe`'s
+            // `described`), which no rename of it changes.
+            if let (Some(BlockParent::Block(parent)), Some(inspection)) =
+                (row.parent, &row.inspection)
+                && !inspection.parent.starts_with(&parent.to_string())
+            {
+                placed
+                    .children
+                    .entry(parent)
+                    .or_default()
+                    .push(row.key.clone());
             }
         }
         *self.placed.borrow_mut() = placed;
@@ -435,11 +456,18 @@ impl Shapes {
 /// and what inspecting it says of them.
 fn patch(
     keyed: Keyed,
-    placed: &RefCell<HashMap<Uuid, Vec<RowKey>>>,
+    placed: &RefCell<Placed>,
     info: &BlockInfo,
     types: &dyn BlockTypes,
 ) {
-    let keys = placed.borrow().get(&info.id).cloned().unwrap_or_default();
+    let (keys, children) = {
+        let placed = placed.borrow();
+        (
+            placed.rows.get(&info.id).cloned().unwrap_or_default(),
+            placed.children.get(&info.id).cloned().unwrap_or_default(),
+        )
+    };
+    let mut named = None;
     for key in keys {
         keyed.update(&key, |row| {
             if row.id != Some(info.id) {
@@ -454,8 +482,31 @@ fn patch(
                 inspection.size = inspected_size(info);
                 inspection.tree_size = inspected_tree_size(info);
             }
+            named = Some(label.name.clone());
             row.label = label.name;
         });
+    }
+    // Each child's inspection names its parent by the label its parent's row shows.
+    let Some(named) = named else {
+        return;
+    };
+    for key in children {
+        keyed.update(&key, |row| {
+            if let Some(inspection) = &mut row.inspection {
+                derived();
+                inspection.parent = parent_named(&named, info.id, row.deleted);
+            }
+        });
+    }
+}
+
+/// What inspecting a block says of its parent `id`, whose row is labelled `label`: in Recently
+/// Deleted too when the block is `deleted`.
+fn parent_named(label: &str, id: Uuid, deleted: bool) -> String {
+    let named = format!("{label} ({id})");
+    match deleted {
+        true => format!("{named}, in Recently Deleted"),
+        false => named,
     }
 }
 

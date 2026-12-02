@@ -30,7 +30,8 @@ it:
   set only when membership or order changed. `GraphState::set_result` compares the new answer
   with the last by id (O(n) over the answer, once, in the graph, rather than in every reader).
   A `BlockList` reads the ids; a row reads its block's signal.
-- **Per container.** file-tree's `Builder` becomes one memo per shown container (a section, an
+- **Per container** (not built: steps 2 and 3 were built differently, as Steps says). file-tree's
+  `Builder` becomes one memo per shown container (a section, an
   expanded folder, Unfiled, Recently Deleted, System), each reading that container's ordered ids,
   its sort and its pins, and producing that container's row keys. A row's label, icon and badges
   are memos of its block's signal. The pane's row list is the containers' row keys in order,
@@ -58,7 +59,8 @@ differently from the design above. The build stays one binding, but it reads a c
 children by their ids (`Clock::children`) and each child's *shape*: its info without its name
 and sizes (`shape_of`, a memo per block in `Shapes`). `describe` reads the graph untracked. So
 a rename does not run the build. Each block's own binding sets just the name-derived fields of
-its rows (`patch`), and each row is a signal of its own (`Keyed`), which `Tree::row` reads.
+its rows and where its children's inspection names it (`patch`), and the rows are a
+`KeyedStore`, which the build reconciles and `Tree::row` reads one item of.
 `renaming_one_row_of_many_derives_only_that_row` counts the rows derived for one rename, at 50
 rows and at 500.
 
@@ -71,8 +73,6 @@ In file-tree's `BeuiTest`, built natively in debug, a rename took 19.4, 35.5 and
 
 - A container sorted by name reads its children's names, so a rename in it runs the build.
   The per-container memos of the design would confine that to the one container.
-- What `patch` leaves alone goes stale until the next build: another row's inspection that names
-  the renamed block as its parent.
 - The graph still compares each answer whole (step 1). That is the decode and comparison the
   rejected deltas would cut.
 
