@@ -4867,8 +4867,11 @@ impl HostCore {
             contacts: stack_views::contacts::view(&self.stack.contacts),
             share_link: self.stack.share_links.view(),
             members: self.stack.members.view(self.stack.account.id),
-            invite: self.stack.invitations.invite_view(organization_name),
-            invitations: self.stack.invitations.view(),
+            invite: stack_views::invitations::invite_view(
+                &self.stack.invitations,
+                organization_name,
+            ),
+            invitations: stack_views::invitations::view(&self.stack.invitations),
             about: self.about_open,
             unsent: self.unsent_open.then(|| ui::UnsentView {
                 rows: be_host_stack::unsent()

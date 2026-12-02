@@ -3,3 +3,4 @@
 //! which holds no view of its own.
 
 pub(crate) mod contacts;
+pub(crate) mod invitations;
