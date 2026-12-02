@@ -59,6 +59,7 @@ APPS = {
     "a_new_text_block_opens_in_a_tab_beside_the_files": ["text"],
     "a_note_made_while_a_device_is_offline_reaches_it_once_it_reconnects": ["text"],
     "a_pan_and_zoom_editor_on_a_canvas_takes_the_frame_in_place_and_pans_with_it": ["infinite-canvas", "example-pan-zoom"],
+    "a_peer_on_another_device_sees_the_selection": ["text"],
     "a_pen_draws_a_line_on_a_canvas_with_the_pen_tool": ["infinite-canvas"],
     "a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab": ["example-beui-gallery"],
     "a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck": ["infinite-canvas", "presentation", "text"],
