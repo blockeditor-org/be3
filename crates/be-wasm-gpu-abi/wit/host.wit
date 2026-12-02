@@ -26,7 +26,9 @@ interface host {
     /// Shows what was drawn into the context's current texture and ends the
     /// frame: the next `get-current-texture` starts another. `changed` is
     /// what of the canvas differs from what the last present showed, or none
-    /// for all of it: a host redraws only that much of where it shows it.
+    /// for all of it: a host redraws only that much of where it shows it. It
+    /// must hold all of what changed: more is only redrawn, while a pixel
+    /// changed outside it stays stale where the host shows the canvas.
     present: func(context: borrow<gpu-canvas-context>, changed: option<list<canvas-rect>>);
     /// How many presents ago the current texture was last drawn: 0 when it
     /// never was, and has to be drawn whole.
