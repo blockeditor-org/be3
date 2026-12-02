@@ -21,13 +21,14 @@
 //! The browser run's `settle` waits until no frame is wanted at once; a frame a timer will ask
 //! for later (an indeterminate progress bar's tick) does not count, as natively.
 
+use beui::unstyled::LayerPolicy;
 use beui::unstyled::on_back;
 use beui::primitives::*;
 use beui::reactive::*;
 use beui::styled;
 use beui::{
     Align, Align2, CanvasView, Color32, Corners, Direction, Dismiss, Extent, FontId, Key, KeyPress,
-    InertBelow, LayerPolicy, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides, TextCaret, TextGlyph,
+    InertBelow, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides, TextCaret, TextGlyph,
     TextMark, Vec2,
 };
 
