@@ -42,7 +42,7 @@ async fn a_part_only_kept_edits_name_survives_collections_until_they_seal() {
         bytes: b"an edit naming the part".to_vec(),
     }];
     laptop
-        .keep_open_edits(block, kept, edits, Vec::new())
+        .keep_open_edits(block, kept, (1..).zip(edits).collect(), Vec::new(), false, Vec::new())
         .await
         .unwrap();
     drop(written);

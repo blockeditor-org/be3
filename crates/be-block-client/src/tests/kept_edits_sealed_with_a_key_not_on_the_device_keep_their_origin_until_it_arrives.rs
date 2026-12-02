@@ -43,7 +43,9 @@ async fn kept_edits_sealed_with_a_key_not_on_the_device_keep_their_origin_until_
         .keep_open_edits(
             block,
             kept.clone(),
-            vec![edit.clone()],
+            vec![(1, edit.clone())],
+            Vec::new(),
+            false,
             vec![submission.clone()],
         )
         .await

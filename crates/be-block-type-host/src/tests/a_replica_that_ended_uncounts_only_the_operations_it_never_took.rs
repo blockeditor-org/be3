@@ -19,6 +19,7 @@ fn a_replica_that_ended_uncounts_only_the_operations_it_never_took() {
         bytes: sent.encode(),
         at: 0,
         held: None,
+        seq: 0,
     };
     let replay = [
         message(FromEditor::Operate {
