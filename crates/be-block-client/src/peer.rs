@@ -391,6 +391,46 @@ fn keys_arrived(tried: &Mutex<HashSet<Uuid>>, arrived: &std::sync::atomic::Atomi
 /// How many blocks' histories a peer keeps listed to ask what changed of (`Peer::history`).
 const LISTED_HISTORIES: usize = 16;
 
+/// The histories a peer listed from the server (`Peer::history`), each with the cursor it was
+/// read at and when it was last listed, by a count each listing raises.
+#[derive(Default)]
+struct ListedHistories {
+    blocks: HashMap<Uuid, ListedHistory>,
+    listings: u64,
+}
+
+struct ListedHistory {
+    cursor: Vec<u8>,
+    entries: Vec<HistoryEntry>,
+    used: u64,
+}
+
+impl ListedHistories {
+    /// Keeps `entries` as `block`'s history read at `cursor`, letting go of the least recently
+    /// listed block past `LISTED_HISTORIES`.
+    fn keep(&mut self, block: Uuid, cursor: Vec<u8>, entries: Vec<HistoryEntry>) {
+        self.listings += 1;
+        if !self.blocks.contains_key(&block)
+            && self.blocks.len() >= LISTED_HISTORIES
+            && let Some(least) = self
+                .blocks
+                .iter()
+                .min_by_key(|(_, listed)| listed.used)
+                .map(|(block, _)| *block)
+        {
+            self.blocks.remove(&least);
+        }
+        self.blocks.insert(
+            block,
+            ListedHistory {
+                cursor,
+                entries,
+                used: self.listings,
+            },
+        );
+    }
+}
+
 pub struct Peer<S: ObjectStore> {
     connection: Arc<Mutex<Arc<Connection>>>,
     commits: CommitStore<S>,
@@ -417,7 +457,7 @@ pub struct Peer<S: ObjectStore> {
     /// The histories last listed from the server, by block, with the sequence each was read at
     /// (`Peer::history`): listed again, only what changed since is asked for. At most
     /// `LISTED_HISTORIES` blocks.
-    listed_histories: Mutex<HashMap<Uuid, (u64, Vec<HistoryEntry>)>>,
+    listed_histories: Mutex<ListedHistories>,
     /// The trees a demotion outdated whose rotation `tend` owes and has failed, by top
     /// (`rotate_demoted`, `pending_rotations`).
     pending_rotations: Mutex<HashMap<Uuid, PendingRotation>>,
@@ -801,7 +841,7 @@ impl<S: ObjectStore> Peer<S> {
             compared_heads: Mutex::new(HashSet::new()),
             trading_heads: std::sync::atomic::AtomicBool::new(false),
             unsigned: Mutex::new(Vec::new()),
-            listed_histories: Mutex::new(HashMap::new()),
+            listed_histories: Mutex::new(ListedHistories::default()),
             served_logs: Mutex::new(ServedLogs::new(SERVED_ENTRIES)),
             checked_as_of: Arc::new(be_block_keys::CheckedAsOf::new(SERVED_ENTRIES)),
             pending_rotations: Mutex::new(HashMap::new()),
@@ -855,6 +895,8 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Result<(), ClientError> {
         *self.connection.lock().unwrap() = connection;
         *self.token.lock().unwrap() = token;
+        // Another connection may be another server's, whose cursors name nothing here.
+        self.listed_histories.lock().unwrap().blocks.clear();
         self.open_session().await
     }
 
@@ -892,6 +934,12 @@ impl<S: ObjectStore> Peer<S> {
         resume: Arc<tokio::sync::Notify>,
     ) {
         *self.pause_before_queue.lock().unwrap() = Some((paused, resume));
+    }
+
+    /// The blocks whose server history this peer keeps listed (`Peer::history`).
+    #[cfg(test)]
+    pub(crate) fn listed_history_blocks(&self) -> Vec<Uuid> {
+        self.listed_histories.lock().unwrap().blocks.keys().copied().collect()
     }
 
     /// This peer's refs, for a test to change what they hold behind its back.
@@ -958,6 +1006,7 @@ impl<S: ObjectStore> Peer<S> {
 
     pub fn detach(&self) {
         *self.connection.lock().unwrap() = Connection::offline();
+        self.listed_histories.lock().unwrap().blocks.clear();
     }
 
     pub fn is_attached(&self) -> bool {
@@ -5004,59 +5053,95 @@ impl<S: ObjectStore> Peer<S> {
             .listed_histories
             .lock()
             .unwrap()
+            .blocks
             .get(&block)
-            .map(|(sequence, _)| *sequence);
-        let page = match self.is_attached() {
-            true => be_block_protocol::read::<be_block_protocol::HistoryPage, _>(
-                &self.connection(),
-                Some(self.organization),
-                be_block_protocol::Query::History { block, since },
-            )
-            .await
-            .map_err(ClientError::from)
-            .and_then(|page| page.map_err(ClientError::from)),
-            false => Err(ClientError::Disconnected("offline".into())),
+            .map(|listed| listed.cursor.clone());
+        let page = match self.read_history(block, since.clone()).await {
+            // What changed after a listing let go meanwhile has nothing to go onto: ask whole.
+            Ok(page) if !page.whole => match self.merged_history(block, since, &page) {
+                Some(entries) => Ok(entries),
+                None => self
+                    .read_history(block, None)
+                    .await
+                    .map(|page| self.take_whole_history(block, page)),
+            },
+            Ok(page) => Ok(self.take_whole_history(block, page)),
+            Err(error) => Err(error),
         };
         match page {
-            Ok(page) => Ok(self.take_history_page(block, page)),
+            Err(error) if offline::unreachable(&error) => self.history_held(block),
             Err(error) => {
-                // Refused or unreachable, what was listed is no longer known to stand.
-                self.listed_histories.lock().unwrap().remove(&block);
-                match offline::unreachable(&error) {
-                    true => self.history_held(block),
-                    false => Err(error),
-                }
+                // Refused: what was listed is no longer known to stand.
+                self.listed_histories.lock().unwrap().blocks.remove(&block);
+                Err(error)
             }
+            listed => listed,
         }
     }
 
-    /// The history `page` leaves `block` with, from what was listed of it before when the page
-    /// holds only what changed since: kept to be asked after next.
-    fn take_history_page(&self, block: Uuid, page: be_block_protocol::HistoryPage) -> Vec<HistoryEntry> {
-        let mut listed = self.listed_histories.lock().unwrap();
-        let mut entries = match (page.whole, listed.remove(&block)) {
-            (false, Some((_, mut entries))) => {
-                entries.retain(|entry| {
-                    !page.removed.contains(&entry.commit)
-                        && !page.entries.iter().any(|added| added.commit == entry.commit)
-                });
-                let mut merged = page.entries;
-                merged.append(&mut entries);
-                // Newest first, as the server reads a whole history; the stable sort keeps the
-                // later added first where two share a time.
-                merged.sort_by(|a, b| b.time.cmp(&a.time));
-                merged
-            }
-            _ => page.entries,
-        };
+    async fn read_history(
+        &self,
+        block: Uuid,
+        since: Option<Vec<u8>>,
+    ) -> Result<be_block_protocol::HistoryPage, ClientError> {
+        if !self.is_attached() {
+            return Err(ClientError::Disconnected("offline".into()));
+        }
+        be_block_protocol::read::<be_block_protocol::HistoryPage, _>(
+            &self.connection(),
+            Some(self.organization),
+            be_block_protocol::Query::History { block, since },
+        )
+        .await
+        .map_err(ClientError::from)
+        .and_then(|page| page.map_err(ClientError::from))
+    }
+
+    /// The history a whole `page` lists, kept to be asked after next.
+    fn take_whole_history(
+        &self,
+        block: Uuid,
+        page: be_block_protocol::HistoryPage,
+    ) -> Vec<HistoryEntry> {
+        let mut entries = page.entries;
         for entry in &mut entries {
             entry.head = page.head == Some(entry.commit);
         }
-        if listed.len() >= LISTED_HISTORIES {
-            listed.clear();
-        }
-        listed.insert(block, (page.sequence, entries.clone()));
+        self.listed_histories
+            .lock()
+            .unwrap()
+            .keep(block, page.cursor, entries.clone());
         entries
+    }
+
+    /// `page`, what changed after the listing read at `since`, laid over that listing if it is
+    /// still the one kept, and kept in its place; none if it was let go or replaced meanwhile.
+    pub(crate) fn merged_history(
+        &self,
+        block: Uuid,
+        since: Option<Vec<u8>>,
+        page: &be_block_protocol::HistoryPage,
+    ) -> Option<Vec<HistoryEntry>> {
+        let mut listed = self.listed_histories.lock().unwrap();
+        let before = listed.blocks.remove(&block)?;
+        if since.as_ref() != Some(&before.cursor) {
+            return None;
+        }
+        let mut entries = before.entries;
+        entries.retain(|entry| {
+            !page.removed.contains(&entry.commit)
+                && !page.entries.iter().any(|added| added.commit == entry.commit)
+        });
+        let mut merged = page.entries.clone();
+        merged.append(&mut entries);
+        // Newest first, as the server reads a whole history; the stable sort keeps the later
+        // added first where two share a time.
+        merged.sort_by(|a, b| b.time.cmp(&a.time));
+        for entry in &mut merged {
+            entry.head = page.head == Some(entry.commit);
+        }
+        listed.keep(block, page.cursor.clone(), merged.clone());
+        Some(merged)
     }
 
     /// One page of what changed in the tree of `entry` (`block-summary.entry`) after `after`

@@ -1,6 +1,6 @@
 use super::*;
 
-/// A history asked after a sequence the server has let go of the changes since (more than a
+/// A history asked after a cursor the server has let go of the changes since (more than a
 /// block's `HISTORY_CHANGES`) is answered whole, as a listing from scratch.
 #[tokio::test]
 async fn a_history_asked_from_before_the_changes_kept_starts_over() {
@@ -26,10 +26,10 @@ async fn a_history_asked_from_before_the_changes_kept_starts_over() {
         }
     }
     let listed = listed.unwrap();
-    let page = client.history_since(block, Some(listed.sequence)).await;
+    let page = client.history_since(block, Some(listed.cursor.clone())).await;
     assert!(
         page.whole,
-        "a sequence from before the changes kept was answered as a delta: {page:?}"
+        "a cursor from before the changes kept was answered as a delta: {page:?}"
     );
     assert_eq!(page.entries, client.history(block).await);
     assert_eq!(page.head, head);

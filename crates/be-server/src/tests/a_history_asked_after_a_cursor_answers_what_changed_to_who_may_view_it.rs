@@ -2,11 +2,11 @@ use be_block_graph::Access;
 
 use super::*;
 
-/// A history asked after the sequence a listing answered (`history-query.since`) holds only the
-/// entries added since; one asked after a sequence the server does not hold is answered whole.
+/// A history asked after the cursor a listing answered (`history-query.since`) holds only the
+/// entries added since; one asked after a cursor the server does not hold is answered whole.
 /// Either way it is refused to a member who no longer may view the block.
 #[tokio::test]
-async fn a_history_asked_after_a_sequence_answers_what_changed_to_who_may_view_it() {
+async fn a_history_asked_after_a_cursor_answers_what_changed_to_who_may_view_it() {
     let harness = Harness::start().await;
     let mut owner = harness.member("owner@example.com").await;
     owner.personal().await;
@@ -29,12 +29,12 @@ async fn a_history_asked_after_a_sequence_answers_what_changed_to_who_may_view_i
     let listed = viewer.history_since(block, None).await;
     assert!(listed.whole);
     assert_eq!(listed.head, Some(first));
-    let unchanged = viewer.history_since(block, Some(listed.sequence)).await;
+    let unchanged = viewer.history_since(block, Some(listed.cursor.clone())).await;
     assert!(
         !unchanged.whole && unchanged.entries.is_empty() && unchanged.removed.is_empty(),
         "nothing changed, but the page holds {unchanged:?}"
     );
-    assert_eq!(unchanged.sequence, listed.sequence);
+    assert_eq!(unchanged.cursor, listed.cursor);
 
     let (second, second_chunks) = author.compose(b"a second draft\n", minutes_ago(1), Some(first));
     let _ = owner
@@ -47,7 +47,7 @@ async fn a_history_asked_after_a_sequence_answers_what_changed_to_who_may_view_i
             minutes_ago(1),
         )
         .await;
-    let changed = viewer.history_since(block, Some(listed.sequence)).await;
+    let changed = viewer.history_since(block, Some(listed.cursor.clone())).await;
     assert!(!changed.whole);
     assert_eq!(
         changed
@@ -59,10 +59,12 @@ async fn a_history_asked_after_a_sequence_answers_what_changed_to_who_may_view_i
         "only the commit published since is answered, as the head"
     );
     assert_eq!(changed.head, Some(second));
-    assert!(changed.sequence > listed.sequence);
+    assert_ne!(changed.cursor, listed.cursor);
 
-    let unknown = viewer.history_since(block, Some(changed.sequence + 1)).await;
-    assert!(unknown.whole, "a sequence the server never answered is answered whole");
+    let mut never = changed.cursor.clone();
+    *never.last_mut().unwrap() ^= 0x80;
+    let unknown = viewer.history_since(block, Some(never)).await;
+    assert!(unknown.whole, "a cursor the server never answered is answered whole");
     assert_eq!(
         unknown
             .entries
@@ -78,7 +80,7 @@ async fn a_history_asked_after_a_sequence_answers_what_changed_to_who_may_view_i
         .call(|peer| {
             peer.read::<be_block_protocol::HistoryPage>(be_block_protocol::Query::History {
                 block,
-                since: Some(changed.sequence),
+                since: Some(changed.cursor.clone()),
             })
         })
         .await;

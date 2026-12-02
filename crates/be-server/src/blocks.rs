@@ -2036,13 +2036,13 @@ impl ServerStore {
         .await
     }
 
-    /// The block's history, or what changed of it since `since` (`HistoryPage`): a caller
-    /// that may not view the block is refused either way.
+    /// The block's history, or what changed of it after the cursor `since` (`HistoryPage`): a
+    /// caller that may not view the block is refused either way.
     pub async fn list_history(
         &self,
         identity: Identity,
         block: Uuid,
-        since: Option<u64>,
+        since: Option<Vec<u8>>,
     ) -> Result<HistoryPage, ServerError> {
         self.with_graph(identity.organization, move |_, graph, database| {
             require(
@@ -2054,8 +2054,10 @@ impl ServerStore {
             )?;
             let head = graph.head(block);
             let organization = identity.organization;
-            let (floor, sequence) = history_sequence(database, organization, block)?;
-            let delta = since.filter(|since| *since >= floor && *since <= sequence);
+            let count = history_count(database, organization, block)?;
+            let delta = since
+                .as_deref()
+                .and_then(|since| count.after(since));
             let (whole, mut entries, removed) = match delta {
                 Some(since) => {
                     let (entries, removed) =
@@ -2064,11 +2066,12 @@ impl ServerStore {
                 }
                 None => (true, read_history(database, organization, block)?, Vec::new()),
             };
+            let cursor = count.cursor();
             for entry in &mut entries {
                 entry.head = head == Some(entry.commit);
             }
             Ok(HistoryPage {
-                sequence,
+                cursor,
                 whole,
                 entries,
                 removed,
@@ -2902,16 +2905,22 @@ fn read_history(
 }
 
 /// How many of a block's history changes the server keeps for a listing to ask after
-/// (`history_since`): one asking from before them is answered whole.
+/// (`history_since`): one asking from before them is answered whole. It lets them go
+/// `HISTORY_SLACK` at a time.
 #[cfg(not(test))]
 const HISTORY_CHANGES: i64 = 512;
 /// Few, so a test lets go of changes in a few publishes.
 #[cfg(test)]
 const HISTORY_CHANGES: i64 = 4;
+#[cfg(not(test))]
+const HISTORY_SLACK: i64 = 64;
+#[cfg(test)]
+const HISTORY_SLACK: i64 = 1;
 
-/// Notes `commit` added to (or, `removed`, thinned from) `block`'s history, and lets go of the
-/// block's changes past the last `HISTORY_CHANGES`, raising its floor.
-fn note_history_change(
+/// Notes `commit` added to (or, `removed`, thinned from) `block`'s history, numbered by the
+/// block's own count, and lets go of the block's changes past the last `HISTORY_CHANGES` once
+/// `HISTORY_SLACK` more have built up, raising its floor.
+pub(crate) fn note_history_change(
     connection: &Connection,
     organization: &str,
     block: Uuid,
@@ -2919,68 +2928,98 @@ fn note_history_change(
     removed: bool,
 ) -> Result<(), ServerError> {
     let block = block.to_string();
-    connection.execute(
-        "INSERT INTO history_changes (organization_id, block_id, commit_id, removed)
-         VALUES (?1, ?2, ?3, ?4)",
-        params![organization, block, commit.hash().to_hex(), removed],
+    let (last, floor): (i64, i64) = connection.query_row(
+        "INSERT INTO block_histories (organization_id, block_id, generation, last, floor)
+         VALUES (?1, ?2, randomblob(16), 1, 0)
+         ON CONFLICT (organization_id, block_id) DO UPDATE SET last = last + 1
+         RETURNING last, floor",
+        params![organization, block],
+        |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let oldest_kept: Option<i64> = connection
-        .query_row(
-            "SELECT seq FROM history_changes
-             WHERE organization_id = ?1 AND block_id = ?2
-             ORDER BY seq DESC LIMIT 1 OFFSET ?3",
-            params![organization, block, HISTORY_CHANGES - 1],
-            |row| row.get(0),
-        )
-        .optional()?;
-    if let Some(oldest_kept) = oldest_kept {
-        let floor: Option<i64> = connection.query_row(
-            "SELECT MAX(seq) FROM history_changes
-             WHERE organization_id = ?1 AND block_id = ?2 AND seq < ?3",
-            params![organization, block, oldest_kept],
-            |row| row.get(0),
+    connection.execute(
+        "INSERT INTO history_changes (organization_id, block_id, seq, commit_id, removed)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![organization, block, last, commit.hash().to_hex(), removed],
+    )?;
+    if last - floor > HISTORY_CHANGES + HISTORY_SLACK {
+        let floor = last - HISTORY_CHANGES;
+        connection.execute(
+            "DELETE FROM history_changes
+             WHERE organization_id = ?1 AND block_id = ?2 AND seq <= ?3",
+            params![organization, block, floor],
         )?;
-        if let Some(floor) = floor {
-            connection.execute(
-                "DELETE FROM history_changes
-                 WHERE organization_id = ?1 AND block_id = ?2 AND seq <= ?3",
-                params![organization, block, floor],
-            )?;
-            connection.execute(
-                "INSERT INTO history_floors (organization_id, block_id, seq) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (organization_id, block_id) DO UPDATE SET seq = excluded.seq",
-                params![organization, block, floor],
-            )?;
-        }
+        connection.execute(
+            "UPDATE block_histories SET floor = ?3 WHERE organization_id = ?1 AND block_id = ?2",
+            params![organization, block, floor],
+        )?;
     }
     Ok(())
 }
 
-/// The sequence a block's history changes were let go of through (0 for none) and the last
-/// it has (the floor, with none since).
-fn history_sequence(
+/// A block's count of history changes as a listing's cursor names it: the database, the
+/// block's generation, the newest change and the newest let go.
+pub(crate) struct HistoryCount {
+    instance: Vec<u8>,
+    generation: Vec<u8>,
+    last: u64,
+    floor: u64,
+}
+
+/// A cursor's parts: the database instance and the generation, 16 bytes each, then the change
+/// it was read at, 8 bytes little-endian. Opaque to clients.
+const CURSOR_BYTES: usize = 40;
+
+impl HistoryCount {
+    pub(crate) fn cursor(&self) -> Vec<u8> {
+        let mut cursor = Vec::with_capacity(CURSOR_BYTES);
+        cursor.extend_from_slice(&self.instance);
+        cursor.extend_from_slice(&self.generation);
+        cursor.extend_from_slice(&self.last.to_le_bytes());
+        cursor
+    }
+
+    /// The change `cursor` was read at, if this count holds every change after it: same
+    /// database, same generation, between the floor and the last.
+    pub(crate) fn after(&self, cursor: &[u8]) -> Option<u64> {
+        if cursor.len() != CURSOR_BYTES
+            || cursor[..16] != self.instance[..]
+            || cursor[16..32] != self.generation[..]
+        {
+            return None;
+        }
+        let at = u64::from_le_bytes(cursor[32..].try_into().ok()?);
+        (self.floor..=self.last).contains(&at).then_some(at)
+    }
+}
+
+/// `block`'s count of history changes: a block with none yet has an empty generation, which
+/// its first change replaces, so a cursor read before it is answered whole.
+pub(crate) fn history_count(
     connection: &Connection,
     organization: Uuid,
     block: Uuid,
-) -> Result<(u64, u64), ServerError> {
-    let (organization, block) = (organization.to_string(), block.to_string());
-    let floor: Option<i64> = connection
+) -> Result<HistoryCount, ServerError> {
+    let instance: Vec<u8> =
+        connection.query_row("SELECT id FROM database_instance", [], |row| row.get(0))?;
+    let row: Option<(Vec<u8>, i64, i64)> = connection
         .query_row(
-            "SELECT seq FROM history_floors WHERE organization_id = ?1 AND block_id = ?2",
-            params![organization, block],
-            |row| row.get(0),
+            "SELECT generation, last, floor FROM block_histories
+             WHERE organization_id = ?1 AND block_id = ?2",
+            params![organization.to_string(), block.to_string()],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()?;
-    let last: Option<i64> = connection.query_row(
-        "SELECT MAX(seq) FROM history_changes WHERE organization_id = ?1 AND block_id = ?2",
-        params![organization, block],
-        |row| row.get(0),
-    )?;
-    let floor = u64::try_from(floor.unwrap_or(0)).map_err(|_| ServerError::Corrupt)?;
-    let last = last.map_or(Ok(floor), |last| {
-        u64::try_from(last).map_err(|_| ServerError::Corrupt)
-    })?;
-    Ok((floor, last))
+    let (generation, last, floor) = row.unwrap_or((vec![0; 16], 0, 0));
+    let count = |value: i64| u64::try_from(value).map_err(|_| ServerError::Corrupt);
+    if instance.len() != 16 || generation.len() != 16 {
+        return Err(ServerError::Corrupt);
+    }
+    Ok(HistoryCount {
+        instance,
+        generation,
+        last: count(last)?,
+        floor: count(floor)?,
+    })
 }
 
 /// What changed of `block`'s history after `since`: the entries added and still held, newest
@@ -3072,7 +3111,7 @@ pub(crate) const BLOCK_ROWS: &[&str] = &[
     "share_links",
     "owner_offers",
     "history_changes",
-    "history_floors",
+    "block_histories",
 ];
 
 /// The tables with a `block_id` column that `forget_blocks` does not delete by it alone:

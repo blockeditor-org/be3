@@ -423,7 +423,12 @@ pub fn restore(
     let objects = Objects::open(data_dir, bucket)?;
     let staging = data_dir.join("restoring.sqlite");
     fs::write(&staging, &database)?;
-    let referenced = referenced_objects(&Connection::open(&staging)?)?;
+    let restored = Connection::open(&staging)?;
+    // A history cursor read before the backup names changes the restored database may number
+    // again: it names another instance now, so is answered whole.
+    restored.execute("UPDATE database_instance SET id = randomblob(16)", [])?;
+    let referenced = referenced_objects(&restored)?;
+    drop(restored);
     for hash in &referenced {
         let hex = hash.to_hex();
         let bytes = target

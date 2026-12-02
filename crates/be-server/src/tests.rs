@@ -67,6 +67,10 @@ mod a_grant_that_changes_nothing_writes_nothing;
 mod a_graph_change_reaches_only_the_members_who_may_see_it;
 mod a_greeting_that_signs_nothing_in_is_closed_before_any_call;
 mod a_head_moves_only_to_a_commit_that_descends_from_it;
+mod a_history_asked_after_a_cursor_answers_what_changed_to_who_may_view_it;
+mod a_history_asked_from_before_the_changes_kept_starts_over;
+mod a_history_cursor_names_its_database_and_its_blocks_generation;
+mod a_history_delta_holds_what_thinning_removed;
 mod a_holder_that_loses_edit_access_hands_the_lease_on;
 mod a_hosts_record_is_proved_only_on_its_blocks_path;
 mod a_join_member_is_served_nothing_a_viewer_is;
@@ -249,8 +253,6 @@ mod only_members_who_may_view_and_did_not_mute_a_block_are_notified;
 mod pairing_messages_reach_only_the_same_accounts_other_connections;
 mod proxy_account_authentication_never_discloses_the_token;
 mod publishing_prunes_the_commit_it_replaces_but_keeps_bookmarks_and_merge_parents;
-mod a_history_asked_after_a_sequence_answers_what_changed_to_who_may_view_it;
-mod a_history_asked_from_before_the_changes_kept_starts_over;
 mod read_summaries_leaves_out_what_the_caller_may_not_know_of;
 mod recovering_by_code_signs_out_every_other_session;
 mod recovering_removes_the_passkeys_and_agents_an_intruder_added;
@@ -1700,7 +1702,7 @@ impl TestClient {
     async fn history_since(
         &mut self,
         block: Uuid,
-        since: Option<u64>,
+        since: Option<Vec<u8>>,
     ) -> be_block_protocol::HistoryPage {
         self.call(|peer| {
             peer.read::<be_block_protocol::HistoryPage>(be_block_protocol::Query::History {
