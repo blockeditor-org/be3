@@ -78,7 +78,7 @@ struct Inner {
     space_read: Cell<bool>,
     verifying: Cell<bool>,
     damage: RefCell<Vec<Rect>>,
-    moves: RefCell<Vec<(Moved, Vec<Rc<Display>>)>>,
+    moves: RefCell<Vec<ReportedMove>>,
     copied: RefCell<Option<Clip>>,
     shared: RefCell<Option<Clip>>,
     share_sheet: Cell<bool>,
@@ -1751,9 +1751,20 @@ impl Context {
         }
     }
 
-    pub fn report_move(&self, moved: Moved, roots: Vec<Rc<Display>>) {
+    /// Reports that the document painting `roots` moved what it showed in `moved.from` by
+    /// `moved.by`, to be copied rather than painted again, having just reported the last
+    /// `own_damage` rects of damage (`report_damage`) for itself: what else is painted or
+    /// damaged where it moved is repainted around the copy (`settle_moves`).
+    pub fn report_move(&self, moved: Moved, roots: Vec<Rc<Display>>, own_damage: usize) {
         match self.drawing_window().is_main() {
-            true => self.inner.moves.borrow_mut().push((moved, roots)),
+            true => {
+                let reported = self.inner.damage.borrow().len();
+                self.inner.moves.borrow_mut().push(ReportedMove {
+                    moved,
+                    roots,
+                    own_damage: reported.saturating_sub(own_damage)..reported,
+                });
+            }
             false => self.report_damage(moved.to()),
         }
     }
@@ -1786,30 +1797,52 @@ impl Context {
         }
     }
 
+    /// The one move this frame copies, if it may: what other documents and shapes paint under
+    /// it would move with the copy, so none may; what they paint over it, and what they damaged
+    /// in it, is painted again where it is and where the copy carried it. Any other move is
+    /// painted again where it landed.
     fn settle_moves(&self, layers: &[Layer], pixels_per_point: f32) -> Option<Moved> {
         let moves = std::mem::take(&mut *self.inner.moves.borrow_mut());
         let settled = match moves.as_slice() {
-            [(moved, roots)]
-                if whole_pixels(moved.by, pixels_per_point)
-                    && !overlaps_besides(layers, roots, moved.from.union(moved.to())) =>
-            {
-                Some(*moved)
+            [only] if whole_pixels(only.moved.by, pixels_per_point) => {
+                let area = only.moved.from.union(only.moved.to());
+                let mut others = Others::default();
+                others.layers(layers, &only.roots, area);
+                (!others.below).then_some((only, others.above))
             }
             _ => None,
         };
-        if settled.is_none() {
-            for (moved, _) in &moves {
-                self.report_damage(moved.to());
+        let Some((only, above)) = settled else {
+            for unmoved in &moves {
+                self.report_damage(unmoved.moved.to());
             }
+            return None;
+        };
+        let Moved { from, by } = only.moved;
+        let to = only.moved.to();
+        let reported = self.inner.damage.borrow().clone();
+        let foreign = reported
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !only.own_damage.contains(index))
+            .map(|(_, rect)| *rect);
+        let carried: Vec<Rect> = above
+            .iter()
+            .copied()
+            .chain(foreign)
+            .map(|rect| rect.intersect(from).translate(by))
+            .chain(above.iter().map(|rect| rect.intersect(to)))
+            .collect();
+        for rect in carried {
+            self.report_damage(rect);
         }
-        settled
+        Some(only.moved)
     }
 
     fn unmove(&self, moves: usize) {
-        let unmoved: Vec<(Moved, Vec<Rc<Display>>)> =
-            self.inner.moves.borrow_mut().drain(moves..).collect();
-        for (moved, _) in unmoved {
-            self.report_damage(moved.to());
+        let unmoved: Vec<ReportedMove> = self.inner.moves.borrow_mut().drain(moves..).collect();
+        for unmoved in unmoved {
+            self.report_damage(unmoved.moved.to());
         }
     }
 
@@ -2096,37 +2129,98 @@ fn whole_pixels(by: Vec2, pixels_per_point: f32) -> bool {
     whole(by.x) && whole(by.y)
 }
 
-fn overlaps_besides(layers: &[Layer], roots: &[Rc<Display>], area: Rect) -> bool {
-    layers.iter().any(|layer| match layer {
-        Layer::Shape(shape) => damage::bounds(shape).intersects(area),
-        Layer::Display(at, display) => {
-            !roots.iter().any(|root| Rc::ptr_eq(root, display))
-                && display.bounds.translate(*at).intersects(area)
-        }
-        Layer::Group(Group::Filter(filter), inner) => {
-            filter.region.intersects(area) || overlaps_besides(inner, roots, area)
-        }
-        Layer::Group(group, inner) => {
-            let within = match *group {
-                Group::Transform { offset, scale } if scale > 0.0 => {
-                    area.translate(-offset).scaled(scale.recip())
+/// A move a document reported (`Context::report_move`): the damage it reported for itself
+/// just before, by its place among the frame's reported damage.
+struct ReportedMove {
+    moved: Moved,
+    roots: Vec<Rc<Display>>,
+    own_damage: std::ops::Range<usize>,
+}
+
+/// What a window's layers other than a moved document's paint in the area it moved
+/// (`Context::settle_moves`): whether any is under it, and where those over it paint.
+#[derive(Default)]
+struct Others {
+    /// Whether the moved document's layers came yet, in painting order.
+    passed: bool,
+    below: bool,
+    above: Vec<Rect>,
+}
+
+impl Others {
+    fn layers(&mut self, layers: &[Layer], roots: &[Rc<Display>], area: Rect) {
+        for layer in layers {
+            if let Layer::Display(_, display) = layer
+                && roots.iter().any(|root| Rc::ptr_eq(root, display))
+            {
+                self.passed = true;
+                continue;
+            }
+            if let Layer::Group(group, inner) = layer
+                && contains_any(inner, roots)
+            {
+                if let Group::Filter(filter) = group {
+                    self.painted(filter.region, area);
                 }
-                Group::Transform { .. } => return true,
-                Group::Clip(clip) => area.intersect(clip),
-                Group::Scroll {
-                    viewport,
-                    offset,
-                    scale,
-                    ..
-                } => area
-                    .intersect(viewport)
-                    .translate(-offset)
-                    .scaled(scale.recip()),
-                Group::Mask { .. } | Group::Filter(_) => area,
-            };
-            within.is_positive() && overlaps_besides(inner, roots, within)
+                self.layers(inner, roots, area);
+                continue;
+            }
+            if !layer_bounds(layer).intersects(area) {
+                continue;
+            }
+            // What it paints, not its bounds: a document's root display spans the window it
+            // shows in, though it paints only part of it.
+            let mut shapes = Vec::new();
+            layer.flatten(&mut shapes);
+            for shape in &shapes {
+                self.painted(damage::bounds(shape), area);
+            }
+            for filter in crate::display::filters(std::slice::from_ref(layer)) {
+                self.painted(filter.region, area);
+            }
         }
+    }
+
+    fn painted(&mut self, rect: Rect, area: Rect) {
+        let rect = rect.intersect(area);
+        if !rect.is_positive() {
+            return;
+        }
+        match self.passed {
+            true => self.above.push(rect),
+            false => self.below = true,
+        }
+    }
+}
+
+fn contains_any(layers: &[Layer], roots: &[Rc<Display>]) -> bool {
+    layers.iter().any(|layer| match layer {
+        Layer::Display(_, display) => roots.iter().any(|root| Rc::ptr_eq(root, display)),
+        Layer::Group(_, inner) => contains_any(inner, roots),
+        Layer::Shape(_) => false,
     })
+}
+
+/// Where `layer` may paint, in its window's points: its displays' bounds, under its groups.
+fn layer_bounds(layer: &Layer) -> Rect {
+    match layer {
+        Layer::Shape(shape) => damage::bounds(shape),
+        Layer::Display(at, display) => display.bounds.translate(*at),
+        Layer::Group(group, inner) => {
+            let inside = inner
+                .iter()
+                .map(layer_bounds)
+                .fold(Rect::NOTHING, |bounds, rect| bounds.union(rect));
+            match *group {
+                Group::Transform { offset, scale } if scale > 0.0 => {
+                    inside.scaled(scale).translate(offset)
+                }
+                Group::Clip(clip) => inside.intersect(clip),
+                Group::Filter(filter) => inside.union(filter.region),
+                _ => Rect::EVERYTHING,
+            }
+        }
+    }
 }
 
 struct Previous {
