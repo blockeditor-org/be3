@@ -33,8 +33,9 @@ pub(crate) struct TriangleViews {
     /// What input each view heard, which tints its background (`Heard::tint`), so a host's
     /// test sees its input reach the triangle.
     heard: HashMap<ViewRef, Heard>,
-    /// Its host, which a view asks to paste on P, and again once it loses the keyboard: a
-    /// root's tests see the first ask read for it and the second refused (be-wasm-root-host's).
+    /// Its host, which a view asks to paste on P, and again once it loses the keyboard, and
+    /// copies back what a paste brings it: a root's tests see the first ask read for it, the
+    /// second refused, and whether a paste reached it (be-wasm-root-host's).
     host: EditorHost,
 }
 
@@ -96,6 +97,13 @@ impl ViewHandler for TriangleViews {
             // Asked once the keyboard went elsewhere, which its host refuses: the clipboard is
             // read only for the editor that has the keyboard.
             Input::Focus(false) => self.host.request_paste(),
+            Input::Paste(item) => self.host.copy(
+                vec![be_sdk::OfferedClipItem {
+                    format: item.format.clone(),
+                    body: Some(item.clone().into_body()),
+                }],
+                std::rc::Rc::new(|_, answer| answer(None)),
+            ),
             _ => {}
         }
         if *heard != before {
