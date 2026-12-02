@@ -128,6 +128,25 @@ write_package_value("be3.cargo", {
             "test_deps": [],
             "test_features": [],
         },
+        "wasi-guest": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-block-client:be-block-client",
+                "//crates/be-block-graph:be-block-graph",
+                "//crates/be-block-keys:be-block-keys",
+                "//crates/be-block-protocol:be-block-protocol",
+                "//crates/be-host-base:be-host-base",
+                "//crates/be-host-stack:be-host-stack",
+                "//crates/be-sdk-api:be-sdk-api",
+                "//crates/be-wasm-password:be-wasm-password",
+                "//crates/be-wasm-root-api:be-wasm-root-api",
+                "//third-party/rust:uuid-1.29.1",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "windows-arm64": {
             "binaries": {},
             "deps": [

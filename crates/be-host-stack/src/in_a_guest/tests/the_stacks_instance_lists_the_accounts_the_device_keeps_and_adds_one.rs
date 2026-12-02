@@ -3,9 +3,9 @@ use be_wasm_stack_api::{CoreCommand, NewAccount, ServerAccount, embed::exports::
 use super::*;
 
 /// The stack's instance shows the accounts the device keeps (`core`) and adds one when asked
-/// (`ask-core`): a local one at once, kept in the directory granted, where the next instance
-/// finds it; a server's address it needs, which it says when one is missing, and a sign-in
-/// that fails says why.
+/// (`ask-core`): a local one at once, opened as it is added and kept in the directory granted,
+/// where the next instance finds it; a server's address it needs, which it says when one is
+/// missing, and a sign-in that fails says why.
 #[test]
 fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     let directory = std::env::temp_dir().join(format!(
@@ -36,7 +36,7 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     };
     assert_eq!(ada.name, "Ada");
     assert_eq!(ada.server, None, "a local account has no server");
-    assert!(!ada.current, "no stack was started, so no account is open");
+    assert!(ada.current, "the account added is the one open");
     assert!(added.generation > first.generation);
 
     let asked = stack::ask_core(

@@ -27,6 +27,7 @@ impl Guest for HostStack {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         let stack = be_host_stack::instance::Stack::new(
             be_host_blocks::stack_editors::StackEditors::default(),
+            Box::new(be_host_core::instance::InstanceCore::open),
         );
         let guest = Self {
             executor: stack.executor(),

@@ -17,6 +17,8 @@ use uuid::Uuid;
 pub mod contacts;
 pub mod core_command;
 pub mod core_view;
+#[cfg(be_guest)]
+pub mod instance;
 pub mod invitations;
 pub mod members;
 #[cfg(not(target_os = "android"))]
@@ -188,6 +190,73 @@ pub struct ReauthState {
 }
 
 impl StackState {
+    /// The block stack's state over the accounts `store` keeps: signed in to the account it
+    /// last had open, if any, with nothing listed or asked yet.
+    pub fn open(store: AccountStore) -> Result<Self, String> {
+        let accounts = store.accounts().map_err(|error| error.to_string())?;
+        let active = store.active_account().map_err(|error| error.to_string())?;
+        let account = active
+            .and_then(|(server, id)| {
+                accounts
+                    .iter()
+                    .find(|account| account.server.key() == server && account.id == id)
+            })
+            .cloned();
+        let signed_in = account.is_some();
+        let identity = match &account {
+            Some(account) => store.identity(account).map_err(|error| error.to_string())?,
+            None => None,
+        };
+        let account = account.unwrap_or_else(|| Account {
+            server: ServerLocation::Local,
+            id: Uuid::nil(),
+            email: String::new(),
+            name: String::new(),
+            token: String::new(),
+            last_organization_id: None,
+            authorization: None,
+        });
+        Ok(Self {
+            events: Vec::new(),
+            resumed: false,
+            dev_workspace: false,
+            workspaces: workspaces::WorkspaceCache::default(),
+            store,
+            book: accounts::Book::new(accounts),
+            signed_in,
+            add_account_open: false,
+            add_account_generation: 0,
+            organization: None,
+            organizations: Vec::new(),
+            joining: None,
+            organizations_loaded: false,
+            organizations_load_failed: false,
+            organizations_cached: false,
+            pending_organization_request: None,
+            organization_created: 0,
+            organization_error: None,
+            reauth: None,
+            removing_account: None,
+            invitations: invitations::Invitations::default(),
+            agents_open: false,
+            agents: Vec::new(),
+            agent_created: None,
+            contacts: contacts::Contacts::default(),
+            share_links: share_link::ShareLinks::default(),
+            members: members::Members::default(),
+            scheduled_organization_list: false,
+            server_url: account.server.url(),
+            account,
+            leaving: None,
+            leave_answers: None,
+            leave_refused: None,
+            pairing_answers: HashMap::new(),
+            pairing_refused: HashMap::new(),
+            keys: keys::KeyState::default(),
+            identity,
+        })
+    }
+
     /// Makes an invitation to the organization open, which the Invite member dialog shows.
     pub fn invite_member(&mut self) {
         if self.organization.is_some() {

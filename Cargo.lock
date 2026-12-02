@@ -1978,6 +1978,7 @@ dependencies = [
  "be-block-graph",
  "be-host-base",
  "be-host-blocks",
+ "be-host-core",
  "be-host-stack",
  "be-type-example-counter",
  "be-wasm-guest-abi",
@@ -1990,6 +1991,7 @@ name = "be-host-stack-instance"
 version = "0.1.0"
 dependencies = [
  "be-host-blocks",
+ "be-host-core",
  "be-host-stack",
  "be-wasm-guest-abi",
  "be-wasm-ops",

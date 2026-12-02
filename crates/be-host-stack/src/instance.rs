@@ -1,25 +1,24 @@
 //! The block stack's instance (plans/host_as_platform_adapter.md, step 5d3): `be3:stack` served
 //! from a guest the root spawns, its stack's objects in the directory its spawner granted it
 //! (`/data`) and its type modules spawned through the sandbox it was granted. The editors it opens
-//! in apps the root spawned it serves through `Editors`, which be-host-blocks implements, so
-//! crates/be-host-stack-instance, its module, builds `Stack` with them.
+//! in apps the root spawned it serves through `Editors`, which be-host-blocks implements, and
+//! the block stack as the person deals with it (`core`, `ask-core`, `make-secret`) through
+//! `Core`, which be-host-core implements, so crates/be-host-stack-instance, its module, builds
+//! `Stack` with both.
 
-use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+use std::{cell::RefCell, rc::Rc};
 
-use be_host_base::host_state::{AccountStore, SavedAccount, ServerLocation};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    CoreCommand, CoreSecret, CoreView, EditorApp, NewAccount, OpenedEditor, RelayedFrames,
-    SavingState, SecretCommand, Shown, ShownChild, StartConfig, SyncState, ViewSize,
-    guest::exports::stack,
+    CoreCommand, CoreSecret, CoreView, EditorApp, OpenedEditor, RelayedFrames, SavingState,
+    SecretCommand, Shown, ShownChild, StartConfig, SyncState, ViewSize, guest::exports::stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::accounts::{Answered, Book, LoginEvent};
-
-/// Where the instance keeps what the device keeps beside its blocks: the accounts.
-const ACCOUNTS: &str = "/data/accounts.sqlite3";
+/// Where the instance keeps what the device keeps beside its blocks: its accounts, and the
+/// organizations each last listed.
+pub const DATA: &str = "/data";
 
 /// `be3:stack`'s calls, answered from the stack this guest runs.
 #[derive(Clone)]
@@ -55,6 +54,32 @@ pub trait Editors {
     fn step(&mut self) -> Vec<RelayedFrames>;
 }
 
+/// The block stack as the person deals with it: its accounts, organizations, keys and what
+/// they share, which `core`, `ask-core` and `make-secret` answer from. be-host-core's state
+/// (`StackState`), which this crate cannot link, as be-host keeps it.
+pub trait Core {
+    /// What the stack shows the person now (`core`), its generation for the instance to count.
+    fn view(&self) -> CoreView;
+    /// Does what the person asked (`ask-core`).
+    fn ask(&mut self, command: CoreCommand);
+    /// Starts making the secret `command` asks for, which `answer` hands over by `id` once
+    /// made (`step`), saying whether it was still waited for.
+    fn make_secret(&mut self, id: u64, command: SecretCommand, answer: &mut Answer<'_>);
+    /// Takes in what the step brought it (its requests' answers), handing over through `answer`
+    /// the secrets made since.
+    fn step(&mut self, answer: &mut Answer<'_>);
+    /// This device's id among its account's devices, which an editor opens with.
+    fn client(&self) -> Result<Uuid, String>;
+}
+
+/// Hands over the secret of a `make-secret` call by its id, saying whether it was still waited
+/// for: a secret nobody waits for is dropped, which zeroes it.
+pub type Answer<'a> = dyn FnMut(u64, Option<CoreSecret>) -> bool + 'a;
+
+/// Opens the core over the directory the instance was granted (`DATA`), or says why it could
+/// not, which `core` shows until it can.
+pub type OpenCore = Box<dyn Fn(&str) -> Result<Box<dyn Core>, String>>;
+
 /// An ask for an editor waiting for the stack to list its block (`Editors::editor_of`).
 enum Ask {
     EditorOf(Shown, oneshot::Sender<Result<EditorApp, String>>),
@@ -79,19 +104,16 @@ struct Served {
     saving: Watch<SavingState>,
     /// What the stack shows the person (`core`).
     core: Watch<CoreView>,
-    /// The accounts this device keeps, once a call needed them.
-    accounts: RefCell<Option<Accounts>>,
-    /// Why they could not be read, while they cannot, which `core` shows.
+    /// Opens the core.
+    open_core: OpenCore,
+    /// The core, once a call needed it.
+    core_state: RefCell<Option<Box<dyn Core>>>,
+    /// Why it could not be opened, while it cannot, which `core` shows.
     unread: RefCell<Option<String>>,
-    /// The account the stack was started for, which the accounts show as open.
-    current: RefCell<Option<SavedAccount>>,
-    /// What the sign-in in flight said, for the next step to take in.
-    heard: Rc<RefCell<VecDeque<LoginEvent>>>,
-}
-
-struct Accounts {
-    store: AccountStore,
-    book: Book,
+    /// The `make-secret` calls waiting, by the id the core answers them by.
+    secrets: RefCell<Vec<(u64, oneshot::Sender<Option<CoreSecret>>)>>,
+    /// The id the next `make-secret` call is handed to the core with.
+    next_secret: std::cell::Cell<u64>,
 }
 
 /// A value its spawner watches: answered once a step counted it, then each time it changes.
@@ -178,8 +200,9 @@ impl<T: Generations> Watch<T> {
 }
 
 impl Stack {
-    /// Serves `be3:stack`, its editors through `editors`.
-    pub fn new(editors: impl Editors + 'static) -> Self {
+    /// Serves `be3:stack`, its editors through `editors` and its core through what `open_core`
+    /// opens.
+    pub fn new(editors: impl Editors + 'static, open_core: OpenCore) -> Self {
         Self(Rc::new(Served {
             editors: RefCell::new(Box::new(editors)),
             asks: RefCell::default(),
@@ -187,10 +210,11 @@ impl Stack {
             forwarding: RefCell::default(),
             saving: Watch::default(),
             core: Watch::default(),
-            accounts: RefCell::default(),
+            open_core,
+            core_state: RefCell::default(),
             unread: RefCell::default(),
-            current: RefCell::default(),
-            heard: Rc::default(),
+            secrets: RefCell::default(),
+            next_secret: std::cell::Cell::new(1),
         }))
     }
 
@@ -219,12 +243,13 @@ impl Stack {
     /// Takes in what the step changed and counts it in the watches, answering those waiting on
     /// them. Whether it answered any.
     fn count(&self) -> bool {
-        // What a sign-in said, which its request posted in the step.
+        // What the core's requests answered, which they posted in the step.
         be_host_base::host::deliver();
-        self.take_heard();
+        let secrets = Rc::clone(&self.0);
+        self.with_core(|core| core.step(&mut |id, secret| answer_secret(&secrets, id, secret)));
         let saved = self.0.saving.count(saving_now());
-        let core = match (&*self.0.accounts.borrow(), &*self.0.unread.borrow()) {
-            (Some(accounts), _) => Some(self.core_now(accounts)),
+        let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
+            (Some(core), _) => Some(core.view()),
             // A device whose accounts cannot be read shows why, as adding one failing does.
             (None, Some(why)) => Some(CoreView {
                 account_error: Some(why.clone()),
@@ -293,13 +318,7 @@ impl Stack {
 
     /// This device's id among its account's devices, which an editor opens with.
     fn client(&self) -> Result<Uuid, String> {
-        self.accounts(|accounts| {
-            accounts
-                .store
-                .client_id()
-                .map_err(|error| error.to_string())
-        })
-        .unwrap_or_else(|| {
+        self.with_core(|core| core.client()).unwrap_or_else(|| {
             Err(self
                 .0
                 .unread
@@ -309,119 +328,43 @@ impl Stack {
         })
     }
 
-    /// The accounts this device keeps, read the first time a call needs them, or why they
-    /// could not be (`unread`, which `core` shows).
-    fn accounts<R>(&self, with: impl FnOnce(&mut Accounts) -> R) -> Option<R> {
-        let mut accounts = self.0.accounts.borrow_mut();
-        if accounts.is_none() {
-            let read = AccountStore::open(ACCOUNTS).and_then(|store| {
-                let saved = store.accounts()?;
-                Ok(Accounts {
-                    store,
-                    book: Book::new(saved),
-                })
-            });
-            match read {
-                Ok(read) => {
-                    *accounts = Some(read);
+    /// The core, opened the first time a call needs it, or why it could not be (`unread`,
+    /// which `core` shows).
+    fn with_core<R>(&self, with: impl FnOnce(&mut dyn Core) -> R) -> Option<R> {
+        let mut core = self.0.core_state.borrow_mut();
+        if core.is_none() {
+            match (self.0.open_core)(DATA) {
+                Ok(opened) => {
+                    *core = Some(opened);
                     *self.0.unread.borrow_mut() = None;
                 }
                 Err(error) => {
-                    *self.0.unread.borrow_mut() = Some(error.to_string());
+                    *self.0.unread.borrow_mut() = Some(error);
                     return None;
                 }
             }
         }
-        accounts.as_mut().map(with)
+        core.as_mut().map(|core| with(core.as_mut()))
     }
+}
 
-    /// What the stack shows the person now, its generation for `Watch::count` to set.
-    fn core_now(&self, accounts: &Accounts) -> CoreView {
-        CoreView {
-            generation: 0,
-            // The organizations an account belongs to come with choosing one (5f).
-            accounts: accounts
-                .book
-                .rows(self.0.current.borrow().as_ref(), |_| Vec::new()),
-            signing_in: accounts.book.signing_in_view(),
-            account_error: accounts.book.error.clone(),
-            // The rest of the core comes with be-host-core's state (5f4c).
-            ..CoreView::default()
-        }
-    }
-
-    /// Takes in what the sign-in in flight said: an account signed in to is kept. The page
-    /// it signs in on the root opens from `signing-in`.
-    fn take_heard(&self) {
-        let heard: Vec<_> = self.0.heard.borrow_mut().drain(..).collect();
-        for event in heard {
-            // Heard only once a call read the accounts.
-            self.accounts(|accounts| {
-                if let Some(Answered::Finished(result, request)) = accounts.book.answered(event) {
-                    match result {
-                        Ok(session) => {
-                            accounts.book.keep(&accounts.store, session, &request);
-                        }
-                        Err(error) => accounts.book.error = Some(error),
-                    }
-                }
-            });
-        }
-    }
-
-    /// Does `command`, which `core` then shows.
-    fn ask(&self, command: CoreCommand) {
-        let heard = Rc::clone(&self.0.heard);
-        self.accounts(|accounts| match command {
-            CoreCommand::AddAccount(NewAccount::Local(name)) => {
-                // Kept; opening it is the next step's, with its organization (5f).
-                accounts.book.add_local(&accounts.store, name);
-            }
-            CoreCommand::AddAccount(NewAccount::Server(server)) => {
-                let gateway = match server
-                    .gateway
-                    .map(|gateway| gateway.as_str().map(str::to_owned))
-                {
-                    Some(None) => {
-                        accounts.book.error = Some("the gateway token is not text".to_owned());
-                        return;
-                    }
-                    Some(Some(gateway)) => Some(gateway),
-                    None => None,
-                };
-                let answers = be_host_base::host::mailbox(move |event| {
-                    heard.borrow_mut().push_back(event);
-                });
-                accounts.book.sign_in(&server.url, gateway, None, answers);
-            }
-            CoreCommand::CheckSignIn => accounts.book.check_sign_in(),
-            CoreCommand::CancelSignIn => accounts.book.cancel_sign_in(),
-            // The rest of the core's commands come with be-host-core's state (5f4c).
-            command => eprintln!("be-host-stack: the instance does not do {command:?} yet"),
-        });
-    }
+/// Hands the secret of the `make-secret` call `id` over, saying whether it was still waited for.
+fn answer_secret(served: &Served, id: u64, secret: Option<CoreSecret>) -> bool {
+    let mut waiting = served.secrets.borrow_mut();
+    let Some(at) = waiting.iter().position(|(waiting, _)| *waiting == id) else {
+        return false;
+    };
+    let (_, reply) = waiting.remove(at);
+    reply.send(secret).is_ok()
 }
 
 impl stack::Guest for Stack {
     fn start(&self, config: StartConfig) -> LocalFuture<()> {
-        *self.0.current.borrow_mut() = Some(SavedAccount {
-            server: match config.account.local {
-                true => ServerLocation::Local,
-                false => ServerLocation::Remote(config.account.server_url.clone()),
-            },
-            id: Uuid::from_bytes(config.account.account),
-            email: config.account.email.clone(),
-            name: config.account.display_name.clone(),
-            token: String::new(),
-            last_organization_id: None,
-            authorization: None,
-        });
         start(config);
         Box::pin(async {})
     }
 
     fn stop(&self) -> LocalFuture<()> {
-        *self.0.current.borrow_mut() = None;
         Box::pin(crate::stop_and_wait())
     }
 
@@ -431,18 +374,36 @@ impl stack::Guest for Stack {
 
     fn core(&self, seen: u64) -> LocalFuture<CoreView> {
         // Read now, so the step that took the call counts it, or why it could not be read.
-        self.accounts(|_| ());
+        self.with_core(|_| ());
         self.0.core.get(seen, Rc::clone(&self.0))
     }
 
     fn ask_core(&self, command: CoreCommand) -> LocalFuture<()> {
-        self.ask(command);
+        self.with_core(|core| core.ask(command));
         Box::pin(async {})
     }
 
-    fn make_secret(&self, _: SecretCommand) -> LocalFuture<Option<CoreSecret>> {
-        // No secret is made until be-host-core's state answers here (5f4c).
-        Box::pin(async { None })
+    fn make_secret(&self, command: SecretCommand) -> LocalFuture<Option<CoreSecret>> {
+        let id = self.0.next_secret.get();
+        self.0.next_secret.set(id + 1);
+        let (reply, replied) = oneshot::channel();
+        self.0.secrets.borrow_mut().push((id, reply));
+        let served = Rc::clone(&self.0);
+        let asked = self.with_core(|core| {
+            core.make_secret(id, command, &mut |id, secret| {
+                answer_secret(&served, id, secret)
+            })
+        });
+        // A core that could not be opened makes none, why reaching `core`.
+        if asked.is_none() {
+            answer_secret(&self.0, id, None);
+        }
+        let served = Rc::clone(&self.0);
+        Box::pin(async move {
+            let secret = replied.await;
+            drop(served);
+            secret.ok().flatten()
+        })
     }
 
     fn editor_of(&self, shown: Shown) -> LocalFuture<Result<EditorApp, String>> {

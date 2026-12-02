@@ -3397,6 +3397,12 @@ Each step lands on its own.
          be-host-core's `StackState`, handed in as `Editors` is (be-host-stack cannot link
          be-host-core), in place of its `accounts::Book`. A test has `make-secret` through the
          instance make a secret, hand it over and let go of it.
+         - Built: be-host-stack's `instance::Core`, which `Stack::new` takes an opener of, and
+           be-host-core's `instance::InstanceCore` (`StackState::open` over `/data`'s accounts
+           and refs database, with `secrets::Secrets`). The instance signs out at the server an
+           account it forgets; what the state asks the host beyond that (letting go of an
+           organization's, opening the sign-in page) waits for 5g and 5f5. A local account it
+           adds it opens, as be-host does.
        - Handing be-host's accounts to the instance is 5g's: before it, be-host's `StackState`
          keeps `accounts.sqlite3` open, so the instance holding it too would make two writers.
      - 5f5. The host-applied settings and what the stack shows cross from the stack to the
