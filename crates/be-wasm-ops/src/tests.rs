@@ -2,6 +2,7 @@ use super::*;
 
 mod a_call_dropped_at_once_still_reaches_the_host_which_applies_it;
 mod a_consumer_cannot_grant_more_than_the_first_window;
+mod a_copied_schema_value_is_zeroed_once_decoded;
 mod a_detached_call_sends_no_cancel_and_its_answer_is_ignored;
 mod a_detached_network_call_sends_no_cancel;
 mod a_dropped_reply_answers_that_it_went_unanswered;
