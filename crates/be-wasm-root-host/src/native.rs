@@ -118,8 +118,8 @@ impl Root {
         })
     }
 
-    /// With the host's clock stopped, waits until no app the root spawned has a step on frames
-    /// it was sent in flight (`Server::steps_on_frames`), up to `limit`: what one sent the root
+    /// With the host's clock stopped, waits until no app the root spawned has a step in flight,
+    /// steps it woke itself for included (`Server::stepping`), up to `limit`: what one sent the root
     /// meanwhile (its calls on a key it heard, a rename) is then in before the root's next frame,
     /// so which frame takes it in does not depend on how fast the app's thread ran, as be-host's
     /// own runtime waits for its apps' steps (`finish_steps`). False, with the wait logged, when
@@ -128,7 +128,7 @@ impl Root {
         let deadline = Instant::now() + limit;
         loop {
             let rung = self.bell.rung();
-            if !self.core.sandbox.steps_on_frames() {
+            if !self.core.sandbox.stepping() {
                 return true;
             }
             if Instant::now() >= deadline {

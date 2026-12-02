@@ -853,15 +853,11 @@ impl Server {
         })
     }
 
-    /// Whether an instance it serves has a step on frames it was sent in flight
-    /// (`Instance::steps_on_frames`).
-    pub fn steps_on_frames(&mut self) -> bool {
-        self.instances.values_mut().any(|served| {
-            served
-                .instance
-                .as_mut()
-                .is_ok_and(Instance::steps_on_frames)
-        })
+    /// Whether an instance it serves has a step in flight (`Instance::stepping`).
+    pub fn stepping(&mut self) -> bool {
+        self.instances
+            .values_mut()
+            .any(|served| served.instance.as_mut().is_ok_and(Instance::stepping))
     }
 
     /// Answers whatever finished since: compiles, and the frames instances sent or why they
