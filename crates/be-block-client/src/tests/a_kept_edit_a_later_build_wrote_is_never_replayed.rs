@@ -27,7 +27,14 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
         payload: vec![4],
     }];
     owner
-        .keep_open_edits(block, OpenEdits::default(), edits.clone(), submissions.clone())
+        .keep_open_edits(
+            block,
+            OpenEdits::default(),
+            (1..).zip(edits.clone()).collect(),
+            Vec::new(),
+            false,
+            submissions.clone(),
+        )
         .await
         .unwrap();
     let (_, opened) = owner.open_edits(block).expect("kept");
@@ -42,7 +49,9 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
         .keep_open_edits(
             block,
             OpenEdits::default(),
-            vec![edits[0].clone(), later],
+            vec![(3, later)],
+            Vec::new(),
+            false,
             Vec::new(),
         )
         .await

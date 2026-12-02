@@ -22,9 +22,11 @@ fn a_block_this_account_lost_is_forgotten_once_what_was_set_aside_is_discarded()
         block,
         OpenEdits {
             origin: 1,
-            edits: vec![vec![1, 2, 3]],
             ..OpenEdits::default()
         },
+        vec![(1, vec![1, 2, 3])],
+        Vec::new(),
+        false,
     )
     .unwrap();
     refs.number_offline(
@@ -62,7 +64,7 @@ fn a_block_this_account_lost_is_forgotten_once_what_was_set_aside_is_discarded()
     assert_eq!(unsent.refused, None, "for lost access");
     assert!(refs.discarded(block), "its local edits went with them");
     assert!(
-        !refs.keep_open_edits(block, OpenEdits::default()).unwrap(),
+        !refs.keep_open_edits(block, OpenEdits::default(), Vec::new(), Vec::new(), false).unwrap(),
         "none are kept while it may not edit it"
     );
     assert_eq!(refs.forget(&gone).unwrap(), 1, "forgotten");

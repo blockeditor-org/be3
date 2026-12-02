@@ -110,10 +110,13 @@ pub(crate) enum Table {
     /// under its scope. Each holds the ops that carried a lowering to it with no answer yet,
     /// to send again once a read shows one missing (`Peer::answered`).
     Unsure,
+    /// Each block's kept local edits (`OpenEdits::edits`), one row each keyed by the block and
+    /// the edit's sequence, so keeping an edit writes it alone; `OpenEdits` keeps the rest.
+    OpenEdit,
 }
 
 impl Table {
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 37] = [
         Self::Session,
         Self::Head,
         Self::Remote,
@@ -150,6 +153,7 @@ impl Table {
         Self::Unnamed,
         Self::Awaited,
         Self::Unsure,
+        Self::OpenEdit,
     ];
 
     pub fn code(self) -> u8 {
@@ -190,6 +194,7 @@ impl Table {
             Self::Unnamed => 34,
             Self::Awaited => 35,
             Self::Unsure => 36,
+            Self::OpenEdit => 37,
         }
     }
 
@@ -958,8 +963,10 @@ pub struct OpenEdits {
     /// How many times the session had started over for the replica that made them
     /// (`status.restarts`).
     pub restarts: u64,
-    /// Each edit, a `KeptEdit` sealed with the block's key, in the order given.
-    pub edits: Vec<Vec<u8>>,
+    /// Each edit, a `KeptEdit` sealed with the block's key, by its sequence (the host's
+    /// `Replayed` numbers them), in the order given. Kept one row each (`Table::OpenEdit`), not
+    /// in the block's `OpenEdits` row, which holds none.
+    pub edits: std::collections::BTreeMap<u64, Vec<u8>>,
     /// Each operation submitted online that holds some of `edits`, a `KeptSubmission` sealed
     /// with the block's key, oldest first: a replica opened again submits each as it was, so the
     /// server, holding its id already, answers it held rather than number it again.
@@ -1189,7 +1196,18 @@ impl State {
             }
             Table::Workspaces => {}
             Table::OpenEdits => {
-                self.open_edits.insert(uuid_key(&row.key)?, decode_schema(value)?);
+                let mut kept: OpenEdits = decode_schema(value)?;
+                let held = self.open_edits.entry(uuid_key(&row.key)?).or_default();
+                kept.edits = std::mem::take(&mut held.edits);
+                *held = kept;
+            }
+            Table::OpenEdit => {
+                let (block, sequence) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
+                self.open_edits
+                    .entry(uuid_key(block)?)
+                    .or_default()
+                    .edits
+                    .insert(sequence_key(sequence)?, decode_schema(value)?);
             }
             Table::SetAside => {
                 self.set_aside.insert(uuid_key(&row.key)?, decode_schema(value)?);
@@ -2569,19 +2587,66 @@ impl Refs {
         }])
     }
 
-    /// Keeps `edits` as `block`'s, answering whether it did: not for a block whose local edits
-    /// were discarded (`discard_unsent`) until the server says this account may edit it again
-    /// (`may_edit_again`), as kept they would keep it from being forgotten.
-    pub fn keep_open_edits(&self, block: Uuid, edits: OpenEdits) -> Result<bool, StoreError> {
+    /// Keeps what `kept` says of `block`'s open edits (all but its `edits`), with the sealed
+    /// edits `added` by sequence and those of `gone` dropped, or, `replace`, with `added` alone;
+    /// answering whether it did: not for a block whose local edits were discarded
+    /// (`discard_unsent`) until the server says this account may edit it again
+    /// (`may_edit_again`), as kept they would keep it from being forgotten. Each edit is a row
+    /// of its own, so keeping one more writes that one.
+    pub fn keep_open_edits(
+        &self,
+        block: Uuid,
+        kept: OpenEdits,
+        added: Vec<(u64, Vec<u8>)>,
+        gone: Vec<u64>,
+        replace: bool,
+    ) -> Result<bool, StoreError> {
         let mut state = self.state.lock().unwrap();
-        let mut rows = Vec::new();
         if state.dropped.contains(&block) {
             return Ok(false);
         }
-        if state.open_edits.get(&block) != Some(&edits) {
+        let was = state.open_edits.get(&block).cloned();
+        let mut now = was.clone().unwrap_or_default();
+        let mut rows = Vec::new();
+        let mut drop_edit = |now: &mut OpenEdits, sequence: u64| {
+            if now.edits.remove(&sequence).is_some() {
+                rows.push(Row {
+                    table: Table::OpenEdit,
+                    key: open_edit_key(block, sequence),
+                    value: None,
+                });
+            }
+        };
+        let dropped: Vec<u64> = match replace {
+            true => now.edits.keys().copied().collect(),
+            false => gone,
+        };
+        for sequence in dropped {
+            drop_edit(&mut now, sequence);
+        }
+        for (sequence, sealed) in added {
+            rows.retain(|row| row.key != open_edit_key(block, sequence));
+            rows.push(schema_row(Table::OpenEdit, open_edit_key(block, sequence), &sealed));
+            now.edits.insert(sequence, sealed);
+        }
+        let rest = OpenEdits {
+            edits: Default::default(),
+            ..kept
+        };
+        let rest_was = was.as_ref().map(|was| OpenEdits {
+            edits: Default::default(),
+            ..was.clone()
+        });
+        if rest_was.as_ref() != Some(&rest) {
+            rows.push(schema_row(Table::OpenEdits, block.as_bytes().to_vec(), &rest));
+        }
+        let now = OpenEdits {
+            edits: now.edits,
+            ..rest
+        };
+        if was.as_ref() != Some(&now) {
             state.unsent_changed(block);
-            state.open_edits.insert(block, edits.clone());
-            rows.push(schema_row(Table::OpenEdits, block.as_bytes().to_vec(), &edits));
+            state.open_edits.insert(block, now);
         }
         drop(state);
         self.write(rows)?;
@@ -2604,15 +2669,18 @@ impl Refs {
         let over = aside.len().saturating_sub(SetAside::KEPT);
         aside.drain(..over);
         let aside = aside.clone();
-        drop(state);
-        self.write(vec![
+        let kept = aside.last().and_then(|entry| entry.kept.as_ref());
+        let mut rows = vec![
             schema_row(Table::SetAside, block.as_bytes().to_vec(), &aside),
             Row {
                 table: Table::OpenEdits,
                 key: block.as_bytes().to_vec(),
                 value: None,
             },
-        ])
+        ];
+        rows.extend(kept.into_iter().flat_map(|kept| open_edit_rows_gone(block, kept)));
+        drop(state);
+        self.write(rows)
     }
 
     /// Whether `block` keeps edits here that may name a part no commit names yet: its kept
@@ -3273,6 +3341,9 @@ impl Refs {
                         value: None,
                     });
                 }
+                if let Some(kept) = state.open_edits.get(block) {
+                    rows.extend(open_edit_rows_gone(*block, kept));
+                }
                 for (table, gone_too) in [
                     (Table::OpenEdits, {
                         state.unsent_changed(*block);
@@ -3518,8 +3589,9 @@ impl Refs {
                 }
             }
         }
-        if state.open_edits.remove(&block).is_some() {
+        if let Some(kept) = state.open_edits.remove(&block) {
             state.unsent_changed(block);
+            rows.extend(open_edit_rows_gone(block, &kept));
             rows.push(Row {
                 table: Table::OpenEdits,
                 key: block.as_bytes().to_vec(),
@@ -3633,6 +3705,24 @@ fn row<T: Serialize>(table: Table, key: Vec<u8>, value: &T) -> Row {
         key,
         value: Some(encode(value)),
     }
+}
+
+/// The key of `block`'s kept edit `sequence` (`Table::OpenEdit`): the block, then the sequence,
+/// big-endian, so a block's edits are in order.
+fn open_edit_key(block: Uuid, sequence: u64) -> Vec<u8> {
+    [block.as_bytes().as_slice(), &sequence.to_be_bytes()].concat()
+}
+
+/// The rows that drop each of `kept`'s edits, `block`'s.
+fn open_edit_rows_gone(block: Uuid, kept: &OpenEdits) -> Vec<Row> {
+    kept.edits
+        .keys()
+        .map(|sequence| Row {
+            table: Table::OpenEdit,
+            key: open_edit_key(block, *sequence),
+            value: None,
+        })
+        .collect()
 }
 
 /// The key of `block`'s row in `listing` (`Table::ListingEntry`): the listing, then the block.

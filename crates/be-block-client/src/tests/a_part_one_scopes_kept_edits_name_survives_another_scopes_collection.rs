@@ -32,10 +32,15 @@ async fn a_part_one_scopes_kept_edits_name_survives_another_scopes_collection() 
         .keep_open_edits(
             block,
             OpenEdits::default(),
-            vec![KeptEdit::Frame {
-                editor: 1,
-                bytes: b"an edit naming the part".to_vec(),
-            }],
+            vec![(
+                1,
+                KeptEdit::Frame {
+                    editor: 1,
+                    bytes: b"an edit naming the part".to_vec(),
+                },
+            )],
+            Vec::new(),
+            false,
             Vec::new(),
         )
         .await

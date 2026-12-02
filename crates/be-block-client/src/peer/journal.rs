@@ -119,25 +119,29 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Keeps what the host holds of an open block's local edits no journal holds yet, each
-    /// sealed with the block's key; none forgets them (`refs::OpenEdits`).
+    /// sealed with the block's key (`refs::OpenEdits`): those `added` by sequence, those of
+    /// `gone` dropped, or, `replace`, `added` alone. Only `added` are sealed and written, so an
+    /// edit costs one seal and one row however many wait.
     pub async fn keep_open_edits(
         &self,
         block: Uuid,
         kept: crate::OpenEdits,
-        edits: Vec<crate::KeptEdit>,
+        added: Vec<(u64, crate::KeptEdit)>,
+        gone: Vec<u64>,
+        replace: bool,
         submissions: Vec<crate::KeptSubmission>,
     ) -> Result<(), ClientError> {
         // Refused before anything is sealed, which may ask the server for the block's key.
         if self.refs.discarded(block) {
             return Err(ClientError::Discarded(block));
         }
-        let mut sealed = Vec::with_capacity(edits.len());
+        let mut sealed = Vec::with_capacity(added.len());
         let mut sealed_submissions = Vec::with_capacity(submissions.len());
-        if !edits.is_empty() || !submissions.is_empty() {
+        if !added.is_empty() || !submissions.is_empty() {
             let key = self.sealing_key(block).await?;
-            for edit in &edits {
+            for (sequence, edit) in &added {
                 let encoded = be_wasm_schema::encode(edit).expect("a kept edit always encodes");
-                sealed.push(self.commits.vault().seal(key, &encoded)?);
+                sealed.push((*sequence, self.commits.vault().seal(key, &encoded)?));
             }
             for submission in &submissions {
                 let encoded =
@@ -148,10 +152,12 @@ impl<S: ObjectStore> Peer<S> {
         let kept = self.refs.keep_open_edits(
             block,
             crate::OpenEdits {
-                edits: sealed,
                 submissions: sealed_submissions,
                 ..kept
             },
+            sealed,
+            gone,
+            replace,
         )?;
         match kept {
             true => Ok(()),
@@ -171,8 +177,9 @@ impl<S: ObjectStore> Peer<S> {
         Result<(Vec<crate::KeptEdit>, Vec<crate::KeptSubmission>), ClientError>,
     )> {
         let kept = self.refs.open_edits(block)?;
+        let sealed: Vec<Vec<u8>> = kept.edits.values().cloned().collect();
         let opened = self
-            .open_kept_edits(block, &kept.edits)
+            .open_kept_edits(block, &sealed)
             .and_then(|edits| Ok((edits, self.open_kept(block, &kept.submissions)?)));
         Some((kept, opened))
     }
@@ -225,7 +232,7 @@ impl<S: ObjectStore> Peer<S> {
                     continue;
                 };
                 let opened = self
-                    .open_kept_edits(block, &kept.edits)
+                    .open_kept_edits(block, &kept.edits.values().cloned().collect::<Vec<_>>())
                     .and_then(|_| {
                         self.open_kept::<crate::KeptSubmission>(block, &kept.submissions)
                     });
@@ -240,7 +247,8 @@ impl<S: ObjectStore> Peer<S> {
     /// Keeps `kept` as `block`'s, its edits sealed already, as another device kept them.
     #[cfg(test)]
     pub(crate) fn keep_sealed_open_edits(&self, block: Uuid, kept: crate::OpenEdits) {
-        assert!(self.refs.keep_open_edits(block, kept).unwrap());
+        let edits = kept.edits.clone().into_iter().collect();
+        assert!(self.refs.keep_open_edits(block, kept, edits, Vec::new(), true).unwrap());
     }
 
     /// What this device keeps of `block`'s edits set aside.

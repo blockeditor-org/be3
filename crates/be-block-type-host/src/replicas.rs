@@ -745,6 +745,10 @@ pub(crate) enum Replayed {
         /// (`Holds`): not a local edit, and kept where it arrived, out of any cut, until the
         /// layer commits and its operation counts, or its gesture ends without it.
         held: Option<u64>,
+        /// Its place among the replica's local edits as they entered `Open::replay`
+        /// (`Open::numbered`), by which the device keeps it (`refs::OpenEdits::edits`); 0
+        /// until then.
+        seq: u64,
     },
     Moved {
         head: CommitId,
@@ -779,6 +783,8 @@ pub(crate) enum Replayed {
         /// The serial its answer waits under in `Open::withheld_answers`, made while its
         /// replica was `withheld`, until it is given.
         withheld: Option<u64>,
+        /// As `Message::seq`.
+        seq: u64,
     },
 }
 
@@ -1083,6 +1089,12 @@ struct Open {
     /// Whether `replay`'s local edits or the counts beside them changed since they were kept
     /// on the device (`Replicas::keep_edits`).
     edits_changed: bool,
+    /// The last `Replayed::seq` given (`numbered`).
+    next_seq: u64,
+    /// The seqs of the local edits the device keeps for it, after the first keep since it
+    /// opened (`keeping`), which writes them all afresh; each keep after writes only what
+    /// changed.
+    kept_seqs: Option<std::collections::BTreeSet<u64>>,
     /// A flush answered while it held edits no seal took (`Replicas::flushed`): it is asked to
     /// seal once it owes one it can make.
     flush_owed: bool,
@@ -1094,7 +1106,70 @@ struct Open {
     publish_error: Option<String>,
 }
 
+/// What keeping an open replica's edits writes (`Open::keeping`).
+struct Keeping {
+    kept: be_block_client::OpenEdits,
+    added: Vec<(u64, be_block_client::KeptEdit)>,
+    gone: Vec<u64>,
+    replace: bool,
+    submissions: Vec<be_block_client::KeptSubmission>,
+    /// The seqs kept once it is written.
+    now: std::collections::BTreeSet<u64>,
+}
+
+impl Keeping {
+    async fn keep<S: be_block_store::ObjectStore>(
+        &self,
+        peer: &Peer<S>,
+        block: Uuid,
+    ) -> Result<(), ClientError> {
+        peer.keep_open_edits(
+            block,
+            self.kept.clone(),
+            self.added.clone(),
+            self.gone.clone(),
+            self.replace,
+            self.submissions.clone(),
+        )
+        .await
+    }
+}
+
 impl Open {
+    /// `replayed`, entering `replay`, with the next seq if it is a message or a change.
+    fn numbered(&mut self, mut replayed: Replayed) -> Replayed {
+        if let Replayed::Message { seq, .. } | Replayed::Change { seq, .. } = &mut replayed {
+            self.next_seq += 1;
+            *seq = self.next_seq;
+        }
+        replayed
+    }
+
+    /// What keeping its edits now writes: those the device does not keep yet, and those it
+    /// keeps that are gone, or all of them for the first keep since it opened.
+    fn keeping(&self) -> Keeping {
+        let (kept, edits, submissions) = kept_edits(self);
+        let now = edits.iter().map(|(seq, _)| *seq).collect();
+        let (added, gone, replace) = match &self.kept_seqs {
+            None => (edits, Vec::new(), true),
+            Some(held) => (
+                edits
+                    .into_iter()
+                    .filter(|(seq, _)| !held.contains(seq))
+                    .collect(),
+                held.difference(&now).copied().collect(),
+                false,
+            ),
+        };
+        Keeping {
+            kept,
+            added,
+            gone,
+            replace,
+            submissions,
+            now,
+        }
+    }
     /// The submissions holding edits it would give a replica opened again
     /// (`opening.kept-submissions`).
     fn kept_submissions(&self) -> Vec<be_sdk_type_api::KeptSubmission> {
@@ -1195,6 +1270,11 @@ impl Open {
         });
         self.edits_changed = true;
         let count = counted.len() as u64;
+        // A local edit now, at the end: numbered there, as it is kept in that order.
+        let counted: Vec<Replayed> = counted
+            .into_iter()
+            .map(|replayed| self.numbered(replayed))
+            .collect();
         self.replay.extend(counted);
         count
     }
@@ -1453,6 +1533,10 @@ pub struct Replicas<H: Host> {
     /// submission and keeping its edits, as a crash there would.
     #[cfg(test)]
     pub(crate) hold_kept_edits: bool,
+    /// How many local edits `keep_edits` sealed and wrote, so a test can tell each is kept
+    /// once.
+    #[cfg(test)]
+    pub(crate) edits_kept: usize,
     /// While true, a replica's load of its head waits to be answered, so a test can give a
     /// reopened replica edits before it loads, or stop the host then, as a crash would.
     #[cfg(test)]
@@ -1566,6 +1650,8 @@ impl<H: Host> Replicas<H> {
             key_searches: 0,
             #[cfg(test)]
             hold_kept_edits: false,
+            #[cfg(test)]
+            edits_kept: 0,
             #[cfg(test)]
             loads_held: Arc::new(tokio::sync::watch::Sender::new(false)),
             flush_waits: false,
@@ -2517,14 +2603,28 @@ impl<H: Host> Replicas<H> {
                     bytes,
                     at: 0,
                     held: None,
+                    seq: 0,
                 }),
                 be_block_client::KeptEdit::Change(change) => Some(Replayed::Change {
                     change: api_change(change)?,
                     op: None,
                     withheld: None,
+                    seq: 0,
                 }),
                 // `Peer::open_edits` refuses kept edits holding one, so none comes here.
                 be_block_client::KeptEdit::Later(_) => None,
+            })
+            .collect();
+        // Numbered afresh: the first keep since it opened writes them all again.
+        let mut next_seq = 0;
+        let replay: Vec<Replayed> = replay
+            .into_iter()
+            .map(|mut replayed| {
+                if let Replayed::Message { seq, .. } | Replayed::Change { seq, .. } = &mut replayed {
+                    next_seq += 1;
+                    *seq = next_seq;
+                }
+                replayed
             })
             .collect();
         let departed: BTreeMap<EditorId, bool> = replay
@@ -2656,6 +2756,8 @@ impl<H: Host> Replicas<H> {
                 heard_through: journal_through(opening_journal.as_ref()),
                 // A block opened for the first time on this device keeps its origin at once.
                 edits_changed: !recovered_any,
+                next_seq,
+                kept_seqs: None,
                 // Opened while a flush waits on commands sent before it (`flush_waits`), as an
                 // import in the lane does: those may edit it too.
                 flush_owed: self.flush_waits,
@@ -3124,7 +3226,8 @@ impl<H: Host> Replicas<H> {
             Replayed::Sequenced { .. } | Replayed::Logged { .. }
         ) {
             open.edits_changed |= replayed.local_edit();
-            open.replay.push(replayed.clone());
+            let numbered = open.numbered(replayed.clone());
+            open.replay.push(numbered);
         }
         let (module, handle) = (open.module, open.handle);
         if open.withheld && (replayed.local_edit() || replayed.held()) {
@@ -3272,6 +3375,7 @@ impl<H: Host> Replicas<H> {
                 This::Held(serial) => Some(serial),
                 This::Counted | This::Ended => None,
             },
+            seq: 0,
         };
         // A commit or cancel that ends its gesture goes to the module, and is kept nowhere.
         match took.this {
@@ -3471,6 +3575,7 @@ impl<H: Host> Replicas<H> {
             change,
             op: None,
             withheld: None,
+            seq: 0,
         };
         let op = match withheld {
             true => None,
@@ -3504,14 +3609,17 @@ impl<H: Host> Replicas<H> {
                 Some(open.withheld_serial)
             }
         };
-        open.replay.push(match replayed {
+        let replayed = match replayed {
             Replayed::Change { change, .. } => Replayed::Change {
                 change,
                 op,
                 withheld: serial,
+                seq: 0,
             },
             replayed => replayed,
-        });
+        };
+        let replayed = open.numbered(replayed);
+        open.replay.push(replayed);
         Some(match op {
             Some(op) => ChangeSent::Sent(module, op),
             None => ChangeSent::Withheld(replica, open.withheld_serial),
@@ -3663,14 +3771,16 @@ impl<H: Host> Replicas<H> {
             if !std::mem::take(&mut open.edits_changed) {
                 continue;
             }
-            let (kept, edits, submissions) = kept_edits(open);
-            let through = kept.submitted_through;
-            // Kept at the next pass: this one could not seal them (no key yet) or write.
-            match peer
-                .keep_open_edits(open.block, kept, edits, submissions)
-                .await
+            let keeping = open.keeping();
+            let through = keeping.kept.submitted_through;
+            #[cfg(test)]
             {
+                self.edits_kept += keeping.added.len();
+            }
+            // Kept at the next pass: this one could not seal them (no key yet) or write.
+            match keeping.keep(peer, open.block).await {
                 Ok(()) => {
+                    open.kept_seqs = Some(keeping.now);
                     open.kept_submitted_through = through;
                     open.unkept_submissions = false;
                     open.keep_error = None;
@@ -4755,6 +4865,7 @@ impl<H: Host> Replicas<H> {
                     bytes,
                     at: self.modules.now(),
                     held: None,
+                    seq: 0,
                 };
                 if let Some(open) = self.open.get_mut(&replica)
                     && open.joining
@@ -6037,10 +6148,7 @@ impl<H: Host> Replicas<H> {
         );
         // Kept on the device only as far as nothing holds them: none, once it ended clean.
         open.reported_clean(held);
-        let (kept, edits, submissions) = kept_edits(&open);
-        let _ = peer
-            .keep_open_edits(open.block, kept, edits, submissions)
-            .await;
+        let _ = open.keeping().keep(peer, open.block).await;
         self.asked.retain(|_, (to, _)| *to != replica);
         // What it relayed that waits for a key goes with it: an opening in its place shows
         // what it holds afresh.
@@ -6178,12 +6286,13 @@ impl<H: Host> Replicas<H> {
         if let Some(open) = self.open.get_mut(&replica)
             && (open.unkept_submissions || open.submitted_through > open.kept_submitted_through)
         {
-            let (held, edits, submissions) = kept_edits(open);
-            let through = held.submitted_through;
-            kept = peer.keep_open_edits(block, held, edits, submissions).await;
+            let keeping = open.keeping();
+            let through = keeping.kept.submitted_through;
+            kept = keeping.keep(peer, block).await;
             if kept.is_ok()
                 && let Some(open) = self.open.get_mut(&replica)
             {
+                open.kept_seqs = Some(keeping.now);
                 open.kept_submitted_through = through;
                 open.unkept_submissions = false;
                 open.edits_changed = false;
@@ -7477,7 +7586,7 @@ fn kept_edits(
     open: &Open,
 ) -> (
     be_block_client::OpenEdits,
-    Vec<be_block_client::KeptEdit>,
+    Vec<(u64, be_block_client::KeptEdit)>,
     Vec<be_block_client::KeptSubmission>,
 ) {
     let edits = open
@@ -7489,14 +7598,19 @@ fn kept_edits(
                 from: Endpoint::Editor(editor),
                 bytes,
                 held: None,
+                seq,
                 ..
-            } => Some(be_block_client::KeptEdit::Frame {
-                editor: *editor,
-                bytes: bytes.clone(),
-            }),
-            Replayed::Change { change, .. } => {
-                Some(be_block_client::KeptEdit::Change(kept_change(change)))
-            }
+            } => Some((
+                *seq,
+                be_block_client::KeptEdit::Frame {
+                    editor: *editor,
+                    bytes: bytes.clone(),
+                },
+            )),
+            Replayed::Change { change, seq, .. } => Some((
+                *seq,
+                be_block_client::KeptEdit::Change(kept_change(change)),
+            )),
             _ => None,
         })
         .collect();
@@ -7505,7 +7619,7 @@ fn kept_edits(
         given_up: open.given_up,
         submitted_through: open.submitted_through,
         restarts: open.restarts,
-        edits: Vec::new(),
+        edits: Default::default(),
         submissions: Vec::new(),
     };
     let submissions = open
