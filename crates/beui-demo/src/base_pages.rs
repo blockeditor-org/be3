@@ -2,6 +2,7 @@ use super::*;
 use beui::KeyPress;
 use beui::Sides;
 use beui::Vec2;
+use beui::primitives::Backdrop;
 use beui::primitives::Blank;
 use beui::primitives::Drawing;
 use beui::primitives::Frame;
@@ -979,6 +980,9 @@ pub(crate) fn LayeringPage() -> NodeId {
             <Sample title="Popup window" code={vec![PopupWindow::SOURCE]}>
                 <PopupWindow />
             </Sample>
+            <Sample title="Backdrop" code={vec![DimmedOverlay::SOURCE]}>
+                <DimmedOverlay />
+            </Sample>
             <Sample title="Translate" code={vec![NudgedTile::SOURCE]}>
                 <NudgedTile />
             </Sample>
@@ -1250,6 +1254,48 @@ fn FrameEffects() -> NodeId {
             <Frame fade_edges={Sides::symmetric(32.0, 0.0)}>
                 <Tile label={"fade edges at both sides".to_owned()} />
             </Frame>
+        </List>
+    }
+}
+
+/// An overlay that blocks the whole window, dimmed behind its panel by a `Backdrop` placed in
+/// its content.
+#[sample]
+#[component]
+fn DimmedOverlay() -> NodeId {
+    let theme = use_theme();
+    let open = create_signal(false);
+    view! {
+        <List direction=Direction::Horizontal spacing=0.0>
+            <Interactive @test_id="demo.backdrop.trigger" on_click={move || open.set(true)}>
+                <Frame
+                    fill={theme.control}
+                    radius={Radius::Md.px()}
+                    padding={Sides::symmetric(16.0, 10.0)}
+                >
+                    <Text color={theme.text}>"Dim the window"</Text>
+                </Frame>
+            </Interactive>
+            <beui::unstyled::Overlay
+                anchor=OverlayAnchor::Point(Pos2::ZERO)
+                placement=Placement::Center
+                open={open}
+                on_dismiss={move |_: Dismiss| open.set(false)}
+            >
+                <Backdrop color={beui::Color32::from_rgba_unmultiplied(0, 0, 0, 120)}>
+                    <Frame
+                        @test_id="demo.backdrop.panel"
+                        width=PANEL_WIDTH
+                        fill={theme.surface}
+                        radius={Radius::Lg.px()}
+                        padding=12.0
+                    >
+                        <Text color={theme.text}>
+                            "The backdrop dims everything the overlay blocks. A click on it dismisses the overlay."
+                        </Text>
+                    </Frame>
+                </Backdrop>
+            </beui::unstyled::Overlay>
         </List>
     }
 }

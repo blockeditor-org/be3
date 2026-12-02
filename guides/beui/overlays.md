@@ -161,6 +161,16 @@ covers is hidden, actions aimed into it are refused, and an `Embed` beneath
 hears `EmbedSlot::on_inert` so its host leaves that app out of its description.
 A menu has no scrim, so it isn't modal to assistive technology.
 
+A scrim is a `Backdrop { color, radius }` the caller places in the overlay's
+content, around its panel. It marks the overlay's scrim rather than being a
+subtree of its own: the core keeps the scrim's node and lays it beneath the
+content over what the layer makes inert (the window, or the node it hangs
+from), counts it in the layer's covers for presses and embeds, makes the layer
+modal to assistive technology while it dims, and hands it to a host that paints
+scrims itself across other apps (`Context::hosts_scrims`) as a colour and a
+radius. `Modal`, `Dialog`, `ModalSheet`, `Window` and the command palette place
+one from their `scrim` colour.
+
 Components name a layer by its role with unstyled's `LayerPolicy`, which
 `unstyled::Overlay` maps onto those mechanisms and which the layer stack uses
 to decide dismissal:

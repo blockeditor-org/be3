@@ -5,7 +5,10 @@ use crate::reactive::NodeRef;
 use crate::reactive::OverlayAnchor;
 use crate::reactive::Prop;
 use crate::reactive::component;
-use crate::reactive::{Get, create_memo};
+use crate::reactive::{
+    Get, Set, Signal, create_effect, create_memo, create_signal, on_cleanup, provide_context,
+    use_context,
+};
 use crate::types::Color;
 use crate::types::LayerLevel;
 use crate::types::InertBelow;
@@ -19,8 +22,6 @@ pub fn Overlay(
     anchor: Prop<OverlayAnchor>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
-    #[prop(default = Color::TRANSPARENT)] scrim: Prop<Color>,
-    #[prop(default = 0.0)] scrim_radius: Prop<f32>,
     /// What it makes inert beneath it while open: a mechanism (unstyled's `LayerPolicy` picks
     /// it, with `takes_input`).
     #[prop(default = InertBelow::Everything)]
@@ -50,6 +51,12 @@ pub fn Overlay(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     let open = create_memo(move || open.get());
+    let backdrop = OverlayBackdrop {
+        color: create_signal(Color::TRANSPARENT),
+        radius: create_signal(0.0),
+    };
+    let scrim = Prop::dynamic(move || backdrop.color.get());
+    let scrim_radius = Prop::dynamic(move || backdrop.radius.get());
     crate::core::overlay(
         anchor,
         placement,
@@ -69,7 +76,43 @@ pub fn Overlay(
         on_press_outside,
         on_closed_with_parent,
         open,
-        content,
+        BuildFn::new(move || {
+            provide_context(backdrop);
+            content.call()
+        }),
     )
+}
+
+/// Where a `Backdrop` in an overlay's content hands its colour and radius.
+#[derive(Clone, Copy)]
+struct OverlayBackdrop {
+    color: Signal<Color>,
+    radius: Signal<f32>,
+}
+
+/// The scrim of the overlay it is placed in, around that overlay's content (a dialog's panel):
+/// the overlay lays it beneath its content over what it makes inert, the whole window or the
+/// node it hangs from, rounded by `radius`. It is a marker, not a subtree of its own: the core
+/// keeps the scrim's node, so it covers exactly the blocked region, counts in what the layer
+/// covers for presses and embeds, makes a layer that blocks everything modal to assistive
+/// technology while it dims, and is handed to a host that paints scrims itself across other
+/// apps (`Context::hosts_scrims`) as a colour and a radius. It returns its children.
+#[component]
+pub fn Backdrop(
+    color: Prop<Color>,
+    #[prop(default = 0.0)] radius: Prop<f32>,
+    #[prop(children)] content: crate::reactive::Child,
+) -> NodeId {
+    let backdrop =
+        use_context::<OverlayBackdrop>().expect("a `Backdrop` is placed in an overlay's content");
+    create_effect(move || backdrop.color.set(color.get()));
+    create_effect(move || backdrop.radius.set(radius.get()));
+    on_cleanup(move || {
+        if backdrop.color.is_alive() {
+            backdrop.color.set(Color::TRANSPARENT);
+            backdrop.radius.set(0.0);
+        }
+    });
+    content
 }
 

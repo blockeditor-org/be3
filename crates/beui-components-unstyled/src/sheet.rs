@@ -609,26 +609,31 @@ pub fn ModalSheet(
             anchor=OverlayAnchor::Point(Pos2::ZERO)
             open={open}
             placement=Placement::Edge(LayerEdge::Bottom)
-            scrim={move || scrim.get().scale_alpha(presence.get())}
             policy=LayerPolicy::BlocksAll
             on_dismiss={move |_: Dismiss| on_close.call(())}
-        >||
-            <ModalSheetBody
-                open={shown}
-                rest
-                stops={stops.clone()}
-                fit
-                grows
-                fade
-                style
-                grip={move |handle: SheetGripHandle| grip.call(handle)}
-                panel
-                on_presence={move |at: f32| presence.set(at)}
-                on_close={on_close}
-                on_outside={outside}
-            >
-                {content.call()}
-            </ModalSheetBody>
+        >|| {
+            let stops = stops.clone();
+            view! {
+                <Backdrop color={move || scrim.get().scale_alpha(presence.get())}>
+                    <ModalSheetBody
+                        open={shown}
+                        rest
+                        stops={stops.clone()}
+                        fit
+                        grows
+                        fade
+                        style
+                        grip={move |handle: SheetGripHandle| grip.call(handle)}
+                        panel
+                        on_presence={move |at: f32| presence.set(at)}
+                        on_close={on_close}
+                        on_outside={outside}
+                    >
+                        {content.call()}
+                    </ModalSheetBody>
+                </Backdrop>
+            }
+        }
         </Overlay>
     }
 }

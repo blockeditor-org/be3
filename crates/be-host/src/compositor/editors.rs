@@ -756,7 +756,6 @@ pub(crate) fn PresentingSurface() -> NodeId {
             @node_ref=&overlay
             anchor=OverlayAnchor::Point(Pos2::ZERO)
             placement=Placement::Fill
-            scrim=Color32::BLACK
             open={open}
             on_dismiss={move |reason: Dismiss| {
                 if matches!(reason, Dismiss::Escape | Dismiss::Back) {
@@ -768,6 +767,7 @@ pub(crate) fn PresentingSurface() -> NodeId {
                 }
             }}
         >
+            <beui::primitives::Backdrop color=Color32::BLACK>
             <Layers>
                 <Dynamic value={presenting} fallback=()>|block: Uuid| {
                     provide_context(Nesting::root());
@@ -793,6 +793,7 @@ pub(crate) fn PresentingSurface() -> NodeId {
                     }
                 }</Dynamic>
             </Layers>
+            </beui::primitives::Backdrop>
         </beui::unstyled::Overlay>
     }
 }

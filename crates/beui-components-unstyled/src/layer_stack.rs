@@ -451,8 +451,6 @@ pub fn Overlay(
         beui_view::types::Placement,
     >,
     #[prop(default = None)] bounds: Prop<Option<beui_view::types::Rect>>,
-    #[prop(default = beui_view::types::Color::TRANSPARENT)] scrim: Prop<beui_view::types::Color>,
-    #[prop(default = 0.0)] scrim_radius: Prop<f32>,
     #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
     #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
     #[prop(default = true)] contains_focus: Prop<bool>,
@@ -499,8 +497,6 @@ pub fn Overlay(
             anchor={anchor}
             placement={placement}
             bounds={bounds}
-            scrim={scrim}
-            scrim_radius={scrim_radius}
             inert_below={move || policy.get().inert_below()}
             takes_input={move || policy.get().takes_input()}
             level={level}

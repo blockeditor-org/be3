@@ -1,5 +1,6 @@
 use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
+use beui_view::primitives::Backdrop;
 use beui_view::types::{Dismiss, LayerLevel};
 use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Placement;
@@ -33,12 +34,13 @@ pub fn Modal(
             anchor=OverlayAnchor::Point(Pos2::ZERO)
             open={open}
             placement=Placement::Fill
-            scrim={scrim}
             level={level}
             shown_in={shown_in}
             policy=LayerPolicy::BlocksAll
             on_dismiss={move |_: Dismiss| on_dismiss.call(())}
-            content={move || content.call()}
+            content={move || view! {
+                <Backdrop color={scrim}>{content.call()}</Backdrop>
+            }}
         />
     }
 }
