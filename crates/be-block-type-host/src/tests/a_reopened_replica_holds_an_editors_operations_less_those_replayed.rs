@@ -20,6 +20,7 @@ fn a_reopened_replica_holds_an_editors_operations_less_those_replayed() {
         bytes: sent.encode(),
         at: 0,
         held: None,
+        seq: 0,
     };
     let replay = [
         message(
