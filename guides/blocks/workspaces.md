@@ -133,7 +133,10 @@ The host holds some settings blocks itself (`be_host_stack::hold`). be-host-core
 keeps the outbox of writes not yet written. A kind the host applies implements
 be-host's `local_settings::LocalSettings` and is kept by a `SettingsSync`, which
 wraps a `HeldSettings` with the value last applied; its `apply` answers whether
-the settings may be saved now.
+the settings may be saved now. The stack's instance serves the same through
+`be3:stack`'s `hold-settings`, `held-settings` and `write-settings`
+(be-host-core's `instance::InstanceSettings`), which the root relays to the host
+once it talks to the stack (plans/host_as_platform_adapter.md, 5g).
 
 - `sync_local_settings` hands the input settings to the login session's seat
   (`beui_platform_drm::InputControl`) and nested Wayland clients, and the

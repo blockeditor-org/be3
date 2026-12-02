@@ -1769,6 +1769,7 @@ dependencies = [
  "be-block-client",
  "be-block-content",
  "be-block-graph",
+ "be-block-input",
  "be-block-keys",
  "be-block-protocol",
  "be-host-base",
@@ -1776,6 +1777,7 @@ dependencies = [
  "be-sdk-api",
  "be-wasm-password",
  "be-wasm-root-api",
+ "be-wasm-stack-api",
  "uuid",
 ]
 

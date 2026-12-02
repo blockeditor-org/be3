@@ -607,6 +607,74 @@ pub mod types {
         pub shown: Vec<Notice>,
     }
 
+    /// A kind of settings the host applies itself, which the stack holds a
+    /// block of in each layer (guides/blocks/workspaces.md, "Settings the host
+    /// applies itself").
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum SettingsKind {
+        /// be-block's `DisplaySettings`: the theme, motion, scale and screens.
+        Display,
+        /// be-block-input's `InputSettings`: pointers and keyboards.
+        Input,
+    }
+
+    /// A layer of settings: what every device of the account shares, or what
+    /// this device keeps over it.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum SettingsLayer {
+        EveryDevice,
+        ThisDevice,
+    }
+
+    /// The block of each layer of a kind of settings, none for a layer that
+    /// has none.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SettingsBlocks {
+        pub every_device: Option<BlockId>,
+        pub this_device: Option<BlockId>,
+    }
+
+    /// Each layer's settings as the stack holds them: its block's content
+    /// with the host's writes it does not hold yet over it, each as a
+    /// document's encoding (be-block-model's `Document`) of the kind's type,
+    /// none for a layer with no block. The host layers them itself. The
+    /// object ids in an encoding are made anew each time and mean nothing
+    /// across the protocol: only the settings they hold do.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct LayerSettings {
+        pub every_device: Option<Vec<u8>>,
+        pub this_device: Option<Vec<u8>>,
+    }
+
+    /// A kind of settings as the stack holds it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct HeldLayers {
+        /// Which change of them it is, which the next `held-settings` call
+        /// names as `seen`: never 0.
+        pub generation: u64,
+        /// Each layer's settings, none until every layer's block is read.
+        pub read: Option<LayerSettings>,
+    }
+
+    /// A write the host makes to a layer: the settings it lands on (`base`)
+    /// and those it wants (`wanted`), each a document's encoding of the
+    /// kind's type. What changed from the one to the other is carried into
+    /// whatever the layer holds when it is written, so a setting written there
+    /// meanwhile stays.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SettingsWrite {
+        /// The layer it lands on.
+        pub layer: SettingsLayer,
+        pub base: Vec<u8>,
+        pub wanted: Vec<u8>,
+    }
+
     /// A secret the host hands the person once, as the answer to the command
     /// that made it, never in `core-view`: the root holds it only while it
     /// shows it.
@@ -1055,11 +1123,15 @@ pub mod stack {
     use super::types::CoreSecret;
     use super::types::CoreView;
     use super::types::EditorApp;
+    use super::types::HeldLayers;
     use super::types::OpenedEditor;
     use super::types::PushEndpoint;
     use super::types::RelayedFrames;
     use super::types::SavingState;
     use super::types::SecretCommand;
+    use super::types::SettingsBlocks;
+    use super::types::SettingsKind;
+    use super::types::SettingsWrite;
     use super::types::Shown;
     use super::types::ShownChild;
     use super::types::ShownNotices;
@@ -1169,6 +1241,23 @@ pub mod stack {
         /// first, which the root opens through its host's `open-page` as sign-in pages: answered
         /// once there are some.
         async fn sign_in_pages() -> Vec<String>;
+        /// Holds the blocks of each layer of `kind`, which the host names until the stack keeps
+        /// the sessions and profiles that name them (plans/host_as_platform_adapter.md, 5g): read
+        /// as they change, and the writes on their way to a layer whose block changed let go of.
+        /// The blocks are not otherwise checked: one whose content is not of `kind`'s type is
+        /// never read, so it is sent nothing, and `held-settings` stays unread.
+        async fn hold_settings(kind: SettingsKind, blocks: SettingsBlocks);
+        /// `kind` as the stack holds it, once it differs from the generation `seen`: at once for
+        /// any other generation, such as 0.
+        async fn held_settings(kind: SettingsKind, seen: u64) -> HeldLayers;
+        /// Writes `writes` in order, each to the layer it names, or to the other while only that
+        /// has a block: kept until the layer's block holds them, and sent again over what it
+        /// holds as the stack restarts. Refused whole, writing none, if any write's settings do
+        /// not decode as `kind`'s.
+        async fn write_settings(
+            kind: SettingsKind,
+            writes: Vec<SettingsWrite>,
+        ) -> Result<(), String>;
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it.
         async fn editor_of(shown: Shown) -> Result<EditorApp, String>;
@@ -1263,11 +1352,13 @@ pub use stack::{Account, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
-    MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenedEditor, OpenedIn,
-    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
-    PanMode, PreviewPicture, PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal,
-    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess,
-    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
-    ShownNotification, ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit, ViewSize,
+    DefaultServer, EditorApp, HeldLayers, Invitation, InvitationRow, InvitationState,
+    InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
+    Notice, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, PushEndpoint, PushService,
+    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
+    ServerAccount, SetAside, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite,
+    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
+    ShownNotices, ShownNotification, ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit,
+    ViewSize,
 };

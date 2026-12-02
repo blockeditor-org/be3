@@ -3,16 +3,18 @@
 //! (`/data`) and its type modules spawned through the sandbox it was granted. The editors it opens
 //! in apps the root spawned it serves through `Editors`, which be-host-blocks implements, and
 //! the block stack as the person deals with it (`core`, `ask-core`, `make-secret`) through
-//! `Core`, which be-host-core implements, so crates/be-host-stack-instance, its module, builds
-//! `Stack` with both.
+//! `Core`, and the settings the host applies itself through `Settings`, both of which
+//! be-host-core implements, so crates/be-host-stack-instance, its module, builds `Stack` with
+//! all three.
 
 use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    CoreCommand, CoreSecret, CoreView, EditorApp, Notice, OpenedEditor, PushEndpoint, PushService,
-    RelayedFrames, SavingState, SecretCommand, Shown, ShownChild, ShownNotices, ShownNotification,
-    StartConfig, SyncState, ViewSize, stack::exports as stack,
+    CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, Notice, OpenedEditor, PushEndpoint,
+    PushService, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
+    SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig, SyncState,
+    ViewSize, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -79,6 +81,23 @@ pub trait Core {
     fn dismiss_notice(&mut self, id: u64);
 }
 
+/// The settings the host applies itself, as the stack holds them (`hold-settings`,
+/// `held-settings`, `write-settings`): be-host-core's `HeldSettings` of each kind, which this
+/// crate cannot link. They need no account, so a stack running with no core opened holds them.
+pub trait Settings {
+    /// Holds the blocks of `kind`'s layers (`hold-settings`).
+    fn hold(&mut self, kind: SettingsKind, blocks: SettingsBlocks);
+    /// Writes `writes` to `kind`'s layers (`write-settings`), or none, saying why, if any
+    /// does not decode.
+    fn write(&mut self, kind: SettingsKind, writes: Vec<SettingsWrite>) -> Result<(), String>;
+    /// Takes in what the stack changed: reads the layers' blocks again where they changed, and
+    /// sends each the writes it does not hold yet.
+    fn step(&mut self);
+    /// `kind` as the stack holds it now (`held-settings`), its generation for the instance to
+    /// count: the same bytes for the same settings, so the instance sees only a change.
+    fn held(&self, kind: SettingsKind) -> HeldLayers;
+}
+
 /// Hands over the secret of a `make-secret` call by its id, saying whether it was still waited
 /// for: a secret nobody waits for is dropped, which zeroes it.
 pub type Answer<'a> = dyn FnMut(u64, Option<CoreSecret>) -> bool + 'a;
@@ -119,6 +138,10 @@ struct Served {
     notices: Watch<ShownNotices>,
     /// The generation of be-host-base's notices `notices` last counted.
     notices_seen: std::cell::Cell<Option<u64>>,
+    /// The settings the host applies itself, as the stack holds them.
+    settings: RefCell<Box<dyn Settings>>,
+    /// Each kind of them (`held-settings`), by `kind_slot`.
+    held: [Watch<HeldLayers>; 2],
     /// Opens the core.
     open_core: OpenCore,
     /// The core, once a call needed it.
@@ -173,6 +196,26 @@ impl Generations for ShownNotices {
     }
 }
 
+impl Generations for HeldLayers {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+/// Where each kind of settings is kept among `Served::held`.
+fn kind_slot(kind: SettingsKind) -> usize {
+    match kind {
+        SettingsKind::Display => 0,
+        SettingsKind::Input => 1,
+    }
+}
+
+const KINDS: [SettingsKind; 2] = [SettingsKind::Display, SettingsKind::Input];
+
 impl Generations for CoreView {
     fn generation(&self) -> u64 {
         self.generation
@@ -225,11 +268,17 @@ impl<T: Generations> Watch<T> {
 }
 
 impl Stack {
-    /// Serves `be3:stack`, its editors through `editors` and its core through what `open_core`
-    /// opens.
-    pub fn new(editors: impl Editors + 'static, open_core: OpenCore) -> Self {
+    /// Serves `be3:stack`, its editors through `editors`, the settings the host applies through
+    /// `settings` and its core through what `open_core` opens.
+    pub fn new(
+        editors: impl Editors + 'static,
+        settings: impl Settings + 'static,
+        open_core: OpenCore,
+    ) -> Self {
         Self(Rc::new(Served {
             editors: RefCell::new(Box::new(editors)),
+            settings: RefCell::new(Box::new(settings)),
+            held: [Watch::default(), Watch::default()],
             asks: RefCell::default(),
             relayed: RefCell::default(),
             forwarding: RefCell::default(),
@@ -304,9 +353,22 @@ impl Stack {
         let generation = be_host_base::notices::generation();
         let noticed = self.0.notices_seen.replace(Some(generation)) != Some(generation)
             && self.0.notices.count(notices_now());
+        let held = self.hold();
         let asked = self.ask_editors();
         let relayed = self.relay();
-        saved || shown || noticed || asked || relayed || handed || paged
+        saved || shown || noticed || held || asked || relayed || handed || paged
+    }
+
+    /// Steps the settings the host applies, counting each kind in its watch. Whether it answered
+    /// any.
+    fn hold(&self) -> bool {
+        let mut settings = self.0.settings.borrow_mut();
+        settings.step();
+        let mut answered = false;
+        for kind in KINDS {
+            answered |= self.0.held[kind_slot(kind)].count(settings.held(kind));
+        }
+        answered
     }
 
     /// Asks the editors again for those waiting on the stack to list their block. Whether it
@@ -546,6 +608,24 @@ impl stack::Guest for Stack {
             be_host_base::notices::dismiss(id);
         }
         Box::pin(async {})
+    }
+
+    fn hold_settings(&self, kind: SettingsKind, blocks: SettingsBlocks) -> LocalFuture<()> {
+        self.0.settings.borrow_mut().hold(kind, blocks);
+        Box::pin(async {})
+    }
+
+    fn held_settings(&self, kind: SettingsKind, seen: u64) -> LocalFuture<HeldLayers> {
+        self.0.held[kind_slot(kind)].get(seen, Rc::clone(&self.0))
+    }
+
+    fn write_settings(
+        &self,
+        kind: SettingsKind,
+        writes: Vec<SettingsWrite>,
+    ) -> LocalFuture<Result<(), String>> {
+        let written = self.0.settings.borrow_mut().write(kind, writes);
+        Box::pin(async move { written })
     }
 
     fn push_key(&self) -> LocalFuture<Result<Vec<u8>, String>> {

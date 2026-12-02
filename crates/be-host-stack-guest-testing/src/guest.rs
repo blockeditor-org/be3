@@ -84,6 +84,7 @@ impl Guest for HostStack {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         let stack = be_host_stack::instance::Stack::new(
             be_host_blocks::stack_editors::StackEditors::default(),
+            be_host_core::instance::InstanceSettings::default(),
             Box::new(
                 |data| match std::path::Path::new(data).join(FAKE_CORE).exists() {
                     true => Ok(Box::new(FakeCore::default())),

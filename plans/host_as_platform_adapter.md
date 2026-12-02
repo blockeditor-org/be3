@@ -3555,11 +3555,19 @@ Each step lands on its own.
            in `host_state`, which the seat reads before anyone signs in. A commit now saves the
            settings on the device after sending the writes, not before. `HeldSettings` reads
            and writes its blocks through `LayerBlocks` (`over`; the host's stack by default).
-         - 5f5d3. `be3:stack` serves the held settings (each layer's content and the layered
-           value, a block's document encoding, by kind) and takes the host's writes, the
+         - 5f5d3. Built: `be3:stack` serves the held settings and takes the host's writes, the
            instance answering them; the host names the layer blocks (`hold-settings`) until
            `RootSettings` moves to the stack with the sessions and profiles, which 5g does, so
-           5g removes `hold-settings`.
+           5g removes `hold-settings`. `held-settings(kind, seen)` watches each layer's content
+           (`held-layers`, each a document's encoding of the kind, none until every layer is
+           read), which the host layers itself; `write-settings` takes `LayerWrite`s as
+           `settings-write { layer, base, wanted }`, refusing the whole call if any does not
+           decode. A named block whose content is not of the kind's type is never read, so it
+           is sent nothing. The kind is `settings-kind` (display, input). be-host-stack's `instance::Settings`, which `Stack::new` takes beside
+           `Editors`, needs no account, and be-host-core's `instance::InstanceSettings` holds a
+           `HeldSettings` of each kind over a `ChangeWatch`, encoding them again only when they
+           change, since an encoding's object ids are new each time. The root relays them
+           between the stack and the host from 5g, as it does the notices.
    - 5g. The root spawns the stack: be-root spawns `be-host-stack-instance` at start with its grants and talks
      `be3:stack` to it, telling it of each instance that stopped (`let-go`); `be3:root` loses the
      calls `be3:stack` took; be-host under `--root` runs

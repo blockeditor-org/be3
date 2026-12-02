@@ -9,9 +9,11 @@ license.workspace = true
 # its own, so the block stack's instance links it as be-host does; built as the instance's wasm
 # it has no wgpu or V8 either, which natively come with be-host-stack (through be-wasm-host).
 [dependencies]
+be-block = { path = "../be-block" }
 be-block-client = { path = "../be-block-client" }
 be-block-content = { path = "../be-block-content" }
 be-block-graph = { path = "../be-block-graph" }
+be-block-input = { path = "../be-block-input" }
 be-block-keys = { path = "../be-block-keys" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-host-base = { path = "../be-host-base" }
@@ -19,10 +21,8 @@ be-host-stack = { path = "../be-host-stack" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 uuid = { version = "1", features = ["serde", "v4"] }
-
-[dev-dependencies]
-be-block = { path = "../be-block" }
 
 [lints]
 workspace = true
