@@ -295,6 +295,7 @@ Landed on 2026-11-24:
 - `scroll-copy`: a scroll is copied on the GPU by whole pixels at each presenter's scale, on app, root and DRM surfaces, and painted again where a copy can't match a full repaint.
 - `beui-fuzz`: seeded input fuzzing of beui-demo, with the reactive scope frees it found.
 - `beui-test-diagnostics`: a failed paint check names the node and the nodes it is in; an app's unmap waits for its map in flight before reaching the device, and a failed map leaves the buffer mappable; what a copy of a move takes moves to beui_core::pixels.
+- `test-flakes-search`: be-host-stack tests wait on explicit signals: the compaction test for its note to be sealed and its own parts collected; the replica-export test for its replica to wait on its head's objects.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
