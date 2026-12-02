@@ -48,8 +48,8 @@ use be_block_input::InputSettings;
 use be_block_protocol::{Organization, OrganizationRole};
 use be_host_base::{host, host_state, notices, panic_guard, performance, platform};
 use be_host_core::{
-    Account, Joining, NO_SERVER, OrganizationOperation, StackEvent, StackState, contacts,
-    invitations, members, share_link, workspaces,
+    Account, Joining, OrganizationOperation, StackEvent, StackState, contacts, invitations,
+    members, share_link, workspaces,
 };
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_host_runtime::{BlockOpen, EditorAction};
@@ -813,77 +813,78 @@ enum CopyStage {
 }
 
 /// Does a `UiCommand` that only the block stack's state does, which `HostCore::command`
-/// hands it.
+/// hands it: as a root's `StackState::core_command` does, with the same `StackState` methods.
 fn stack_command(stack: &mut StackState, command: UiCommand) {
     match command {
-        UiCommand::OpenAddAccount => {
-            stack.book.error = None;
-            stack.add_account_open = true;
-            stack.add_account_generation += 1;
-        }
-        UiCommand::CheckLoginNow => stack.book.check_sign_in(),
-        UiCommand::CloseAddAccount => {
-            stack.add_account_open = false;
-            stack.book.cancel_sign_in();
-        }
-        UiCommand::CancelJoin => stack.joining = None,
+        UiCommand::OpenAccount(key) => stack.open_account_by_key(&key, false),
+        UiCommand::ChooseOrganization(key) => stack.open_account_by_key(&key, true),
+        UiCommand::LogOut(key) => stack.log_out(&key),
+        UiCommand::LogOutCurrent => stack.log_out_current(),
+        UiCommand::ConfirmRemoveAccount => stack.confirm_remove_account(),
         UiCommand::CancelRemoveAccount => stack.removing_account = None,
+        UiCommand::SwitchAccount | UiCommand::ManageAccounts => stack.choose_account(),
+        UiCommand::OpenAddAccount => stack.open_add_account(),
+        UiCommand::SubmitAccount(form) => stack.submit_account(form),
+        UiCommand::OpenLoginBrowser => stack.open_login_browser(),
+        UiCommand::CheckLoginNow => stack.book.check_sign_in(),
+        UiCommand::CloseAddAccount => stack.close_add_account(),
+        UiCommand::RetryAccount => stack.retry_account(),
+        UiCommand::ReauthSubmit => stack.begin_reauth_request(),
+        UiCommand::ReauthLogOut => stack.reauth_log_out(),
+        UiCommand::ReauthClose => stack.close_reauth(),
+        UiCommand::ReloadOrganizations => stack.reload_organizations(),
+        UiCommand::OpenOrganization(id) => {
+            stack.open_listed(id);
+        }
+        UiCommand::CreateOrganization(name) => stack.create_organization(name),
+        UiCommand::OpenInvite(text) => stack.open_invite(&text),
+        UiCommand::JoinInvited => stack.join_invited(),
+        UiCommand::CancelJoin => stack.joining = None,
         UiCommand::InviteMember => stack.invite_member(),
         UiCommand::OpenInvitations => stack.invitations.show(),
         UiCommand::CloseInvitations => stack.invitations.close(),
         UiCommand::RevokeInvitation(link) => stack.invitations.revoke(link),
         UiCommand::CloseInvite => stack.invitations.close_invite(),
-        // A local account has no server, so no contacts and no share links.
-        UiCommand::OpenContacts
-        | UiCommand::OpenContactLink(_)
-        | UiCommand::OpenShareLinks
-        | UiCommand::OpenShareLink(_)
-            if stack.account.server == ServerLocation::Local =>
-        {
-            notices::refuse(NO_SERVER.to_owned());
-        }
-        UiCommand::OpenContacts => stack.contacts.show(),
         UiCommand::OpenMembers => stack.members.show(),
         UiCommand::CloseMembers => stack.members.close(),
         UiCommand::SetMemberRole(account, role) => stack.members.set_role(account, role),
         UiCommand::RemoveMember(account) => stack.members.ask_remove(account),
         UiCommand::ConfirmRemoveMember => stack.members.confirm_remove(),
         UiCommand::CancelRemoveMember => stack.members.cancel_remove(),
+        UiCommand::OpenAgents => stack.open_agents(),
+        UiCommand::CloseAgents => stack.close_agents(),
+        UiCommand::CreateAgent(name) => stack.create_agent(name),
+        UiCommand::RemoveAgent(account) => stack.remove_agent(account),
+        // A local account has no server, so no contacts and no share links.
+        UiCommand::OpenContacts
+        | UiCommand::OpenContactLink(_)
+        | UiCommand::OpenShareLinks
+        | UiCommand::OpenShareLink(_)
+            if !stack.has_server() => {}
+        UiCommand::OpenContacts => stack.contacts.show(),
         UiCommand::CloseContacts => stack.contacts.close(),
         UiCommand::NewContactLink => stack.contacts.new_link(),
-        UiCommand::OpenContactLink(text) => stack
-            .contacts
-            .paste(&text, &accounts::link_base(&stack.server_url)),
+        UiCommand::OpenContactLink(text) => stack.open_contact_link(&text),
         UiCommand::AcceptContact => stack.contacts.accept(),
         UiCommand::DeclineContact => stack.contacts.decline(),
-        UiCommand::OpenShareLinks => stack.share_links.show(),
-        UiCommand::CloseShareLinks => stack.share_links.close(),
-        UiCommand::OpenShareLink(text) => stack
-            .share_links
-            .paste(&text, &accounts::link_base(&stack.server_url)),
-        UiCommand::AcceptShareLink => stack.share_links.accept(),
-        UiCommand::DeclineShareLink => stack.share_links.decline(),
         UiCommand::RemoveContact(account) => stack.contacts.ask_remove(account),
         UiCommand::ConfirmRemoveContact => stack.contacts.confirm_remove(),
         UiCommand::CancelRemoveContact => stack.contacts.cancel_remove(),
-        UiCommand::CloseAgents => {
-            stack.agents_open = false;
-            stack.agent_created = None;
-        }
-        UiCommand::CancelLeave => {
-            stack.leaving = None;
-            stack.leave_answers = None;
-            stack.leave_refused = None;
-        }
-        UiCommand::CancelPairing => stack.keys.cancel_pairing(),
+        UiCommand::OpenShareLinks => stack.share_links.show(),
+        UiCommand::CloseShareLinks => stack.share_links.close(),
+        UiCommand::OpenShareLink(text) => stack.open_share_link(&text),
+        UiCommand::AcceptShareLink => stack.share_links.accept(),
+        UiCommand::DeclineShareLink => stack.share_links.decline(),
+        UiCommand::ConfirmLeave(shown) => stack.confirm_leave(shown),
+        UiCommand::CancelLeave => stack.cancel_leave(),
+        UiCommand::ConfirmRecovery(words) => stack.confirm_recovery(&words),
         UiCommand::NewRecoveryPhrase => stack.keys.replace_recovery(),
         UiCommand::CancelRecovery => stack.keys.cancel_replacing(),
-        UiCommand::DismissPairing(from) => {
-            stack.pairing_refused.remove(&from);
-            stack.pairing_answers.remove(&from);
-            be_host_stack::dismiss_pairing(from);
-        }
-
+        UiCommand::UnlockWithPhrase(phrase) => stack.unlock_with_phrase(&phrase),
+        UiCommand::StartPairing => stack.start_pairing(),
+        UiCommand::ApprovePairing(from, code) => stack.approve_pairing(from, code),
+        UiCommand::CancelPairing => stack.keys.cancel_pairing(),
+        UiCommand::DismissPairing(from) => stack.dismiss_pairing(from),
         _ => debug_assert!(false, "HostCore::command does the rest itself"),
     }
 }
@@ -1541,16 +1542,6 @@ impl HostCore {
             token,
         );
         self.hear_stack();
-    }
-
-    fn open_account(&mut self, mut account: Account, choose_organization: bool) {
-        if choose_organization {
-            account.last_organization_id = None;
-            if let Err(error) = self.stack.store.set_last_organization(&account, None) {
-                self.stack.book.error = Some(error.to_string());
-            }
-        }
-        self.switch_account(account);
     }
 
     /// Opens `organization`: the block stack's state opens it, and what the host held for the
@@ -3457,68 +3448,8 @@ impl HostCore {
                     context.close_window();
                 }
             }
-            UiCommand::OpenAccount(key) => {
-                if let Some(account) = self.stack.account_by_key(&key) {
-                    self.open_account(account, false);
-                }
-            }
-            UiCommand::ChooseOrganization(key) => {
-                if let Some(account) = self.stack.account_by_key(&key) {
-                    self.open_account(account, true);
-                }
-            }
-            UiCommand::LogOut(key) => {
-                if let Some(account) = self.stack.account_by_key(&key) {
-                    self.stack.log_out_account(&account);
-                }
-            }
-            UiCommand::SubmitAccount(form) => {
-                if self.stack.book.signing_in().is_none() {
-                    self.stack.begin_account_request(form, None);
-                }
-            }
-            UiCommand::OpenLoginBrowser => {
-                if let Some(browser) = self
-                    .stack
-                    .book
-                    .signing_in()
-                    .and_then(|signing_in| signing_in.browser.as_ref())
-                {
-                    self.stack.book.error = platform::open_browser(&browser.url).err();
-                }
-            }
-            UiCommand::RetryAccount => {
-                self.stack.book.cancel_sign_in();
-                if self.stack.reauth.is_some() {
-                    self.stack.begin_reauth_request();
-                }
-            }
-            UiCommand::ReloadOrganizations => {
-                self.stack.organizations_loaded = false;
-                self.stack.organizations_load_failed = false;
-                self.stack
-                    .begin_organization_request(OrganizationOperation::Load);
-            }
-            UiCommand::OpenOrganization(id) => {
-                if let Some(organization) = self
-                    .stack
-                    .organizations
-                    .iter()
-                    .find(|organization| organization.id == id)
-                    .cloned()
-                {
-                    self.open_organization(organization);
-                }
-            }
             UiCommand::ChooseSession(id) => {
-                if let Some(organization) = self
-                    .stack
-                    .organizations
-                    .iter()
-                    .find(|organization| organization.id == id)
-                    .cloned()
-                {
-                    self.open_organization(organization);
+                if self.stack.open_listed(id) {
                     self.choosing_session = true;
                 }
             }
@@ -3537,45 +3468,6 @@ impl HostCore {
                 self.root_settings.use_profile(self.client_id, profile);
             }
             UiCommand::NewProfile => self.root_settings.new_profile(self.client_id),
-            UiCommand::OpenInvite(text) => self.stack.open_invite(&text),
-            UiCommand::JoinInvited => {
-                if let Some(joining) = &self.stack.joining
-                    && joining.invitation.is_some()
-                {
-                    let code = joining.link.code.clone();
-                    self.stack
-                        .begin_organization_request(OrganizationOperation::Join(code));
-                }
-            }
-            UiCommand::CreateOrganization(name) => {
-                if !name.trim().is_empty() {
-                    self.stack
-                        .begin_organization_request(OrganizationOperation::Create(name));
-                }
-            }
-            UiCommand::SwitchAccount | UiCommand::ManageAccounts => {
-                self.stack.signed_in = false;
-                if let Err(error) = self.stack.store.clear_active_account() {
-                    self.stack.book.error = Some(error.to_string());
-                }
-            }
-            UiCommand::LogOutCurrent => {
-                let account = self.stack.account.clone();
-                self.stack.log_out_account(&account);
-            }
-            UiCommand::ReauthSubmit => self.stack.begin_reauth_request(),
-            UiCommand::ReauthLogOut => {
-                if let Some(account) = self.stack.reauth.take().map(|reauth| reauth.account) {
-                    self.stack.log_out_account(&account);
-                }
-                self.stack.close_reauth();
-            }
-            UiCommand::ReauthClose => self.stack.close_reauth(),
-            UiCommand::ConfirmRemoveAccount => {
-                if let Some(account) = self.stack.removing_account.take() {
-                    self.stack.forget_account(&account);
-                }
-            }
             UiCommand::OpenInspector => self.inspector_requested = Some(true),
             UiCommand::SwitchOrganization => {
                 if be_host_stack::flush() == 0 {
@@ -3637,63 +3529,38 @@ impl HostCore {
             }
             #[cfg(not(target_os = "linux"))]
             UiCommand::LockScreen | UiCommand::Unlock(_) | UiCommand::LockPower(_) => {}
-            UiCommand::OpenAgents => {
-                self.stack.agents_open = true;
-                self.stack.agent_created = None;
-                if self.stack.organization.is_some() {
-                    self.stack
-                        .begin_organization_request(OrganizationOperation::ListAgents);
-                }
-            }
             UiCommand::StopHosting(block) => self.hosts.keep(block, false),
-            UiCommand::CreateAgent(name) => self.stack.create_agent(name),
-            UiCommand::RemoveAgent(account) => self.stack.remove_agent(account),
             UiCommand::Discard => self.discard(context),
             UiCommand::CancelDiscard => self.pending_destructive_action = None,
-            UiCommand::ConfirmLeave(shown) => {
-                if let Some(block) = confirmed_leave(self.stack.leaving, shown)
-                    && self.stack.leave_answers.is_none()
-                {
-                    let (answers, post) = be_host_core::desk().mailbox(StackState::left);
-                    be_host_stack::leave(block, move |left| post.send(left));
-                    self.stack.leave_answers = Some(answers);
-                    self.stack.leave_refused = None;
-                }
-            }
             UiCommand::Debug(command) => debug::command(command),
             UiCommand::ShowPanel(panel) => self.show_panel(panel),
-            UiCommand::ConfirmRecovery(words) => {
-                self.stack.keys.confirm_recovery(
-                    &words,
-                    self.stack.server_url.clone(),
-                    self.stack.account.token.clone(),
-                    self.stack.identity,
-                    StackState::recovery_saved(),
-                );
-            }
-            UiCommand::UnlockWithPhrase(phrase) => {
-                if let Some(secret) = self.stack.keys.unlock_with_phrase(&phrase) {
-                    if let Err(error) = self.stack.store.set_identity(&self.stack.account, secret) {
-                        self.stack.organization_error = Some(error.to_string());
-                    }
-                    self.stack.identity = Some(secret);
-                    if self.stack.organization.is_none() {
-                        self.stack
-                            .begin_organization_request(OrganizationOperation::Load);
-                    }
-                }
-            }
-            UiCommand::StartPairing => self.stack.start_pairing(),
-            UiCommand::ApprovePairing(from, code) => {
-                self.stack.pairing_refused.remove(&from);
-                let (answers, post) =
-                    be_host_core::desk().mailbox(move |stack: &mut StackState, approved| {
-                        stack.pairing_approved(from, approved)
-                    });
-                be_host_stack::approve_pairing(from, code, move |approved| post.send(approved));
-                self.stack.pairing_answers.insert(from, answers);
-            }
-            command @ (UiCommand::OpenAddAccount
+            command @ (UiCommand::OpenAccount(_)
+            | UiCommand::ChooseOrganization(_)
+            | UiCommand::LogOut(_)
+            | UiCommand::SubmitAccount(_)
+            | UiCommand::OpenLoginBrowser
+            | UiCommand::RetryAccount
+            | UiCommand::ReloadOrganizations
+            | UiCommand::OpenOrganization(_)
+            | UiCommand::OpenInvite(_)
+            | UiCommand::JoinInvited
+            | UiCommand::CreateOrganization(_)
+            | UiCommand::SwitchAccount
+            | UiCommand::ManageAccounts
+            | UiCommand::LogOutCurrent
+            | UiCommand::ReauthSubmit
+            | UiCommand::ReauthLogOut
+            | UiCommand::ReauthClose
+            | UiCommand::ConfirmRemoveAccount
+            | UiCommand::OpenAgents
+            | UiCommand::CreateAgent(_)
+            | UiCommand::RemoveAgent(_)
+            | UiCommand::ConfirmLeave(_)
+            | UiCommand::ConfirmRecovery(_)
+            | UiCommand::UnlockWithPhrase(_)
+            | UiCommand::StartPairing
+            | UiCommand::ApprovePairing(..)
+            | UiCommand::OpenAddAccount
             | UiCommand::CheckLoginNow
             | UiCommand::CloseAddAccount
             | UiCommand::CancelJoin
@@ -4245,12 +4112,6 @@ fn ask_to_leave(pending: &mut Option<Uuid>, block: Uuid) {
     if pending.is_none() {
         *pending = Some(block);
     }
-}
-
-/// The block a confirm in the leave dialog leaves: the one it showed, and only while that is
-/// still the one pending.
-fn confirmed_leave(pending: Option<Uuid>, shown: Uuid) -> Option<Uuid> {
-    pending.filter(|pending| *pending == shown)
 }
 
 /// The leave dialog's view of `block`, named from the host's graph.

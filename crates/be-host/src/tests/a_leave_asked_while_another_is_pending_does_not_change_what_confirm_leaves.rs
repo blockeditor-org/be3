@@ -1,4 +1,5 @@
 use super::*;
+use be_host_core::core_command::confirmed_leave;
 
 #[test]
 fn a_leave_asked_while_another_is_pending_does_not_change_what_confirm_leaves() {

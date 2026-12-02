@@ -3436,6 +3436,15 @@ Each step lands on its own.
          (`StackState::core_command`, handing back those only the host does), which
          `stack_command` and `HostCore::command` share; root/block_stack.rs keeps the host's
          part.
+         - Built: `core_view.rs` and `core_command.rs` in be-host-core. `core_view` fills all
+           but the host's parts (`sessions`, `discarding`, `failure`, `hosting`, `showing`,
+           `about`, `can_close`), which root/block_stack.rs's `view` adds; the areas of
+           contacts, invitations, members and share links are their state's `root_area`.
+           `StackState::waits_for` is the screen `HostCore::view` shows too. `core_command`
+           hands back the host's commands (sessions and profiles, the theme, the discards it
+           asks about, hosting, restarting, closing, the inspector), which root/block_stack.rs's
+           `host_command` turns into `UiCommand`s; the stack's own are `StackState` methods
+           that `stack_command` calls as well.
        - 5f4c. The stack's instance answers `core`, `ask-core` and `make-secret` from
          be-host-core's `StackState`, handed in as `Editors` is (be-host-stack cannot link
          be-host-core), in place of its `accounts::Book`.
