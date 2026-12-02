@@ -8,6 +8,9 @@ use std::{
 use serde::Deserialize;
 pub use serde::{Serialize, de::DeserializeOwned};
 
+/// A protocol defined in Rust, carried in be-wasm-schema's format (be-wasm-interface).
+pub use be_wasm_interface::interface;
+
 pub mod guest;
 
 pub mod local;
