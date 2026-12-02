@@ -8,8 +8,6 @@ use be_host_stack::SharePreview;
 use be_host_stack::invite_link::InviteLink;
 use uuid::Uuid;
 
-use crate::ui::ShareLinkView;
-
 enum Reply {
     Previewed(InviteCode, Result<Option<SharePreview>, String>),
     /// The share link an invitation carries, read once its contact link made the contact.
@@ -17,17 +15,19 @@ enum Reply {
     Opened(Result<SharePreview, String>),
 }
 
+/// A share link being opened, as the block stack's state deals with it. The host shows it
+/// (`stack_views::share_links`).
 pub(crate) struct ShareLinks {
-    open: bool,
-    offered: Option<(InviteCode, SharePreview)>,
-    opened: Option<SharePreview>,
+    pub(crate) open: bool,
+    pub(crate) offered: Option<(InviteCode, SharePreview)>,
+    pub(crate) opened: Option<SharePreview>,
     /// The organization a link just opened is in, until the host looks whether it is the one
     /// open (`take_elsewhere`).
     landed: Option<Uuid>,
     /// A link from the address bar, opened once the account is ready.
     waiting: Option<String>,
-    busy: bool,
-    error: Option<String>,
+    pub(crate) busy: bool,
+    pub(crate) error: Option<String>,
     replies: (Mailbox, Post<Reply>),
 }
 
@@ -163,103 +163,6 @@ impl ShareLinks {
                 self.opened = Some(opened);
             }
             Reply::Previewed(_, Err(error)) | Reply::Opened(Err(error)) => self.error = Some(error),
-        }
-    }
-
-    pub(crate) fn view(&self) -> Option<ShareLinkView> {
-        if !self.open {
-            return None;
-        }
-        Some(ShareLinkView {
-            offer: self.offered.as_ref().map(|(_, preview)| offered(preview)),
-            opened: self.opened.as_ref().map(|opened| {
-                format!(
-                    "{} is open to you: you find it under Shared with me in {}.",
-                    named(opened),
-                    organization(opened)
-                )
-            }),
-            busy: self.busy,
-            error: self.error.clone(),
-        })
-    }
-}
-
-/// The most of a block's name the dialog shows: the name is its maker's word, sealed with the
-/// link's code, so it is shown as text on one line and cut short.
-const MAX_NAME_CHARS: usize = 60;
-
-fn named(preview: &SharePreview) -> String {
-    let words: Vec<&str> = preview
-        .name
-        .split(|character: char| character.is_whitespace() || character.is_control())
-        .filter(|word| !word.is_empty())
-        .collect();
-    let name: String = words
-        .join(" ")
-        .chars()
-        .filter(|character| !character.is_control())
-        .collect();
-    match name.chars().count() {
-        0 => "The block".to_owned(),
-        count if count > MAX_NAME_CHARS => format!(
-            "“{}…”",
-            name.chars().take(MAX_NAME_CHARS).collect::<String>()
-        ),
-        _ => format!("“{name}”"),
-    }
-}
-
-fn organization(preview: &SharePreview) -> String {
-    match preview.organization_name.trim().is_empty() {
-        true => "its organization".to_owned(),
-        false => preview.organization_name.clone(),
-    }
-}
-
-/// What the person is asked before opening a link: what it shares, where, what it lets them
-/// do, and whether they join the organization as a guest.
-fn offered(preview: &SharePreview) -> String {
-    let can = match preview.access {
-        be_block_graph::Access::Edit => "view and edit it",
-        be_block_graph::Access::Join => "join it while someone hosts it",
-        _ => "view it",
-    };
-    let guest = match preview.guest {
-        true => format!(
-            " You will join {} as a guest: you see only what links share with you there.",
-            organization(preview)
-        ),
-        false => String::new(),
-    };
-    format!(
-        "Open {} in {}? You can {can}.{guest}",
-        named(preview),
-        organization(preview)
-    )
-}
-
-/// What a root guest is shown (`be3:root`'s `core-view`; root/block_stack.rs).
-#[cfg(not(target_os = "android"))]
-impl ShareLinks {
-    /// The share link opened as a root shows it, whether or not the host's own dialog is open:
-    /// the block's name as its maker gave it, which the root shows as plain text alone.
-    pub(crate) fn root_area(&self) -> be_wasm_root_api::ShareLinksArea {
-        let preview = |preview: &SharePreview| be_wasm_root_api::SharePreview {
-            name: preview.name.clone(),
-            organization: preview.organization_name.clone(),
-            access: match preview.access {
-                be_block_graph::Access::Edit => be_wasm_root_api::ShareAccess::Edit,
-                be_block_graph::Access::Join => be_wasm_root_api::ShareAccess::Join,
-                _ => be_wasm_root_api::ShareAccess::View,
-            },
-            guest: preview.guest,
-        };
-        be_wasm_root_api::ShareLinksArea {
-            offered: self.offered.as_ref().map(|(_, offered)| preview(offered)),
-            opened: self.opened.as_ref().map(preview),
-            busy: self.busy,
-            error: self.error.clone(),
         }
     }
 }
