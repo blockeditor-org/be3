@@ -21,20 +21,129 @@ struct AccountRow
   6 current
   7 organizations
 
+struct AgentCredentials
+  1 name
+  2 bundle
+  3 proxy_bundle
+  4 proxy_header
+
+struct AgentRow
+  1 account
+  2 name
+
+struct AgentsArea
+  1 listed
+  2 agents
+  3 busy
+  4 error
+
 struct BrowserSignIn
   1 url
   2 code
+
+struct ContactCard
+  1 name
+  2 email
+
+enum ContactMismatch
+  1 Older
+  2 Unreadable
+
+struct ContactRow
+  1 account
+  2 name
+  3 email
+  4 verified
+  5 mismatch
+
+struct ContactsArea
+  1 contacts
+  2 offered
+  3 connected
+  4 busy
+  5 error
 
 enum CoreCommand
   1 AddAccount
   2 CheckSignIn
   3 CancelSignIn
+  4 RestoreUnsent
+  5 DiscardUnsent
+  6 OpenAccount
+  7 ChooseOrganization
+  8 ForgetAccount
+  9 SwitchAccount
+  10 ReloadOrganizations
+  11 OpenOrganization
+  12 CreateOrganization
+  13 OpenInvitation
+  14 JoinInvited
+  15 CancelJoin
+  16 Reauthenticate
+  17 ListInvitations
+  18 RevokeInvitation
+  19 ListMembers
+  20 SetMemberRole
+  21 RemoveMember
+  22 ListAgents
+  23 RemoveAgent
+  24 OpenContactLink
+  25 AcceptContact
+  26 ForgetContactLink
+  27 RemoveContact
+  28 OpenShareLink
+  29 AcceptShareLink
+  30 ForgetShareLink
+  31 ConfirmLeave
+  32 CancelLeave
+  33 ConfirmRecovery
+  34 NewRecoveryPhrase
+  35 CancelRecovery
+  36 UnlockWithPhrase
+  37 CancelPairing
+  38 ApprovePairing
+
+enum CoreSecret
+  1 Link
+  2 Agent
+  3 Phrase
+  4 Code
 
 struct CoreView
   1 generation
   2 accounts
   3 signing_in
   4 account_error
+  5 unsent
+  6 waits_for
+  7 organizations
+  8 reauthenticating
+  9 invitations
+  10 members
+  11 agents
+  12 contacts
+  13 share_links
+  14 leaving
+  15 recovery
+  16 unlock
+  17 pairing
+  18 organization
+  19 company
+  20 local
+  21 administrator
+  22 escrow_warning
+  23 default_server
+
+enum CoreWait
+  1 Account
+  2 Organization
+  3 Recovery
+  4 Unlock
+
+struct DefaultServer
+  1 name
+  2 url
+  3 gateway_required
 
 struct EditorApp
   1 app
@@ -45,6 +154,63 @@ struct EditorApp
   6 pan_and_zoom
   7 pan
   8 hosts_windows
+
+struct Invitation
+  1 organization
+  2 inviter
+  3 problem
+  4 can_join
+
+struct InvitationRow
+  1 id
+  2 state
+  3 inviter
+  4 accepter
+  5 created
+  6 opened
+  7 expires
+  8 ended
+  9 has_link
+
+enum InvitationState
+  1 Waiting
+  2 Opened
+  3 Accepted
+  4 Expired
+  5 Revoked
+
+struct InvitationsArea
+  1 listed
+  2 rows
+  3 busy
+  4 error
+
+struct Leaving
+  1 block
+  2 name
+  3 within
+  4 busy
+  5 refused
+
+enum MemberRole
+  1 Administrator
+  2 Editor
+  3 Guest
+
+struct MemberRow
+  1 account
+  2 name
+  3 email
+  4 role
+  5 me
+  6 agent
+  7 unsigned
+
+struct MembersArea
+  1 listed
+  2 members
+  3 busy
+  4 error
 
 enum NewAccount
   1 Local
@@ -59,6 +225,30 @@ struct OpenedIn
   1 instance
   2 editor
 
+struct OrganizationRow
+  1 id
+  2 name
+
+struct OrganizationsArea
+  1 listed
+  2 joining
+  3 busy
+  4 error
+
+enum OrganizationsListed
+  1 Loading
+  2 Loaded
+  3 Failed
+
+struct PairingApproval
+  1 id
+  2 code
+
+struct PairingRequest
+  1 id
+  2 device
+  3 refused
+
 enum PanMode
   1 TwoFinger
   2 None
@@ -68,9 +258,33 @@ struct PreviewPicture
   1 surface
   2 image
 
+struct Reauthenticating
+  1 key
+  2 name
+  3 busy
+  4 error
+
+struct RecoveryArea
+  1 words
+  2 checked
+  3 replacing
+  4 busy
+  5 error
+
+enum Refusal
+  1 OverQuota
+  2 Invalid
+  3 Policy
+  4 NotPermitted
+  5 Unexplained
+
 struct RelayedFrames
   1 instance
   2 frames
+
+struct RoleChange
+  1 account
+  2 role
 
 struct SavingState
   1 generation
@@ -79,9 +293,40 @@ struct SavingState
   4 unsent
   5 sync
 
+enum SecretCommand
+  1 InviteMember
+  2 InvitationLink
+  3 CreateAgent
+  4 ContactLink
+  5 RecoveryPhrase
+  6 PairingCode
+
 struct ServerAccount
   1 url
   2 gateway
+
+enum SetAside
+  1 Refused
+  2 KeyOutdated
+  3 Withheld
+  4 Misplaced
+
+enum ShareAccess
+  1 View
+  2 Edit
+  3 Join
+
+struct ShareLinksArea
+  1 offered
+  2 opened
+  3 busy
+  4 error
+
+struct SharePreview
+  1 name
+  2 organization
+  3 access
+  4 guest
 
 enum Shown
   1 Block
@@ -146,6 +391,12 @@ struct StackForwardArgs
 
 struct StackForwardedArgs
 
+struct StackLetGoArgs
+  1 instance
+
+struct StackMakeSecretArgs
+  1 command
+
 struct StackOpenEditorArgs
   1 instance
   2 shown
@@ -197,6 +448,18 @@ enum SyncState
   4 Offline
   5 Failed
 
+struct UnlockArea
+  1 account
+  2 pairing
+  3 error
+
+struct UnsentEdit
+  1 block
+  2 name
+  3 offerable
+  4 aside
+  5 kept_edits
+
 struct ViewSize
   1 width
   2 height
@@ -218,3 +481,5 @@ interface stack
   14 show_panel
   15 assign_size
   16 dock
+  17 make_secret
+  18 let_go

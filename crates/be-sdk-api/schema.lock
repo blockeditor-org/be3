@@ -1121,6 +1121,7 @@ struct HostServicesListDataArgs
 
 struct HostServicesListRevisionsArgs
   1 block
+  2 since
 
 struct HostServicesListShareLinksArgs
   1 block
@@ -1780,6 +1781,7 @@ struct PresentedFrame
   1 sequence
   2 damage
   3 painted
+  4 loading
 
 struct PressClaim
   1 modifiers
@@ -1842,6 +1844,12 @@ struct Revision
   1 commit
   2 time
   3 current
+
+struct RevisionsPage
+  1 sequence
+  2 whole
+  3 revisions
+  4 removed
 
 enum Role
   1 Unknown
