@@ -9,7 +9,8 @@ use be_host_base::host_state::{HostStateStore, SavedAccount, ServerLocation};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    CoreCommand, CoreView, NewAccount, SavingState, StartConfig, SyncState, guest::exports::stack,
+    CoreCommand, CoreView, EditorApp, NewAccount, OpenedEditor, RelayedFrames, SavingState, Shown,
+    ShownChild, StartConfig, SyncState, ViewSize, guest::exports::stack,
 };
 use uuid::Uuid;
 
@@ -297,7 +298,56 @@ impl stack::Guest for Stack {
         self.ask(command);
         Box::pin(async {})
     }
+
+    fn editor_of(&self, _: Shown) -> LocalFuture<Result<EditorApp, String>> {
+        Box::pin(async { Err(SERVES_NO_EDITORS.to_owned()) })
+    }
+
+    fn open_editor(&self, _: u64, _: Shown) -> LocalFuture<Result<OpenedEditor, String>> {
+        Box::pin(async { Err(SERVES_NO_EDITORS.to_owned()) })
+    }
+
+    fn tell_shell(&self, _: u64, _: u64, _: Vec<u8>) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
+
+    fn close_editor(&self, _: u64, _: u64) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
+
+    fn forward(&self, _: u64, _: Vec<Vec<u8>>) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
+
+    fn forwarded(&self) -> LocalFuture<Vec<RelayedFrames>> {
+        // It opens no editors, so it never has frames for one.
+        Box::pin(std::future::pending())
+    }
+
+    fn show_children(&self, _: u64, _: u64, _: u64, _: Vec<ShownChild>) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
+
+    fn tell_editor(&self, _: u64, _: u64, _: Vec<u8>) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
+
+    fn show_panel(&self, _: u64, _: u64, _: Vec<u8>) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
+
+    fn assign_size(&self, _: u64, _: u64, _: ViewSize) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
+
+    fn dock(&self, _: u64, _: u64, _: Vec<u8>) -> LocalFuture<()> {
+        Box::pin(async {})
+    }
 }
+
+/// Why the stack opens no editor yet: `Forwarded` serves them here from 5e2d
+/// (plans/host_as_platform_adapter.md).
+const SERVES_NO_EDITORS: &str = "the block stack serves no editors yet";
 
 /// Starts the stack `config` names, handing it the apps staged on this device.
 fn start(config: StartConfig) {
