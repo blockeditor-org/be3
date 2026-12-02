@@ -23,6 +23,7 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
                 phone: false,
                 held: None,
                 presents_late: false,
+                clock_stopped: false,
             },
             Instant::now() + PATIENT,
         )
@@ -56,6 +57,7 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
             phone: false,
             held: None,
             presents_late: false,
+            clock_stopped: false,
         },
         Instant::now() + PATIENT,
     )
@@ -84,6 +86,7 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
             phone: false,
             held: None,
             presents_late: false,
+            clock_stopped: false,
         },
         Instant::now() + PATIENT,
     )

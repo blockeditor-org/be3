@@ -696,6 +696,12 @@ layout and its present, as a present that misses its frame's deadline does
 A driven host can also hold one app back (`drive hold APP`, `host::holds`): `Runtime::take_in`
 keeps everything the app sends (`withheld`), shows none of its frames, and `busy` counts the app
 settled, until the hold ends and the next poll hears it all, after `late`.
+A root does both for its own apps (`frame-request.presents-late`, `frame-request.held`). While
+the driven host's clock is stopped (`frame-request.clock-stopped`), a root also keeps what an
+app sends after the frame it asked of it was answered (its answers relayed through the host,
+the work it goes on with) until its next frame starts, which takes it in first (be-sdk-root's
+`State::deferred`): under `drive step on` the host settles every app between frames, so that
+lands in the same frame however soon the app's thread sent it.
 
 A view its app has not reported a frame of yet (a dock tab's body, mounted
 again each time its tab is shown) is filled with the backdrop its instance

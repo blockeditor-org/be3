@@ -16,6 +16,7 @@ fn a_root_paints_its_own_surface_with_beui_in_the_hosts_fonts() {
             phone: false,
             held: None,
             presents_late: false,
+            clock_stopped: false,
         },
         Instant::now() + PATIENT,
     )

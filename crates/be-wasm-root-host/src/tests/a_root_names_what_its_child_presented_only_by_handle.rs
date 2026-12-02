@@ -15,6 +15,7 @@ fn a_root_names_what_its_child_presented_only_by_handle() {
                 phone: false,
                 held: None,
                 presents_late: false,
+                clock_stopped: false,
             },
             Instant::now() + PATIENT,
         )
