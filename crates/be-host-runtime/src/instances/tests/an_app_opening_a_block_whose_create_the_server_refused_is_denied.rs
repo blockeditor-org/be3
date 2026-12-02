@@ -65,7 +65,7 @@ fn an_app_opening_a_block_whose_create_the_server_refused_is_denied() {
     let Outcome::Ok(bytes) = answered else {
         panic!("the opening failed as a call: {answered:?}");
     };
-    let answer: Result<(), Failure> = be_sdk_api::ops::decode(&bytes).expect("an answer decodes");
+    let answer: Result<(), Failure> = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(&bytes).expect("an answer decodes");
     assert_eq!(
         answer,
         Err(Failure::Denied),
