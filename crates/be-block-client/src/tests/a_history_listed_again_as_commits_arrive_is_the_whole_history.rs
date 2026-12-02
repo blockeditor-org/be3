@@ -25,8 +25,7 @@ async fn a_history_listed_again_as_commits_arrive_is_the_whole_history() {
     let mut commits = Vec::new();
     let mut head = None;
     for word in ["one", "two", "three", "four"] {
-        let Ok(Saved::Published(commit)) = peer.save(note, &TextBlock::of(word), head).await
-        else {
+        let Ok(Saved::Published(commit)) = peer.save(note, &TextBlock::of(word), head).await else {
             panic!("a local commit was not final");
         };
         head = Some(commit);

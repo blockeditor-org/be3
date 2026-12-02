@@ -26,10 +26,7 @@ async fn a_held_history_lists_a_commit_fetched_after_a_listing_missed_it() {
         );
         if moves_on {
             commits.extend(saved_from(&peer, note, Some(commits[2]), &["four"]).await);
-            assert_eq!(
-                listed(&peer, note).await,
-                marked(&commits[2..], commits[3])
-            );
+            assert_eq!(listed(&peer, note).await, marked(&commits[2..], commits[3]));
         }
         let head = *commits.last().unwrap();
         store.put(&bytes).unwrap();
