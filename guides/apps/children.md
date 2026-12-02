@@ -47,10 +47,10 @@ the rule going forward (below).
 Under the root (plans/host_as_platform_adapter.md, 4g7b3) the root shows an
 embedded editor's children, not be-host's compositor. be-sdk-root's `Children`
 reads each view's placements from the app's layout commits
-(`Embedded::placed`), settling them as a frame starts and again once the apps
-it awaited answered, before it draws, so a child shows where it is placed in
-the frame its placer placed it in, as be-host lays out again with its apps'
-answers (be-root's `session_frame`), and shows each block child placed to run its editor as
+(`Embedded::placed`). It settles them as a frame starts, and again once the
+apps it awaited answered, before it draws (be-root's `session_frame`), so a
+child shows where it is placed in the frame that placed it, as be-host lays out
+again with its apps' answers. It shows each block child placed to run its editor as
 that block's editor, which the host opens and serves as it does the root's
 other editors (`be3:root`'s `host.open-editor`, and `host.close-editor` once no
 place shows it). Each staged app runs once for every child, holding every
