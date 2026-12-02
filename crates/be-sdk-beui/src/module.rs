@@ -149,6 +149,9 @@ impl beui::native::Program for ModuleProgram {
         self.views = Some(views);
     }
 
+    /// What the app's document shows out of bounds. Every view and window an app shows is in
+    /// that one document (`Module::document`); an app that kept a second document (in a worker,
+    /// say) would have its out-of-bounds content unchecked by drive until this asks it too.
     fn overflows(&self) -> Vec<(WindowId, String)> {
         self.module
             .document
