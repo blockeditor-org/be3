@@ -18,7 +18,7 @@ fn a_guest_stream_tells_a_finished_end_from_a_canceled_one() {
                 ends.borrow_mut().push((taken, items.failed()));
             });
         }
-        guest::Serve::Done(Outcome::returned(&()))
+        guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
     }));
     let mut host = Connection::new(Side::Host);
     host.start(None, method_id("test#run"), encode(&()));
@@ -40,8 +40,8 @@ fn a_guest_stream_tells_a_finished_end_from_a_canceled_one() {
         panic!("the guest opened two streams, not {streams:?}");
     };
     let (finished, canceled) = (
-        Producer::<u32>::new(finished),
-        Producer::<u32>::new(canceled),
+        Producer::<u32, wire::Plain>::new(finished),
+        Producer::<u32, wire::Plain>::new(canceled),
     );
     finished.send(&mut host, &1).unwrap();
     canceled.send(&mut host, &2).unwrap();

@@ -449,7 +449,7 @@ struct State {
     epochs: BTreeMap<ReplicaId, u64>,
     now: u64,
     wake: Option<u64>,
-    sleep: Option<Pending<(), be_sdk_type_api::ops::wire::Schema>>,
+    sleep: Option<Pending<(), be_sdk_type_api::Wire>>,
     /// The soonest of the replicas' timers that keep a block in step, as last told the host.
     in_step: Option<u64>,
     waiting: BTreeMap<RequestId, (ReplicaId, Sender<Answer>)>,

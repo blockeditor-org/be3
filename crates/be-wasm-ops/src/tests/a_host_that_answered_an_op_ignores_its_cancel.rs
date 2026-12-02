@@ -10,7 +10,7 @@ fn a_host_that_answered_an_op_ignores_its_cancel() {
         events(&mut host).as_slice(),
         [Incoming::Started(_)]
     ));
-    host.complete(op, Outcome::returned(&()));
+    host.complete(op, Outcome::returned_as::<wire::Plain, _>(&()));
     guest.cancel(op);
     deliver(&mut guest, &mut host);
     assert_eq!(
@@ -23,7 +23,7 @@ fn a_host_that_answered_an_op_ignores_its_cancel() {
         events(&mut guest),
         vec![Incoming::Completed {
             op,
-            outcome: Outcome::returned(&()),
+            outcome: Outcome::returned_as::<wire::Plain, _>(&()),
         }]
     );
 }

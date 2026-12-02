@@ -800,7 +800,7 @@ impl Server {
             for (settled, _) in served.settling {
                 connection.complete(settled, Outcome::Err(OpError::Canceled));
             }
-            connection.complete(op, Outcome::returned(&()));
+            connection.complete(op, Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(&()));
             return true;
         }
         for served in self.instances.values_mut() {

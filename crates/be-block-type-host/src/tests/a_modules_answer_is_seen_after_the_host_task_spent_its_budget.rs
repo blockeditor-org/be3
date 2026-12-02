@@ -17,7 +17,7 @@ fn a_modules_answer_is_seen_after_the_host_task_spent_its_budget() {
         );
         let (answer, mut answered) = tokio::sync::oneshot::channel();
         answer
-            .send(Outcome::returned(&()))
+            .send(Outcome::returned_as::<be_sdk_type_api::Wire, _>(&()))
             .expect("the waiter is held");
         assert!(
             crate::replicas::answer_in(&mut answered).is_some(),

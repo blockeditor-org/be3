@@ -111,7 +111,7 @@ impl Guest for Capable {
                     let slept =
                         be_wasm_ops::guest::with_parent(started.op, || timers::sleep_until(0));
                     Serve::Later(Box::pin(async move {
-                        Outcome::returned(&format!("{:?}", slept.await))
+                        Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(&format!("{:?}", slept.await))
                     }))
                 }
                 _ => Serve::Done(Outcome::Err(OpError::Unsupported)),

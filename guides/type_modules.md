@@ -34,20 +34,20 @@ metadata, `Root`, blobs, settings kinds' `Layered`) and never on
 heavier dependencies, such as the search index's. What a type needs that
 only be-block has moves to be-block-content, or out of the type.
 
-## Operations and WIT
+## Operations
 
-The apps' and type modules' protocols are `#[interface]` modules in Rust; the GPU and
-the network protocol are still written as WIT. Neither has a component model underneath:
-guests ride the pure-guest ABI (guides/app_libraries.md, The raw app
-interface) and the WIT only decides how each function travels
-(decisions/guest_calls_are_async_ops_except_local_ones.md):
+The apps' and type modules' protocols are `#[interface]` modules in Rust (be-wasm-interface's
+crate docs give their rules); the GPU and the network protocol are still written as WIT.
+Neither has a component model underneath: guests ride the pure-guest ABI
+(guides/app_libraries.md, The raw app interface), and how a function is declared only decides
+how it travels (decisions/guest_calls_are_async_ops_except_local_ones.md):
 
-- An `async func`, a `stream<T>` or a resource is an *op* of the be-wasm-ops
-  kernel: postcard arguments in a frame, answered later by whoever holds the
-  other `Connection`, and cancelable.
-- A plain `func` returns into the caller synchronously, which only a host on
-  the guest's own thread can answer, so it is allowed only in a `local`
-  interface (the GPU); the generator refuses it anywhere else.
+- An `async fn`, a `fn` returning `Stream<T>` or a `#[resource]` (in WIT, an `async func`,
+  a `stream<T>` or a resource) is an *op* of the be-wasm-ops kernel: arguments in a frame,
+  answered later by whoever holds the other `Connection`, and cancelable.
+- A plain WIT `func` returns into the caller synchronously, which only a host on the
+  guest's own thread can answer, so it is allowed only in a `local` interface (the GPU);
+  the generator refuses it anywhere else.
 
 ### The kernel
 
@@ -55,8 +55,11 @@ interface) and the WIT only decides how each function travels
 `Yield`, `Complete`, `Cancel`, `Credit`). Every op ends with exactly one
 `Complete`, also after a `Cancel`, which is only a request: the callee answers
 `Canceled` or the real result. An op started under a parent is canceled when
-the parent ends. Frames are postcard with a length prefix, stable only within
-one source tree.
+the parent ends. A frame is a postcard envelope with a length prefix, stable only within one
+source tree; what it carries (arguments, an answer, a stream's items) is in be-wasm-schema's
+format on an `#[interface]` protocol, and postcard on a WIT one. Every site names that
+encoding (`Reply<T, S>`, `Ticket<T, S>`, `Outcome::decode_as`): be-sdk-type-api exports
+`Wire` and its `Reply`, `Ticket` and `Outlets` with it.
 
 Streams are back-pressured by a window of items and bytes; out of credit the
 producer's send answers `WouldBlock` and the producer keeps the item. A host
@@ -73,7 +76,8 @@ and is detached.
 
 ### The generator
 
-`crates/be-wasm-ops-bindgen` is a proc macro over `wit-parser`
+This and the traps below are for the protocols still written as WIT (the GPU, the network
+protocol). `crates/be-wasm-ops-bindgen` is a proc macro over `wit-parser`
 (`generate!({ path, world, ... })`). It reads `path` at `CARGO_MANIFEST_DIR`,
 so the WIT files are buck `resources`, and another crate's package is a
 `foreign_resources` entry named in `deps` (guides/buck2.md); see

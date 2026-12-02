@@ -25,7 +25,7 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
             std::future::pending::<()>().await;
             drop(unread);
         });
-        guest::Serve::Done(Outcome::returned(&()))
+        guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
     }));
     let mut host = Connection::new(Side::Host);
     host.start(None, method_id("test#run"), encode(&()));
@@ -52,7 +52,7 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
     let secret = SENTINEL.to_vec();
     assert!(
         !frees_the_sentinel_unzeroed(|| {
-            host.complete(first, Outcome::returned(&secret));
+            host.complete(first, Outcome::returned_as::<wire::Plain, _>(&secret));
             executor.step(host.take_outbound(), &mut outbound).unwrap();
         }),
         "the answer is zeroed once framed, and once decoded"
@@ -64,14 +64,14 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
     };
     assert!(
         !frees_the_sentinel_unzeroed(|| {
-            host.complete(dropped, Outcome::returned(&secret));
+            host.complete(dropped, Outcome::returned_as::<wire::Plain, _>(&secret));
             executor.step(host.take_outbound(), &mut outbound).unwrap();
         }),
         "an answer to a call already dropped is zeroed"
     );
     assert!(
         !frees_the_sentinel_unzeroed(|| {
-            host.complete(second, Outcome::returned(&secret));
+            host.complete(second, Outcome::returned_as::<wire::Plain, _>(&secret));
             executor.step(host.take_outbound(), &mut outbound).unwrap();
             drop(executor);
         }),

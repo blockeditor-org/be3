@@ -257,27 +257,15 @@ impl fmt::Display for OpError {
 impl std::error::Error for OpError {}
 
 impl Outcome {
-    pub fn returned<T: Serialize>(value: &T) -> Self {
-        Outcome::Ok(encode(value).into())
-    }
-
     /// `value` as the answer of a call whose answers travel as `S` encodes them, as its
     /// `Reply<T, S>` would send it.
     pub fn returned_as<S: wire::Encode<T>, T>(value: &T) -> Self {
         Outcome::Ok(wire::encode::<S, T>(value).into())
     }
 
-    /// The answer, decoded; its bytes are zeroed as they drop, whether or not they decoded, so
-    /// a secret lives on only in what it was decoded into.
-    pub fn decode<T: DeserializeOwned>(self) -> Result<T, OpError> {
-        match self {
-            Outcome::Ok(bytes) => decode(&bytes).ok_or(OpError::Unsupported),
-            Outcome::Err(error) => Err(error),
-        }
-    }
-
     /// The answer, as a call whose answers travel as `S` encodes them, as its `Ticket<T, S>`
-    /// would decode it, zeroed as `decode` zeroes it.
+    /// would decode it. Its bytes are zeroed as they drop, whether or not they decoded, so a
+    /// secret lives on only in what it was decoded into.
     pub fn decode_as<S: wire::Decode<T>, T>(self) -> Result<T, OpError> {
         match self {
             Outcome::Ok(bytes) => wire::decode::<S, T>(&bytes).ok_or(OpError::Unsupported),
@@ -846,7 +834,7 @@ impl Connection {
     }
 }
 
-pub struct Ticket<T, S = wire::Plain> {
+pub struct Ticket<T, S> {
     op: OpId,
     value: PhantomData<fn() -> (T, S)>,
 }
@@ -885,7 +873,7 @@ impl<T, S: wire::Decode<T>> Ticket<T, S> {
 }
 
 #[must_use = "an op stays open until its reply is sent; dropping the reply answers it with `OpError::Unanswered`"]
-pub struct Reply<T, S = wire::Plain> {
+pub struct Reply<T, S> {
     op: OpId,
     abandoned: Option<Abandoned>,
     value: PhantomData<fn(T, S)>,
@@ -950,7 +938,7 @@ impl<T, S> Drop for Reply<T, S> {
     }
 }
 
-pub struct Producer<T, S = wire::Plain> {
+pub struct Producer<T, S> {
     op: OpId,
     item: PhantomData<fn(T, S)>,
 }
@@ -986,7 +974,7 @@ impl<T, S> Producer<T, S> {
     }
 
     pub fn finish(self, connection: &mut Connection) {
-        connection.complete(self.op, Outcome::returned(&()));
+        connection.complete(self.op, Outcome::returned_as::<wire::Plain, _>(&()));
     }
 
     pub fn fail(self, connection: &mut Connection, error: OpError) {
@@ -1016,7 +1004,7 @@ struct Outlet<K> {
 }
 
 /// Streams of one kind of item, routed by `K`, whose items travel as `S` encodes them.
-pub struct Outlets<K, S = wire::Plain> {
+pub struct Outlets<K, S> {
     outlets: HashMap<OpId, Outlet<K>>,
     behind_bytes: usize,
     max_behind_bytes: usize,
@@ -1130,7 +1118,7 @@ impl<K, S> Outlets<K, S> {
         let outcome = match (error, outlet.behind.is_empty()) {
             (Some(error), _) => Outcome::Err(error),
             (None, false) => Outcome::Err(OpError::Canceled),
-            (None, true) => Outcome::returned(&()),
+            (None, true) => Outcome::returned_as::<wire::Plain, _>(&()),
         };
         connection.complete(op, outcome);
         Some(outlet.route)

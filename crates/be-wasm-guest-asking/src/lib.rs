@@ -40,7 +40,7 @@ impl Guest for Asking {
             };
             let asked = be_wasm_ops::guest::call::<String, Plain, _>(NAME_OF, &name);
             Serve::Later(Box::pin(async move {
-                Outcome::returned(&match asked.await {
+                Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(&match asked.await {
                     Ok(full) => format!("{GREETING}{full}"),
                     Err(error) => format!("{UNANSWERED}{error:?}"),
                 })

@@ -10,14 +10,12 @@ use be_sdk_type_guest::api::{
     Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, PublishOutcome,
     Recipients, Resume, SessionState, SessionTag,
     host::embed::Call,
-    ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Outlets, Side, guest::Executor, wire},
+    Outlets,
+    ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Side, guest::Executor, wire},
     replicas::embed::{self as replicas, Replica},
 };
 
-/// A call's answer, which travels as be-sdk-type-api's protocol encodes it.
-type Reply<T, S = wire::Schema> = be_sdk_type_guest::api::ops::Reply<T, S>;
-/// An answer awaited, which travels as be-sdk-type-api's protocol encodes it.
-type Ticket<T, S = wire::Schema> = be_sdk_type_guest::api::ops::Ticket<T, S>;
+use be_sdk_type_guest::api::Reply;
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, ToEditor};
 use be_sdk_type_guest::holds::{Holds, This, Took};
 use be_sdk_type_guest::{Module, Registration};
@@ -145,7 +143,7 @@ struct Inner {
     module: Module,
     executor: Executor,
     host: Connection,
-    clock: Outlets<(), wire::Schema>,
+    clock: Outlets<()>,
     sleeping: Vec<Reply<()>>,
     /// Whether the server holds appends to signed logs back (`hold_appends`), as one not
     /// reached yet, and those it holds: each block, entry id, bytes and what goes along.
@@ -732,7 +730,7 @@ impl Inner {
 
     fn ask<T, E: wire::Decode<T>>(
         &mut self,
-        call: impl FnOnce(&mut Connection) -> Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_guest::api::ops::Ticket<T, E>,
     ) -> Option<T> {
         let ticket = call(&mut self.host);
         self.run();

@@ -27,9 +27,8 @@ use be_sdk_type_api::ops::Connection;
 use be_sdk_type_api::ops::Incoming;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
-use be_sdk_type_api::ops::Outlets;
-/// A call's answer, which travels as be-sdk-type-api's protocol encodes it.
-type Reply<T, S = be_sdk_type_api::ops::wire::Schema> = be_sdk_type_api::ops::Reply<T, S>;
+use be_sdk_type_api::Outlets;
+use be_sdk_type_api::Reply;
 use be_sdk_type_api::ops::Side;
 use be_sdk_type_api::ops::guest::Executor;
 use uuid::Uuid;
@@ -599,9 +598,9 @@ struct Device {
     module: Option<Module>,
     executor: Option<Executor>,
     host: Connection,
-    clock: Option<Outlets<(), be_sdk_type_api::ops::wire::Schema>>,
+    clock: Option<Outlets<()>>,
     replica: Option<Replica>,
-    sleeping: Vec<(u64, Reply<(), be_sdk_type_api::ops::wire::Schema>)>,
+    sleeping: Vec<(u64, Reply<()>)>,
     tag: SessionTag,
     status: Status,
     history: (bool, bool),

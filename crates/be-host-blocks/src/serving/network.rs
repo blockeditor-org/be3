@@ -216,7 +216,7 @@ impl Serving {
             }
             if fetching.ended && fetching.items.is_empty() {
                 fetching.body = None;
-                finished.push((body, Outcome::returned(&())));
+                finished.push((body, Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&())));
             }
         }
         finished

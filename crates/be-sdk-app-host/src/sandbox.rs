@@ -72,7 +72,7 @@ impl Stopped {
         if !self.instances.remove(&op) {
             return false;
         }
-        connection.complete(op, Outcome::returned(&()));
+        connection.complete(op, Outcome::returned_as::<be_sdk_api::ops::wire::Plain, _>(&()));
         true
     }
 }

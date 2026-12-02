@@ -7,6 +7,15 @@ pub use be_wasm_ops::{self as ops, FrameError, OpError, OpId, decode_frame, enco
 use serde::{Deserialize, Serialize};
 pub use uuid::Uuid;
 
+/// How this protocol's arguments, answers and items travel: be-wasm-schema's format.
+pub type Wire = ops::wire::Schema;
+/// A call's answer on this protocol, which its host gives.
+pub type Reply<T> = ops::Reply<T, Wire>;
+/// An answer on this protocol, awaited.
+pub type Ticket<T> = ops::Ticket<T, Wire>;
+/// Streams of this protocol's items, routed by `K`.
+pub type Outlets<K> = ops::Outlets<K, Wire>;
+
 /// The shapes a host and a type module share.
 pub mod types {
     use be_wasm_schema::Schema;
@@ -24,33 +33,6 @@ pub mod types {
 
     /// An editor attached to a replica, numbered by the host.
     pub type EditorId = u64;
-
-    /// A metadata entry, keyed by the uuid of its kind.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct Entry {
-        pub key: uuid::Uuid,
-        pub value: Vec<u8>,
-    }
-
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct ResumeMerge {
-        pub base: Option<be_block_commit::CommitId>,
-        pub ours: be_block_commit::CommitId,
-        pub theirs: be_block_commit::CommitId,
-    }
-
-    /// A remote head that seals this session's order through `through`, made
-    /// on the replica's local head.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct ResumeSealed {
-        pub commit: be_block_commit::CommitId,
-        pub through: u64,
-        /// The run of the order it seals (`status.restarts`).
-        pub restarts: u64,
-    }
 
     /// The plain form a type has outside the host.
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
@@ -862,10 +844,10 @@ impl Loaded {
                     return None;
                 }
                 let child = rebuild(parts, at, depth + 1)?;
-                at = child.range().end;
+                at = child.start.checked_add(child.reference.length())?;
                 children.push(child);
             }
-            if !children.is_empty() && at != start + reference.length() {
+            if !children.is_empty() && Some(at) != start.checked_add(reference.length()) {
                 return None;
             }
             Some(be_block_store::LoadedPart {

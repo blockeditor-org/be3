@@ -141,7 +141,7 @@ impl Workers {
         }
         for running in self.running.values_mut() {
             for op in running.settling.drain(..) {
-                connection.complete(op, Outcome::returned(&()));
+                connection.complete(op, Outcome::returned_as::<be_sdk_api::ops::wire::Plain, _>(&()));
             }
         }
     }
@@ -156,7 +156,7 @@ impl Workers {
             for settled in running.settling {
                 connection.complete(settled, Outcome::Err(OpError::Canceled));
             }
-            connection.complete(op, Outcome::returned(&()));
+            connection.complete(op, Outcome::returned_as::<be_sdk_api::ops::wire::Plain, _>(&()));
             return true;
         }
         for running in self.running.values_mut() {
@@ -201,7 +201,7 @@ impl be_sdk_app_host::sandbox::Sandbox for Shared {
                 connection.complete(op, outcome);
             }
             for settled in running.settling {
-                connection.complete(settled, Outcome::returned(&()));
+                connection.complete(settled, Outcome::returned_as::<be_sdk_api::ops::wire::Plain, _>(&()));
             }
         }
     }

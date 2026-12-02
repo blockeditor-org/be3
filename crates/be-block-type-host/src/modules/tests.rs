@@ -14,7 +14,6 @@ mod a_module_that_says_hello_while_another_is_asked_is_still_registered;
 mod a_sleep_until_a_moment_a_held_clock_reached_ends_on_the_next_pass;
 mod every_module_that_registers_kinds_tells_the_host;
 
-
 fn types(content_type: Uuid) -> Vec<TypeInfo> {
     vec![TypeInfo {
         content_type,
@@ -54,7 +53,7 @@ impl Answering {
             };
             let method = started.method;
             let outcome = if method == be_sdk_type_api::replicas::__args::REPLICAS_START {
-                Outcome::returned_as::<be_sdk_type_api::ops::wire::Schema, _>(&types(self.content_type))
+                Outcome::returned_as::<be_sdk_type_api::Wire, _>(&types(self.content_type))
             } else {
                 Outcome::Err(OpError::Unsupported)
             };
@@ -145,7 +144,7 @@ impl Sleeper {
         self.answering.connection.start(
             None,
             be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL,
-            be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostSleepUntilArgs { at }),
+            be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(&be_sdk_type_api::host::__args::HostSleepUntilArgs { at }),
         )
     }
 }
@@ -173,7 +172,7 @@ impl Guest for Sleeper {
             match event {
                 Incoming::Started(started) if started.method == be_sdk_type_api::replicas::__args::REPLICAS_START => {
                     let connection = &mut self.answering.connection;
-                    connection.complete(started.op, Outcome::returned_as::<be_sdk_type_api::ops::wire::Schema, _>(&types(FIRST)));
+                    connection.complete(started.op, Outcome::returned_as::<be_sdk_type_api::Wire, _>(&types(FIRST)));
                 }
                 Incoming::Completed { op, .. } if Some(op) == self.sleep => {
                     self.sleep = Some(self.sleep_until(u64::MAX));
@@ -227,12 +226,12 @@ impl Guest for Ticked {
         while let Some(event) = connection.next_event() {
             match event {
                 Incoming::Started(started) if started.method == be_sdk_type_api::replicas::__args::REPLICAS_START => {
-                    connection.complete(started.op, Outcome::returned_as::<be_sdk_type_api::ops::wire::Schema, _>(&types(FIRST)));
+                    connection.complete(started.op, Outcome::returned_as::<be_sdk_type_api::Wire, _>(&types(FIRST)));
                 }
                 Incoming::Yielded { op, item } if Some(op) == self.clock => {
                     connection.credit(op, 1, item.len() as u64);
                     let now: u64 =
-                        be_sdk_type_api::ops::wire::decode::<be_sdk_type_api::ops::wire::Schema, _>(&item)
+                        be_sdk_type_api::ops::wire::decode::<be_sdk_type_api::Wire, _>(&item)
                             .unwrap();
                     self.told = Some(now);
                     ticks.push(now);
@@ -243,7 +242,7 @@ impl Guest for Ticked {
         }
         if self.steps == 1 {
             self.clock =
-                Some(connection.start(None, be_sdk_type_api::host::__args::HOST_CLOCK, be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostClockArgs {})));
+                Some(connection.start(None, be_sdk_type_api::host::__args::HOST_CLOCK, be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(&be_sdk_type_api::host::__args::HostClockArgs {})));
             self.waker.wake();
         } else if self.sleep.is_none()
             && let Some(at) = self.told
@@ -251,14 +250,14 @@ impl Guest for Ticked {
             self.sleep = Some(connection.start(
                 None,
                 be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL,
-                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostSleepUntilArgs { at }),
+                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(&be_sdk_type_api::host::__args::HostSleepUntilArgs { at }),
             ));
         }
         if woke {
             let _ = connection.start(
                 None,
                 be_sdk_type_api::host::__args::HOST_ERROR,
-                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostErrorArgs {
+                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(&be_sdk_type_api::host::__args::HostErrorArgs {
                     message: format!("{ticks:?}"),
                 }),
             );

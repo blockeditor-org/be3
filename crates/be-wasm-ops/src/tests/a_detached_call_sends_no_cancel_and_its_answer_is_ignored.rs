@@ -16,7 +16,7 @@ fn a_detached_call_sends_no_cancel_and_its_answer_is_ignored() {
     let [Incoming::Started(noted)] = received.as_slice() else {
         panic!("the host heard the call and nothing else, got {received:?}");
     };
-    host.complete(noted.op, Outcome::returned(&()));
+    host.complete(noted.op, Outcome::returned_as::<wire::Plain, _>(&()));
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     assert!(
         outbound.is_empty(),

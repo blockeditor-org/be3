@@ -14,7 +14,7 @@ fn a_guest_stream_grants_credit_as_it_takes_items() {
                 taken.borrow_mut().push(item);
             }
         });
-        guest::Serve::Done(Outcome::returned(&()))
+        guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
     }));
     let mut host = Connection::new(Side::Host);
     host.start(None, method_id("test#run"), encode(&()));
@@ -29,7 +29,7 @@ fn a_guest_stream_grants_credit_as_it_takes_items() {
     else {
         panic!("the guest opened no stream");
     };
-    let producer = Producer::<u32>::new(started.op);
+    let producer = Producer::<u32, wire::Plain>::new(started.op);
     let sent = STREAM_WINDOW * 3;
     let mut next = 0;
     let mut credited = 0;

@@ -526,7 +526,7 @@ pub(crate) struct Client {
     pub(crate) pushes: mpsc::Receiver<Push>,
     late: mpsc::UnboundedSender<Late>,
     pub(crate) lates: mpsc::UnboundedReceiver<Late>,
-    outlets: Outlets<()>,
+    outlets: Outlets<(), be_wasm_ops::wire::Plain>,
     following: Following,
     /// The storage usage last read or told, and whether a task follows the payer's.
     storage: Option<AccountStorage>,

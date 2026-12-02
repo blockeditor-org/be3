@@ -30,10 +30,6 @@ enum Endpoint
   2 Editor
   3 Host
 
-struct Entry
-  1 key
-  2 value
-
 enum Failure
   1 UnknownType
   2 Malformed
@@ -332,16 +328,6 @@ struct ReplicasUnreadArgs
   3 place
   4 log
   5 account
-
-struct ResumeMerge
-  1 base
-  2 ours
-  3 theirs
-
-struct ResumeSealed
-  1 commit
-  2 through
-  3 restarts
 
 struct SealedHead
   1 commit
