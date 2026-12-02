@@ -919,6 +919,12 @@ impl<G: Inline> Core<G> {
         self.unstepped || !self.relaying.is_empty()
     }
 
+    /// Whether the host sent the root something since it was last stepped (a relay, an answer
+    /// to one of its calls), which a step would take in now.
+    fn owes_host_step(&self) -> bool {
+        self.owes_step() || self.connection.has_outbound()
+    }
+
     /// How the root answered the display questions since the last call, oldest first.
     fn take_display_answers(&mut self) -> Vec<(u64, bool)> {
         std::mem::take(&mut self.display_answers)

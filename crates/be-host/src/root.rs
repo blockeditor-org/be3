@@ -106,6 +106,19 @@ use window::Surfaces;
 /// The id what the root shows has in the accessibility tree, `#root` to drive.
 pub(crate) const SHOWN: &str = "root";
 
+/// The most times one host frame steps the root (`RootShell::frame`): its frame, then again while
+/// serving it left the root answers to take in, so an app that answers every answer with another
+/// call cannot hold the frame.
+#[cfg(not(target_arch = "wasm32"))]
+const ROOT_PASSES: usize = 3;
+
+/// Whether one host frame steps the root again after `passes` passes, at `now`: while serving
+/// left it answers to take in (`owes`), up to `ROOT_PASSES` and before the frame's `deadline`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn another_root_pass(owes: bool, passes: usize, now: Instant, deadline: Instant) -> bool {
+    owes && passes < ROOT_PASSES && now < deadline
+}
+
 /// The root a host runs when it names no other: be-root, by its manifest's id
 /// (crates/be-root/manifest.json).
 pub(crate) const BE_ROOT: &str = "be3.root";
@@ -418,9 +431,33 @@ impl RootShell {
             presents_late: context.presents_late(),
         };
         #[cfg(not(target_arch = "wasm32"))]
-        let done = {
+        {
             let started = since(Instant::now());
-            let done = root.frame(request, deadline);
+            let mut passes = 0;
+            let mut until = deadline;
+            loop {
+                let Some(root) = &mut self.root else {
+                    return;
+                };
+                let done = match root.frame(request.clone(), until) {
+                    Ok(done) => done,
+                    Err(why) => return self.stopped(&why),
+                };
+                self.served(context, time, area, done);
+                passes += 1;
+                // What the host answered the root's apps in serving this pass (a call's answer,
+                // a relayed frame) is stepped through the root again in this host frame, so it
+                // reaches its app now rather than a frame later, and the app's own answer to it
+                // can follow in the next frame instead of the one after. Never waiting on an app:
+                // the pass takes only what already arrived (its deadline has passed), and passes
+                // stop at ROOT_PASSES or the frame's deadline. Only the last pass's layer list is
+                // shown: each pass's `served` replaces what the window draws.
+                let owes = self.root.as_ref().is_some_and(Root::owes_host_step);
+                if !another_root_pass(owes, passes, Instant::now(), deadline) {
+                    break;
+                }
+                until = Instant::now();
+            }
             // The root's frame is the wait on its apps; what follows until the window's frame is
             // prepared is the host's own, which the clock measures to place the next deadline.
             let ended = since(Instant::now());
@@ -429,8 +466,7 @@ impl RootShell {
                 ended,
                 ended > deadline.saturating_duration_since(origin),
             );
-            done
-        };
+        }
         // On the page the root is stepped as far as it goes and answers once its children did,
         // which may be after this frame: what it answered then is shown from the next, which
         // its answer wakes the host for. A frame it is still drawing is left to finish.
@@ -448,11 +484,11 @@ impl RootShell {
             self.next = None;
             return;
         };
-        let done = match done {
-            Ok(done) => done,
-            Err(why) => return self.stopped(&why),
-        };
-        self.served(context, time, area, done);
+        #[cfg(target_arch = "wasm32")]
+        match done {
+            Ok(done) => self.served(context, time, area, done),
+            Err(why) => self.stopped(&why),
+        }
     }
 
     /// Serves what the root's frame `done` asked of the host, and shows its layer list.

@@ -320,7 +320,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (decisions/a_root_links_beui_as_an_app_does.md); each host frame hands it the
   window's input as the platform delivered it, in points and with its time,
   which beui's document never hears (`Program::input`), asks it for a frame
-  by the deadline its own UI keeps (`FrameClock`) and draws each
+  by the deadline its own UI keeps (`FrameClock`), and again in the same host frame while
+  serving it left answers for its apps (`Root::owes_host_step`; up to `ROOT_PASSES`, never
+  waiting on an app), so an app's call is answered in the frame it asked and draws each
   `Surface::Screen` of its list from the texture `Root::surface` resolves, and
   each `Surface::Root` from `Root::own_surface`, as `compose::quad` places it,
   with the window's plain background where the root draws nothing; what the
