@@ -38,6 +38,9 @@ pub struct ScreenTelling {
     pub presence: bool,
     /// Whether one of its views presents.
     pub presenting: bool,
+    /// Whether a root serves it, whose screen requests it asks of the app itself: its view goes
+    /// as an event (`editor-event.view-changed`), not with screens be-host asks for.
+    pub forwarded: bool,
 }
 
 impl Serving {
@@ -110,6 +113,7 @@ impl Serving {
                     screen_statuses: screen.screen_statuses,
                     presence: screen.presence,
                     presenting: screen.presenting,
+                    forwarded: screen.forwarded,
                 },
                 &mut channel_news,
                 &mut opened,

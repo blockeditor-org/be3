@@ -389,6 +389,11 @@ impl Serving {
         }
     }
 
+    /// Where the host last placed `instance`'s view (`set_view`).
+    pub fn view(&self, instance: EditorInstanceId) -> Option<EditorView> {
+        self.blocks.get(&instance)?.state.view
+    }
+
     /// The size `instance` was last told it has.
     pub fn assigned_size(&self, instance: EditorInstanceId) -> Option<Vec2> {
         self.blocks.get(&instance)?.state.reported_size
