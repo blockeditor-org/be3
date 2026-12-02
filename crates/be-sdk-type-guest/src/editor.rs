@@ -242,6 +242,8 @@ pub enum ToEditor {
         id: u64,
         cancelled: bool,
     },
+    /// The replica took none of a `FromEditor::EditToward` the editor sent, and says why.
+    EditRefused(String),
 }
 
 mod range_result {

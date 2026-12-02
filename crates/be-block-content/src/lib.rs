@@ -284,11 +284,13 @@ pub trait LiveEdit: BlockContent {
         None
     }
 
-    /// The operations that make `base` into `wanted`, as a person editing the content as a
-    /// whole state would have made them (a value changed by hand in the debug view): none for a
-    /// type that cannot say, which refuses such an edit.
-    fn operations_toward(base: &Self, wanted: &Self) -> Option<Vec<Self::Op>> {
-        let _ = (base, wanted);
+    /// The operations that make `live`, the content as it is, take what a person changed from
+    /// `base` to `wanted`, editing the content as a whole state (a value changed by hand in the
+    /// debug view, from a state read some time ago): what changed since `base` stays, and
+    /// `base` and `wanted`, decoded afresh, name no positions `live` holds. None for a type that
+    /// cannot say, which refuses such an edit.
+    fn operations_toward(live: &Self, base: &Self, wanted: &Self) -> Option<Vec<Self::Op>> {
+        let _ = (live, base, wanted);
         None
     }
 

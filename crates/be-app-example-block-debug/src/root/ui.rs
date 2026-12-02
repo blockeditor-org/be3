@@ -66,6 +66,16 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
             editing.set(Some(path));
         }
     };
+    // Why the last value typed was not taken: it could not be written where it was typed, or
+    // the block's type refused the edit (`Editor::edit_refused`). Shown until dismissed or
+    // another value is typed.
+    let failed = create_signal(None::<String>);
+    let refused = editor.edit_refused();
+    create_effect(move || {
+        if let Some(why) = refused.get() {
+            failed.set(Some(format!("That change was not made: {why}.")));
+        }
+    });
     // The value typed goes to the block as an edit of the type's own (`edit_content_toward`),
     // so undo and sync take it as any other.
     let commit = move |(path, typed): (String, String)| {
@@ -81,8 +91,14 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 _ => None,
             })
         });
-        if let Some((base, wanted)) = edited {
-            editor.host().edit_content_toward(base, wanted);
+        match edited {
+            Some((base, wanted)) => {
+                failed.set(None);
+                editor.host().edit_content_toward(base, wanted);
+            }
+            None => failed.set(Some(
+                "That change was not made: the content no longer holds that value.".to_owned(),
+            )),
         }
     };
     // The block's first child, in an editor of its own: a block is never placed inside itself.
@@ -118,6 +134,11 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 id="block-debug.warning"
                 dismiss_label="Edit anyway"
                 on_dismiss={move || unlocked.set(true)}
+            />
+            <Banner
+                message={failed}
+                id="block-debug.refused"
+                on_dismiss={move || failed.set(None)}
             />
             <Show value={hinted}>
                 <Frame padding={Padding::symmetric(PADDING, Space::Xs)}>
