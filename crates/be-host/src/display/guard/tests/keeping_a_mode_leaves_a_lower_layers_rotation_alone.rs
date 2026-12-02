@@ -14,13 +14,12 @@ fn keeping_a_mode_leaves_a_lower_layers_rotation_alone() {
         every_device: Some(DisplaySettings::default()),
         this_device: None,
     };
-    let kept = written(Landing::of(layers), &changes).into_iter().fold(
-        DisplaySettings::default(),
-        |own, (layer, write)| {
+    let kept = written(Landing::new(Some(layers), Default::default()), &changes)
+        .into_iter()
+        .fold(DisplaySettings::default(), |own, (layer, write)| {
             assert_eq!(layer, SettingsLayer::EveryDevice);
             edited(&own, &[write.edit_over(&own).expect("the write is made")])
-        },
-    );
+        });
 
     assert_eq!(kept.mode(MONITOR), Some(fast()));
     assert_eq!(

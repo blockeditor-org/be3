@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn a_layer_block_a_notice_names_is_read_again() {
     let (every, this) = (Uuid::new_v4(), Uuid::new_v4());
-    let mut sync = SettingsSync::<DisplaySettings>::default();
+    let mut sync = HeldSettings::<DisplaySettings>::default();
     sync.set_layers(Layers {
         every_device: Some(every),
         this_device: Some(this),

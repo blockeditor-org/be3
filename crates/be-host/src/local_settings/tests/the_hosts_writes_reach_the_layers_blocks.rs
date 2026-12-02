@@ -12,24 +12,21 @@ fn the_hosts_writes_reach_the_layers_blocks() {
     let (every, this) = (Uuid::new_v4(), Uuid::new_v4());
     let mut turned = Document::new(&DisplaySettings::default());
     turned.apply(&DisplaySettings::default().set_rotation(MONITOR, Some(Rotation::Clockwise90)));
-    let blocks = Blocks::with([
-        (every, turned.root()),
-        (this, DisplaySettings::default()),
-    ]);
+    let blocks = Blocks::with([(every, turned.root()), (this, DisplaySettings::default())]);
     let layers = Layers {
         every_device: Some(every),
         this_device: Some(this),
     };
 
     let mut sync = SettingsSync::<DisplaySettings> {
-        stack: Box::new(blocks.clone()),
+        held: HeldSettings::over(blocks.clone()),
         ..SettingsSync::default()
     };
     sync.set_layers(layers);
     sync.sync(&store.store);
-    let write = sync
-        .landing()
-        .write(SettingsLayer::ThisDevice, |own| own.set_mode(MONITOR, Some(SLOW)));
+    let write = sync.landing().write(SettingsLayer::ThisDevice, |own| {
+        own.set_mode(MONITOR, Some(SLOW))
+    });
     sync.commit(&store.store, vec![write]);
     assert_eq!(
         blocks.held(this).mode(MONITOR),
@@ -41,7 +38,11 @@ fn the_hosts_writes_reach_the_layers_blocks() {
         None,
         "it leaves the rotation this device inherits in the layer under it"
     );
-    assert_eq!(blocks.held(every), turned.root(), "the layer under it is left alone");
+    assert_eq!(
+        blocks.held(every),
+        turned.root(),
+        "the layer under it is left alone"
+    );
 
     // Another device turns the screen in this device's block.
     let turn = blocks
@@ -69,9 +70,8 @@ fn the_hosts_writes_reach_the_layers_blocks() {
     fast.apply(&turned.root().set_mode(MONITOR, Some(FAST)));
     let blocks = Blocks::with([(this, fast.root())]);
     let mut sync = SettingsSync::<DisplaySettings> {
-        stack: Box::new(blocks.clone()),
+        held: HeldSettings::over(blocks.clone()),
         applied: Some(fast.root()),
-        ..SettingsSync::default()
     };
     sync.set_layers(Layers {
         every_device: None,
@@ -94,4 +94,33 @@ fn the_hosts_writes_reach_the_layers_blocks() {
         "over what the block held"
     );
     assert_eq!(sync.layers().own(SettingsLayer::ThisDevice), held);
+
+    // With no block for this device's layer (no device profile), a this-device write made
+    // before the layers are read lands on every device's, as it would once they are.
+    let blocks = Blocks::with([(every, turned.root())]);
+    let mut sync = SettingsSync::<DisplaySettings> {
+        held: HeldSettings::over(blocks.clone()),
+        ..SettingsSync::default()
+    };
+    sync.set_layers(Layers {
+        every_device: Some(every),
+        this_device: None,
+    });
+    let write = sync.landing().write(SettingsLayer::ThisDevice, |own| {
+        own.set_mode(MONITOR, Some(SLOW))
+    });
+    sync.commit(&store.store, vec![write]);
+    sync.sync(&store.store);
+    let held = blocks.held(every);
+    assert_eq!(
+        held.mode(MONITOR),
+        Some(SLOW),
+        "the write reaches every device's block"
+    );
+    assert_eq!(held.rotation(MONITOR), Rotation::Clockwise90);
+    assert_eq!(
+        sync.applied().map(|applied| applied.mode(MONITOR)),
+        Some(Some(SLOW)),
+        "and reading the layers keeps it applied"
+    );
 }

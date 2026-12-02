@@ -1,21 +1,19 @@
 use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc};
 
+use be_block_content::LiveEdit;
+use uuid::Uuid;
+
 use be_block::DisplaySettings;
 use be_block::display_settings::DisplayMode;
 
 use super::*;
 use crate::display::{self, Screen};
 
-mod a_committed_mode_keeps_the_rotation_of_the_layer_under_it;
 mod a_display_mode_is_saved_only_once_it_is_kept;
-mod a_layer_block_a_notice_names_is_read_again;
-mod a_local_setting_edited_across_a_stack_restart_is_written;
 mod a_mode_reverted_with_nothing_read_leaves_no_entry;
 mod a_reverted_display_mode_is_never_saved;
 mod a_theme_cycled_back_with_nothing_read_is_unset_again;
-mod an_edit_sent_again_keeps_a_rotation_written_over_it;
 mod the_hosts_writes_reach_the_layers_blocks;
-mod edits_written_to_the_block_cover_its_content_until_it_holds_them;
 
 const MONITOR: &str = "DEL|U2723QE|1234";
 const SLOW: DisplayMode = DisplayMode {
@@ -73,11 +71,6 @@ fn showing(mode: DisplayMode) -> DisplaySettings {
     document.root()
 }
 
-/// Writes the slow mode over `base`, as the host writes a mode to a layer holding `base`.
-fn slow_mode(base: &DisplaySettings) -> LayerWrite<DisplaySettings> {
-    LayerWrite::editing(base, &base.set_mode(MONITOR, Some(SLOW)))
-}
-
 /// Layer blocks a test keeps: each block's content and revision, the operations sent to it
 /// applied as the stack would, so a test sees what the host's writes did to its blocks.
 #[derive(Clone, Default)]
@@ -113,7 +106,7 @@ impl Blocks {
     }
 }
 
-impl LayerBlocks for Blocks {
+impl be_host_core::held_settings::LayerBlocks for Blocks {
     fn hold(&mut self, _: Uuid, _: Uuid) {}
 
     fn content(&self, block: Uuid) -> Option<be_host_stack::Content> {

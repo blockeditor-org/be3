@@ -20,7 +20,7 @@ fn reverting_a_synced_mode_keeps_the_fallback_on_this_device() {
         every_device: Some(saved(Some(small()))),
         this_device: Some(DisplaySettings::default()),
     };
-    let written = written(Landing::of(layers), &changes);
+    let written = written(Landing::new(Some(layers), Default::default()), &changes);
     assert_eq!(written.len(), 1);
     assert_eq!(
         written[0].0,
