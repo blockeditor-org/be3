@@ -75,15 +75,15 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     );
     // Shown three times its pixels (mid-zoom), the surface pixel around the caret is three
     // points wide in the window.
-    let zoomed = |serials| {
+    let zoomed = |scale: f32, serials| {
         let mut zoomed = layer(1, 0.0, 1000.0);
-        zoomed.transform.xx = 3.0;
-        zoomed.transform.yy = 3.0;
+        zoomed.transform.xx = scale;
+        zoomed.transform.yy = scale;
         vec![(zoomed, serials)]
     };
     let damage = changed_area(
-        &zoomed((7, 6, None)),
-        &zoomed((8, 7, Some(vec![caret]))),
+        &zoomed(3.0, (7, 6, None)),
+        &zoomed(3.0, (8, 7, Some(vec![caret]))),
         change,
     )
     .expect("the same layers");
@@ -91,6 +91,19 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         damage.bounds(),
         Rect::from_min_max(pos2(896.0, 116.0), pos2(910.0, 172.0)),
         "the caret's ghost is redrawn where a zoomed surface pixel blends it"
+    );
+    // At a fractional scale its edges fall between the window's pixels, which the point around
+    // it covers.
+    let damage = changed_area(
+        &zoomed(1.5, (7, 6, None)),
+        &zoomed(1.5, (8, 7, Some(vec![caret]))),
+        change,
+    )
+    .expect("the same layers");
+    assert_eq!(
+        damage.bounds(),
+        Rect::from_min_max(pos2(447.5, 57.5), pos2(455.5, 86.5)),
+        "at 1.5 times, the caret's surface pixel and a point around it"
     );
     let skipped = vec![
         (layer(1, 0.0, 1000.0), (9, 8, Some(vec![caret]))),

@@ -783,7 +783,8 @@ painted: the host's gpu makes a canvas that is resized textures in 256-pixel
 steps larger than it and keeps them while it resizes within them
 (`be_wasm_gpu_host`'s `fits`), so a pane springing between sizes does not make
 two textures a frame, and makes it textures of its own size again once it held
-one size for 30 presents (`SETTLED`), so it draws nothing beyond it. A host
+one size for 30 presents (`SETTLED`), so it draws nothing beyond it; one that
+presents fewer times at a size keeps its larger textures until it does. A host
 draws that part alone, giving a layer the texture's own size when it draws it,
 since a root and the presenter name layers at the painted size. The guest
 renders at the texture's size and lays out at the canvas's (`PaintTarget`'s
