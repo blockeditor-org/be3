@@ -45,7 +45,7 @@ fn app_editors_close_with_their_owner_rather_than_when_the_thread_ends() {
         let editors = OwnedEditors::install(registry, Uuid::new_v4());
         let id = Uuid::new_v4();
         editors.ensure(id, block_type, None, None, Uuid::new_v4());
-        editors.with(|open| open.get_mut(&id).expect("the editor is open").shown(true));
+        editors.with(|open| open.get_mut(&id).expect("the editor is open").framed());
 
         drop(editors);
 
