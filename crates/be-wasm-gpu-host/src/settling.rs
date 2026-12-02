@@ -243,7 +243,7 @@ impl Settling {
             (ticket, now)
         };
         if let Some(asked) = now {
-            start(&self.shared, self.wake.clone(), buffer, handle, asked);
+            start(&self.shared, self.wake.clone(), device, buffer, handle, asked);
         }
         self.poll_in_background(device);
         Ok(ticket)
@@ -389,7 +389,14 @@ impl Settling {
 /// Maps `buffer` for `asked`, settling it as its callback answers, unless the app let go of
 /// it first. A map the app unmapped while pending unmaps the buffer once it lands, and starts the
 /// map asked for meanwhile.
-fn start(shared: &Arc<Shared>, wake: Option<Wake>, buffer: &wgpu::Buffer, handle: u32, asked: Asked) {
+fn start(
+    shared: &Arc<Shared>,
+    wake: Option<Wake>,
+    device: &wgpu::Device,
+    buffer: &wgpu::Buffer,
+    handle: u32,
+    asked: Asked,
+) {
     let Asked {
         ticket,
         mode,
@@ -398,7 +405,16 @@ fn start(shared: &Arc<Shared>, wake: Option<Wake>, buffer: &wgpu::Buffer, handle
     let answered = Arc::clone(shared);
     let mapped = range.clone();
     let device_buffer = buffer.clone();
+    let device = device.clone();
     buffer.map_async(mode, range, move |result| {
+        // A failed map leaves the buffer unmapped in WebGPU, but wgpu keeps its range as though
+        // mapped, failing every later map, until the buffer is unmapped: an unmap the device
+        // reports as unneeded, which nobody hears.
+        if result.is_err() {
+            let unheard = device.push_error_scope(wgpu::ErrorFilter::Validation);
+            device_buffer.unmap();
+            drop(unheard);
+        }
         let next = {
             let mut held = answered.held();
             match held.states.get(&handle) {
@@ -436,7 +452,7 @@ fn start(shared: &Arc<Shared>, wake: Option<Wake>, buffer: &wgpu::Buffer, handle
                 device_buffer.unmap();
             }
             if let Some(asked) = then {
-                start(&answered, wake.clone(), &device_buffer, handle, asked);
+                start(&answered, wake.clone(), &device, &device_buffer, handle, asked);
                 answered.changed.notify_all();
             }
         }
