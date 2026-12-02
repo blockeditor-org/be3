@@ -23,18 +23,18 @@ fn a_placed_window_forgotten_while_focused_and_opened_again_gives_its_first_the_
         });
         view! {
             <Frame width=10.0 height=10.0>
-            <Show value={open}>
-                <Window
-                    id={window}
-                    size={vec2(300.0, 160.0)}
-                    placement={WindowPlacement::Host(HostPlacement("tab".to_owned()))}
-                >|_: WindowHandle|
-                    <List spacing=8.0>
-                        <styled::TextInput @test_id="first" value={first} label="First" />
-                        <styled::TextInput @test_id="second" value={second} label="Second" />
-                    </List>
-                </Window>
-            </Show>
+                <Show value={open}>
+                    <Window
+                        id={window}
+                        size={vec2(300.0, 160.0)}
+                        placement={WindowPlacement::Host(HostPlacement("tab".to_owned()))}
+                    >|_: WindowHandle|
+                        <List spacing=8.0>
+                            <styled::TextInput @test_id="first" value={first} label="First" />
+                            <styled::TextInput @test_id="second" value={second} label="Second" />
+                        </List>
+                    </Window>
+                </Show>
             </Frame>
         }
     });

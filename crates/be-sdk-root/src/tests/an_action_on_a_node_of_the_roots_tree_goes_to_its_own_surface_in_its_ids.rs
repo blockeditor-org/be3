@@ -59,7 +59,11 @@ fn an_action_on_a_node_of_the_roots_tree_goes_to_its_own_surface_in_its_ids() {
         .iter()
         .find(|(_, node)| node.role() == Role::Button)
         .expect("the button is in the tree");
-    assert_ne!(*button, NodeId(2), "the tree gives the button an id of its own");
+    assert_ne!(
+        *button,
+        NodeId(2),
+        "the tree gives the button an id of its own"
+    );
 
     match embedding.act(None, request(*button)) {
         Acted::Own(7, request, _) => assert_eq!(request.target_node, NodeId(2)),
@@ -71,7 +75,10 @@ fn an_action_on_a_node_of_the_roots_tree_goes_to_its_own_surface_in_its_ids() {
         "focusing it moves the keyboard to the surface's layer first"
     );
     assert!(
-        matches!(embedding.act(None, request(NodeId(999_999))), Acted::Nothing),
+        matches!(
+            embedding.act(None, request(NodeId(999_999))),
+            Acted::Nothing
+        ),
         "an id the tree does not hold reaches nothing"
     );
 }

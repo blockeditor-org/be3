@@ -1293,7 +1293,11 @@ impl Embedded {
     /// Does an assistive technology's action on a node of the screen `screen`, in the app's
     /// ids (`described_node`): the app hears it there (`app.node-action`), as be-host's apps
     /// hear theirs.
-    pub(crate) fn node_action(&self, screen: ScreenId, request: be_sdk_api::accesskit::ActionRequest) {
+    pub(crate) fn node_action(
+        &self,
+        screen: ScreenId,
+        request: be_sdk_api::accesskit::ActionRequest,
+    ) {
         let mut state = self.state.borrow_mut();
         if state.failure.is_some() || !state.run.session.running() {
             return;

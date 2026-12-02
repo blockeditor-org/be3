@@ -30,10 +30,7 @@ fn a_placed_window_given_the_keyboard_again_shows_its_caret_at_once() {
     press_in(&mut harness, window, at, true);
     press_in(&mut harness, window, at, false);
     let shapes = |output: &crate::native::FrameOutput| {
-        output
-            .window(window)
-            .expect("the window paints")
-            .shapes()
+        output.window(window).expect("the window paints").shapes()
     };
     let shown = shapes(&harness.frame(Vec::new()));
 

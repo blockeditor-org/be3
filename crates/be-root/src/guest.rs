@@ -1998,7 +1998,8 @@ impl input::Guest for Root {
     /// (`Embedding::act`): on one of its own surfaces, or an app's view, which takes the
     /// keyboard first for one that focuses.
     fn act(&self, window: Option<u64>, request: Vec<u8>) -> LocalFuture<()> {
-        let Some(request) = be_wasm_ops::decode::<be_sdk_api::accessibility::ActionRequest>(&request)
+        let Some(request) =
+            be_wasm_ops::decode::<be_sdk_api::accessibility::ActionRequest>(&request)
         else {
             return Box::pin(async {});
         };
