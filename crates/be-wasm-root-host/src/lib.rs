@@ -296,8 +296,8 @@ pub struct ThumbnailKeep {
 
 /// A root's call about thumbnails, waiting for the host's answer.
 enum ThumbnailReply {
-    Show(Reply<be_wasm_root_api::ThumbnailAnswer>),
-    Keep(Reply<Result<be_wasm_root_api::KeptThumbnail, String>>),
+    Show(Reply<be_wasm_root_api::ThumbnailAnswer, be_wasm_ops::wire::Schema>),
+    Keep(Reply<Result<be_wasm_root_api::KeptThumbnail, String>, be_wasm_ops::wire::Schema>),
 }
 
 impl ThumbnailReply {
@@ -492,7 +492,7 @@ impl<G: Inline> Core<G> {
         if let Some(failure) = &self.failure {
             return Err(failure.clone());
         }
-        let _answered = embed::exports::input::act(&mut self.connection, window, request);
+        let _answered = input::embed::act(&mut self.connection, window, request);
         Ok(())
     }
 
