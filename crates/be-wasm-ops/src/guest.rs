@@ -48,8 +48,10 @@ struct Call {
     waker: Option<Waker>,
 }
 
-/// Items a dropped stream never took are zeroed (its answer is, as `ZeroedBytes`): they may
-/// hold a secret.
+/// The items a stream was sent and never took, as it was dropped, are zeroed (its answer is,
+/// as `ZeroedBytes`), as those it takes are once decoded: they may hold a secret. This covers
+/// the side that takes a stream; plans/unified_serialization.md lists what the side that
+/// yields one leaves.
 impl Drop for Call {
     fn drop(&mut self) {
         for item in &mut self.items {
@@ -677,7 +679,7 @@ impl<T, S: Decode<T>> Stream<T, S> {
             self.failed = Some(OpError::Canceled);
             return Poll::Ready(None);
         };
-        if let Some(item) = call.items.pop_front() {
+        if let Some(mut item) = call.items.pop_front() {
             call.taken += 1;
             call.taken_bytes += item.len() as u64;
             let granted = match call.taken >= crate::STREAM_WINDOW / 2
@@ -694,7 +696,10 @@ impl<T, S: Decode<T>> Stream<T, S> {
                 .connection
                 .borrow_mut()
                 .credit(self.op, granted.0, granted.1);
-            return Poll::Ready(crate::wire::decode::<S, T>(&item));
+            let decoded = crate::wire::decode::<S, T>(&item);
+            // The item lives on only in what it was decoded into: it may hold a secret.
+            scrub(&mut item);
+            return Poll::Ready(decoded);
         }
         if let Some(outcome) = call.outcome.take() {
             calls.remove(&self.op);
