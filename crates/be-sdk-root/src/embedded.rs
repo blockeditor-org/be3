@@ -33,7 +33,7 @@ use be_sdk_app_host::{
     session::{LOAD_TIMEOUT, Session, SessionFailure, SessionState},
     wire::Wire,
 };
-use be_wasm_root_api::{Shown, ShownBlock, guest::host};
+use be_wasm_root_api::{Shown, ShownBlock, host::guest as host};
 
 use crate::floating::{self, Floating};
 use be_wasm_sandbox_api::{

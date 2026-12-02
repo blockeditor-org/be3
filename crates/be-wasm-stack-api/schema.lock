@@ -1,0 +1,223 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Account
+  1 local
+  2 server_url
+  3 token
+  4 account
+  5 organization
+  6 identity
+  7 display_name
+  8 email
+
+struct AccountRow
+  1 key
+  2 name
+  3 email
+  4 server
+  5 has_last_organization
+  6 current
+  7 organizations
+
+struct BrowserSignIn
+  1 url
+  2 code
+
+enum CoreCommand
+  1 AddAccount
+  2 CheckSignIn
+  3 CancelSignIn
+
+struct CoreView
+  1 generation
+  2 accounts
+  3 signing_in
+  4 account_error
+
+struct EditorApp
+  1 app
+  2 module
+  3 editor
+  4 name
+  5 preview
+  6 pan_and_zoom
+  7 pan
+  8 hosts_windows
+
+enum NewAccount
+  1 Local
+  2 Server
+
+struct OpenedEditor
+  1 editor
+  2 frames
+  3 name
+
+struct OpenedIn
+  1 instance
+  2 editor
+
+enum PanMode
+  1 TwoFinger
+  2 None
+  3 OneFinger
+
+struct PreviewPicture
+  1 surface
+  2 image
+
+struct RelayedFrames
+  1 instance
+  2 frames
+
+struct SavingState
+  1 generation
+  2 unsaved
+  3 saves
+  4 unsent
+  5 sync
+
+struct ServerAccount
+  1 url
+  2 gateway
+
+enum Shown
+  1 Block
+  2 Dialog
+
+struct ShownBlock
+  1 block
+  2 editor
+  3 view_block
+
+struct ShownChild
+  1 child
+  2 shows
+  3 window
+  4 shown_in
+  5 active
+  6 error
+  7 preview
+  8 picture
+  9 intrinsic
+  10 menu
+
+struct ShownDialog
+  1 content
+  2 sheet
+  3 done
+
+enum ShownPreview
+  1 None
+  2 View
+  3 Label
+
+struct SigningIn
+  1 browser
+
+struct StackAskCoreArgs
+  1 command
+
+struct StackAssignSizeArgs
+  1 instance
+  2 editor
+  3 size
+
+struct StackCloseEditorArgs
+  1 instance
+  2 editor
+
+struct StackCoreArgs
+  1 seen
+
+struct StackDockArgs
+  1 instance
+  2 editor
+  3 updates
+
+struct StackEditorOfArgs
+  1 shown
+
+struct StackForwardArgs
+  1 instance
+  2 frames
+
+struct StackForwardedArgs
+
+struct StackOpenEditorArgs
+  1 instance
+  2 shown
+
+struct StackSavingArgs
+  1 seen
+
+struct StackShowChildrenArgs
+  1 instance
+  2 editor
+  3 view
+  4 children
+
+struct StackShowPanelArgs
+  1 instance
+  2 editor
+  3 panel
+
+struct StackStartArgs
+  1 config
+
+struct StackStopArgs
+
+struct StackTellEditorArgs
+  1 instance
+  2 editor
+  3 event
+
+struct StackTellShellArgs
+  1 instance
+  2 editor
+  3 messages
+
+struct StagedApp
+  1 name
+  2 manifest
+  3 type_module_tag
+
+struct StartConfig
+  1 account
+  2 apps
+  3 build
+  4 utc_offset
+
+enum SyncState
+  1 Saved
+  2 Connecting
+  3 Syncing
+  4 Offline
+  5 Failed
+
+struct ViewSize
+  1 width
+  2 height
+
+interfaces
+  1 stack
+
+interface stack
+  1 start
+  2 stop
+  3 saving
+  4 core
+  5 ask_core
+  6 editor_of
+  7 open_editor
+  8 tell_shell
+  9 close_editor
+  10 forward
+  11 forwarded
+  12 show_children
+  13 tell_editor
+  14 show_panel
+  15 assign_size
+  16 dock

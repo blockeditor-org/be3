@@ -40,7 +40,7 @@ use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
 use be_sdk_root::{Delivery, OwnSurface};
-use be_wasm_root_api::guest::host;
+use be_wasm_root_api::host::guest as host;
 use beui_core::clipboard::{Clip, PasteAnswer};
 use beui_core::context::{Context, RendererInfo, WindowOutput};
 use beui_core::painting::{Painting, Punches};

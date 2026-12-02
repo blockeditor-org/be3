@@ -28,8 +28,8 @@ use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Ticket};
 pub use be_wasm_password::Password;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, embed, host::BlockCatalog, host::HostStatistics, host::LockState,
-    host::Notice, host::PowerAction, host::ShownNotices, host::StagedApp, host::StatisticRow,
+    FrameDone, FrameRequest, frames, host, host::BlockCatalog, host::HostStatistics, host::LockState,
+    host::Notice, host::PowerAction, host::ShownNotices, host::StagedApp, host::StatisticRow, input, paintings,
 };
 use be_wasm_sandbox_host::Server;
 pub use be_wasm_sandbox_host::{Loader, Staged};
@@ -70,7 +70,7 @@ enum Progress {
 
 /// The frame being drawn.
 struct Drawing {
-    ticket: Ticket<FrameDone>,
+    ticket: Ticket<FrameDone, be_wasm_ops::wire::Schema>,
     deadline: Instant,
     /// When the root itself counts as stopped: its patience past the deadline.
     give_up: Instant,
@@ -79,7 +79,7 @@ struct Drawing {
 }
 
 /// The answer to the root's `host.paste`: a clip item in be-wasm-ops' encoding, or none.
-type PasteReply = Reply<Option<Vec<u8>>, be_wasm_ops::wire::Optional<be_wasm_ops::wire::Bytes>>;
+type PasteReply = Reply<Option<Vec<u8>>, be_wasm_ops::wire::Schema>;
 
 /// The stepping both platforms share: the root, its connection, its sandbox and the frame it
 /// draws.
@@ -88,7 +88,7 @@ struct Core<G> {
     connection: Connection,
     sandbox: Server,
     /// The `deadline` calls of the frame being drawn, answered once its deadline passes.
-    deadlines: Vec<Reply<()>>,
+    deadlines: Vec<Reply<(), be_wasm_ops::wire::Schema>>,
     drawing: Option<Drawing>,
     /// How the frame being drawn ended, once it did.
     drawn: Option<Outcome>,
@@ -99,17 +99,17 @@ struct Core<G> {
     /// The fonts the host bundles, which `host.fonts` answers: be-sdk-api's `Fonts`, encoded.
     fonts: Vec<u8>,
     /// The paintings asked of the root and not answered yet.
-    painting: Option<Ticket<Vec<u8>, be_wasm_ops::wire::Bytes>>,
+    painting: Option<Ticket<Vec<u8>, be_wasm_ops::wire::Schema>>,
     /// What the root answered it painted, until the host takes it.
     painted: Option<Vec<u8>>,
     /// The host's catalog, which `host.block-types` answers: the generation counts each change.
     block_types: BlockCatalog,
     /// The root's `host.block-types` calls waiting for the catalog to change from the one it saw.
-    block_types_watchers: Vec<Reply<BlockCatalog>>,
+    block_types_watchers: Vec<Reply<BlockCatalog, be_wasm_ops::wire::Schema>>,
     /// The host's notices, which `host.notices` answers: the generation counts each change.
     notices: ShownNotices,
     /// The root's `host.notices` calls waiting for the notices to change from those it saw.
-    watching: Vec<Reply<ShownNotices>>,
+    watching: Vec<Reply<ShownNotices, be_wasm_ops::wire::Schema>>,
     /// How the root answered notices (`host.answer-notice`), until the host takes them.
     answers: Vec<(u64, Option<String>)>,
     /// What the root copied (`host.copy`), each copy's items, until the host takes them.
@@ -128,15 +128,15 @@ struct Core<G> {
     /// The host's statistics, which `host.statistics` answers: the generation counts each change.
     statistics: HostStatistics,
     /// The root's `host.statistics` calls waiting for them to change from those it saw.
-    statistics_watchers: Vec<Reply<HostStatistics>>,
+    statistics_watchers: Vec<Reply<HostStatistics, be_wasm_ops::wire::Schema>>,
     /// The host's memory over time, which `host.memory-history` answers.
     memory_history: be_wasm_root_api::MemoryMinutes,
     /// The root's `host.memory-history` calls waiting for it to change from what they saw.
-    memory_watchers: Vec<Reply<be_wasm_root_api::MemoryMinutes>>,
+    memory_watchers: Vec<Reply<be_wasm_root_api::MemoryMinutes, be_wasm_ops::wire::Schema>>,
     /// The session's screen lock, which `host.lock` answers: the generation counts each change.
     lock: LockState,
     /// The root's `host.lock` calls waiting for it to change from what they saw.
-    lock_watchers: Vec<Reply<LockState>>,
+    lock_watchers: Vec<Reply<LockState, be_wasm_ops::wire::Schema>>,
     /// Whether the root asked to lock the session (`host.lock-session`) since the host last took
     /// it.
     lock_asked: bool,
@@ -152,11 +152,11 @@ struct Core<G> {
     /// counts each change.
     saving: be_wasm_root_api::SavingState,
     /// The root's `host.saving` calls waiting for it to change from what they saw.
-    saving_watchers: Vec<Reply<be_wasm_root_api::SavingState>>,
+    saving_watchers: Vec<Reply<be_wasm_root_api::SavingState, be_wasm_ops::wire::Schema>>,
     /// Whether the host asks to keep display settings, which `host.displays` answers.
     displays: be_wasm_root_api::DisplayState,
     /// The root's `host.displays` calls waiting for it to change from what they saw.
-    display_watchers: Vec<Reply<be_wasm_root_api::DisplayState>>,
+    display_watchers: Vec<Reply<be_wasm_root_api::DisplayState, be_wasm_ops::wire::Schema>>,
     /// How the root answered the display question asked (`host.answer-display`), each round
     /// and whether kept, until the host takes them: only answers to the round asked when the
     /// answer came.
@@ -164,7 +164,7 @@ struct Core<G> {
     /// What the host and its block stack show the person, which `host.core` answers.
     core: be_wasm_root_api::HostView,
     /// The root's `host.core` calls waiting for it to change from what they saw.
-    core_watchers: Vec<Reply<be_wasm_root_api::HostView>>,
+    core_watchers: Vec<Reply<be_wasm_root_api::HostView, be_wasm_ops::wire::Schema>>,
     /// What the root asked of the block stack (`host.ask-core`), until the host takes it.
     core_commands: Vec<be_wasm_root_api::CoreCommand>,
     /// What the root asked of the host itself (`host.ask-host`), until the host takes it.
@@ -174,7 +174,7 @@ struct Core<G> {
     secret_requests: Vec<(u64, be_wasm_root_api::SecretCommand)>,
     /// The root's `host.make-secret` calls, by that id, until the host answers them
     /// (`answer_secret`).
-    secret_replies: Vec<(u64, Reply<Option<be_wasm_root_api::CoreSecret>>)>,
+    secret_replies: Vec<(u64, Reply<Option<be_wasm_root_api::CoreSecret>, be_wasm_ops::wire::Schema>)>,
     /// The id the next secret the root asks for is handed to the host with.
     next_secret: u64,
     /// The blocks the root asked the editor of (`host.editor-of`), by the id the host answers
@@ -194,11 +194,11 @@ struct Core<G> {
     /// What the root asked quick open to find (`host.find-blocks`), each by the id it is
     /// answered by, until the host takes them, and the replies waiting on each.
     block_finds: Vec<(u64, String)>,
-    block_found: Vec<(u64, Reply<Vec<be_wasm_root_api::OpenableBlock>>)>,
+    block_found: Vec<(u64, Reply<Vec<be_wasm_root_api::OpenableBlock>, be_wasm_ops::wire::Schema>)>,
     /// The blocks the root asked the names of (`host.block-names`), each by the id it is
     /// answered by, until the host takes them, and the replies waiting on each.
     name_asks: Vec<(u64, Vec<[u8; 16]>)>,
-    name_replies: Vec<(u64, Reply<Vec<Option<String>>>)>,
+    name_replies: Vec<(u64, Reply<Vec<Option<String>>, be_wasm_ops::wire::Schema>)>,
     /// The finds the root cancelled that the host took already, until it takes them too.
     block_finds_cancelled: Vec<u64>,
     /// The blocks the root asked to open (`host.open-block`), until the host takes them.
@@ -219,7 +219,7 @@ struct Core<G> {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     unstepped: bool,
     /// The root's `host.forwarded` call, waiting for the host to send its apps something.
-    relay_watcher: Option<Reply<Vec<be_wasm_root_api::RelayedFrames>>>,
+    relay_watcher: Option<Reply<Vec<be_wasm_root_api::RelayedFrames>, be_wasm_ops::wire::Schema>>,
     /// The children the root shows of the editors the host opened (`host.show-children`), the
     /// latest of each editor's view, until the host takes them.
     shown_children: Vec<ShownChildren>,
@@ -332,8 +332,8 @@ pub struct EditorOpening {
 
 /// A root's call about the editors its host opens, waiting for the host's answer.
 enum EditorReply {
-    Of(Reply<Result<be_wasm_root_api::EditorApp, String>>),
-    Open(Reply<Result<be_wasm_root_api::OpenedEditor, String>>),
+    Of(Reply<Result<be_wasm_root_api::EditorApp, String>, be_wasm_ops::wire::Schema>),
+    Open(Reply<Result<be_wasm_root_api::OpenedEditor, String>, be_wasm_ops::wire::Schema>),
 }
 
 impl EditorReply {
@@ -480,7 +480,7 @@ impl<G: Inline> Core<G> {
         if let Some(failure) = &self.failure {
             return Err(failure.clone());
         }
-        let _answered = embed::exports::input::deliver(&mut self.connection, window, events);
+        let _answered = input::embed::deliver(&mut self.connection, window, events);
         Ok(())
     }
 
@@ -507,7 +507,7 @@ impl<G: Inline> Core<G> {
         if let Some(failure) = &self.failure {
             return Err(failure.clone());
         }
-        let _answered = embed::exports::input::drag_files(&mut self.connection, window, drag);
+        let _answered = input::embed::drag_files(&mut self.connection, window, drag);
         Ok(())
     }
 
@@ -518,7 +518,7 @@ impl<G: Inline> Core<G> {
             return Err(failure.clone());
         }
         if self.painting.is_none() {
-            self.painting = Some(embed::exports::paintings::paintings(&mut self.connection));
+            self.painting = Some(paintings::embed::paintings(&mut self.connection));
         }
         Ok(())
     }
@@ -1095,7 +1095,7 @@ impl<G: Inline> Core<G> {
         if let Some(failure) = &self.failure {
             return Err(failure.clone());
         }
-        let ticket = embed::exports::frames::frame(&mut self.connection, request);
+        let ticket = frames::embed::frame(&mut self.connection, request);
         self.drawing = Some(Drawing {
             ticket,
             deadline,
@@ -1217,7 +1217,7 @@ impl<G: Inline> Core<G> {
                         ) {
                             self.unstepped |= self.sandbox.call(call, &mut self.connection);
                         }
-                    } else if let Some(call) = embed::Call::accept(&mut self.connection, started) {
+                    } else if let Some(call) = host::embed::Call::accept(&mut self.connection, started) {
                         self.call(call);
                     }
                 }
@@ -1359,36 +1359,36 @@ impl<G: Inline> Core<G> {
         self.drawing.as_ref().map(|drawing| drawing.ticket.op())
     }
 
-    fn call(&mut self, call: embed::Call) {
+    fn call(&mut self, call: host::embed::Call) {
         match call {
-            embed::Call::Host(embed::host::Call::Deadline { reply }) => match &self.drawing {
+            host::embed::Call::Deadline { reply } => match &self.drawing {
                 Some(drawing) if !drawing.passed => self.deadlines.push(reply),
                 Some(_) | None => reply.send(&mut self.connection, &()),
             },
-            embed::Call::Host(embed::host::Call::Fonts { reply }) => {
+            host::embed::Call::Fonts { reply } => {
                 reply.send(&mut self.connection, &self.fonts);
             }
-            embed::Call::Host(embed::host::Call::BlockTypes { seen, reply }) => {
+            host::embed::Call::BlockTypes { seen, reply } => {
                 match seen == self.block_types.generation {
                     true => self.block_types_watchers.push(reply),
                     false => reply.send(&mut self.connection, &self.block_types),
                 }
             }
-            embed::Call::Host(embed::host::Call::Notices { seen, reply }) => {
+            host::embed::Call::Notices { seen, reply } => {
                 match seen == self.notices.generation {
                     true => self.watching.push(reply),
                     false => reply.send(&mut self.connection, &self.notices),
                 }
             }
-            embed::Call::Host(embed::host::Call::AnswerNotice { id, action, reply }) => {
+            host::embed::Call::AnswerNotice { id, action, reply } => {
                 self.answers.push((id, action));
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::Copy { items, reply }) => {
+            host::embed::Call::Copy { items, reply } => {
                 self.copies.push(items);
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::WatchStatistics { watching, reply }) => {
+            host::embed::Call::WatchStatistics { watching, reply } => {
                 self.watching_statistics = watching;
                 reply.send(&mut self.connection, &());
                 // No change comes while nothing watches: a call still waiting for one hears
@@ -1402,51 +1402,51 @@ impl<G: Inline> Core<G> {
                     }
                 }
             }
-            embed::Call::Host(embed::host::Call::MemoryHistory { seen, reply }) => {
+            host::embed::Call::MemoryHistory { seen, reply } => {
                 match seen == self.memory_history.generation {
                     true => self.memory_watchers.push(reply),
                     false => reply.send(&mut self.connection, &self.memory_history),
                 }
             }
-            embed::Call::Host(embed::host::Call::Statistics { seen, reply }) => {
+            host::embed::Call::Statistics { seen, reply } => {
                 match seen == self.statistics.generation {
                     true => self.statistics_watchers.push(reply),
                     false => reply.send(&mut self.connection, &self.statistics),
                 }
             }
-            embed::Call::Host(embed::host::Call::Lock { seen, reply }) => {
+            host::embed::Call::Lock { seen, reply } => {
                 match seen == self.lock.generation {
                     true => self.lock_watchers.push(reply),
                     false => reply.send(&mut self.connection, &self.lock),
                 }
             }
-            embed::Call::Host(embed::host::Call::Displays { seen, reply }) => {
+            host::embed::Call::Displays { seen, reply } => {
                 match seen == self.displays.generation {
                     true => self.display_watchers.push(reply),
                     false => reply.send(&mut self.connection, &self.displays),
                 }
             }
-            embed::Call::Host(embed::host::Call::Core { seen, reply }) => {
+            host::embed::Call::Core { seen, reply } => {
                 match seen == self.core.generation {
                     true => self.core_watchers.push(reply),
                     false => reply.send(&mut self.connection, &self.core),
                 }
             }
-            embed::Call::Host(embed::host::Call::AskCore { command, reply }) => {
+            host::embed::Call::AskCore { command, reply } => {
                 self.core_commands.push(command);
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::AskHost { command, reply }) => {
+            host::embed::Call::AskHost { command, reply } => {
                 self.host_commands.push(command);
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::MakeSecret { command, reply }) => {
+            host::embed::Call::MakeSecret { command, reply } => {
                 let id = self.next_secret;
                 self.next_secret += 1;
                 self.secret_requests.push((id, command));
                 self.secret_replies.push((id, reply));
             }
-            embed::Call::Host(embed::host::Call::AnswerDisplay { round, keep, reply }) => {
+            host::embed::Call::AnswerDisplay { round, keep, reply } => {
                 // An answer to a round no longer asked (answered, withdrawn, or one the root
                 // never saw) is dropped here, so the host hears only answers to its question.
                 let asked = self.displays.asking.as_ref().map(|asking| asking.round);
@@ -1455,17 +1455,17 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::Saving { seen, reply }) => {
+            host::embed::Call::Saving { seen, reply } => {
                 match seen == self.saving.generation {
                     true => self.saving_watchers.push(reply),
                     false => reply.send(&mut self.connection, &self.saving),
                 }
             }
-            embed::Call::Host(embed::host::Call::LockSession { reply }) => {
+            host::embed::Call::LockSession { reply } => {
                 self.lock_asked = true;
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::Unlock { password, reply }) => {
+            host::embed::Call::Unlock { password, reply } => {
                 reply.send(&mut self.connection, &());
                 // One at a time, and only into a locked session the host is not making wait: any
                 // other is dropped unchecked, which zeroes it. The host's wait after failed
@@ -1475,42 +1475,42 @@ impl<G: Inline> Core<G> {
                     self.unlock = Some(password);
                 }
             }
-            embed::Call::Host(embed::host::Call::LockPower { action, reply }) => {
+            host::embed::Call::LockPower { action, reply } => {
                 self.lock_powers.push(action);
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::BlockNames { blocks, reply }) => {
+            host::embed::Call::BlockNames { blocks, reply } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
                 self.name_asks.push((id, blocks));
                 self.name_replies.push((id, reply));
             }
-            embed::Call::Host(embed::host::Call::FindBlocks { text, reply }) => {
+            host::embed::Call::FindBlocks { text, reply } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
                 self.block_finds.push((id, text));
                 self.block_found.push((id, reply));
             }
-            embed::Call::Host(embed::host::Call::OpenBlock {
+            host::embed::Call::OpenBlock {
                 opener,
                 block,
                 reply,
-            }) => {
+            } => {
                 self.block_opens.push((opener, block));
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::EditorOf { shown, reply }) => {
+            host::embed::Call::EditorOf { shown, reply } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
                 self.editor_asks.push((id, shown));
                 self.editor_replies.push((id, EditorReply::Of(reply)));
             }
-            embed::Call::Host(embed::host::Call::Thumbnail {
+            host::embed::Call::Thumbnail {
                 placer,
                 block,
                 image,
                 reply,
-            }) => {
+            } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
                 self.thumbnail_asks.push(ThumbnailAsk {
@@ -1522,7 +1522,7 @@ impl<G: Inline> Core<G> {
                 self.thumbnail_replies
                     .push((id, ThumbnailReply::Show(reply)));
             }
-            embed::Call::Host(embed::host::Call::KeepThumbnail {
+            host::embed::Call::KeepThumbnail {
                 placer,
                 instance,
                 surface,
@@ -1533,7 +1533,7 @@ impl<G: Inline> Core<G> {
                 source,
                 image,
                 reply,
-            }) => {
+            } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
                 self.thumbnail_keeps.push(ThumbnailKeep {
@@ -1551,11 +1551,11 @@ impl<G: Inline> Core<G> {
                 self.thumbnail_replies
                     .push((id, ThumbnailReply::Keep(reply)));
             }
-            embed::Call::Host(embed::host::Call::OpenEditor {
+            host::embed::Call::OpenEditor {
                 instance,
                 shown,
                 reply,
-            }) => {
+            } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
                 self.openings.push(EditorOpening {
@@ -1566,11 +1566,11 @@ impl<G: Inline> Core<G> {
                 });
                 self.editor_replies.push((id, EditorReply::Open(reply)));
             }
-            embed::Call::Host(embed::host::Call::Forward {
+            host::embed::Call::Forward {
                 instance,
                 frames,
                 reply,
-            }) => {
+            } => {
                 match self
                     .forwarded
                     .iter_mut()
@@ -1581,7 +1581,7 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::Forwarded { reply }) => {
+            host::embed::Call::Forwarded { reply } => {
                 match self.relaying.is_empty() {
                     true => {
                         if let Some(earlier) = self.relay_watcher.replace(reply) {
@@ -1591,13 +1591,13 @@ impl<G: Inline> Core<G> {
                     false => reply.send(&mut self.connection, &std::mem::take(&mut self.relaying)),
                 }
             }
-            embed::Call::Host(embed::host::Call::ShowChildren {
+            host::embed::Call::ShowChildren {
                 instance,
                 editor,
                 view,
                 children,
                 reply,
-            }) => {
+            } => {
                 self.shown_children.retain(|shown| {
                     (shown.instance, shown.editor, shown.view) != (instance, editor, view)
                 });
@@ -1609,71 +1609,71 @@ impl<G: Inline> Core<G> {
                 });
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::TellEditor {
+            host::embed::Call::TellEditor {
                 instance,
                 editor,
                 event,
                 reply,
-            }) => {
+            } => {
                 self.editor_events.push((instance, editor, event));
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::ShowPanel {
+            host::embed::Call::ShowPanel {
                 instance,
                 editor,
                 panel,
                 reply,
-            }) => {
+            } => {
                 self.panel_shows.push((instance, editor, panel));
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::Dock {
+            host::embed::Call::Dock {
                 instance,
                 editor,
                 updates,
                 reply,
-            }) => {
+            } => {
                 self.dock_updates.push((instance, editor, updates));
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::TellShell {
+            host::embed::Call::TellShell {
                 instance,
                 editor,
                 messages,
                 reply,
-            }) => {
+            } => {
                 self.shell_tells.push((instance, editor, messages));
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::CloseEditor {
+            host::embed::Call::CloseEditor {
                 instance,
                 editor,
                 reply,
-            }) => {
+            } => {
                 self.closed_editors.push((instance, editor));
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::ForgetThumbnail {
+            host::embed::Call::ForgetThumbnail {
                 placer,
                 image,
                 reply,
-            }) => {
+            } => {
                 self.forgotten_thumbnails.push((placer, image));
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::AssignSize {
+            host::embed::Call::AssignSize {
                 instance,
                 editor,
                 size,
                 reply,
-            }) => {
+            } => {
                 self.assigned_sizes.push((instance, editor, size));
                 reply.send(&mut self.connection, &());
             }
-            embed::Call::Host(embed::host::Call::PasteShortcut { reply }) => {
+            host::embed::Call::PasteShortcut { reply } => {
                 reply.send(&mut self.connection, &self.paste_shortcut);
             }
-            embed::Call::Host(embed::host::Call::Paste { formats, reply }) => {
+            host::embed::Call::Paste { formats, reply } => {
                 let id = self.next_paste;
                 self.next_paste += 1;
                 self.pastes.push((id, formats));

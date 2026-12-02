@@ -9,7 +9,9 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// A password as typed. It is neither cloned nor compared: the host checks it against the
-/// platform and drops it.
+/// platform and drops it. It travels as its bytes.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Password(Vec<u8>);
 
 impl Password {

@@ -13,6 +13,8 @@ pub use be_wasm_interface::interface;
 
 pub mod guest;
 
+pub mod ids;
+
 pub mod local;
 
 pub mod net;

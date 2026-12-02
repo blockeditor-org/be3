@@ -1,4 +1,4 @@
-use be_wasm_stack_api::{Account, StagedApp, StartConfig, SyncState, embed::exports::stack};
+use be_wasm_stack_api::{Account, StagedApp, StartConfig, SyncState, stack::embed as stack};
 
 use super::*;
 

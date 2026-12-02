@@ -27,10 +27,7 @@ use be_wasm_root_api::{
     PairingApproval, PowerAction, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand,
     ServerAccount, SetAside, ShareAccess, SharePreview, StatisticRow, SyncState, UnsentEdit,
     WindowSize,
-    guest::{
-        exports::{frames, input, paintings},
-        host,
-    },
+    frames, host::guest as host, input, paintings,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -1690,7 +1687,7 @@ fn waits_for(view: &HostView) -> Option<Wait> {
     }
 }
 
-impl frames::Guest for Root {
+impl frames::exports::Guest for Root {
     fn frame(&self, request: FrameRequest) -> LocalFuture<FrameDone> {
         let root = self.clone();
         Box::pin(async move {
@@ -2032,7 +2029,7 @@ impl frames::Guest for Root {
     }
 }
 
-impl input::Guest for Root {
+impl input::exports::Guest for Root {
     fn deliver(&self, window: Option<u64>, events: Vec<u8>) -> LocalFuture<()> {
         let routed = self
             .embedding
@@ -2131,7 +2128,7 @@ impl Root {
     }
 }
 
-impl paintings::Guest for Root {
+impl paintings::exports::Guest for Root {
     /// Its own surface's painting, all its backdrop (`settle_backdrop`), and what beui painted of
     /// each surface it shows now: its toasts while one shows, its dialog and scrim, its
     /// onboarding, the host panels it draws and its lock screen.
@@ -2287,7 +2284,7 @@ impl Guest for Embedder {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         let root = Root::new(waker);
         Ok(Self {
-            executor: be_wasm_root_api::guest::executor(root.clone()),
+            executor: be_wasm_root_api::executor(root.clone()),
             root,
         })
     }

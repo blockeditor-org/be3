@@ -11,7 +11,7 @@ use std::{cell::RefCell, rc::Rc};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     CoreCommand, CoreSecret, CoreView, EditorApp, OpenedEditor, RelayedFrames, SavingState,
-    SecretCommand, Shown, ShownChild, StartConfig, SyncState, ViewSize, guest::exports::stack,
+    SecretCommand, Shown, ShownChild, StartConfig, SyncState, ViewSize, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -220,7 +220,7 @@ impl Stack {
 
     /// An executor serving these calls.
     pub fn executor(&self) -> Executor {
-        be_wasm_stack_api::guest::executor(self.clone())
+        be_wasm_stack_api::executor(self.clone())
     }
 
     /// Steps `executor` with `inbound`, then answers the watches the step changed, sending the
