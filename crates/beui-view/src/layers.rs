@@ -37,8 +37,9 @@ pub fn revision() -> ReadSignal<u64> {
 }
 
 /// Whether `node` is shown in the document now: not in kept-alive content nothing shows, nor in
-/// a closed layer. Kept-alive content showing or hiding is no layer change: a listener tracks it
-/// with `kept_shown()` where what it watches was made.
+/// a closed layer. Kept-alive content showing or hiding, or a portal moving a node, is no layer
+/// change and does not move `revision()`: a listener tracks kept content with `kept_shown()`
+/// where what it watches was made.
 pub fn node_shown(node: NodeId) -> bool {
     Active::node_shown(node)
 }

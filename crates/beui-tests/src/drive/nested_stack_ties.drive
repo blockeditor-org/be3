@@ -1,0 +1,8 @@
+# A popover inside a dialog stacks with the dialog, above a layer that passes input opened
+# after it beside the dialog, and takes the press where they overlap, on both cores.
+clock stop
+click '#nested.open'
+wait '#nested.popover'
+wait '#nested.sibling'
+click '#nested.popover'
+wait 'Pressed popover'

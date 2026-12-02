@@ -1,0 +1,9 @@
+# Two layers at one level, neither inside the other: the one that blocks everything stacks
+# above one that passes input opened after it, and takes the press where they overlap, on
+# both cores.
+clock stop
+click '#ties.open'
+wait '#ties.blocking'
+wait '#ties.passing'
+click '#ties.blocking'
+wait 'Pressed blocking'

@@ -353,13 +353,11 @@ pub fn use_layer(spec: LayerSpec, overlay: NodeRef) -> LayerReports {
         }
     });
     let on_closed_with_parent = Callback::new(move |()| spec.on_dismiss.call(Dismiss::WithParent));
-    // Whether back is taken follows the layer opening, closing and changing what it allows.
+    // Whether back is taken follows the layer opening, closing and changing its policy or level
+    // through the layers' revision (`stack`); whether it may close is the policy's own.
     let watched = stack.clone();
     create_effect(move || {
-        spec.open.get();
         spec.dismissable.get();
-        spec.policy.get();
-        spec.level.get();
         untrack(|| watched.refresh_now_and_soon());
     });
     let id = registered.id;

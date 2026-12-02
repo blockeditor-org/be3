@@ -50,10 +50,9 @@ pub enum LayerLevel {
 }
 
 impl LayerLevel {
-    /// The level a layer stacks at: a `Normal` layer that blocks everything counts as
-    /// `Raised`, so a menu or modal still opens over `Raised` bars.
-    /// The level a layer stacks at: a normal one that makes everything beneath it inert
-    /// stacks raised, over the normal layers that don't.
+    /// The level a layer stacks at: a `Normal` layer that makes everything beneath it inert
+    /// counts as `Raised`, over the normal layers that don't, so a menu or modal still opens
+    /// over `Raised` bars.
     pub fn stacked(self, blocks_all: bool) -> LayerLevel {
         match (self, blocks_all) {
             (LayerLevel::Normal, true) => LayerLevel::Raised,

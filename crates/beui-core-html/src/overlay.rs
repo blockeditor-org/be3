@@ -203,8 +203,9 @@ thread_local! {
     static STACKED: RefCell<Option<Vec<Weak<Layer>>>> = const { RefCell::new(None) };
 }
 
-/// Forgets the order the layers stack in, to be worked out again when next asked.
-pub(crate) fn forget_stacked() {
+/// Forgets the order the layers stack in, to be worked out again when next asked: what changes
+/// which dialog holds a layer (its content filled or emptied) calls it.
+pub fn forget_stacked() {
     #[cfg(target_arch = "wasm32")]
     STACKED.with(|held| held.borrow_mut().take());
 }
@@ -285,9 +286,12 @@ impl Drop for Layer {
             make_inert(held, false);
         }
         // A layer that goes while it is shown (its owner dropped it as it closed, before the
-        // pass that hides it) gives the focus back as hiding it would.
+        // pass that hides it) gives the focus back as hiding it would, and is a layer change.
         #[cfg(target_arch = "wasm32")]
         web::let_go(self.web.get_mut());
+        if self.wanted.get() {
+            publish_layers();
+        }
     }
 }
 
@@ -918,8 +922,16 @@ mod web {
                 beui_reactive::flush();
             },
         );
+        // The browser closed it (a modal dialog's close request), so it is shown again. A
+        // `close` from showing it again over a layer that opened later (`raise_above` closes
+        // and reopens it) arrives once it is open again, and is no close: heeding it would
+        // show it again each frame.
+        let closing = dialog.clone();
         let close =
             crate::dom::listen(dialog.as_ref(), "close", false, move |_: web_sys::Event| {
+                if state(&closing).is_some() {
+                    return;
+                }
                 if let Some(layer) = super::find(host) {
                     layer.web.borrow_mut().shown = None;
                 }
