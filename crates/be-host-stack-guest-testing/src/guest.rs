@@ -13,11 +13,16 @@ const ACCOUNTS: &str = "/data/accounts.sqlite3";
 /// A file in the granted directory that has the guest serve its core from `FakeCore`.
 const FAKE_CORE: &str = "fake-core";
 
-/// A core that hands over the secret asked of it on its next step, whatever it was asked, and
-/// whose view never changes: what the instance answers then, only a secret handed over wakes.
+/// The page `FakeCore` asks to open for each command.
+const FAKE_PAGE: &str = "https://example.com/sign-in";
+
+/// A core that hands over the secret asked of it on its next step, whatever it was asked, asks
+/// to open a page for each command, and whose view never changes: what the instance answers
+/// then, only a secret handed over or a page asked for wakes.
 #[derive(Default)]
 struct FakeCore {
     asked: Vec<u64>,
+    pages: Vec<String>,
 }
 
 impl be_host_stack::instance::Core for FakeCore {
@@ -25,7 +30,9 @@ impl be_host_stack::instance::Core for FakeCore {
         be_wasm_stack_api::CoreView::default()
     }
 
-    fn ask(&mut self, _: be_wasm_stack_api::CoreCommand) {}
+    fn ask(&mut self, _: be_wasm_stack_api::CoreCommand) {
+        self.pages.push(FAKE_PAGE.to_owned());
+    }
 
     fn make_secret(
         &mut self,
@@ -45,6 +52,10 @@ impl be_host_stack::instance::Core for FakeCore {
 
     fn client(&self) -> Result<Uuid, String> {
         Ok(Uuid::nil())
+    }
+
+    fn pages(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.pages)
     }
 }
 
