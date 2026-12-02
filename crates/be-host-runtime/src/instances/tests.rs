@@ -600,7 +600,6 @@ fn resize(instances: &mut Instances, size: Vec2, scale_factor: f32) {
 }
 
 mod a_block_an_app_makes_names_the_app_and_the_app_cannot_say_otherwise;
-mod a_published_call_is_acknowledged_in_its_protocols_encoding;
 mod a_block_is_named_after_its_content_until_someone_names_it;
 mod a_block_shown_before_its_instance_reports_reaches_it_once_it_does;
 mod a_child_asked_full_screen_or_closed_reaches_the_host;
@@ -631,6 +630,7 @@ mod a_press_outside_a_dismissable_chain_closes_it_and_what_hangs_from_it;
 mod a_preview_keeps_the_menu_of_a_tell_and_drops_its_leave;
 mod a_publish_after_a_revoke_lands_on_an_open_block;
 mod a_publish_right_after_a_revoke_lands_without_waiting;
+mod a_published_call_is_acknowledged_in_its_protocols_encoding;
 mod a_render_still_asked_is_answered_with_nothing_when_its_instance_goes;
 mod a_resize_leaves_children_where_their_frame_painted_them;
 mod a_restarted_app_hears_its_childrens_statuses_again;
