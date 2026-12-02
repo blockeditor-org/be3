@@ -131,7 +131,7 @@ pub(crate) fn paint(
         (screen, scale),
         (repaint, whole),
         target.view,
-        (target.width, target.height),
+        target.texture,
     );
     Some(match renderer.scissors() {
         Some(scissors) => scissors

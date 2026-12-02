@@ -209,8 +209,12 @@ pub struct PaintTarget<'a> {
     pub queue: &'a wgpu::Queue,
     pub view: &'a wgpu::TextureView,
     pub format: wgpu::TextureFormat,
+    /// The canvas: the size the view is laid out and painted at, at the texture's top left.
     pub width: u32,
     pub height: u32,
+    /// The size of the texture `view` shows, which holds the canvas and may be larger: a
+    /// renderer whose attachments must match its target renders at this size.
+    pub texture: (u32, u32),
     pub age: u32,
 }
 

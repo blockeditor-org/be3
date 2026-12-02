@@ -37,6 +37,10 @@ pub struct Surface<P> {
     pending: Option<Damage>,
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     history: VecDeque<Option<Damage>>,
+    /// The size it was last painted at: a texture keeps what it held when its canvas is resized
+    /// within it, so a frame at another size is painted whole.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    painted: (u32, u32),
 }
 
 impl<P: Default> Default for Surface<P> {
@@ -48,6 +52,7 @@ impl<P: Default> Default for Surface<P> {
             painter: P::default(),
             pending: None,
             history: VecDeque::new(),
+            painted: (0, 0),
         }
     }
 }
@@ -83,6 +88,11 @@ impl<P> Surface<P> {
     ) -> Vec<SurfaceRect> {
         self.age = target.age;
         let painted = self.pending.take();
+        let painted = match self.painted == self.size {
+            true => painted,
+            false => Some(Damage::Everything),
+        };
+        self.painted = self.size;
         let drawn = self
             .repaint(painted)
             .and_then(|repaint| paint(&mut self.painter, target, self.size, repaint));

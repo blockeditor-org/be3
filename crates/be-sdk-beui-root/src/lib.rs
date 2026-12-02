@@ -616,7 +616,7 @@ impl OwnRenderer {
             (screen, scale),
             (repaint, whole),
             &view,
-            (width, height),
+            (texture.width(), texture.height()),
         );
         surface.present();
         Ok(())

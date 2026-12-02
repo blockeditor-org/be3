@@ -154,6 +154,7 @@ impl Panes {
                 format,
                 width: placement.width,
                 height: placement.height,
+                texture: (texture.width(), texture.height()),
                 age,
             };
             let drawn = session.paint(placement.view, &target);
