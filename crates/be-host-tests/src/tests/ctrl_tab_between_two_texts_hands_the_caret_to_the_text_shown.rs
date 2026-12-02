@@ -6,10 +6,7 @@ use super::*;
 /// there.
 #[test]
 fn ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown() {
-    let mut host = HostTest::start(Options {
-        own_ui: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     for name in ["One", "Two"] {
         start_adding_to_my_files(&mut host, "Text");
         host.key("ctrl+a");

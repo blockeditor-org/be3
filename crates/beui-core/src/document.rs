@@ -118,7 +118,9 @@ pub struct Document {
     pub(crate) focus_scopes: crate::focus_scope::FocusScopes,
     pub(crate) focus_dirty: bool,
     pub(crate) focus_wanted: Option<NodeId>,
-    pub(crate) focus_into: Option<(NodeId, u64)>,
+    /// A root to move the focus into once it has focusables, as of a layout pass, and which of
+    /// them in order (`Document::focus_into_nth`).
+    pub(crate) focus_into: Option<(NodeId, u64, usize)>,
     pub(crate) back_handlers: crate::back::BackHandlers,
     pub(crate) back_gesture: Option<crate::layer::DismissTarget>,
     timers: Rc<RefCell<crate::timer::Timers>>,
@@ -1352,7 +1354,8 @@ impl Document {
         self.drop_placement(id, &rects, &mut dropped);
         let returning = self.returns_on_removal(id);
         let unfocused = self.focused.filter(|focused| self.is_within(*focused, id));
-        if unfocused.is_some() {
+        if let Some(focused) = unfocused {
+            self.keep_removed_focus(focused);
             self.set_focused(None);
         }
         let mut removed = Vec::new();
