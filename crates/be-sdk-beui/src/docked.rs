@@ -57,6 +57,12 @@ impl Default for DockedTabs {
     }
 }
 
+impl Drop for DockedTabs {
+    fn drop(&mut self) {
+        self.forget_windows(|_| true);
+    }
+}
+
 impl DockedTabs {
     pub(crate) fn provide_slot(
         &self,
@@ -242,6 +248,22 @@ impl DockedTabs {
             instance: host.instance()?,
             view: ViewId(tab.value()),
         })
+    }
+
+    /// Forgets the windows of the tabs `gone` says are gone for good, in the document too
+    /// (`Document::forget_window`): a tab's window keeps its id, and the focus it had, only
+    /// while the tab is in the dock.
+    fn forget_windows(&self, gone: impl Fn(u64) -> bool) {
+        let forgotten: Vec<beui::WindowId> = {
+            let mut windows = self.windows.borrow_mut();
+            let tabs: Vec<u64> = windows.keys().copied().filter(|tab| gone(*tab)).collect();
+            tabs.into_iter()
+                .filter_map(|tab| windows.remove(&tab))
+                .collect()
+        };
+        for window in forgotten {
+            beui::native::try_with_document(|document| document.forget_window(window));
+        }
     }
 
     pub(crate) fn release(&self) {
@@ -522,6 +544,9 @@ impl ProtocolLink {
         if !dropped.is_empty() {
             drop(dropped);
             self.bump();
+        }
+        if let Some(docked) = self.tabs.upgrade() {
+            docked.forget_windows(|tab| !tabs.contains(&TabId::new(tab)));
         }
     }
 }
