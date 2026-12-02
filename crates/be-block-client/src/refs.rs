@@ -994,7 +994,8 @@ pub struct OpenEdits {
 
 /// A submission the server may hold (`OpenEdits::submissions`): its counter under the
 /// replica's origin, the last local edit it holds, and its payload as the module wrote it.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct KeptSubmission {
     pub counter: u64,
     pub through: u64,
@@ -1020,15 +1021,31 @@ impl SetAside {
     pub const KEPT: usize = 3;
 }
 
-/// A local edit the host gave a replica: an editor's frame, or a change the host made.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// A local edit the host gave a replica: an editor's frame, or a change the host made. One a
+/// later build kept, which this one cannot replay, makes the block's kept edits unreadable
+/// here (`Peer::open_edits`), so they are set aside and never sent.
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub enum KeptEdit {
-    Frame { editor: u64, bytes: Vec<u8> },
+    Frame {
+        editor: u64,
+        bytes: Vec<u8>,
+    },
     Change(KeptChange),
+    #[schema(unknown)]
+    Later(be_wasm_schema::UnknownVariant),
+}
+
+impl KeptEdit {
+    /// Whether a later build kept it, or a change in it, which this build cannot replay.
+    pub fn is_later(&self) -> bool {
+        matches!(self, KeptEdit::Later(_) | KeptEdit::Change(KeptChange::Later(_)))
+    }
 }
 
 /// A change the host asked of a replica (`be_sdk_type_api::Change`), as kept.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub enum KeptChange {
     AddChild(Uuid),
     DeleteChild(Uuid),
@@ -1038,6 +1055,8 @@ pub enum KeptChange {
     Replace(Vec<u8>),
     Undo,
     Redo,
+    #[schema(unknown)]
+    Later(be_wasm_schema::UnknownVariant),
 }
 
 #[derive(Clone, Debug)]
