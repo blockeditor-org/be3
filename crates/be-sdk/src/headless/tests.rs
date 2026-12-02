@@ -1,2 +1,3 @@
 mod a_frame_carries_the_serial_of_the_host_state_it_was_laid_out_against;
+mod a_moved_view_draws_only_its_editor_again;
 mod a_new_app_counts_its_frame_time_from_its_own_first_frame;
