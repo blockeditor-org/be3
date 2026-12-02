@@ -5,7 +5,7 @@
 //!
 //! - `keep APP`: opens `host.sqlite3` in its granted directory (`/data`) through be-host-base's
 //!   `HostStateStore`, keeps APP as the one warm app, and reports `kept CLIENT`, this device's
-//!   client id;
+//!   client id, from `accounts.sqlite3` beside it (`AccountStore`);
 //! - `read`: opens it again and reports `read CLIENT APPS`, the warm apps joined by commas;
 //! - `offset SECONDS`: sets the UTC offset be-host-base answers, and reports `offset SECONDS` as
 //!   it answers it;

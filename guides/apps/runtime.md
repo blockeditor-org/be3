@@ -152,7 +152,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `/data`, timers and the sandbox, it serves `be3:stack` (`crates/be-wasm-stack-api`:
   `start` with the account, the staged apps and their type modules' session tags, `stop`,
   which answers once what open blocks held is kept, the `saving` watch, and `core` and
-  `ask-core` for its accounts, which it keeps in its own `/data/host.sqlite3` with the
+  `ask-core` for its accounts, which it keeps in its own `/data/accounts.sqlite3` with the
   `accounts::Book` be-host keeps its own in, apart from be-host's until 5f hands those over),
   whose `types` `be3:root` shares. The input remapper runs on
   `be_wasm_host::sandbox` (guides/desktop/login_session.md, Input remaps). In

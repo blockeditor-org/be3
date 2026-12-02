@@ -6,7 +6,7 @@
 
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
-use be_host_base::host_state::{HostStateStore, SavedAccount, ServerLocation};
+use be_host_base::host_state::{AccountStore, SavedAccount, ServerLocation};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     CoreCommand, CoreView, EditorApp, NewAccount, OpenedEditor, RelayedFrames, SavingState, Shown,
@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::accounts::{Answered, Book, LoginEvent};
 
 /// Where the instance keeps what the device keeps beside its blocks: the accounts.
-const HOST_STATE: &str = "/data/host.sqlite3";
+const ACCOUNTS: &str = "/data/accounts.sqlite3";
 
 /// `be3:stack`'s calls, answered from the stack this guest runs.
 #[derive(Clone)]
@@ -89,7 +89,7 @@ struct Served {
 }
 
 struct Accounts {
-    store: HostStateStore,
+    store: AccountStore,
     book: Book,
 }
 
@@ -315,7 +315,7 @@ impl Stack {
     fn accounts<R>(&self, with: impl FnOnce(&mut Accounts) -> R) -> Option<R> {
         let mut accounts = self.0.accounts.borrow_mut();
         if accounts.is_none() {
-            let read = HostStateStore::open(HOST_STATE).and_then(|store| {
+            let read = AccountStore::open(ACCOUNTS).and_then(|store| {
                 let saved = store.accounts()?;
                 Ok(Accounts {
                     store,

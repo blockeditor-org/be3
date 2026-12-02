@@ -3,11 +3,16 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+mod accounts;
 mod kept;
 mod store;
 
+pub use accounts::{ACCOUNTS_FILE, AccountKeeper, AccountStore, AccountWrite, AccountsHeld};
 pub use kept::{Keeper, Write};
 pub use store::{Held, HostStateStore};
+
+/// The file the host's own state is kept in, in the device's data directory.
+pub const HOST_STATE_FILE: &str = "host.sqlite3";
 
 #[derive(Clone, Debug)]
 pub struct HostStateError(String);

@@ -57,7 +57,7 @@ mod receiving {
 
     use be_block_client::{Credentials, OpenedNotification, Peer, PeerConfig};
     use be_block_protocol::{PushEndpoint, PushMessage, PushService};
-    use be_host_base::host_state::{HostStateStore, ServerLocation};
+    use be_host_base::host_state::{AccountStore, ServerLocation};
     use be_lib_web_push::DeviceKeys;
 
     use super::Shown;
@@ -67,7 +67,7 @@ mod receiving {
     const STACK_PATIENCE: Duration = Duration::from_secs(3);
 
     /// This device's push keys, made and kept the first time.
-    pub fn keys(state: &HostStateStore) -> Result<DeviceKeys, String> {
+    pub fn keys(state: &AccountStore) -> Result<DeviceKeys, String> {
         let failed = |error: be_host_base::host_state::HostStateError| error.to_string();
         if state.push_keys().map_err(failed)?.is_none() {
             let mut made = DeviceKeys::generate().to_bytes();
@@ -86,7 +86,7 @@ mod receiving {
 
     /// The endpoint to register with the server for each organization the host opens: the one
     /// the distributor gave, while pushes are on here.
-    pub fn registration(state: &HostStateStore) -> Result<Option<PushEndpoint>, String> {
+    pub fn registration(state: &AccountStore) -> Result<Option<PushEndpoint>, String> {
         let Some(address) = state.push_endpoint().map_err(|error| error.to_string())? else {
             return Ok(None);
         };
@@ -95,7 +95,7 @@ mod receiving {
 
     /// Turning pushes off here: forgets the endpoint, so no organization registers it again,
     /// and answers its address, for the server to forget where it can now.
-    pub fn turn_off(state: &HostStateStore) -> Result<Option<String>, String> {
+    pub fn turn_off(state: &AccountStore) -> Result<Option<String>, String> {
         let address = state.push_endpoint().map_err(|error| error.to_string())?;
         state
             .set_push_endpoint(None)
@@ -121,7 +121,7 @@ mod receiving {
     /// open shows `Shown::generic`. `data_dir` holds the refs database
     /// (`refs_in`); `now` is in Unix milliseconds.
     pub fn receive(
-        state: &HostStateStore,
+        state: &AccountStore,
         data_dir: &Path,
         body: &[u8],
         now: i64,
@@ -171,7 +171,7 @@ mod receiving {
     /// database is the one handle the process shares (`refs_in`), so a stack that starts
     /// meanwhile reads and writes through it too.
     fn from_refs(
-        state: &HostStateStore,
+        state: &AccountStore,
         data_dir: &Path,
         message: &PushMessage,
         now: i64,

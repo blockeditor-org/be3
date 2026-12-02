@@ -3336,6 +3336,20 @@ Each step lands on its own.
      - 5f2. The `UiCommand`s that only that part does are done by its own `command`, and what it
        asks of the host (opening a URL, notices, the window's close, the sessions and profiles
        of `RootSettings`) goes through a trait, so it holds no beui type.
+       - Built so far: `StackState::command` does the 37 commands only it does; the requests
+         and answers of accounts, organizations, invitations, keys and re-authenticating, and
+         the stack's part of opening an organization and switching accounts, are `StackState`'s,
+         with the organizations' cache, the dev workspace and `resumed`; what it asks of the host
+         is a `StackEvent` (an organization opened or an account switched, so what the host held
+         for the one before goes; a local account added; a sign-in page to open), which
+         `HostCore::hear_stack` does after each command and each answer.
+       - Built: be-host-base's host state is two files. The stack's, `accounts.sqlite3`
+         (`AccountStore`, `StackState::store`), keeps the saved accounts and the one open, each
+         account's last organization and identity secret, the device's client id, and the push
+         receiver's keys, endpoint and the pushes shown; the host's, `host.sqlite3`
+         (`HostStateStore`, `HostCore::host_state`), keeps the apps in use, the display modes
+         tried and the input, display and remapper settings. The stack's instance keeps its own
+         `/data/accounts.sqlite3`.
      - 5f3. It moves into a crate with no beui, wgpu or V8 that the stack's instance links,
        with `root/block_stack.rs`'s `view`, `commands` and secrets; be-host under `--root` and
        be-host's own UI use it from there.

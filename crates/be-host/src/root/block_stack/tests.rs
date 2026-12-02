@@ -5,7 +5,7 @@ use beui::native::Context;
 use beui_host::native::SkrifaFonts;
 
 use super::*;
-use crate::{HostStateStore, ServerLocation};
+use crate::{AccountStore, HostStateStore, ServerLocation};
 
 mod an_agent_asked_for_while_another_is_made_waits_and_each_gets_its_own_credentials;
 mod an_agent_the_root_stopped_waiting_for_is_removed_once_made;
@@ -18,7 +18,11 @@ type Answers = Vec<(u64, Option<String>)>;
 /// and removes agents through the stack, which knows the organization.
 fn signed_in() -> HostCore {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
-    let mut core = HostCore::with_state(state).expect("the app starts");
+    let mut core = HostCore::with_state(
+        state,
+        AccountStore::open(":memory:").expect("the accounts open"),
+    )
+    .expect("the app starts");
     core.stack.signed_in = true;
     core.stack.account.server = ServerLocation::Remote("http://the-harness".to_owned());
     core.stack.organization = Some(be_block_protocol::Organization {

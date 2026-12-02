@@ -2,11 +2,12 @@
 
 On the web, a worker of the host's own (`web/be-worker.js`, the worker that runs the block
 stacks) opens the host's files from start-up, before and beside any stack: `host.sqlite3`
-(saved accounts, settings, identities, input and display settings) and the refs database's
+(settings, input and display settings), `accounts.sqlite3` (saved accounts, identities, the
+device's id) and the refs database's
 cache of the organizations each account last listed, which the Accounts and Organizations
 screens show while no stack runs. It hands the page what they hold once, and keeps each
-change the page sends after. The page reads its copy (`HostStateStore`,
-`host_files::WorkspaceCache`) without a file, and changes it at once as it sends the change.
+change the page sends after. The page reads its copies (`HostStateStore`, `AccountStore`,
+`host_files::WorkspaceCache`) without a file, and changes them at once as it sends the change.
 The page waits for that first answer without blocking its thread: `run_web` awaits it while
 the page's start-up look stays up, then shows the first screen.
 
@@ -38,8 +39,9 @@ and reads them at once.
   person makes and sees, and can make again.
 - A change the worker cannot keep (out of space, a failed write), from the first one on, is
   told to the page by letter and shown as a host error that says what is lost: "This device
-  could not save signing in to …: the page will undo it when it reloads (…)" (`Write::what`).
-- The page reads its copy, not the file: a change another tab makes to `host.sqlite3` is not
+  could not save signing in to …: the page will undo it when it reloads (…)" (`Write::what`,
+  `AccountWrite::what`).
+- The page reads its copies, not the files: a change another tab makes to them is not
   seen until the page starts again, as before (one tab owns the files, `block-files` lock).
 
 ## Rejected

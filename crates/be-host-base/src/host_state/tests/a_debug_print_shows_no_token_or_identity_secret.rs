@@ -11,7 +11,7 @@ fn a_debug_print_shows_no_token_or_identity_secret() {
     saved.authorization = Some("Basic c2VjcmV0".into());
     let printed = format!(
         "{saved:?} {:?}",
-        Write::SetIdentity(saved.clone(), [0xab; 32])
+        AccountWrite::SetIdentity(saved.clone(), [0xab; 32])
     );
     assert!(printed.contains("a@example"));
     for secret in [saved.token.as_str(), "c2VjcmV0", "171, 171"] {

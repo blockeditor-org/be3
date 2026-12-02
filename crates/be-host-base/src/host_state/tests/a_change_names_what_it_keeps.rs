@@ -8,15 +8,15 @@ fn a_change_names_what_it_keeps() {
         "a@example",
     );
     assert_eq!(
-        Write::SaveAccount(remote.clone()).what(),
+        AccountWrite::SaveAccount(remote.clone()).what(),
         "signing in to https://be.example"
     );
     assert_eq!(
-        Write::SetSetting("active_account".into(), remote.id.to_string()).what(),
+        AccountWrite::SetSetting("active_account".into(), remote.id.to_string()).what(),
         "switching accounts"
     );
     assert_eq!(
-        Write::SetIdentity(remote, [0; 32]).what(),
+        AccountWrite::SetIdentity(remote, [0; 32]).what(),
         "your unlocked keys"
     );
     assert_eq!(Write::SetInputSettings(Vec::new()).what(), "a setting");
