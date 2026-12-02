@@ -808,7 +808,35 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Focus ring" code={vec![FocusedTile::SOURCE]}>
                 <FocusedTile />
             </Sample>
+            <Sample title="Buttons on a shaded area" code={vec![ButtonsOnShade::SOURCE]}>
+                <ButtonsOnShade />
+            </Sample>
         </ScrollPage>
+    }
+}
+
+/// Buttons whose fill is the control's, or none, on a `Shade` fill: pointed at, each shows
+/// `Hover`, which every theme keeps apart from both.
+#[sample]
+#[component]
+fn ButtonsOnShade() -> NodeId {
+    view! {
+        <Frame fill=ColorRole::Shade radius=Radius::Md padding=Space::Md>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <Button
+                    label="Secondary"
+                    variant=ButtonVariant::Secondary
+                    on_click={|| {}}
+                    @test_id="buttons.shade.secondary"
+                />
+                <Button
+                    label="Ghost"
+                    variant=ButtonVariant::Ghost
+                    on_click={|| {}}
+                    @test_id="buttons.shade.ghost"
+                />
+            </List>
+        </Frame>
     }
 }
 
