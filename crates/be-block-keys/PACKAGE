@@ -33,6 +33,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
@@ -55,6 +58,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
@@ -77,6 +83,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
@@ -99,6 +108,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
@@ -121,6 +133,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
@@ -143,6 +158,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
@@ -165,6 +183,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
@@ -187,6 +208,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
@@ -209,6 +233,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
@@ -231,6 +258,9 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
+            "named_deps": {
+                "rand_core06": "//third-party/rust:rand_core-0.6.4",
+            },
             "test_deps": [],
             "test_features": [],
         },
