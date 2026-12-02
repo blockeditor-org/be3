@@ -2805,10 +2805,11 @@ Each step lands on its own.
                - `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back` runs under the
                  root now.
                - `a_control_focused_in_the_desktops_apps_panel_reads_as_focused` runs under the
-                 root since accessibility actions reach it (`input.act`, 4g7f above).
+                 root since accessibility actions reach it (`input.act`, 4g7f above), and so does
+                 `a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret`, which
+                 found the caret by focusing the text as a screen reader does.
                - Tried under the root, each with what it showed:
-                 `a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret` reopens
-                 without the caret where it was; `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`
+                 `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`
                  shows no rows of the text (`the text shows its rows`);
                  `typing_after_adding_notes_reaches_the_notes` times out.
              - On a phone (the fourth group). Built: the system back (drive's `back`, Android's
