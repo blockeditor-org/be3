@@ -26,7 +26,7 @@ use be_wasm_root_api::{
     FrameDone, FrameRequest, HostStatistics, LockState, Notice, frames, host::guest as host, input,
     paintings,
 };
-use be_wasm_stack_api::{Account, StartConfig};
+use be_wasm_stack_api::{Account, CoreCommand, NewAccount, StartConfig};
 use beui::native::painting::{Frame as PaintFrame, Painting, ScreenPaintings};
 use beui::reactive::*;
 use beui::styled::*;
@@ -36,10 +36,11 @@ use crate::{
     APP, APP_ENTRY, CLOSES, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE,
     LATE_LAYER, LATER, LATER_TEXT, LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, OPENS_DIALOG,
     OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE,
-    SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE, STACK_APP, STACK_ENTRY,
-    STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN,
-    STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP,
-    TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE, STACK_ACCOUNT, STACK_APP,
+    STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER,
+    STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER,
+    TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE,
+    UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -160,8 +161,7 @@ impl Root {
         let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, STACK_ENTRY);
         *self.stack.borrow_mut() = Some(stack.clone());
         be_wasm_ops::guest::spawn(async move {
-            // One that fails says why from then on (`Stack::failure`).
-            let _ = stack
+            stack
                 .start(StartConfig {
                     account: Account {
                         local: true,
@@ -177,7 +177,15 @@ impl Root {
                     build: None,
                     utc_offset: 0,
                 })
-                .await;
+                .await
+                .expect("the stack starts");
+            // The root reaches the stack through the instance from now on: the account it adds
+            // is kept in the instance's directory, not its host's.
+            be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack));
+            let added = be_sdk_root::stack::reach().ask_core(CoreCommand::AddAccount(
+                NewAccount::Local(STACK_ACCOUNT.to_owned()),
+            ));
+            added.await.expect("the stack takes the account");
         });
     }
 

@@ -460,7 +460,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   against none. A screen that went still hears what ends a press. When the
   last `Embedded` of an app goes (`Embedding::remove`), its instance stops.
   `Embedded::spawn_block` embeds a block's editor that the root's host opens and serves
-  until step 5 (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md):
+  until step 5 (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md).
+  be-sdk-root makes these calls, and `saving`, `ask-core` and `make-secret`, through
+  `stack::reach()`: the host's, or the stack's instance the root spawned once it says so
+  (`reach_through`), whose `be3:stack` calls are the same:
   - `be3:root`'s `host.editor-of` names the app, once the host's stack read the block's listing
     (be-host asks for it, `Owner::Root`);
   - `host.open-editor` opens the editor in it, which the host does with be-host-runtime's

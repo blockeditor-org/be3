@@ -540,7 +540,8 @@ impl Root {
         let Some((instance, editor)) = self.session_editor() else {
             return;
         };
-        let shown = host::show_panel(instance, editor, be_wasm_ops::encode(&panel));
+        let shown =
+            be_sdk_root::stack::reach().show_panel(instance, editor, be_wasm_ops::encode(&panel));
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = shown.await;
