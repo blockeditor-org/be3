@@ -54,7 +54,7 @@ fn picture() -> Vec<u8> {
 /// the same way.
 #[test]
 fn a_thumbnail_drawn_again_with_the_same_picture_uploads_only_its_header_and_reads_after_a_rotation()
-{
+ {
     let harness = Harness::start();
     let guest = Someone::register(
         harness.server.directory(),
@@ -91,9 +91,8 @@ fn a_thumbnail_drawn_again_with_the_same_picture_uploads_only_its_header_and_rea
                 .unwrap()
         })
     };
-    let first: std::collections::HashSet<_> = objects(&outside, &Default::default())
-        .into_iter()
-        .collect();
+    let first: std::collections::HashSet<_> =
+        objects(&outside, &Default::default()).into_iter().collect();
 
     write(block, b"second".to_vec(), &picture);
     let added = objects(&outside, &first);
@@ -125,16 +124,30 @@ fn a_thumbnail_drawn_again_with_the_same_picture_uploads_only_its_header_and_rea
             .iter()
             .any(|contact| contact.account == guest.session.account && contact.public.is_some())
     });
-    set_access(block, guest.session.account, be_block_graph::Access::Edit, |_| {});
+    set_access(
+        block,
+        guest.session.account,
+        be_block_graph::Access::Edit,
+        |_| {},
+    );
     flush_and_send();
-    set_access(block, guest.session.account, be_block_graph::Access::None, |_| {});
+    set_access(
+        block,
+        guest.session.account,
+        be_block_graph::Access::None,
+        |_| {},
+    );
     flush_and_send();
     assert_eq!(status().error, None);
 
-    let kept = read(block).kept.expect("the thumbnail reads after the rotation");
+    let kept = read(block)
+        .kept
+        .expect("the thumbnail reads after the rotation");
     assert_eq!(kept.picture, picture);
     write(block, b"third".to_vec(), &picture);
-    let kept = read(block).kept.expect("and after a write over the rotation");
+    let kept = read(block)
+        .kept
+        .expect("and after a write over the rotation");
     assert_eq!(kept.header.source, b"third");
     assert_eq!(kept.picture, picture);
 }

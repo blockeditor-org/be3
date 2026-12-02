@@ -461,8 +461,7 @@ pub(crate) fn next_content(
     kept: Option<ThumbnailContent>,
     drawn: ThumbnailContent,
 ) -> Option<ThumbnailContent> {
-    let Some(mut kept) = kept.filter(|kept| kept.is_loaded() && kept.data() == drawn.data())
-    else {
+    let Some(mut kept) = kept.filter(|kept| kept.is_loaded() && kept.data() == drawn.data()) else {
         return Some(drawn);
     };
     if kept.header() == drawn.header() {

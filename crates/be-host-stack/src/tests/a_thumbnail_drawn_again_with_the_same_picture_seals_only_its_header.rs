@@ -56,15 +56,23 @@ fn a_thumbnail_drawn_again_with_the_same_picture_seals_only_its_header() {
         hash: Hash::of(b"the picture"),
         length: 9,
     });
-    let kept = saved(&ThumbnailContent::new(header(b"before"), b"a picture".to_vec()), picture);
+    let kept = saved(
+        &ThumbnailContent::new(header(b"before"), b"a picture".to_vec()),
+        picture,
+    );
 
     let drawn = ThumbnailContent::new(header(b"after"), b"a picture".to_vec());
-    let next = thumbnails::next_content(Some(kept.clone()), drawn).expect("a new header is written");
+    let next =
+        thumbnails::next_content(Some(kept.clone()), drawn).expect("a new header is written");
     assert_eq!(next.header(), &header(b"after"));
     let Part::Node { parts, .. } = next.parts() else {
         panic!("a thumbnail is saved as a node of parts");
     };
-    assert_eq!(parts[1], Part::Reused(picture), "the saved picture is reused");
+    assert_eq!(
+        parts[1],
+        Part::Reused(picture),
+        "the saved picture is reused"
+    );
 
     let same = ThumbnailContent::new(header(b"before"), b"a picture".to_vec());
     assert!(thumbnails::next_content(Some(kept.clone()), same).is_none());
