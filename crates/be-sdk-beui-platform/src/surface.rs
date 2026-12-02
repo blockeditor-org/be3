@@ -97,6 +97,7 @@ pub(crate) fn note(
 /// What painting `damage` on a target of `size` pixels at `scale` does: the region it paints
 /// (everything when none) and the move it copies first. Nothing when neither reaches the target: a
 /// scroll whose exposed strip is past the view's edge still copies what stays in it.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn planned(
     damage: Damage,
     size: (u32, u32),
