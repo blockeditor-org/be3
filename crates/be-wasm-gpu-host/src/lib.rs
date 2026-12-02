@@ -111,6 +111,9 @@ struct Surface {
     shown: Vec<looks::Shown>,
     drawn: usize,
     ages: Ages,
+    /// How many times it was presented since its canvas last changed size: once it has held a
+    /// size for `SETTLED` presents, textures made larger than it are made its size again.
+    steady: u32,
 }
 
 pub(crate) struct Ages {
@@ -283,6 +286,7 @@ impl Gpu {
                 shown: Vec::new(),
                 drawn: 0,
                 ages,
+                steady: 0,
             },
         );
     }

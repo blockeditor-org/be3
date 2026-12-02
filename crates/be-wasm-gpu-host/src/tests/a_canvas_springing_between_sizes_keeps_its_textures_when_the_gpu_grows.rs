@@ -37,9 +37,21 @@ fn a_canvas_springing_between_sizes_keeps_its_textures_when_the_gpu_grows() {
             false => assert_eq!(made, 2 * SPRING.len() as u64, "two textures for every size"),
             true => assert_eq!(
                 made, 2,
-                "the first textures hold every size the pane springs through"
+                "the first textures, made its size, hold every smaller size it springs through"
             ),
         }
+        // Held at one size, it settles into textures of that size, which draw nothing beyond it.
+        for _ in 0..30 {
+            let _ = current(&mut gpu, context);
+            gpu.present(context, None);
+        }
+        let texture = current(&mut gpu, context);
+        assert_eq!((texture.width(), texture.height()), (419, 639));
+        let settled = match grows {
+            false => 0,
+            true => 2,
+        };
+        assert_eq!(gpu.textures_made, made + settled);
         assert!(gpu.take_logged().is_empty());
     }
 }

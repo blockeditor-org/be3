@@ -19,8 +19,11 @@ impl Gpu {
     }
 
     /// Gives a context's surface textures once it has a size and a configuration, unless it
-    /// has them already; a frame in progress ends unpresented.
-    fn remake(&mut self, context: u32) {
+    /// has them already; a frame in progress ends unpresented. A growing gpu makes a canvas that
+    /// had textures (one being resized) larger textures in steps, which hold the sizes it
+    /// springs through, and a canvas made afresh or `settled` textures of its own size, which
+    /// draw nothing beyond it.
+    fn remake(&mut self, context: u32, settled: bool) {
         let Ok(state) = self.web.contexts.get_mut(context, "canvas context") else {
             return;
         };
@@ -62,7 +65,7 @@ impl Gpu {
             display_p3: configuration.color_space == Some(web::PredefinedColorSpace::DisplayP3),
             clamped: format == wgpu::TextureFormat::Rgba16Float,
         };
-        let grows = self.grows;
+        let grows = self.grows && !settled && self.surfaces.contains_key(&surface);
         let matches = self.surfaces.get(&surface).is_some_and(|existing| {
             let (texture, _) = &existing.textures[0];
             existing.textures.len() == 2
@@ -79,6 +82,7 @@ impl Gpu {
             {
                 existing.canvas = (width, height);
                 existing.ages = crate::Ages::new(existing.textures.len());
+                existing.steady = 0;
             }
             return self.look(surface, look);
         }
@@ -171,7 +175,7 @@ impl Gpu {
             tone_mapping: configuration.tone_mapping,
             alpha_mode: configuration.alpha_mode,
         });
-        self.remake(context);
+        self.remake(context, false);
     }
 
     pub(super) fn unconfigure_context(&mut self, context: u32) {
@@ -254,7 +258,7 @@ impl Host for Gpu {
             return;
         }
         state.size = Some((width, height));
-        self.remake(context.0);
+        self.remake(context.0, false);
     }
 
     fn present(&mut self, context: web::GpuCanvasContext, changed: Option<Vec<CanvasRect>>) {
@@ -264,9 +268,14 @@ impl Host for Gpu {
         if let Ok(state) = self.web.contexts.get_mut(context.0, "canvas context") {
             state.current = None;
         }
+        let mut settles = false;
         if let Some(target) = self.surfaces.get_mut(&surface) {
             target.drawn = (target.drawn + 1) % target.textures.len();
             target.ages.present();
+            target.steady = target.steady.saturating_add(1);
+            let texture = &target.textures[0].0;
+            settles = target.steady == SETTLED
+                && (texture.width(), texture.height()) != target.canvas;
         }
         if let Some(target) = self.surfaces.get(&surface) {
             if !target.shown.is_empty() && !self.looking.contains(&surface) {
@@ -288,6 +297,12 @@ impl Host for Gpu {
             );
         }
         self.presented.push(surface);
+        // A canvas that held its size this long has stopped springing: textures its own size
+        // spare the app drawing what nobody sees (a renderer whose target is the texture's whole
+        // size draws all of it).
+        if settles {
+            self.remake(context.0, true);
+        }
     }
 
     fn age(&mut self, context: web::GpuCanvasContext) -> u32 {
@@ -325,6 +340,9 @@ impl Host for Gpu {
         }
     }
 }
+
+/// How many presents at one size settle a canvas whose textures were made larger than it.
+const SETTLED: u32 = 30;
 
 /// How finely a growing canvas's textures are made larger than it (`Gpu::growing`).
 const GROWTH_STEP: u32 = 256;
