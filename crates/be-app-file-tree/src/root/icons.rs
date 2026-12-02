@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use be_sdk_beui::Editor;
+use be_sdk_beui::{ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, Editor};
 use be_sdk_beui::beui::ClipItem;
 use be_sdk_beui::beui::clipboard::formats;
 use be_sdk_beui::beui::icons::{ICON_FILE, ICON_FOLDER};
@@ -180,7 +180,7 @@ fn TileFace(editor: Editor, row: Memo<Option<Row>>, shape: Shape) -> NodeId {
     view! {
         <Frame width={Size::Custom(shape.width)} height={Size::Custom(shape.height)}>
             <List align=Align::Center justify=Justify::Center spacing=Space::Xs>
-                <TilePicture row shape />
+                <TilePicture editor row shape />
                 <Text
                     align=TextAlign::Center
                     overflow=Overflow::Ellipsis
@@ -199,9 +199,12 @@ fn TileFace(editor: Editor, row: Memo<Option<Row>>, shape: Shape) -> NodeId {
     }
 }
 
-/// The block's preview where it has one (its thumbhash), else its icon in its color.
+/// The block's picture: its thumbnail, drawn as its preview (plans/file_tree_thumbnails.md), and
+/// until that comes, or for a block whose editor draws none, its thumbhash in large icons, else
+/// its icon in its color. Each tile asks for its own, so the grid's virtualization decides what
+/// is drawn: a tile scrolled away drops its place, and its picture's turn with it.
 #[component]
-fn TilePicture(row: Memo<Option<Row>>, shape: Shape) -> NodeId {
+fn TilePicture(editor: Editor, row: Memo<Option<Row>>, shape: Shape) -> NodeId {
     let thumbhash = create_memo(move || {
         row.get()
             .and_then(|row| row.thumbhash)
@@ -222,6 +225,18 @@ fn TilePicture(row: Memo<Option<Row>>, shape: Shape) -> NodeId {
                 TextColor::Custom(Color32::from_rgb(r, g, b).into())
             })
     });
+    let target = create_memo(move || {
+        row.get()
+            .filter(|row| !row.deleted && !row.marked_deleted)
+            .and_then(|row| Some(ChildTarget::new(row.id?, row.block_type)))
+    });
+    let pictured = create_signal(false);
+    let heard = move |state: ChildState| {
+        let shown = matches!(state.preview, ChildPreview::Image(_));
+        if pictured.get_untracked() != shown {
+            pictured.set(shown);
+        }
+    };
     view! {
         <Frame
             width={Size::Custom(shape.picture)}
@@ -229,16 +244,29 @@ fn TilePicture(row: Memo<Option<Row>>, shape: Shape) -> NodeId {
             radius=Radius::Sm
             align={beui::Align2::CENTER}
         >
-            <Show
-                value={move || thumbhash.with(Option::is_some)}
-                fallback={move || view! {
-                    <Text size={shape.icon} color={color} align=TextAlign::Center>
-                        <Icon glyph={glyph} />
-                    </Text>
-                }}
-            >
-                <Picture image=None thumbhash={thumbhash} fit=ImageFit::Cover radius=Radius::Sm />
-            </Show>
+            <Layers>
+                <Show value={move || !pictured.get()}>
+                    <Show
+                        value={move || thumbhash.with(Option::is_some)}
+                        fallback={move || view! {
+                            <Text size={shape.icon} color={color} align=TextAlign::Center>
+                                <Icon glyph={glyph} />
+                            </Text>
+                        }}
+                    >
+                        <Picture image=None thumbhash={thumbhash} fit=ImageFit::Cover radius=Radius::Sm />
+                    </Show>
+                </Show>
+                <Frame width={Size::Custom(shape.picture)} height={Size::Custom(shape.picture)}>
+                    <ChildBlock
+                        editor={editor}
+                        block={target}
+                        mode=ChildMode::Preview
+                        labelled=false
+                        on_state={heard}
+                    />
+                </Frame>
+            </Layers>
         </Frame>
     }
 }
@@ -296,7 +324,7 @@ fn TileRename(tools: RowTools, row: Memo<Option<Row>>, key: RowKey, shape: Shape
     view! {
         <Frame width={Size::Custom(shape.width)} height={Size::Custom(shape.height)}>
             <List align=Align::Center justify=Justify::Center spacing=Space::Xs>
-                <TilePicture row shape />
+                <TilePicture editor={tools.editor} row shape />
                 <TextInput
                     @node_ref={&field}
                     value={typed}

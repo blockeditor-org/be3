@@ -256,8 +256,10 @@ interface types {
     /// A picture of a child's preview view (`shown-child.picture`).
     record preview-picture {
         /// The surface of the instance `shown-child.shown-in` names that
-        /// shows the preview view, as its app presented it last.
-        surface: u32,
+        /// shows the preview view, as its app presented it last; none for a
+        /// block's kept thumbnail, which the host offered already (the
+        /// root's `host.thumbnail`).
+        surface: option<u32>,
         /// The image the placer's app imports it as (`import-texture`), new
         /// for each frame the view is presented with.
         image: u64,

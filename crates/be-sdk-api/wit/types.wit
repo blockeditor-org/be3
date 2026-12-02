@@ -723,6 +723,11 @@ interface types {
         sequence: u64,
         damage: list<screen-damage>,
         painted: list<screen-placement>,
+        /// The screens of `painted` whose view still waited for something it
+        /// shows (its content, a child's picture) when painted: a host taking
+        /// a picture of a view to keep (a thumbnail) waits for a frame that
+        /// does not list it.
+        loading: list<screen-id>,
     }
 
     /// A view of the app: an instance and one of its views.

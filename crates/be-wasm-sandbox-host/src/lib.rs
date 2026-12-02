@@ -52,6 +52,10 @@ pub const WORKERS: usize = 16;
 /// (plans/host_as_platform_adapter.md, step 5a).
 pub const APPS_GRANT_NOTHING: &str = "an app may not grant its workers capabilities";
 
+/// The most pixels along a side of a picture offered from pixels (`Sandbox::offer_pixels`): a
+/// block's thumbnail's (be-block's `THUMBNAIL_PIXELS`).
+pub const MAX_PICTURE_SIDE: u32 = 384;
+
 /// What a host lets the root guest grant the instances it spawns (`Server::set_capabilities`).
 #[derive(Clone, Default)]
 pub struct Capabilities {
@@ -258,25 +262,120 @@ impl Server {
         let shown = &self.surface(from, surface)?.texture;
         let target = self.instances.get(&to)?.instance.as_ref().ok()?;
         let size = shown.size();
-        let copy = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("preview picture"),
+        let copy = be_wasm_host::copy_texture(device, queue, shown);
+        target.offer(image, copy);
+        Some([size.width, size.height])
+    }
+
+    /// Offers the instance with the op `to` a picture of `width` by `height` pixels, `rgba` in
+    /// rows of RGBA, sRGB, as the image `image` (a block's kept thumbnail). Answers whether it
+    /// was offered: not without a display or such an instance, nor for a picture more than
+    /// `MAX_PICTURE_SIDE` pixels along a side.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn offer_pixels(&self, to: OpId, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
+        let Some((device, queue)) = self.display.as_ref() else {
+            return false;
+        };
+        let Some(Ok(target)) = self.instances.get(&to).map(|served| &served.instance) else {
+            return false;
+        };
+        if width == 0
+            || height == 0
+            || width.max(height) > MAX_PICTURE_SIDE
+            || rgba.len() != (width as usize) * (height as usize) * 4
+        {
+            return false;
+        }
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("thumbnail"),
             size,
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: shown.format(),
+            format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("preview picture"),
+        queue.write_texture(
+            texture.as_image_copy(),
+            rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            size,
+        );
+        target.offer(image, texture);
+        true
+    }
+
+    /// What the surface `surface` of the instance with the op `from` shows now, read back from
+    /// the GPU as rows of RGBA, with its width and height: the one place a picture leaves the
+    /// GPU, to be kept (a block's thumbnail). It waits for the copy, a few hundred pixels across.
+    /// None without a display, such a surface, or a format it reads.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn read_surface(&self, from: OpId, surface: u32) -> Option<(Vec<u8>, u32, u32)> {
+        let (device, queue) = self.display.as_ref()?;
+        let shown = &self.surface(from, surface)?.texture;
+        let swapped = match shown.format() {
+            wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => false,
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => true,
+            _ => return None,
+        };
+        let size = shown.size();
+        let (width, height) = (size.width, size.height);
+        let row = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("thumbnail readback"),
+            size: u64::from(row * height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
         });
-        encoder.copy_texture_to_texture(shown.as_image_copy(), copy.as_image_copy(), size);
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("thumbnail readback"),
+        });
+        encoder.copy_texture_to_buffer(
+            shown.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(height),
+                },
+            },
+            size,
+        );
         queue.submit([encoder.finish()]);
-        target.offer(image, copy);
-        Some([size.width, size.height])
+        let slice = buffer.slice(..);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |mapped| {
+            let _ = sender.send(mapped);
+        });
+        device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+        receiver.recv().ok()?.ok()?;
+        let mapped = slice.get_mapped_range().ok()?;
+        let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+        for line in mapped.chunks(row as usize).take(height as usize) {
+            for pixel in line[..(width * 4) as usize].chunks_exact(4) {
+                match swapped {
+                    true => rgba.extend([pixel[2], pixel[1], pixel[0], pixel[3]]),
+                    false => rgba.extend_from_slice(pixel),
+                }
+            }
+        }
+        drop(mapped);
+        buffer.unmap();
+        Some((rgba, width, height))
     }
 
     /// Withdraws the image `image` offered to the instance with the op `to` (`offer_surface`).

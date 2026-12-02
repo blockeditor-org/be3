@@ -50,6 +50,9 @@ pub struct Report {
     /// shows the placer's world around its content), so the host must not back it with its
     /// clear color.
     pub shows_through: bool,
+    /// What the view shows still waits for something (its content, a child's picture), so a
+    /// picture of it now would show a placeholder (`presented-frame.loading`).
+    pub loading: bool,
 }
 
 #[derive(Default)]

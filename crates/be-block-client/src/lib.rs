@@ -34,7 +34,7 @@ pub use peer::{
 };
 pub use refs::{
     Aside, ForkKind, HeadFrom, KeptChange, KeptEdit, KeptLogHead, KeptSubmission, ListedBlock,
-    LogFork, OpenEdits, PendingCounts, RefsDb, SetAside, UnsentBlock,
+    LogFork, OpenEdits, PendingCounts, RefsDb, Scope, SetAside, UnsentBlock,
 };
 pub use share_links::ScopeOffer;
 #[cfg(not(target_arch = "wasm32"))]

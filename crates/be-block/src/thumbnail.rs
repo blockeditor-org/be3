@@ -10,6 +10,10 @@ use uuid::Uuid;
 /// and a filmstrip's slide, are drawn from it without blurring.
 pub const THUMBNAIL_PIXELS: u32 = 384;
 
+/// The most bytes one commit of a thumbnail holds, which the server holds it to: a picture of
+/// `THUMBNAIL_PIXELS` squared that does not compress at all, its header and commit, with room.
+pub const MAX_THUMBNAIL_BYTES: u64 = 1024 * 1024;
+
 /// What a thumbnail's picture shows: the content it was drawn from, and the editor that drew it.
 /// A picture whose `source`, `nested` blocks and `app` are still the block's is current.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

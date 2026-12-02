@@ -376,6 +376,7 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         ));
     }
     views.extend(editors.unpictured.drain());
+    serve_thumbnails(root, &mut editors.pictures, &editors.thumbnails);
     offer_pictures(root, &editors.shown, &mut editors.pictures);
     views.sort_unstable();
     views.dedup();
@@ -397,11 +398,11 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
                             && status.preview == ChildPreview::Waiting
                         {
                             match editors.pictures.get(&(instance, picture.image)) {
-                                Some(size) => {
+                                Some(offered) => {
                                     status.preview = ChildPreview::Image(PreviewImage {
                                         image: picture.image,
-                                        width: size[0],
-                                        height: size[1],
+                                        width: offered.size[0],
+                                        height: offered.size[1],
                                     });
                                 }
                                 None => {
@@ -880,12 +881,31 @@ pub(super) struct Editors {
     /// Places blocks were opened at (a search hit's), held until an editor showing the block
     /// is open.
     pub(super) reveals: crate::reveals::Reveals,
-    /// The pictures of previews offered to the apps placing them (`shown-child.picture`), by
-    /// the placer's instance and the image, with each one's size in pixels.
-    pub(super) pictures: HashMap<(u64, u64), [u32; 2]>,
+    /// The pictures of previews offered to the apps placing them (`shown-child.picture`, and
+    /// kept thumbnails, `host.thumbnail`), by the placer's instance and the image.
+    pub(super) pictures: HashMap<(u64, u64), Offered>,
+    /// Reads and writes of thumbnails the block stack has yet to answer, and its answers.
+    pub(super) thumbnails: Thumbnails,
     /// The views a preview's picture could not be offered to yet, worded again each frame
     /// until it is.
     pub(super) unpictured: HashSet<(u64, u64, u64)>,
+}
+
+/// Each editor the root opened, as drive's `running` lists it: its app's id and its block, or
+/// `-` for one that shows none (a dialog), in order.
+pub(super) fn running(editors: &Editors) -> Vec<String> {
+    let mut running: Vec<String> = editors
+        .opened
+        .values()
+        .map(|opened| {
+            let block = opened
+                .block
+                .map_or_else(|| "-".to_owned(), |block| block.to_string());
+            format!("{} {block}", opened.app.identity.id)
+        })
+        .collect();
+    running.sort_unstable();
+    running
 }
 
 /// Forgets what the editor `editor` watched and, for a dialog, what it was opened to run
@@ -1044,36 +1064,202 @@ pub(super) fn windows_restated(
     changed
 }
 
+/// A picture offered to the app placing a preview: a copy of the preview's surface, or a
+/// block's kept thumbnail.
+pub(super) struct Offered {
+    /// Its size in pixels.
+    pub(super) size: [u32; 2],
+    /// Whether the root has named it in a child's status (`shown-child.picture`).
+    pub(super) named: bool,
+    /// The frames it has been offered, which one never named is let go after.
+    pub(super) unnamed_for: u32,
+}
+
+/// How many frames a thumbnail offered before the root names it waits to be named: one whose
+/// child went meanwhile is withdrawn after.
+const UNNAMED_THUMBNAIL_FRAMES: u32 = 120;
+
+/// The thumbnails the root asked to show and keep that the block stack has yet to answer.
+#[derive(Default)]
+pub(super) struct Thumbnails {
+    read: Arc<Mutex<Vec<(be_wasm_root_host::ThumbnailAsk, be_host_stack::thumbnails::Answered)>>>,
+}
+
+/// Answers the root's thumbnail calls (plans/file_tree_thumbnails.md): `host.thumbnail` from
+/// the block stack's read of a block's thumbnail, offering its picture to the placer's app;
+/// `host.keep-thumbnail` by reading the surface back, encoding it and writing it.
+pub(super) fn serve_thumbnails(
+    root: &mut Root,
+    pictures: &mut HashMap<(u64, u64), Offered>,
+    thumbnails: &Thumbnails,
+) {
+    use be_host_stack::thumbnails::{Answered, Asked};
+    use be_wasm_root_api::{KeptThumbnail, ThumbnailAnswer};
+    for ask in root.take_thumbnail_asks() {
+        let block = Uuid::from_bytes(ask.block);
+        // An editor of it attached here, it is drawn live: what that shows may be ahead of any
+        // picture kept. (Not content still held: a replica closes some time after its last
+        // editor detaches, as a render's does once its picture is kept.) Where no picture
+        // passes between instances (the web), every preview is drawn live.
+        if !root.passes_pictures() || be_host_stack::editing(block) {
+            root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
+            continue;
+        }
+        let read = Arc::clone(&thumbnails.read);
+        be_host_stack::thumbnails::request(block, Asked::Read, move |answer| {
+            read.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push((ask, answer));
+            be_host_base::host::wake();
+        });
+    }
+    let read = std::mem::take(
+        &mut *thumbnails
+            .read
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
+    for (ask, answer) in read {
+        let Answered::Read(Ok(read)) = answer else {
+            root.answer_thumbnail(ask.id, ThumbnailAnswer::None(Vec::new()));
+            continue;
+        };
+        let source = read.source.unwrap_or_default();
+        let Some(kept) = read.kept else {
+            root.answer_thumbnail(ask.id, ThumbnailAnswer::None(source));
+            continue;
+        };
+        let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture)
+            .filter(|(rgba, width, height)| {
+                offer(root, pictures, ask.placer, ask.image, rgba, *width, *height)
+            });
+        let answer = match offered {
+            Some((_, width, height)) => ThumbnailAnswer::Kept(KeptThumbnail {
+                width,
+                height,
+                current: kept.current,
+                app: kept.header.app,
+                source,
+            }),
+            None => ThumbnailAnswer::None(source),
+        };
+        root.answer_thumbnail(ask.id, answer);
+    }
+    // A picture to keep is offered to its placer at once, and written beside: shown as kept
+    // whether or not this account may write it for others (a reader without Edit).
+    for keep in root.take_thumbnail_keeps() {
+        let Some((rgba, width, height)) = root.read_surface(keep.instance, keep.surface) else {
+            root.answer_keep(keep.id, Err("the preview's picture could not be read".to_owned()));
+            continue;
+        };
+        if !offer(root, pictures, keep.placer, keep.image, &rgba, width, height) {
+            root.answer_keep(keep.id, Err("the preview's picture could not be offered".to_owned()));
+            continue;
+        }
+        if let Some(picture) = be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height) {
+            be_host_stack::thumbnails::request(
+                Uuid::from_bytes(keep.block),
+                Asked::Write {
+                    source: keep.source.clone(),
+                    app: keep.app.clone(),
+                    width,
+                    height,
+                    picture,
+                },
+                |_| {},
+            );
+        }
+        root.answer_keep(
+            keep.id,
+            Ok(KeptThumbnail {
+                width,
+                height,
+                current: true,
+                app: keep.app,
+                source: keep.source,
+            }),
+        );
+    }
+}
+
+/// Offers the app `placer` a block's kept thumbnail, `rgba` of `width` by `height`, as `image`,
+/// keeping its pixels for the paintings that draw it. Answers whether it was offered.
+fn offer(
+    root: &Root,
+    pictures: &mut HashMap<(u64, u64), Offered>,
+    placer: u64,
+    image: u64,
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+) -> bool {
+    if !root.offer_pixels(placer, image, rgba, width, height) {
+        return false;
+    }
+    super::painting::keep_pixels(image, rgba, width, height);
+    pictures.insert(
+        (placer, image),
+        Offered {
+            size: [width, height],
+            named: false,
+            unnamed_for: 0,
+        },
+    );
+    true
+}
+
 /// Offers each app placing a preview the picture the root names of it (`shown-child.picture`)
 /// that it was not offered yet, and withdraws those the root no longer names: each a copy of
 /// the surface showing the preview view, which the placer's app imports by the image's id.
 fn offer_pictures(
-    root: &Root,
+    root: &mut Root,
     shown: &HashMap<(u64, u64, u64), Vec<be_wasm_root_api::ShownChild>>,
-    pictures: &mut HashMap<(u64, u64), [u32; 2]>,
+    pictures: &mut HashMap<(u64, u64), Offered>,
 ) {
     let mut named: HashSet<(u64, u64)> = HashSet::new();
     for ((placer, ..), children) in shown {
         for child in children {
-            let (Some(picture), Some(opened)) = (&child.picture, &child.shown_in) else {
+            let Some(picture) = &child.picture else {
                 continue;
             };
             let key = (*placer, picture.image);
             named.insert(key);
-            if pictures.contains_key(&key) {
+            if let Some(offered) = pictures.get_mut(&key) {
+                offered.named = true;
                 continue;
             }
-            if let Some(size) =
-                root.offer_surface(opened.instance, picture.surface, *placer, picture.image)
+            // A kept thumbnail was offered as the host answered `host.thumbnail`.
+            let (Some(surface), Some(opened)) = (picture.surface, &child.shown_in) else {
+                continue;
+            };
+            if let Some(size) = root.offer_surface(opened.instance, surface, *placer, picture.image)
             {
-                pictures.insert(key, size);
+                pictures.insert(
+                    key,
+                    Offered {
+                        size,
+                        named: true,
+                        unnamed_for: 0,
+                    },
+                );
             }
         }
     }
-    pictures.retain(|(placer, image), _| {
-        let kept = named.contains(&(*placer, *image));
+    let forgotten: HashSet<(u64, u64)> = root.take_forgotten_thumbnails().into_iter().collect();
+    pictures.retain(|(placer, image), offered| {
+        // A thumbnail offered before the root names it waits a while to be named, unless the
+        // root let go of it.
+        if forgotten.contains(&(*placer, *image)) && !named.contains(&(*placer, *image)) {
+            root.withdraw(*placer, *image);
+            super::painting::forget_pixels(*image);
+            return false;
+        }
+        let kept = named.contains(&(*placer, *image))
+            || (!offered.named && offered.unnamed_for < UNNAMED_THUMBNAIL_FRAMES);
+        offered.unnamed_for += 1;
         if !kept {
             root.withdraw(*placer, *image);
+            super::painting::forget_pixels(*image);
         }
         kept
     });

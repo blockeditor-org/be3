@@ -843,6 +843,7 @@ impl ModuleRunner {
             anchored,
             fitted,
             backdrop,
+            loading: report.loading,
             ..Frame::default()
         }
     }

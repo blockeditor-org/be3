@@ -47,6 +47,11 @@ pub fn ChildBlock(
     /// no view that takes the keyboard is open.
     #[prop(default = 0)]
     keyboard: Prop<u64>,
+    /// Whether a block placed as a preview whose editor draws none shows the block's name and
+    /// icon in its place (`ChildPreview::Label`); a placer that shows its own (the file tree's
+    /// tiles) turns it off.
+    #[prop(default = true)]
+    labelled: Prop<bool>,
     on_state: Callback<ChildState>,
     on_details: Callback<()>,
     on_focus: Callback<()>,
@@ -70,6 +75,7 @@ pub fn ChildBlock(
         dialog: Prop::Static(None),
         fullscreen: Prop::Static(false),
         keyboard,
+        labelled,
         on_state,
         on_details,
         on_focus,
@@ -132,6 +138,7 @@ pub fn Subregion(
         dialog,
         fullscreen,
         keyboard,
+        labelled: Prop::Static(true),
         on_state,
         on_details,
         on_focus,
@@ -158,6 +165,7 @@ struct Placing {
     dialog: Prop<Option<DialogFrame>>,
     fullscreen: Prop<bool>,
     keyboard: Prop<u64>,
+    labelled: Prop<bool>,
     on_state: Callback<ChildState>,
     on_details: Callback<()>,
     on_focus: Callback<()>,
@@ -186,6 +194,7 @@ fn SubregionView(
         dialog,
         fullscreen,
         keyboard,
+        labelled,
         on_state,
         on_details,
         on_focus,
@@ -262,6 +271,7 @@ fn SubregionView(
         crate::docked::bridge_child_dock(editor, link, state, docked_tab);
     }
     let preview = create_memo(move || state.with(|state| state.preview));
+    let waiting = create_memo(move || state.with(|state| waits_for_picture(mode.get(), state)));
     // A preview is a picture drawn here, as is its label or nothing while it waits; any other
     // child takes a hole.
     let pictured = create_memo(move || match preview.get() {
@@ -293,7 +303,7 @@ fn SubregionView(
     on_cleanup(move || editor.hold_frame_child_menu(key, None));
     let handle = ChildBlockHandle { state, menu };
     let picture = view! {
-        <PreviewPicture editor={editor} placed={placed} preview={preview} turn={turn} fade={fade} />
+        <PreviewPicture editor={editor} placed={placed} preview={preview} waiting={waiting} turn={turn} fade={fade} labelled={labelled} />
     };
     let inner = match content.map(|content| content.call(handle)) {
         Some(child) => view! {
@@ -373,8 +383,10 @@ fn PreviewPicture(
     editor: Editor,
     placed: Memo<Option<SubregionContent>>,
     preview: Memo<ChildPreview>,
+    waiting: Memo<bool>,
     turn: Memo<f32>,
     fade: Memo<f32>,
+    labelled: Prop<bool>,
 ) -> NodeId {
     let drawing = create_memo(move || match preview.get() {
         ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
@@ -386,11 +398,34 @@ fn PreviewPicture(
     });
     view! {
         <Layers>
+            <Show value={waiting}>
+                <WaitingForPicture />
+            </Show>
             <Drawing draw={move || draw_gpu(drawing.get())} />
-            <Show value={move || preview.get() == ChildPreview::Label}>
+            <Show value={move || labelled.get() && preview.get() == ChildPreview::Label}>
                 <PreviewLabel editor={editor} target={target} />
             </Show>
         </Layers>
+    }
+}
+
+/// Whether a child placed in `mode`, as `state` says, leaves the view placing it waiting for its
+/// picture (`crate::loading::Loads`): a preview whose picture has not come, including one the
+/// host has said nothing of yet, which reads as no status at all (`ChildState::of`).
+pub(crate) fn waits_for_picture(mode: ChildMode, state: &ChildState) -> bool {
+    match state.preview {
+        ChildPreview::Waiting => true,
+        _ => mode == ChildMode::Preview && state.placed && state.interaction.is_none(),
+    }
+}
+
+/// Leaves the view it is in waiting while it is shown: a preview whose picture has not come
+/// (`crate::loading::Loads`).
+#[component]
+fn WaitingForPicture() -> NodeId {
+    crate::loading::Loads::hold();
+    view! {
+        <Frame />
     }
 }
 
@@ -613,3 +648,6 @@ fn framing_key() -> u64 {
         key
     })
 }
+
+#[cfg(test)]
+mod tests;

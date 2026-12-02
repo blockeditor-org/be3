@@ -110,10 +110,17 @@ pub(crate) enum Table {
     /// under its scope. Each holds the ops that carried a lowering to it with no answer yet,
     /// to send again once a read shows one missing (`Peer::answered`).
     Unsure,
+    /// What this device keeps of each picture of a block this account may not edit that it
+    /// drew for itself (`Refs::keep_local_thumbnail`), by block: the content it shows, its size
+    /// and when it was last shown. Never synced.
+    LocalThumbnail,
+    /// Those pictures, sealed, by block: never loaded with the rest of a scope's rows, but read
+    /// one at a time as each is shown (`SqliteRefs::get`).
+    LocalThumbnailPicture,
 }
 
 impl Table {
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 38] = [
         Self::Session,
         Self::Head,
         Self::Remote,
@@ -150,6 +157,8 @@ impl Table {
         Self::Unnamed,
         Self::Awaited,
         Self::Unsure,
+        Self::LocalThumbnail,
+        Self::LocalThumbnailPicture,
     ];
 
     pub fn code(self) -> u8 {
@@ -190,6 +199,8 @@ impl Table {
             Self::Unnamed => 34,
             Self::Awaited => 35,
             Self::Unsure => 36,
+            Self::LocalThumbnail => 37,
+            Self::LocalThumbnailPicture => 38,
         }
     }
 
@@ -300,6 +311,15 @@ impl RefsDb {
             .find(|row| row.table == Table::Workspaces)
             .and_then(|row| row.value)
             .map_or(Ok(Vec::new()), |value| decode(&value))
+    }
+
+    /// Whether `scope` keeps a thumbnail of `block` for this device alone, as the database
+    /// holds it (`Refs::keep_local_thumbnail`): for tests that a forgotten one left no row.
+    pub fn holds_local_thumbnail(&self, scope: &Scope, block: Uuid) -> Result<bool, StoreError> {
+        Ok(self
+            .backend
+            .get(scope, Table::LocalThumbnailPicture, block.as_bytes())?
+            .is_some())
     }
 
     pub fn set_workspaces(
@@ -790,6 +810,12 @@ struct State {
     /// Blocks the search indexer let go after their commit could not be read, with what a
     /// catch-up listed of them: read again when the next catch-up starts, across restarts.
     let_go: HashMap<Uuid, Option<ListedBlock>>,
+    /// The thumbnails this device keeps for itself (`keep_local_thumbnail`), with the count of
+    /// shows the newest was shown at, which says which went longest unshown.
+    local_thumbnails: HashMap<Uuid, LocalThumbnail>,
+    local_thumbnails_shown: u64,
+    /// What they may hold in place of `LOCAL_THUMBNAIL_BYTES`, for tests.
+    local_thumbnails_limit: Option<u64>,
     /// The distinct objects each of a local account's blocks holds, which its `size` counts
     /// (`grow`).
     objects: HashMap<Uuid, HashSet<Hash>>,
@@ -1180,6 +1206,13 @@ impl State {
             Table::LetGo => {
                 self.let_go.insert(uuid_key(&row.key)?, decode(value)?);
             }
+            Table::LocalThumbnail => {
+                let kept: LocalThumbnail = decode(value)?;
+                self.local_thumbnails_shown = self.local_thumbnails_shown.max(kept.shown);
+                self.local_thumbnails.insert(uuid_key(&row.key)?, kept);
+            }
+            // Read one at a time as each is shown (`Refs::local_thumbnail`).
+            Table::LocalThumbnailPicture => {}
             // Device-wide, read by `RefsDb::unnamed`.
             Table::Unnamed => {}
             Table::LogRedactions => {
@@ -1697,6 +1730,9 @@ impl Refs {
         {
             let mut state = self.state.lock().unwrap();
             announcements::forget(&mut state, block, &mut rows);
+            if state.local_thumbnails.remove(&block).is_some() {
+                rows.extend(local_thumbnail_gone(block));
+            }
             let Some(mut summary) = state.summaries.get(&block).cloned() else {
                 drop(state);
                 return self.write(rows);
@@ -2654,6 +2690,104 @@ impl Refs {
         self.write(vec![row(Table::LetGo, block.as_bytes().to_vec(), &listed)])
     }
 
+    /// The thumbnail this device keeps for itself of `block`: the content it shows (its
+    /// `source`) and the picture, sealed under one of the block's keys, read from the
+    /// database. Showing it makes it the last to go when room is needed, across restarts too.
+    pub fn local_thumbnail(&self, block: Uuid) -> Option<(Vec<u8>, Vec<u8>)> {
+        let key = block.as_bytes().to_vec();
+        // Under the lock throughout, so a forget, an eviction or a newer keep meanwhile is
+        // neither undone nor overwritten by this show's row.
+        let mut state = self.state.lock().unwrap();
+        state.local_thumbnails_shown += 1;
+        let shown = state.local_thumbnails_shown;
+        let kept = state.local_thumbnails.get_mut(&block)?;
+        kept.shown = shown;
+        let kept = kept.clone();
+        let sealed = self
+            .backend
+            .get(&self.scope, Table::LocalThumbnailPicture, &key)
+            .ok()
+            .flatten();
+        let Some(sealed) = sealed else {
+            state.local_thumbnails.remove(&block);
+            let _ = self.write(local_thumbnail_gone(block).to_vec());
+            return None;
+        };
+        let _ = self.write(vec![row(Table::LocalThumbnail, key, &kept)]);
+        Some((kept.source, sealed))
+    }
+
+    /// Keeps `sealed`, a picture of `block`'s content `source` sealed under one of its keys, as
+    /// the thumbnail this device keeps for itself of it, in place of any before: those shown
+    /// longest ago go first so all of this scope's stay within `LOCAL_THUMBNAIL_BYTES`.
+    pub fn keep_local_thumbnail(
+        &self,
+        block: Uuid,
+        source: Vec<u8>,
+        sealed: Vec<u8>,
+    ) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            state.local_thumbnails_shown += 1;
+            let kept = LocalThumbnail {
+                bytes: (source.len() + sealed.len()) as u64,
+                source,
+                shown: state.local_thumbnails_shown,
+            };
+            let key = block.as_bytes().to_vec();
+            rows.push(row(Table::LocalThumbnail, key.clone(), &kept));
+            rows.push(Row {
+                table: Table::LocalThumbnailPicture,
+                key,
+                value: Some(sealed),
+            });
+            state.local_thumbnails.insert(block, kept);
+            let mut held: u64 = state.local_thumbnails.values().map(|kept| kept.bytes).sum();
+            let limit = state.local_thumbnails_limit.unwrap_or(LOCAL_THUMBNAIL_BYTES);
+            if held > limit {
+                let mut oldest: Vec<(u64, Uuid, u64)> = state
+                    .local_thumbnails
+                    .iter()
+                    .filter(|(kept, _)| **kept != block)
+                    .map(|(kept, thumbnail)| (thumbnail.shown, *kept, thumbnail.bytes))
+                    .collect();
+                oldest.sort_unstable();
+                for (_, gone, bytes) in oldest {
+                    if held <= limit {
+                        break;
+                    }
+                    held -= bytes;
+                    state.local_thumbnails.remove(&gone);
+                    rows.extend(local_thumbnail_gone(gone));
+                }
+            }
+        }
+        self.write(rows)
+    }
+
+    /// Holds the thumbnails this device keeps for itself to `bytes`, for tests.
+    #[cfg(test)]
+    pub(crate) fn limit_local_thumbnails(&self, bytes: u64) {
+        self.state.lock().unwrap().local_thumbnails_limit = Some(bytes);
+    }
+
+    /// Forgets the thumbnail this device keeps for itself of `block`: its keys changed, or
+    /// this account may no longer read it.
+    pub fn forget_local_thumbnail(&self, block: Uuid) -> Result<(), StoreError> {
+        if self
+            .state
+            .lock()
+            .unwrap()
+            .local_thumbnails
+            .remove(&block)
+            .is_none()
+        {
+            return Ok(());
+        }
+        self.write(local_thumbnail_gone(block).to_vec())
+    }
+
     /// Forgets `block` as one the search indexer let go: it was read, or is no longer indexed.
     pub fn forget_let_go(&self, block: Uuid) -> Result<(), StoreError> {
         if self.state.lock().unwrap().let_go.remove(&block).is_none() {
@@ -3531,6 +3665,30 @@ impl Refs {
         self.write(rows)?;
         Ok(Some(unsent))
     }
+}
+
+/// The most bytes of pictures the thumbnails a device keeps for itself hold
+/// (`Refs::keep_local_thumbnail`).
+pub const LOCAL_THUMBNAIL_BYTES: u64 = 64 * 1024 * 1024;
+
+/// What this device keeps of a thumbnail it keeps for itself (`Table::LocalThumbnail`), its
+/// picture apart (`Table::LocalThumbnailPicture`).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct LocalThumbnail {
+    source: Vec<u8>,
+    /// The bytes it holds, its picture's and its source's.
+    bytes: u64,
+    /// The count of shows it was last shown at (`State::local_thumbnails_shown`).
+    shown: u64,
+}
+
+/// The rows that drop the thumbnail this device keeps for itself of `block`.
+fn local_thumbnail_gone(block: Uuid) -> [Row; 2] {
+    [Table::LocalThumbnail, Table::LocalThumbnailPicture].map(|table| Row {
+        table,
+        key: block.as_bytes().to_vec(),
+        value: None,
+    })
 }
 
 fn row<T: Serialize>(table: Table, key: Vec<u8>, value: &T) -> Row {

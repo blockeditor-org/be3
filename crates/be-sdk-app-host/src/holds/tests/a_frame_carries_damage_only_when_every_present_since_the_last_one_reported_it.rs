@@ -6,6 +6,7 @@ fn presented(sequence: u64, x: u32) -> PresentedFrame {
         sequence,
         damage: vec![rect(x)],
         painted: Vec::new(),
+        loading: Vec::new(),
     }
 }
 
