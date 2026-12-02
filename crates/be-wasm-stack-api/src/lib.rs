@@ -15,12 +15,22 @@ be_wasm_ops_bindgen::generate!({
     },
     encodings: {"uuid": ::be_wasm_ops::wire::Bytes, "hash": ::be_wasm_ops::wire::Bytes},
     copy: ["uuid", "hash"],
+    default: [
+        "about-host", "agents-area", "contacts-area", "recovery-area", "unlock-area", "core-view", "share-links-area", "invitations-area", "members-area", "organizations-area", "organizations-listed", "sessions-area",
+    ],
     secret: ["password"],
 });
 
-pub use stack::{Account, CoreCommand, CoreView, StagedApp, StartConfig};
+pub use stack::{Account, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, BrowserSignIn, EditorApp, NewAccount, OpenedEditor, OpenedIn, PanMode,
-    PreviewPicture, RelayedFrames, SavingState, ServerAccount, Shown, ShownBlock, ShownChild,
-    ShownDialog, ShownPreview, SigningIn, SyncState, ViewSize,
+    AboutHost, AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
+    ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreFailure, CoreSecret, CoreView,
+    CoreWait, DefaultServer, DiscardReason, EditorApp, HostedBlock, Invitation, InvitationRow,
+    InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
+    OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
+    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
+    SessionKind, SessionRow, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview,
+    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, SigningIn, SyncState, UnlockArea,
+    UnsentEdit, ViewSize,
 };
