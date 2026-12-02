@@ -719,6 +719,10 @@ impl beui::native::Program for RootShell {
         Some(self.core.out_of_step())
     }
 
+    fn running(&self) -> Option<Vec<String>> {
+        Some(serving::running(&self.editors))
+    }
+
     fn connected(&self) -> Option<bool> {
         Some(be_host_stack::status().connected)
     }

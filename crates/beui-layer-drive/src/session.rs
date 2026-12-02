@@ -36,6 +36,7 @@ const CLOSED: &str = "The window closed.\n";
 
 const CHANGES: usize = 60;
 const NOTHING_OUTSIDE: &str = "this program has nothing outside its window to keep in step with";
+const NOTHING_RUNNING: &str = "this program lists nothing it runs";
 const FRAME: Duration = Duration::from_micros(16_667);
 
 /// The frames a long pause is divided into, before the last few of a frame interval each.
@@ -97,6 +98,8 @@ Reading the program:
   overflows                 what the program shows out of bounds, apps included, one per line:
                             cut off where nothing scrolls to it, drawn outside its own box, or
                             with its outline cut while its box shows
+  running                   what the program runs, one per line: be-host's editors its root
+                            opened, each as its app and block
 The platform's side:
   shot FILE.png [TARGET]    a screenshot of what the platform shows, of TARGET only when given
   resize WIDTHxHEIGHT[@SCALE]   resize the headless window, and its scale when given
@@ -184,7 +187,7 @@ fn kind(command: &str) -> Option<Kind> {
         "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "hold" | "step"
         | "frames" | "close" | "synced" | "offline" | "network" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
-        | "windows" | "paint" | "overflows" => Kind::Reading,
+        | "windows" | "paint" | "overflows" | "running" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.
         "gone" | "reveal" | "shown" => Kind::Reading,
         "shot" | "resize" | "focus" | "blur" | "clipboard" | "upload" | "save" | "dismiss"
@@ -1597,6 +1600,12 @@ impl Session {
                 Ok(Started::Phase(Phase::Hitting))
             }
             "state" => Ok(Started::Done(Reply::Text(self.state(tap, view)))),
+            "running" => match frame.program.running() {
+                Some(running) => Ok(Started::Done(Reply::Text(
+                    running.into_iter().map(|line| line + "\n").collect(),
+                ))),
+                None => Err(NOTHING_RUNNING.to_owned()),
+            },
             "env" => Ok(Started::Done(Reply::Text(
                 frame
                     .program

@@ -111,6 +111,12 @@ pub trait Program: std::any::Any {
         Vec::new()
     }
 
+    /// What the program runs, one line each, that drive's `running` lists: `None` for a
+    /// program with nothing of its own to list (be-host names each editor its root opened).
+    fn running(&self) -> Option<Vec<String>> {
+        None
+    }
+
     fn drawing(&self) -> bool {
         false
     }

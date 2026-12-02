@@ -123,6 +123,8 @@ root yet, nor does revealing a target a scroll cuts: scroll to it first (`drive 
   not; `paint FILE.png` draws it flat. What an app draws through its own `Drawing` or a web view
   is a placeholder; a Wayland window paints what its program drew.
 - `overflows` lists what the window shows out of bounds, host and apps included.
+- `running` lists what the program runs (`Program::running`): under be-host's root, each editor
+  the root opened, as its app and block, which a test reads to see an editor closed.
 
 ## Targets
 

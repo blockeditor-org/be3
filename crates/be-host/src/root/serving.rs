@@ -930,6 +930,23 @@ pub(super) struct Editors {
     pub(super) unpictured: HashSet<(u64, u64, u64)>,
 }
 
+/// Each editor the root opened, as drive's `running` lists it: its app's id and its block, or
+/// `-` for one that shows none (a dialog), in order.
+pub(super) fn running(editors: &Editors) -> Vec<String> {
+    let mut running: Vec<String> = editors
+        .opened
+        .values()
+        .map(|opened| {
+            let block = opened
+                .block
+                .map_or_else(|| "-".to_owned(), |block| block.to_string());
+            format!("{} {block}", opened.app.identity.id)
+        })
+        .collect();
+    running.sort_unstable();
+    running
+}
+
 /// Forgets what the editor `editor` watched and, for a dialog, what it was opened to run
 /// (`ask_picker`, `ask_export`) once it closes, as be-host does when its own close.
 pub(super) fn forget_opened(core: &mut crate::HostCore, editor: u64, opened: &OpenedFor) {
