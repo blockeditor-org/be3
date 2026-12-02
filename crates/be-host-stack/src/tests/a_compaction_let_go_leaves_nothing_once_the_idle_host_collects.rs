@@ -101,6 +101,8 @@ fn a_compaction_let_go_leaves_nothing_once_the_idle_host_collects() {
     // names them, as one whose head moved is.
     let vault = peer.commits().vault();
     let held: std::collections::HashSet<_> = vault.store().hashes().unwrap().into_iter().collect();
+    // What idle passes collected before: the count adds up every pass since the stack began.
+    let collected_before = crate::with_shared(|shared| shared.search.collected).unwrap_or(0);
     let sealed = runtime.block_on(crate::search::compact_and_let_go(&peer, index));
     let head = peer.local_head(index).expect("the index has a head here");
     let manifest = peer.commits().get(head).expect("the head is held").manifest;
@@ -128,7 +130,9 @@ fn a_compaction_let_go_leaves_nothing_once_the_idle_host_collects() {
     send(Command::Sync);
     flush();
     crate::wait_until("collected the merge's parts", |shared| {
-        (shared.search.collected >= unnamed.len()).then_some(())
+        (shared.search.collected >= collected_before + unnamed.len()
+            && vault.unnamed_count() == 0)
+            .then_some(())
     });
     for object in &unnamed {
         assert!(
