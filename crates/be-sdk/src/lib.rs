@@ -49,6 +49,8 @@ pub use be_sdk_api::accesskit;
 /// The clipboard's formats and items, which a view names the formats it takes a paste in with
 /// (`WindowRequests::pastes`).
 pub use be_sdk_api::clipboard;
+/// A representation an editor copies (`EditorHost::copy`).
+pub use be_sdk_api::OfferedClipItem;
 pub use be_sdk_api::blocks::{ChannelEvent, HostingHere, JoinedMember, MemberEvent, MemberSaid};
 pub use be_sdk_api::guest::desktop;
 pub use be_sdk_api::{
