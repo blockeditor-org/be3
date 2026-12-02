@@ -1,6 +1,7 @@
 pub mod mouse_simulation;
 pub mod overlay;
 pub mod panel;
+pub mod profiler;
 pub mod responsive;
 pub mod screen_reader;
 pub mod tree;

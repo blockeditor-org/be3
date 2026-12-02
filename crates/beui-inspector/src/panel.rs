@@ -2,6 +2,7 @@ use be_lib_stable_hash::HashMap;
 use beui_types::Overflow;
 use std::time::Duration;
 
+use crate::profiler::FrameProfiler;
 use crate::screen_reader::Command;
 use beui_components_styled::*;
 use beui_components_unstyled::{ChoiceOption, SliderScale, TreeItem};
@@ -111,6 +112,7 @@ pub struct PerformanceSummary {
     scene: String,
     cache: String,
     reuse: String,
+    frames: Vec<beui_core::performance::FramePerformance>,
 }
 
 impl From<PerformanceSnapshot> for PerformanceSummary {
@@ -161,6 +163,7 @@ impl From<PerformanceSnapshot> for PerformanceSummary {
             scene,
             cache,
             reuse,
+            frames: snapshot.frames,
         }
     }
 }
@@ -418,12 +421,13 @@ fn PerformanceTool(
     state: Stored<State>,
 ) -> NodeId {
     let samples = create_memo(move || performance.with(|performance| performance.samples.clone()));
+    let paused = create_signal(false);
     let close = close_action(state);
     dock_menu(create_memo(move || vec![MenuNode::action(&close)]));
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <PerformancePanel @test_id={"inspector.performance"} performance renderer state />
+                <PerformancePanel @test_id={"inspector.performance"} performance renderer state paused />
             </ListItem>
             <Separator />
             <Frame padding=FOOTER_PADDING>
@@ -431,7 +435,10 @@ fn PerformanceTool(
                     <Button
                         label="Reset samples"
                         variant=ButtonVariant::Secondary
-                        on_click={move || state.value().reset_performance()}
+                        on_click={move || {
+                            paused.set(false);
+                            state.value().reset_performance();
+                        }}
                     />
                     <ListItem grow=1.0>
                         <Text style=TextStyle::CAPTION align=TextAlign::End>{samples}</Text>
@@ -786,7 +793,9 @@ fn PerformancePanel(
     performance: ReadSignal<PerformanceSummary>,
     renderer: ReadSignal<RendererRows>,
     state: Stored<State>,
+    paused: Signal<bool>,
 ) -> NodeId {
+    let frames = create_memo(move || performance.with(|summary| summary.frames.clone()));
     let latest_work = performance_text(performance, |summary| &summary.latest_work);
     let scene = performance_text(performance, |summary| &summary.scene);
     let cache = performance_text(performance, |summary| &summary.cache);
@@ -801,6 +810,22 @@ fn PerformancePanel(
         <Scroll>
             <Frame padding=BODY_PADDING>
                 <List spacing=PERFORMANCE_SPACING>
+                    <List spacing=TIMING_SPACING>
+                        <Text style=TextStyle::HEADING>"Visualize"</Text>
+                        <Checkbox
+                            @test_id={"inspector.performance.flash_changes"}
+                            label="Flash changed elements"
+                            checked={Binding::new(state.value().flash_changes.get(), move |enabled| state.value().flash_changes.set(enabled))}
+                        />
+                        <Checkbox
+                            @test_id={"inspector.performance.flash_damage"}
+                            label="Flash repainted regions"
+                            checked={Binding::new(state.value().flash_damage.get(), move |enabled| state.value().flash_damage.set(enabled))}
+                        />
+                    </List>
+                    <Separator />
+                    <FrameProfiler frames paused={Binding::from(paused)} />
+                    <Separator />
                     <List spacing=FOOTER_SPACING>
                         <Text style=TextStyle::CODE>{latest_work}</Text>
                         <Text style=TextStyle::CODE color=TextColor::Muted>{scene}</Text>
@@ -828,19 +853,6 @@ fn PerformancePanel(
                         <TimingRow label="Other" values={other} />
                     </List>
                     <Separator />
-                    <List spacing=TIMING_SPACING>
-                        <Text style=TextStyle::HEADING>"Visualize"</Text>
-                        <Checkbox
-                            @test_id={"inspector.performance.flash_changes"}
-                            label="Flash changed elements"
-                            checked={Binding::new(state.value().flash_changes.get(), move |enabled| state.value().flash_changes.set(enabled))}
-                        />
-                        <Checkbox
-                            @test_id={"inspector.performance.flash_damage"}
-                            label="Flash repainted regions"
-                            checked={Binding::new(state.value().flash_damage.get(), move |enabled| state.value().flash_damage.set(enabled))}
-                        />
-                    </List>
                     <Separator />
                     <RendererSection @test_id={"inspector.performance.renderer"} rows={renderer} />
                 </List>
