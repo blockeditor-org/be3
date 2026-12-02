@@ -122,7 +122,6 @@ fn NewButton(adding: Adding) -> NodeId {
                 .and_then(|focus| focus.row.id.filter(|_| focus.row.can_add))
         })
     });
-    let rows = tree.rows();
     // The sections' rows alone: another row's change runs it not.
     let outline = tree.outline();
     let workspaces = create_memo(move || {
@@ -142,10 +141,15 @@ fn NewButton(adding: Adding) -> NodeId {
     });
     let add_into = move |id: Uuid| {
         query.set(String::new());
-        let key = rows.with_untracked(|rows| {
-            rows.iter()
-                .find(|row| row.id == Some(id) && row.depth == 0)
-                .map(|row| (row.key.clone(), row.expandable && !row.expanded))
+        let key = untrack(|| {
+            let key = outline.with(|outline| {
+                outline
+                    .iter()
+                    .find(|row| row.id == Some(id) && row.depth == 0)
+                    .map(|row| row.key.clone())
+            })?;
+            let row = tree.find(&key)?;
+            Some((key, row.expandable && !row.expanded))
         });
         if let Some((key, true)) = key {
             tree.toggle(&key, Some(id), false);
