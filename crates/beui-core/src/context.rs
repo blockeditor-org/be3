@@ -221,7 +221,7 @@ impl Moved {
     /// rounded offset lands off, more with every move.
     pub fn whole_pixels(&self, pixels_per_point: f32) -> bool {
         let whole = |value: f32| {
-            ((value * pixels_per_point).round() - value * pixels_per_point).abs() < 0.01
+            ((value * pixels_per_point).round() - value * pixels_per_point).abs() < 1e-3
         };
         whole(self.by.x) && whole(self.by.y)
     }
