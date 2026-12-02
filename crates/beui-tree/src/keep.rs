@@ -186,7 +186,9 @@ impl Cache {
                 })
                 .map(|(slot, _)| slot.clone())
                 .collect();
-            gone.iter().filter_map(|slot| entries.remove(slot)).collect()
+            gone.iter()
+                .filter_map(|slot| entries.remove(slot))
+                .collect()
         };
         for entry in dropped {
             entry.scope.dispose();
