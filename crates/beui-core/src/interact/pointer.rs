@@ -6,7 +6,6 @@ use crate::context::Context;
 use crate::document::{Acted, Document};
 use crate::input::FINGER_TAP_TIME;
 use crate::node::{NodeOf, Rects};
-use beui_types::{FingerMoves, settle_finger, settle_on};
 use beui_types::Direction;
 use beui_types::NodeId;
 use beui_types::WindowId;
@@ -15,6 +14,7 @@ use beui_types::{
     PointerSample, PointerStage, ScrollGesture, TOUCH_DRAG_THRESHOLD, TouchpadGesture, WheelInput,
     ZoomGesture,
 };
+use beui_types::{FingerMoves, settle_finger, settle_on};
 use beui_types::{Modifiers, Pen, PointerButton, TouchId};
 use beui_types::{Pos2, Rect, Vec2, vec2};
 
@@ -1283,7 +1283,9 @@ fn lift_long_press(doc: &mut Document, frame: &Frame, index: usize) -> bool {
         interactive(doc, *owner).is_some_and(|node| {
             // A hold lifts a node that lifts on one and takes the finger then: after a hold
             // (`AfterHold`), or for any movement it takes anyway (a row of a list).
-            node.takes.moves.lifts_on_hold(!node.on_long_press_drag.is_empty())
+            node.takes
+                .moves
+                .lifts_on_hold(!node.on_long_press_drag.is_empty())
         })
     }) else {
         return false;

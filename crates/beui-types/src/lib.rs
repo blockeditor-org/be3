@@ -42,9 +42,9 @@ pub use color::{
     SchemeColors, format_hex, parse_hex,
 };
 pub use drag::DragPoint;
+pub use finger::{FingerClaim, FingerMoves, Settled, settle_finger, settle_on};
 pub use forward::{Aim, Catch, Forwarded, ForwardedInput, Heard, Over, Replay, Replayed};
 pub use image::{CursorImage, Image, ImageFit, ImageId, Thumbhash};
-pub use finger::{FingerClaim, FingerMoves, Settled, settle_finger, settle_on};
 pub use input::{
     AutoscrollGesture, BackEdge, BackGesture, CursorIcon, DRAG_THRESHOLD, DragGesture, ImeEvent,
     ImeText, Key, KeyPhase, KeyPress, Modifiers, PointerButton, PointerId, PointerInput,

@@ -15,11 +15,11 @@ use beui_types::ImeText;
 use beui_types::KeyPress;
 use beui_types::NodeId;
 
+use beui_types::FingerClaim;
 use beui_types::PointerInput;
 use beui_types::PointerPress;
 use beui_types::Pos2;
 use beui_types::SoftKeyboard;
-use beui_types::FingerClaim;
 use beui_types::Vec2;
 use beui_types::WheelInput;
 use beui_types::region::{Area, Claim};

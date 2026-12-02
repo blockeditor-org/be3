@@ -9,7 +9,6 @@ use crate::types::CursorIcon;
 
 use crate::types::Pos2;
 use crate::types::SoftKeyboard;
-use crate::types::{FingerClaim, FingerMoves};
 use crate::types::Vec2;
 use crate::types::input::ImeEvent;
 use crate::types::input::ImeText;
@@ -18,6 +17,7 @@ use crate::types::input::PointerInput;
 use crate::types::input::PointerPress;
 use crate::types::input::WheelInput;
 use crate::types::region::{Area, Claim};
+use crate::types::{FingerClaim, FingerMoves};
 use beui_core_html::document::{create, set_style, wrap};
 use beui_core_html::interactive::{ForwardedInput, Handlers, Switches, TabStop};
 use std::rc::Rc;
@@ -142,10 +142,18 @@ pub(crate) fn interactive(
     let lifts = !on_long_press_drag.is_empty();
     create_binding(move || {
         let claim = takes.get();
-        set_style(node, "touch-action", touch_action(&claim).map(str::to_owned));
+        set_style(
+            node,
+            "touch-action",
+            touch_action(&claim).map(str::to_owned),
+        );
         held_switches.set_moves(claim.moves);
         let held_lifts = claim.moves.lifts_on_hold(lifts);
-        for name in ["-webkit-touch-callout", "user-select", "-webkit-user-select"] {
+        for name in [
+            "-webkit-touch-callout",
+            "user-select",
+            "-webkit-user-select",
+        ] {
             set_style(node, name, held_lifts.then(|| "none".to_owned()));
         }
     });

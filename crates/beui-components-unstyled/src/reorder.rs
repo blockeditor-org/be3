@@ -21,8 +21,8 @@ use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::reactive::{KeyAt, NodeId, OverlayAnchor};
 use beui_view::types::{
-    CursorIcon, Direction, Key, KeyPhase, LayerLevel, Placement, PointerPress, Pos2, Rect,
-    FingerClaim, input::PointerId,
+    CursorIcon, Direction, FingerClaim, Key, KeyPhase, LayerLevel, Placement, PointerPress, Pos2,
+    Rect, input::PointerId,
 };
 
 use crate::glide::{GlideApi, GlideHold};

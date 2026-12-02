@@ -1,5 +1,5 @@
-use beui_view::types::FingerClaim;
 use super::*;
+use beui_view::types::FingerClaim;
 
 const STAGE: u64 = 0;
 const SPLITTER: u64 = 1;

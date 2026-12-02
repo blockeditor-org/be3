@@ -1,5 +1,5 @@
-use crate::FingerClaim;
 use super::*;
+use crate::FingerClaim;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::unstyled::Scroll;
@@ -52,6 +52,10 @@ fn a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_aroun
         harness.document().scroll_offset(scroll) > 0.0,
         "the scroll takes it"
     );
-    assert_eq!(drags.get_untracked(), 0, "the surface does not draw with it");
+    assert_eq!(
+        drags.get_untracked(),
+        0,
+        "the surface does not draw with it"
+    );
     assert_eq!(cancels.get_untracked(), 1, "the surface hears it go");
 }

@@ -15,12 +15,12 @@ use crate::reactive::{component, view};
 use crate::types::PointerPress;
 use crate::types::Pos2;
 use crate::types::SoftKeyboard;
-use crate::types::{FingerClaim, FingerMoves};
 use crate::types::Vec2;
 use crate::types::forward::ForwardedInput;
 use crate::types::input::PointerInput;
 use crate::types::input::WheelInput;
 use crate::types::region::{Area, Claim};
+use crate::types::{FingerClaim, FingerMoves};
 
 #[component]
 pub fn Interactive(

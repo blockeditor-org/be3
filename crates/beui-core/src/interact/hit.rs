@@ -62,7 +62,8 @@ pub(crate) fn captures(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> 
 pub(crate) fn draws_at(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> bool {
     rects.visible(&id).is_some()
         && interactive(doc, id).is_some_and(|node| {
-            node.takes.moves == FingerMoves::Draws && covers(doc, rects, id, &node.takes.within, pos)
+            node.takes.moves == FingerMoves::Draws
+                && covers(doc, rects, id, &node.takes.within, pos)
         })
 }
 

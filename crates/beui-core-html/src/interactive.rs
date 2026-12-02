@@ -628,8 +628,7 @@ mod web {
             let past = match (moved, at.touch, self.switches.moves.get()) {
                 (None, _, _) => true,
                 (Some(moved), true, moves) if moves != FingerMoves::None => {
-                    let settled =
-                        settle_finger(moved, threshold(at), false, &[moves]);
+                    let settled = settle_finger(moved, threshold(at), false, &[moves]);
                     match settled {
                         None => false,
                         Some(settled) if settled.claimant.is_some() => true,
@@ -745,15 +744,20 @@ mod web {
     ) -> Listener {
         let pointing = POINTING.contains(&name);
         let held = element.clone();
-        crate::dom::listen(element.as_ref(), name, false, move |event: web_sys::Event| {
-            if !crate::document::contains(node) {
-                return;
-            }
-            if pointing && from_overlay_within(&held, &event) {
-                return;
-            }
-            handler(event);
-        })
+        crate::dom::listen(
+            element.as_ref(),
+            name,
+            false,
+            move |event: web_sys::Event| {
+                if !crate::document::contains(node) {
+                    return;
+                }
+                if pointing && from_overlay_within(&held, &event) {
+                    return;
+                }
+                handler(event);
+            },
+        )
     }
 
     const HELD: &str = "beuiHeld";
@@ -808,12 +812,16 @@ mod web {
                 else {
                     return;
                 };
-                let moved = held.holding.borrow().as_ref().is_some_and(|(pointer, from, _)| {
-                    *pointer == event.pointer_id()
-                        && !held.hold_passed.get()
-                        && (press(&element, event).pos - *from).length()
-                            >= beui_types::input::TOUCH_DRAG_THRESHOLD
-                });
+                let moved = held
+                    .holding
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(pointer, from, _)| {
+                        *pointer == event.pointer_id()
+                            && !held.hold_passed.get()
+                            && (press(&element, event).pos - *from).length()
+                                >= beui_types::input::TOUCH_DRAG_THRESHOLD
+                    });
                 if moved {
                     held.let_go_of_hold();
                 }

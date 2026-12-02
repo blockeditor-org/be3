@@ -1,5 +1,5 @@
-use crate::FingerClaim;
 use super::*;
+use crate::FingerClaim;
 use crate::primitives::*;
 use crate::reactive::*;
 use beui::PointerPress;

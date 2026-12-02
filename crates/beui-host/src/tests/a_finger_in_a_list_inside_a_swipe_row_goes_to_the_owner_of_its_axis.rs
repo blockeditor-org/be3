@@ -1,5 +1,5 @@
-use crate::FingerClaim;
 use super::*;
+use crate::FingerClaim;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::unstyled::Scroll;
@@ -35,7 +35,10 @@ fn a_finger_in_a_list_inside_a_swipe_row_goes_to_the_owner_of_its_axis() {
     harness.touch(TouchPhase::Start, pos2(60.0, 100.0));
     harness.touch(TouchPhase::Move, pos2(180.0, 102.0));
     harness.touch(TouchPhase::End, pos2(180.0, 102.0));
-    assert!(swiped.get_untracked(), "the row takes a finger moved sideways");
+    assert!(
+        swiped.get_untracked(),
+        "the row takes a finger moved sideways"
+    );
 
     harness.touch(TouchPhase::Start, pos2(100.0, 150.0));
     harness.touch(TouchPhase::Move, pos2(102.0, 70.0));

@@ -1,5 +1,5 @@
-use beui::FingerClaim;
 use be_sdk_api::DropAction;
+use beui::FingerClaim;
 use beui::styled::on_back;
 use std::{
     cell::{Cell, RefCell},

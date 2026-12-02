@@ -1,5 +1,5 @@
-use crate::FingerClaim;
 use super::*;
+use crate::FingerClaim;
 use crate::input::LONG_PRESS_DELAY;
 use crate::primitives::*;
 use crate::reactive::*;

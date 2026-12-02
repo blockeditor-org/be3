@@ -1,5 +1,5 @@
-use crate::FingerClaim;
 use super::*;
+use crate::FingerClaim;
 use crate::drag::{Carry, free};
 use crate::primitives::*;
 use crate::reactive::*;
