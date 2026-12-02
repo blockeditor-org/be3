@@ -12,3 +12,28 @@ enum Missing
 
 struct Missing#Lent
   1 to
+
+struct ShelfBookNewArgs
+  1 title
+
+struct ShelfBookReadArgs
+  1 at
+
+struct ShelfCoverArgs
+  1 title
+
+struct ShelfPagesArgs
+  1 title
+
+struct ShelfUnlockArgs
+  1 code
+
+interfaces
+  1 shelf
+
+interface shelf
+  1 cover
+  2 unlock
+  3 pages
+  4 book.new
+  5 book.read

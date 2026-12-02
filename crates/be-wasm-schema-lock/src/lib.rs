@@ -34,6 +34,157 @@ use quote::ToTokens;
 /// The lockfile's name, beside the crate's `Cargo.toml`.
 pub const FILE: &str = "schema.lock";
 
+/// The entry of the crate's interfaces (`Kind::Interfaces`).
+pub const INTERFACES: &str = "interfaces";
+
+/// The most methods an interface has, and the most interfaces a crate has: a method's id is its
+/// interface's id above sixteen bits of its own.
+pub const MAX_INTERFACE_MEMBERS: u32 = 0xffff;
+
+/// A protocol `#[interface]` defines, as its module says: its name, and each method's lockfile
+/// name (`resource.method` for a resource's) with its parameters' names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Interface {
+    pub name: String,
+    pub methods: Vec<(String, Vec<String>)>,
+}
+
+/// `CamelCase` as `snake_case`.
+pub fn snake(name: &str) -> String {
+    let mut out = String::new();
+    for (index, c) in name.chars().enumerate() {
+        if c.is_uppercase() {
+            if index > 0 {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The name of the struct `#[interface]` carries `method`'s arguments in, from its lockfile
+/// name: `shelf` and `book.read` give `ShelfBookReadArgs`.
+pub fn args_name(interface: &str, method: &str) -> String {
+    let mut out = String::new();
+    for word in format!("{interface}_{method}").split(['_', '.']) {
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            out.extend(first.to_uppercase());
+            out.push_str(chars.as_str());
+        }
+    }
+    out.push_str("Args");
+    out
+}
+
+fn has_attribute(attributes: &[syn::Attribute], name: &str) -> bool {
+    attributes.iter().any(|attribute| {
+        attribute
+            .path()
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == name)
+    })
+}
+
+/// The interface `module` defines, if it is marked `#[interface]`.
+pub fn interface_of(module: &syn::ItemMod) -> Option<Interface> {
+    if !has_attribute(&module.attrs, "interface") {
+        return None;
+    }
+    let mut methods = Vec::new();
+    for item in module.content.iter().flat_map(|(_, items)| items) {
+        let syn::Item::Trait(item) = item else {
+            continue;
+        };
+        let resource = has_attribute(&item.attrs, "resource").then(|| snake(&item.ident.to_string()));
+        for member in &item.items {
+            let syn::TraitItem::Fn(function) = member else {
+                continue;
+            };
+            let name = function.sig.ident.to_string();
+            let local = match &resource {
+                Some(resource) => format!("{resource}.{name}"),
+                None => name,
+            };
+            let params = function
+                .sig
+                .inputs
+                .iter()
+                .filter_map(|input| match input {
+                    syn::FnArg::Typed(typed) => match &*typed.pat {
+                        syn::Pat::Ident(name) => Some(name.ident.to_string()),
+                        _ => None,
+                    },
+                    syn::FnArg::Receiver(_) => None,
+                })
+                .collect();
+            methods.push((local, params));
+        }
+    }
+    Some(Interface {
+        name: module.ident.to_string(),
+        methods,
+    })
+}
+
+/// What an interface adds to the lockfile: its entry, its methods' members, and an entry per
+/// method's arguments' struct (`args_name`), its parameters the fields.
+pub fn interface_entries(interface: &Interface) -> Vec<Described> {
+    let mut all = vec![Described {
+        name: interface.name.clone(),
+        kind: Kind::Interface,
+        frozen: false,
+        members: interface.methods.iter().map(|(local, _)| local.clone()).collect(),
+    }];
+    all.extend(interface.methods.iter().map(|(local, params)| Described {
+        name: args_name(&interface.name, local),
+        kind: Kind::Struct,
+        frozen: false,
+        members: params.clone(),
+    }));
+    all
+}
+
+/// The id of `interface` and of each of its methods, in its order, as the next lockfile will
+/// hold them: a method's id is the interface's above sixteen bits of the method's own.
+pub fn interface_ids(lock: &Lock, interface: &Interface) -> Result<Vec<u32>, String> {
+    let interfaces = lock.types.get(INTERFACES);
+    let id = match interfaces.and_then(|entry| entry.id(&interface.name)) {
+        Some(id) => id,
+        None => interfaces.map_or(1, Entry::next),
+    };
+    let mut errors = Vec::new();
+    let entry = update_entry(
+        lock.types.get(&interface.name),
+        &interface_entries(interface)[0],
+        &mut errors,
+    );
+    if !errors.is_empty() {
+        return Err(errors.join("\n"));
+    }
+    if id > MAX_INTERFACE_MEMBERS {
+        return Err(format!("{}: a crate has at most {MAX_INTERFACE_MEMBERS} interfaces", interface.name));
+    }
+    interface
+        .methods
+        .iter()
+        .map(|(local, _)| {
+            let member = entry.id(local).expect("every method is numbered");
+            match member <= MAX_INTERFACE_MEMBERS {
+                true => Ok(id << 16 | member),
+                false => Err(format!(
+                    "{}: an interface has at most {MAX_INTERFACE_MEMBERS} methods",
+                    interface.name
+                )),
+            }
+        })
+        .collect()
+}
+
 const HEADER: &str = "\
 # Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
@@ -46,6 +197,12 @@ pub enum Kind {
     Enum,
     /// A struct with one unnamed field, encoded as that field.
     Newtype,
+    /// A protocol `#[interface]` defines (be-wasm-interface): its members are its methods, a
+    /// resource's named `resource.method`.
+    Interface,
+    /// The crate's interfaces, the one entry `INTERFACES`: each one's id, from which its
+    /// methods' ids are made.
+    Interfaces,
 }
 
 impl Kind {
@@ -54,6 +211,8 @@ impl Kind {
             Kind::Struct => "struct",
             Kind::Enum => "enum",
             Kind::Newtype => "newtype",
+            Kind::Interface => "interface",
+            Kind::Interfaces => INTERFACES,
         }
     }
 }
@@ -136,7 +295,7 @@ impl Lock {
                 if name.is_empty()
                     || !name
                         .chars()
-                        .all(|c| c.is_alphanumeric() || c == '_' || c == '#')
+                        .all(|c| c.is_alphanumeric() || c == '_' || c == '#' || c == '.')
                 {
                     return Err(fail("not a member's name"));
                 }
@@ -153,8 +312,13 @@ impl Lock {
             if let Some((name, entry)) = current.take() {
                 lock.insert(name, entry);
             }
-            let (word, name) = line.split_once(' ').ok_or_else(|| fail("not a type"))?;
+            let (word, name) = match line {
+                INTERFACES => (INTERFACES, INTERFACES),
+                line => line.split_once(' ').ok_or_else(|| fail("not a type"))?,
+            };
             let kind = match word {
+                INTERFACES => Kind::Interfaces,
+                "interface" => Kind::Interface,
                 "struct" => Kind::Struct,
                 "enum" => Kind::Enum,
                 "newtype" => Kind::Newtype,
@@ -182,7 +346,14 @@ impl Lock {
         let mut text = HEADER.to_owned();
         for (name, entry) in &self.types {
             text.push('\n');
-            let _ = writeln!(text, "{} {name}", entry.kind.word());
+            match entry.kind {
+                Kind::Interfaces => {
+                    let _ = writeln!(text, "{INTERFACES}");
+                }
+                kind => {
+                    let _ = writeln!(text, "{} {name}", kind.word());
+                }
+            }
             if let Some(from) = entry.frozen_from {
                 let _ = writeln!(text, "  frozen from {from}");
             }
@@ -637,7 +808,11 @@ pub fn update(sources: &[Source], old: &Lock) -> Result<Lock, Vec<String>> {
             }
         };
         let mut inputs = Vec::new();
-        collect(&file.items, &mut inputs);
+        let mut interfaces = Vec::new();
+        collect(&file.items, &mut inputs, &mut interfaces);
+        for interface in &interfaces {
+            found.extend(interface_entries(interface).into_iter().map(|d| (d, source.path)));
+        }
         for input in inputs {
             match describe(&input) {
                 Ok(described) => {
@@ -646,6 +821,22 @@ pub fn update(sources: &[Source], old: &Lock) -> Result<Lock, Vec<String>> {
                 Err(error) => errors.push(format!("{}: {error}", source.path)),
             }
         }
+    }
+    let names: Vec<String> = found
+        .iter()
+        .filter(|(described, _)| described.kind == Kind::Interface)
+        .map(|(described, _)| described.name.clone())
+        .collect();
+    if !names.is_empty() || old.types.contains_key(INTERFACES) {
+        found.push((
+            Described {
+                name: INTERFACES.to_owned(),
+                kind: Kind::Interfaces,
+                frozen: false,
+                members: names,
+            },
+            "",
+        ));
     }
     let mut lock = Lock::default();
     let mut paths: BTreeMap<&str, &str> = BTreeMap::new();
@@ -684,7 +875,11 @@ pub fn update(sources: &[Source], old: &Lock) -> Result<Lock, Vec<String>> {
     }
 }
 
-fn collect(items: &[syn::Item], out: &mut Vec<syn::DeriveInput>) {
+fn collect(
+    items: &[syn::Item],
+    out: &mut Vec<syn::DeriveInput>,
+    interfaces: &mut Vec<Interface>,
+) {
     for item in items {
         match item {
             syn::Item::Struct(item) if derives_schema(&item.attrs) => {
@@ -694,8 +889,9 @@ fn collect(items: &[syn::Item], out: &mut Vec<syn::DeriveInput>) {
                 out.push(item.clone().into());
             }
             syn::Item::Mod(module) => {
+                interfaces.extend(interface_of(module));
                 if let Some((_, items)) = &module.content {
-                    collect(items, out);
+                    collect(items, out, interfaces);
                 }
             }
             _ => {}

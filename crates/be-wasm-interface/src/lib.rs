@@ -16,14 +16,19 @@
 //! method's id and its arguments as a `Schema` struct. Arguments and answers travel in
 //! be-wasm-schema's format (`be_wasm_ops::wire::Schema`).
 //!
-//! Each method's id is still the hash of its name (`be_wasm_ops::method_id` of
-//! `package/interface#method`) until the lockfile numbers them.
+//! Each method's id comes from the crate's `schema.lock` (be-wasm-schema-lock's
+//! `interface_ids`): the interface's id, which the lockfile gives each interface of the crate
+//! and never gives again, above sixteen bits of the method's, which its interface's entry gives
+//! as a struct's gives a field. Each method's arguments' struct has its own entry too, so an
+//! argument list grows as a record does. ./scripts/verify writes them (be-tool-fix-rust-source's
+//! schema_locks.rs) as the macro numbers them.
 
-use heck::{ToShoutySnakeCase, ToSnakeCase, ToUpperCamelCase};
+use be_wasm_schema_lock::{Lock, args_name, interface_ids, interface_of, snake};
+use heck::{ToShoutySnakeCase, ToUpperCamelCase};
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::{
-    FnArg, GenericArgument, Ident, Item, ItemMod, ItemTrait, LitStr, Pat, PathArguments,
+    FnArg, GenericArgument, Ident, Item, ItemMod, ItemTrait, Pat, PathArguments,
     ReturnType, Token, TraitItem, Type, parse_macro_input, punctuated::Punctuated,
 };
 
@@ -99,11 +104,15 @@ struct Method {
     params: Vec<Param>,
     /// Its name on the wire: `package/interface#method`, or `#resource.method`.
     full: String,
+    /// Its lockfile name: `method`, or `resource.method`.
+    local: String,
     /// `__args`' constant of its id, and its arguments' struct.
     constant: Ident,
     args: Ident,
     /// `embed::Call`'s case for it.
     case: Ident,
+    /// Its id (`interface_ids`).
+    id: std::cell::Cell<u32>,
 }
 
 fn has_attribute(attributes: &[syn::Attribute], name: &str) -> bool {
@@ -215,18 +224,20 @@ fn methods_of(
         }
         let ident = signature.ident.clone();
         let local = match resource {
-            Some(resource) => format!("{}.{ident}", resource.to_string().to_snake_case()),
+            Some(resource) => format!("{}.{ident}", snake(&resource.to_string())),
             None => ident.to_string(),
         };
         let qualified = format!("{interface}_{}", local.replace('.', "_"));
         methods.push(Method {
             full: format!("{}/{interface}#{local}", options.package),
             constant: format_ident!("{}", qualified.to_shouty_snake_case()),
-            args: format_ident!("{}Args", qualified.to_upper_camel_case()),
+            args: format_ident!("{}", args_name(&interface.to_string(), &local)),
+            local,
             case: match resource {
                 Some(resource) => format_ident!("{resource}{}", ident.to_string().to_upper_camel_case()),
                 None => format_ident!("{}", ident.to_string().to_upper_camel_case()),
             },
+            id: std::cell::Cell::new(0),
             ident,
             resource: resource.cloned(),
             answer,
@@ -236,8 +247,32 @@ fn methods_of(
     Ok(methods)
 }
 
+/// The crate's `schema.lock`, beside its `Cargo.toml`, or none.
+fn read_lock() -> syn::Result<Lock> {
+    let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") else {
+        return Ok(Lock::default());
+    };
+    let path = std::path::Path::new(&root).join(be_wasm_schema_lock::FILE);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Lock::parse(&text).map_err(|error| syn::Error::new(Span::call_site(), error)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Lock::default()),
+        Err(error) => Err(syn::Error::new(
+            Span::call_site(),
+            format!("{}: {error}", path.display()),
+        )),
+    }
+}
+
 fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
     let interface = module.ident.clone();
+    // The ids, from the module as the lockfile's update reads it, so both name the same methods.
+    let mut as_written = module.clone();
+    as_written
+        .attrs
+        .push(syn::parse_quote!(#[interface]));
+    let described = interface_of(&as_written).expect("marked an interface");
+    let ids = interface_ids(&read_lock()?, &described)
+        .map_err(|error| syn::Error::new(Span::call_site(), error))?;
     let Some((_, items)) = module.content.take() else {
         return Err(syn::Error::new_spanned(
             &module,
@@ -256,6 +291,14 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
             }
             item => kept.push(item),
         }
+    }
+    for method in &methods {
+        let at = described
+            .methods
+            .iter()
+            .position(|(local, _)| *local == method.local)
+            .expect("the lockfile reads the methods the macro does");
+        method.id.set(ids[at]);
     }
     let args = arguments(&methods);
     let guest = guest(&methods, &resources);
@@ -306,11 +349,11 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
 
 fn arguments(methods: &[Method]) -> TokenStream {
     let each = methods.iter().map(|method| {
-        let (constant, full, args) = (&method.constant, &method.full, &method.args);
+        let (constant, args) = (&method.constant, &method.args);
         let fields = method.params.iter().map(|Param { name, ty, .. }| quote!(pub #name: #ty,));
-        let full = LitStr::new(full, Span::call_site());
+        let id = method.id.get();
         quote! {
-            pub const #constant: ::be_wasm_ops::MethodId = ::be_wasm_ops::method_id(#full);
+            pub const #constant: ::be_wasm_ops::MethodId = #id;
 
             #[derive(::be_wasm_schema::Schema)]
             #[schema(unfrozen)]

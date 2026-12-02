@@ -9,6 +9,7 @@ license.workspace = true
 proc-macro = true
 
 [dependencies]
+be-wasm-schema-lock = { path = "../be-wasm-schema-lock" }
 heck = "0.5"
 proc-macro2 = "1"
 quote = "1"
