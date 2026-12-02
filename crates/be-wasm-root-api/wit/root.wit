@@ -859,6 +859,15 @@ interface frames {
         /// (`ImeArea::encode`). None while no surface edits text; the host shows the
         /// platform's input method there.
         ime: option<list<u8>>,
+        /// The clipboard formats the focused surface takes a paste in, preferred
+        /// first, as its window asks (be-lib-ui-types' `window-requests.pastes`):
+        /// what a host that delivers the paste shortcut itself
+        /// (`host.paste-shortcut`, a page's browser) reads the clipboard as,
+        /// handing what it holds to the root as input, which the root routes to
+        /// the focus when it arrives. Empty while it takes none. A host that
+        /// does not deliver the shortcut has no use for it: the root reads its
+        /// pastes itself (`host.paste`).
+        pastes: list<string>,
         /// Whether the host's one window hands the root every sample of a
         /// pointer's moves, each with its time, rather than merging a frame's
         /// moves into the last: while a surface it shows asks for them, as a
