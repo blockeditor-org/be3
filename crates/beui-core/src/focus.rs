@@ -309,13 +309,17 @@ impl Document {
         self.focus_into_nth(root, 0);
     }
 
-    /// Moves the focus to the `nth` focusable within `root`, in order, or its first where it has
-    /// fewer, waiting a layout for a root that has none yet (one still being built).
+    /// Moves the focus to the `nth` focusable within `root`, in order. A root with fewer yet
+    /// waits for the layout pending, if one is (it is still being built), and then, as one with
+    /// nothing pending at once, focuses its first; with none, nothing.
     pub(crate) fn focus_into_nth(&mut self, root: NodeId, nth: usize) {
         self.focus_into = None;
         let focusables = self.focusables_within(root);
-        match focusables.get(nth).or(focusables.first()).copied() {
+        match focusables.get(nth).copied() {
             Some(focusable) => self.update_focus(Some(focusable)),
+            None if !self.needs_layout() && !focusables.is_empty() => {
+                self.update_focus(focusables.first().copied());
+            }
             None => self.focus_into = Some((root, self.layout_pass(), nth)),
         }
     }
@@ -333,14 +337,17 @@ impl Document {
             self.focus_into = None;
             return;
         }
+        // Its `nth` once a layout built that many, else, a layout later, its first, if any.
         let focusables = self.focusables_within(root);
-        if let Some(focusable) = focusables.get(nth).or(focusables.first()).copied() {
+        if let Some(focusable) = focusables.get(nth).copied() {
             self.focus_into = None;
             self.update_focus(Some(focusable));
         } else if self.layout_pass() != pass {
             self.focus_into = None;
-            if !self.focus_is_within(root) {
-                self.update_focus(None);
+            match focusables.first().copied() {
+                Some(first) => self.update_focus(Some(first)),
+                None if !self.focus_is_within(root) => self.update_focus(None),
+                None => {}
             }
         }
     }

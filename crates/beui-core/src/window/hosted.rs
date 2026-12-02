@@ -528,7 +528,10 @@ impl Document {
     /// as above. The main window gets no fallback.
     fn window_focused(&mut self, window: WindowId, focused: bool) -> bool {
         let given = self.window_given_keyboard(window, focused);
-        // Its caret, which stayed put while it was without the keyboard, shows again at once.
+        // Its caret, which stayed put while it was without the keyboard, shows again at once:
+        // in any window given the keyboard, placed or not, and one that already held it. A focus
+        // still waiting for its window's controls (`focus_into_nth`) restarts nothing here; its
+        // caret starts shown as it is first set.
         if focused && let Some(node) = self.focused.filter(|node| self.window_of(*node) == window) {
             self.restart_carets_within(node);
         }
@@ -586,6 +589,14 @@ impl Document {
     }
 
     fn move_focus_into(&mut self, window: WindowId) {
+        // A focus waiting for another window's controls lands nowhere now: that window lost the
+        // keyboard to this one.
+        if self
+            .focus_into
+            .is_some_and(|(root, _, _)| !self.contains(root) || self.window_of(root) != window)
+        {
+            self.focus_into = None;
+        }
         if let Some(node) = self.focused {
             let holder = self.window_of(node);
             if holder == window {
@@ -628,11 +639,12 @@ impl Document {
         self.windows.kept_focus.insert(window, (node, at));
     }
 
-    /// The focused `node` goes with what holds it while its window, one the platform placed, has
-    /// the keyboard: as a dock tab's body does when its tab is hidden, before the window hears
-    /// it lost the keyboard. It is kept for the window as if the keyboard had left (`keep_focus`),
-    /// while its place among the window's focusables can still be read, so the window gives it
-    /// back once the body is built again and the keyboard returns.
+    /// The focused `node` goes, by any removal of what holds it, in a window the platform
+    /// placed: a dock tab's body as its tab is hidden, before the window hears it lost the
+    /// keyboard, and the window itself as it closes. It is kept for the window as if the
+    /// keyboard had left (`keep_focus`), while its place among the window's focusables can still
+    /// be read, so the window gives it back once its content is built again and the keyboard
+    /// returns. A window closed for good forgets it (`forget_window`).
     pub(crate) fn keep_removed_focus(&mut self, node: NodeId) {
         if !self.windows.placed.get_untracked() {
             return;
