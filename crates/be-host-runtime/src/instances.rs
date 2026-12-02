@@ -918,6 +918,18 @@ impl Instances {
         })]
     }
 
+    /// Whether a view of the editor `instance`, or one it anchors, has the keyboard.
+    fn editor_has_keyboard(&self, instance: EditorInstanceId) -> bool {
+        self.entries.get(&instance).is_some_and(|entry| {
+            let anchored = entry.anchored.iter().map(|held| &held.screen);
+            entry
+                .screens
+                .values()
+                .chain(anchored)
+                .any(|screen| screen.input.focused())
+        })
+    }
+
     pub(super) fn has_keyboard(&self, instance: EditorInstanceId, region: ViewId) -> bool {
         self.entries
             .get(&instance)
@@ -2848,6 +2860,12 @@ impl Instances {
 
     /// Takes what one `tell` carried; whether it changed what the host shows.
     fn shell_message(&mut self, instance: EditorInstanceId, message: ShellMessage) -> bool {
+        // A paste asked for by an editor without the keyboard is refused: the platform hands
+        // what it reads to the focused view, so it would paste into another editor's, and an
+        // editor in the background never has the clipboard read for it.
+        if matches!(message, ShellMessage::Paste) && !self.editor_has_keyboard(instance) {
+            return false;
+        }
         let message = match self.serving.shell_message(&self.outside, instance, message) {
             Ok(changed) => return changed,
             Err(message) => message,
