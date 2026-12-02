@@ -1,6 +1,6 @@
 use accesskit::{Node, Role};
 
-use beui_view::components::overlay::{Modality, use_modal};
+use crate::presence::{Modality, use_modal};
 use beui_view::components::portal::Portal;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;

@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::InertBelow;
+use be_sdk_beui::beui::LayerPolicy;
 use std::time::{Duration, Instant};
 
 use be_sdk_beui::beui::icons::Glyph;
@@ -88,9 +88,7 @@ pub(crate) fn LevelOsd(
                 ))
             }}
             placement=Placement::InsideBottom
-            takes_input=false
-
-            inert_below=InertBelow::Nothing
+            policy=LayerPolicy::Inert
             level=LayerLevel::Top
             contains_focus=false
             open={open}

@@ -1,7 +1,7 @@
 use beui_view::types::icons::Glyph;
 use std::time::Duration;
 
-use beui_view::components::overlay::Modality;
+use beui_components_unstyled::Modality;
 use beui_view::measure::measure;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;

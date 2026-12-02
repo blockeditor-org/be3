@@ -1,10 +1,10 @@
-use beui_view::types::InertBelow;
+use crate::layer_policy::LayerPolicy;
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
 use accesskit::{Live, Node, Role};
-use beui_view::components::overlay::Overlay;
+use crate::layer_stack::Overlay;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -142,7 +142,7 @@ pub fn Toasts(
         <Overlay
             anchor
             placement={placement}
-            inert_below=InertBelow::Nothing
+            policy=LayerPolicy::Pass
             level=LayerLevel::Top
             contains_focus=false
             open={open}

@@ -15,6 +15,7 @@ use beui_view::reactive::*;
 use beui_view::types::{BackGesture, Dismiss, LayerLevel, LayerReport};
 
 use crate::layer_policy::{LayerEvent, LayerFacts, LayerPolicy, Target, targets};
+use crate::presence::{OverlayPresence, OverlaysWithin};
 
 /// What a layer's owner tells the stack: how it treats input around it, whether it may be
 /// asked to close, and who hears that it should.
@@ -190,11 +191,20 @@ impl LayerStack {
         match held.and_then(|layer| Self::index_of(overlays, layer)) {
             Some(index) => index,
             // With the focus in no layer (still on what opened one, say), Escape starts from the
-            // topmost layer the policy owns that takes input.
+            // topmost layer the policy owns that could take it: one that may close, or a modal
+            // one, which keeps it from what is beneath. A layer that only passes input around it
+            // and never closes (a toast stack, a floating panel, a dock's revealed band) is
+            // passed over.
             None => (1..facts.len())
                 .rev()
                 .find(|index| {
-                    facts[*index].policy != LayerPolicy::Inert
+                    let layer = facts[*index];
+                    let takes_escape = match layer.policy {
+                        LayerPolicy::Inert => false,
+                        LayerPolicy::Pass => layer.dismissable,
+                        LayerPolicy::BlocksParent | LayerPolicy::BlocksAll => true,
+                    };
+                    takes_escape
                         && overlays[*index]
                             .and_then(|overlay| self.owner_of(overlay))
                             .is_some()
@@ -414,7 +424,10 @@ pub fn dismiss_layer(overlay: NodeId, reason: Dismiss) {
 /// and a press outside it (not on its `trigger`) reach `on_dismiss` as the policy says
 /// (guides/beui/overlays.md, Dismissing). Without `on_dismiss`, or with `dismissable` false, it
 /// closes on none of them. A layer closed because its parent closed hears
-/// `Dismiss::WithParent`. Every other prop is the base `Overlay`'s.
+/// `Dismiss::WithParent`. It stays shown while what its content registers lingers
+/// (`OverlayPresence::linger_while`), provides that presence and whether it is modal to its
+/// content, and counts in the `OverlaysWithin` around it unless `Inert`. Every other prop is the
+/// base `Overlay`'s.
 #[component]
 pub fn Overlay(
     anchor: Prop<OverlayAnchor>,
@@ -440,6 +453,19 @@ pub fn Overlay(
     let policy = create_memo(move || policy.get());
     let level = create_memo(move || level.get());
     let dismissable = create_memo(move || dismissable.get());
+    let presence = OverlayPresence::new(
+        open,
+        create_memo(move || policy.get() == LayerPolicy::BlocksAll),
+    );
+    if let Some(within) = use_context::<OverlaysWithin>() {
+        within.follow(create_memo(move || open.get() && policy.get().takes_input()));
+    }
+    let shown = presence.shown();
+    create_effect(move || {
+        if !shown.get() {
+            untrack(|| presence.prune());
+        }
+    });
     let held = NodeRef::new();
     let reports = use_layer(
         LayerSpec {
@@ -467,11 +493,14 @@ pub fn Overlay(
             trigger={trigger}
             pointer={pointer}
             beak={beak}
-            open={open}
+            open={shown}
             on_escape={reports.on_escape}
             on_press_outside={reports.on_press_outside}
             on_closed_with_parent={reports.on_closed_with_parent}
-            content={move || content.call()}
+            content={move || {
+                presence.provide();
+                content.call()
+            }}
         />
     }
 }

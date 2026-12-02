@@ -1,4 +1,4 @@
-use beui_view::types::InertBelow;
+use beui_components_unstyled::LayerPolicy;
 use beui_view::types::icons::Glyph;
 mod bars;
 mod compact;
@@ -38,7 +38,6 @@ use beui_components_unstyled::{
     Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove, carrying, drag_board,
     use_drop_site,
 };
-use beui_view::components::overlay::Overlay;
 use beui_view::components::root::Root;
 use beui_view::drag::Carry;
 use beui_view::primitives::*;
@@ -1954,16 +1953,16 @@ fn DockFullscreenView(dock: State) -> NodeId {
     });
     let view = view! {
         <List spacing=0.0>
-            <Overlay
+            <beui_components_unstyled::Overlay
                 @node_ref={&dock.fullscreen_layer}
                 anchor
                 placement
-                inert_below=InertBelow::Nothing
+                policy=LayerPolicy::Pass
                 contains_focus=false
                 open={overlaid}
             >
                 <Portal node={in_overlay} />
-            </Overlay>
+            </beui_components_unstyled::Overlay>
             <Window
                 @node_ref={&dock.fullscreen_window}
                 id={None}

@@ -1,10 +1,10 @@
-use beui_view::types::InertBelow;
+use crate::layer_policy::LayerPolicy;
 use be_lib_stable_hash::HashMap;
 use beui_view::types::Overflow;
 use std::rc::Rc;
 
 use beui_text_editor_core::{ListMarker, SynHlColorScope, SynHlStyle};
-use beui_view::components::overlay::Overlay;
+use crate::layer_stack::Overlay;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Align;
@@ -1066,7 +1066,7 @@ fn WidgetPopup(anchor: NodeRef, render: RenderFn<usize, NodeId>, index: usize) -
         <Overlay
             anchor={OverlayAnchor::Node(anchor)}
             placement=Placement::BELOW_START
-            inert_below=InertBelow::Nothing
+            policy=LayerPolicy::Pass
             contains_focus=false
             open=true
         >

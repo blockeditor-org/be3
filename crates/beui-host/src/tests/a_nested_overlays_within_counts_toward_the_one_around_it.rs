@@ -2,17 +2,17 @@ use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use beui::layer::{OverlayAnchor, Placement};
-use beui_view::components::overlay::OverlaysWithin;
+use crate::unstyled::OverlaysWithin;
 
 #[component]
-fn Inner(inner: StoredCell<Option<OverlaysWithin>>, open: Signal<bool>) -> NodeId {
+fn Inner(inner: StoredCell<Option<beui::unstyled::OverlaysWithin>>, open: Signal<bool>) -> NodeId {
     let within = OverlaysWithin::new();
     inner.set(Some(within));
     provide_context(within);
     view! {
-        <Overlay anchor=OverlayAnchor::Point(pos2(10.0, 10.0)) placement=Placement::At open={open}>
+        <beui::unstyled::Overlay anchor=OverlayAnchor::Point(pos2(10.0, 10.0)) placement=Placement::At open={open}>
             <Frame width=40.0 height=30.0 />
-        </Overlay>
+        </beui::unstyled::Overlay>
     }
 }
 

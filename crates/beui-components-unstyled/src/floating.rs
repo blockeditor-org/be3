@@ -1,6 +1,6 @@
-use beui_view::types::InertBelow;
 
-use beui_view::components::overlay::Overlay;
+use crate::layer_policy::LayerPolicy;
+use crate::layer_stack::Overlay;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Placement;
@@ -37,8 +37,10 @@ pub fn Floating(
         <Overlay
             anchor=anchor
             placement={placement}
-            inert_below=InertBelow::Nothing
-            takes_input={interactive}
+            policy={move || match interactive.get() {
+                true => LayerPolicy::Pass,
+                false => LayerPolicy::Inert,
+            }}
             contains_focus=false
             open={open}
             content={move || content.call()}
