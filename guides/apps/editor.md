@@ -234,8 +234,10 @@ for its text too).
 
 ## Presence
 
-`presence_visible()` says whether anyone is looking at the block, which is
-when a collaborative cursor is worth publishing; `revealed()` asks the editor
+`presence_visible()` says whether the editor shows where its person sees it,
+which is when a collaborative cursor is worth publishing and drawing: be-host
+says so while a view of it is on screen, and under a root the root says so for
+each child it shows (`Children::tell_seen`); `revealed()` asks the editor
 to scroll a peer's cursor into view. `editor.show(Some(&value))` publishes a
 `be_block_content::presence::PresenceKind` value through the replica (never saved,
 removed when the instance closes); `editor.peers::<P>()` is everyone else's.
