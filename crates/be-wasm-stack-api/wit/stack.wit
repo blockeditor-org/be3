@@ -931,6 +931,11 @@ interface stack {
     /// saying so in `agents`' error, and a pairing code it withdraws.
     make-secret: async func(command: secret-command) -> option<core-secret>;
 
+    /// The pages the stack asked to open since this was last answered (the browser sign-in's),
+    /// oldest first, which the root opens through its host's `open-page`: answered once there
+    /// are some.
+    pages: async func() -> list<string>;
+
     /// The editors the stack opens in apps the root spawned, which `be3:root`'s host opens with
     /// the same calls until the root reaches the stack for them (plans/host_as_platform_adapter.md,
     /// 5e2).

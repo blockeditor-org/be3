@@ -258,6 +258,12 @@ impl Root {
         self.core.take_host_commands()
     }
 
+    /// The pages the root asked to open since the last call (`host.open-page`), oldest first,
+    /// which the host opens with its own capability.
+    pub fn take_pages(&mut self) -> Vec<String> {
+        self.core.take_pages()
+    }
+
     /// What the root asked to make a secret since the last call (`host.make-secret`), oldest
     /// first, each by the id `answer_secret` answers it by.
     pub fn take_secret_requests(&mut self) -> Vec<(u64, be_wasm_root_api::SecretCommand)> {

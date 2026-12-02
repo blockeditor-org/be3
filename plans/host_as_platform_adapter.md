@@ -3458,12 +3458,27 @@ Each step lands on its own.
        - Handing be-host's accounts to the instance is 5g's: before it, be-host's `StackState`
          keeps `accounts.sqlite3` open, so the instance holding it too would make two writers.
      - 5f5. The host-applied settings and what the stack shows cross from the stack to the
-       root and on to the host's own capabilities.
-       - Opening a page (the browser sign-in's, which `host-command`'s `open-sign-in-page`
-         opens now) is asked of the root by the stack, and the root asks the host's own
-         capabilities, so `open-sign-in-page` and `StackState::open_login_browser` go:
-         `open_login_browser` opens the page itself, ignoring a login session's own sign-in
-         (`login_session_mode`), which `HostCore::hear_stack` keeps.
+       root and on to the host's own capabilities. In slices:
+       - 5f5a. Opening a page. `be3:root`'s host gains `open-page`, which the host does with
+         its own capability, opening none in a login session, whose own sign-in shows its
+         page (`login_session_mode`, as `HostCore::hear_stack` does). The root's Open browser
+         asks it with the sign-in's page from `signing-in`, so `host-command`'s
+         `open-sign-in-page` and `StackState::open_login_browser` go: `open_login_browser`
+         opened the page itself, ignoring a login session. `be3:stack` gains `pages`, the
+         pages the stack asks to open (`StackEvent::SignInPage` in the instance), taken as
+         `forwarded` is, which the root relays to `open-page` once it talks to the stack (5g).
+         - Built: `Root::take_pages` and be-host's `HostCore::open_page`, which its own Open
+           browser, `hear_stack`'s `SignInPage` and the root's `open-page` share; the
+           instance's `Core::pages`, filled from `SignInPage`.
+       - 5f5b. The stack's notices (be-host-base's `notices`: what failed, what was refused, a
+         link offered) cross as a `be3:stack` watch beside the host's own, which the root shows
+         with them and answers through the stack.
+       - 5f5c. What the stack notifies the person of (a chat's messages, mentions) and the push
+         registration it keeps (`device_push`) cross to the root, which hands them to the
+         host's notifications and push capabilities.
+       - 5f5d. The settings the host applies itself (input, displays, the theme; `SettingsSync`)
+         cross as `be3:stack` watches of the settings the stack holds, which the root hands to
+         the host to apply, and what the host kept or reverted goes back as edits.
    - 5g. The root spawns the stack: be-root spawns `be-host-stack-instance` at start with its grants and talks
      `be3:stack` to it, telling it of each instance that stopped (`let-go`); `be3:root` loses the
      calls `be3:stack` took; be-host under `--root` runs

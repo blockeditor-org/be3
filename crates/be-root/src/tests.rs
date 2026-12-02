@@ -353,12 +353,13 @@ fn menu(root: &mut Root, time: &mut u64, entry: Entry) -> Vec<Asked> {
     taken(root)
 }
 
-/// What the root asked of its host: of the block stack (`host.ask-core`) or of the host itself
-/// (`host.ask-host`).
+/// What the root asked of its host: of the block stack (`host.ask-core`), of the host itself
+/// (`host.ask-host`), or to open a page (`host.open-page`).
 #[derive(Debug)]
 enum Asked {
     Core(be_wasm_root_api::CoreCommand),
     Host(be_wasm_root_api::HostCommand),
+    Page(String),
 }
 
 /// What the root asked of its host since this was last called: what it asked of the block
@@ -366,7 +367,8 @@ enum Asked {
 fn taken(root: &mut Root) -> Vec<Asked> {
     let core = root.take_core_commands().into_iter().map(Asked::Core);
     let host = root.take_host_commands().into_iter().map(Asked::Host);
-    core.chain(host).collect()
+    let pages = root.take_pages().into_iter().map(Asked::Page);
+    core.chain(host).chain(pages).collect()
 }
 
 /// What the root paints its menu with, a few frames from `*time` on.

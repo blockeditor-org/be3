@@ -378,10 +378,6 @@ interface host {
     /// What the person asked of the host itself, beside its block stack
     /// (`ask-host`).
     variant host-command {
-        /// Open the browser sign-in's page (`signing-in`'s `browser`) in the
-        /// person's browser, which the host does until the stack asks the
-        /// root to open pages (plans/host_as_platform_adapter.md, 5f5).
-        open-sign-in-page,
         /// Switch the host's theme to the next of following the system's, light and
         /// dark, on this device.
         cycle-theme,
@@ -498,6 +494,13 @@ interface host {
     /// organization (`open-organization`) and then chooses its session
     /// (`choose-session`) has it open first.
     ask-host: async func(command: host-command);
+
+    /// Opens the page at `url` in the person's browser, with the host's own
+    /// capability: the browser sign-in's (`signing-in`'s `browser`), the one
+    /// page the block stack asks to open yet. A login session, whose own
+    /// sign-in shows its page, opens none; why the host could not open one
+    /// shows as `account-error`. It answers at once.
+    open-page: async func(url: string);
 
     /// The block types, templates and editors the host has, as an app is
     /// told them (the app protocol's `catalog`, and the debug templates it
