@@ -48,12 +48,12 @@ struct Call {
     waker: Option<Waker>,
 }
 
-/// An answer nobody decoded (the call forgotten, detached, or its executor dropped) is zeroed:
-/// it may hold a secret (`make-secret`'s).
+/// Items a dropped stream never took are zeroed (its answer is, as `ZeroedBytes`): they may
+/// hold a secret.
 impl Drop for Call {
     fn drop(&mut self) {
-        if let Some(outcome) = &mut self.outcome {
-            outcome.scrub();
+        for item in &mut self.items {
+            scrub(item);
         }
     }
 }
@@ -277,15 +277,22 @@ impl Inner {
                     }
                 }
             }
-            Incoming::Yielded { op, item } => {
-                let waker = self.calls.borrow_mut().get_mut(&op).and_then(|call| {
-                    call.items.push_back(item);
-                    call.waker.take()
-                });
+            Incoming::Yielded { op, mut item } => {
+                let mut calls = self.calls.borrow_mut();
+                let Some(call) = calls.get_mut(&op) else {
+                    // The stream was dropped: nobody takes the item, which may hold a secret.
+                    scrub(&mut item);
+                    return;
+                };
+                call.items.push_back(item);
+                let waker = call.waker.take();
+                drop(calls);
                 if let Some(waker) = waker {
                     waker.wake();
                 }
             }
+            // An answer to a call already dropped (`make-secret` with its dialog closed) is
+            // zeroed as it drops here (`ZeroedBytes`).
             Incoming::Completed { op, outcome } => {
                 let waker = self.calls.borrow_mut().get_mut(&op).and_then(|call| {
                     call.outcome = Some(outcome);

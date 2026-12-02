@@ -58,12 +58,12 @@ fn a_host_calls_what_a_guest_exports() {
             },
         ));
     }
-    let answer = |op| {
-        answers
+    let mut answer = |op| {
+        let at = answers
             .iter()
-            .find(|(of, _)| *of == op)
-            .map(|(_, outcome)| outcome.clone())
-            .expect("answered")
+            .position(|(of, _)| *of == op)
+            .expect("answered");
+        answers.swap_remove(at).1
     };
     assert_eq!(switched.decode(answer(switched.op())), Ok(false));
     assert_eq!(bright.decode(answer(bright.op())), Ok(60));

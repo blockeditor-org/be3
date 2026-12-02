@@ -17,7 +17,7 @@ use crate::{
     wire::{Decode, Plain},
 };
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 pub enum Arrival {
     Item(Vec<u8>),
     Done(Outcome),

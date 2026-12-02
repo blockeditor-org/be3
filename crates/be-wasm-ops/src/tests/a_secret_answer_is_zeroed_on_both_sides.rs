@@ -3,8 +3,8 @@ use std::{cell::RefCell, rc::Rc};
 use super::*;
 
 /// An answer may hold a secret (`make-secret`'s): the side that answers zeroes it once framed,
-/// and the side that asked once decoded, or once nobody will decode it, an executor dropped
-/// with an answer unread among them, so nothing either side frees still holds it.
+/// and the side that asked once decoded, or once nobody will decode it, an answer to a call
+/// already dropped and an executor dropped with an answer unread among them, so nothing either side frees still holds it.
 #[test]
 fn a_secret_answer_is_zeroed_on_both_sides() {
     let heard = Rc::new(RefCell::new(Vec::new()));
@@ -17,7 +17,9 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
             let mut answer = answer.unwrap();
             heard.borrow_mut().push(answer == SENTINEL);
             scrub(&mut answer);
-            // A second answer, never read: its call outlives the executor.
+            // An answer to a call dropped first, as `make-secret`'s with its dialog closed.
+            drop(guest::call::<Vec<u8>, wire::Plain, _>(method_id("test#secret"), &()));
+            // An answer never read: its call outlives the executor.
             let unread = guest::call::<Vec<u8>, wire::Plain, _>(method_id("test#secret"), &());
             std::future::pending::<()>().await;
             drop(unread);
@@ -32,14 +34,19 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
         for frame in outbound.drain(..) {
             host.receive(&frame).unwrap();
         }
-        events(host).into_iter().find_map(|event| match event {
-            Incoming::Started(started) if started.method == method_id("test#secret") => {
-                Some(started.op)
-            }
-            _ => None,
-        })
+        events(host)
+            .into_iter()
+            .filter_map(|event| match event {
+                Incoming::Started(started) if started.method == method_id("test#secret") => {
+                    Some(started.op)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
     };
-    let first = asked(&mut outbound, &mut host).expect("the guest asks for the secret");
+    let [first] = asked(&mut outbound, &mut host)[..] else {
+        panic!("the guest asks for the secret");
+    };
 
     let secret = SENTINEL.to_vec();
     assert!(
@@ -51,7 +58,16 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
     );
     assert_eq!(*heard.borrow(), [true]);
 
-    let second = asked(&mut outbound, &mut host).expect("the guest asks again");
+    let [dropped, second] = asked(&mut outbound, &mut host)[..] else {
+        panic!("the guest asks twice, dropping the first call");
+    };
+    assert!(
+        !frees_the_sentinel_unzeroed(|| {
+            host.complete(dropped, Outcome::returned(&secret));
+            executor.step(host.take_outbound(), &mut outbound).unwrap();
+        }),
+        "an answer to a call already dropped is zeroed"
+    );
     assert!(
         !frees_the_sentinel_unzeroed(|| {
             host.complete(second, Outcome::returned(&secret));

@@ -1107,9 +1107,16 @@ impl PageGuest {
                 return length as i64;
             }
             if let Some(memory) = &*held.memory.borrow() {
-                Uint8Array::new(&memory.buffer()).set(&Uint8Array::from(frame.as_slice()), pointer);
+                // Straight into the guest's memory, with no copy on the JS heap, which nothing
+                // could zero.
+                Uint8Array::new(&memory.buffer())
+                    .subarray(pointer, pointer + length as u32)
+                    .copy_from(frame);
             }
-            inbox.pop_front();
+            // Copied into the guest, it lives on only there: it may hold a secret.
+            if let Some(mut frame) = inbox.pop_front() {
+                be_wasm_ops::scrub(&mut frame);
+            }
             length as i64
         });
         let held = Rc::clone(&transport);

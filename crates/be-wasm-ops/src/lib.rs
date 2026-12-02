@@ -174,10 +174,55 @@ impl fmt::Debug for Frame {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// How a call ended: its answer, encoded, or why it has none. It is not cloned, and its answer
+/// is zeroed when it is dropped (`ZeroedBytes`): an answer may hold a secret
+/// (`make-secret`'s).
+#[derive(Deserialize, Eq, PartialEq, Serialize)]
 pub enum Outcome {
-    Ok(#[serde(with = "serde_bytes")] Vec<u8>),
+    Ok(ZeroedBytes),
     Err(OpError),
+}
+
+/// Its answer shown by its length alone: it may hold a secret.
+impl fmt::Debug for Outcome {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Ok(bytes) => formatter.debug_tuple("Ok").field(bytes).finish(),
+            Self::Err(error) => formatter.debug_tuple("Err").field(error).finish(),
+        }
+    }
+}
+
+/// Encoded bytes zeroed when they are dropped, wherever that is: what an answer carries.
+/// Read them through `Deref`; they are neither cloned nor shown.
+#[derive(Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct ZeroedBytes(#[serde(with = "serde_bytes")] Vec<u8>);
+
+impl From<Vec<u8>> for ZeroedBytes {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+}
+
+impl std::ops::Deref for ZeroedBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Drop for ZeroedBytes {
+    fn drop(&mut self) {
+        scrub(&mut self.0);
+    }
+}
+
+impl fmt::Debug for ZeroedBytes {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} bytes", self.0.len())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -203,34 +248,22 @@ impl std::error::Error for OpError {}
 
 impl Outcome {
     pub fn returned<T: Serialize>(value: &T) -> Self {
-        Outcome::Ok(encode(value))
+        Outcome::Ok(encode(value).into())
     }
 
-    /// The answer, its bytes zeroed once decoded, whether or not it decoded: an answer may hold
-    /// a secret (`make-secret`'s), which then lives on only in what it was decoded into.
+    /// The answer, decoded; its bytes are zeroed as they drop, whether or not they decoded, so
+    /// a secret lives on only in what it was decoded into.
     pub fn decode<T: DeserializeOwned>(self) -> Result<T, OpError> {
-        self.decode_with(|bytes| decode(bytes))
-    }
-
-    fn decode_as<S: wire::Decode<T>, T>(self) -> Result<T, OpError> {
-        self.decode_with(|bytes| wire::decode::<S, T>(bytes))
-    }
-
-    fn decode_with<T>(self, decode: impl FnOnce(&[u8]) -> Option<T>) -> Result<T, OpError> {
         match self {
-            Outcome::Ok(mut bytes) => {
-                let decoded = decode(&bytes).ok_or(OpError::Unsupported);
-                scrub(&mut bytes);
-                decoded
-            }
+            Outcome::Ok(bytes) => decode(&bytes).ok_or(OpError::Unsupported),
             Outcome::Err(error) => Err(error),
         }
     }
 
-    /// Zeroes what it answered, once it is framed or left undecoded.
-    pub fn scrub(&mut self) {
-        if let Outcome::Ok(bytes) = self {
-            scrub(bytes);
+    fn decode_as<S: wire::Decode<T>, T>(self) -> Result<T, OpError> {
+        match self {
+            Outcome::Ok(bytes) => wire::decode::<S, T>(&bytes).ok_or(OpError::Unsupported),
+            Outcome::Err(error) => Err(error),
         }
     }
 }
@@ -645,12 +678,8 @@ impl Connection {
         if self.served.remove(&op).is_none() {
             return;
         }
-        let mut complete = Frame::Complete { op, outcome };
-        self.send(&complete);
-        // The answer lives on only in its frame: it may hold a secret.
-        if let Frame::Complete { outcome, .. } = &mut complete {
-            outcome.scrub();
-        }
+        // The answer lives on only in its frame, zeroed as it drops: it may hold a secret.
+        self.send(&Frame::Complete { op, outcome });
         self.ended(op);
     }
 
@@ -724,9 +753,12 @@ impl Connection {
                     args,
                 }));
             }
-            Frame::Yield { op, item } => {
+            Frame::Yield { op, mut item } => {
                 if self.started.contains_key(&op) {
                     self.events.push_back(Incoming::Yielded { op, item });
+                } else {
+                    // Nobody takes it: zeroed, as it may hold a secret.
+                    scrub(&mut item);
                 }
             }
             Frame::Complete { op, outcome } => {
@@ -853,7 +885,7 @@ impl<T, S> Reply<T, S> {
 
 impl<T, S: wire::Encode<T>> Reply<T, S> {
     pub fn answer(self, value: &T) -> (OpId, Outcome) {
-        (self.into_op(), Outcome::Ok(wire::encode::<S, T>(value)))
+        (self.into_op(), Outcome::Ok(wire::encode::<S, T>(value).into()))
     }
 
     pub fn send(self, connection: &mut Connection, value: &T) {

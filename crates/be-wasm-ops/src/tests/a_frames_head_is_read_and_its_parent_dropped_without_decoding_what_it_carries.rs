@@ -55,7 +55,7 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
 
     let completed = encode_frame(&Frame::Complete {
         op: 9,
-        outcome: Outcome::Ok(vec![1, 2, 3]),
+        outcome: Outcome::Ok(vec![1, 2, 3].into()),
     });
     assert_eq!(FrameHead::of(&completed).map(FrameHead::op), Ok(9));
     assert!(unparented_start(&completed).is_err(), "only a start is given no parent");

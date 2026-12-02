@@ -211,10 +211,16 @@ became permanent at the first freeze is done, the rest is below.
    input a borrowed decode read them from.
 
    A connection frames a call's arguments in one buffer sized up front and zeroes them once
-   copied there, and a guest's executor and the hosts zero each frame they took in. Still a
-   later pass: the bytes a caller encoded its arguments into before handing them over, the
-   `Start` frame once sent and the transport's buffers it crossed, and answers that carry a
-   secret (`make-secret`'s), which travel as `Outcome` bytes nothing zeroes.
+   copied there; encoding grows its buffers by zeroing the ones it leaves; a guest's executor,
+   the hosts and the transports into a guest's memory zero each frame they took in; and an
+   answer's bytes (`ZeroedBytes`, which `make-secret`'s secrets travel in) are zeroed wherever
+   they drop, an answer to a call already dropped among them. Still a later pass: the bytes a
+   caller encoded its arguments into before handing them over; a frame once sent, and the
+   buffers of transports that are not into a guest's memory (a socket's, the sandbox's); the
+   keys of a map, which encoding writes apart to sort them; and what be-host's
+   `root/block_stack.rs` makes a secret from before it is one: the recovery words it joins
+   (a `Vec<String>`), the `format!("Bearer {token}")` of a new agent, and its
+   `created.bundle`.
 5. **Protocols moved.** Every interface in `be-sdk-api`, `be-sdk-type-api`, `be-wasm-root-api` and
    the server protocol rewritten from WIT to Rust (the shapes match one to one, so a one-time
    converter can do most of it), carried in the format in place of postcard. Method ids come from

@@ -103,7 +103,7 @@ impl<T, E> Answering<T, E> {
 impl<T, E: wire::Encode<T>> Answering<T, E> {
     fn send(self, answer: T) {
         if !self.withdrawn() {
-            let outcome = Outcome::Ok(wire::encode::<E, T>(&answer));
+            let outcome = Outcome::Ok(wire::encode::<E, T>(&answer).into());
             self.deliver(Answer::Done(outcome));
         }
     }

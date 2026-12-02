@@ -83,12 +83,12 @@ impl<T: serde::Serialize> Watch<T> {
 impl Watch<Encoded> {
     pub fn set(&mut self, connection: &mut Connection, value: Vec<u8>) {
         self.held = Some(Encoded(value));
-        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes));
+        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes.into()));
     }
 
     pub fn next_encoded(&mut self, connection: &mut Connection, next: OpId) {
         self.wait(connection, next);
-        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes));
+        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes.into()));
     }
 
     pub fn end(&mut self, connection: &mut Connection) {
