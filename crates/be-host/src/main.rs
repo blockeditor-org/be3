@@ -750,6 +750,14 @@ enum StackEvent {
     LocalAccountAdded,
     /// Signing in goes on at this page in the person's browser, which the host opens.
     SignInPage(String),
+    /// An account at the server `url` is forgotten, signed in with `token`: the host signs it
+    /// out there, through the device's push registration where it has one, which it turns off
+    /// with the `last` account kept.
+    SignedOut {
+        url: String,
+        token: String,
+        last: bool,
+    },
 }
 
 /// What `HostCore` keeps of the block stack as the person deals with it.
@@ -814,11 +822,21 @@ fn desk() -> host::Desk<HostCore> {
     DESK.with(|desk| *desk)
 }
 
-fn request<T: Send + 'static>(
+/// Where the block stack's state's letters are delivered: its requests' answers and the
+/// replies it waits on, apart from the host's, so its code names nothing of the host.
+fn stack_desk() -> host::Desk<StackState> {
+    thread_local! {
+        static STACK_DESK: host::Desk<StackState> = host::Desk::default();
+    }
+    STACK_DESK.with(|desk| *desk)
+}
+
+/// Spawns `work`, whose answer the block stack's state takes as `answered`.
+fn stack_request<T: Send + 'static>(
     work: impl platform::Request<T>,
-    answered: impl Fn(&mut HostCore, T) + 'static,
+    answered: impl Fn(&mut StackState, T) + 'static,
 ) -> host::Mailbox {
-    let (mailbox, post) = desk().mailbox(answered);
+    let (mailbox, post) = stack_desk().mailbox(answered);
     platform::spawn_request(async move { post.send(work.await) });
     mailbox
 }
@@ -995,10 +1013,7 @@ impl StackState {
             &form.remote_url,
             Some(form.authorization),
             token,
-            desk().mailbox(|core: &mut HostCore, answer| {
-                core.stack.account_answered(answer);
-                core.hear_stack();
-            }),
+            stack_desk().mailbox(StackState::account_answered),
         );
     }
 
@@ -1276,10 +1291,8 @@ impl StackState {
             }
         };
         self.organization_error = None;
-        self.pending_organization_request = Some(request(work, |core: &mut HostCore, answer| {
-            core.stack.organization_answered(answer);
-            core.hear_stack();
-        }));
+        self.pending_organization_request =
+            Some(stack_request(work, StackState::organization_answered));
     }
 
     fn organization_answered(
@@ -1496,12 +1509,9 @@ impl StackState {
             preview: None,
             invitation: None,
             refused: None,
-            _previewing: request(
+            _previewing: stack_request(
                 accounts::preview_invitation(server, code),
-                |core: &mut HostCore, answer| {
-                    core.stack.invitation_previewed(answer);
-                    core.hear_stack();
-                },
+                StackState::invitation_previewed,
             ),
         });
     }
@@ -1550,16 +1560,16 @@ impl StackState {
     }
 
     fn recovery_saved() -> keys::Answer<()> {
-        desk().mailbox(|core: &mut HostCore, saved| {
-            let event = core.stack.keys.saved(saved);
-            core.stack.key_event(event);
+        stack_desk().mailbox(|stack: &mut StackState, saved| {
+            let event = stack.keys.saved(saved);
+            stack.key_event(event);
         })
     }
 
     fn paired() -> keys::Answer<[u8; 32]> {
-        desk().mailbox(|core: &mut HostCore, paired| {
-            let event = core.stack.keys.paired(paired);
-            core.stack.key_event(event);
+        stack_desk().mailbox(|stack: &mut StackState, paired| {
+            let event = stack.keys.paired(paired);
+            stack.key_event(event);
         })
     }
     fn open_organization(&mut self, organization: Organization) {
@@ -1621,17 +1631,12 @@ impl StackState {
     }
 
     fn forget_account(&mut self, account: &Account) {
-        let url = account.server.url();
-        let token = account.token.clone();
         // A local account has no server to sign out of.
         if account.server != ServerLocation::Local {
-            #[cfg(target_arch = "wasm32")]
-            web_push::sign_out(url, token, self.book.accounts().len() <= 1);
-            #[cfg(target_os = "android")]
-            android_push::sign_out(&self.store, url, token, self.book.accounts().len() <= 1);
-            #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
-            platform::spawn_request(async move {
-                let _ = accounts::logout(url, token, None).await;
+            self.events.push(StackEvent::SignedOut {
+                url: account.server.url(),
+                token: account.token.clone(),
+                last: self.book.accounts().len() <= 1,
             });
         }
         if !self.book.forget(&self.store, account) {
@@ -1826,6 +1831,7 @@ impl HostCore {
                 // The browser's page signs in on its own tab.
                 #[cfg(target_arch = "wasm32")]
                 StackEvent::SignInPage(url) => drop(url),
+                StackEvent::SignedOut { url, token, last } => self.sign_out(url, token, last),
             }
         }
     }
@@ -2471,6 +2477,21 @@ impl HostCore {
     fn open_organization(&mut self, organization: Organization) {
         self.stack.open_organization(organization);
         self.hear_stack();
+    }
+
+    /// Signs out at `url` the account signed in with `token`, the `last` the device keeps.
+    fn sign_out(&self, url: String, token: String, last: bool) {
+        #[cfg(target_arch = "wasm32")]
+        web_push::sign_out(url, token, last);
+        #[cfg(target_os = "android")]
+        android_push::sign_out(&self.stack.store, url, token, last);
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
+        {
+            let _ = last;
+            platform::spawn_request(async move {
+                let _ = accounts::logout(url, token, None).await;
+            });
+        }
     }
 
     /// Lets go of what the host held for the organization open before another opened.
@@ -4030,6 +4051,9 @@ impl HostCore {
         }
         be_host_runtime::poll();
         self.watch_shell();
+        // The block stack's state's letters first, then what it asked of the host.
+        stack_desk().deliver(&mut self.stack);
+        self.hear_stack();
         desk().deliver(self);
         #[cfg(target_os = "linux")]
         self.run_notifications();
@@ -4562,8 +4586,7 @@ impl HostCore {
                 if let Some(block) = confirmed_leave(self.stack.leaving, shown)
                     && self.stack.leave_answers.is_none()
                 {
-                    let (answers, post) =
-                        desk().mailbox(|core: &mut HostCore, answer| core.stack.left(answer));
+                    let (answers, post) = stack_desk().mailbox(StackState::left);
                     be_host_stack::leave(block, move |left| post.send(left));
                     self.stack.leave_answers = Some(answers);
                     self.stack.leave_refused = None;
@@ -4602,9 +4625,10 @@ impl HostCore {
             }
             UiCommand::ApprovePairing(from, code) => {
                 self.stack.pairing_refused.remove(&from);
-                let (answers, post) = desk().mailbox(move |core: &mut HostCore, approved| {
-                    core.stack.pairing_approved(from, approved)
-                });
+                let (answers, post) =
+                    stack_desk().mailbox(move |stack: &mut StackState, approved| {
+                        stack.pairing_approved(from, approved)
+                    });
                 be_host_stack::approve_pairing(from, code, move |approved| post.send(approved));
                 self.stack.pairing_answers.insert(from, answers);
             }

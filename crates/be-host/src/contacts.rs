@@ -47,11 +47,11 @@ impl Default for Contacts {
             making_link: false,
             link_error: None,
             connected: None,
-            replies: crate::desk().mailbox(|core: &mut crate::HostCore, reply| {
+            replies: crate::stack_desk().mailbox(|stack: &mut crate::StackState, reply| {
                 // An invitation is a contact link that carries a share link with its code: the
                 // share link opens as a pasted one does, once the contact is made.
-                if let Some(code) = core.stack.contacts.replied(reply) {
-                    core.stack.share_links.follow_invitation(code);
+                if let Some(code) = stack.contacts.replied(reply) {
+                    stack.share_links.follow_invitation(code);
                 }
             }),
         }

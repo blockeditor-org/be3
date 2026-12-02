@@ -3335,16 +3335,19 @@ Each step lands on its own.
        the organizations and joining one, re-authenticating, invitations, members, agents,
        contacts, share links, the keys and identity, leaving a block and pairing) is a struct of
        its own, `HostCore::stack` (`StackState`), by renaming field paths alone.
-     - 5f2. The `UiCommand`s that only that part does are done by its own `command`, and what it
-       asks of the host (opening a URL, notices, the window's close, the sessions and profiles
-       of `RootSettings`) goes through a trait, so it holds no beui type.
-       - Built so far: `StackState::command` does the 37 commands only it does; the requests
-         and answers of accounts, organizations, invitations, keys and re-authenticating, and
-         the stack's part of opening an organization and switching accounts, are `StackState`'s,
-         with the organizations' cache, the dev workspace and `resumed`; what it asks of the host
-         is a `StackEvent` (an organization opened or an account switched, so what the host held
-         for the one before goes; a local account added; a sign-in page to open), which
-         `HostCore::hear_stack` does after each command and each answer.
+     - 5f2. Built: the `UiCommand`s that only that part does are done by its own `command`
+       (`StackState::command`, 37 of them); the requests and answers of accounts,
+       organizations, invitations, keys and re-authenticating, and the stack's part of opening
+       an organization and switching accounts, are `StackState`'s, with the organizations'
+       cache, the dev workspace and `resumed`. Its letters come to a desk of its own
+       (`stack_desk`, `stack_request`), so its code names nothing of `HostCore`. What it asks of
+       the host is a `StackEvent`, not a trait the host implements, since the host holds the
+       state while it asks: an organization opened or an account switched (what the host held
+       for the one before goes), a local account added, a sign-in page to open, an account to
+       sign out at its server (the device's push registration, the platform's); which
+       `HostCore::hear_stack` does after each command, each wrapped call and each delivery of
+       the stack's desk. Opening the window's close and the sessions and profiles of
+       `RootSettings` stay the host's: no command of the stack's state reaches them.
        - Built: be-host-base's host state is two files. The stack's, `accounts.sqlite3`
          (`AccountStore`, `StackState::store`), keeps the saved accounts and the one open, each
          account's last organization and identity secret, the device's client id, and the push
