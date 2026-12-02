@@ -242,11 +242,12 @@ pub fn retrying(
 }
 
 /// `retrying`'s loop. buck2 exits 2 for an infrastructure error, after which the build server's configuration is
-/// brought up to date (`configure`) and the command run again. It exits 3 both for an action that failed and for an
-/// `Execute` the server refused because it lost a blob; buck2's daemon then keeps remembering the blob as present
-/// (its `FindMissingCache`, for 12 hours) and every later run fails the same way. re-relay logs a `forgot` line for
-/// each such refusal, so an exit 3 during which `relay_log` gained one restarts the daemon (`buck2 kill`) before
-/// trying again: the new daemon asks the relay, which has forgotten too, and uploads the blob.
+/// brought up to date (`configure`) and the command run again. An `Execute` the server refused because it lost a blob
+/// fails the command as an action that failed does (`build` exits 3, `test` 32 or 3); buck2's daemon then keeps
+/// remembering the blob as present (its `FindMissingCache`, for 12 hours) and every later run fails the same way.
+/// re-relay logs a `forgot` line for each such refusal, and for nothing else, so any failure during which `relay_log`
+/// gained one restarts the daemon (`buck2 kill`) before trying again: the new daemon asks the relay, which has
+/// forgotten too, and uploads the blob.
 pub fn retrying_with(
     buck2: &Path,
     arguments: &[String],
@@ -259,7 +260,7 @@ pub fn retrying_with(
     loop {
         let logged = log_length(relay_log);
         let (status, output) = attempt_once(arguments)?;
-        let lost_blob = status == 3 && forgot_since(relay_log, logged);
+        let lost_blob = status != 0 && status != 2 && forgot_since(relay_log, logged);
         if (status != 2 && !lost_blob) || attempt >= attempts {
             return Ok((status, output));
         }
