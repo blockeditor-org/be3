@@ -28,7 +28,7 @@ use crate::scroll::{Scroll, ScrollApi, ScrollStyle, fade_edges};
 use accesskit::Role;
 
 use super::back_slide::BACK_DRAG_SHARE;
-use beui_view::components::overlay::use_overlay_presence;
+use crate::presence::use_overlay_presence;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;

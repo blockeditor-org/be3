@@ -4,9 +4,11 @@ Everything that floats over a document. The machinery is in beui-core
 (`layer.rs` for the layer list and stacking, `focus_scope.rs`, `escape.rs` for
 layers that leave their window, `base/overlay.rs` for layout and placement);
 the shared enums (`InertBelow`, `LayerLevel`, `Placement`, `OverlayAnchor`,
-`Dismiss`, `LayerSpace`, `EscapedLayer`) are in `beui_types::layer`; the
-`Overlay` component and `use_overlay_presence` are in
-`beui-view/src/components/overlay.rs`. Components built on it (`Modal`,
+`Dismiss`, `LayerSpace`, `EscapedLayer`) are in `beui_types::layer`; the base
+`Overlay` component is in `beui-view/src/components/overlay.rs`. Unstyled's
+`Overlay` (`layer_stack.rs`) puts the layer policy, presence and
+`OverlaysWithin` (`presence.rs`) over it; every component that floats uses it, and
+`styled::Overlay` is it. Components built on it (`Modal`,
 `Dialog`, `Toasts`, `BackSlide`, `Floating`, `Tree`, menus, popovers) are in
 beui-components-unstyled with faces in beui-components-styled. Tests are in
 `crates/beui-host/src/tests/`.
@@ -120,14 +122,17 @@ closes (beui-demo's Filters popover). Content can be built more than once, so it
 hides) belongs outside the content, derived from data, since the content's
 nodes may not exist.
 
-An animated close belongs to the overlay, not its owner: the content calls
+The base `Overlay` shows its content exactly while `open` holds. An animated
+close belongs to unstyled's overlay, not its owner: the content calls
 `use_overlay_presence()` and hands `linger_while` a memo that stays true until
-its exit finishes. The owner just writes `open` false. `ModalSheet` leaves this
+its exit finishes, and the overlay keeps the base one open until then. The
+owner just writes `open` false. `ModalSheet` leaves this
 way; a `Modal` and a `Window` show and go at once, with no motion of their own.
 
 Whatever an overlay is opened from can hear whether any is open beneath it:
-provide an `OverlaysWithin` and read `any()`. Every `Overlay` built under it
-counts while it is open and not `Inert`, and stops counting when it closes or
+provide an `OverlaysWithin` and read `any()`. Every unstyled `Overlay` built
+under it counts while it is open and not `Inert` (a base one, and a `Window`, never
+count), and stops counting when it closes or
 goes away with its opener. One made inside another's reach counts as one
 open overlay in it while any of its own is open, so they nest. A dock bar's hidden band stays out this way while a
 menu or panel from the bar is up (guides/beui/docking.md, hidden bands).

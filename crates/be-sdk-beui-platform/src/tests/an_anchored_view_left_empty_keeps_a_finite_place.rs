@@ -1,4 +1,4 @@
-use beui::InertBelow;
+use beui::LayerPolicy;
 use be_sdk::{AnchorSpace, HostTransform};
 use beui::{OverlayAnchor, Placement};
 
@@ -17,7 +17,7 @@ fn an_anchored_view_left_empty_keeps_a_finite_place() {
                 <styled::Overlay
                     anchor={OverlayAnchor::Point(pos2(30.0, 20.0))}
                     placement={Placement::Over(0)}
-                    inert_below=InertBelow::Nothing
+                    policy=LayerPolicy::Pass
                     open=true
                 >
                     <styled::Layers>

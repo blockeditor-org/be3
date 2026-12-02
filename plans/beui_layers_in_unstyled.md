@@ -44,7 +44,11 @@ modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds pre
    The base `Overlay` takes `inert_below`, `takes_input` and `contains_focus`; `LayerPolicy`
    lives in unstyled.
 2. Popovers, sheets, toasts and menus onto the same unstyled policy; `OverlayPresence` and
-   `OverlaysWithin` move to unstyled.
+   `OverlaysWithin` move to unstyled. Done: they live in unstyled's `presence.rs`, run by
+   `unstyled::Overlay` (which `styled::Overlay` now is); the base `Overlay` shows its content
+   exactly while `open` holds. Toasts, `Floating`, the text area's widget popups and the dock's
+   revealed band and fullscreen layer use the unstyled one. A `Window` no longer counts in an
+   `OverlaysWithin` nor provides a presence until it moves to unstyled (step 3).
 3. Scrim out of `Overlay`; `window` and `shown_in` onto `Window` (which moves to unstyled).
 4. `Selectable` to unstyled.
 5. Update `guides/beui/overlays.md` and `guides/beui/text.md`'s selection section.

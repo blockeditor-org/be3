@@ -1,4 +1,5 @@
 use super::*;
+use crate::primitives::Overlay;
 use crate::dock::{DockPane, DockTab, DockWindow, DockingLayout};
 use crate::dock_host::unstyled::DockApi;
 use crate::primitives::*;

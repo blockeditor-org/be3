@@ -41,6 +41,7 @@ pub mod parting;
 pub mod picture;
 pub mod pointer_lock;
 pub mod popover;
+pub mod presence;
 pub mod popup_trigger;
 pub mod progress;
 pub mod reorder;
@@ -77,6 +78,7 @@ pub use anchored::{
 pub use back_slide::{BackSlide, SlideCurves};
 pub use banner::Banner;
 pub use layer_policy::LayerPolicy;
+pub use presence::{Modality, OverlayPresence, OverlaysWithin, use_modal, use_overlay_presence};
 pub use layer_stack::{
     LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, on_back, use_layer,
     use_window_layer,

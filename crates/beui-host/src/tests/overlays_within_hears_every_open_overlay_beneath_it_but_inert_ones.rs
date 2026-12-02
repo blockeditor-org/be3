@@ -1,9 +1,9 @@
-use crate::InertBelow;
+use crate::LayerPolicy;
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use beui::layer::{OverlayAnchor, Placement};
-use beui_view::components::overlay::OverlaysWithin;
+use crate::unstyled::OverlaysWithin;
 
 #[test]
 fn overlays_within_hears_every_open_overlay_beneath_it_but_inert_ones() {
@@ -18,23 +18,21 @@ fn overlays_within_hears_every_open_overlay_beneath_it_but_inert_ones() {
             <List spacing=0.0>
                 <Show value={mounted}>
                     <List spacing=0.0>
-                        <Overlay
+                        <beui::unstyled::Overlay
                             anchor=OverlayAnchor::Point(pos2(10.0, 10.0))
                             placement=Placement::At
                             open={menu_open}
                         >
                             <Frame width=40.0 height=30.0 />
-                        </Overlay>
-                        <Overlay
+                        </beui::unstyled::Overlay>
+                        <beui::unstyled::Overlay
                             anchor=OverlayAnchor::Point(pos2(60.0, 10.0))
                             placement=Placement::At
-                            takes_input=false
-
-                            inert_below=InertBelow::Nothing
+                            policy=LayerPolicy::Inert
                             open={tip_open}
                         >
                             <Frame width=40.0 height=30.0 />
-                        </Overlay>
+                        </beui::unstyled::Overlay>
                     </List>
                 </Show>
             </List>

@@ -1,4 +1,3 @@
-use crate::components::overlay::OverlayPresence;
 use std::cell::RefCell;
 
 use crate::reactive::BuildFn;
@@ -10,7 +9,6 @@ use crate::reactive::NodeRef;
 use crate::reactive::OverlayAnchor;
 use crate::reactive::Prop;
 use crate::reactive::Scope;
-use crate::reactive::Set;
 use crate::reactive::create_effect;
 use crate::reactive::owner_scope;
 use crate::reactive::store;
@@ -50,7 +48,7 @@ pub(crate) fn overlay(
     on_escape: Callback<(), bool>,
     on_press_outside: Callback<bool>,
     on_closed_with_parent: Callback<()>,
-    presence: OverlayPresence,
+    open: Memo<bool>,
     content: BuildFn<NodeId>,
 ) -> NodeId {
     let _ = (shown_in, window, scrim_radius, bounds);
@@ -94,7 +92,7 @@ pub(crate) fn overlay(
     bind(beak, move |reach| held.set_beak(reach));
     let held = layer.clone();
     bind(trigger, move |trigger| held.set_trigger(trigger));
-    let shown = presence.shown();
+    let shown = open;
     let owner = owner_scope().expect("an overlay is built inside a scope");
     let mounted = store(RefCell::new(None::<Mounted>));
     create_effect(move || {
@@ -106,7 +104,6 @@ pub(crate) fn overlay(
                 if held.is_none() {
                     let scope = owner.run(Scope::detached);
                     let built = scope.context().run(|| {
-                        presence.provide();
                         content.call()
                     });
                     layered.fill(slot, vec![built]);
@@ -118,10 +115,6 @@ pub(crate) fn overlay(
             layer.show(false);
             layered.fill(slot, Vec::new());
             drop(held.take());
-            // What content a `Kept` keeps registered goes on lingering each time it closes.
-            presence
-                .lingering()
-                .update(|lingering| lingering.retain(Memo::is_alive));
         });
     });
     host

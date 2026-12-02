@@ -3,7 +3,7 @@ use crate::base::overlay::OverlayNode;
 use crate::primitives::*;
 use crate::reactive::*;
 use beui::layer::{OverlayAnchor, Placement};
-use beui_view::components::overlay::use_overlay_presence;
+use crate::unstyled::use_overlay_presence;
 
 #[test]
 fn kept_overlay_content_lingers_on_every_close() {
@@ -15,7 +15,7 @@ fn kept_overlay_content_lingers_on_every_close() {
     let document = build_node(move || {
         view! {
             <KeepAlive>
-                <Overlay
+                <beui::unstyled::Overlay
                     @node_ref=&overlay
                     anchor=OverlayAnchor::Point(pos2(10.0, 10.0))
                     placement=Placement::At
@@ -30,7 +30,7 @@ fn kept_overlay_content_lingers_on_every_close() {
                             <Frame width=40.0 height=30.0 />
                         }
                     }</Kept>
-                </Overlay>
+                </beui::unstyled::Overlay>
             </KeepAlive>
         }
     });

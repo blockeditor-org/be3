@@ -1,4 +1,4 @@
-use beui::InertBelow;
+use beui::LayerPolicy;
 use beui::pos2;
 use beui::styled::Root;
 
@@ -29,7 +29,7 @@ fn Window(editor: Editor) -> NodeId {
         <List spacing=Space::None>
             <Overlay
                 anchor={OverlayAnchor::Point(pos2(40.0, 40.0))}
-                inert_below=InertBelow::Nothing
+                policy=LayerPolicy::Pass
                 open=true
             >
                 <Frame width=Size::Menu height={Size::Custom(120.0)}>
