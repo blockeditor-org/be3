@@ -1237,8 +1237,9 @@ async fn echo_sockets() -> Result<(u64, u64), JsValue> {
     Ok((count("opened"), count("closed")))
 }
 
-/// A granted instance that crashes lets go of what its worker held for it: a socket it held open
-/// closes, though its spawner still holds the instance and so its worker.
+/// A granted instance that crashes lets go of the socket it held open. Its worker lets go of what
+/// the shim held as the guest fails (`stop`), and the sandbox's server, once it hears of the
+/// failure, drops the instance, which ends its worker: this sees the socket close either way.
 async fn a_crashed_instance_lets_go_of_its_sockets() -> Result<String, JsValue> {
     let origin = web_sys::window()
         .ok_or("no window")?
@@ -1281,8 +1282,7 @@ async fn a_crashed_instance_lets_go_of_its_sockets() -> Result<String, JsValue> 
     check(held == ["holding"], || {
         format!("the instance answered `hold` with {held:?}")
     })?;
-    // The worker is still there, held by `instance`: only its letting go closes the socket. The
-    // server hears the close in its own time, which each fetch here waits on a round trip for.
+    // The server hears the close in its own time, which each fetch here waits on a round trip for.
     let mut closed = closed_before;
     for _ in 0..500 {
         closed = echo_sockets().await?.1;
