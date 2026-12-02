@@ -16,6 +16,12 @@
 //! method's id and its arguments as a `Schema` struct. Arguments and answers travel in
 //! be-wasm-schema's format (`be_wasm_ops::wire::Schema`).
 //!
+//! `#[interface(package = "...", export)]` marks one a guest exports, as a world exports it:
+//! in place of `guest` and `embed::Call` it adds `exports` (the `Guest` trait the guest
+//! implements, a `Guest{Resource}` trait per resource, and `dispatch`, which serves a call the
+//! host started) and `embed`, the host's calls into the guest (a function per call answering a
+//! `be_wasm_ops::Ticket`, and a handle per resource). An exported stream is refused.
+//!
 //! Each method's id comes from the crate's `schema.lock` (be-wasm-schema-lock's
 //! `interface_ids`): the interface's id, which the lockfile gives each interface of the crate
 //! and never gives again, above sixteen bits of the method's, which its interface's entry gives
@@ -45,33 +51,39 @@ pub fn interface(
     }
 }
 
-/// `package = "..."`.
+/// `package = "..."`, and `export` for an interface a guest exports.
 struct Options {
     package: String,
+    export: bool,
 }
 
 impl syn::parse::Parse for Options {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
         let mut package = None;
-        let pairs = Punctuated::<syn::MetaNameValue, Token![,]>::parse_terminated(input)?;
-        for pair in pairs {
-            match (pair.path.get_ident().map(ToString::to_string), &pair.value) {
-                (
-                    Some(key),
-                    syn::Expr::Lit(syn::ExprLit {
-                        lit: syn::Lit::Str(value),
-                        ..
-                    }),
-                ) if key == "package" => package = Some(value.value()),
+        let mut export = false;
+        let metas = Punctuated::<syn::Meta, Token![,]>::parse_terminated(input)?;
+        for meta in metas {
+            match &meta {
+                syn::Meta::Path(path) if path.is_ident("export") => export = true,
+                syn::Meta::NameValue(syn::MetaNameValue {
+                    path,
+                    value:
+                        syn::Expr::Lit(syn::ExprLit {
+                            lit: syn::Lit::Str(value),
+                            ..
+                        }),
+                    ..
+                }) if path.is_ident("package") => package = Some(value.value()),
                 _ => {
                     return Err(syn::Error::new_spanned(
-                        pair,
-                        "#[interface] takes package = \"...\"",
+                        meta,
+                        "#[interface] takes package = \"...\", and export for one a guest exports",
                     ));
                 }
             }
         }
         Ok(Options {
+            export,
             package: package.ok_or_else(|| {
                 syn::Error::new(Span::call_site(), "#[interface] takes package = \"...\"")
             })?,
@@ -301,8 +313,46 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
         method.id.set(ids[at]);
     }
     let args = arguments(&methods);
-    let guest = guest(&methods, &resources);
-    let embed = embed(&methods, &resources);
+    let sides = match options.export {
+        false => {
+            let guest = guest(&methods, &resources);
+            let embed = embed(&methods, &resources);
+            quote! {
+                /// A wasm guest's calls (`be_wasm_ops::guest`).
+                pub mod guest {
+                    #[allow(unused_imports)]
+                    use super::*;
+                    #guest
+                }
+
+                /// What a host takes the calls as.
+                pub mod embed {
+                    #[allow(unused_imports)]
+                    use super::*;
+                    #embed
+                }
+            }
+        }
+        true => {
+            let exports = exports(&methods, &resources)?;
+            let embed = embed_export(&methods, &resources);
+            quote! {
+                /// What a wasm guest that exports the interface implements, and its dispatch.
+                pub mod exports {
+                    #[allow(unused_imports)]
+                    use super::*;
+                    #exports
+                }
+
+                /// A host's calls into the guest.
+                pub mod embed {
+                    #[allow(unused_imports)]
+                    use super::*;
+                    #embed
+                }
+            }
+        }
+    };
     let named = methods.iter().map(|method| {
         let (constant, full) = (&method.constant, &method.full);
         quote!((__args::#constant, #full))
@@ -320,19 +370,7 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
                 #args
             }
 
-            /// A wasm guest's calls (`be_wasm_ops::guest`).
-            pub mod guest {
-                #[allow(unused_imports)]
-                use super::*;
-                #guest
-            }
-
-            /// What a host takes the calls as.
-            pub mod embed {
-                #[allow(unused_imports)]
-                use super::*;
-                #embed
-            }
+            #sides
 
             /// Each method's id and name.
             pub const METHODS: &[(::be_wasm_ops::MethodId, &str)] = &[#(#named),*];
@@ -578,5 +616,236 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                 }
             }
         }
+    }
+}
+
+/// An export's arguments, decoded from `started`, bound by name, for `body`; refused as
+/// unsupported when they do not decode.
+fn decoding(method: &Method, body: TokenStream) -> TokenStream {
+    let (constant, args) = (&method.constant, &method.args);
+    let names = method.params.iter().map(|param| &param.name);
+    let scrub = method
+        .params
+        .iter()
+        .any(|param| param.secret)
+        .then(|| quote!(::be_wasm_ops::scrub(&mut started.args);));
+    quote! {
+        __args::#constant => ::core::option::Option::Some({
+            let decoded = ::be_wasm_ops::decode::<
+                ::be_wasm_ops::wire::Decoded<::be_wasm_ops::wire::Schema, __args::#args>,
+            >(&started.args)
+            .map(|decoded| decoded.0);
+            #scrub
+            match decoded {
+                ::core::option::Option::Some(__args::#args { #(#names),* }) => { #body }
+                ::core::option::Option::None => ::be_wasm_ops::guest::Serve::Done(
+                    ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
+                ),
+            }
+        }),
+    }
+}
+
+/// An exported interface's guest side: `Guest`, a `Guest{Resource}` trait per resource, and
+/// `dispatch`, which serves a call started on the guest.
+fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> {
+    let mut guest_items: Vec<TokenStream> = resources
+        .iter()
+        .map(|resource| {
+            let bound = format_ident!("Guest{resource}");
+            quote!(type #resource: #bound;)
+        })
+        .collect();
+    let mut of_resource: Vec<(Ident, Vec<TokenStream>)> =
+        resources.iter().map(|resource| (resource.clone(), Vec::new())).collect();
+    let mut arms = Vec::new();
+    for method in methods {
+        let ident = &method.ident;
+        let params: Vec<TokenStream> = method
+            .params
+            .iter()
+            .map(|Param { name, ty, .. }| quote!(#name: #ty))
+            .collect();
+        let names: Vec<&Ident> = method.params.iter().map(|param| &param.name).collect();
+        let serve = |call: TokenStream| {
+            quote! {
+                let future = #call;
+                ::be_wasm_ops::guest::Serve::Later(::std::boxed::Box::pin(async move {
+                    ::be_wasm_ops::Outcome::Ok(::be_wasm_ops::wire::encode::<
+                        ::be_wasm_ops::wire::Schema,
+                        _,
+                    >(&future.await))
+                }))
+            }
+        };
+        match (&method.answer, &method.resource) {
+            (Answer::Stream(_), _) => {
+                return Err(syn::Error::new(
+                    Span::call_site(),
+                    format!("{}: an exported stream is not supported", method.full),
+                ));
+            }
+            (Answer::Call(ty), None) => {
+                guest_items.push(quote! {
+                    fn #ident(&self, #(#params),*) -> ::be_wasm_ops::guest::LocalFuture<#ty>;
+                });
+                arms.push(decoding(method, serve(quote!(guest.#ident(#(#names),*)))));
+            }
+            (Answer::Made, Some(resource)) => {
+                let made = format_ident!("new_{}", snake(&resource.to_string()));
+                let bound = format_ident!("Guest{resource}");
+                guest_items.push(quote! {
+                    fn #made(&self, resource: ::be_wasm_ops::OpId, #(#params),*) -> Self::#resource;
+                });
+                arms.push(decoding(
+                    method,
+                    quote! {
+                        let instance = ::std::rc::Rc::new(guest.#made(started.op, #(#names),*));
+                        let closing = ::std::rc::Rc::clone(&instance);
+                        ::be_wasm_ops::guest::Serve::Resource {
+                            instance,
+                            on_drop: ::std::boxed::Box::new(move || #bound::on_drop(&*closing)),
+                        }
+                    },
+                ));
+            }
+            (Answer::Call(ty), Some(resource)) => {
+                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource) {
+                    items.push(quote! {
+                        fn #ident(&self, #(#params),*) -> ::be_wasm_ops::guest::LocalFuture<#ty>;
+                    });
+                }
+                let call = serve(quote!(this.#ident(#(#names),*)));
+                arms.push(decoding(
+                    method,
+                    quote! {
+                        match resources.get::<G::#resource>(started.parent) {
+                            ::core::option::Option::Some(this) => { #call }
+                            ::core::option::Option::None => ::be_wasm_ops::guest::Serve::Done(
+                                ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Canceled),
+                            ),
+                        }
+                    },
+                ));
+            }
+            (Answer::Made, None) => unreachable!("only a resource has a constructor"),
+        }
+    }
+    let traits = of_resource.into_iter().map(|(resource, items)| {
+        let bound = format_ident!("Guest{resource}");
+        quote! {
+            pub trait #bound: 'static {
+                #(#items)*
+
+                fn on_drop(&self) -> ::be_wasm_ops::guest::LocalFuture<()>;
+            }
+        }
+    });
+    Ok(quote! {
+        pub trait Guest: 'static {
+            #(#guest_items)*
+        }
+
+        #(#traits)*
+
+        pub fn dispatch<G: Guest>(
+            guest: &::std::rc::Rc<G>,
+            resources: &::be_wasm_ops::guest::Resources<'_>,
+            started: ::be_wasm_ops::Started,
+        ) -> ::core::option::Option<::be_wasm_ops::guest::Serve> {
+            let _ = (guest, resources);
+            #[allow(unused_mut)]
+            let mut started = started;
+            match started.method {
+                #(#arms)*
+                _ => ::core::option::Option::None,
+            }
+        }
+    })
+}
+
+/// An exported interface's host side: a function per call into the guest, answering a
+/// `Ticket`, and a handle per resource with its constructor and methods.
+fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
+    let schema = quote!(::be_wasm_ops::wire::Schema);
+    let mut free = Vec::new();
+    let mut of_resource: Vec<(Ident, Vec<TokenStream>)> =
+        resources.iter().map(|resource| (resource.clone(), Vec::new())).collect();
+    for method in methods {
+        let (ident, constant) = (&method.ident, &method.constant);
+        let params: Vec<TokenStream> = method
+            .params
+            .iter()
+            .map(|Param { name, ty, .. }| quote!(#name: #ty))
+            .collect();
+        let args = construct(method);
+        let start = |parent: TokenStream| {
+            quote!(connection.start(#parent, __args::#constant, ::be_wasm_ops::encode(&#args)))
+        };
+        match (&method.answer, &method.resource) {
+            (Answer::Call(ty), None) => {
+                let start = start(quote!(::core::option::Option::None));
+                free.push(quote! {
+                    pub fn #ident(
+                        connection: &mut ::be_wasm_ops::Connection,
+                        #(#params),*
+                    ) -> ::be_wasm_ops::Ticket<#ty, #schema> {
+                        ::be_wasm_ops::Ticket::new(#start)
+                    }
+                });
+            }
+            (Answer::Made, Some(resource)) => {
+                let start = start(quote!(::core::option::Option::None));
+                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource) {
+                    items.push(quote! {
+                        pub fn #ident(connection: &mut ::be_wasm_ops::Connection, #(#params),*) -> Self {
+                            Self(#start)
+                        }
+                    });
+                }
+            }
+            (Answer::Call(ty), Some(resource)) => {
+                let start = start(quote!(::core::option::Option::Some(self.0)));
+                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource) {
+                    items.push(quote! {
+                        pub fn #ident(
+                            self,
+                            connection: &mut ::be_wasm_ops::Connection,
+                            #(#params),*
+                        ) -> ::be_wasm_ops::Ticket<#ty, #schema> {
+                            ::be_wasm_ops::Ticket::new(#start)
+                        }
+                    });
+                }
+            }
+            // Refused by `exports`.
+            (Answer::Stream(_), _) | (Answer::Made, None) => {}
+        }
+    }
+    let structs = of_resource.into_iter().map(|(resource, items)| {
+        quote! {
+            #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+            pub struct #resource(::be_wasm_ops::OpId);
+
+            impl #resource {
+                #(#items)*
+
+                pub fn from_op(op: ::be_wasm_ops::OpId) -> Self {
+                    Self(op)
+                }
+
+                pub fn op(self) -> ::be_wasm_ops::OpId {
+                    self.0
+                }
+
+                pub fn resource_drop(self, connection: &mut ::be_wasm_ops::Connection) {
+                    connection.cancel(self.0);
+                }
+            }
+        }
+    });
+    quote! {
+        #(#free)*
+        #(#structs)*
     }
 }

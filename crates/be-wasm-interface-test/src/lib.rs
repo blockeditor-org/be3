@@ -41,5 +41,22 @@ pub mod shelf {
     }
 }
 
+/// An interface a guest exports: its host calls it.
+#[be_wasm_ops::interface(package = "be3:interface-test", export)]
+pub mod lamp {
+    pub trait Lamp {
+        /// Turns the lamp on or off, answering whether it was on.
+        async fn switch(on: bool) -> bool;
+    }
+
+    #[resource]
+    pub trait Bulb {
+        #[constructor]
+        fn new(watts: u32);
+        /// How bright it is, in lumens.
+        async fn brightness(&self) -> u32;
+    }
+}
+
 #[cfg(test)]
 mod tests;
