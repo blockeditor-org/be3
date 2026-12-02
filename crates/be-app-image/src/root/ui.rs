@@ -42,9 +42,6 @@ pub fn ImageEditor(editor: Editor) -> NodeId {
                                 let shown = watch(editor, block);
                                 let image = create_memo(move || shown.get().image);
                                 let error = create_memo(move || shown.get().error);
-                                create_effect(move || {
-                                    editor.set_intrinsic_size(image.get().map(|image| image.size()));
-                                });
                                 view! {
                                     <ImageArea
                                         editor={editor}
