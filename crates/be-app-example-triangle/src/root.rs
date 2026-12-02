@@ -33,8 +33,8 @@ pub(crate) struct TriangleViews {
     /// What input each view heard, which tints its background (`Heard::tint`), so a host's
     /// test sees its input reach the triangle.
     heard: HashMap<ViewRef, Heard>,
-    /// Its host, which a view that loses the keyboard asks to paste: a host's test sees the
-    /// paste of an editor without the keyboard refused.
+    /// Its host, which a view that loses the keyboard asks to paste: a root's test sees the
+    /// paste of an editor without the keyboard refused (be-wasm-root-host's tests).
     host: EditorHost,
 }
 
