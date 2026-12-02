@@ -1,7 +1,8 @@
 //! The block stack as the person deals with it, apart from how a host shows it
 //! (plans/host_as_platform_adapter.md, 5f): their accounts, organizations, keys and what they
-//! share. It has no beui, wgpu or V8, so the block stack's instance links it as be-host does;
-//! be-host's own UI and a root guest's `core-view` show it.
+//! share. It has no beui of its own, so the block stack's instance links it as be-host does
+//! (built as the instance's wasm it has no wgpu or V8 either); be-host's own UI and a root
+//! guest's `core-view` show it.
 
 use std::collections::HashMap;
 

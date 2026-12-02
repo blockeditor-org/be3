@@ -53,9 +53,9 @@ pub(super) fn KeepDisplayDialog(
 /// first, in the list's place. A block that leaves the list takes its question with it. Escape
 /// cancels the question, or else closes the list.
 #[component]
-pub(super) fn UnsentDialog(core: Signal<CoreView>, done: Callback<Closed>) -> NodeId {
+pub(super) fn UnsentDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
     // A memo per area of the core's view: this one changes only when the unsent edits do.
-    let edits = create_memo(move || core.with(|view| view.unsent.clone()));
+    let edits = create_memo(move || core.with(|view| view.stack.unsent.clone()));
     let discarding = create_signal(None::<[u8; 16]>);
     let asked = create_memo(move || {
         let block = discarding.get()?;
@@ -166,10 +166,11 @@ pub(super) fn UnsentDialog(core: Signal<CoreView>, done: Callback<Closed>) -> No
 /// a secret and cleared, to approve it, which stays until the host no longer lists the request;
 /// or Ignore, after which the root asks about it no more, as be-host's Add a device does.
 #[component]
-pub(super) fn PairingDialog(core: Signal<CoreView>, id: u64, done: Callback<Closed>) -> NodeId {
+pub(super) fn PairingDialog(core: Signal<HostView>, id: u64, done: Callback<Closed>) -> NodeId {
     let request = create_memo(move || {
         core.with(|view| {
-            view.pairing
+            view.stack
+                .pairing
                 .iter()
                 .find(|request| request.id == id)
                 .cloned()
@@ -228,8 +229,8 @@ pub(super) fn PairingDialog(core: Signal<CoreView>, id: u64, done: Callback<Clos
 /// forgets the account; or closing it, which leaves the account for the accounts, as be-host's
 /// own does.
 #[component]
-pub(super) fn ReauthDialog(core: Signal<CoreView>, done: Callback<Closed>) -> NodeId {
-    let asked = create_memo(move || core.with(|view| view.reauthenticating.clone()));
+pub(super) fn ReauthDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
+    let asked = create_memo(move || core.with(|view| view.stack.reauthenticating.clone()));
     let lead = create_memo(move || {
         asked.with(|asked| {
             let name = asked
@@ -327,14 +328,14 @@ pub(super) fn DiscardDialog(reason: DiscardReason, done: Callback<Closed>) -> No
 /// and as a QR code, with Copy link and Done, which closes it.
 #[component]
 pub(super) fn InvitationsDialog(
-    core: Signal<CoreView>,
+    core: Signal<HostView>,
     link: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
     #[prop(default = false)] invite: bool,
     done: Callback<Closed>,
 ) -> NodeId {
-    let area = create_memo(move || core.with(|view| view.invitations.clone()));
+    let area = create_memo(move || core.with(|view| view.stack.invitations.clone()));
     let rows = create_memo(move || area.with(|area| area.rows.clone()));
     let busy = create_memo(move || pending.get() || area.with(|area| area.busy || !area.listed));
     let error = create_memo(move || area.with(|area| area.error.clone()));
@@ -345,7 +346,7 @@ pub(super) fn InvitationsDialog(
         core.with(|view| {
             format!(
                 "Anyone who opens this link with an account on this server can join {} as an editor, once, within seven days.",
-                view.organization.as_deref().unwrap_or_default()
+                view.stack.organization.as_deref().unwrap_or_default()
             )
         })
     });
@@ -486,8 +487,8 @@ pub(super) fn InvitationsDialog(
 /// new invite link, as be-host's own does. A member who leaves the list takes the question with
 /// them.
 #[component]
-pub(super) fn MembersDialog(core: Signal<CoreView>, done: Callback<Closed>) -> NodeId {
-    let area = create_memo(move || core.with(|view| view.members.clone()));
+pub(super) fn MembersDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
+    let area = create_memo(move || core.with(|view| view.stack.members.clone()));
     let members = create_memo(move || area.with(|area| area.members.clone()));
     let busy = create_memo(move || area.with(|area| area.busy || !area.listed));
     let error = create_memo(move || area.with(|area| area.error.clone()));
@@ -637,8 +638,8 @@ pub(super) fn MembersDialog(core: Signal<CoreView>, done: Callback<Closed>) -> N
 /// host to and stays, busy, until the host no longer asks (it left, or why it could not shows),
 /// or Stay (Escape, or closing it).
 #[component]
-pub(super) fn LeaveDialog(core: Signal<CoreView>, done: Callback<Closed>) -> NodeId {
-    let asked = create_memo(move || core.with(|view| view.leaving.clone()));
+pub(super) fn LeaveDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
+    let asked = create_memo(move || core.with(|view| view.stack.leaving.clone()));
     // be-host's wording: the block's name and the folder it is in quoted, as untrusted text.
     let title = create_memo(move || {
         asked.with(|asked| match asked {
@@ -706,13 +707,13 @@ pub(super) fn card_named(card: &ContactCard) -> String {
 /// contact link is being made it stays open, as the agents do.
 #[component]
 pub(super) fn ContactsDialog(
-    core: Signal<CoreView>,
+    core: Signal<HostView>,
     link: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
     done: Callback<Closed>,
 ) -> NodeId {
-    let area = create_memo(move || core.with(|view| view.contacts.clone()));
+    let area = create_memo(move || core.with(|view| view.stack.contacts.clone()));
     let contacts = create_memo(move || area.with(|area| area.contacts.clone()));
     let busy = create_memo(move || pending.get() || area.with(|area| area.busy));
     let error = create_memo(move || area.with(|area| area.error.clone()));
@@ -978,8 +979,8 @@ pub(super) fn share_organization(preview: &SharePreview) -> String {
 /// over as a secret and cleared; then what it shares, asked over the dialog, to open or not
 /// (Cancel, or Escape, goes back to the link); then what it opened.
 #[component]
-pub(super) fn ShareLinkDialog(core: Signal<CoreView>, done: Callback<Closed>) -> NodeId {
-    let area = create_memo(move || core.with(|view| view.share_links.clone()));
+pub(super) fn ShareLinkDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
+    let area = create_memo(move || core.with(|view| view.stack.share_links.clone()));
     let busy = create_memo(move || area.with(|area| area.busy));
     let error = create_memo(move || area.with(|area| area.error.clone()));
     let offer = create_memo(move || area.with(|area| area.offered.as_ref().map(share_offered)));
@@ -1086,13 +1087,13 @@ pub(super) fn member_detail(member: &MemberRow) -> String {
 /// does. They are held only while they show.
 #[component]
 pub(super) fn AgentsDialog(
-    core: Signal<CoreView>,
+    core: Signal<HostView>,
     made: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
     done: Callback<Closed>,
 ) -> NodeId {
-    let area = create_memo(move || core.with(|view| view.agents.clone()));
+    let area = create_memo(move || core.with(|view| view.stack.agents.clone()));
     let agents = create_memo(move || area.with(|area| area.agents.clone()));
     // Busy while the host makes or removes one, as be-host's: not while it lists them, which
     // shows nothing the person could wait for.
@@ -1140,7 +1141,8 @@ pub(super) fn AgentsDialog(
     // while the host says which it is.
     let proxy_rule = create_memo(move || {
         let example = core.with(|view| {
-            view.default_server
+            view.stack
+                .default_server
                 .as_ref()
                 .map(|server| format!(" ({} for {})", server.url, server.name))
                 .unwrap_or_default()
@@ -1164,7 +1166,8 @@ pub(super) fn AgentsDialog(
     // The organization it makes agents in, while one is open: no line while none is.
     let organization = create_memo(move || {
         core.with(|view| {
-            view.organization
+            view.stack
+                .organization
                 .as_ref()
                 .map(|organization| format!("Organization: {organization}"))
         })

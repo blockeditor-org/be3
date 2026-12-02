@@ -94,7 +94,7 @@ pub(super) enum MenuShape {
 /// has be-host's test id.
 #[component]
 pub(super) fn HostMenu(
-    core: Signal<CoreView>,
+    core: Signal<HostView>,
     saving: Signal<SavingState>,
     want: Callback<Asking>,
     /// Shows one of the host's panels, as be-host's menu does: in the session's editor, which
@@ -119,35 +119,41 @@ pub(super) fn HostMenu(
         ask_core(command);
         done.call(());
     };
+    let host_command = move |command: HostCommand| {
+        ask_host(command);
+        done.call(());
+    };
     let sync = create_memo(move || saving.with(|saving| saving.sync.clone()));
     let sync_label = create_memo(move || sync.with(sync_label).to_owned());
     let sync_detail = create_memo(move || sync.with(sync_detail));
     let sync_glyph = create_memo(move || sync.with(sync_glyph));
     let unsaved = create_memo(move || saving.with(|saving| saving.unsaved));
-    let unsent = create_memo(move || core.with(|view| view.unsent.len()));
+    let unsent = create_memo(move || core.with(|view| view.stack.unsent.len()));
     let has_unsent = create_memo(move || unsent.get() > 0);
     let unsent_detail = create_memo(move || match unsent.get() {
         1 => "1 block".to_owned(),
         count => format!("{count} blocks"),
     });
     let organization =
-        create_memo(move || core.with(|view| view.organization.clone().unwrap_or_default()));
+        create_memo(move || core.with(|view| view.stack.organization.clone().unwrap_or_default()));
     // Who is signed in, as be-host's menu words it: the account open now.
     let signed_in_as = create_memo(move || {
         core.with(|view| {
-            view.accounts
+            view.stack
+                .accounts
                 .iter()
                 .find(|account| account.current)
                 .map(|account| format!("Signed in as {}", account.name))
                 .unwrap_or_default()
         })
     });
-    let company = create_memo(move || core.with(|view| view.company));
-    let served = create_memo(move || core.with(|view| !view.local));
-    let administrator = create_memo(move || core.with(|view| view.administrator));
+    let company = create_memo(move || core.with(|view| view.stack.company));
+    let served = create_memo(move || core.with(|view| !view.stack.local));
+    let administrator = create_memo(move || core.with(|view| view.stack.administrator));
     let can_close = create_memo(move || core.with(|view| view.can_close));
-    let escrow_warning =
-        create_memo(move || core.with(|view| view.escrow_warning.clone().unwrap_or_default()));
+    let escrow_warning = create_memo(move || {
+        core.with(|view| view.stack.escrow_warning.clone().unwrap_or_default())
+    });
     let warned = create_memo(move || !escrow_warning.with(String::is_empty));
     let hosting = create_memo(move || core.with(|view| view.hosting.clone()));
     let items = view! {
@@ -188,7 +194,7 @@ pub(super) fn HostMenu(
                     true => "Hosting here now".to_owned(),
                     false => "Kept here, standing by".to_owned(),
                 })}
-                on_click={move || command(CoreCommand::StopHosting(kept.with_untracked(|kept| kept.block)))}
+                on_click={move || host_command(HostCommand::StopHosting(kept.with_untracked(|kept| kept.block)))}
             />
         </ForEach>
         <Show value={served}>
@@ -242,13 +248,13 @@ pub(super) fn HostMenu(
             @test_id={"host.menu.switch-session".to_owned()}
             label="Sessions and profiles"
             glyph=ICON_LAYOUT_PANEL_LEFT
-            on_click={move || command(CoreCommand::ChooseSession)}
+            on_click={move || host_command(HostCommand::ChooseSession)}
         />
         <MenuItem
             @test_id={"host.menu.switch-organization".to_owned()}
             label="Switch organization"
             glyph=ICON_ARROW_LEFT_RIGHT
-            on_click={move || command(CoreCommand::SwitchOrganization)}
+            on_click={move || host_command(HostCommand::SwitchOrganization)}
         />
         <MenuItem
             @test_id={"host.menu.recovery-phrase".to_owned()}
@@ -275,7 +281,7 @@ pub(super) fn HostMenu(
                 @test_id={"host.menu.close".to_owned()}
                 label="Close be-host"
                 glyph=ICON_POWER
-                on_click={move || command(CoreCommand::Close)}
+                on_click={move || host_command(HostCommand::Close)}
             />
         </Show>
         <ForEach value={HostPanel::ALL.to_vec()}>|shown: HostPanel|
@@ -291,7 +297,7 @@ pub(super) fn HostMenu(
             @test_id={"host.menu.inspector".to_owned()}
             label="Inspector"
             glyph=ICON_BUG
-            on_click={move || command(CoreCommand::OpenInspector)}
+            on_click={move || host_command(HostCommand::OpenInspector)}
         />
     };
     match shape {

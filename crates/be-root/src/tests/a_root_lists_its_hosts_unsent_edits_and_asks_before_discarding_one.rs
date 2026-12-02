@@ -1,6 +1,6 @@
 use crate::{DIALOG_LAYER, DIALOG_SURFACE};
 use be_lib_ui_types::{Key, Modifiers};
-use be_wasm_root_api::{CoreCommand, CoreView, Refusal, SetAside, UnsentEdit};
+use be_wasm_root_api::{CoreCommand, CoreView, HostView, Refusal, SetAside, UnsentEdit};
 
 use super::*;
 
@@ -9,10 +9,13 @@ const PLAN: [u8; 16] = [2; 16];
 const DRAFT: [u8; 16] = [3; 16];
 
 /// The block stack's view with `unsent` set aside.
-fn view(unsent: Vec<UnsentEdit>) -> CoreView {
-    CoreView {
-        unsent,
-        ..CoreView::default()
+fn view(unsent: Vec<UnsentEdit>) -> HostView {
+    HostView {
+        stack: CoreView {
+            unsent,
+            ..CoreView::default()
+        },
+        ..HostView::default()
     }
 }
 
@@ -104,8 +107,8 @@ fn a_root_lists_its_hosts_unsent_edits_and_asks_before_discarding_one() {
     press(&mut root, &mut time, Key::Enter);
     assert!(
         matches!(
-            root.take_core_commands().as_slice(),
-            [CoreCommand::RestoreUnsent(NOTES)]
+            taken(&mut root).as_slice(),
+            [Asked::Core(CoreCommand::RestoreUnsent(NOTES))]
         ),
         "Restore asks the block stack to send the block's edits again"
     );
@@ -117,15 +120,12 @@ fn a_root_lists_its_hosts_unsent_edits_and_asks_before_discarding_one() {
         "a_root_asks_before_discarding_unsent_edits",
         dialog_painting(&mut root, &mut time),
     );
-    assert!(
-        root.take_core_commands().is_empty(),
-        "asking discards nothing"
-    );
+    assert!(taken(&mut root).is_empty(), "asking discards nothing");
 
     // Escape cancels the question, discarding nothing, and leaves the list open.
     press(&mut root, &mut time, Key::Escape);
     assert!(
-        root.take_core_commands().is_empty(),
+        taken(&mut root).is_empty(),
         "cancelled, nothing is discarded"
     );
     assert!(
@@ -142,8 +142,8 @@ fn a_root_lists_its_hosts_unsent_edits_and_asks_before_discarding_one() {
     press(&mut root, &mut time, Key::Enter);
     assert!(
         matches!(
-            root.take_core_commands().as_slice(),
-            [CoreCommand::DiscardUnsent(NOTES)]
+            taken(&mut root).as_slice(),
+            [Asked::Core(CoreCommand::DiscardUnsent(NOTES))]
         ),
         "confirming discards the block's edits"
     );
@@ -164,7 +164,7 @@ fn a_root_lists_its_hosts_unsent_edits_and_asks_before_discarding_one() {
     );
     press(&mut root, &mut time, Key::Enter);
     assert!(
-        root.take_core_commands().is_empty(),
+        taken(&mut root).is_empty(),
         "a question whose block left the list discards nothing"
     );
 

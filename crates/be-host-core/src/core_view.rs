@@ -1,6 +1,5 @@
-//! The block stack as a root is shown it (`be3:stack`'s `core-view`): what only the stack's
-//! state knows, which a host adds its own parts to (its sessions and profiles, a discard it asks
-//! about, its failure, the blocks it hosts, the block it shows, its About and whether it closes).
+//! The block stack as a root is shown it (`be3:stack`'s `core-view`), all from the stack's
+//! state: a host shows its own parts beside it (`be3:root`'s `host-view`).
 
 use be_block_protocol::{InvitationState, OrganizationKind};
 use be_host_base::host_state::SavedAccount;
@@ -17,21 +16,18 @@ use uuid::Uuid;
 use crate::{Joining, StackState};
 
 impl StackState {
-    /// Which of the core's screens the person waits on, given whether the host failed and
-    /// whether the person is choosing a session: none once an organization is open and
-    /// unlocked.
-    pub fn waits_for(&self, failed: bool, choosing_session: bool) -> Option<CoreWait> {
-        match (failed, self.signed_in, &self.organization) {
-            (true, _, _) => Some(CoreWait::Failure),
-            (false, false, _) => Some(CoreWait::Account),
-            (false, true, _) if self.keys.replacing() || self.keys.needs_recovery() => {
+    /// What the stack waits for the person to do: none once an organization is open and
+    /// unlocked. A host adds its own waits (its failure, choosing a session).
+    pub fn waits_for(&self) -> Option<CoreWait> {
+        match (self.signed_in, &self.organization) {
+            (false, _) => Some(CoreWait::Account),
+            (true, _) if self.keys.replacing() || self.keys.needs_recovery() => {
                 Some(CoreWait::Recovery)
             }
-            (false, true, _) if self.keys.needs_unlock(self.identity) => Some(CoreWait::Unlock),
-            (false, true, None) => Some(CoreWait::Organization),
-            (false, true, Some(_)) if self.identity.is_none() => Some(CoreWait::Unlock),
-            (false, true, Some(_)) if choosing_session => Some(CoreWait::Session),
-            (false, true, Some(_)) => None,
+            (true, _) if self.keys.needs_unlock(self.identity) => Some(CoreWait::Unlock),
+            (true, None) => Some(CoreWait::Organization),
+            (true, Some(_)) if self.identity.is_none() => Some(CoreWait::Unlock),
+            (true, Some(_)) => None,
         }
     }
 
@@ -48,9 +44,9 @@ impl StackState {
 
 #[cfg(not(target_os = "android"))]
 impl StackState {
-    /// The block stack as a root is shown it, waiting on `waits_for`: what the stack knows, with
-    /// the host's own parts left for it to fill.
-    pub fn core_view(&self, waits_for: Option<CoreWait>) -> CoreView {
+    /// The block stack as a root is shown it (`be3:stack`'s `core-view`).
+    pub fn core_view(&self) -> CoreView {
+        let waits_for = self.waits_for();
         let organization = self.organization.as_ref();
         // Listed with their companies while the root shows the accounts or the organizations.
         let listed = matches!(waits_for, Some(CoreWait::Account | CoreWait::Organization));
@@ -181,7 +177,6 @@ impl StackState {
                     gateway_required: server.gateway_required,
                 }
             }),
-            ..CoreView::default()
         }
     }
 }

@@ -21,11 +21,12 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
     AboutHost, AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand,
-    CoreSecret, CoreView, CoreWait, DiscardReason, DisplayQuestion, FrameDone, FrameRequest,
-    HostStatistics, HostedBlock, InvitationRow, InvitationState, LockState, MemberRole, MemberRow,
-    MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed, PairingApproval,
-    PowerAction, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand, ServerAccount,
-    SetAside, ShareAccess, SharePreview, StatisticRow, SyncState, UnsentEdit, WindowSize,
+    CoreSecret, CoreWait, DiscardReason, DisplayQuestion, FrameDone, FrameRequest, HostCommand,
+    HostStatistics, HostView, HostedBlock, InvitationRow, InvitationState, LockState, MemberRole,
+    MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
+    PairingApproval, PowerAction, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand,
+    ServerAccount, SetAside, ShareAccess, SharePreview, StatisticRow, SyncState, UnsentEdit,
+    WindowSize,
     guest::{
         exports::{frames, input, paintings},
         host,
@@ -110,14 +111,14 @@ struct Root {
     /// root stores. An area's document is handed a signal of the whole view and splits off a
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
-    core: Rc<RefCell<CoreView>>,
+    core: Rc<RefCell<HostView>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
-    core_shown: Rc<Cell<Option<Signal<CoreView>>>>,
+    core_shown: Rc<Cell<Option<Signal<HostView>>>>,
     /// Its accounts, while the block stack waits for the person to open or add one.
     onboarding: Rc<RefCell<Option<Onboarding>>>,
     /// The core's view its accounts show, while they show.
-    onboarding_shown: Rc<Cell<Option<Signal<CoreView>>>>,
+    onboarding_shown: Rc<Cell<Option<Signal<HostView>>>>,
     /// The secret its onboarding shows (the recovery phrase, a pairing code), and whether it
     /// waits for one, while it shows.
     onboarding_secret: Rc<Cell<Option<(Signal<Option<Held>>, Signal<bool>)>>>,
@@ -414,7 +415,7 @@ impl Root {
             saving: Rc::default(),
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
-            core: Rc::new(RefCell::new(CoreView::default())),
+            core: Rc::new(RefCell::new(HostView::default())),
             core_shown: Rc::default(),
             onboarding: Rc::default(),
             onboarding_shown: Rc::default(),
@@ -722,7 +723,7 @@ impl Root {
                 pending.set(false);
             });
         }
-        let choosing = self.core.borrow().waits_for.is_some();
+        let choosing = waits_for(&self.core.borrow()).is_some();
         if choosing == self.onboarding.borrow().is_some() {
             return Ok(());
         }
@@ -1037,11 +1038,12 @@ impl Root {
             let core = self.core.borrow();
             let dismissed = self.pairing_dismissed.borrow();
             (
-                core.reauthenticating.is_some(),
-                core.signing_in.is_some(),
+                core.stack.reauthenticating.is_some(),
+                core.stack.signing_in.is_some(),
                 core.discarding.clone(),
-                core.leaving.as_ref().map(|leaving| leaving.block),
-                core.pairing
+                core.stack.leaving.as_ref().map(|leaving| leaving.block),
+                core.stack
+                    .pairing
                     .iter()
                     .map(|request| request.id)
                     .find(|id| !dismissed.contains(id)),
@@ -1075,7 +1077,7 @@ impl Root {
                     self.answer_display(round, false);
                 }
             }
-            Some(Closed::Confirmed) => ask_core(CoreCommand::ConfirmDiscard),
+            Some(Closed::Confirmed) => ask_host(HostCommand::ConfirmDiscard),
             Some(Closed::Added | Closed::Invite) | None => {}
         }
         // Escape or a press on the scrim closes it, which for the question reverts at once.
@@ -1124,6 +1126,7 @@ impl Root {
             _ if !locked && self.dialog.borrow().is_none() && self.resuming.take() => self
                 .core
                 .borrow()
+                .stack
                 .signing_in
                 .is_some()
                 .then_some(Asking::AddAccount { resumed: true }),
@@ -1145,7 +1148,7 @@ impl Root {
         // account for the accounts, as be-host's own dialogs do.
         if closing && !replaced && !withdrawn && !matches!(closed, Some(Closed::Confirmed)) {
             match open_host {
-                Some(HostAsks::Discard(_)) => ask_core(CoreCommand::CancelDiscard),
+                Some(HostAsks::Discard(_)) => ask_host(HostCommand::CancelDiscard),
                 Some(HostAsks::Leave(_)) => ask_core(CoreCommand::CancelLeave),
                 // Not now: the root asks about that request no more.
                 Some(HostAsks::Pairing(id)) => self.pairing_dismissed.borrow_mut().push(id),
@@ -1156,7 +1159,7 @@ impl Root {
             }
         }
         if closing && signs_in {
-            match replaced && self.core.borrow().signing_in.is_some() {
+            match replaced && self.core.borrow().stack.signing_in.is_some() {
                 true => self.resuming.set(true),
                 false if !matches!(closed, Some(Closed::Added)) => {
                     ask_core(CoreCommand::CancelSignIn);
@@ -1295,8 +1298,12 @@ impl Root {
                         }
                     }
                     Asking::AddAccount { .. } => {
-                        let known: Vec<String> =
-                            core.accounts.iter().map(|row| row.key.clone()).collect();
+                        let known: Vec<String> = core
+                            .stack
+                            .accounts
+                            .iter()
+                            .map(|row| row.key.clone())
+                            .collect();
                         let core = create_signal(core);
                         core_shown.set(Some(core));
                         view! {
@@ -1645,6 +1652,41 @@ fn ask_core(command: CoreCommand) {
     });
 }
 
+/// Asks the host to do `command` itself (`host.ask-host`).
+fn ask_host(command: HostCommand) {
+    be_wasm_ops::guest::spawn(async move {
+        // A host that cannot hear it has stopped, which the root hears from its frames.
+        let _ = host::ask_host(command).await;
+    });
+}
+
+/// What the root waits for the person to do before an organization's blocks show: what the
+/// block stack waits for, with the host's failure ahead of it and choosing a session after it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Wait {
+    Failure,
+    Account,
+    Organization,
+    Session,
+    Recovery,
+    Unlock,
+}
+
+/// What `view` waits for the person to do: none once an organization's blocks show.
+fn waits_for(view: &HostView) -> Option<Wait> {
+    if view.failure.is_some() {
+        return Some(Wait::Failure);
+    }
+    match view.stack.waits_for {
+        Some(CoreWait::Account) => Some(Wait::Account),
+        Some(CoreWait::Organization) => Some(Wait::Organization),
+        Some(CoreWait::Recovery) => Some(Wait::Recovery),
+        Some(CoreWait::Unlock) => Some(Wait::Unlock),
+        None if view.choosing_session => Some(Wait::Session),
+        None => None,
+    }
+}
+
 impl frames::Guest for Root {
     fn frame(&self, request: FrameRequest) -> LocalFuture<FrameDone> {
         let root = self.clone();
@@ -1764,7 +1806,7 @@ impl frames::Guest for Root {
             // desktop's Apps panel), is not running, or while it is open: over the rest, hit
             // only where its button and what it opens show.
             if let Some(menu) = &*root.menu.borrow()
-                && root.core.borrow().waits_for.is_none()
+                && waits_for(&root.core.borrow()).is_none()
                 && (root.session_app().is_none() || !matches!(menu.overlay_area(), Area::Nowhere))
             {
                 let mut layer = menu.layer(MENU_LAYER, pos2(0.0, 0.0));
@@ -2117,7 +2159,7 @@ impl paintings::Guest for Root {
             .as_ref()
             .and_then(|locked| painted(&locked.surface));
         // Its menu while nothing waits, as its layer list shows it.
-        let menu = match self.core.borrow().waits_for {
+        let menu = match waits_for(&self.core.borrow()) {
             Some(_) => None,
             None => self.menu.borrow().as_ref().and_then(painted),
         };

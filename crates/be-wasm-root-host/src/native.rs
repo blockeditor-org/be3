@@ -227,9 +227,9 @@ impl Root {
         }
     }
 
-    /// Shows the root what the block stack shows the person (`host.core`), its generation the
-    /// host's to count. If the root waits on it and it changed, it is stepped for it.
-    pub fn show_core(&mut self, shown: be_wasm_root_api::CoreView) {
+    /// Shows the root what the host and its block stack show the person (`host.core`), its
+    /// generation the host's to count. If the root waits on it and it changed, it is stepped for it.
+    pub fn show_core(&mut self, shown: be_wasm_root_api::HostView) {
         let answered = self.core.show_core(shown);
         if answered {
             self.bell.ring();
@@ -249,6 +249,12 @@ impl Root {
     /// first, which the host does.
     pub fn take_core_commands(&mut self) -> Vec<be_wasm_root_api::CoreCommand> {
         self.core.take_core_commands()
+    }
+
+    /// What the root asked of the host itself since the last call (`host.ask-host`), oldest
+    /// first, which the host does.
+    pub fn take_host_commands(&mut self) -> Vec<be_wasm_root_api::HostCommand> {
+        self.core.take_host_commands()
     }
 
     /// What the root asked to make a secret since the last call (`host.make-secret`), oldest

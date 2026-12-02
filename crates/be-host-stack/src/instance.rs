@@ -397,7 +397,7 @@ impl Stack {
             CoreCommand::CheckSignIn => accounts.book.check_sign_in(),
             CoreCommand::CancelSignIn => accounts.book.cancel_sign_in(),
             // The rest of the core's commands come with be-host-core's state (5f4c).
-            _ => {}
+            command => eprintln!("be-host-stack: the instance does not do {command:?} yet"),
         });
     }
 }

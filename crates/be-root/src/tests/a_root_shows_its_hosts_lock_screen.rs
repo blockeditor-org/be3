@@ -1,6 +1,6 @@
 use be_lib_ui_types::input::{ImeEvent, Input};
 use be_lib_ui_types::{Key, Modifiers};
-use be_wasm_root_api::{LockState, PowerAction};
+use be_wasm_root_api::{HostView, LockState, PowerAction};
 
 use super::*;
 use crate::{LOCK_LAYER, LOCK_SURFACE};
@@ -23,7 +23,7 @@ fn a_root_shows_its_hosts_lock_screen() {
     let mut root = embedding();
     let mut time = 1;
     step(&mut root, time);
-    show_core(&mut root, be_wasm_root_api::CoreView::default());
+    show_core(&mut root, HostView::default());
 
     // The host locks the session, which shows the lock screen over everything, its field
     // taking the input method.

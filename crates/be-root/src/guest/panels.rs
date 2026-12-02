@@ -179,7 +179,7 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
 pub(super) struct MenuParts {
     /// The surface drawing it, by which its signals are found again.
     surface: u32,
-    core: CoreView,
+    core: HostView,
     saving: SavingState,
     wanted: Rc<RefCell<Option<Asking>>>,
     panel_asked: Rc<Cell<Option<HostPanel>>>,
@@ -235,7 +235,7 @@ impl Root {
 
     /// Shows `core` and `saving`, the host's views as they changed, in every menu drawn: its
     /// own and each menu panel.
-    pub(super) fn menus_show(&self, core: Option<&CoreView>, saving: Option<&SavingState>) {
+    pub(super) fn menus_show(&self, core: Option<&HostView>, saving: Option<&SavingState>) {
         let shows = self.menu_shows.borrow().clone();
         for (surface, shown_core, shown_saving) in shows {
             let set = || {
@@ -582,7 +582,7 @@ impl Root {
 
 /// The signals of each menu drawn, by the surface drawing it (`MENU_SURFACE` for the root's
 /// own): what `Root::menus_show` sets as the host's views change.
-pub(super) type MenuShows = Rc<RefCell<Vec<(u32, Signal<CoreView>, Signal<SavingState>)>>>;
+pub(super) type MenuShows = Rc<RefCell<Vec<(u32, Signal<HostView>, Signal<SavingState>)>>>;
 
 /// Hands each change of the host's statistics to every performance panel in `panels` while
 /// `watchers` counts any, then says it stopped (`fed`). It holds only what it hands them to.

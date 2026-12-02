@@ -256,14 +256,161 @@ interface host {
     /// (`be3:stack`), which defines it.
     use be3:stack/types@0.1.0.{
         refusal, set-aside, unsent-edit, core-wait, organization-row, organizations-listed,
-        invitation, organizations-area, session-row, session-kind, profile-row, sessions-area,
-        reauthenticating, discard-reason, invitation-state, invitation-row, invitations-area,
-        member-role, member-row, members-area, agent-row, agents-area, agent-credentials,
-        role-change, contact-card, contact-mismatch, contact-row, contacts-area, share-access,
-        share-preview, share-links-area, leaving, recovery-area, unlock-area, pairing-request,
-        pairing-approval, core-failure, core-secret, core-view, about-host, default-server,
+        invitation, organizations-area, reauthenticating, invitation-state, invitation-row,
+        invitations-area, member-role, member-row, members-area, agent-row, agents-area,
+        agent-credentials, role-change, contact-card, contact-mismatch, contact-row,
+        contacts-area, share-access, share-preview, share-links-area, leaving, recovery-area,
+        unlock-area, pairing-request, pairing-approval, core-secret, core-view, default-server,
         hosted-block, core-command, secret-command,
     };
+
+    /// A session of the organization: the blocks the person had open, as
+    /// they left them.
+    record session-row {
+        id: uuid,
+        name: string,
+        /// The type of session it is, which the editor it opens in names.
+        session-type: block-type-id,
+        /// Whether it is the session the person used last.
+        current: bool,
+    }
+
+    /// A type a new session can be, with its name.
+    record session-kind {
+        id: block-type-id,
+        name: string,
+    }
+
+    /// A profile: which settings this device uses.
+    record profile-row {
+        id: uuid,
+        name: string,
+        /// Whether this device uses it now.
+        current: bool,
+    }
+
+    /// The organization's sessions and this device's profiles.
+    record sessions-area {
+        /// Whether the sessions and profiles are read yet.
+        loaded: bool,
+        /// The organization's sessions, of every type.
+        sessions: list<session-row>,
+        /// The types a new session can be.
+        session-kinds: list<session-kind>,
+        /// The type of session this device opens, which a new session is
+        /// unless the person picks another.
+        session-type: block-type-id,
+        profiles: list<profile-row>,
+    }
+
+    /// What discarding the changes not saved to this device yet would be for,
+    /// which the host asks the person to confirm before it does it.
+    enum discard-reason {
+        /// Switching organizations.
+        switch-organization,
+        /// Closing the host.
+        close,
+    }
+
+    /// The block stack failed and cannot go on as it is.
+    record core-failure {
+        /// What failed, in words.
+        message: string,
+        /// How many changes are not saved, which deleting this device's copy
+        /// of the blocks loses.
+        unsaved: u32,
+    }
+
+    /// What the host is, as its About says it.
+    record about-host {
+        /// Its version.
+        version: string,
+        /// The build it was made from.
+        build: string,
+    }
+
+    /// What the root is shown of the host and its block stack: the stack's view (`stack`), and
+    /// what only the host knows, beside it.
+    record host-view {
+        /// Which change of it this is, which the next `core` call names as
+        /// `seen`: never 0.
+        generation: u64,
+        /// What the block stack shows the person; its `generation` is the
+        /// stack's own, which the root does not read.
+        stack: core-view,
+        /// The host's failure, while it has failed: the root shows it in
+        /// place of what the stack waits for.
+        failure: option<core-failure>,
+        /// Whether the person is choosing a session of the organization open
+        /// (`choose-session`), which the root shows once the stack waits for
+        /// nothing.
+        choosing-session: bool,
+        /// The organization's sessions and this device's profiles, which the
+        /// host keeps in its settings.
+        sessions: sessions-area,
+        /// What discarding unsaved changes would be for, while the host asks
+        /// the person to confirm it.
+        discarding: option<discard-reason>,
+        /// The blocks this device keeps hosting with no editor open, oldest
+        /// first.
+        hosting: list<hosted-block>,
+        /// The block of the session this device shows, while the
+        /// organization's blocks are open: the root shows its editor
+        /// (`editor-of`), filling the window under its own UI. The host's,
+        /// as the sessions are.
+        showing: option<block-id>,
+        /// What the host is, as its About says it.
+        about: about-host,
+        /// Whether the person can close the host from its menu (`close`), as
+        /// they can but in a browser, which closes its tab instead.
+        can-close: bool,
+    }
+
+    /// What the person asked of the host itself, beside its block stack
+    /// (`ask-core`).
+    variant host-command {
+        /// Open the browser sign-in's page (`signing-in`'s `browser`) in the
+        /// person's browser, which the host does until the stack asks the
+        /// root to open pages (plans/host_as_platform_adapter.md, 5f5).
+        open-sign-in-page,
+        /// Switch the host's theme to the next of following the system's, light and
+        /// dark, on this device.
+        cycle-theme,
+        /// Choose another session of the organization open.
+        choose-session,
+        /// Stop choosing a session, back in the one open.
+        close-sessions,
+        /// Open the session of this id.
+        open-session(uuid),
+        /// Open a new session of this type.
+        new-session(block-type-id),
+        /// Use the profile of this id on this device.
+        use-profile(uuid),
+        /// Make a new profile, and use it on this device.
+        new-profile,
+        /// Choose another organization, which the host may first ask to
+        /// discard unsaved changes for (`discarding`).
+        switch-organization,
+        /// Discard the unsaved changes, and do what `discarding` named.
+        confirm-discard,
+        /// Keep the unsaved changes, and do nothing.
+        cancel-discard,
+        /// Stop hosting a block this device keeps hosting with no editor open.
+        stop-hosting(block-id),
+        /// Start the block stack again after it failed.
+        restart,
+        /// Delete this device's copy of the blocks, losing the changes not
+        /// saved, after it failed: the root asks the person first.
+        delete-client-database,
+        /// Quit, after it failed.
+        exit,
+        /// Close the host, as its menu's Close be-host does: it asks about
+        /// changes not saved yet first, as it does when its window closes.
+        close,
+        /// Open the host's inspector over its window, as its menu's Inspector
+        /// does.
+        open-inspector,
+    }
 
     /// The editors the host opens in apps the root spawned, as the stack's instance names them
     /// (`be3:stack`), which defines them.
@@ -313,7 +460,7 @@ interface host {
     /// What the block stack shows the person, once it differs from the
     /// generation `seen`, as `notices` answers: at once for any other
     /// generation, such as 0.
-    core: async func(seen: u64) -> core-view;
+    core: async func(seen: u64) -> host-view;
 
     /// The person asked `command` of the block stack, which the host does. It
     /// answers at once; what changes reaches `core`. A command naming what
@@ -333,6 +480,12 @@ interface host {
     /// credentials) the host undoes, removing the agent it just made, and
     /// says so in `agents`' error.
     make-secret: async func(command: secret-command) -> option<core-secret>;
+
+    /// The person asked `command` of the host itself, which it does. It
+    /// answers at once; what changes reaches `core`. A command naming what
+    /// `core` no longer lists (a session, a profile, a hosted block) changes
+    /// nothing.
+    ask-host: async func(command: host-command);
 
     /// The block types, templates and editors the host has, as an app is
     /// told them (the app protocol's `catalog`, and the debug templates it

@@ -1,6 +1,5 @@
 //! What the person asks of the block stack, as its state does it: be-host's own UI's commands
-//! (`stack_command` and `HostCore::command`) and a root's `ask-core` (`StackState::core_command`)
-//! share these, and a host does the rest.
+//! (`stack_command`) and a root's `ask-core` (`StackState::core_command`) share these.
 
 use be_block_protocol::OrganizationRole;
 use be_host_base::host_state::ServerLocation;
@@ -13,11 +12,9 @@ use uuid::Uuid;
 use crate::{AccountForm, NO_SERVER, OrganizationOperation, StackState};
 
 impl StackState {
-    /// Does what the root asked (`be3:stack`'s `ask-core`) as far as the block stack's state
-    /// does it, handing back what only the host does: its sessions and profiles, its theme, the
-    /// discards it asks about, the blocks it hosts, restarting, closing and the inspector. What
-    /// the root asks the person to confirm first, it asks and confirms in one.
-    pub fn core_command(&mut self, command: CoreCommand) -> Option<CoreCommand> {
+    /// Does what the root asked (`be3:stack`'s `ask-core`). What the root asks the person to
+    /// confirm first, it asks and confirms in one.
+    pub fn core_command(&mut self, command: CoreCommand) {
         let text = |secret: Password| secret.as_str().unwrap_or_default().to_owned();
         let id = Uuid::from_bytes;
         match command {
@@ -47,19 +44,12 @@ impl StackState {
                     },
                 });
             }
-            CoreCommand::OpenSignInPage => self.open_login_browser(),
             CoreCommand::CheckSignIn => self.book.check_sign_in(),
             CoreCommand::CancelSignIn => self.close_add_account(),
             CoreCommand::SwitchAccount => self.choose_account(),
             CoreCommand::ReloadOrganizations => self.reload_organizations(),
             CoreCommand::OpenOrganization(organization) => {
                 self.open_listed(id(organization));
-            }
-            // Opened here; the host lists its sessions.
-            CoreCommand::ChooseSessionIn(organization) => {
-                if self.open_listed(id(organization)) {
-                    return Some(CoreCommand::ChooseSession);
-                }
             }
             CoreCommand::CreateOrganization(name) => self.create_organization(name),
             CoreCommand::OpenInvitation(link) => self.open_invite(&text(link)),
@@ -119,24 +109,7 @@ impl StackState {
             CoreCommand::ApprovePairing(approval) => {
                 self.approve_pairing(approval.id, text(approval.code))
             }
-            host @ (CoreCommand::CycleTheme
-            | CoreCommand::ChooseSession
-            | CoreCommand::CloseSessions
-            | CoreCommand::OpenSession(_)
-            | CoreCommand::NewSession(_)
-            | CoreCommand::UseProfile(_)
-            | CoreCommand::NewProfile
-            | CoreCommand::SwitchOrganization
-            | CoreCommand::ConfirmDiscard
-            | CoreCommand::CancelDiscard
-            | CoreCommand::StopHosting(_)
-            | CoreCommand::Restart
-            | CoreCommand::DeleteClientDatabase
-            | CoreCommand::Exit
-            | CoreCommand::Close
-            | CoreCommand::OpenInspector) => return Some(host),
         }
-        None
     }
 
     /// Opens the account `key` names, its organizations to choose from when

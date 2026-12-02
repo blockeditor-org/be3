@@ -3,19 +3,15 @@ use be_lib_geometry::pos2;
 use be_lib_ui_types::input::{ImeEvent, Input};
 use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_root_api::{
-    CoreCommand, CoreFailure, CoreSecret, CoreView, CoreWait, PairingRequest, RecoveryArea,
-    SecretCommand, UnlockArea,
+    CoreCommand, CoreFailure, CoreSecret, CoreView, CoreWait, HostCommand, HostView,
+    PairingRequest, RecoveryArea, SecretCommand, UnlockArea,
 };
 
 use super::*;
 
 const PHRASE: &str = "apple banana cherry date elder fig grape hazel iris juniper kale lime";
 
-fn asks(
-    root: &mut Root,
-    time: &mut u64,
-    events: Vec<be_lib_ui_types::input::Timed>,
-) -> Vec<CoreCommand> {
+fn asks(root: &mut Root, time: &mut u64, events: Vec<be_lib_ui_types::input::Timed>) -> Vec<Asked> {
     if !events.is_empty() {
         root.input(None, be_lib_ui_types::input::encode(&events))
             .expect("the root takes input");
@@ -24,7 +20,7 @@ fn asks(
         *time += 1;
         step(root, *time);
     }
-    root.take_core_commands()
+    taken(root)
 }
 
 fn key(key: Key) -> Vec<be_lib_ui_types::input::Timed> {
@@ -62,40 +58,45 @@ fn requested(root: &mut Root, time: &mut u64) -> (u64, SecretCommand) {
     }
 }
 
-fn recovery() -> CoreView {
-    CoreView {
-        waits_for: Some(CoreWait::Recovery),
-        recovery: RecoveryArea {
-            words: 12,
-            checked: vec![2, 5, 9],
-            replacing: false,
-            busy: false,
-            error: None,
+fn recovery() -> HostView {
+    HostView {
+        stack: CoreView {
+            waits_for: Some(CoreWait::Recovery),
+            recovery: RecoveryArea {
+                words: 12,
+                checked: vec![2, 5, 9],
+                replacing: false,
+                busy: false,
+                error: None,
+            },
+            ..CoreView::default()
         },
-        ..CoreView::default()
+        ..HostView::default()
     }
 }
 
-fn unlock() -> CoreView {
-    CoreView {
-        waits_for: Some(CoreWait::Unlock),
-        unlock: UnlockArea {
-            account: "Ada".to_owned(),
-            pairing: false,
-            error: None,
+fn unlock() -> HostView {
+    HostView {
+        stack: CoreView {
+            waits_for: Some(CoreWait::Unlock),
+            unlock: UnlockArea {
+                account: "Ada".to_owned(),
+                pairing: false,
+                error: None,
+            },
+            ..CoreView::default()
         },
-        ..CoreView::default()
+        ..HostView::default()
     }
 }
 
-fn failed() -> CoreView {
-    CoreView {
-        waits_for: Some(CoreWait::Failure),
+fn failed() -> HostView {
+    HostView {
         failure: Some(CoreFailure {
             message: "This device's copy of the blocks cannot be read.".to_owned(),
             unsaved: 3,
         }),
-        ..CoreView::default()
+        ..HostView::default()
     }
 }
 
@@ -126,7 +127,7 @@ fn a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_onl
     }
     let commands = asks(&mut root, &mut time, key(Key::Enter));
     match commands.as_slice() {
-        [CoreCommand::ConfirmRecovery(words)] => {
+        [Asked::Core(CoreCommand::ConfirmRecovery(words))] => {
             assert_eq!(words.as_bytes(), b"banana elder iris");
         }
         other => panic!("the words confirm the phrase: {other:?}"),
@@ -142,7 +143,9 @@ fn a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_onl
     let _ = asks(&mut root, &mut time, typed(PHRASE));
     let commands = asks(&mut root, &mut time, click(pos2(574.0, 187.0)));
     match commands.as_slice() {
-        [CoreCommand::UnlockWithPhrase(phrase)] => assert_eq!(phrase.as_bytes(), PHRASE.as_bytes()),
+        [Asked::Core(CoreCommand::UnlockWithPhrase(phrase))] => {
+            assert_eq!(phrase.as_bytes(), PHRASE.as_bytes())
+        }
         other => panic!("Unlock hands over the phrase: {other:?}"),
     }
     root.input(
@@ -170,7 +173,7 @@ fn a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_onl
     );
     let commands = asks(&mut root, &mut time, click(pos2(225.0, 327.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::Restart]),
+        matches!(commands.as_slice(), [Asked::Host(HostCommand::Restart)]),
         "{commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(306.0, 327.0)));
@@ -178,7 +181,7 @@ fn a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_onl
     assert_eq!(root.take_copies().len(), 1, "Copy copies the message");
     let commands = asks(&mut root, &mut time, click(pos2(576.0, 327.0)));
     assert!(
-        matches!(commands.as_slice(), [CoreCommand::Exit]),
+        matches!(commands.as_slice(), [Asked::Host(HostCommand::Exit)]),
         "{commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(443.0, 327.0)));
@@ -189,13 +192,16 @@ fn a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_onl
     );
     show_core(
         &mut root,
-        CoreView {
-            pairing: vec![PairingRequest {
-                id: 7,
-                device: "Laptop".to_owned(),
-                refused: None,
-            }],
-            ..CoreView::default()
+        HostView {
+            stack: CoreView {
+                pairing: vec![PairingRequest {
+                    id: 7,
+                    device: "Laptop".to_owned(),
+                    refused: None,
+                }],
+                ..CoreView::default()
+            },
+            ..HostView::default()
         },
     );
     beui_paint_snapshot::assert_painting(
@@ -207,7 +213,7 @@ fn a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_onl
     let _ = asks(&mut root, &mut time, typed("482913"));
     let commands = asks(&mut root, &mut time, key(Key::Enter));
     match commands.as_slice() {
-        [CoreCommand::ApprovePairing(approval)] => {
+        [Asked::Core(CoreCommand::ApprovePairing(approval))] => {
             assert_eq!(approval.id, 7);
             assert_eq!(approval.code.as_bytes(), b"482913");
         }

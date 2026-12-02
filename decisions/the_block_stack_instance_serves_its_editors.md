@@ -6,7 +6,9 @@ reader over its `Seen`, the core (accounts, keys, organizations, sessions) and t
 of be-host-blocks' `Forwarded` and `Serving`, with every per-app rule. It exports
 `be3:stack`, which takes over, with the same shapes, every block-stack call `be3:root`'s `host`
 answers today (`core`, `ask-core`, `make-secret`, `saving`, `editor-of`, `open-editor`,
-`forward`, `forwarded` and the other editor calls). The root reaches it over the instance's
+`forward`, `forwarded` and the other editor calls). What only the host knows stays with
+`be3:root`'s host: its own view beside the stack's `core-view` (`host-view`) and its own
+commands (`ask-host`). The root reaches it over the instance's
 channel, and relays an editor's frames to it as it relays them to the host now, routing by op id
 alone (be-sdk-app-host's `Wire::take_forwarded` and `relay_forwarded`).
 
