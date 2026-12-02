@@ -249,6 +249,7 @@ mod only_members_who_may_view_and_did_not_mute_a_block_are_notified;
 mod pairing_messages_reach_only_the_same_accounts_other_connections;
 mod proxy_account_authentication_never_discloses_the_token;
 mod publishing_prunes_the_commit_it_replaces_but_keeps_bookmarks_and_merge_parents;
+mod a_history_asked_after_a_sequence_answers_what_changed_to_who_may_view_it;
 mod read_summaries_leaves_out_what_the_caller_may_not_know_of;
 mod recovering_by_code_signs_out_every_other_session;
 mod recovering_removes_the_passkeys_and_agents_an_intruder_added;
@@ -1689,10 +1690,22 @@ impl TestClient {
     }
 
     async fn history(&mut self, block: Uuid) -> Vec<HistoryEntry> {
+        let page = self.history_since(block, None).await;
+        assert!(page.whole, "a history asked for whole is answered whole");
+        page.entries
+    }
+
+    /// The block's history, or what changed of it after `since` (`history-query`).
+    async fn history_since(
+        &mut self,
+        block: Uuid,
+        since: Option<u64>,
+    ) -> be_block_protocol::HistoryPage {
         self.call(|peer| {
-            peer.read::<Vec<be_block_protocol::HistoryEntry>>(be_block_protocol::Query::History(
+            peer.read::<be_block_protocol::HistoryPage>(be_block_protocol::Query::History {
                 block,
-            ))
+                since,
+            })
         })
         .await
         .expect("history failed")

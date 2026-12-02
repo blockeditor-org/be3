@@ -351,6 +351,25 @@ const SCHEMA: &str = "
         PRIMARY KEY (organization_id, block_id, commit_id)
     );
 
+    -- Each commit added to a block's history or thinned from it, in order, which a listing
+    -- of the history asks for after the sequence it last read (`history-query.since`). A
+    -- block keeps its last `HISTORY_CHANGES`; `history_floors` is the last sequence let go.
+    CREATE TABLE history_changes (
+        seq             INTEGER PRIMARY KEY AUTOINCREMENT,
+        organization_id TEXT NOT NULL,
+        block_id        TEXT NOT NULL,
+        commit_id       TEXT NOT NULL,
+        removed         INTEGER NOT NULL CHECK (removed IN (0, 1))
+    );
+    CREATE INDEX history_changes_by_block ON history_changes (organization_id, block_id, seq);
+
+    CREATE TABLE history_floors (
+        organization_id TEXT NOT NULL,
+        block_id        TEXT NOT NULL,
+        seq             INTEGER NOT NULL,
+        PRIMARY KEY (organization_id, block_id)
+    );
+
     CREATE TABLE commit_objects (
         organization_id TEXT NOT NULL,
         block_id        TEXT NOT NULL,
