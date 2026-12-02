@@ -1029,14 +1029,14 @@ impl Serving {
                         ..imported
                     })
                 });
-                Outcome::returned(&imported)
+                Outcome::returned_as::<wire::Schema, _>(&imported)
             }
             Answer::Listed(listed) => {
                 let listed = listed.map(|mut listed| {
                     listed.visit_block_ids(&mut |_, id| *id = self.local(instance, *id));
                     listed
                 });
-                Outcome::returned(&listed)
+                Outcome::returned_as::<wire::Schema, _>(&listed)
             }
         };
         if live {

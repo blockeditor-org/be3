@@ -135,7 +135,7 @@ fn an_editor_a_roots_host_opened_is_served_by_the_host_through_the_root() {
     let value = BlockValue::Members(Ok(Vec::new()));
     embedded
         .host
-        .answer_watch(watch, be_sdk_api::ops::encode(&value));
+        .answer_watch(watch, be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(&value));
     embedded.exchange();
     assert_eq!(
         *told.borrow(),

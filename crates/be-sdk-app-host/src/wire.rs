@@ -701,7 +701,8 @@ impl Wire {
 
     pub fn accepted(&mut self, send: OpId) {
         if self.held.sends.remove(&send).is_some() {
-            self.connection.complete(send, Outcome::returned(&()));
+            self.connection
+                .complete(send, Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()));
         }
     }
 
@@ -1007,7 +1008,10 @@ impl Wire {
                 }
                 match (self.draws.remove(&op), outcome) {
                     (Some(Awaited::Draw), Outcome::Ok(bytes)) => {
-                        let commit: be_sdk_api::PresentCommit = be_sdk_api::ops::decode(&bytes)
+                        let commit: be_sdk_api::PresentCommit = be_sdk_api::ops::wire::decode::<
+                            be_sdk_api::ops::wire::Schema,
+                            _,
+                        >(&bytes)
                             .ok_or("the app answered a draw with a present that did not decode")?;
                         heard.push(Heard::Presented(commit));
                     }

@@ -21,8 +21,7 @@ use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
-use be_sdk_api::ops::Serialize;
-use be_sdk_api::ops::encode;
+use be_sdk_api::ops::wire;
 use uuid::Uuid;
 
 /// What a block watch follows.
@@ -122,8 +121,11 @@ impl EditorBlocks {
         self.offer_encoded(Subject::Search(op), results);
     }
 
-    fn offer_encoded(&mut self, subject: Subject, value: &impl Serialize) {
-        let bytes = encode(value);
+    fn offer_encoded<T>(&mut self, subject: Subject, value: &T)
+    where
+        wire::Schema: wire::Encode<T>,
+    {
+        let bytes = wire::encode::<wire::Schema, T>(value);
         for watch in self.watches.values_mut() {
             if watch.subject == subject {
                 watch.offer(&bytes);
@@ -491,7 +493,7 @@ pub fn answers(store: &mut impl BlockStore, waiting: &[OpId]) -> Vec<(OpId, Vec<
         }
         let shows = store.take_shows(instance);
         if !shows.is_empty() {
-            answers.push((*op, encode(&shows)));
+            answers.push((*op, wire::encode::<wire::Schema, _>(&shows)));
         }
     }
     answers

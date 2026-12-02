@@ -70,7 +70,7 @@ fn an_editor_sends_a_replica_no_more_than_a_window_ahead_of_the_hosts_answers() 
     while !taken.is_empty() {
         woke.store(false, Ordering::SeqCst);
         for (reply, operation) in taken.drain(..) {
-            host.complete(reply, Outcome::returned(&()));
+            host.complete(reply, Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()));
             received.push(operation);
         }
         let more = sent(&executor, &mut host);
