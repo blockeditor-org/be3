@@ -128,9 +128,12 @@ login session publishes `Power` and `InputDevices`). Compare devices
 
 ## Settings the host applies itself
 
-The host holds some settings blocks itself (`be_host_stack::hold`). A kind it
-applies implements `local_settings::LocalSettings` and is kept by a
-`SettingsSync`, whose `apply` answers whether the settings may be saved now.
+The host holds some settings blocks itself (`be_host_stack::hold`). be-host-core's
+`HeldSettings<R>` (`held_settings.rs`) holds a kind's layer blocks, layers them and
+keeps the outbox of writes not yet written. A kind the host applies implements
+be-host's `local_settings::LocalSettings` and is kept by a `SettingsSync`, which
+wraps a `HeldSettings` with the value last applied; its `apply` answers whether
+the settings may be saved now.
 
 - `sync_local_settings` hands the input settings to the login session's seat
   (`beui_platform_drm::InputControl`) and nested Wayland clients, and the

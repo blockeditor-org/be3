@@ -25,7 +25,9 @@ fn a_theme_cycled_back_with_nothing_read_is_unset_again() {
         );
     }
 
-    let (written, _) = made(&DisplaySettings::default(), &mut sync.outboxes[0].unwritten.clone());
+    let written = sync
+        .held()
+        .pending_over(SettingsLayer::EveryDevice, &DisplaySettings::default());
     assert_eq!(
         setting.get(&written),
         None,

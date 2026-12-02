@@ -4,29 +4,25 @@ use super::*;
 
 #[test]
 fn a_committed_mode_keeps_the_rotation_of_the_layer_under_it() {
-    let store = Store::open();
     let mut lower = Document::new(&DisplaySettings::default());
     lower.apply(&DisplaySettings::default().set_rotation(MONITOR, Some(Rotation::Clockwise90)));
-    let mut sync = SettingsSync::<DisplaySettings> {
+    let mut held = HeldSettings::<DisplaySettings> {
         contents: Some(LayerContents {
             every_device: Some(lower.root()),
             this_device: Some(DisplaySettings::default()),
         }),
-        ..SettingsSync::default()
+        ..HeldSettings::default()
     };
-    sync.receive(&store.store, lower.root());
 
     let here = SettingsLayer::ThisDevice;
     let write = slow_mode(&DisplaySettings::default());
-    sync.commit(&store.store, vec![(here, write)]);
+    let settings = held.commit(vec![(here, write)], Some(lower.root()));
 
-    let applied = sync.applied().expect("settings apply").clone();
-    assert_eq!(applied.mode(MONITOR), Some(SLOW));
+    assert_eq!(settings.mode(MONITOR), Some(SLOW));
     assert_eq!(
-        applied.rotation(MONITOR),
+        settings.rotation(MONITOR),
         Rotation::Clockwise90,
         "the edit to this device's layer leaves the rotation it inherits"
     );
-    assert_eq!(store.saved(), Some(applied));
-    assert_eq!(sync.layers().own(here).screen(MONITOR).rotation, None);
+    assert_eq!(held.layers().own(here).screen(MONITOR).rotation, None);
 }

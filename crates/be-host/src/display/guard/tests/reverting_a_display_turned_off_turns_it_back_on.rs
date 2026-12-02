@@ -26,7 +26,7 @@ fn reverting_a_display_turned_off_turns_it_back_on() {
         every_device: None,
         this_device: Some(saved(Some(slow()))),
     };
-    let written = written(Landing::of(layers), &changes);
+    let written = written(Landing::new(Some(layers), Default::default()), &changes);
     assert_eq!(written.len(), 1);
     assert_eq!(
         written[0].0,
