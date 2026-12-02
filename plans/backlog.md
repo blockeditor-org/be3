@@ -297,3 +297,13 @@ Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/w
 ## 43. Layering flakes
 
 - Flake: be-host-tests `a_drag_across_an_empty_map_pans_it` failed once in verify and passed alone: the tile moved (101, 54) for a drag of (116, 63) and grew from 146 to 147, so the camera was likely still changing (a fit or zoom after load) when the drag began, or the drag lost part of its motion. Not reproduced: about 270 copies run 8 at a time beside `a_checklist_on_a_canvas_works_in_place_and_zooms_with_it` all passed (10 at a time overloads the worker). The checklist flake was the root owing no frame for what its host relayed an app (be-sdk-root's `State::relay`), now fixed; the map may have been the same, as its load also relays.
+
+
+## 46. A terminal in a root on the web pastes twice
+
+A page delivers Ctrl+V as a paste of its own (`host.paste-shortcut`), and the root's router
+sends the app with the keyboard both the chord and `Input::Paste`. An app that takes the
+clipboard's keys itself, a terminal, is meant to get only the chord, but be-host's `RootShell`
+never calls `take_clipboard_keys` for it, so it hears both. Done: a root's shell says which
+windows take the clipboard's keys, the router sends such a window the chord alone, and a page
+test of a terminal's Ctrl+V sees one paste.
