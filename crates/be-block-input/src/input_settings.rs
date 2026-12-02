@@ -160,10 +160,9 @@ impl InputSettings {
     /// Sets `setting` for every pointer, letting go of what each device set of it.
     pub fn set_every_pointer(&self, setting: PointerSetting) -> Edit {
         let every = match setting {
-            PointerSetting::Speed(speed) => Self::EVERY_POINTER_SPEED.set(
-                ObjectId::ROOT,
-                &speed.map(|speed| PointerSpeed::new(speed.get())),
-            ),
+            PointerSetting::Speed(speed) => {
+                Self::EVERY_POINTER_SPEED.set(ObjectId::ROOT, &in_bounds(speed))
+            }
             PointerSetting::TapToClick(on) => Self::EVERY_TAP_TO_CLICK.set(ObjectId::ROOT, &on),
             PointerSetting::NaturalScroll(on) => {
                 Self::EVERY_NATURAL_SCROLL.set(ObjectId::ROOT, &on)
@@ -196,11 +195,9 @@ impl InputSettings {
     /// `device`'s own `setting`, in the map it is kept in.
     fn put_pointer(device: &InputDevice, setting: PointerSetting) -> Change {
         match setting {
-            PointerSetting::Speed(speed) => Self::POINTER_SPEEDS.put(
-                ObjectId::ROOT,
-                device,
-                speed.map(|speed| PointerSpeed::new(speed.get())).as_ref(),
-            ),
+            PointerSetting::Speed(speed) => {
+                Self::POINTER_SPEEDS.put(ObjectId::ROOT, device, in_bounds(speed).as_ref())
+            }
             PointerSetting::TapToClick(on) => {
                 Self::POINTER_TAPS_TO_CLICK.put(ObjectId::ROOT, device, on.as_ref())
             }
@@ -377,6 +374,11 @@ impl InputSettings {
             },
         )
     }
+}
+
+/// A pointer speed brought within its bounds, as one decoded from elsewhere may not be.
+fn in_bounds(speed: Option<PointerSpeed>) -> Option<PointerSpeed> {
+    speed.map(|speed| PointerSpeed::new(speed.get()))
 }
 
 fn keyboard_name(name: Option<&str>) -> Option<String> {

@@ -3531,13 +3531,20 @@ Each step lands on its own.
          cross as `be3:stack` watches of the settings the stack holds, which the root hands to
          the host to apply, and what the host kept or reverted goes back as edits. In slices:
          - 5f5d1. Built: a write the host makes of a layer is data, `LayerWrite { base, wanted }`
-           (the layer's content it was worked out against and the content wanted), written as
-           `base.changes_to(wanted)` over whatever the layer holds, in place of a closure made
-           again from the layer each time; the display guard's keep and revert and
-           `cycle_theme` make them. So that a field written beside another stays, a screen's
-           and a pointer's settings are a map apiece (`DisplaySettings::screen_modes` and the
-           rest, `InputSettings::pointer_speeds` and the rest), since a map entry is written
-           whole; plans/deferred/backlog.md has the general fix.
+           (the content the write lands on and the content wanted, made through
+           `SettingsSync::landing`, which gives a layer's content, the other's while only that
+           is read, or the settings applied while neither is), in place of a closure made again
+           from the layer each time; it is written as `live.changes_to(merged)`, `merged` being
+           `Document::merged_toward(base, live, wanted)` over whatever the layer holds then. The
+           display guard's keep and revert and `cycle_theme` make them. Each layer's outbox
+           sends its writes over what the block holds (`Outbox::held`: the content read, with
+           what was sent since), never over the host's own view of the layer, and only once the
+           block is read. With nothing read, which layer keeps a setting on this device is read
+           from an empty this-device layer, so such a setting is written to `EveryDevice`. So
+           that a field written beside another stays, a screen's and a pointer's settings are a
+           map apiece (`DisplaySettings::screen_modes` and the rest,
+           `InputSettings::pointer_speeds` and the rest), since a map entry is written whole;
+           plans/deferred/backlog.md has the general fix.
          - 5f5d2. Holding the layer blocks, layering them and the outbox of writes move to the
            stack side (be-host-core), be-host keeping only applying and the last value applied
            in `host_state`, which the seat reads before anyone signs in.

@@ -6,7 +6,7 @@ use be_block::display_settings::{Arrangement, DisplayMode, ScreenUse};
 use be_block_content::SettingsLayer;
 use be_block_content::be_block_model::{Document, Edit};
 
-use crate::local_settings::{LayerContents, LayerWrite};
+use crate::local_settings::{Landing, LayerWrite};
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -233,41 +233,33 @@ impl Guard {
 }
 
 pub(crate) fn written(
-    layers: &LayerContents<DisplaySettings>,
+    mut landing: Landing<DisplaySettings>,
     changes: &[Change],
 ) -> Vec<(SettingsLayer, LayerWrite<DisplaySettings>)> {
-    let mut layers = layers.clone();
     changes
         .iter()
         .map(|change| {
-            let this_device = layers.own(SettingsLayer::ThisDevice);
-            let (layer, edit): (_, Box<dyn Fn(&DisplaySettings) -> Edit>) = match change.clone() {
+            let this_device = landing.this_device();
+            match change.clone() {
                 Change::Mode(change) => {
                     let setting = DisplaySettings::mode_setting(&change.id);
                     let layer = match change.here {
                         true => SettingsLayer::ThisDevice,
                         false => setting.layer(&this_device),
                     };
-                    (layer, Box::new(move |own| setting.set(own, change.mode)))
+                    landing.write(layer, |own| setting.set(own, change.mode))
                 }
                 Change::Use { id, used } => {
                     let setting = DisplaySettings::used_setting(&id);
-                    let layer = setting.layer(&this_device);
-                    (layer, Box::new(move |own| setting.set(own, used.clone())))
+                    landing.write(setting.layer(&this_device), |own| setting.set(own, used))
                 }
                 Change::Arrangement(arrangement) => {
                     let setting = DisplaySettings::arrangement_setting();
-                    let layer = setting.layer(&this_device);
-                    (
-                        layer,
-                        Box::new(move |own| setting.set(own, arrangement.clone())),
-                    )
+                    landing.write(setting.layer(&this_device), |own| {
+                        setting.set(own, arrangement)
+                    })
                 }
-            };
-            let own = layers.own(layer);
-            let write = LayerWrite::editing(&own, &edit(&own));
-            layers.set(layer, write.wanted.clone());
-            (layer, write)
+            }
         })
         .collect()
 }

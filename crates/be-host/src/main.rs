@@ -2951,7 +2951,7 @@ impl HostCore {
         let now = host::now();
         let mut prompt = display::prompt(now);
         if prompt == display::Prompt::Expired {
-            let edits = display::revert(&self.host_state, &self.display.layers());
+            let edits = display::revert(&self.host_state, self.display.landing());
             self.display.commit(&self.host_state, edits);
             prompt = display::prompt(now);
         }
@@ -2969,8 +2969,8 @@ impl HostCore {
     /// a change made there.
     fn cycle_theme(&mut self) {
         let setting = DisplaySettings::theme_setting();
-        let this_device = self.display.layers().this_device.unwrap_or_default();
-        let layer = setting.layer(&this_device);
+        let mut landing = self.display.landing();
+        let layer = setting.layer(&landing.this_device());
         let next = match self
             .display
             .applied()
@@ -2980,9 +2980,8 @@ impl HostCore {
             Some(beui::ThemeKind::Light) => Some(beui::ThemeKind::Dark),
             Some(_) => None,
         };
-        let own = self.display.layers().own(layer);
-        let write = local_settings::LayerWrite::editing(&own, &setting.set(&own, next));
-        self.display.commit(&self.host_state, vec![(layer, write)]);
+        let write = landing.write(layer, |own| setting.set(own, next));
+        self.display.commit(&self.host_state, vec![write]);
     }
 
     fn answer_display(&mut self, round: u64, keep: bool) {
@@ -2993,8 +2992,8 @@ impl HostCore {
             return;
         }
         let edits = match keep {
-            true => display::keep(&self.host_state, &self.display.layers()),
-            false => display::revert(&self.host_state, &self.display.layers()),
+            true => display::keep(&self.host_state, self.display.landing()),
+            false => display::revert(&self.host_state, self.display.landing()),
         };
         self.display.commit(&self.host_state, edits);
         self.display_round = None;
