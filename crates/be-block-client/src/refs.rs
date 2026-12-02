@@ -2670,26 +2670,27 @@ impl Refs {
     /// `source`) and the picture, sealed under one of the block's keys, read from the
     /// database. Showing it makes it the last to go when room is needed, across restarts too.
     pub fn local_thumbnail(&self, block: Uuid) -> Option<(Vec<u8>, Vec<u8>)> {
-        let (source, shown) = {
-            let mut state = self.state.lock().unwrap();
-            state.local_thumbnails_shown += 1;
-            let shown = state.local_thumbnails_shown;
-            let kept = state.local_thumbnails.get_mut(&block)?;
-            kept.shown = shown;
-            (kept.source.clone(), kept.clone())
-        };
         let key = block.as_bytes().to_vec();
+        // Under the lock throughout, so a forget, an eviction or a newer keep meanwhile is
+        // neither undone nor overwritten by this show's row.
+        let mut state = self.state.lock().unwrap();
+        state.local_thumbnails_shown += 1;
+        let shown = state.local_thumbnails_shown;
+        let kept = state.local_thumbnails.get_mut(&block)?;
+        kept.shown = shown;
+        let kept = kept.clone();
         let sealed = self
             .backend
             .get(&self.scope, Table::LocalThumbnailPicture, &key)
             .ok()
             .flatten();
         let Some(sealed) = sealed else {
-            let _ = self.forget_local_thumbnail(block);
+            state.local_thumbnails.remove(&block);
+            let _ = self.write(local_thumbnail_gone(block).to_vec());
             return None;
         };
-        let _ = self.write(vec![row(Table::LocalThumbnail, key, &shown)]);
-        Some((source, sealed))
+        let _ = self.write(vec![row(Table::LocalThumbnail, key, &kept)]);
+        Some((kept.source, sealed))
     }
 
     /// Keeps `sealed`, a picture of `block`'s content `source` sealed under one of its keys, as

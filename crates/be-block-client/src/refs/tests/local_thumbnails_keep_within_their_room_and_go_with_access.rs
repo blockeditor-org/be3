@@ -12,7 +12,9 @@ fn local_thumbnails_keep_within_their_room_and_go_with_access() {
         account: Uuid::new_v4(),
         organization: Uuid::new_v4(),
     };
-    let refs = RefsDb::open(&path).unwrap().scope(scope.clone()).unwrap();
+    let db = RefsDb::open(&path).unwrap();
+    let refs = db.scope(scope.clone()).unwrap();
+    let held = |block| db.holds_local_thumbnail(&scope, block).unwrap();
     refs.limit_local_thumbnails(250);
     let [first, second, third] = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
     let picture = |byte: u8| vec![byte; 99];
@@ -24,6 +26,7 @@ fn local_thumbnails_keep_within_their_room_and_go_with_access() {
     assert_eq!(refs.local_thumbnail(first), Some((vec![1], picture(1))));
     refs.keep_local_thumbnail(third, vec![3], picture(3)).unwrap();
     assert_eq!(refs.local_thumbnail(second), None);
+    assert!(!held(second), "an evicted picture leaves no row");
     assert!(refs.local_thumbnail(first).is_some());
     assert!(refs.local_thumbnail(third).is_some());
     // A newer picture of a block takes the place of its older one.
@@ -41,14 +44,18 @@ fn local_thumbnails_keep_within_their_room_and_go_with_access() {
         .keep_local_thumbnail(fourth, vec![5], picture(5))
         .unwrap();
     assert_eq!(reopened.local_thumbnail(third), None, "shown longest ago, it went");
+    assert!(!held(third));
     assert_eq!(reopened.local_thumbnail(first), Some((vec![1], picture(1))));
     reopened
         .keep_local_thumbnail(third, vec![4], picture(4))
         .unwrap();
 
     // A block this account lost takes its picture with it; one forgotten goes too.
+    assert!(held(first) && held(third));
     reopened.lose_access(first).unwrap();
     reopened.forget_local_thumbnail(third).unwrap();
+    assert!(!held(first), "a lost block's picture leaves no row");
+    assert!(!held(third), "a forgotten picture leaves no row");
     assert_eq!(reopened.local_thumbnail(first), None);
     assert_eq!(reopened.local_thumbnail(third), None);
     let again = RefsDb::open(&path).unwrap().scope(scope).unwrap();

@@ -207,19 +207,31 @@ async fn read(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) -> R
     // The one kept here only while this account may still read the block, as the mirror has
     // it: the head and key a revoked reader still holds would show it otherwise. One it may no
     // longer read is forgotten, first, whatever the rest of the read finds.
-    let may_view = {
+    {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        held.graph
-            .get(block)
-            .is_some_and(|node| node.access.can_view())
-    };
-    if !may_view {
-        let _ = peer.forget_local_thumbnail(block);
+        match held.graph.get(block).map(|node| node.access.can_view()) {
+            Some(true) => {}
+            // Listed, and no longer readable: forgotten, under the lock a write keeps it under.
+            Some(false) => {
+                let _ = peer.forget_local_thumbnail(block);
+                return Ok(Read {
+                    kept: None,
+                    source: None,
+                });
+            }
+            // Not listed (not yet, or no longer): nothing shown.
+            None => {
+                return Ok(Read {
+                    kept: None,
+                    source: None,
+                });
+            }
+        }
     }
     let source = source(peer, block).await?;
     let kept = kept(peer, shared, block, source.as_ref()).await?;
     // A shared thumbnail that is current wins over the one this device keeps for itself.
-    if !may_view || kept.as_ref().is_some_and(|kept| kept.current) {
+    if kept.as_ref().is_some_and(|kept| kept.current) {
         return Ok(Read { kept, source });
     }
     let kept = match (kept, kept_here(peer, block, source.as_ref())) {
@@ -324,11 +336,11 @@ async fn write(
     header: ThumbnailHeader,
     picture: Vec<u8>,
 ) -> Result<(), String> {
-    let (may_edit, may_view) = {
+    let may_edit = {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        held.graph.get(block).map_or((false, false), |node| {
-            (node.access.can_edit() && !node.locked, node.access.can_view())
-        })
+        held.graph
+            .get(block)
+            .is_some_and(|node| node.access.can_edit() && !node.locked)
     };
     if picture.len() as u64 + HEADER_ROOM > MAX_THUMBNAIL_BYTES
         || header.source.len() > MAX_SOURCE
@@ -340,11 +352,19 @@ async fn write(
     // One who may not edit the block keeps the picture for this device alone: a picture they
     // drew is not for every reader.
     if !may_edit {
-        if !may_view {
+        let encoded = content.encode();
+        // Checked and kept under the mirror's lock, so a read that finds the block no longer
+        // readable, and forgets its picture under the same lock, never runs between them.
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        if !held
+            .graph
+            .get(block)
+            .is_some_and(|node| node.access.can_view())
+        {
             return Err(MAY_NOT_READ.to_owned());
         }
         return peer
-            .keep_local_thumbnail(block, &source, &content.encode())
+            .keep_local_thumbnail(block, &source, &encoded)
             .map_err(|error| error.to_string());
     }
     let thumbnail = match named(peer, shared, block).await? {

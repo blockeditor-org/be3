@@ -133,28 +133,35 @@ fn a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone() {
     let held = || refs.holds_local_thumbnail(&scope, block).expect("the refs are read");
     assert!(held(), "the picture is kept in this device's refs");
 
-    // Its share taken back, the picture kept here is no longer shown, though this device still
-    // holds the block's head and key, and it is forgotten: shared again, there is none.
+    // The mirror says this account may no longer read the block, though this device still
+    // holds its head, its key and the picture's row, and the server has not said so yet: the
+    // picture is not shown, and is forgotten.
+    crate::with_shared_mut(|shared| {
+        shared.graph.update(block, |node| {
+            node.access = be_block_graph::Access::None;
+        });
+        shared.graph.settle(block);
+    });
+    assert_eq!(
+        read(block).kept,
+        None,
+        "a reader the mirror says may not read the block still sees the picture"
+    );
+    assert!(!held(), "the picture a reader who may no longer read the block kept is forgotten");
+    crate::with_shared_mut(|shared| {
+        shared.graph.update(block, |node| {
+            node.access = be_block_graph::Access::View;
+        });
+        shared.graph.settle(block);
+    });
+
+    // Kept again and its share taken back on the server: the block leaves the mirror, and no
+    // picture of it is shown.
+    assert_eq!(write(block, source.clone(), &picture), Ok(()));
+    assert!(held());
     runtime
         .block_on(peer.grant(block, harness.account, be_block_graph::Access::None))
         .expect("the sharer takes the share back");
     wait_until("let go of the block", |held| held.graph.get(block).is_none());
-    assert!(
-        !matches!(
-            request(block, Asked::Read),
-            Answered::Read(Ok(thumbnails::Read { kept: Some(_), .. }))
-        ),
-        "a revoked reader still sees the picture"
-    );
-    assert!(!held(), "the picture a revoked reader kept is forgotten");
-    runtime
-        .block_on(peer.grant(block, harness.account, be_block_graph::Access::View))
-        .expect("the sharer shares the block again");
-    refetch(Query::Shared);
-    wait_until("listed the block again", |held| {
-        held.graph
-            .get(block)
-            .is_some_and(|node| node.access.can_view())
-    });
-    assert_eq!(read(block).kept, None, "the picture kept here was forgotten");
+    assert_eq!(read(block).kept, None, "a revoked reader still sees the picture");
 }
