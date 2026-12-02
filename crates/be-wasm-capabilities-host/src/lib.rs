@@ -556,7 +556,7 @@ impl Serving {
                     .complete(waiting, Outcome::Err(OpError::Canceled));
             }
             drop(held.socket);
-            self.connection.complete(op, Outcome::returned_as::<be_wasm_ops::wire::Schema, _>(&()));
+            self.connection.complete(op, Outcome::ended());
             return;
         }
         if let Some((_, canceled)) = self.sleeping.remove(&op) {

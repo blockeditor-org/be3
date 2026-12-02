@@ -1765,7 +1765,7 @@ impl Generator {
                     }
 
                     pub fn end(self, connection: &mut ::be_wasm_ops::Connection) {
-                        connection.complete(self.0, ::be_wasm_ops::Outcome::returned_as::<::be_wasm_ops::wire::Plain, _>(&()));
+                        connection.complete(self.0, ::be_wasm_ops::Outcome::ended());
                     }
                 }
             }
