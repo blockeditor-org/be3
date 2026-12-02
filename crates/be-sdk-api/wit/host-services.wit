@@ -20,6 +20,17 @@ interface host-services {
         current: bool,
     }
 
+    /// A block's revisions as listed for an editor (`list-revisions`): `whole`,
+    /// every one of them, or else what changed since the listing it named:
+    /// the revisions new or changed, and the commits no longer listed. An
+    /// editor names `sequence` to be told what changes after it.
+    record revisions-page {
+        sequence: u64,
+        whole: bool,
+        revisions: list<revision>,
+        removed: list<commit-id>,
+    }
+
     /// Who has access to a block: what they were granted, if anything, and
     /// what they may do once their organization and the block's parents count.
     record access-grant {
@@ -105,8 +116,11 @@ interface host-services {
         block-type: block-type-id,
     }
 
-    /// The block's saved revisions, newest first.
-    list-revisions: async func(block: block-id) -> result<list<revision>, failure>;
+    /// The block's saved revisions, newest first (by time, then the current
+    /// one, then by commit): whole, or with `since` the sequence of the last
+    /// page this editor took of the block, what changed since. A `since` the
+    /// host no longer holds is answered whole.
+    list-revisions: async func(block: block-id, since: option<u64>) -> result<revisions-page, failure>;
 
     /// A read-only block showing `block` as it was at `commit`, which the
     /// editor shows while it holds this. Dropping it closes the preview.

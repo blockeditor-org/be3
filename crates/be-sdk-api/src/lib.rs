@@ -70,7 +70,7 @@ pub use dock::{DockChildRequest, DockClosedTab, DockDeclaredChild, DockHostedVie
 pub use guest::dock::DockWatch;
 pub use host_services::{
     AccessGrant, AccessListing, BlockAgent, ImportedBlock, LinkAdmits, OfferedLevel, PastedBlock,
-    Revision, ShareLink, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
+    Revision, RevisionsPage, ShareLink, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
     TerminalHostSource,
 };
 pub use shared::access::AccessLevel;

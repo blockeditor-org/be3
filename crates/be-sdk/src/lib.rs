@@ -69,7 +69,7 @@ pub use be_sdk_api::{
     PickableWindowsWatch, PickedBlock, PicksWindowsWatch, Picture, PlayerCommand, PointerButton,
     Pointing, PowerAction, PowerAvailability, PowerWatch, Press, PreviewImage, ProgramAction,
     ProgramCatalog, ProgramsWatch, PushDevice, PushDeviceWatch, RemapState, RemapsWatch,
-    ResizeMode, Revision, RoleWatch, Rotation, ScreenInput, ScreenInputState, ScreenInputWatch,
+    ResizeMode, Revision, RevisionsPage, RoleWatch, Rotation, ScreenInput, ScreenInputState, ScreenInputWatch,
     ScreenLockedWatch, ScreenPlacement, ScreenRegion, ScreenRegionState, ScreenSide, ScreenWall,
     ScreenWallState, ScrollDelta, SessionEnd, ShareLink, ShellDialog, Stopped, StorageUsageWatch,
     SuperKeptWatch, SurfaceRect, TemplateCategory, TemplateDescriptor, TerminalHostBe,

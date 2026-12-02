@@ -11,17 +11,17 @@ fn revision_history_previews_a_file_on_a_phone() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListRevisions { reply, block } if block == opened.into_bytes() => Some(reply),
+            HostCall::ListRevisions { reply, block, .. } if block == opened.into_bytes() => Some(reply),
             _ => None,
         })
         .unwrap();
     fixture.test.answer(
         request,
-        Ok(vec![Revision {
+        Ok(whole(vec![Revision {
             commit: [4; 32],
             time: 1_800_000_000_000,
             current: true,
-        }]),
+        }])),
     );
     fixture.settle();
     fixture.test.click("dock.switch");
