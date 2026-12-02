@@ -201,7 +201,7 @@ pub async fn browser_login(
     }
 }
 
-async fn authenticated(
+pub(crate) async fn authenticated(
     server_url: &str,
     token: String,
 ) -> Result<std::sync::Arc<Connection>, AccountError> {
@@ -546,6 +546,13 @@ pub async fn set_recovery_key(
 pub const CANNOT_RESEAL: &str = "This device cannot open what the old phrase sealed. Unlock this \
      account with the old phrase first, so the new one can seal it.";
 
+/// How many answers that do not open a pairing tries before it ends: each is one online guess
+/// at its code.
+pub const PAIRING_ATTEMPTS: u32 = 5;
+
+/// How often, in milliseconds, a pairing asks again after an answer that did not open.
+const PAIRING_ASK_AGAIN: u64 = 2_000;
+
 pub async fn pair(
     server_url: String,
     token: String,
@@ -567,10 +574,18 @@ pub async fn pair(
         ))
     };
     ask_again().await?;
+    let wrong = || AccountError {
+        message: "The code was typed wrong on the other device. Try again with a new code.".into(),
+        invalid_token: false,
+    };
     // Each answer is tried, and one that does not open (the code typed wrong, or a bogus one
-    // the server path brought) asks again, the same question, so it never ends the pairing:
-    // the other device shows the request again to type the code, and an answer to the first
-    // asking still opens. Only cancelling or the connection closing ends it.
+    // the server path brought) asks again, the same question, at most once a
+    // `PAIRING_ASK_AGAIN`: the other device shows the request again to type the code, and an
+    // answer to the first asking still opens. Each answer tried is one guess at the code
+    // (`be_block_keys::Pairing`), so after `PAIRING_ATTEMPTS` that do not open the pairing
+    // ends, and a new one takes a new code.
+    let mut failed = 0;
+    let mut asked_again: Option<u64> = None;
     let reply = async {
         while let Some(heard) = paired.recv().await {
             let be_block_protocol::Event::Paired(heard) = heard else {
@@ -586,9 +601,17 @@ pub async fn pair(
                 .and_then(|key| key.open(&sealed))
                 .ok()
                 .and_then(|secret| <[u8; 32]>::try_from(secret).ok());
-            match opened {
-                Some(secret) => return Ok(secret),
-                None => ask_again().await?,
+            if let Some(secret) = opened {
+                return Ok(secret);
+            }
+            failed += 1;
+            if failed >= PAIRING_ATTEMPTS {
+                return Err(wrong());
+            }
+            let now = be_block_commit::now_milliseconds().max(0) as u64;
+            if asked_again.is_none_or(|at| now.saturating_sub(at) >= PAIRING_ASK_AGAIN) {
+                asked_again = Some(now);
+                ask_again().await?;
             }
         }
         Err(AccountError::from(ClientError::Disconnected(
