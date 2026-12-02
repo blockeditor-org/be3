@@ -5,16 +5,18 @@ use beui::input::{
 };
 
 /// How many seeds and how many inputs each a run tries: a few, within a test's time, unless
-/// `BEUI_FUZZ_SEEDS` and `BEUI_FUZZ_STEPS` ask for more (a long run by hand, which
-/// beui-demo's BUCK sets from `-c beui.fuzz_seeds=N -c beui.fuzz_steps=M`).
+/// `BEUI_FUZZ_SEEDS` and `BEUI_FUZZ_STEPS` ask for more when it is compiled (a long run by
+/// hand: beui-demo's BUCK sets them from `-c beui.fuzz_seeds=N -c beui.fuzz_steps=M`).
 fn budget() -> (u64, usize) {
-    let read = |name: &str, default: u64| {
-        std::env::var(name)
-            .ok()
+    let read = |value: Option<&str>, default: u64| {
+        value
             .and_then(|value| value.parse().ok())
             .unwrap_or(default)
     };
-    (read("BEUI_FUZZ_SEEDS", 2), read("BEUI_FUZZ_STEPS", 80) as usize)
+    (
+        read(option_env!("BEUI_FUZZ_SEEDS"), 2),
+        read(option_env!("BEUI_FUZZ_STEPS"), 80) as usize,
+    )
 }
 
 /// Drives the whole demo with input drawn from `seed`, as a person at a window gives it:
@@ -97,12 +99,6 @@ struct Traced {
 impl Traced {
     /// What differs from `other`, the same frame of another run, if anything.
     fn differs(&self, other: &Self) -> Option<String> {
-        if self.damage != other.damage {
-            return Some(format!("its damage: {:?} and {:?}", self.damage, other.damage));
-        }
-        if self.moved != other.moved {
-            return Some(format!("its move: {:?} and {:?}", self.moved, other.moved));
-        }
         if self.shapes.len() != other.shapes.len() {
             return Some(format!(
                 "how many shapes it paints: {} and {}",
@@ -110,13 +106,29 @@ impl Traced {
                 other.shapes.len()
             ));
         }
-        if let Some(index) = self
-            .shapes
-            .iter()
-            .zip(&other.shapes)
-            .position(|(shape, other)| !shape.same_look(other))
-        {
-            return Some(format!("shape {index} of {}", self.shapes.len()));
+        let mut shows_window_ids = false;
+        for (index, (shape, other)) in self.shapes.iter().zip(&other.shapes).enumerate() {
+            if shape.same_look(other) || same_across_runs(shape, other) {
+                continue;
+            }
+            // A window's id is unique in the process, so the second run's windows have other
+            // ids, and a page that shows one (an overlay's properties) draws other text there.
+            if window_id(shape).is_some() && window_id(other).is_some() {
+                shows_window_ids = true;
+                continue;
+            }
+            return Some(format!(
+                "shape {index} of {}: {} and {}",
+                self.shapes.len(),
+                describe(shape),
+                describe(other)
+            ));
+        }
+        if self.damage != other.damage && !shows_window_ids {
+            return Some(format!("its damage: {:?} and {:?}", self.damage, other.damage));
+        }
+        if self.moved != other.moved {
+            return Some(format!("its move: {:?} and {:?}", self.moved, other.moved));
         }
         if (self.repaint, self.repaint_after) != (other.repaint, other.repaint_after) {
             return Some("when it asks to be painted again".to_owned());
@@ -128,6 +140,83 @@ impl Traced {
             ));
         }
         None
+    }
+}
+
+/// Where `shape` paints and what, enough to find it on the page.
+fn describe(shape: &beui::native::Shape) -> String {
+    use beui::native::Shape;
+    match shape {
+        Shape::Rect { rect, color, .. } => format!("a rect {rect:?} in {color:?}"),
+        Shape::Text {
+            origin,
+            galley,
+            color,
+            ..
+        } => format!("{:?} at {origin:?} in {color:?}", galley.text()),
+        Shape::Image { rect, .. } => format!("an image {rect:?}"),
+        Shape::Line { from, to, .. } => format!("a line from {from:?} to {to:?}"),
+        Shape::Punch { rect, .. } => format!("a punch {rect:?}"),
+        Shape::Drawing { rect, .. } => format!("a drawing {rect:?}"),
+        Shape::Path { offset, .. } => format!("a path at {offset:?}"),
+    }
+}
+
+/// Whether `shape` and `other`, which `same_look` tells apart, look the same all the same.
+/// Images and drawings are told apart by identity: an image's id is unique in the process and a
+/// drawing is the one it shares, so the second run's are new ones. Two images look the same with
+/// the same pixels; two drawings, drawn by the same seed, at the same place and revision.
+fn same_across_runs(shape: &beui::native::Shape, other: &beui::native::Shape) -> bool {
+    use beui::native::Shape;
+    if let (
+        Shape::Drawing {
+            rect,
+            drawing,
+            clip,
+        },
+        Shape::Drawing {
+            rect: other_rect,
+            drawing: other_drawing,
+            clip: other_clip,
+        },
+    ) = (shape, other)
+    {
+        return (rect, clip, drawing.identity().1)
+            == (other_rect, other_clip, other_drawing.identity().1);
+    }
+    let image = |shape: &Shape| match shape {
+        Shape::Image {
+            rect,
+            source,
+            image,
+            tint,
+            corner_radius,
+            smooth,
+            rotation,
+            clip,
+        } => Some((
+            (*rect, *source, *tint, *corner_radius, *smooth, *rotation, *clip),
+            image.clone(),
+        )),
+        _ => None,
+    };
+    match (image(shape), image(other)) {
+        (Some((placed, image)), Some((other_placed, other_image))) => {
+            placed == other_placed
+                && (image.width(), image.height()) == (other_image.width(), other_image.height())
+                && image.pixels() == other_image.pixels()
+        }
+        _ => false,
+    }
+}
+
+/// The text `shape` draws when it shows a window's id.
+fn window_id(shape: &beui::native::Shape) -> Option<&str> {
+    match shape {
+        beui::native::Shape::Text { galley, .. } if galley.text().starts_with("WindowId(") => {
+            Some(galley.text())
+        }
+        _ => None,
     }
 }
 
