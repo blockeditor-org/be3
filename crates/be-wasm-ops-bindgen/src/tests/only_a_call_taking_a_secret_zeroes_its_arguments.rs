@@ -37,12 +37,16 @@ fn only_a_call_taking_a_secret_zeroes_its_arguments() {
         .to_string();
     let flat: String = generated.split_whitespace().collect();
     assert_eq!(
-        flat.matches("::be_wasm_ops::scrub(").count(),
+        flat.matches("started.scrub_args()").count(),
         2,
         "the call taking a password and the one taking it inside a list of records zero their \
          arguments, and the one taking none does not"
     );
     assert!(flat.contains("letmutstarted=started;"));
+    assert!(
+        flat.contains("fnmust<T:::be_wasm_ops::ZeroesOnDrop>(){}let_=must::<Password>;"),
+        "the secret's type is checked to zero itself"
+    );
     assert!(
         flat.contains("#[derive(Debug,::serde::Serialize,::serde::Deserialize)]pubstructLogin"),
         "a record holding a secret is neither copied nor compared"
@@ -61,5 +65,6 @@ fn only_a_call_taking_a_secret_zeroes_its_arguments() {
         .expect("it generates")
         .to_string();
     assert!(!generated.contains("scrub"));
+    assert!(!generated.contains("ZeroesOnDrop"));
     assert!(!generated.contains("let mut started"));
 }

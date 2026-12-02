@@ -614,7 +614,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
         refusals.push(refused_op);
         accepted.push(quote!(__args::#constant));
         let secret = method.params.iter().any(|param| param.secret);
-        let scrub = secret.then(|| quote!(::be_wasm_ops::scrub(&mut started.args);));
+        let scrub = secret.then(|| quote!(started.scrub_args();));
         // A secret's type zeroes itself when dropped, which the compiler checks.
         let zeroes = method.params.iter().filter(|param| param.secret).map(|param| {
             let ty = &param.ty;
@@ -629,7 +629,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
         let parent = needs_parent.then(|| {
             quote! {
                 let ::core::option::Option::Some(__parent) = started.parent else {
-                    ::be_wasm_ops::scrub(&mut started.args);
+                    started.scrub_args();
                     connection.complete(
                         op,
                         ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
@@ -644,7 +644,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                 #parent
                 let decoded = ::be_wasm_ops::decode::<
                     ::be_wasm_ops::wire::Decoded<#schema, __args::#args>,
-                >(&started.args)
+                >(started.args())
                 .map(|decoded| decoded.0);
                 #scrub
                 match decoded {
@@ -652,7 +652,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                         Call::#case { #(#this_value,)* #answer_value, #(#names: #bound,)* }
                     }
                     ::core::option::Option::None => {
-                        ::be_wasm_ops::scrub(&mut started.args);
+                        started.scrub_args();
                         connection.complete(
                             op,
                             ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
@@ -737,7 +737,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                 ::core::option::Option::Some(match started.method {
                     #(#arms)*
                     _ => {
-                        ::be_wasm_ops::scrub(&mut started.args);
+                        started.scrub_args();
                         connection.complete(
                             op,
                             ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
@@ -781,12 +781,12 @@ fn decoding(method: &Method, body: TokenStream) -> TokenStream {
         .params
         .iter()
         .any(|param| param.secret)
-        .then(|| quote!(::be_wasm_ops::scrub(&mut started.args);));
+        .then(|| quote!(started.scrub_args();));
     quote! {
         __args::#constant => ::core::option::Option::Some({
             let decoded = ::be_wasm_ops::decode::<
                 ::be_wasm_ops::wire::Decoded<::be_wasm_ops::wire::Schema, __args::#args>,
-            >(&started.args)
+            >(started.args())
             .map(|decoded| decoded.0);
             #scrub
             match decoded {

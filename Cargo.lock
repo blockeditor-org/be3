@@ -3534,7 +3534,6 @@ dependencies = [
  "be-wasm-pure-wasi",
  "getrandom 0.3.4",
  "libc",
- "postcard",
  "rustc-demangle",
  "serde",
  "uuid",

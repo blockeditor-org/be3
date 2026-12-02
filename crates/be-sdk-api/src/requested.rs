@@ -16,7 +16,7 @@ use crate::{
 
 fn args<A: serde::de::DeserializeOwned>(started: &Started, method: MethodId) -> Option<A> {
     (started.method == method)
-        .then(|| decode(&started.args))
+        .then(|| decode(started.args()))
         .flatten()
 }
 

@@ -156,12 +156,12 @@ fn host_call<W: be_sdk_api::Watched, A: serde::Serialize>(
 ) -> bool {
     instances.published_call(
         INSTANCE,
-        be_sdk_api::ops::Started {
-            op: next_op(),
-            parent: None,
-            method: be_sdk_api::ops::method_id(&format!("{}#{function}", W::INTERFACE)),
-            args: be_sdk_api::ops::encode(args),
-        },
+        be_sdk_api::ops::Started::new(
+            next_op(),
+            None,
+            be_sdk_api::ops::method_id(&format!("{}#{function}", W::INTERFACE)),
+            be_sdk_api::ops::encode(args),
+        ),
     )
 }
 

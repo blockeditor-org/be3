@@ -107,7 +107,8 @@ impl Side {
     }
 }
 
-#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+/// A frame on the wire. It is not cloned: a `Start`'s arguments may hold a secret.
+#[derive(Deserialize, Eq, PartialEq, Serialize)]
 pub enum Frame {
     Start {
         op: OpId,
@@ -301,6 +302,12 @@ pub fn encode_frame<T: Serialize>(message: &T) -> Vec<u8> {
 }
 
 pub fn decode_frame<T: DeserializeOwned>(frame: &[u8]) -> Result<T, FrameError> {
+    postcard::from_bytes(frame_payload(frame)?)
+        .map_err(|error| FrameError::Malformed(error.to_string()))
+}
+
+/// What follows a frame's length, checked against it.
+fn frame_payload(frame: &[u8]) -> Result<&[u8], FrameError> {
     let Some((length, payload)) = frame.split_first_chunk::<4>() else {
         return Err(FrameError::Truncated {
             expected: 4,
@@ -314,7 +321,76 @@ pub fn decode_frame<T: DeserializeOwned>(frame: &[u8]) -> Result<T, FrameError> 
             available: frame.len(),
         });
     }
-    postcard::from_bytes(payload).map_err(|error| FrameError::Malformed(error.to_string()))
+    Ok(payload)
+}
+
+/// What a `Frame` says before what it carries (a `Start`'s arguments, a `Yield`'s item, a
+/// `Complete`'s outcome), read without copying that: to route or tell apart a frame that may
+/// carry a secret, or a large value, without a second copy of it.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum FrameHead {
+    Start {
+        op: OpId,
+        parent: Option<OpId>,
+        method: MethodId,
+    },
+    Yield {
+        op: OpId,
+    },
+    Complete {
+        op: OpId,
+    },
+    Cancel {
+        op: OpId,
+    },
+    Credit {
+        op: OpId,
+    },
+}
+
+impl FrameHead {
+    /// What `frame` says before what it carries.
+    pub fn of(frame: &[u8]) -> Result<Self, FrameError> {
+        Self::split(frame).map(|(head, _)| head)
+    }
+
+    /// The op the frame is of.
+    pub fn op(self) -> OpId {
+        match self {
+            Self::Start { op, .. }
+            | Self::Yield { op }
+            | Self::Complete { op }
+            | Self::Cancel { op }
+            | Self::Credit { op } => op,
+        }
+    }
+
+    /// The head and the encoded rest of `frame`'s payload.
+    fn split(frame: &[u8]) -> Result<(Self, &[u8]), FrameError> {
+        postcard::take_from_bytes::<Self>(frame_payload(frame)?)
+            .map_err(|error| FrameError::Malformed(error.to_string()))
+    }
+}
+
+/// The `Start` frame `frame` started with no parent: a new frame, its arguments copied straight
+/// across, never decoded. The caller zeroes `frame` once it is done with it, as the arguments
+/// may hold a secret.
+pub fn unparented_start(frame: &[u8]) -> Result<Vec<u8>, FrameError> {
+    let (FrameHead::Start { op, method, .. }, rest) = FrameHead::split(frame)? else {
+        return Err(FrameError::Malformed("not a start".into()));
+    };
+    let head = postcard::to_stdvec(&FrameHead::Start {
+        op,
+        parent: None,
+        method,
+    })
+    .expect("a frame's head always encodes");
+    let length = head.len() + rest.len();
+    let mut unparented = Vec::with_capacity(4 + length);
+    unparented.extend_from_slice(&(length as u32).to_be_bytes());
+    unparented.extend_from_slice(&head);
+    unparented.extend_from_slice(rest);
+    Ok(unparented)
 }
 
 /// A call the other side started. It is not cloned, and its arguments are zeroed when it is
@@ -324,7 +400,29 @@ pub struct Started {
     pub op: OpId,
     pub parent: Option<OpId>,
     pub method: MethodId,
-    pub args: Vec<u8>,
+    /// Private, so they are read in place and never taken out from under its `Drop`.
+    args: Vec<u8>,
+}
+
+impl Started {
+    pub fn new(op: OpId, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> Self {
+        Self {
+            op,
+            parent,
+            method,
+            args,
+        }
+    }
+
+    /// Its arguments, encoded.
+    pub fn args(&self) -> &[u8] {
+        &self.args
+    }
+
+    /// Zeroes its arguments, once they are decoded or the call refused: they may hold a secret.
+    pub fn scrub_args(&mut self) {
+        scrub(&mut self.args);
+    }
 }
 
 /// Its arguments shown by their length alone: they may hold a secret.
