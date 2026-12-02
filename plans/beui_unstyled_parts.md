@@ -37,8 +37,9 @@ face. The rest still draw from parameters.
   - a roving-focus `Toolbar` around `arrow_focus`;
   - a sheet's room from its stops and its grip's measured height;
   - the minimum hit size of an icon-only button.
-- Navigation models for menus, list boxes and trees are public, and `MenuList` is public, so a
-  face can lay items out other than as rows in a panel.
+- `MenuList` is public, so a face can lay items out other than as rows in a panel. Trees, tile
+  grids and list boxes share one collection model with interchangeable arrangements
+  (plans/beui_collections.md).
 - One suffix and one prop name per concept, and `lib.rs`'s 63 flat modules grouped into behaviour
   primitives and widgets.
 - `guides/beui/components.md`'s unstyled sections describe parts.
