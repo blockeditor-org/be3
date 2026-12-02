@@ -209,6 +209,12 @@ impl Outcome {
         Outcome::Ok(encode(value))
     }
 
+    /// `value` as the answer of a call whose answers travel as `S` encodes them, as its
+    /// `Reply<T, S>` would send it.
+    pub fn returned_as<S: wire::Encode<T>, T>(value: &T) -> Self {
+        Outcome::Ok(wire::encode::<S, T>(value))
+    }
+
     pub fn decode<T: DeserializeOwned>(self) -> Result<T, OpError> {
         match self {
             Outcome::Ok(bytes) => decode(&bytes).ok_or(OpError::Unsupported),
