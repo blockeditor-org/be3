@@ -29,6 +29,28 @@ const SURFACE_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMEN
 
 static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+/// Numbers every present of every surface, so a host tells whether it saw the one before.
+static PRESENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// A part of a canvas, in its pixels from its top left (be3:gpu's `canvas-rect`).
+pub use be_wasm_gpu_abi::host::CanvasRect;
+
+/// What a surface showed when it was last presented.
+#[derive(Clone, Debug)]
+pub struct Presentation {
+    /// The texture it showed, and its generation, which changes whenever it shows another.
+    pub texture: wgpu::Texture,
+    pub generation: u64,
+    /// The canvas's size: the part of the texture, from its top left, the frame painted. The
+    /// texture is larger when the gpu grows (`Gpu::growing`).
+    pub canvas: (u32, u32),
+    /// This present's number, and the number of the surface's present before it, if it had one.
+    pub serial: u64,
+    pub previous: Option<u64>,
+    /// What of the canvas differs from what the present before showed, or None for all of it.
+    pub changed: Option<Vec<CanvasRect>>,
+}
+
 pub type Imports = Arc<Mutex<HashMap<u64, wgpu::Texture>>>;
 
 pub struct Gpu {
@@ -57,12 +79,9 @@ pub struct Gpu {
     surfaces: HashMap<u32, Surface>,
     imports: Imports,
     presented: Vec<u32>,
-    /// The texture each surface showed when the app last presented it, and its generation:
-    /// what its host draws, whatever the app configured since.
-    last_presented: HashMap<u32, (wgpu::Texture, u64)>,
-    /// The canvas size each surface had when the app last presented it: the part of its
-    /// texture, from the top left, that the frame painted (`presented_size`).
-    presented_sizes: HashMap<u32, (u32, u32)>,
+    /// What each surface showed when the app last presented it: what its host draws, whatever
+    /// the app configured since.
+    last_presented: HashMap<u32, Presentation>,
     /// Whether a canvas resized within its textures keeps them (`growing`).
     grows: bool,
     /// How many surface textures were made, for tests that count them.
@@ -185,7 +204,6 @@ impl Gpu {
             imports: Imports::default(),
             presented: Vec::new(),
             last_presented: HashMap::default(),
-            presented_sizes: HashMap::default(),
             grows: false,
             textures_made: 0,
             released: Vec::new(),
@@ -231,7 +249,7 @@ impl Gpu {
     /// Lets a canvas resized within its textures keep them, its textures made in steps larger
     /// than it, and given up only when it outgrows them or shrinks below half of them both
     /// ways: what the app paints then is the canvas's part of the texture, from its top left,
-    /// which `presented_size` tells the host to show. A dock's pane springing between sizes
+    /// which `Presentation::canvas` tells the host to show. A dock's pane springing between sizes
     /// made two textures a frame, and a whole repaint, without it. be-wasm-host's native
     /// hosts grow; the web's gpu shim does not, since it copies each presented texture whole
     /// into a canvas the page shows.
@@ -322,7 +340,6 @@ impl Gpu {
         if self.surfaces.remove(&surface).is_some() {
             self.presented.retain(|presented| *presented != surface);
             self.last_presented.remove(&surface);
-            self.presented_sizes.remove(&surface);
             self.released.push(surface);
         }
     }
@@ -337,18 +354,10 @@ impl Gpu {
         Some((texture, *generation))
     }
 
-    /// The texture `surface` showed when it was last presented, and its generation: a surface
-    /// configured afresh since (a new size) still shows it until it is presented again.
-    pub fn presented_surface(&self, surface: u32) -> Option<(&wgpu::Texture, u64)> {
-        let (texture, generation) = self.last_presented.get(&surface)?;
-        Some((texture, *generation))
-    }
-
-    /// The canvas size `surface` had when it was last presented: the part of its presented
-    /// texture, from the top left, that the frame painted, all of it unless the gpu grows
-    /// (`growing`).
-    pub fn presented_size(&self, surface: u32) -> Option<(u32, u32)> {
-        self.presented_sizes.get(&surface).copied()
+    /// What `surface` showed when it was last presented: a surface configured afresh since (a
+    /// new size) still shows it until it is presented again.
+    pub fn presented_surface(&self, surface: u32) -> Option<&Presentation> {
+        self.last_presented.get(&surface)
     }
 
     /// The surfaces presented since the last call, each as it is now shown.

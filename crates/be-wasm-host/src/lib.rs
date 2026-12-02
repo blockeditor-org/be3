@@ -861,15 +861,15 @@ impl App {
     /// What `surface` last presented, as a host draws it.
     pub fn presented_surface(&self, surface: u32) -> Option<PresentedTexture> {
         let state = self.state();
-        let gpu = state.device.ready()?;
-        let (texture, generation) = gpu.presented_surface(surface)?;
+        let shown = state.device.ready()?.presented_surface(surface)?;
         Some(PresentedTexture {
             surface,
-            size: gpu
-                .presented_size(surface)
-                .unwrap_or((texture.width(), texture.height())),
-            texture: texture.clone(),
-            generation,
+            texture: shown.texture.clone(),
+            generation: shown.generation,
+            size: shown.canvas,
+            serial: shown.serial,
+            previous: shown.previous,
+            changed: shown.changed.clone(),
         })
     }
 
@@ -943,13 +943,18 @@ impl Call {
 /// app shows another texture, and the size of its canvas when presented: the part of the
 /// texture, from its top left, the frame painted. The texture may be larger (the host's gpu
 /// grows its textures in steps, `be_wasm_gpu_host::Gpu::growing`), so a host shows only that
-/// part, and `size` is the painted size.
+/// part, and `size` is the painted size. `serial` numbers the present and `previous` the
+/// surface's present before it: a host that drew `previous` draws again only what `changed`
+/// names (None for all of it), and one that drew an older present draws it whole.
 #[derive(Clone)]
 pub struct PresentedTexture {
     pub surface: u32,
     pub texture: wgpu::Texture,
     pub generation: u64,
     pub size: (u32, u32),
+    pub serial: u64,
+    pub previous: Option<u64>,
+    pub changed: Option<Vec<be_wasm_gpu_host::CanvasRect>>,
 }
 
 impl PresentedTexture {

@@ -28,7 +28,7 @@ fn a_canvas_configured_or_resized_again_is_shown_as_it_is_now() {
     let (pixel, own) = shown(&mut gpu, context, GRAY);
     assert!(near(pixel, [51, 51, 51, 255]), "{pixel:?}");
     assert!(!own);
-    let (texture, _) = gpu.presented_surface(0).unwrap();
+    let texture = &gpu.presented_surface(0).unwrap().texture;
     assert_eq!(
         (texture.width(), texture.height()),
         (8, 2),

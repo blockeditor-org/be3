@@ -7,7 +7,7 @@ use be_wasm_gpu_abi::webgpu::webgpu as web;
 use be_wasm_gpu_convert::Convert;
 
 use super::{Canvas, Failure, Kind};
-use crate::{Gpu, SURFACE_USAGE};
+use crate::{CanvasRect, Gpu, SURFACE_USAGE};
 
 impl Gpu {
     fn context_surface(&self, context: u32) -> Option<u32> {
@@ -252,7 +252,7 @@ impl Host for Gpu {
         self.remake(context.0);
     }
 
-    fn present(&mut self, context: web::GpuCanvasContext) {
+    fn present(&mut self, context: web::GpuCanvasContext, changed: Option<Vec<CanvasRect>>) {
         let Some(surface) = self.context_surface(context.0) else {
             return;
         };
@@ -267,8 +267,20 @@ impl Host for Gpu {
             if !target.shown.is_empty() && !self.looking.contains(&surface) {
                 self.looking.push(surface);
             }
-            self.last_presented.insert(surface, target.shown().clone());
-            self.presented_sizes.insert(surface, target.canvas);
+            let (texture, generation) = target.shown().clone();
+            let previous = self.last_presented.get(&surface).map(|last| last.serial);
+            let serial = crate::PRESENTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.last_presented.insert(
+                surface,
+                crate::Presentation {
+                    texture,
+                    generation,
+                    canvas: target.canvas,
+                    serial,
+                    previous,
+                    changed,
+                },
+            );
         }
         self.presented.push(surface);
     }

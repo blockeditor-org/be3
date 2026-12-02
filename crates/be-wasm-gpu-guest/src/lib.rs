@@ -220,8 +220,22 @@ pub fn surface_age(surface: u32) -> u32 {
     with_surface(surface, |context| host::age(context))
 }
 
-pub fn present_surface(surface: u32) {
-    with_surface(surface, |context| host::present(context));
+/// Shows what was drawn into `surface`'s texture. `changed` is what of its canvas differs from
+/// what the last present showed, as `[x, y, width, height]` in its pixels, or None for all of
+/// it: its host redraws only that much of where it shows the surface.
+pub fn present_surface(surface: u32, changed: Option<&[[u32; 4]]>) {
+    let changed = changed.map(|rects| {
+        rects
+            .iter()
+            .map(|&[x, y, width, height]| be_wasm_gpu_abi::host::CanvasRect {
+                x,
+                y,
+                width,
+                height,
+            })
+            .collect::<Vec<_>>()
+    });
+    with_surface(surface, |context| host::present(context, &changed));
 }
 
 /// Lets the host forget `surface`.

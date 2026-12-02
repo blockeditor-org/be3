@@ -618,7 +618,7 @@ impl OwnRenderer {
             &view,
             (texture.width(), texture.height()),
         );
-        surface.present();
+        surface.present(renderer.scissors());
         Ok(())
     }
 }
