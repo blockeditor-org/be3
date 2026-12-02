@@ -167,8 +167,10 @@ function guestForward(name, values) {
     };
     try {
         spec.forEach((kind, index) => {
+            // Read only where the spec says they are: a 64-bit argument arrives as a BigInt.
+            if (kind === "v" || kind === "len" || kind === "at") return;
             const pointer = values[index] >>> 0;
-            const length = values[index + 1] >>> 0;
+            const length = kind === "in" || kind === "out" ? values[index + 1] >>> 0 : 0;
             if (kind === "in") {
                 sent[index] = take(length, ENAMETOOLONG);
                 window.set(bytes(pointer, length), sent[index]);
