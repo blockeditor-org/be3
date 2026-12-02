@@ -531,4 +531,3 @@ pub fn escape_layer() -> Option<NodeId> {
         None => None,
     }
 }
-

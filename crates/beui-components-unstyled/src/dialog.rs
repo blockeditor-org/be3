@@ -627,19 +627,16 @@ pub fn Dialog(
         false => Color::TRANSPARENT,
     });
     let shown = create_memo(move || as_window.get());
-    let leveled = create_memo(move || level.get());
-    let window = NodeRef::new();
     view! {
         <List spacing=0.0>
             <Window
-                @node_ref=&window
                 size={OPENED_AT}
                 fit={fits}
                 own_window={own_window}
                 anchor={anchor}
                 blocks=true
                 scrim={dims}
-                level={leveled}
+                level
                 pointer={pointer}
                 beak={beak}
                 open={shown}

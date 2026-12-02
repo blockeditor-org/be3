@@ -93,24 +93,6 @@ pub fn Window(
 ) -> NodeId {
     let id = id.unwrap_or_else(WindowId::next);
     let layer = NodeRef::new();
-    let asked_open = open.clone();
-    let LayerReports {
-        on_escape,
-        on_press_outside,
-        on_closed_with_parent,
-    } = use_layer(
-        LayerSpec {
-            open: create_memo(move || asked_open.get()),
-            policy: create_memo(move || match blocks.get() {
-                true => LayerPolicy::BlocksAll,
-                false => LayerPolicy::Pass,
-            }),
-            level: create_memo(move || level.get()),
-            dismissable: create_memo(|| true),
-            on_dismiss,
-        },
-        layer,
-    );
     // Only a window that can block has a cover beside its content.
     let may_block = !matches!(blocks, Prop::Static(false));
     let popup = role.clone();
@@ -223,6 +205,25 @@ pub fn Window(
                 (false, _) => InertBelow::Nothing,
             },
         );
+    // On the layer stack as what its blocking is: modal to its owner alone while it hangs from
+    // one, to everything without one, and passing input around it otherwise (a window of its
+    // own blocks through its cover). An owner built after the window changes this as it
+    // arrives, which moves the layers' revision the stack follows.
+    let asked_open = open.clone();
+    let LayerReports {
+        on_escape,
+        on_press_outside,
+        on_closed_with_parent,
+    } = use_layer(
+        LayerSpec {
+            open: create_memo(move || asked_open.get()),
+            policy: create_memo(move || LayerPolicy::of(policy.get(), true)),
+            level: create_memo(move || level.get()),
+            dismissable: create_memo(|| true),
+            on_dismiss,
+        },
+        layer,
+    );
     let blocking = blocks;
     let dimming = scrim;
     let dims = create_memo(move || match blocking.get() && !hosted.get() {

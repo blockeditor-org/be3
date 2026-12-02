@@ -207,10 +207,8 @@ pub fn CommandPalette(
         })
     };
     let shown = create_memo(move || open.get());
-    let window = NodeRef::new();
     view! {
         <Window
-            @node_ref=&window
             size=Vec2::ZERO
             own_window=false
             anchor={Some(WindowAnchor::Top)}
