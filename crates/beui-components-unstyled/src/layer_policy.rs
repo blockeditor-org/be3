@@ -1,6 +1,9 @@
 //! Which open layer an Escape, a back gesture or a press outside goes to: the policy of the
-//! layer stack, as plain logic over what the core reports of its layers. The core keeps the
-//! mechanisms (stacking, inertness, focus containment) and reports; this decides.
+//! layer stack, as plain logic. Unstyled's `layer_stack` calls `targets` itself, over its own
+//! record of the layers it opened (their policy, whether they may close, its back handlers)
+//! joined with the core's facts (`beui::layers::open_layers`, `layer_containing`). The core
+//! keeps the mechanisms (stacking, inertness, focus containment), reports what happened and
+//! never calls this.
 
 use beui_view::types::InertBelow;
 
@@ -42,8 +45,9 @@ impl LayerPolicy {
     }
 }
 
-/// What the core reports of one open layer, in stacking order: index 0 is the base layer (the
-/// window's own content), and each later one sits above those before it.
+/// One open layer as the layer stack sees it, in stacking order: index 0 is the base layer (the
+/// window's own content), and each later one sits above those before it. `parent` comes from
+/// the core's facts; the rest is the layer stack's own record.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct LayerFacts {
     /// The layer it was opened from (a submenu's menu), whose Escape it passes on to.
@@ -52,12 +56,12 @@ pub struct LayerFacts {
     /// Whether it may be asked to close: a layer that is not stays open on Escape, back and a
     /// press outside, and lets Escape go on to its parent.
     pub dismissable: bool,
-    /// The innermost enabled back handler in it (`BackHandler`), which a back gesture and a
-    /// dismissal reach before the layer itself.
+    /// The innermost enabled back handler the layer stack holds in it (`on_back`), which a
+    /// back gesture and a dismissal reach before the layer itself.
     pub back_handler: Option<u64>,
 }
 
-/// What happened, as the core reports it.
+/// What happened, from a core report (or, for `Asked`, from `dismiss_layer`).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum LayerEvent {
     /// Escape was pressed, `from` the layer the focus is in (or that takes the keyboard).
@@ -66,7 +70,7 @@ pub enum LayerEvent {
     Back,
     /// A press landed outside these open layers, each of which hears it.
     PressOutside { layers: Vec<usize> },
-    /// Something asked this layer to close (`TreeNode::dismiss_overlay`).
+    /// Something asked this layer to close (`dismiss_layer`).
     Asked { layer: usize },
 }
 

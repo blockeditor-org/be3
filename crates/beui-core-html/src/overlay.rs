@@ -750,7 +750,8 @@ mod web {
     }
 
     /// Escape reported to the topmost layer the focus is in, or to the page's layer listener
-    /// while the focus is in none; whether whoever heard it took it.
+    /// while the focus is in none; whether the key is spent: whoever heard it took it, or the
+    /// layer is a `<dialog>` shown modal, whose `cancel` would report the same Escape again.
     fn report_escape(key: &web_sys::KeyboardEvent) -> bool {
         let target = key
             .target()
@@ -760,7 +761,7 @@ mod web {
                 .is_some_and(|dialog| within(&dialog, target.as_ref()))
         });
         match holding {
-            Some(layer) => layer.report_escape(),
+            Some(layer) => layer.report_escape() || shown_modal(&layer),
             None => crate::back::report(beui_types::LayerReport::Escape).unwrap_or(false),
         }
     }
