@@ -263,10 +263,12 @@ interface types {
         /// `view-size`.
         fit: bool,
         /// For an editor that pans and zooms through its host's camera, the
-        /// part of its world the view shows and at what scale, which it lays
-        /// the view out against: on the request of the view holding its
-        /// content, so the view and the frame content it is drawn in come in
-        /// one call. `none` where the host keeps no camera of it.
+        /// part of its world it shows and at what scale, which it lays its
+        /// views out against: on its views' requests, so the view and the
+        /// frame content it is drawn in come in one call. Every request of
+        /// one editor carries the same; of two that differ the first wins.
+        /// `none` where the host keeps no camera of it, and after a view,
+        /// `none` keeps the last one.
         view-frame: option<view-frame>,
     }
 
