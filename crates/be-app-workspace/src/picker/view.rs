@@ -1,4 +1,4 @@
-use beui::unstyled::on_back;
+use beui::styled::on_back;
 use be_sdk_beui::beui::icons::{
     ICON_ARROW_LEFT, ICON_BLOCKS, ICON_CHEVRON_RIGHT, ICON_FILE_UP, ICON_FOLDER, ICON_INBOX,
     ICON_LAYOUT_TEMPLATE, ICON_LINK, ICON_SEARCH,
@@ -8,7 +8,7 @@ use be_sdk_beui::beui::styled::*;
 use beui::Overflow;
 
 use be_sdk_beui::be_sdk_ui::TemplateEntry;
-use be_sdk_beui::beui::unstyled::LayerPolicy;
+use be_sdk_beui::beui::styled::LayerPolicy;
 use be_sdk_beui::beui::{
     BackGesture, Color, Color32, Dismiss, NodeId, OverlayAnchor, Placement, Pos2,
     TextAlign, Vec2,
@@ -168,7 +168,7 @@ fn PickerCard(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
         };
     }
     view! {
-        <beui::unstyled::Overlay
+        <beui::styled::Overlay
             anchor={OverlayAnchor::Point(Pos2::ZERO)}
             placement=Placement::Fill
             policy=LayerPolicy::BlocksAll
@@ -182,7 +182,7 @@ fn PickerCard(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
             <Frame fill=ColorRole::Surface>
                 <PickerSurface picker />
             </Frame>
-        </beui::unstyled::Overlay>
+        </beui::styled::Overlay>
     }
 }
 
@@ -938,7 +938,7 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
         };
     }
     view! {
-        <beui::unstyled::Overlay
+        <beui::styled::Overlay
             anchor={OverlayAnchor::Point(Pos2::ZERO)}
             placement=Placement::At
             policy=LayerPolicy::BlocksAll
@@ -965,6 +965,6 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
                     <Text style=TextStyle::CAPTION color={color}>{text}</Text>
                 </DialogBody>
             </Frame>
-        </beui::unstyled::Overlay>
+        </beui::styled::Overlay>
     }
 }

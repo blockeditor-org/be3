@@ -1,6 +1,7 @@
 use super::*;
 use beui_core::program::SafeArea;
-use beui_host::{Window, WindowHandle};
+use beui_host::WindowHandle;
+use beui_host::styled::Window;
 use beui_host::{WindowId, WindowReport};
 use beui_runner::renderer::{Loaded, Renderer};
 use beui_runner::{Launch, RunOptions, Runner};

@@ -752,7 +752,7 @@ pub(crate) fn PresentingSurface() -> NodeId {
     let overlay = NodeRef::new();
     stop_on_escape(overlay);
     view! {
-        <beui::unstyled::Overlay
+        <beui::styled::Overlay
             @node_ref=&overlay
             anchor=OverlayAnchor::Point(Pos2::ZERO)
             placement=Placement::Fill
@@ -794,7 +794,7 @@ pub(crate) fn PresentingSurface() -> NodeId {
                 }</Dynamic>
             </Layers>
             </beui::primitives::Backdrop>
-        </beui::unstyled::Overlay>
+        </beui::styled::Overlay>
     }
 }
 
@@ -963,9 +963,9 @@ fn stop_on_escape(overlay: NodeRef) {
             let Some(overlay) = overlay.try_get() else {
                 return false;
             };
-            let reaches = beui::unstyled::escape_layer() == Some(overlay);
+            let reaches = beui::styled::escape_layer() == Some(overlay);
             if reaches {
-                beui::unstyled::dismiss_layer(overlay, Dismiss::Escape);
+                beui::styled::dismiss_layer(overlay, Dismiss::Escape);
             }
             reaches
         },

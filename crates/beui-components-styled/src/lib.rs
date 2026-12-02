@@ -100,6 +100,7 @@ pub use beui_view::primitives::{
     Break, Canvas, CanvasItem, Drawing, GridCell, Interactive, KeepAlive, Kept, Layer, Layers,
     ListItem, Offset, Portal, SystemBars, TextChild, TextItem, VirtualList,
 };
+pub use beui_components_unstyled::{LayerPolicy, dismiss_layer, escape_layer, on_back};
 pub use beui_components_unstyled::{Modality, Overlay, use_modal};
 pub use beui_components_unstyled::Window;
 pub use beui_view::window::{WindowHandle, opens_windows, use_window};
