@@ -2869,7 +2869,15 @@ Each step lands on its own.
                  and drew with that, so what the workspace placed answering the tap showed in that
                  frame or the next by how soon its app answered on its thread. It settles them again
                  once those frames came (be-root's `session_frame`), as be-host lays out again with
-                 its apps' answers in the frame they answer: 0 of 50. The test runs under the root.
+                 its apps' answers in the frame they answer: 0 of 50. On beui-layers the recording
+                 under the root shows the text's caret too, and then varies again (24 of 50, 13 of
+                 18): the caret shows in the third frame or the fourth. Logged, the text app's
+                 frames still come after the root's frame ended while one of its frames is in
+                 flight, kept for the next frame under `present late`, so which frame shows them
+                 depends on when they come. The lead: a step the app wakes itself for straight
+                 after one on the host's frames counts as in flight only once `Worker::poll` has
+                 seen the wake (`carrying`), so the stopped clock's settle can start a frame
+                 between the two. The test is back on be-host's own UI until that is found.
                  Left:
                  `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
                  holds the text app now, but the keyboard its Ctrl+Shift+Tab hands One's view
