@@ -2504,7 +2504,6 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Forgets `block` as one the search indexer let go: it was read, or is no longer indexed.
     pub fn forget_let_go(&self, block: Uuid) -> Result<(), ClientError> {
-        self.forget_held_histories([block]);
         Ok(self.refs.forget_let_go(block)?)
     }
 

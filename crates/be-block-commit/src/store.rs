@@ -11,14 +11,15 @@ use crate::{Commit, CommitId};
 /// retention runs.
 pub struct CommitStore<S> {
     vault: Vault<S>,
-    /// The commits read or written last, decoded: a commit never changes under its id, and
+    /// The commits read last, decoded: a commit never changes under its id, and
     /// every walk of a block's history (its version history, each listed again as the block
     /// changes) read and decrypted each commit from the vault, so a block's history cost every
     /// keystroke more as it grew.
     decoded: Mutex<Decoded>,
 }
 
-/// Decoded commits of at most `DECODED_BYTES` in all (`decoded_size`), the oldest let go first.
+/// Decoded commits of at most `DECODED_BYTES` in all, each counted by its encoded size, the
+/// oldest let go first.
 #[derive(Default)]
 struct Decoded {
     commits: HashMap<CommitId, (Commit, usize)>,
@@ -33,25 +34,14 @@ const DECODED_BYTES: usize = 32 << 20;
 /// The largest commit kept decoded: one larger is read from the vault each time.
 const DECODED_COMMIT_BYTES: usize = 256 << 10;
 
-/// About how much memory `commit` takes decoded.
-fn decoded_size(commit: &Commit) -> usize {
-    let kind = match &commit.kind {
-        crate::CommitKind::Bookmark(name) | crate::CommitKind::Snapshot(name) => name.len(),
-        _ => 0,
-    };
-    std::mem::size_of::<Commit>()
-        + commit.parents.len() * std::mem::size_of::<CommitId>()
-        + commit.references.len() * std::mem::size_of::<Uuid>()
-        + commit.metadata.len()
-        + kind
-}
-
 impl Decoded {
-    fn keep(&mut self, id: CommitId, commit: &Commit) {
-        let size = decoded_size(commit);
+    /// Keeps `commit`, `size` bytes encoded, which (with the struct itself) stands for what it
+    /// takes decoded.
+    fn keep(&mut self, id: CommitId, commit: &Commit, size: usize) {
         if size > DECODED_COMMIT_BYTES || self.commits.contains_key(&id) {
             return;
         }
+        let size = size + std::mem::size_of::<Commit>();
         self.commits.insert(id, (commit.clone(), size));
         self.order.push_back(id);
         self.bytes += size;
@@ -90,9 +80,8 @@ impl<S: ObjectStore> CommitStore<S> {
     }
 
     pub fn put(&self, key: Uuid, commit: &Commit) -> Result<CommitId, StoreError> {
-        let id = CommitId::from_hash(self.vault.put_value(key, commit)?);
-        self.decoded().keep(id, commit);
-        Ok(id)
+        // Kept decoded once first read, when its encoded size is known.
+        Ok(CommitId::from_hash(self.vault.put_value(key, commit)?))
     }
 
     /// Commit `id`, which the vault must hold: decoded once, then kept (`decoded`) while the
@@ -101,7 +90,7 @@ impl<S: ObjectStore> CommitStore<S> {
         match self.try_get(id)? {
             Some(commit) => Ok(commit),
             // The vault's own error for what it does not hold.
-            None => self.vault.get_value(id.hash()),
+            None => Ok(self.vault.get_value(id.hash())?.0),
         }
     }
 
@@ -120,8 +109,8 @@ impl<S: ObjectStore> CommitStore<S> {
         if let Some(commit) = kept {
             return Ok(Some(commit));
         }
-        let commit: Commit = self.vault.get_value(id.hash())?;
-        self.decoded().keep(id, &commit);
+        let (commit, size): (Commit, _) = self.vault.get_value(id.hash())?;
+        self.decoded().keep(id, &commit, size);
         Ok(Some(commit))
     }
 
