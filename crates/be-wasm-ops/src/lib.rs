@@ -523,6 +523,16 @@ impl Connection {
         std::mem::take(&mut self.outbound)
     }
 
+    /// How many frames wait to go out, counting an abandoned op's completion as one.
+    pub fn outbound_len(&self) -> usize {
+        self.outbound.len()
+            + self
+                .abandoned
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .len()
+    }
+
     pub fn has_outbound(&self) -> bool {
         !self.outbound.is_empty()
             || !self

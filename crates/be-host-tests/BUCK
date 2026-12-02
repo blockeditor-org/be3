@@ -86,6 +86,7 @@ APPS = {
     "a_window_over_a_tab_docked_on_the_desktop_draws_above_it": ["desktop"],
     "an_active_child_pans_in_the_frame_its_canvas_pans": ["infinite-canvas", "example-pan-zoom"],
     "an_edit_made_offline_reads_as_kept_on_the_device_and_syncs_without_an_error": ["text"],
+    "an_idle_text_steps_the_root_once_a_frame": ["text"],
     "an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened": ["text"],
     "an_offline_device_says_a_block_it_never_opened_is_not_on_it_yet": ["text"],
     "an_offline_device_that_never_opened_my_files_is_told_it_cannot_add_to_it": ["text"],

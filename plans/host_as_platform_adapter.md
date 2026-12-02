@@ -117,9 +117,12 @@ settles one echo child.
 Natively, a host frame may step the root more than once (be-host's `RootShell::frame`): what
 be-host serves after the root's frame (an answer to an app's call, frames relayed to an app)
 would otherwise wait for the next frame to reach the app, a frame per call and answer. So while
-serving left the root something to take in (`Root::owes_host_step`), be-host steps it again in
-the same host frame, with a deadline already passed so no app is waited on, up to
-`ROOT_PASSES` (3) and the frame's deadline, and shows the last pass's layer list. A keystroke
+serving sent the root something (`Root::host_sent` grew past what its frame left, such as the
+completion of a deadline it dropped once its apps answered), be-host steps it again in the
+same host frame, with a deadline already passed so no app is waited on, up to `ROOT_PASSES`
+(3) and while another pass as long as the longest so far ends before the frame's deadline, and
+shows the last pass's layer list and input method area. Typing steps it about 1.4 times a
+frame; an idle frame once (`an_idle_text_steps_the_root_once_a_frame`). A keystroke
 into a text that retitles it went from 6–7 frames to 3–5 (be-host-tests'
 `a_keystroke_into_a_text_settles_in_five_frames_or_fewer`). The page's root does not yet: its
 `Root::frame` answers once, asynchronously; doing the same there means stepping it again from

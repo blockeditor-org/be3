@@ -550,11 +550,13 @@ impl Root {
         }
     }
 
-    /// Whether what the host sent since the root's last frame (answers, relayed frames) waits
-    /// for the root to be stepped with it: be-host steps it again in the same host frame
-    /// (`RootShell::frame`), so the answer to an app's call reaches the app in the frame it asked.
-    pub fn owes_host_step(&self) -> bool {
-        self.core.owes_host_step()
+    /// How many frames wait to go to the root. Read after the root's frame and again after the
+    /// host served it, it grew by what serving sent (answers, relayed frames), which be-host
+    /// steps the root with again in the same host frame (`RootShell::frame`), so the answer to
+    /// an app's call reaches the app in the frame it asked. What the root's frame itself left
+    /// (the completion of a deadline the root dropped once its apps answered) is not counted.
+    pub fn host_sent(&self) -> usize {
+        self.core.host_sent()
     }
 
     /// What the surface `surface` of the instance the root spawned with the op `instance` shows,

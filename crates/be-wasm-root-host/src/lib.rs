@@ -919,10 +919,10 @@ impl<G: Inline> Core<G> {
         self.unstepped || !self.relaying.is_empty()
     }
 
-    /// Whether the host sent the root something since it was last stepped (a relay, an answer
-    /// to one of its calls), which a step would take in now.
-    fn owes_host_step(&self) -> bool {
-        self.owes_step() || self.connection.has_outbound()
+    /// How many frames wait to go to the root: what the host sent it since it was last stepped
+    /// (a relay, the answer to one of its calls) grows it.
+    fn host_sent(&self) -> usize {
+        self.connection.outbound_len()
     }
 
     /// How the root answered the display questions since the last call, oldest first.
