@@ -64,6 +64,24 @@ impl LayerLevel {
     }
 }
 
+/// What a core reports to its document's layer listener (`set_layer_listener`): a fact, never
+/// a decision. A core reports Escape here only while the focus is in no open layer (each
+/// layer hears its own); back always comes here. The listener says whether it took it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum LayerReport {
+    Escape,
+    Back(crate::input::BackGesture),
+}
+
+/// One open layer as a core reports its stack (`open_layers`), bottom to top: the overlay that
+/// is the layer, and the layer it hangs from (`None` for the document's own content).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct OpenLayer {
+    pub overlay: crate::NodeId,
+    pub parent: Option<crate::NodeId>,
+    pub window: WindowId,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Dismiss {
     Escape,

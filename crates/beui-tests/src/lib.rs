@@ -26,7 +26,7 @@ use beui::reactive::*;
 use beui::styled;
 use beui::{
     Align, Align2, CanvasView, Color32, Corners, Direction, Dismiss, Extent, FontId, Key, KeyPress,
-    Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides, TextCaret, TextGlyph,
+    LayerPolicy, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides, TextCaret, TextGlyph,
     TextMark, Vec2,
 };
 
@@ -132,6 +132,9 @@ pub fn Fixture(name: String) -> Root {
         },
         "portal" => view! {
             <PortalFixture />
+        },
+        "layer_reports" => view! {
+            <LayerReportsFixture />
         },
         "document_order" => view! {
             <DocumentOrderFixture />
@@ -1520,6 +1523,93 @@ fn DocumentOrderFixture() -> NodeId {
             <Text color={INK}>{report}</Text>
             <Button id="document_order.drop" label="Drop" on_click={move || shown.set(false)} />
             <Button id="document_order.sort" label="Sort" on_click={sort} />
+        </List>
+    }
+}
+
+/// What a core reports of its layers, and nothing more: a layer that hears Escape and a press
+/// outside it (with whether it fell on its trigger) as reports stays open, and the layer
+/// listener hears back and an Escape with the focus in no layer. Facts reads the open layers.
+#[component]
+fn LayerReportsFixture() -> NodeId {
+    let open = create_signal(false);
+    let heard = create_signal((0_u32, 0_u32, 0_u32, 0_u32, 0_u32));
+    let facts = create_signal(String::from("none"));
+    let anchor = NodeRef::new();
+    let inside = NodeRef::new();
+    beui::layers::set_layer_listener(Callback::new(move |report: LayerReport| {
+        heard.update(|heard| match report {
+            LayerReport::Escape => heard.3 += 1,
+            // A gesture natively starts and moves before it lands; the web lands it at once.
+            LayerReport::Back(beui::BackGesture::Invoked) => heard.4 += 1,
+            LayerReport::Back(_) => {}
+        });
+        true
+    }));
+    beui::layers::set_wants_back(true);
+    let report = create_memo(move || {
+        let (escape, outside, trigger, window, back) = heard.get();
+        format!(
+            "Heard escape {escape} outside {outside} trigger {trigger} window {window} back {back}"
+        )
+    });
+    let read_facts = move || {
+        let layers = beui::layers::open_layers();
+        let held = beui::layers::layer_containing(inside.get());
+        let holds = held.is_some() && held == layers.last().map(|layer| layer.overlay);
+        facts.set(format!(
+            "{} open, the button {} in the top one",
+            layers.len(),
+            if holds { "is" } else { "is not" }
+        ));
+    };
+    view! {
+        <List spacing=40.0>
+            <Interactive
+                @test_id="reports.open"
+                @node_ref=&anchor
+                focusable=true
+                on_click={move || open.set(true)}
+            >
+                <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
+                    <Text color={INK}>"Open"</Text>
+                </Frame>
+            </Interactive>
+            <Overlay
+                anchor={anchor}
+                placement={Placement::BELOW_START}
+                policy={LayerPolicy::Pass}
+                trigger={Some(anchor)}
+                open={open}
+                on_escape={move |()| {
+                    heard.update(|heard| heard.0 += 1);
+                    true
+                }}
+                on_press_outside={move |on_trigger: bool| {
+                    heard.update(|heard| match on_trigger {
+                        true => heard.2 += 1,
+                        false => heard.1 += 1,
+                    });
+                }}
+            >
+                <Frame fill={PAPER} padding={Sides::all(8.0)}>
+                    <List spacing=8.0>
+                        <Interactive
+                            @test_id="reports.inside"
+                            @node_ref=&inside
+                            focusable=true
+                            on_click={read_facts}
+                        >
+                            <Text color={INK}>"Facts"</Text>
+                        </Interactive>
+                        <Interactive @test_id="reports.close" on_click={move || open.set(false)}>
+                            <Text color={INK}>"Close"</Text>
+                        </Interactive>
+                    </List>
+                </Frame>
+            </Overlay>
+            <Text color={INK} @test_id="reports.away">{report}</Text>
+            <Text color={INK}>{facts}</Text>
         </List>
     }
 }

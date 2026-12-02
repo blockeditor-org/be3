@@ -71,6 +71,10 @@ pub struct Layer {
     wanted: Cell<bool>,
     dismissable: Cell<bool>,
     on_dismiss: Callback<Dismiss>,
+    /// Hears Escape while the focus is in it, and says whether it took it: a report.
+    on_escape: Cell<Callback<(), bool>>,
+    /// Hears a press outside it, and whether it fell on its trigger: a report.
+    on_press_outside: Cell<Callback<bool>>,
     inert: Cell<Option<NodeId>>,
     #[cfg(target_arch = "wasm32")]
     shown_modal: Cell<bool>,
@@ -106,6 +110,8 @@ pub fn layer(parts: Parts, pointer: Option<NodeRef>, on_dismiss: Callback<Dismis
         wanted: Cell::new(false),
         dismissable: Cell::new(true),
         on_dismiss,
+        on_escape: Cell::new(Callback::empty()),
+        on_press_outside: Cell::new(Callback::empty()),
         inert: Cell::new(None),
         #[cfg(target_arch = "wasm32")]
         shown_modal: Cell::new(false),
@@ -250,6 +256,25 @@ impl Layer {
     pub fn set_dismissable(&self, dismissable: bool) {
         self.dismissable.set(dismissable);
         crate::back::layers_changed();
+    }
+
+    pub fn set_on_escape(&self, on_escape: Callback<(), bool>) {
+        self.on_escape.set(on_escape);
+    }
+
+    pub fn set_on_press_outside(&self, on_press_outside: Callback<bool>) {
+        self.on_press_outside.set(on_press_outside);
+    }
+
+    /// Whether it hears a press outside it as a report rather than as a request to close.
+    pub fn reports_outside(&self) -> bool {
+        !self.on_press_outside.get().is_empty()
+    }
+
+    /// Escape reported to it; whether it was taken. `None` when it takes no reports.
+    pub fn report_escape(&self) -> Option<bool> {
+        let report = self.on_escape.get();
+        (!report.is_empty()).then(|| report.call(()))
     }
 
     pub fn dismisses(&self) -> bool {
@@ -649,7 +674,9 @@ mod web {
                 .and_then(NodeRef::try_get)
                 .and_then(crate::dom::element)
                 .is_some_and(|trigger| within(&trigger, target.as_ref()));
-            if !on_trigger {
+            if layer.reports_outside() {
+                layer.on_press_outside.get().call(on_trigger);
+            } else if !on_trigger {
                 layer.dismiss(Dismiss::OutsidePress);
             }
             if shown_modal(&layer) {
@@ -684,6 +711,13 @@ mod web {
         if key.key() != "Escape" || event.default_prevented() {
             return;
         }
+        if let Some(taken) = report_escape(key) {
+            if taken {
+                event.prevent_default();
+            }
+            beui_reactive::flush();
+            return;
+        }
         let top = open_layers()
             .into_iter()
             .rev()
@@ -694,6 +728,22 @@ mod web {
         event.prevent_default();
         layer.dismiss(Dismiss::Escape);
         beui_reactive::flush();
+    }
+
+    /// Escape reported to the topmost layer the focus is in, or to the page's layer listener
+    /// while the focus is in none; `None` when whoever would hear it takes no reports.
+    fn report_escape(key: &web_sys::KeyboardEvent) -> Option<bool> {
+        let target = key
+            .target()
+            .and_then(|target| target.dyn_into::<web_sys::Node>().ok());
+        let holding = open_layers().into_iter().rev().find(|layer| {
+            crate::dom::element(layer.parts.dialog)
+                .is_some_and(|dialog| within(&dialog, target.as_ref()))
+        });
+        match holding {
+            Some(layer) => layer.report_escape(),
+            None => crate::back::report(beui_types::LayerReport::Escape),
+        }
     }
 
     fn focused(event: web_sys::Event) {
@@ -767,7 +817,9 @@ mod web {
             false,
             move |event: web_sys::Event| {
                 event.prevent_default();
-                if let Some(layer) = super::find(host) {
+                if let Some(layer) = super::find(host)
+                    && layer.report_escape().is_none()
+                {
                     layer.dismiss(Dismiss::Escape);
                 }
                 beui_reactive::flush();
@@ -1016,3 +1068,54 @@ mod web {
 
 #[cfg(test)]
 mod tests;
+
+/// The open layers, bottom to top, as facts a listener decides over: each layer's parent is the
+/// open layer whose dialog holds it.
+#[cfg(target_arch = "wasm32")]
+pub fn open_layer_facts() -> Vec<beui_types::OpenLayer> {
+    let stacked = stacked();
+    stacked
+        .iter()
+        .map(|layer| {
+            let host = crate::dom::element(layer.parts.host);
+            let parent = stacked
+                .iter()
+                .filter(|other| !Rc::ptr_eq(other, layer))
+                .filter(|other| {
+                    let dialog = crate::dom::element(other.parts.dialog);
+                    matches!((&dialog, &host), (Some(dialog), Some(host)) if dialog.contains(Some(host)))
+                })
+                .last()
+                .map(|other| other.parts.host);
+            beui_types::OpenLayer {
+                overlay: layer.parts.host,
+                parent,
+                window: beui_types::WindowId::MAIN,
+            }
+        })
+        .collect()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn open_layer_facts() -> Vec<beui_types::OpenLayer> {
+    Vec::new()
+}
+
+/// The topmost open layer whose dialog holds `node`, `None` in the page itself.
+#[cfg(target_arch = "wasm32")]
+pub fn layer_containing(node: NodeId) -> Option<NodeId> {
+    let element = crate::dom::element(node)?;
+    stacked()
+        .into_iter()
+        .rev()
+        .find(|layer| {
+            crate::dom::element(layer.parts.dialog)
+                .is_some_and(|dialog| dialog.contains(Some(element.as_ref())))
+        })
+        .map(|layer| layer.parts.host)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn layer_containing(_node: NodeId) -> Option<NodeId> {
+    None
+}

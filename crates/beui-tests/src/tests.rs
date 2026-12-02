@@ -71,6 +71,7 @@ mod focus;
 mod frame;
 mod host;
 mod interactive;
+mod layer_reports;
 mod list;
 mod long_menus;
 mod menus;

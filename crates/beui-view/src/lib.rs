@@ -10,6 +10,7 @@ pub mod file_picker;
 pub mod file_saver;
 #[cfg(beui_html)]
 mod html;
+pub mod layers;
 pub mod measure;
 #[cfg(not(beui_html))]
 mod native;

@@ -1,0 +1,22 @@
+# A core reports what its layers hear and decides nothing: a layer that takes
+# reports stays open through Escape and presses outside it, a press on its
+# trigger is reported as one, and the layer listener hears back and an Escape
+# with the focus in no layer.
+clock stop
+click '#reports.open'
+wait '#reports.inside'
+click '#reports.inside'
+wait '1 open, the button is in the top one'
+key Escape
+wait 'Heard escape 1 outside 0 trigger 0 window 0 back 0'
+click '#reports.away'
+wait 'Heard escape 1 outside 1 trigger 0 window 0 back 0'
+wait '#reports.inside'
+click '#reports.open'
+wait 'Heard escape 1 outside 1 trigger 1 window 0 back 0'
+click '#reports.close'
+wait not '#reports.inside'
+key Escape
+wait 'Heard escape 1 outside 1 trigger 1 window 1 back 0'
+back
+wait 'Heard escape 1 outside 1 trigger 1 window 1 back 1'

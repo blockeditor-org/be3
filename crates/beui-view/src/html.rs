@@ -148,6 +148,22 @@ impl crate::contract::Backend for Html {
         nodes::sort_in_document_order(nodes);
     }
 
+    fn set_layer_listener(listener: crate::reactive::Callback<crate::types::LayerReport, bool>) {
+        beui_core_html::back::set_listener(listener);
+    }
+
+    fn set_wants_back(wants: bool) {
+        beui_core_html::back::set_wants(wants);
+    }
+
+    fn open_layers() -> Vec<crate::types::OpenLayer> {
+        beui_core_html::overlay::open_layer_facts()
+    }
+
+    fn layer_containing(node: NodeId) -> Option<NodeId> {
+        beui_core_html::overlay::layer_containing(node)
+    }
+
     fn measure(node: NodeId) -> ReadSignal<Option<Measured>> {
         measure::measure(node)
     }

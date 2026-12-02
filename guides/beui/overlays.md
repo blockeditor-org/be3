@@ -197,6 +197,21 @@ closed is told afterwards (`Dismiss::WithParent`). The owner writing `open`
 false (`Document::close_overlay`) runs nothing, so a prompt whose dismiss means
 "cancel" needs no guard against its own Keep button.
 
+### What a core reports
+
+A core can also only report, leaving the decision to the component that owns
+the layer (plans/beui_layers_in_unstyled.md moves every layer there). An
+`Overlay` given `on_escape` hears Escape while the focus is in it and says
+whether it took it; given `on_press_outside`, it hears each press that fell
+outside it, with whether the press landed on its `trigger`, instead of being
+asked to close. The document's layer listener (`beui::layers::set_layer_listener`)
+hears back, every phase of a gesture, and Escape while the focus is in no
+layer; while one is set, back goes to it alone, and `set_wants_back` says
+whether back is taken (`handles_back`, the browser's history entry). Facts to
+decide over: `open_layers` (bottom to top, with parents) and
+`layer_containing`. On HTML a modal dialog's `cancel` is such an Escape, its
+default prevented.
+
 ### Back and `BackSlide`
 
 `on_back(enabled, handler)` is a hook like `on_key` that only routes: the

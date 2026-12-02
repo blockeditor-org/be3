@@ -21,7 +21,7 @@ use beui_types::Corners;
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
-use beui_types::{Dismiss, LayerPolicy, layer::Scrim};
+use beui_types::{LayerPolicy, layer::Scrim};
 use beui_types::{Pos2, Rect, Rotation, Vec2};
 
 use beui_types::{EscapedLayer, HostTransform, LayerPlacement, LayerSpace, Placement};
@@ -440,7 +440,7 @@ impl Document {
                 continue;
             }
             crate::current::run_in(self, |document| {
-                document.request_dismiss(overlay, Dismiss::OutsidePress);
+                document.press_outside(&[overlay], None);
             });
         }
     }
