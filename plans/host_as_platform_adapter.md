@@ -3079,7 +3079,19 @@ Each step lands on its own.
      and `fetch` (refusing headers the browser refuses), `timers` with `setTimeout` on the
      page's clock, and files as WASI on OPFS through sync access handles in the worker itself,
      which a dedicated worker may take synchronously, so no `files.js` round trip and no shared
-     memory. Tested in Chromium as 4d's root is.
+     memory. Tested in Chromium as 4d's root is. Served by a capabilities host in the worker
+     (decisions/a_web_instances_capabilities_are_served_in_its_worker.md): a wasm module built
+     as the pure guests are, sharing native `Capable`'s frame routing, which `guest.js` loads
+     beside a granted instance, staged by the rule that stages a granted app. In slices:
+     - 5b1. The capabilities host and `timers`: the routing shared with native, the module and
+       its staging, `guest.js` stepping the guest with what it answers, the web sandbox granting
+       `timers`. Tested in Chromium by be-wasm-root-web-testing spawning
+       `be-wasm-capabilities-testing` granted timers (`sleep`), and refused when not granted.
+     - 5b2. `net`: WebSocket and `fetch` from the worker, a header the browser refuses failing as
+       `invalid`, `cookies` as the request's credentials. Tested against a server the page test
+       reaches.
+     - 5b3. Files: WASI on OPFS through sync access handles in the worker, the granted directory as
+       `/data`. Tested with the testing guest's `file`.
    - 5c. The block client over the capabilities. A rustc cfg for the guest platform
      (`be_guest`, set as `beui_html` is from `buck/constraints:guest`) picks a third backend in
      be-block-client's `transport` and `clock`, over `be3:capabilities`; the browser halves move
