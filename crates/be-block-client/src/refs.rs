@@ -667,7 +667,8 @@ pub struct PendingCounts {
 
 /// What a catch-up of a root's search index listed of a block (`Peer::changed_page`): its root,
 /// its type and the head it was listed at.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct ListedBlock {
     pub root: Uuid,
     pub content_type: Uuid,
@@ -676,7 +677,8 @@ pub struct ListedBlock {
 
 /// A signing key this device knows an account by (guides/blocks/keys.md, "Signing what a person writes"): verified when a
 /// contact's card or key change named it, otherwise pinned the first time the server did.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct KnownSigner {
     pub key: [u8; 32],
     pub verified: bool,
@@ -1166,7 +1168,7 @@ impl State {
                 self.name_cards.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Signers => {
-                self.signers.insert(uuid_key(&row.key)?, decode(value)?);
+                self.signers.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::Outbox => {
                 let sequence = sequence_key(&row.key)?;
@@ -1204,7 +1206,7 @@ impl State {
                     .insert(sequence_key(seq)?, decode(value)?);
             }
             Table::LetGo => {
-                self.let_go.insert(uuid_key(&row.key)?, decode(value)?);
+                self.let_go.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::LocalThumbnail => {
                 let kept: LocalThumbnail = decode(value)?;
@@ -2499,7 +2501,7 @@ impl Refs {
             }
             known.clone()
         };
-        self.write(vec![row(
+        self.write(vec![schema_row(
             Table::Signers,
             account.as_bytes().to_vec(),
             &known,
@@ -2528,7 +2530,7 @@ impl Refs {
             }
             known.clone()
         };
-        self.write(vec![row(
+        self.write(vec![schema_row(
             Table::Signers,
             account.as_bytes().to_vec(),
             &known,
@@ -2687,7 +2689,7 @@ impl Refs {
             state.let_go.insert(block, listed);
             listed
         };
-        self.write(vec![row(Table::LetGo, block.as_bytes().to_vec(), &listed)])
+        self.write(vec![schema_row(Table::LetGo, block.as_bytes().to_vec(), &listed)])
     }
 
     /// The thumbnail this device keeps for itself of `block`: the content it shows (its
@@ -3691,6 +3693,30 @@ fn local_thumbnail_gone(block: Uuid) -> [Row; 2] {
         key: block.as_bytes().to_vec(),
         value: None,
     })
+}
+
+/// A row of a table moved to be-wasm-schema's format: the version, then its bytes. Tables move
+/// one at a time from `row` (plans/unified_serialization.md).
+fn schema_row<T: be_wasm_schema::Encode>(table: Table, key: Vec<u8>, value: &T) -> Row {
+    Row {
+        table,
+        key,
+        value: Some(encode_schema(value)),
+    }
+}
+
+fn encode_schema<T: be_wasm_schema::Encode>(value: &T) -> Vec<u8> {
+    let mut bytes = vec![VERSION];
+    bytes.extend(be_wasm_schema::encode(value).expect("a refs record always encodes"));
+    bytes
+}
+
+/// A row `schema_row` wrote.
+fn decode_schema<T: for<'any> be_wasm_schema::Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
+    match bytes.split_first() {
+        Some((&VERSION, rest)) => be_wasm_schema::decode(rest).map_err(|_| StoreError::Corrupt),
+        _ => Err(StoreError::Corrupt),
+    }
 }
 
 fn row<T: Serialize>(table: Table, key: Vec<u8>, value: &T) -> Row {
