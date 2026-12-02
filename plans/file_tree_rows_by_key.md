@@ -69,16 +69,25 @@ filter, while one is typed, and a drag over the tree still read every row (`Tree
 In file-tree's `BeuiTest`, built natively in debug, a rename took 19.4, 35.5 and 156 ms at 50,
 500 and 2,000 rows before. It now takes 3.1, 5.6 and 15.0 ms. What still grows with the rows:
 
-- A container sorted by name reads its children's whole info, so a rename in it runs the build.
+- A container sorted by name reads its children's names, so a rename in it runs the build.
   The per-container memos of the design would confine that to the one container.
 - What `patch` leaves alone goes stale until the next build: another row's inspection that names
   the renamed block as its parent.
 - The graph still compares each answer whole (step 1). That is the decode and comparison the
   rejected deltas would cut.
 
-4. Measure in be-host: a keystroke that retitles a text, file-tree's share before and after
-   (guides/performance.md, Profiling be-host), and whether the graph's decode and comparison
-   are now a real share (the deltas above).
+Step 4, measured in be-host (release, headless `:dev`, a workspace of 66 rows, x and BackSpace
+typed into a text whose first line is its title, per-thread CPU from schedstat): before steps 2
+and 3, file-tree took 12.9 to 13.8 ms of CPU a key. It now takes 5.3 to 6.4. The build ran for
+every keystroke even with the rename patched: a container's sizes change with every edit inside it
+(My files' `tree_size`), and the roots' listing and each section's pins (its settings, read through
+the graph) read that info whole. The roots, Shared, offers, pins, tags and backrefs are now read
+through `Shapes` too (`named_shape_of`, which keeps the name), and each section's pins are a memo of
+their own. A profile of file-tree's thread now shows no build, and the rest is the graph taking in
+each changed answer whole: decoding every `BlockInfo` of a query (`BlockValue`/`BlockInfo`
+deserialize, `GraphState::set_result`, `announce`). That is the share the deltas would cut, and it
+grows with the rows.
+
 5. Other apps with the same pattern: look for one binding or memo that rebuilds a whole list
    from listings or content on any change, and measure each with the same method: workspace-ui's
    tabs (a tab's title follows its block's name), chat's message list, the database's rows, the

@@ -36,11 +36,27 @@ fn derived_for_rename_among(count: u128) -> usize {
         .set_blocks(BlockQuery::References(MY_FILES), rows(count, "Notes!"));
     fixture.settle();
     let derived = DERIVED.with(std::cell::Cell::get) - before;
-    let document = fixture.test.document();
-    let root = document.root().expect("the files pane has a root");
-    assert!(
-        says_within(&document, root, "Notes!"),
-        "the renamed row shows its new name"
+    {
+        let document = fixture.test.document();
+        let root = document.root().expect("the files pane has a root");
+        assert!(
+            says_within(&document, root, "Notes!"),
+            "the renamed row shows its new name"
+        );
+    }
+    // Typing into the text grows it too: a change to its sizes alone derives no row.
+    let before = DERIVED.with(std::cell::Cell::get);
+    let mut grown = rows(count, "Notes!");
+    grown[7].size = 100;
+    grown[7].tree_size = 100;
+    fixture
+        .host
+        .set_blocks(BlockQuery::References(MY_FILES), grown);
+    fixture.settle();
+    assert_eq!(
+        DERIVED.with(std::cell::Cell::get) - before,
+        1,
+        "only the grown row's sizes are set again"
     );
     derived
 }

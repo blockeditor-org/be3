@@ -231,18 +231,13 @@ struct Clock {
 }
 
 impl Clock {
-    fn listed(&mut self, listing: &Listing) -> Result<Vec<BlockInfo>, Option<String>> {
-        let read = listing.list.read();
-        self.settled(listing, read)
-    }
-
-    /// The children a container's `listing` lists, the build running again when they or their
-    /// order change, or a child's shape (`Shapes`), not for a child's name alone unless `whole`.
+    /// The blocks `listing` lists, the build running again when they or their order change, or
+    /// a block's shape (`Shapes`), not for its sizes, nor its name alone unless `named`.
     fn children(
         &mut self,
         listing: &Listing,
         shapes: &mut Shapes,
-        whole: bool,
+        named: bool,
     ) -> Result<Vec<BlockInfo>, Option<String>> {
         let read = listing
             .list
@@ -250,7 +245,7 @@ impl Clock {
             .and_then(|_| untrack(|| listing.list.read()));
         let listed = self.settled(listing, read);
         for block in listed.iter().flatten() {
-            shapes.track(block.id, whole);
+            shapes.track(block.id, named);
         }
         listed
     }
@@ -343,11 +338,19 @@ fn set_keyed(keyed: &Keyed, built: &[Row]) {
 }
 
 /// What of a block shapes the tree (`shape_of`): its info but its name and sizes, which change as
-/// a text's title is typed and which no row's place depends on.
+/// a text's title is typed and which no row's place depends on. A container's sizes change with
+/// every edit inside it.
 fn shape_of(info: BlockInfo) -> BlockInfo {
-    let mut shape = info;
+    let mut shape = named_shape_of(info);
     shape.metadata.remove(&be_sdk_beui::be_block_content::NAME);
     shape.metadata.remove(&be_sdk_beui::be_block_content::INTRINSIC_NAME);
+    shape
+}
+
+/// What of a block shapes a listing sorted by name, or one whose order follows names (the
+/// sections): its shape and its name.
+fn named_shape_of(info: BlockInfo) -> BlockInfo {
+    let mut shape = info;
     shape.size = 0;
     shape.tree_size = 0;
     shape
@@ -368,48 +371,72 @@ struct Shapes {
     held: HashMap<Uuid, Shaped>,
     /// The blocks this build watched, which `finish` keeps.
     seen: HashSet<Uuid>,
+    editor: Editor,
+    /// What each shown section pins, as a memo: reading its settings reads its blocks' info
+    /// whole, its sizes too, which every edit inside it changes.
+    pins: HashMap<Uuid, (Scope, Memo<Vec<Uuid>>)>,
 }
 
 struct Shaped {
     _scope: Scope,
     shape: Memo<Option<BlockInfo>>,
+    named: Memo<Option<BlockInfo>>,
 }
 
 impl Shapes {
-    /// Watches block `id` for the build reading it: its whole info where the build reads its
-    /// name (a container sorted by name), else its shape.
-    fn track(&mut self, id: Uuid, whole: bool) {
+    /// Watches block `id` for the build reading it: its shape, and its name too where the build
+    /// reads it (`named`: a container sorted by name, the sections).
+    fn track(&mut self, id: Uuid, named: bool) {
         self.seen.insert(id);
-        if whole {
-            self.client.info(id);
-        }
         if !self.held.contains_key(&id) {
             let Some(scope) = self.owner.child() else {
                 return;
             };
             let (client, host) = (self.client.clone(), self.host.clone());
             let (keyed, placed) = (Rc::clone(&self.keyed), Rc::clone(&self.placed));
-            let shape = scope.run(|| {
+            let (shape, named) = scope.run(|| {
                 let reading = client.clone();
                 let shape = create_memo(move || reading.info(id).map(shape_of));
+                let reading = client.clone();
+                let named = create_memo(move || reading.info(id).map(named_shape_of));
                 create_binding(move || {
                     if let Some(info) = client.info(id) {
                         untrack(|| patch(&keyed, &placed, &info, host.block_types().as_ref()));
                     }
                 });
-                shape
+                (shape, named)
             });
             self.held.insert(
                 id,
                 Shaped {
                     _scope: scope,
                     shape,
+                    named,
                 },
             );
         }
-        if let Some(shaped) = self.held.get(&id).filter(|_| !whole) {
-            shaped.shape.with(|_| ());
+        if let Some(shaped) = self.held.get(&id) {
+            match named {
+                true => shaped.named.with(|_| ()),
+                false => shaped.shape.with(|_| ()),
+            }
         }
+    }
+
+    /// What `section` pins (`pinned_in`), the build running again only when that changes.
+    fn pinned(&mut self, section: Uuid) -> Vec<Uuid> {
+        if !self.pins.contains_key(&section) {
+            let Some(scope) = self.owner.child() else {
+                return Vec::new();
+            };
+            let editor = self.editor;
+            let pinned = scope.run(|| create_memo(move || pinned_in(editor, section)));
+            self.pins.insert(section, (scope, pinned));
+        }
+        self.pins
+            .get(&section)
+            .map(|(_, pinned)| pinned.get())
+            .unwrap_or_default()
     }
 
     /// Lets go of the blocks this build did not watch, and notes where `rows` places each block.
@@ -476,6 +503,8 @@ impl Tree {
             placed: Rc::default(),
             held: HashMap::new(),
             seen: HashSet::new(),
+            editor,
+            pins: HashMap::new(),
         }));
         let expanded = create_signal(HashSet::<Uuid>::new());
         let collapsed = create_signal(HashSet::<Uuid>::new());
@@ -573,7 +602,7 @@ impl Tree {
                 now: now(),
                 due: None,
             };
-            let listed = clock.listed(&roots);
+            let listed = clock.children(&roots, &mut shapes, true);
             let roots_listed = listed.is_ok();
             let held = listed.clone().unwrap_or_default();
             let sections = workspaces(
@@ -587,7 +616,7 @@ impl Tree {
                 .map(|_| own_system(held.clone(), host.account_id()))
                 .map_err(Clone::clone);
             let guest = role.get() == Some(be_sdk_beui::AccountRole::Guest);
-            let loose = clock.listed(&shared).map(|shared| match guest {
+            let loose = clock.children(&shared, &mut shapes, true).map(|shared| match guest {
                 // What is shared at the top shows there too, as everything else a guest reaches.
                 true => {
                     let mut all = shared;
@@ -601,7 +630,7 @@ impl Tree {
                 }
                 false => shared_with_me(shared),
             });
-            let offered = clock.listed(&offers).unwrap_or_default();
+            let offered = clock.children(&offers, &mut shapes, true).unwrap_or_default();
             if guest {
                 let mut builder = Builder {
                     account: host.account_id(),
@@ -655,9 +684,10 @@ impl Tree {
                     .entry(*id)
                     .or_insert_with(|| Listing::watch(&building, BlockQuery::References(*id)));
             }
+            shapes.pins.retain(|section, _| shown.contains(section));
             let pinned: HashMap<Uuid, Vec<Uuid>> = shown
                 .iter()
-                .map(|section| (*section, pinned_in(editor, *section)))
+                .map(|section| (*section, shapes.pinned(*section)))
                 .collect();
             let mut builder = Builder {
                 account: host.account_id(),
@@ -1039,7 +1069,7 @@ impl Builder<'_> {
             .used_by
             .entry(id)
             .or_insert_with(|| Listing::watch(client, BlockQuery::Backrefs(id)));
-        let users = self.clock.listed(listing).ok()?;
+        let users = self.clock.children(listing, self.shapes, true).ok()?;
         Some(
             users
                 .iter()
@@ -1123,7 +1153,7 @@ impl Builder<'_> {
             .shown
             .entry(id)
             .or_insert_with(|| Listing::watch(client, BlockQuery::Block(id)));
-        self.clock.listed(listing).ok()?.into_iter().next()
+        self.clock.children(listing, self.shapes, true).ok()?.into_iter().next()
     }
 
     fn push_pinned(&mut self, section: Uuid) {
