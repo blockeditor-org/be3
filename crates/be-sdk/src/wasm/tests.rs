@@ -4,6 +4,7 @@ use std::task::{Context, Poll, Waker};
 mod a_buffer_mapped_for_reading_holds_what_was_copied_into_it;
 mod a_buffer_mapped_for_writing_keeps_what_was_written;
 mod a_child_placed_in_an_anchored_view_is_placed_in_its_own_points;
+mod a_pan_with_an_anchored_views_change_shows_both_in_one_frame;
 mod a_cleared_range_of_a_buffer_reads_back_as_zeros;
 mod a_compute_pass_is_timed_by_its_timestamp_writes;
 mod a_compute_pipeline_made_without_a_layout_writes_through_the_layout_its_shader_implies;

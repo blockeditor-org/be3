@@ -575,13 +575,30 @@ impl Screens {
                 // The view of the world each request carries, handed to its editor before the
                 // views are laid out against it.
                 let viewed = self.hand_views(&screens);
-                // A camera's move asks for the same screens with another view: only the editors
-                // whose view moved are drawn again, as their view alone changed. The same
-                // screens asked for again with no view moved take the whole path, which lays
-                // out what changed meanwhile without them (the views the app anchored).
+                // A camera's move asks for the same screens with another view: what is laid out
+                // is laid out as ever, so nothing waiting delays it (a view the app anchored that
+                // opened, moved or closed), but only the editors whose view moved or whose
+                // screens the layout changed are drawn again, not every editor of the app.
                 if !viewed.is_empty() && same_but_views(&self.requests, &screens) {
+                    let before = self.layout.clone();
                     self.requests = screens;
-                    for instance in viewed {
+                    self.relayout();
+                    let mut drawn = viewed;
+                    for placement in before.screens.iter().chain(&self.layout.screens) {
+                        let instance = placement.instance;
+                        let of = |layout: &ScreenLayout| -> Vec<ScreenPlacement> {
+                            layout
+                                .screens
+                                .iter()
+                                .filter(|placement| placement.instance == instance)
+                                .copied()
+                                .collect()
+                        };
+                        if !drawn.contains(&instance) && of(&before) != of(&self.layout) {
+                            drawn.push(instance);
+                        }
+                    }
+                    for instance in drawn {
                         self.mark(instance);
                     }
                     return true;
