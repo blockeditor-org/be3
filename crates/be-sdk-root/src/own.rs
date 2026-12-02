@@ -58,6 +58,12 @@ impl OwnSurface {
         }
     }
 
+    /// How many presents ago the texture `acquire` gives was last presented, 0 for one never
+    /// presented: what it holds of the frames since tells a renderer what to draw again.
+    pub fn age(&self) -> u32 {
+        host::age(&self.surface)
+    }
+
     /// Shows what was drawn into the texture `acquire` gave.
     pub fn present(&self) {
         host::present(&self.surface);
