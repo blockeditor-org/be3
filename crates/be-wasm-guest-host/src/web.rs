@@ -54,8 +54,9 @@ impl<P> Default for Inbox<P> {
 
 pub struct WebGuest<P> {
     worker: web_sys::Worker,
-    /// The files.js worker that answers its file calls, if it was granted files.
-    files: Option<web_sys::Worker>,
+    /// The files.js worker that answers its file calls, if it was granted files, and what fails
+    /// the guest if that worker fails (it could not load).
+    files: Option<(web_sys::Worker, Closure<dyn FnMut(JsValue)>)>,
     inbox: Rc<RefCell<Inbox<P>>>,
     _onmessage: Closure<dyn FnMut(web_sys::MessageEvent)>,
 }
@@ -86,8 +87,32 @@ impl<P: Pictures> WebGuest<P> {
             set(&message, "grants", &granted.into());
         }
         let (files, transfer) = files.unzip();
-        let mut started = Self::starting(&message, transfer.as_ref(), wake, waiting)?;
-        started.files = files;
+        let mut started =
+            match Self::starting(&message, transfer.as_ref(), Arc::clone(&wake), waiting) {
+                Ok(started) => started,
+                Err(why) => {
+                    if let Some(files) = &files {
+                        files.terminate();
+                    }
+                    return Err(why);
+                }
+            };
+        if let Some(files) = files {
+            // A files worker that fails (one that could not load) fails the guest, whose start
+            // waits for the channel it never sends.
+            let inbox = Rc::clone(&started.inbox);
+            let failed = Closure::<dyn FnMut(JsValue)>::new(move |event: JsValue| {
+                let why = get(&event, "message")
+                    .as_string()
+                    .unwrap_or_else(|| "it could not load".to_owned());
+                inbox.borrow_mut().events.push_back(Event::Failed(format!(
+                    "the guest's files worker failed: {why}"
+                )));
+                wake();
+            });
+            files.set_onerror(Some(failed.as_ref().unchecked_ref()));
+            started.files = Some((files, failed));
+        }
         Ok(started)
     }
 
@@ -175,7 +200,8 @@ impl<P> Drop for WebGuest<P> {
     fn drop(&mut self) {
         let _ = self.worker.post_message(&message("shutdown"));
         self.worker.terminate();
-        if let Some(files) = &self.files {
+        if let Some((files, _)) = &self.files {
+            files.set_onerror(None);
             files.terminate();
         }
     }
