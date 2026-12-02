@@ -5,8 +5,10 @@
 //! keeps the ones it gives back for the page, and steps the guest with what its calls answered
 //! (`answers`) when it asks (the `step` it was started with), reporting that step as one its own
 //! host ran. The answering is be-wasm-capabilities-host's `Serving`, native `Capable`'s; this
-//! adds only the browser's timer, `setTimeout` on the clock WASI reads to the guest as its
-//! monotonic one.
+//! adds only the browser's network (`net`) and its timer, `setTimeout` on the clock WASI reads to
+//! the guest as its monotonic one.
+
+mod net;
 
 use std::{
     cell::RefCell,
@@ -17,7 +19,7 @@ use std::{
     },
 };
 
-use be_wasm_capabilities_host::{Grants, Serving, Timers};
+use be_wasm_capabilities_host::{Grants, Net, Serving, Timers};
 use js_sys::{Array, Function, Uint8Array};
 use wasm_bindgen::{JsCast, prelude::*};
 
@@ -29,14 +31,14 @@ thread_local! {
     static SLEEPS: RefCell<Sleeps> = RefCell::default();
 }
 
-/// Starts answering the instance's capability calls, granted `timers` or not, and asks `step`
-/// (called with nothing, later, from the browser's own task) for a step of the guest whenever
-/// answers wait for it.
+/// Starts answering the instance's capability calls, granted `net` and `timers` or not, and asks
+/// `step` (called with nothing, later, from the browser's own task) for a step of the guest
+/// whenever answers wait for it.
 #[wasm_bindgen]
-pub fn start(timers: bool, step: Function) {
+pub fn start(net: bool, timers: bool, step: Function) {
     STEP.set(Some(step));
     let serving = Serving::new(Grants {
-        net: None,
+        net: net.then(|| Arc::new(crate::net::Browser) as Arc<dyn Net>),
         timers: timers.then(|| Arc::new(Timeouts) as Arc<dyn Timers>),
         interfaces: Vec::new(),
     });
@@ -108,7 +110,7 @@ struct Sleep {
     called: Closure<dyn FnMut()>,
 }
 
-fn scope() -> web_sys::WorkerGlobalScope {
+pub(crate) fn scope() -> web_sys::WorkerGlobalScope {
     js_sys::global().unchecked_into()
 }
 

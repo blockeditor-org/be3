@@ -2,6 +2,7 @@
 // through Playwright, and a static server for a directory.
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -59,8 +60,9 @@ export async function launch({ args = [], temporary }) {
 }
 
 // Serves `directory` on a free port of 127.0.0.1, `/` as its index.html, cross-origin isolated
-// (the bundles' threads need SharedArrayBuffer) and never cached. It answers { origin, close },
-// the origin without its trailing slash.
+// (the bundles' threads need SharedArrayBuffer) and never cached, and a WebSocket at `/echo`
+// that sends back each binary message it hears (a page test's network; echo). It answers
+// { origin, close }, the origin without its trailing slash.
 export async function serve(directory) {
     const server = createServer(async (request, response) => {
         const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname));
@@ -82,6 +84,71 @@ export async function serve(directory) {
             response.writeHead(404).end();
         }
     });
+    server.on("upgrade", (request, socket) => {
+        if (new URL(request.url, "http://localhost").pathname !== "/echo") {
+            socket.destroy();
+            return;
+        }
+        echo(request, socket);
+    });
     await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
     return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+
+// A WebSocket (RFC 6455) that sends back each binary message the browser sends it, unfragmented,
+// and closes when the browser does.
+function echo(request, socket) {
+    const accept = createHash("sha1")
+        .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest("base64");
+    socket.write(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+            `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+    );
+    let buffered = Buffer.alloc(0);
+    socket.on("data", (data) => {
+        buffered = Buffer.concat([buffered, data]);
+        for (;;) {
+            if (buffered.length < 2) return;
+            const opcode = buffered[0] & 0x0f;
+            let length = buffered[1] & 0x7f;
+            let at = 2;
+            if (length === 126) {
+                if (buffered.length < 4) return;
+                length = buffered.readUInt16BE(2);
+                at = 4;
+            } else if (length === 127) {
+                if (buffered.length < 10) return;
+                length = Number(buffered.readBigUInt64BE(2));
+                at = 10;
+            }
+            // What the browser sends is always masked.
+            if (buffered.length < at + 4 + length) return;
+            const mask = buffered.subarray(at, at + 4);
+            const payload = Buffer.from(buffered.subarray(at + 4, at + 4 + length));
+            for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
+            buffered = buffered.subarray(at + 4 + length);
+            if (opcode === 0x8) {
+                socket.end(Buffer.from([0x88, 0]));
+                return;
+            }
+            if (opcode === 0x2) socket.write(Buffer.concat([frameHeader(payload.length), payload]));
+        }
+    });
+    socket.on("error", () => socket.destroy());
+}
+
+// An unmasked final binary frame's header for a payload of `length` bytes.
+function frameHeader(length) {
+    if (length < 126) return Buffer.from([0x82, length]);
+    if (length < 65536) {
+        const header = Buffer.from([0x82, 126, 0, 0]);
+        header.writeUInt16BE(length, 2);
+        return header;
+    }
+    const header = Buffer.alloc(10);
+    header[0] = 0x82;
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(length), 2);
+    return header;
 }

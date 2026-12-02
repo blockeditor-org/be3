@@ -236,7 +236,7 @@ export function runtime(post) {
         const url = new URL("./block_capabilities_shim.js", new URL(data.extension ?? "./", data.url)).href;
         const shim = await import(url);
         await shim.default();
-        shim.start(Boolean(data.grants.timers), askStep);
+        shim.start(Boolean(data.grants.net), Boolean(data.grants.timers), askStep);
         capabilities = shim;
     }
 

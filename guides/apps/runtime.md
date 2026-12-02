@@ -153,7 +153,11 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   be-wasm-capabilities-shim, which the `program` rule binds beside every bundle with a
   `bindgen` list, routes the frames `guest.js` hands it, with `setTimeout` as its timers, and
   asks `guest.js` for the steps that deliver what it answered, which the worker reports as
-  `ran`. The web grants only `timers` to staged apps so far (`NO_GRANTS_YET`). The block stack's instance
+  `ran`. Its network is the browser's WebSockets and `fetch`: a socket's handshake carries no
+  header the guest gives, the headers the browser sets itself are dropped from a request, one it
+  refuses fails it as `invalid`, and `cookies` sends the page's for the URL's origin. A web host
+  lets its root grant the network with `Capabilities::net`. The web grants only the network and
+  `timers`, to staged apps, so far (`NO_GRANTS_YET`). The block stack's instance
   (`crates/be-host-stack-instance`, be-host-stack's `instance`) is such a guest: granted
   `/data`, timers and the sandbox, it serves `be3:stack` (`crates/be-wasm-stack-api`:
   `start` with the account, the staged apps and their type modules' session tags, `stop`,

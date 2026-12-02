@@ -54,6 +54,7 @@ page_test(
     files = {
         "bundle": ":web",
         "echo-pure.wasm": "//crates/be-wasm-guest-echo:module",
+        "fetched.txt": "web/fetched.txt",
         "index.html": "web/index.html",
         "pure-wasi.wasm": "//crates/be-wasm-host:pure_wasi.wasm",
         "reads-a-file.wasm": "//crates/be-wasm-host:reads_a_file.wasm",
