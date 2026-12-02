@@ -12,5 +12,5 @@ fn resetting_a_display_returns_it_to_its_default() {
     settings.reset(SCREEN);
 
     assert_eq!(settings.content().root().mode(MONITOR), None);
-    assert!(settings.content().root().screens.is_empty());
+    assert!(settings.content().root().screen_ids().is_empty());
 }

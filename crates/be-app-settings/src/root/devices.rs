@@ -196,7 +196,7 @@ impl Model {
     fn build(every: &Values, profiles: &[Profile]) -> Self {
         let screens: BTreeSet<String> = std::iter::once(every)
             .chain(profiles.iter().map(|profile| &profile.values))
-            .flat_map(|values| values.display.screens.keys().cloned())
+            .flat_map(|values| values.display.screen_ids())
             .collect();
         let rows = described(&screens)
             .into_iter()
