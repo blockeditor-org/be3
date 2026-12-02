@@ -15,7 +15,7 @@ pub mod reactive {
     pub use crate::child_list::{ChildList, SlotId};
     pub use crate::children::{
         AtMostOneChild, Branch, ChildSegment, ChildSlot, Children, ChildrenSlot, ComponentOutput,
-        Count, CountMany, CountNone, CountOne, CountZero, CountZeroOrOne, Counted, DynamicSegment,
+        Count, CountMany, CountNone, CountOne, CountZeroOrOne, Counted, DynamicSegment,
         Fallback, FixedChild, FormOf, HostedNode, IntoChild, IntoSegment, IntoSegments,
         IntoSlotHost, LazyChild, NeedsFallback, OneChild, OneOf, Or, Run, SingleChild, SlotChild,
         SlotHost, Unwrapped, ValueFallback, ZeroOrOne, into_child, into_segment,

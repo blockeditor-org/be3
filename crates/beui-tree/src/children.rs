@@ -90,9 +90,9 @@ impl<T: SlotChild> ChildSegment<T> {
 }
 
 /// How many children a built value fills its place with, as a type: `CountOne`,
-/// `CountZeroOrOne` (a `Show` without a `fallback`), `CountMany` (a run), or `CountZero` (a
-/// `fallback` that was not given). It travels as `IntoSegment::Count`, and decides which form
-/// control flow returns (`Form`).
+/// `CountZeroOrOne` (a `Show` without a `fallback`, or a `fallback` of `()`), or `CountMany` (a
+/// run), and `CountNone` for a branch that is not there at all. It travels as
+/// `IntoSegment::Count`, and decides which form control flow returns (`Form`).
 pub trait Count: 'static {
     /// The lazy form control flow of this count returns: `OneOf`, `ZeroOrOne` or a run
     /// (`DynamicSegment`).
@@ -104,7 +104,6 @@ pub trait Count: 'static {
 pub struct CountOne;
 pub struct CountZeroOrOne;
 pub struct CountMany;
-pub struct CountZero;
 /// No branch at all, so it adds nothing to the other: a `Dynamic` or `Keyed` without a
 /// `fallback` always builds its render.
 pub struct CountNone;
@@ -123,7 +122,6 @@ macro_rules! count {
 
 count!(CountOne, OneOf, OneOf);
 count!(CountZeroOrOne, ZeroOrOne, ZeroOrOne);
-count!(CountZero, ZeroOrOne, ZeroOrOne);
 count!(CountNone, ZeroOrOne, ZeroOrOne);
 count!(CountMany, DynamicSegment, std::convert::identity);
 
@@ -143,23 +141,15 @@ macro_rules! or_counts {
 or_counts! {
     CountOne | CountOne = CountOne;
     CountOne | CountZeroOrOne = CountZeroOrOne;
-    CountOne | CountZero = CountZeroOrOne;
     CountOne | CountMany = CountMany;
     CountZeroOrOne | CountOne = CountZeroOrOne;
     CountZeroOrOne | CountZeroOrOne = CountZeroOrOne;
-    CountZeroOrOne | CountZero = CountZeroOrOne;
     CountZeroOrOne | CountMany = CountMany;
-    CountZero | CountOne = CountZeroOrOne;
-    CountZero | CountZeroOrOne = CountZeroOrOne;
-    CountZero | CountZero = CountZero;
-    CountZero | CountMany = CountMany;
     CountMany | CountOne = CountMany;
     CountMany | CountZeroOrOne = CountMany;
-    CountMany | CountZero = CountMany;
     CountMany | CountMany = CountMany;
     CountOne | CountNone = CountOne;
     CountZeroOrOne | CountNone = CountZeroOrOne;
-    CountZero | CountNone = CountZero;
     CountMany | CountNone = CountMany;
 }
 
@@ -248,7 +238,7 @@ pub trait Fallback<C: SlotChild> {
 }
 
 impl<C: SlotChild> Fallback<C> for MissingProp {
-    type Count = CountZero;
+    type Count = CountZeroOrOne;
 
     fn into_render(self) -> Option<BuildFn<Children<C>>> {
         None
@@ -294,7 +284,7 @@ impl<V: Clone + 'static, C: SlotChild> ValueFallback<V, C> for MissingProp {
 /// `fallback=()`: the value is an `Option`, and nothing shows while it is `None`.
 impl<T: Clone + 'static, C: SlotChild> ValueFallback<Option<T>, C> for () {
     type Handed = T;
-    type Count = CountZero;
+    type Count = CountZeroOrOne;
 
     fn split(value: Option<T>) -> Option<T> {
         value
