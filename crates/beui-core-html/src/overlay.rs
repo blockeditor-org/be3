@@ -1091,7 +1091,8 @@ mod web {
 mod tests;
 
 /// The open layers, bottom to top, as facts a listener decides over: each layer's parent is the
-/// open layer whose dialog holds it.
+/// open layer whose dialog holds it. O(n²) in the open layers, which is fine for a query a
+/// listener makes when it hears a report, not for anything run per frame or per event.
 #[cfg(target_arch = "wasm32")]
 pub fn open_layer_facts() -> Vec<beui_types::OpenLayer> {
     let stacked = stacked();

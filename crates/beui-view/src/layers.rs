@@ -19,7 +19,8 @@ pub fn set_wants_back(wants: bool) {
     Active::set_wants_back(wants);
 }
 
-/// The open layers, bottom to top.
+/// The open layers, bottom to top: a query for when a report is heard (O(n²) on the web), not
+/// for anything run per frame.
 pub fn open_layers() -> Vec<OpenLayer> {
     Active::open_layers()
 }

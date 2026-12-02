@@ -440,6 +440,9 @@ impl Document {
             if self.escapes.asked.contains(&overlay) || !self.is_overlay_open(overlay.id()) {
                 continue;
             }
+            // Not on its trigger: the trigger is a node of this document, and a press on it is
+            // this document's own input, which already asked the layer (`asked`). What the host
+            // reports here fell outside every window this document draws.
             crate::current::run_in(self, |document| {
                 document.press_outside(&[overlay], &[]);
             });
