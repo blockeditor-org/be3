@@ -14,9 +14,9 @@ pub type Listed = HashMap<(String, Uuid), Vec<Organization>>;
 /// Who keeps the organizations listed: the refs database here, or whatever keeps them elsewhere
 /// (the web's host worker, be-host's `host_files`).
 enum Keep {
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(all(target_arch = "wasm32", not(be_guest)), allow(dead_code))]
     Here(Option<be_block_client::RefsDb>),
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     Elsewhere(Box<dyn Fn(&str, Uuid, &[Organization])>),
 }
 
@@ -50,7 +50,7 @@ pub fn read(refs: &be_block_client::RefsDb, accounts: &[SavedAccount]) -> Listed
 
 impl WorkspaceCache {
     /// Reads the refs database in `data_dir` here, in this process.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     pub fn open(data_dir: &std::path::Path, accounts: &[SavedAccount]) -> Self {
         let refs = be_host_stack::refs_in(data_dir).ok();
         Self {
@@ -70,7 +70,7 @@ impl WorkspaceCache {
     }
 
     /// The organizations a keeper elsewhere read (`read`), each change to which goes to `keep`.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     pub fn kept_elsewhere(
         listed: Listed,
         keep: impl Fn(&str, Uuid, &[Organization]) + 'static,
@@ -88,7 +88,7 @@ impl WorkspaceCache {
                     let _ = refs.set_workspaces(url, account, &organizations);
                 }
             }
-            #[cfg(target_arch = "wasm32")]
+            #[cfg(all(target_arch = "wasm32", not(be_guest)))]
             Keep::Elsewhere(keep) => keep(url, account, &organizations),
         }
         self.listed.insert((url.to_owned(), account), organizations);

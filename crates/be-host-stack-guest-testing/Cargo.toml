@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 be-host-base = { path = "../be-host-base" }
 be-host-blocks = { path = "../be-host-blocks" }
+be-host-core = { path = "../be-host-core" }
 be-host-stack = { path = "../be-host-stack" }
 be-block-client = { path = "../be-block-client" }
 be-block-content = { path = "../be-block-content" }

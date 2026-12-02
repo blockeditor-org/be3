@@ -1,7 +1,7 @@
 //! The block stack's instance (plans/host_as_platform_adapter.md, step 5d3): a standalone
 //! module, linked with wasi-libc whole as SQLite needs, that serves `be3:stack`
 //! (crates/be-wasm-stack-api) from be-host-stack's `instance::Stack`, its editors through
-//! be-host-blocks' `StackEditors`. The root spawns it with a directory, timers and the sandbox
+//! be-host-blocks' `StackEditors` and its core through be-host-core's `InstanceCore`. The root spawns it with a directory, timers and the sandbox
 //! granted, and a network for an account with a server.
 
 /// The id its manifest gives it.
@@ -25,7 +25,10 @@ mod entry {
 
     impl Guest for Entry {
         fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
-            let stack = Stack::new(StackEditors::default());
+            let stack = Stack::new(
+                StackEditors::default(),
+                Box::new(be_host_core::instance::InstanceCore::open),
+            );
             let executor = stack.executor();
             executor.set_waker(move || waker.wake());
             Ok(Self { executor, stack })
