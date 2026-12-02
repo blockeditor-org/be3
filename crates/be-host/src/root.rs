@@ -204,9 +204,9 @@ struct RootShell {
 }
 
 /// Grafts the tree the root's frame answered (`frame-done.accessibility`) under the window's,
-/// where the root is drawn (`area`), as be-host grafts an app's screen. Actions on its
-/// nodes (a screen reader's press) do not reach the root yet: drive presses by name at the
-/// point its tree says, which the root hears as any press.
+/// where the root is drawn (`area`), as be-host grafts an app's screen. Actions taken on its
+/// nodes (a screen reader's, drive's `a11y`) come back in the root's ids, for the root to do
+/// (`input.act`).
 ///
 /// Published every frame once the root described itself, whether or not it sent a change, as
 /// be-host publishes its apps' screens (be-host-runtime's `description`): a frame whose tree no
@@ -218,16 +218,25 @@ fn publish_tree(
     context: &beui::native::Context,
     area: beui::Rect,
     tree: Option<&[u8]>,
-) {
+) -> Vec<be_sdk_api::accessibility::ActionRequest> {
     let document = graft.document();
-    // Actions on the root's nodes are not forwarded to it yet (the host adapter plan's Left).
-    context.take_accessibility_actions(document);
+    // Actions on the root's nodes (a screen reader's, drive's `a11y`) go to the root, in its own
+    // ids, as be-host hands an app's to the app (`input.act`); one on a node the graft no longer
+    // holds is dropped.
+    let acts = context
+        .take_accessibility_actions(document)
+        .into_iter()
+        .filter_map(|mut request| {
+            request.target_node = graft.app_node(request.target_node)?;
+            Some(request.into())
+        })
+        .collect();
     if let Some(tree) = tree.and_then(be_sdk_api::ops::decode::<be_sdk_api::accesskit::TreeUpdate>)
     {
         graft.update(tree);
     }
     if !graft.described() {
-        return;
+        return acts;
     }
     let grafted = graft.grafted(
         be_sdk_app_host::accessibility::Placing {
@@ -243,6 +252,21 @@ fn publish_tree(
         document,
         beui::native::accessibility::Fragment::new(grafted.nodes, grafted.root, grafted.focus),
     );
+    acts
+}
+
+/// Hands the root, in order with its input (`input`), the actions taken on its tree's nodes as
+/// the window's tree was published, and asks for the frame that hands them over.
+fn take_acts(
+    input: &mut Vec<Taken>,
+    context: &beui::native::Context,
+    acts: Vec<be_sdk_api::accessibility::ActionRequest>,
+) {
+    if acts.is_empty() {
+        return;
+    }
+    input.extend(acts.into_iter().map(Taken::Act));
+    context.request_repaint();
 }
 
 /// What a root's frame asks of its window (`frame-done`'s `cursor`, `pointer-locked`,
@@ -328,6 +352,7 @@ impl RootShell {
                 // Files dragged over the window: the platform names no window, and the host
                 // opens the root one.
                 Taken::Files(drag) => root.drag_files(None, drag.clone()),
+                Taken::Act(request) => root.act(None, be_sdk_api::ops::encode(request)),
                 Taken::Input(window, ..) => {
                     let window = (!window.is_main()).then(|| window.raw());
                     let events: Vec<Timed> = run
@@ -337,7 +362,7 @@ impl RootShell {
                                 input: input.clone(),
                                 time: time.map(|at| nanos(at.saturating_duration_since(origin))),
                             }),
-                            Taken::Files(_) => None,
+                            Taken::Files(_) | Taken::Act(_) => None,
                         })
                         .collect();
                     root.input(window, be_lib_ui_types::input::encode(&events))
@@ -442,7 +467,8 @@ impl RootShell {
         else {
             // The window's tree holds the root's as its last frame described it meanwhile: beui
             // drops a document no frame publishes, and the next answer would resend the whole tree.
-            publish_tree(&mut self.tree, context, area, None);
+            let acts = publish_tree(&mut self.tree, context, area, None);
+            take_acts(&mut self.input, context, acts);
             // The frame its last answer wanted is this one, still being drawn: its answer wakes
             // the host, so the host asks for no other meanwhile, or it would draw every frame
             // while the root waits on its children.
@@ -491,7 +517,8 @@ impl RootShell {
                 Host::deliver(HostWindowId(delivered.surface), input);
             }
         }
-        publish_tree(&mut self.tree, context, area, done.accessibility.as_deref());
+        let acts = publish_tree(&mut self.tree, context, area, done.accessibility.as_deref());
+        take_acts(&mut self.input, context, acts);
         clipboard(context, root, &self.pasted);
         serve_editors(&mut self.core, root, &mut self.editors);
         for (id, data) in std::mem::take(&mut self.editors.artifact_applies) {
@@ -856,11 +883,13 @@ fn activity(input: &Input) -> bool {
     )
 }
 
-/// What `RootShell` hands the root in order: an input in a window, or files dragged over the
-/// window from outside it.
+/// What `RootShell` hands the root in order: an input in a window, files dragged over the
+/// window from outside it, or an assistive technology's action on a node of its tree.
 enum Taken {
     Input(WindowId, Input, Option<Instant>),
     Files(be_wasm_root_api::input::FileDrag),
+    /// An assistive technology's action on a node of the root's tree, in the root's ids.
+    Act(be_sdk_api::accessibility::ActionRequest),
 }
 
 /// The manifest of the staged app `app`, which must say it is a root.
