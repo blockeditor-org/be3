@@ -9,8 +9,9 @@ use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 use be_host_base::host_state::{AccountStore, SavedAccount, ServerLocation};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    CoreCommand, CoreView, EditorApp, NewAccount, OpenedEditor, RelayedFrames, SavingState, Shown,
-    ShownChild, StartConfig, SyncState, ViewSize, guest::exports::stack,
+    CoreCommand, CoreSecret, CoreView, EditorApp, NewAccount, OpenedEditor, RelayedFrames,
+    SavingState, SecretCommand, Shown, ShownChild, StartConfig, SyncState, ViewSize,
+    guest::exports::stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -226,10 +227,8 @@ impl Stack {
             (Some(accounts), _) => Some(self.core_now(accounts)),
             // A device whose accounts cannot be read shows why, as adding one failing does.
             (None, Some(why)) => Some(CoreView {
-                generation: 0,
-                accounts: Vec::new(),
-                signing_in: None,
                 account_error: Some(why.clone()),
+                ..CoreView::default()
             }),
             (None, None) => None,
         };
@@ -346,6 +345,8 @@ impl Stack {
                 .rows(self.0.current.borrow().as_ref(), |_| Vec::new()),
             signing_in: accounts.book.signing_in_view(),
             account_error: accounts.book.error.clone(),
+            // The rest of the core comes with be-host-core's state (5f4c).
+            ..CoreView::default()
         }
     }
 
@@ -395,6 +396,8 @@ impl Stack {
             }
             CoreCommand::CheckSignIn => accounts.book.check_sign_in(),
             CoreCommand::CancelSignIn => accounts.book.cancel_sign_in(),
+            // The rest of the core's commands come with be-host-core's state (5f4c).
+            _ => {}
         });
     }
 }
@@ -435,6 +438,11 @@ impl stack::Guest for Stack {
     fn ask_core(&self, command: CoreCommand) -> LocalFuture<()> {
         self.ask(command);
         Box::pin(async {})
+    }
+
+    fn make_secret(&self, _: SecretCommand) -> LocalFuture<Option<CoreSecret>> {
+        // No secret is made until be-host-core's state answers here (5f4c).
+        Box::pin(async { None })
     }
 
     fn editor_of(&self, shown: Shown) -> LocalFuture<Result<EditorApp, String>> {
