@@ -31,6 +31,20 @@ thread_local! {
     static OPEN: RefCell<Vec<Weak<Layer>>> = RefCell::default();
     static NEXT: Cell<u32> = const { Cell::new(0) };
     static INERT: RefCell<HashMap<NodeId, usize>> = RefCell::default();
+    /// Bumped each time the layers change (`layers_revision`).
+    static REVISION: beui_reactive::OwnedSignal<u64> = beui_reactive::OwnedSignal::new(0);
+}
+
+/// Changes each time a layer opens, closes, is raised or changes how it stacks or blocks.
+pub fn layers_revision() -> beui_reactive::ReadSignal<u64> {
+    REVISION.with(|revision| revision.read_only())
+}
+
+fn publish_layers() {
+    REVISION.with(|revision| {
+        use beui_reactive::Set;
+        revision.update(|revision| *revision += 1);
+    });
 }
 
 fn make_inert(node: NodeId, inert: bool) {
@@ -285,6 +299,7 @@ impl Layer {
     fn kind_changed(&self) {
         let kind = self.kind();
         crate::back::layers_changed();
+        publish_layers();
         set_style(
             self.parts.dialog,
             "pointer-events",
@@ -296,7 +311,9 @@ impl Layer {
     }
 
     pub fn set_level(&self, level: LayerLevel) {
-        self.level.set(level);
+        if self.level.replace(level) != level {
+            publish_layers();
+        }
         crate::frame::request_frame();
     }
 
@@ -339,6 +356,7 @@ impl Layer {
         self.sync_inert();
         self.place();
         crate::back::layers_changed();
+        publish_layers();
         crate::frame::request_frame();
     }
 
@@ -358,6 +376,7 @@ impl Layer {
             self.web.borrow_mut().shown = None;
         }
         crate::back::layers_changed();
+        publish_layers();
         crate::frame::request_frame();
     }
 

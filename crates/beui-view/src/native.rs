@@ -129,6 +129,10 @@ impl crate::contract::Backend for Native {
         beui_core::current::try_with_document(|document| document.layer_containing(node)).flatten()
     }
 
+    fn layers_revision() -> ReadSignal<u64> {
+        beui_core::current::with_document(|document| document.watch_layers())
+    }
+
     fn node_shown(node: NodeId) -> bool {
         beui_core::current::try_with_document(|document| {
             document.contains(node) && document.live(node)

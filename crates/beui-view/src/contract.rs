@@ -64,6 +64,8 @@ pub(crate) trait Backend {
     fn layer_containing(node: NodeId) -> Option<NodeId>;
     /// Whether `node` is shown in the document now, not in content nothing shows.
     fn node_shown(node: NodeId) -> bool;
+    /// Changes each time a layer opens, closes, is raised or changes how it stacks or blocks.
+    fn layers_revision() -> ReadSignal<u64>;
 
     /// Where `node` was laid out (`measure::measure`).
     fn measure(node: NodeId) -> ReadSignal<Option<Measured>>;

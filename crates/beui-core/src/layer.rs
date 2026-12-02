@@ -224,6 +224,7 @@ impl Document {
             }
         });
         self.publish_locked(locked);
+        self.publish_layers();
         for overlay in self.open_overlays() {
             self.arena.invalidate_node(overlay);
         }
