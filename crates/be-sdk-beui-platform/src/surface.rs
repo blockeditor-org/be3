@@ -111,7 +111,7 @@ pub(crate) fn planned(
         Damage::Region(region) => (region.clipped(frame), None),
         Damage::Moved { region, from, by } => {
             let shift = Moved { from, by };
-            let lands = beui_renderer_wgpu::shift_on(size, Vec2::ZERO, None, shift, scale);
+            let lands = beui_core::pixels::shift_on(size, Vec2::ZERO, None, shift, scale);
             (region.clipped(frame), lands.map(|_| shift))
         }
     };

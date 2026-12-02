@@ -15,9 +15,9 @@ be-sdk-beui-platform-api = { path = "../be-sdk-beui-platform-api" }
 be-sdk = { path = "../be-sdk" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 wgpu = { version = "30", default-features = false }
 
 [dev-dependencies]

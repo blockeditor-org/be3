@@ -6,6 +6,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use beui_core::filter::Filter;
+use beui_core::pixels::overlap;
 use beui_types::Vec2;
 
 #[repr(C)]
@@ -71,15 +72,6 @@ impl Prepared {
             damage[3].max(spread[3]),
         ]
     }
-}
-
-fn overlap(one: [f32; 4], other: [f32; 4]) -> [f32; 4] {
-    [
-        one[0].max(other[0]),
-        one[1].max(other[1]),
-        one[2].min(other[2]),
-        one[3].min(other[3]),
-    ]
 }
 
 fn grown(rect: [f32; 4], amount: f32) -> [f32; 4] {
