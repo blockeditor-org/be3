@@ -238,6 +238,31 @@ async fn live(
     super::opened_editor(editor, opened, wake);
 }
 
+/// Opens `child`'s editor to draw its preview live, in place of a kept or queued picture.
+fn go_live(child: &Child, spawning: &Spawning, now: Duration) {
+    *child.editor.thumbnail.borrow_mut() = Thumb::Live;
+    *child.editor.showing.borrow_mut() = Showing::Opening;
+    let editor = std::rc::Rc::downgrade(&child.editor);
+    let shown = child.editor.shown.clone();
+    let with = SpawnWith {
+        surface: spawning.surface.clone(),
+        fonts: std::rc::Rc::clone(&spawning.fonts),
+        now,
+    };
+    let wake = std::rc::Rc::clone(&spawning.wake);
+    be_wasm_ops::guest::spawn(async move {
+        match host::editor_of(shown.clone()).await {
+            Ok(Ok(app)) => live(app, shown, &with, &editor, &wake).await,
+            Ok(Err(why)) => fail(&editor, why, &wake),
+            Err(error) => fail(
+                &editor,
+                format!("the host did not answer which app edits the block: {error:?}"),
+                &wake,
+            ),
+        }
+    });
+}
+
 fn fail(editor: &Weak<Editor>, why: String, wake: &std::rc::Rc<dyn Fn()>) {
     if let Some(editor) = editor.upgrade() {
         *editor.thumbnail.borrow_mut() = Thumb::Live;
@@ -317,8 +342,19 @@ pub(super) fn step(
     spawning: &Spawning,
     now: Duration,
     embedding: &mut Embedding,
+    live: &be_lib_stable_hash::HashSet<[u8; 16]>,
 ) {
     let editor = &child.editor;
+    // Its block is shown live elsewhere, where it may be edited: its preview is drawn live
+    // too, not from a picture its edits would outdate.
+    let pictured = matches!(
+        &*editor.thumbnail.borrow(),
+        Thumb::Kept { .. } | Thumb::Queued { .. }
+    );
+    if pictured && child.block.is_some_and(|block| live.contains(&block)) {
+        go_live(child, spawning, now);
+        return;
+    }
     let rendered = match &mut *editor.thumbnail.borrow_mut() {
         Thumb::Rendering {
             started,

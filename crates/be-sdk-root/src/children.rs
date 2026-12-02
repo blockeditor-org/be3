@@ -246,6 +246,10 @@ struct Settling<'a> {
     spawning: &'a Spawning,
     now: Duration,
     docks: &'a mut Docks,
+    /// The blocks an editor shows live anywhere in the root, as the last settle left them: a
+    /// preview of one is drawn live too, never from a picture that edits outdate
+    /// (`thumbnails::step`).
+    live: HashSet<[u8; 16]>,
 }
 
 /// An editor's ask that its child take the keyboard.
@@ -1298,11 +1302,14 @@ impl Children {
     ) {
         let mut docks = std::mem::take(&mut self.docks);
         POOL.with_borrow_mut(|pool| pool.settled.clear());
+        let mut live = HashSet::default();
+        self.live_blocks(&mut live);
         let mut settling = Settling {
             embedding,
             spawning,
             now,
             docks: &mut docks,
+            live,
         };
         let block = above.last().map(|block| Uuid::from_bytes(*block));
         self.settle_in(parent, None, above, block, &mut settling, Vec::new(), true);
@@ -1668,6 +1675,7 @@ impl Children {
                 settling.spawning,
                 settling.now,
                 settling.embedding,
+                &settling.live,
             );
             let editor = Rc::clone(&child.editor);
             editor.tab_asks.borrow_mut().clear();
@@ -2467,6 +2475,20 @@ impl Children {
     /// yet to open it, or the root to embed its app, so the root owes its host the frame that
     /// shows it (a host waiting for its root to settle waits for it). Once its app runs, the
     /// app's own pacing says what it owes.
+    /// The blocks whose editor runs where they are placed, not as a preview, any number of
+    /// levels deep.
+    fn live_blocks(&self, live: &mut HashSet<[u8; 16]>) {
+        for child in &self.shown {
+            if !child.previewed()
+                && child.hosted().is_some()
+                && let Some(block) = child.block
+            {
+                live.insert(block);
+            }
+            child.editor.nested.borrow().live_blocks(live);
+        }
+    }
+
     pub fn opening(&self) -> bool {
         self.shown.iter().any(|child| {
             let opening = matches!(

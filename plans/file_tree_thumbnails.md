@@ -174,7 +174,9 @@ the block's size, as storage does.
    of its place's shape and size is its picture, no editor opening; a block open here, or a
    thumbnail of another shape or smaller than the place, draws live); else it is queued,
    `RENDERS_AT_ONCE` at a time, drawn at the thumbnail's size, and a frame of that size with
-   nothing loading is kept (`host.keep-thumbnail`: read back, PNG, written). A queued or asked
+   nothing loading is kept (`host.keep-thumbnail`: read back, PNG, written). A preview whose
+   block an editor shows live anywhere in the root (the slide a presentation edits) is drawn
+   live, switching from a kept or queued picture as soon as that editor runs. A queued or asked
    preview counts as an editor opening, so a settle waits for its picture; a kept one does
    not. be-host keeps a kept thumbnail's pixels for its paintings (`painting::keep_pixels`).
    Left: the local cache for readers without Edit (their renders show the stale picture or

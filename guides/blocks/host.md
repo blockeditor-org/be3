@@ -941,7 +941,9 @@ kept so showing a folder again starts no editor.
 - **Drawing.** Under a root a preview asks the host first (`host.thumbnail`, be-sdk-root's
   `children/thumbnails.rs`): a current one of its place's shape is offered to the placer's app
   as its picture; otherwise its editor draws it, `RENDERS_AT_ONCE` at a time, and the host keeps
-  a frame with nothing loading (`host.keep-thumbnail`, be-host's `serve_thumbnails`).
+  a frame with nothing loading (`host.keep-thumbnail`, be-host's `serve_thumbnails`). A block
+  an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
+  live too, since its edits would outdate any kept picture (`Settling::live`).
 
 ## Creating, seeding and replacing
 
