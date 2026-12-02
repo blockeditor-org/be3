@@ -209,10 +209,9 @@ simple whatever that costs in application code. Each layer has a picture of what
 - **The platforms** are a window library, like SDL or GLFW, that knows nothing of beui: windows,
   every event, pacing, the clipboard, files, the input method and accessibility, on every
   platform beui runs on. beui's runner is one program on them, and be-host's native shell
-  another. Space and headsets provide the same window interface on top of them, and a window's
-  decorations are drawn by the program wherever the system leaves them to it
+  another. Space and headsets provide the same window interface on top of them
   (`plans/beui_platforms_stand_alone.md`, `plans/beui_platform_drm_split.md`,
-  `plans/client_side_decorations.md`, `plans/space_in_a_guest.md`).
+  `plans/space_in_a_guest.md`).
 
 **Why one server order instead of a CRDT.** A single order makes merging, undo
 and the wire protocol simple, and lets an editor use plain data. Offline edits

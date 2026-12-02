@@ -2,7 +2,11 @@
 
 Depends on: none.
 
-A window's title bar, buttons, shadow and resize edges are drawn by the program, in its own UI,
+Set aside until the user picks it up. winit draws or asks for decorations for us today, so this
+matters only if beui replaces winit with windows of its own (a Wayland client of its own on
+Linux, say).
+
+If it does, a window's title bar, buttons, shadow and resize edges are drawn by the program, in its own UI,
 wherever the system leaves them to the client. The platform never draws them. They need text,
 icons and the theme, and under plans/host_as_platform_adapter.md the platform has no fonts, so
 the root guest draws them. It already does something like it: the dock draws a floating window's
@@ -47,10 +51,8 @@ geometry's.
 - **A beui component draws a window's decorations from these reports.** It is unstyled behaviour
   with a styled face: caption, buttons, a double click to maximize, the window menu on a
   secondary press, and the shadow and rounded corners only while the window floats.
-- **be-host shows it on winit** wherever the report says `Client`, on GNOME's Wayland at least.
-  It does so with winit's own calls where they exist (dragging and resizing the window, showing
-  the window menu, turning decorations off), and Windows' hit test through a message hook (or
-  our own window if winit can't host one).
+- **be-host shows it on its own windows** wherever the report says `Client`, on GNOME's Wayland
+  at least.
 - **A host test paints a window in each state:** floating, maximized, tiled on one edge,
   inactive.
 - **Docs:** `guides/beui/platforms.md` has the contract; `guides/beui/docking.md` notes that the
@@ -61,5 +63,5 @@ geometry's.
 1. The reports, mechanisms and declared regions in `be-lib-ui-types`. The dock's floating window
    bars declare theirs.
 2. The decoration component in unstyled and styled, with a beui-demo page and paintings.
-3. winit: Wayland and X11 first, then Windows' hit test and snap layouts, then macOS's inset
-   traffic lights.
+3. The platform's own windows: Wayland and X11 first, then Windows' hit test and snap layouts,
+   then macOS's inset traffic lights.
