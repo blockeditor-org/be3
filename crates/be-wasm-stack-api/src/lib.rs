@@ -1165,10 +1165,10 @@ pub mod stack {
         /// where this device cannot open it (no key yet, another block's, too old, no stack
         /// running).
         async fn open_push(message: Vec<u8>) -> Option<ShownNotification>;
-        /// The pages the stack asked to open since this was last answered (the browser sign-in's),
-        /// oldest first, which the root opens through its host's `open-page`: answered once there
-        /// are some.
-        async fn pages() -> Vec<String>;
+        /// The browser sign-in pages the stack asked to open since this was last answered, oldest
+        /// first, which the root opens through its host's `open-page` as sign-in pages: answered
+        /// once there are some.
+        async fn sign_in_pages() -> Vec<String>;
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it.
         async fn editor_of(shown: Shown) -> Result<EditorApp, String>;

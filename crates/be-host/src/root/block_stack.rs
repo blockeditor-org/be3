@@ -35,8 +35,8 @@ impl BlockStack {
     ) {
         let commands = root.take_core_commands();
         let host_commands = root.take_host_commands();
-        for page in root.take_pages() {
-            core.open_root_page(&page);
+        for (page, sign_in) in root.take_pages() {
+            core.open_root_page(&page, sign_in);
         }
         let asked = root.take_secret_requests();
         self.serve(

@@ -578,14 +578,14 @@ pub mod host {
         /// (`choose-session`) has it open first.
         async fn ask_host(command: HostCommand);
         /// Opens the page at `url` in the person's browser, with the host's own
-        /// capability: the browser sign-in's (`signing-in`'s `browser`), the one
-        /// page the block stack asks to open yet, or a notice's `link`. The
-        /// sign-in's page opens as be-host's own Open browser opens it: none in a
-        /// login session, whose own sign-in shows it, and why it could not as
-        /// `account-error`. Any other page the host opens as an app's link: one
-        /// the browser blocked it offers in a notice of its own, and why it
-        /// could not open one it says in a notice. It answers at once.
-        async fn open_page(url: String);
+        /// capability. A browser sign-in's page (`sign-in`: `signing-in`'s
+        /// `browser`, or one the block stack asks to open) opens as be-host's own
+        /// Open browser opens it: none in a login session, whose own sign-in
+        /// shows it, and why it could not as `account-error`. Any other (a
+        /// notice's `link`) the host opens as an app's link: one the browser
+        /// blocked it offers in a notice of its own, and why it could not open
+        /// one it says in a notice. It answers at once.
+        async fn open_page(url: String, sign_in: bool);
         /// The host's catalog, once it differs from the generation `seen`, as
         /// `notices` answers: at once for any other generation, such as 0. The
         /// root tells every app it embeds, which reads its block types' names

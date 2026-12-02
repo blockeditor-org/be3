@@ -437,8 +437,6 @@ struct StackOpenEditorArgs
 struct StackOpenPushArgs
   1 message
 
-struct StackPagesArgs
-
 struct StackPushKeyArgs
 
 struct StackRegisterPushArgs
@@ -457,6 +455,8 @@ struct StackShowPanelArgs
   1 instance
   2 editor
   3 panel
+
+struct StackSignInPagesArgs
 
 struct StackStartArgs
   1 config
@@ -529,10 +529,11 @@ interface stack
   16 dock
   17 make_secret
   18 let_go
-  19 pages
+  19 retired pages
   20 notices
   21 dismiss_notice
   22 push_key
   23 register_push
   24 unregister_push
   25 open_push
+  26 sign_in_pages

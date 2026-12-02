@@ -188,6 +188,7 @@ struct HostOpenEditorArgs
 
 struct HostOpenPageArgs
   1 url
+  2 sign_in
 
 struct HostPasteArgs
   1 formats

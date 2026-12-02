@@ -901,8 +901,8 @@ impl HostCore {
         desk().deliver(self);
     }
 
-    /// Opens the page at `url` in the person's browser: the browser sign-in's, why it could not
-    /// shown as adding the account's error. A login session's own sign-in shows the page itself,
+    /// Opens the browser sign-in's page at `url` in the person's browser, showing why it could
+    /// not as adding the account's error. A login session's own sign-in shows the page itself,
     /// so it opens none.
     fn open_page(&mut self, url: &str) {
         #[cfg(not(target_arch = "wasm32"))]
@@ -912,18 +912,12 @@ impl HostCore {
         self.stack.book.error = platform::open_browser(url).err();
     }
 
-    /// Opens the page the root asked to open (`host.open-page`): the browser sign-in's as its
-    /// own Open browser does (`open_page`), any other as an app's link, which a notice offers
-    /// where the browser blocked it, and why it could not open one a notice says.
+    /// Opens the page the root asked to open (`host.open-page`): a browser sign-in's as its own
+    /// Open browser does (`open_page`), any other as an app's link, which a notice offers where
+    /// the browser blocked it, and why it could not open one a notice says.
     #[cfg(not(target_os = "android"))]
-    fn open_root_page(&mut self, url: &str) {
-        let signing_in = self
-            .stack
-            .book
-            .signing_in()
-            .and_then(|signing_in| signing_in.browser.as_ref())
-            .is_some_and(|browser| browser.url == url);
-        if signing_in {
+    fn open_root_page(&mut self, url: &str, sign_in: bool) {
+        if sign_in {
             self.open_page(url);
         } else if let Err(error) = platform::open_link(url) {
             notices::report(error);
@@ -3460,18 +3454,7 @@ impl HostCore {
                 }
             }
             UiCommand::CancelDiscardUnsent => self.discarding_unsent = None,
-            UiCommand::DismissToast(id) => {
-                if let Some(account) = notices::dismiss(id) {
-                    let dismissing = accounts::dismiss_account_notice(
-                        self.stack.server_url.clone(),
-                        self.stack.account.token.clone(),
-                        account,
-                    );
-                    platform::spawn_request(async move {
-                        let _ = dismissing.await;
-                    });
-                }
-            }
+            UiCommand::DismissToast(id) => self.stack.dismiss_notice(id),
             UiCommand::CycleTheme => self.cycle_theme(),
             UiCommand::KeepDisplay(round) => self.answer_display(round, true),
             UiCommand::RevertDisplay(round) => self.answer_display(round, false),
