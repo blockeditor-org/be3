@@ -149,6 +149,14 @@ How the model works:
   `Change::PutIf`), which is how undo leaves other people's edits alone; a
   move's undo is unconditional; `Change::RemoveIf` removes only what still
   holds what the remover expected. A grid paint is conditional per cell.
+- **Whole states as changes.** `Document::changes_to(&new)` gives the changes
+  that make a document into another, objects matched by id (inserted, removed,
+  moved into order, each other field set, added to, put, stamped, painted or
+  spliced), so a state edited as a whole travels as an ordinary edit:
+  `LiveEdit::operations_toward` answers with it, and a replica takes
+  `FromEditor::EditToward { base, wanted }` as those operations, one undo
+  step. The block-debug view edits values this way
+  (`EditorHost::edit_content_toward`).
 
 Examples worth reading for identity: the browser tab (current page is an
 `Option<ObjectId>`, not an index), video (attached clips are objects in the

@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::NodeId;
+use be_sdk_beui::beui::{Key, Modifiers, NodeId};
 use be_sdk_beui::beui::native::Document;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -25,6 +25,14 @@ const COUNT: &str = "block-debug.content.3.1";
 
 fn row(path: &str) -> String {
     format!("{path}.row")
+}
+
+/// Whether the row at `path` says `words`.
+fn row_says(test: &BeuiTest<BlockDebugRoot>, path: &str, words: &str) -> bool {
+    let document = test.document();
+    document
+        .find_test_id(&row(path))
+        .is_some_and(|node| says_within(&document, node, words))
 }
 
 fn says(test: &BeuiTest<BlockDebugRoot>, words: &str) -> bool {

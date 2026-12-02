@@ -1227,6 +1227,12 @@ impl Inner {
         if let FromEditor::Operate { .. } = &message {
             *self.forwarded.entry((block, editor)).or_default() += 1;
         }
+        // The replica makes its own operations of a hand edit: the head moves as for any edit.
+        if let FromEditor::EditToward { .. } = &message
+            && let Some(held) = self.blocks.get_mut(&block)
+        {
+            held.revision += 1;
+        }
         let send = move |inner: &mut Self| {
             let now = inner.now;
             inner.on_replica(replica, |replica, host| {
