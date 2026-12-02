@@ -4,8 +4,9 @@ use super::*;
 
 /// The stack's instance makes the secret a root asks for (`make-secret`) and hands it over as
 /// the answer, never in `core`, which shows only how many words a recovery phrase has; once the
-/// phrase is let go of, it cannot be had again, and a secret that cannot be made (the link of an
-/// invitation it does not list) is answered with none.
+/// phrase is let go of, it cannot be had again, and a secret that cannot be made is answered
+/// with none at once: the link of an invitation it does not list, or a contact link while no
+/// stack runs.
 #[test]
 fn the_stacks_instance_hands_a_secret_over_once_and_lets_go_of_it() {
     let directory = std::env::temp_dir().join(format!(
@@ -28,12 +29,19 @@ fn the_stacks_instance_hands_a_secret_over_once_and_lets_go_of_it() {
     served.answer(asked);
     let core = stack::core(&mut served.connection, first.generation);
     let writing = served.answer(core);
-    assert!(writing.recovery.replacing, "a new phrase is being written down");
+    assert!(
+        writing.recovery.replacing,
+        "a new phrase is being written down"
+    );
     let asked = stack::make_secret(&mut served.connection, SecretCommand::RecoveryPhrase);
     let Some(CoreSecret::Phrase(phrase)) = served.answer(asked) else {
         panic!("the phrase is handed over");
     };
-    let words = phrase.as_str().expect("the phrase is text").split(' ').count();
+    let words = phrase
+        .as_str()
+        .expect("the phrase is text")
+        .split(' ')
+        .count();
     assert_eq!(
         u32::try_from(words).expect("a phrase has few words"),
         writing.recovery.words,
@@ -58,6 +66,11 @@ fn the_stacks_instance_hands_a_secret_over_once_and_lets_go_of_it() {
     assert!(
         served.answer(asked).is_none(),
         "an invitation it does not list has no link"
+    );
+    let asked = stack::make_secret(&mut served.connection, SecretCommand::ContactLink);
+    assert!(
+        served.answer(asked).is_none(),
+        "no stack runs to make a contact link"
     );
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);
