@@ -1,4 +1,4 @@
-//! A thumbnail's picture as it is kept (plans/file_tree_thumbnails.md): PNG, which every
+//! A thumbnail's picture as it is kept (guides/blocks/host.md, "Thumbnails"): PNG, which every
 //! platform decodes, from and to the RGBA a preview's surface is read back as.
 
 use std::io::Cursor;

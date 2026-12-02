@@ -1,4 +1,4 @@
-//! A block's thumbnail (plans/file_tree_thumbnails.md): a picture of the block it lies under, as
+//! A block's thumbnail (guides/blocks/host.md): a picture of the block it lies under, as
 //! that block's editor drew its preview view, kept so a folder looked at again needs no editor.
 //! A blob, whose header says what the picture shows and whose payload is the picture as PNG.
 

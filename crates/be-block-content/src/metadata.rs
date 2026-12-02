@@ -96,7 +96,7 @@ pub const SETTINGS: MetaKey<BlockRef> =
 pub const SEARCH_INDEX: MetaKey<BlockRef> =
     MetaKey::defined(0x6be3_6d65_7461_4900_8a1e_7365_6172_0001, "search_index");
 
-/// The block's thumbnail (plans/file_tree_thumbnails.md): a block of
+/// The block's thumbnail (guides/blocks/host.md, "Thumbnails"): a block of
 /// `be_block_graph::THUMBNAIL_TYPE` under it holding a picture of it. Held by its block like
 /// `SEARCH_INDEX`, so never listed among its children, and named once in the block's life: a new
 /// picture replaces the thumbnail's content, never this.

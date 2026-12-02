@@ -1698,7 +1698,7 @@ Each step lands on its own.
                be-host's `preview_scale` caps it). `be3:root`'s `shown-child` says how
                (`shown-preview`: `view`, or `label` for an editor whose manifest names no
                preview view, which `editor-app.preview` tells the root before it spawns
-               anything). Since plans/file_tree_thumbnails.md step 1 it is a picture, not a
+               anything). Since the thumbnails work it is a picture, not a
                layer: `shown-child.picture` names it and the host offers the placer's app a copy
                of the surface (guides/apps/children.md, Under a root), or a block's kept
                thumbnail. Promoted (a canvas focusing its card), the child keeps its editor,

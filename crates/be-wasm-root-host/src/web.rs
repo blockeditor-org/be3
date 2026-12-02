@@ -177,7 +177,7 @@ impl Root {
     }
 
     /// Whether pictures pass between instances here, so a preview may be drawn from a kept
-    /// thumbnail: not on the web yet (`offer_surface`, plans/file_tree_thumbnails.md, "Open").
+    /// thumbnail: not on the web yet (`offer_surface`, plans/file_tree_thumbnails.md).
     pub fn passes_pictures(&self) -> bool {
         false
     }

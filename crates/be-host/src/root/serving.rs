@@ -1092,7 +1092,7 @@ pub(super) struct Thumbnails {
     >,
 }
 
-/// Answers the root's thumbnail calls (plans/file_tree_thumbnails.md): `host.thumbnail` from
+/// Answers the root's thumbnail calls (guides/blocks/host.md, "Thumbnails"): `host.thumbnail` from
 /// the block stack's read of a block's thumbnail, offering its picture to the placer's app;
 /// `host.keep-thumbnail` by reading the surface back, encoding it and writing it.
 pub(super) fn serve_thumbnails(

@@ -1,4 +1,4 @@
-//! Previews drawn from kept thumbnails (plans/file_tree_thumbnails.md). A block placed as a
+//! Previews drawn from kept thumbnails (guides/blocks/host.md, "Thumbnails"). A block placed as a
 //! preview first asks the host for its thumbnail (`host.thumbnail`): one that is current is its
 //! picture, and no editor opens; a block open on this device is drawn live, as any preview is.
 //! One with none, or a stale one (shown meanwhile), waits for a render: at most

@@ -1055,7 +1055,7 @@ interface host {
     editor-of: async func(shown: shown) -> result<editor-app, string>;
 
     /// A block's kept thumbnail, which the host offered a placer
-    /// (plans/file_tree_thumbnails.md).
+    /// (guides/blocks/host.md, "Thumbnails").
     record kept-thumbnail {
         width: u32,
         height: u32,

@@ -26,7 +26,7 @@ pub const ANYONE_INSIDE: Uuid = Uuid::from_u128(0x616e_796f_6e65_2d69_6e73_6964_
 /// keeps few of its old states (be-server's `retention`).
 pub const SEARCH_INDEX_TYPE: Uuid = Uuid::from_u128(0x7365_6172_6368_2d69_6e64_6578_2d30_3031);
 
-/// A block's thumbnail (plans/file_tree_thumbnails.md): a picture of the block it lies under,
+/// A block's thumbnail (guides/blocks/host.md, "Thumbnails"): a picture of the block it lies under,
 /// named by that block's `THUMBNAIL` metadata. It takes exactly its parent's access, as a search
 /// index does (`BlockNode::takes_parent_access`), and the server keeps few of its old states.
 pub const THUMBNAIL_TYPE: Uuid = Uuid::from_u128(0x7468_756d_626e_6169_6c2d_6265_3364_3031);
