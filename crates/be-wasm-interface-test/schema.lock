@@ -6,6 +6,14 @@ struct Cover
   1 title
   2 image
 
+struct LampBulbBrightnessArgs
+
+struct LampBulbNewArgs
+  1 watts
+
+struct LampSwitchArgs
+  1 on
+
 enum Missing
   1 Unknown
   2 Lent
@@ -30,6 +38,12 @@ struct ShelfUnlockArgs
 
 interfaces
   1 shelf
+  2 lamp
+
+interface lamp
+  1 switch
+  2 bulb.new
+  3 bulb.brightness
 
 interface shelf
   1 cover
