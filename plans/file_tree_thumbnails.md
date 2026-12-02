@@ -169,19 +169,22 @@ the block's size, as storage does.
    carries it through `Frame::loading`, and be-sdk-root's `Embedded::loading(screen)` reads it.
    The plan's `frame-report.settled` became this, since a preview view sends no frame report.
 4. Built, but for what follows: **rendering and the store.** be-host-stack's `thumbnails`
-   (`Asked::Read`, `Asked::Write`, which works out `source` itself). Under a root,
+   (`Asked::Read`, which also answers the block's `source` now, and `Asked::Write`, which writes
+   the `source` the render read before its editor opened). Under a root,
    be-sdk-root's `children/thumbnails.rs`: a preview first asks `host.thumbnail` (a current one
    of its place's shape and size is its picture, no editor opening; a block open here, or a
    thumbnail of another shape or smaller than the place, draws live); else it is queued,
    `RENDERS_AT_ONCE` at a time, drawn at the thumbnail's size, and a frame of that size with
-   nothing loading is kept (`host.keep-thumbnail`: read back, PNG, written). A preview whose
+   nothing loading is kept (`host.keep-thumbnail`: read back, offered to the placer at once,
+   PNG, written). A render that fails is remembered per block and source and not run again for
+   that content. "Open here" is an editor of the block attached (`be_host_stack::editing`). A preview whose
    block an editor shows live anywhere in the root (the slide a presentation edits) is drawn
    live, switching from a kept or queued picture as soon as that editor runs. A queued or asked
    preview counts as an editor opening, so a settle waits for its picture; a kept one does
    not. be-host keeps a kept thumbnail's pixels for its paintings (`painting::keep_pixels`).
    Left: the local cache for readers without Edit (their renders show the stale picture or
-   the label meanwhile), remembering a failed render per source, a test that counts renders,
-   and keeping a picture of a live preview that is saved.
+   the label meanwhile), keeping a picture of a live preview that is saved, and a host test
+   that no editor stays open after a keep (drive has no query for open editors yet).
 5. Built: **the file tree's grid.** Each Large and Small icons tile places a `ChildBlock`
    preview (`labelled=false`, so a block whose editor draws none shows the tile's icon) over
    today's thumbhash or icon, which shows until the picture arrives. Host test
