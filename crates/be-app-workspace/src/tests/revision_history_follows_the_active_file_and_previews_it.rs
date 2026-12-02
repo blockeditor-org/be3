@@ -5,7 +5,7 @@ use be_sdk_test::{HostCall, Reply};
 fn listing(
     fixture: &mut Fixture,
     block: Uuid,
-) -> Reply<Result<Vec<Revision>, be_sdk_beui::Failure>> {
+) -> Reply<Result<be_sdk_beui::RevisionsPage, be_sdk_beui::Failure>> {
     fixture
         .test
         .take_requests()
@@ -15,6 +15,7 @@ fn listing(
             HostCall::ListRevisions {
                 reply,
                 block: asked,
+                ..
             } if asked == block.into_bytes() => Some(reply),
             _ => None,
         })
@@ -28,18 +29,18 @@ fn revision_history_follows_the_active_file_and_previews_it() {
     let request = listing(&mut fixture, opened);
     fixture.test.answer(
         request,
-        Ok(vec![
-            Revision {
-                commit: [1; 32],
-                time: 1_800_000_000_000,
-                current: false,
-            },
+        Ok(whole(vec![
             Revision {
                 commit: [2; 32],
                 time: 1_800_000_001_000,
                 current: true,
             },
-        ]),
+            Revision {
+                commit: [1; 32],
+                time: 1_800_000_000_000,
+                current: false,
+            },
+        ])),
     );
     fixture.settle();
     fixture.show_history();
@@ -115,7 +116,7 @@ fn revision_history_follows_the_active_file_and_previews_it() {
     let second = Uuid::new_v4();
     show(&mut fixture, second, None);
     let request = listing(&mut fixture, second);
-    fixture.test.answer(request, Ok(Vec::new()));
+    fixture.test.answer(request, Ok(whole(Vec::new())));
     fixture.settle();
     assert!(fixture.says("No saved revisions yet."));
 }

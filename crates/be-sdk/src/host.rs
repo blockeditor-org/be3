@@ -22,7 +22,7 @@ use be_sdk_api::{
     BlockCommand, BlockPick, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement,
     ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, Failure, FilePick, FileSave, FitArea,
     HostPanel, HostView, HostWindowId, LinkAdmits, MenuEntry, NotifyMode, Occluder, ParentView,
-    PerformanceMeasurement, Revision, ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId,
+    PerformanceMeasurement, RevisionsPage, ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId,
     ViewPlacement, Watched, WebViewCommand, WebViewEvent, WebViewId,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
@@ -2102,8 +2102,13 @@ impl EditorHost {
         asking(instance, ask)
     }
 
-    pub fn list_revisions(&self, block: Uuid) -> Asked<Result<Vec<Revision>, Failure>> {
-        Asked::of(self.ask(|| host_services::list_revisions(block.into_bytes())))
+    /// The block's revisions, whole or what changed after `since` (`revisions-page`).
+    pub fn list_revisions(
+        &self,
+        block: Uuid,
+        since: Option<u64>,
+    ) -> Asked<Result<RevisionsPage, Failure>> {
+        Asked::of(self.ask(|| host_services::list_revisions(block.into_bytes(), since)))
     }
 
     /// A temporary block showing `commit`, for a separate read-only editor. The host isolates

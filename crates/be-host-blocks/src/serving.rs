@@ -147,6 +147,8 @@ pub struct InstanceBlocks {
     pub heads: Heads,
     members: Members,
     revision_previews: HashMap<be_sdk_api::ops::OpId, services::RevisionPreview>,
+    /// The revisions last sent it of each block it listed (`services::ListedRevisions`).
+    listed_revisions: services::ListedRevisions,
     pub content: Option<ContentLink>,
     pub watched: HashMap<Uuid, ContentLink>,
     pub shown: be_lib_stable_hash::HashSet<(Uuid, Uuid)>,
@@ -552,6 +554,7 @@ impl InstanceBlocks {
             heads: Heads::default(),
             members: Members::default(),
             revision_previews: HashMap::default(),
+            listed_revisions: services::ListedRevisions::default(),
             watched: HashMap::default(),
             shown: be_lib_stable_hash::HashSet::default(),
             held: be_sdk_app_host::blocks::EditorBlocks::default(),
