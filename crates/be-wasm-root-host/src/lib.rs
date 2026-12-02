@@ -920,7 +920,9 @@ impl<G: Inline> Core<G> {
     }
 
     /// How many frames wait to go to the root: what the host sent it since it was last stepped
-    /// (a relay, the answer to one of its calls) grows it.
+    /// (a relay, the answer to one of its calls) grows it. Natively only: on the page a frame
+    /// steps the root as far as it goes.
+    #[cfg(not(target_arch = "wasm32"))]
     fn host_sent(&self) -> usize {
         self.connection.outbound_len()
     }
