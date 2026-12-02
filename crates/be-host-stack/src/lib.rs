@@ -414,11 +414,11 @@ impl Stack {
             }
             #[cfg(debug_assertions)]
             if let Some(mut check) = handed.check {
-                // A moment travels as an offset from now, so the two copies read it back a
-                // moment apart.
-                if let (Some(checked), Some(made)) = (check.modules_due, self.base.modules_due)
-                    && checked.max(made) - checked.min(made) < std::time::Duration::from_secs(1)
-                {
+                // A moment travels as an offset from now, read back as the update carrying it is
+                // taken: the page's copy is shifted by the delay of the update that last changed
+                // it, the check's by this one's, and under load the two differ by any amount. So
+                // the check holds only that both have one or neither.
+                if check.modules_due.is_some() && self.base.modules_due.is_some() {
                     check.modules_due = self.base.modules_due;
                 }
                 assert!(
