@@ -1275,6 +1275,18 @@ impl Embedding {
         Some(ime_in_window(area, raster, layer))
     }
 
+    /// The clipboard formats the focused surface in `window` takes a paste in, preferred first,
+    /// while it is an app's screen, as the screen asks of its window (`window-requests.pastes`):
+    /// what `be3:root`'s `frame-done.pastes` carries, which its host reads the clipboard as when
+    /// it delivers the paste shortcut itself. None while the focus is on a surface of the root's
+    /// own, whose document says what it takes.
+    pub fn pastes(&self, window: Option<u64>) -> Option<Vec<String>> {
+        let layer = self.windows.focused(window)?;
+        let (instance, surface) = app_surface(layer.surface)?;
+        let app = self.apps.iter().find(|app| app.instance() == instance)?;
+        Some(app.window(surface).map(|asked| asked.pastes).unwrap_or_default())
+    }
+
     /// What `window` asks of its host for the apps it shows, as `be3:root`'s `frame-done`
     /// carries it: the cursor shape of the screen under the pointer, the pointer lock while the
     /// focused screen holds it (`drew` grants it), and every sample of the pointer's moves while

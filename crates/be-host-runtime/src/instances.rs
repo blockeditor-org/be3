@@ -918,7 +918,8 @@ impl Instances {
         })]
     }
 
-    /// The view of the editor `instance`, or one it anchors, that has the keyboard.
+    /// The view of the editor `instance`, or one it anchors, that has the keyboard: of two (in
+    /// two windows), the first by screen id, the same every time.
     fn keyboard_screen(&self, instance: EditorInstanceId) -> Option<&Screen> {
         let entry = self.entries.get(&instance)?;
         let anchored = entry.anchored.iter().map(|held| &held.screen);
@@ -926,7 +927,8 @@ impl Instances {
             .screens
             .values()
             .chain(anchored)
-            .find(|screen| screen.input.focused())
+            .filter(|screen| screen.input.focused())
+            .min_by_key(|screen| screen.request.screen)
     }
 
     /// For a paste the editor `instance` asked for: its view with the keyboard, and the
