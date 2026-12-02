@@ -1,13 +1,13 @@
 use super::*;
 
-fn runtime() -> tokio::runtime::Runtime {
+pub(super) fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("a test runtime starts")
 }
 
-fn pair_in_background(
+pub(super) fn pair_in_background(
     harness: &Harness,
     code: String,
 ) -> std::thread::JoinHandle<Result<[u8; 32], crate::accounts::AccountError>> {
