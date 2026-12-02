@@ -3164,7 +3164,7 @@ Each step lands on its own.
          and the rows and the sign-in as `be3:stack`'s types (`rows`, `signing_in_view`), which
          root/block_stack.rs now shows. HostCore keeps what switching to an account starts,
          reauthenticating, opening the sign-in page and signing out at the server. The code is
-         shared, the accounts are not: the instance keeps its own in `/data/host.sqlite3` (the
+         shared, the accounts are not: the instance keeps its own in `/data/accounts.sqlite3` (the
          directory its spawner granted it), apart from be-host's in its data directory, until
          5f hands be-host's over. Opening an account, choosing its organization and listing its
          organizations wait for 5f too. Tested by

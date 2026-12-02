@@ -124,7 +124,7 @@ the Java is `crates/be-host/android/java/com/be3/host/`, the Rust `crates/be-hos
   answer. Turning it off sends `UNREGISTER`, forgets the endpoint (`device_push::turn_off`), so
   nothing registers it again, and has the server forget it for the open organization.
 - *Registering.* The distributor answers `NEW_ENDPOINT` to `PushReceiver`, which keeps the
-  endpoint in the host state beside this device's RFC 8291 keys (`push_receiver`, made once,
+  endpoint in `accounts.sqlite3` beside this device's RFC 8291 keys (`push_receiver`, made once,
   `be_host_stack::device_push::keys`); the host registers it as `PushService::WebPush` for each
   organization it opens once connected, and again after a new endpoint (`android_push::sync`).
 - *Showing.* `MESSAGE` carries the raw encrypted body. `PushReceiver` may run with no activity:
@@ -146,7 +146,7 @@ the Java is `crates/be-host/android/java/com/be3/host/`, the Rust `crates/be-hos
   exported for the launcher and any app could send it extras.
 - *Backups.* `allowBackup="false"`, and `res/xml/data_extraction_rules.xml` excludes every
   domain from cloud backup and device transfer (Android 12+, where `allowBackup` no longer
-  covers transfers): the host state holds identity secrets and push keys, and the refs
+  covers transfers): `accounts.sqlite3` holds identity secrets and push keys, and the refs
   database every block's keys.
 - *Signing out* the last saved account sends `UNREGISTER`; every sign-out names the endpoint to
   `logout`, so the server forgets it (`android_push::sign_out`).

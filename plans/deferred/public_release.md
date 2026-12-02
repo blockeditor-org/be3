@@ -9,7 +9,7 @@ using it would. Each item says what "done" looks like.
 ## Keys and accounts
 
 - **Keys in the OS keystore.** The account's identity secret and the session
-  token sit in plaintext host state (`host.sqlite3`, `HostStateStore`). Done:
+  token sit in plaintext in `accounts.sqlite3` (`AccountStore`). Done:
   Keychain, Android Keystore, libsecret or DPAPI, and non-extractable
   WebCrypto keys in IndexedDB on web.
 - **Pairing names the device by its OS only** ("linux", from
