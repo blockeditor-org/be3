@@ -291,6 +291,7 @@ Landed on 2026-11-24:
 - `history-panel-delta`: the History panel takes only what changed of a block's revisions and builds only the rows in view.
 - `beui-input-1`: one finger claim settled by one rule on both cores; claims honour their area; hold listeners only where a hold lifts.
 - `canvas-first-size`: an image tells the size it wants from its preview too, so a dropped image's card takes its first size (fixes the drop painting flake).
+- `history-delta`: the server lists a block's history as what changed since an opaque cursor (per-block numbering, database instance and block generation); the client merges it into a small LRU cache.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
