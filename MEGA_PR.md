@@ -269,6 +269,7 @@ Landed on 2026-11-24:
 - `host-adapter-5e2c`: Forwarded drives Serving with no Instances and moves into be-host-blocks, sharing Serving::close_all; the editor calls' types move into be3:stack/types and be3:stack takes the editor calls (5e2b3, 5e2b4, close_all, 5e2c).
 - `frame-latency-3`: the overflow test fails an app hook that answers nothing, and the code says why overflows have two paths.
 - `beui-tree-3`: a KeepAlive keys its kept entries by child type as well as key, so two child types under one key keep separately.
+- `host-adapter-4g7g2e-12`: a presented canvas tells its size, so the root fits its slide to the stage; a presentation leaves the workspace under it out of the frame.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
