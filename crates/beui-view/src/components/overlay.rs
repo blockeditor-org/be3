@@ -1,3 +1,4 @@
+use crate::contract::{Active, Backend};
 use crate::reactive::BuildFn;
 use crate::reactive::Callback;
 use crate::reactive::NodeId;
@@ -6,7 +7,7 @@ use crate::reactive::OverlayAnchor;
 use crate::reactive::Prop;
 use crate::reactive::component;
 use crate::reactive::{
-    Get, Set, Signal, StoredCell, create_binding, create_memo, create_signal, on_cleanup,
+    Get, Memo, Set, Signal, StoredCell, create_binding, create_memo, create_signal, on_cleanup,
     provide_context, use_context,
 };
 use crate::types::Color;
@@ -163,14 +164,12 @@ fn layer(layer: Layer) -> NodeId {
         radius: create_signal(0.0),
         claimed: StoredCell::new(false),
     };
-    let scrim = Prop::dynamic(move || backdrop.color.get());
-    let scrim_radius = Prop::dynamic(move || backdrop.radius.get());
-    crate::core::overlay(
+    Active::overlay(OverlayProps {
         anchor,
         placement,
         bounds,
-        scrim,
-        scrim_radius,
+        scrim: Prop::dynamic(move || backdrop.color.get()),
+        scrim_radius: Prop::dynamic(move || backdrop.radius.get()),
         inert_below,
         takes_input,
         level,
@@ -184,11 +183,35 @@ fn layer(layer: Layer) -> NodeId {
         on_press_outside,
         on_closed_with_parent,
         open,
-        BuildFn::new(move || {
+        content: BuildFn::new(move || {
             provide_context(backdrop);
             content.call()
         }),
-    )
+    })
+}
+
+/// What a core is handed to build an `Overlay` or a `WindowLayer`: their props, with the scrim a
+/// `Backdrop` in the content sets and whether the layer is open as a memo.
+pub(crate) struct OverlayProps {
+    pub(crate) anchor: Prop<OverlayAnchor>,
+    pub(crate) placement: Prop<Placement>,
+    pub(crate) bounds: Prop<Option<Rect>>,
+    pub(crate) scrim: Prop<Color>,
+    pub(crate) scrim_radius: Prop<f32>,
+    pub(crate) inert_below: Prop<InertBelow>,
+    pub(crate) takes_input: Prop<bool>,
+    pub(crate) level: Prop<LayerLevel>,
+    pub(crate) contains_focus: Prop<bool>,
+    pub(crate) shown_in: Prop<Option<WindowId>>,
+    pub(crate) trigger: Prop<Option<NodeRef>>,
+    pub(crate) pointer: Option<NodeRef>,
+    pub(crate) beak: Prop<f32>,
+    pub(crate) window: Prop<Option<WindowSpec>>,
+    pub(crate) on_escape: Callback<(), bool>,
+    pub(crate) on_press_outside: Callback<bool>,
+    pub(crate) on_closed_with_parent: Callback<()>,
+    pub(crate) open: Memo<bool>,
+    pub(crate) content: BuildFn<NodeId>,
 }
 
 /// Where a `Backdrop` in an overlay's content hands its colour and radius.

@@ -411,7 +411,8 @@ order their items. `native::Native` and `html::Html` implement it, and
 node or a service is a compile error on both cores until both give it.
 `./scripts/verify` builds both on every run: the native one natively, the HTML
 one as wasm (for `beui-tests:web-test`) and on the host (each `html-test`).
-`Interactive`, `Overlay`, the handles that hold a per-core value
+`Overlay` and `WindowLayer` share one, `OverlayProps`: their props, with the
+scrim their content's `Backdrop` sets. `Interactive`, the handles that hold a per-core value
 (`TextGeometry`, `Painter`, `Timer`) and the per-core hooks still reach their core module directly
 (plans/beui_core_contract.md lists them).
 
