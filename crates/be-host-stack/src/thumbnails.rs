@@ -74,10 +74,15 @@ pub const MAY_NOT_READ: &str = "only someone who may read a block keeps a thumbn
 pub const BEING_EDITED: &str = "the block has edits not saved yet";
 
 pub fn request(block: Uuid, request: Asked, reply: impl FnOnce(Answered) + Send + 'static) {
+    let refused = crate::replies::NO_STACK.to_owned();
+    let refusal = match &request {
+        Asked::Read => Answered::Read(Err(refused)),
+        Asked::Write { .. } => Answered::Written(Err(refused)),
+    };
     super::send(Command::Thumbnail {
         block,
         request,
-        reply: crate::replies::expect(reply),
+        reply: crate::replies::expect_or(reply, move || refusal),
     });
 }
 
