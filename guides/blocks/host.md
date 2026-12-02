@@ -942,7 +942,11 @@ kept so showing a folder again starts no editor.
   and defines `THUMBNAIL`, later ones seal new content. A `THUMBNAIL` naming anything but a
   `THUMBNAIL_TYPE` block under this one names none (any editor writes metadata), and the next
   write replaces it. One commit holds at most `MAX_THUMBNAIL_BYTES`, which the server holds it
-  to as it does a search index (`max_thumbnail_bytes`).
+  to as it does a search index (`max_thumbnail_bytes`). A reader without Edit keeps its
+  picture on this device alone (`Peer::keep_local_thumbnail`, the refs table
+  `LocalThumbnail`): sealed under the block's current key, at most `LOCAL_THUMBNAIL_BYTES`,
+  those shown longest ago going first, forgotten once its key is no longer current or the
+  account loses the block, never synced. A read takes a current shared thumbnail over it.
 - **Drawing.** Under a root a preview asks the host first (`host.thumbnail`, be-sdk-root's
   `children/thumbnails.rs`): a current one of its place's shape is offered to the placer's app
   as its picture; otherwise its editor draws it, `RENDERS_AT_ONCE` at a time, and the host keeps

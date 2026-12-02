@@ -182,8 +182,9 @@ the block's size, as storage does.
    live, switching from a kept or queued picture as soon as that editor runs. A queued or asked
    preview counts as an editor opening, so a settle waits for its picture; a kept one does
    not. be-host keeps a kept thumbnail's pixels for its paintings (`painting::keep_pixels`).
-   Left: the local cache for readers without Edit (their renders show the stale picture or
-   the label meanwhile), keeping a picture of a live preview that is saved, and a host test
+   Readers without Edit keep theirs on the device (`Peer::keep_local_thumbnail`, refs table
+   `LocalThumbnail`), as "Readers without Edit" describes. Left: keeping a picture of a live
+   preview that is saved, and a host test
    that no editor stays open after a keep (drive has no query for open editors yet).
 5. Built: **the file tree's grid.** Each Large and Small icons tile places a `ChildBlock`
    preview (`labelled=false`, so a block whose editor draws none shows the tile's icon) over

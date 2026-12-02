@@ -170,6 +170,12 @@ impl Root {
         None
     }
 
+    /// Whether pictures pass between instances here, so a preview may be drawn from a kept
+    /// thumbnail: not on the web yet (`offer_surface`, plans/file_tree_thumbnails.md, "Open").
+    pub fn passes_pictures(&self) -> bool {
+        false
+    }
+
     /// Offers no picture from pixels either (`offer_surface`).
     pub fn offer_pixels(&self, _to: u64, _image: u64, _rgba: &[u8], _width: u32, _height: u32) -> bool {
         false

@@ -599,6 +599,12 @@ impl Root {
         self.core.sandbox.offer_surface(from, surface, to, image)
     }
 
+    /// Whether pictures pass between instances here, so a preview may be drawn from a kept
+    /// thumbnail: always natively.
+    pub fn passes_pictures(&self) -> bool {
+        true
+    }
+
     /// Offers the instance with the op `to` a picture from pixels, as the image `image`
     /// (be-wasm-sandbox-host's `Sandbox::offer_pixels`): a block's kept thumbnail.
     pub fn offer_pixels(&self, to: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {

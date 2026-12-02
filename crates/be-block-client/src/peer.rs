@@ -2376,6 +2376,39 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.discarded(block)
     }
 
+    /// Keeps `picture`, drawn of `block`'s content `source`, as a thumbnail this device keeps
+    /// for itself (`Refs::keep_local_thumbnail`): sealed under the block's current key, so it
+    /// is no more readable at rest than the block, and never synced.
+    pub fn keep_local_thumbnail(
+        &self,
+        block: Uuid,
+        source: &[u8],
+        picture: &[u8],
+    ) -> Result<(), ClientError> {
+        let key = self
+            .current_key(block)
+            .ok_or(ClientError::Store(StoreError::MissingKey(block)))?;
+        let sealed = self.commits.vault().seal(key, picture)?;
+        Ok(self
+            .refs
+            .keep_local_thumbnail(block, source.to_vec(), sealed)?)
+    }
+
+    /// The thumbnail this device keeps for itself of `block` (`keep_local_thumbnail`): the
+    /// content it shows and the picture. One sealed under a key other than the block's current
+    /// one (its keys rotated) or that no longer opens is forgotten.
+    pub fn local_thumbnail(&self, block: Uuid) -> Option<(Vec<u8>, Vec<u8>)> {
+        let (source, sealed) = self.refs.local_thumbnail(block)?;
+        let current = be_block_store::sealed_key(&sealed).ok() == self.current_key(block);
+        match current.then(|| self.open_for(block, &sealed)) {
+            Some(Ok(picture)) => Some((source, picture)),
+            _ => {
+                let _ = self.refs.forget_local_thumbnail(block);
+                None
+            }
+        }
+    }
+
     /// Every block `discarded` answers for, as the refs database keeps them across restarts.
     pub fn all_discarded(&self) -> Vec<Uuid> {
         self.refs.all_discarded()

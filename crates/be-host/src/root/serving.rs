@@ -1121,8 +1121,9 @@ pub(super) fn serve_thumbnails(
         let block = Uuid::from_bytes(ask.block);
         // An editor of it attached here, it is drawn live: what that shows may be ahead of any
         // picture kept. (Not content still held: a replica closes some time after its last
-        // editor detaches, as a render's does once its picture is kept.)
-        if be_host_stack::editing(block) {
+        // editor detaches, as a render's does once its picture is kept.) Where no picture
+        // passes between instances (the web), every preview is drawn live.
+        if !root.passes_pictures() || be_host_stack::editing(block) {
             root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
             continue;
         }

@@ -1,0 +1,126 @@
+use super::*;
+use thumbnails::{Answered, Asked};
+
+fn request(block: Uuid, request: Asked) -> Answered {
+    let (send, receive) = std::sync::mpsc::channel();
+    thumbnails::request(block, request, move |reply| {
+        send.send(reply).unwrap();
+    });
+    receive.recv().expect("thumbnail request answers")
+}
+
+fn read(block: Uuid) -> thumbnails::Read {
+    let Answered::Read(Ok(read)) = request(block, Asked::Read) else {
+        panic!("the thumbnail is read");
+    };
+    read
+}
+
+fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) -> Result<(), String> {
+    let Answered::Written(written) = request(
+        block,
+        Asked::Write {
+            source,
+            app: "be3.counter".to_owned(),
+            width: 2,
+            height: 1,
+            picture: picture.to_vec(),
+        },
+    ) else {
+        panic!("the thumbnail is written");
+    };
+    written
+}
+
+/// One who may read a block but not edit it draws its thumbnail as anyone does, and keeps it
+/// for this device alone (plans/file_tree_thumbnails.md, "Readers without Edit"): no thumbnail
+/// block is made and the block's metadata names none, so what every reader sees of the block
+/// stays its editors' to change.
+#[test]
+fn a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone() {
+    let harness = Harness::relayed();
+    let sharer = Someone::register(
+        harness.server.directory(),
+        &harness.url,
+        "sharer@example.com",
+        "Sharer",
+    );
+    let personal = harness.connect_personal();
+    let code = made_link(None);
+    let runtime = runtime();
+    let peer = runtime.block_on(sharer.peer(&harness.url, personal));
+    runtime
+        .block_on(be_block_client::contacts::accept_link(
+            &peer.connection(),
+            &sharer.phrase.secret(),
+            &sharer.me().card(),
+            &code,
+            be_block_client::contacts::Expected::Contact,
+            &Default::default(),
+        ))
+        .expect("the sharer accepts the link");
+    runtime
+        .block_on(peer.refresh_contacts())
+        .expect("the sharer lists its contacts");
+    let public = peer
+        .verified_identity(harness.account)
+        .expect("the sharer verified this account through the link");
+    let block = runtime.block_on(async {
+        let block = peer
+            .create::<CounterContent>(be_block_graph::BlockParent::Root)
+            .await
+            .unwrap();
+        let mut counter = CounterContent::default();
+        counter.apply(&Counter::add(3));
+        peer.save(block, &counter, None).await.unwrap();
+        peer.share(
+            block,
+            harness.account,
+            be_block_graph::Access::View,
+            &public,
+        )
+        .await
+        .unwrap();
+        block
+    });
+
+    ask_for(vec![Query::Shared]);
+    wait_until("listed the shared block", |held| {
+        held.graph
+            .get(block)
+            .is_some_and(|node| node.access.can_view() && !node.access.can_edit())
+    });
+    open(block, CounterContent::CONTENT_TYPE);
+    wait_for_count(block, 3);
+    let source = read(block).source.expect("a block with content has a source");
+
+    let picture = b"a picture".to_vec();
+    assert_eq!(write(block, source.clone(), &picture), Ok(()));
+    flush_and_send();
+    let kept = read(block).kept.expect("the thumbnail is kept on this device");
+    assert!(kept.current);
+    assert_eq!(kept.picture, picture);
+    assert_eq!(kept.header.source, source);
+    assert!(
+        node(block).is_some_and(|node| !node.metadata.contains(&be_block_content::THUMBNAIL)),
+        "the block's metadata names no thumbnail"
+    );
+    let summary = runtime
+        .block_on(peer.summary(block))
+        .expect("the sharer reads the block");
+    let metadata = peer.metadata(&summary).expect("the sharer opens its metadata");
+    assert!(
+        !metadata.contains(&be_block_content::THUMBNAIL),
+        "no thumbnail is named where the sharer reads"
+    );
+    let under = runtime
+        .block_on(peer.children(be_block_graph::BlockParent::Block(block)))
+        .expect("the sharer lists what is under the block");
+    assert!(under.is_empty(), "no thumbnail block is made under it");
+
+    // Drawn from other content, it is kept in place of the first and is not current.
+    assert_eq!(write(block, b"other content".to_vec(), b"another"), Ok(()));
+    let stale = read(block).kept.expect("still kept");
+    assert!(!stale.current);
+    assert_eq!(stale.picture, b"another");
+}

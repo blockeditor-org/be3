@@ -65,9 +65,10 @@ pub struct Kept {
     pub current: bool,
 }
 
-/// Why a thumbnail is not written: the account may not edit the block, so a picture it draws
-/// is not for every reader (plans/file_tree_thumbnails.md, "Readers without Edit").
-pub const MAY_NOT_EDIT: &str = "only someone who may edit a block writes its thumbnail";
+/// Why a thumbnail is not kept: the account may not read the block. One who may read it but
+/// not edit it keeps the picture for this device alone (plans/file_tree_thumbnails.md,
+/// "Readers without Edit").
+pub const MAY_NOT_READ: &str = "only someone who may read a block keeps a thumbnail of it";
 
 /// Why a thumbnail is not written yet: the block is open with edits not saved, which a define
 /// would land under; the picture shown meanwhile is the live one.
@@ -189,8 +190,35 @@ pub const TOO_LARGE: &str = "the picture is larger than a thumbnail may be";
 async fn read(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) -> Result<Read, String> {
     let source = source(peer, block).await?;
     let kept = kept(peer, shared, block, source.as_ref()).await?;
+    // A shared thumbnail that is current wins over the one this device keeps for itself.
+    if kept.as_ref().is_some_and(|kept| kept.current) {
+        return Ok(Read { kept, source });
+    }
+    let local = kept_here(peer, block, source.as_ref());
+    let kept = match (kept, local) {
+        (_, Some(local)) if local.current => Some(local),
+        (Some(kept), _) => Some(kept),
+        (None, local) => local,
+    };
     Ok(Read { kept, source })
 }
+
+/// The thumbnail this device keeps for itself of `block` (one drawn by an account that may
+/// not edit it, plans/file_tree_thumbnails.md, "Readers without Edit"), current while its
+/// `source` is `now`.
+fn kept_here(peer: &Peer<Store>, block: Uuid, now: Option<&Vec<u8>>) -> Option<Kept> {
+    let (source, bytes) = peer.local_thumbnail(block)?;
+    let content = ThumbnailContent::decode(&bytes).ok()?;
+    let header = content.header().clone();
+    Some(Kept {
+        current: now == Some(&source) && header.source == source,
+        header,
+        picture: content.data().to_vec(),
+    })
+}
+
+/// The most nested blocks a current thumbnail's header names.
+const MAX_NESTED: usize = 16;
 
 /// `block`'s kept thumbnail, current while its `source` is `now`.
 async fn kept(
@@ -225,7 +253,9 @@ async fn kept(
         .map_err(|error| error.to_string())?;
     let content = ThumbnailContent::decode(&bytes).map_err(|error| error.to_string())?;
     let header = content.header().clone();
-    let mut current = now == Some(&header.source);
+    // A header naming more nested blocks than a picture is drawn with is no current one:
+    // metadata is anyone's who may edit to write, and each is a read of that block's head.
+    let mut current = now == Some(&header.source) && header.nested.len() <= MAX_NESTED;
     for nested in &header.nested {
         if !current {
             break;
@@ -248,19 +278,27 @@ async fn write(
     header: ThumbnailHeader,
     picture: Vec<u8>,
 ) -> Result<(), String> {
-    let may_edit = {
+    let (may_edit, may_view) = {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        held.graph
-            .get(block)
-            .is_some_and(|node| node.access.can_edit() && !node.locked)
+        held.graph.get(block).map_or((false, false), |node| {
+            (node.access.can_edit() && !node.locked, node.access.can_view())
+        })
     };
-    if !may_edit {
-        return Err(MAY_NOT_EDIT.to_owned());
-    }
     if picture.len() as u64 + HEADER_ROOM > MAX_THUMBNAIL_BYTES {
         return Err(TOO_LARGE.to_owned());
     }
+    let source = header.source.clone();
     let content = ThumbnailContent::new(header, picture);
+    // One who may not edit the block keeps the picture for this device alone: a picture they
+    // drew is not for every reader.
+    if !may_edit {
+        if !may_view {
+            return Err(MAY_NOT_READ.to_owned());
+        }
+        return peer
+            .keep_local_thumbnail(block, &source, &content.encode())
+            .map_err(|error| error.to_string());
+    }
     let thumbnail = match named(peer, shared, block).await? {
         Some(thumbnail) => thumbnail,
         None => {
