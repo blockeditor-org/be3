@@ -1,14 +1,21 @@
 //! The block stack's state as the stack's instance serves it (be-host-stack's
 //! `instance::Core`): `core`, `ask-core` and `make-secret` answered from a `StackState` over the
-//! accounts in the directory the instance was granted, as be-host answers a root from its own.
+//! accounts in the directory the instance was granted, as be-host answers a root from its own;
+//! and the settings the host applies itself (`instance::Settings`), held as `HeldSettings`.
 
 use std::path::Path;
 
+use be_block::DisplaySettings;
+use be_block_content::be_block_model::Document;
+use be_block_content::{BlockContent, Layers, SettingsLayer};
+use be_block_input::InputSettings;
 use be_host_base::host_state::{ACCOUNTS_FILE, AccountStore};
-use be_host_stack::instance::{Answer, Core};
+use be_host_stack::instance::{Answer, Core, Settings};
 use be_wasm_root_api::{CoreCommand, CoreView, SecretCommand};
+use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsBlocks, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 
+use crate::held_settings::{HeldSettings, Kind, LayerContents, LayerWrite};
 use crate::secrets::Secrets;
 use crate::{StackEvent, StackState, workspaces};
 
@@ -104,4 +111,133 @@ impl Core for InstanceCore {
     fn dismiss_notice(&mut self, id: u64) {
         self.stack.dismiss_notice(id);
     }
+}
+
+/// The settings the host applies itself, as the instance holds them: each kind's
+/// `HeldSettings`, read again as the stack changes.
+pub struct InstanceSettings {
+    display: Held<DisplaySettings>,
+    input: Held<InputSettings>,
+    /// What the stack changed since the last step.
+    changes: be_host_stack::ChangeWatch,
+}
+
+impl Default for InstanceSettings {
+    fn default() -> Self {
+        Self {
+            display: Held::default(),
+            input: Held::default(),
+            changes: be_host_stack::ChangeWatch::new(),
+        }
+    }
+}
+
+impl Settings for InstanceSettings {
+    fn hold(&mut self, kind: SettingsKind, blocks: SettingsBlocks) {
+        let layers = Layers {
+            every_device: blocks.every_device.map(Uuid::from_bytes),
+            this_device: blocks.this_device.map(Uuid::from_bytes),
+        };
+        match kind {
+            SettingsKind::Display => self.display.held.set_layers(layers),
+            SettingsKind::Input => self.input.held.set_layers(layers),
+        }
+    }
+
+    fn write(&mut self, kind: SettingsKind, writes: Vec<SettingsWrite>) -> Result<(), String> {
+        match kind {
+            SettingsKind::Display => self.display.write(writes),
+            SettingsKind::Input => self.input.write(writes),
+        }
+    }
+
+    fn step(&mut self) {
+        let changes = self.changes.take();
+        self.display.step(&changes);
+        self.input.step(&changes);
+    }
+
+    fn held(&self, kind: SettingsKind) -> HeldLayers {
+        let read = match kind {
+            SettingsKind::Display => self.display.answered.clone(),
+            SettingsKind::Input => self.input.answered.clone(),
+        };
+        HeldLayers {
+            generation: 0,
+            read,
+        }
+    }
+}
+
+/// A kind of settings held, and what `held-settings` answers of it.
+struct Held<R> {
+    held: HeldSettings<R>,
+    /// What it last answered, and its encoding: a document's encoding is made anew, its
+    /// objects with new ids, each time, so it is encoded again only when the settings changed.
+    shown: Option<LayerContents<R>>,
+    answered: Option<LayerSettings>,
+}
+
+impl<R> Default for Held<R> {
+    fn default() -> Self {
+        Self {
+            held: HeldSettings::default(),
+            shown: None,
+            answered: None,
+        }
+    }
+}
+
+impl<R: Kind> Held<R> {
+    /// Writes `writes`, or none if any one's settings do not decode.
+    fn write(&mut self, writes: Vec<SettingsWrite>) -> Result<(), String> {
+        let writes = writes
+            .into_iter()
+            .map(|write| {
+                let layer = match write.layer {
+                    be_wasm_stack_api::SettingsLayer::EveryDevice => SettingsLayer::EveryDevice,
+                    be_wasm_stack_api::SettingsLayer::ThisDevice => SettingsLayer::ThisDevice,
+                };
+                let base = decoded(&write.base)?;
+                let wanted = decoded(&write.wanted)?;
+                Some((layer, LayerWrite { base, wanted }))
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| {
+                format!(
+                    "a write's settings are not {} settings",
+                    <R as be_block_content::Layered>::NAME
+                )
+            })?;
+        self.held.commit(writes, None);
+        self.show();
+        Ok(())
+    }
+
+    fn step(&mut self, changes: &be_host_stack::Changes) {
+        self.held.heard(changes);
+        self.held.sync();
+        self.show();
+    }
+
+    /// Encodes what it holds, if it changed since it was last encoded.
+    fn show(&mut self) {
+        let read = self.held.read();
+        if read == self.shown.as_ref() {
+            return;
+        }
+        self.answered = read.map(|read| LayerSettings {
+            every_device: read.every_device.as_ref().map(encoded),
+            this_device: read.this_device.as_ref().map(encoded),
+        });
+        self.shown = read.cloned();
+    }
+}
+
+fn decoded<R: Kind>(bytes: &[u8]) -> Option<R> {
+    Some(Document::<R>::decode(bytes).ok()?.root())
+}
+
+fn encoded<R: Kind>(settings: &R) -> Vec<u8> {
+    Document::new(settings).encode()
 }

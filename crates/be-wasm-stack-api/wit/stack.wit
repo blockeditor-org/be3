@@ -507,6 +507,62 @@ interface types {
         shown: list<notice>,
     }
 
+    /// A kind of settings the host applies itself, which the stack holds a
+    /// block of in each layer (guides/blocks/workspaces.md, "Settings the host
+    /// applies itself").
+    enum settings-kind {
+        /// be-block's `DisplaySettings`: the theme, motion, scale and screens.
+        display,
+        /// be-block-input's `InputSettings`: pointers and keyboards.
+        input,
+    }
+
+    /// A layer of settings: what every device of the account shares, or what
+    /// this device keeps over it.
+    enum settings-layer {
+        every-device,
+        this-device,
+    }
+
+    /// The block of each layer of a kind of settings, none for a layer that
+    /// has none.
+    record settings-blocks {
+        every-device: option<block-id>,
+        this-device: option<block-id>,
+    }
+
+    /// Each layer's settings as the stack holds them: its block's content
+    /// with the host's writes it does not hold yet over it, each as a
+    /// document's encoding (be-block-model's `Document`) of the kind's type,
+    /// none for a layer with no block. The host layers them itself. The
+    /// object ids in an encoding are made anew each time and mean nothing
+    /// across the protocol: only the settings they hold do.
+    record layer-settings {
+        every-device: option<list<u8>>,
+        this-device: option<list<u8>>,
+    }
+
+    /// A kind of settings as the stack holds it.
+    record held-layers {
+        /// Which change of them it is, which the next `held-settings` call
+        /// names as `seen`: never 0.
+        generation: u64,
+        /// Each layer's settings, none until every layer's block is read.
+        read: option<layer-settings>,
+    }
+
+    /// A write the host makes to a layer: the settings it lands on (`base`)
+    /// and those it wants (`wanted`), each a document's encoding of the
+    /// kind's type. What changed from the one to the other is carried into
+    /// whatever the layer holds when it is written, so a setting written there
+    /// meanwhile stays.
+    record settings-write {
+        /// The layer it lands on.
+        layer: settings-layer,
+        base: list<u8>,
+        wanted: list<u8>,
+    }
+
     /// A secret the host hands the person once, as the answer to the command
     /// that made it, never in `core-view`: the root holds it only while it
     /// shows it.
@@ -915,6 +971,7 @@ interface stack {
     use types.{
         saving-state, sync-state, account-row, signing-in, new-account, core-view, core-command,
         secret-command, core-secret, shown-notices, push-endpoint, shown-notification,
+        settings-kind, settings-blocks, held-layers, settings-write,
     };
 
     /// The account whose blocks the stack keeps, in an organization of its.
@@ -1019,6 +1076,23 @@ interface stack {
     /// first, which the root opens through its host's `open-page` as sign-in pages: answered
     /// once there are some.
     sign-in-pages: async func() -> list<string>;
+
+    /// Holds the blocks of each layer of `kind`, which the host names until the stack keeps
+    /// the sessions and profiles that name them (plans/host_as_platform_adapter.md, 5g): read
+    /// as they change, and the writes on their way to a layer whose block changed let go of.
+    /// The blocks are not otherwise checked: one whose content is not of `kind`'s type is
+    /// never read, so it is sent nothing, and `held-settings` stays unread.
+    hold-settings: async func(kind: settings-kind, blocks: settings-blocks);
+
+    /// `kind` as the stack holds it, once it differs from the generation `seen`: at once for
+    /// any other generation, such as 0.
+    held-settings: async func(kind: settings-kind, seen: u64) -> held-layers;
+
+    /// Writes `writes` in order, each to the layer it names, or to the other while only that
+    /// has a block: kept until the layer's block holds them, and sent again over what it
+    /// holds as the stack restarts. Refused whole, writing none, if any write's settings do
+    /// not decode as `kind`'s.
+    write-settings: async func(kind: settings-kind, writes: list<settings-write>) -> result<_, string>;
 
     /// The editors the stack opens in apps the root spawned, which `be3:root`'s host opens with
     /// the same calls until the root reaches the stack for them (plans/host_as_platform_adapter.md,

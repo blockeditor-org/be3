@@ -27,11 +27,12 @@ pub use stack::{Account, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
+    DefaultServer, EditorApp, HeldLayers, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings, Leaving,
     MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenedEditor, OpenedIn,
     OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
     PanMode, PreviewPicture, PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal,
-    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess,
+    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, SettingsBlocks, SettingsKind,
+    SettingsLayer, SettingsWrite, ShareAccess,
     ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
     ShownNotification, ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit, ViewSize,
 };
