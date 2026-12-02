@@ -3,122 +3,16 @@
 //! account (the refs database's cache), which the Accounts and Organizations screens show while
 //! no stack runs.
 //!
-//! The host reads them from copies it holds (`HostStateStore`, `AccountStore`,
-//! `WorkspaceCache`), and each
+//! The host reads them from copies it holds (`HostStateStore`, `AccountStore`, and the block
+//! stack's state's `workspaces::WorkspaceCache`), and each
 //! change goes to the copy at once and to where it is kept. A native host keeps them itself,
 //! in this process. On the web the page makes no file call (decisions/the_web_page_never_waits.md):
 //! the host's worker (`web/be-worker.js`, which runs the block stacks too) opens them, hands
 //! the page what they hold once (`open`), and keeps each change the page sends after
 //! (decisions/web_host_state_in_a_worker.md).
 
-use std::collections::HashMap;
-
-use be_block_protocol::Organization;
-use be_host_base::host_state::SavedAccount;
-use uuid::Uuid;
-
-/// The organizations each saved account last listed, by server address and account.
-type Listed = HashMap<(String, Uuid), Vec<Organization>>;
-
-/// Who keeps the organizations listed: the refs database here, or the web's host worker.
-enum Keep {
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    Here(Option<be_block_client::RefsDb>),
-    #[cfg(target_arch = "wasm32")]
-    Elsewhere(web::Jobs),
-}
-
-/// The organizations each saved account last listed, for the screens shown while no stack runs
-/// and for opening one offline.
-pub(crate) struct WorkspaceCache {
-    listed: Listed,
-    keep: Keep,
-}
-
-impl Default for WorkspaceCache {
-    fn default() -> Self {
-        Self {
-            listed: Listed::new(),
-            keep: Keep::Here(None),
-        }
-    }
-}
-
-/// What `refs` lists for each of `accounts`.
-fn read(refs: &be_block_client::RefsDb, accounts: &[SavedAccount]) -> Listed {
-    accounts
-        .iter()
-        .map(|account| {
-            let url = account.server.url();
-            let listed = refs.workspaces(&url, account.id).unwrap_or_default();
-            ((url, account.id), listed)
-        })
-        .collect()
-}
-
-impl WorkspaceCache {
-    /// Reads the refs database in `data_dir` here, in this process.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn open(data_dir: &std::path::Path, accounts: &[SavedAccount]) -> Self {
-        let refs = be_host_stack::refs_in(data_dir).ok();
-        Self {
-            listed: refs
-                .as_ref()
-                .map(|refs| read(refs, accounts))
-                .unwrap_or_default(),
-            keep: Keep::Here(refs),
-        }
-    }
-
-    pub(crate) fn workspaces(&self, url: &str, account: Uuid) -> Vec<Organization> {
-        self.listed
-            .get(&(url.to_owned(), account))
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    /// On the web, has the host's worker delete `host.sqlite3` and `accounts.sqlite3` and keep
-    /// fresh ones, and answers the empty stores whose changes go to them.
-    #[cfg(target_arch = "wasm32")]
-    pub(crate) fn forget_host_state(
-        &self,
-    ) -> Option<(
-        be_host_base::host_state::HostStateStore,
-        be_host_base::host_state::AccountStore,
-    )> {
-        let Keep::Elsewhere(jobs) = &self.keep else {
-            return None;
-        };
-        jobs.send(web::Job::ForgetState).ok()?;
-        Some(web::stores(
-            jobs.clone(),
-            Default::default(),
-            Default::default(),
-        ))
-    }
-
-    pub(crate) fn set(&mut self, url: &str, account: Uuid, organizations: Vec<Organization>) {
-        match &self.keep {
-            Keep::Here(refs) => {
-                if let Some(refs) = refs {
-                    let _ = refs.set_workspaces(url, account, &organizations);
-                }
-            }
-            #[cfg(target_arch = "wasm32")]
-            Keep::Elsewhere(jobs) => {
-                let _ = jobs.send(web::Job::Workspaces {
-                    url: url.to_owned(),
-                    account,
-                    organizations: organizations.clone(),
-                });
-            }
-        }
-        self.listed.insert((url.to_owned(), account), organizations);
-    }
-}
-
 #[cfg(target_arch = "wasm32")]
-pub(crate) use web::{ENTRY, Unkept, keep, open};
+pub(crate) use web::{ENTRY, Jobs, Unkept, forget_host_state, keep, open};
 
 #[cfg(target_arch = "wasm32")]
 mod web {
@@ -132,7 +26,7 @@ mod web {
     use tokio::sync::{mpsc, oneshot};
     use uuid::Uuid;
 
-    use super::{Keep, Listed, WorkspaceCache, read};
+    use crate::workspaces::{Listed, WorkspaceCache, read};
 
     /// A change the host's worker could not keep: what it was, in words for the person
     /// (`Write::what`), and why.
@@ -190,7 +84,7 @@ mod web {
     pub(crate) async fn open(
         data_dir: PathBuf,
         report: be_host_base::host::Post<Unkept>,
-    ) -> Result<(HostStateStore, AccountStore, WorkspaceCache), String> {
+    ) -> Result<(HostStateStore, AccountStore, WorkspaceCache, Jobs), String> {
         // The worker answers what the files hold on the port, its first message, and takes each
         // job after from it. A worker that drops the port unanswered drops `answer`.
         let (answer, answered) = oneshot::channel::<Vec<u8>>();
@@ -237,14 +131,24 @@ mod web {
         let (held, accounts, listed) = postcard::from_bytes::<Opened>(&answered)
             .expect("what the host's worker answers decodes")?;
         let (host_state, accounts) = stores(jobs.clone(), held, accounts);
-        Ok((
-            host_state,
-            accounts,
-            WorkspaceCache {
-                listed,
-                keep: Keep::Elsewhere(jobs),
-            },
-        ))
+        let workspaces = {
+            let jobs = jobs.clone();
+            WorkspaceCache::kept_elsewhere(listed, move |url, account, organizations| {
+                let _ = jobs.send(Job::Workspaces {
+                    url: url.to_owned(),
+                    account,
+                    organizations: organizations.to_vec(),
+                });
+            })
+        };
+        Ok((host_state, accounts, workspaces, jobs))
+    }
+
+    /// Has the host's worker delete `host.sqlite3` and `accounts.sqlite3` and keep fresh ones,
+    /// and answers the empty stores whose changes go to them; none once the worker is gone.
+    pub(crate) fn forget_host_state(jobs: &Jobs) -> Option<(HostStateStore, AccountStore)> {
+        jobs.send(Job::ForgetState).ok()?;
+        Some(stores(jobs.clone(), Default::default(), Default::default()))
     }
 
     /// The page's stores of `held` and `accounts`, whose changes go to the host's worker.
