@@ -25,12 +25,57 @@ pub(crate) struct Reply<T> {
     kind: PhantomData<fn(T)>,
 }
 
-/// A reply whose answer runs `reply` on the page. With no stack running, `reply` is dropped at
-/// once, as the command it goes with is.
-pub(crate) fn expect<T: DeserializeOwned + 'static>(
+/// Why a command carrying a reply is refused at once: no stack runs to answer it.
+pub(crate) const NO_STACK: &str = "Open an organization first.";
+
+/// What a command's reply is answered with when no stack runs to answer it.
+pub(crate) trait Refusal {
+    fn refused() -> Self;
+}
+
+impl<T> Refusal for Result<T, String> {
+    fn refused() -> Self {
+        Err(NO_STACK.to_owned())
+    }
+}
+
+/// A child's change with no stack: not made.
+impl Refusal for bool {
+    fn refused() -> Self {
+        false
+    }
+}
+
+/// A flush with no stack: nothing is unsaved.
+impl Refusal for usize {
+    fn refused() -> Self {
+        0
+    }
+}
+
+/// A reply whose answer runs `reply` on the page. With no stack running, `reply` is answered at
+/// once with its refusal, and the command it goes with is dropped.
+pub(crate) fn expect<T: DeserializeOwned + Refusal + 'static>(
     reply: impl FnOnce(T) + Send + 'static,
 ) -> Reply<T> {
+    expect_or(reply, T::refused)
+}
+
+/// A reply whose answer runs `reply` on the page, which `refused` answers at once with no stack
+/// running: for a reply whose refusal depends on what was asked.
+pub(crate) fn expect_or<T: DeserializeOwned + 'static>(
+    reply: impl FnOnce(T) + Send + 'static,
+    refused: impl FnOnce() -> T,
+) -> Reply<T> {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    if crate::with_stack(|_| ()).is_none() {
+        reply(refused());
+        return Reply {
+            id,
+            done: Cell::new(true),
+            kind: PhantomData,
+        };
+    }
     let waiting: Waiting = Box::new(move |answer| {
         let Some(answer) = answer else {
             return;
