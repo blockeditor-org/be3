@@ -28,6 +28,11 @@ enum Making {
 }
 
 impl Secrets {
+    /// How many secrets are being made, and how many wait to start.
+    pub fn waiting(&self) -> (usize, usize) {
+        (self.making.len(), self.deferred.len())
+    }
+
     /// Starts making the secrets `asked` for, answering at once through `answer` those that
     /// need no making (or cannot be made), and deferring an agent while the organization's
     /// last request is in flight.

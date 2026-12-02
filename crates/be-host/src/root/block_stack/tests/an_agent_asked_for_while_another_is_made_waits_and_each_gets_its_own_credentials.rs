@@ -14,7 +14,7 @@ fn an_agent_asked_for_while_another_is_made_waits_and_each_gets_its_own_credenti
         (2, SecretCommand::CreateAgent("Second".to_owned())),
     ]);
     assert_eq!(
-        (served.stack.making.len(), served.stack.deferred.len()),
+        served.stack.secrets.waiting(),
         (1, 1),
         "the first is being made and the second waits for it"
     );
