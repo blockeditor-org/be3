@@ -7,7 +7,8 @@ use be_block_graph::Access;
 use crate::{Event, KeptEdit, OpenEdits};
 
 /// Kept edits that do not read are set aside: the block's kept edits are empty for a replica
-/// to open under a fresh origin, a block keeps its newest set aside, and once their key
+/// to open under a fresh origin, a block keeps every set aside that has not read and its newest
+/// tombstones, and once their key
 /// arrives they read and are told so once, left a tombstone, never given to a replica to send.
 /// Forgetting the block drops them.
 #[tokio::test]
@@ -48,8 +49,8 @@ async fn kept_edits_set_aside_are_bounded_told_once_they_read_and_never_sent() {
     }
     assert_eq!(
         guest.set_aside_of(block).len(),
-        crate::SetAside::KEPT,
-        "the newest are kept"
+        crate::SetAside::KEPT + 1,
+        "none that has not read is dropped"
     );
     assert!(guest.open_edits(block).is_none(), "a replica opens afresh");
     assert!(guest.read_set_aside().is_empty(), "they do not read yet");
@@ -69,7 +70,7 @@ async fn kept_edits_set_aside_are_bounded_told_once_they_read_and_never_sent() {
     guest.refresh_keys(Some(vec![block])).await.unwrap();
     assert_eq!(
         guest.read_set_aside(),
-        vec![(block, 2); crate::SetAside::KEPT]
+        vec![(block, 2); crate::SetAside::KEPT + 1]
     );
     assert!(guest.read_set_aside().is_empty(), "told once");
     assert!(guest.open_edits(block).is_none(), "never given again");
@@ -79,6 +80,11 @@ async fn kept_edits_set_aside_are_bounded_told_once_they_read_and_never_sent() {
             .iter()
             .all(|aside| aside.count == 2 && aside.kept.is_none()),
         "only tombstones are left"
+    );
+    assert_eq!(
+        guest.set_aside_of(block).len(),
+        crate::SetAside::KEPT,
+        "the newest tombstones are kept"
     );
 
     guest.forget_cached(block).unwrap();
