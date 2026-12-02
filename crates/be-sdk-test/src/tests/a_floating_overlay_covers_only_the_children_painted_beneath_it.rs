@@ -1,4 +1,4 @@
-use beui::unstyled::LayerPolicy;
+use beui::styled::LayerPolicy;
 use beui::pos2;
 use beui::styled::Root;
 

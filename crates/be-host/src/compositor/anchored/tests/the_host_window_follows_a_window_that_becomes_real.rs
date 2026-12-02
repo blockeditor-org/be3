@@ -1,6 +1,6 @@
 use beui::native::{Context, WindowHosting, WindowSize};
 use beui::WindowHandle;
-use beui::unstyled::Window;
+use beui::styled::Window;
 use beui_host::native::testing::{Showing, Stepped};
 use beui_host::native::{SkrifaFonts, build};
 

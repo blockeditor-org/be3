@@ -1,4 +1,4 @@
-use beui::unstyled::LayerPolicy;
+use beui::styled::LayerPolicy;
 use be_sdk::{AnchorSpace, HostTransform};
 use beui::{OverlayAnchor, Placement};
 

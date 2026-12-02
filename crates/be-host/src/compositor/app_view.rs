@@ -1,4 +1,4 @@
-use beui::unstyled::on_back;
+use beui::styled::on_back;
 use be_sdk_api::DropAction;
 use std::{
     cell::{Cell, RefCell},
@@ -15,7 +15,7 @@ use beui::native::try_with_document;
 use beui::native::{Embed, EmbedPlacement, EmbedSlot};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::LayerPolicy;
+use beui::styled::LayerPolicy;
 use beui::{
     Align, CursorIcon, Dismiss, Forwarded, ForwardedInput, ImeCursor, Modifiers,
     NodeId, OverlayAnchor, Placement, PointerButton, PointerEvent, PointerPhase, Pos2, Rect, Vec2,
@@ -1415,7 +1415,7 @@ fn OverlaidWindows(editor: ViewEditor, region: View, nodes: ChildNodes) -> NodeI
                 let window = {
                     provide_context(super::anchored::HostOfAnchors(create_memo(move || host)));
                     view! {
-                        <beui::unstyled::Overlay
+                        <beui::styled::Overlay
                             anchor
                             placement=Placement::At
                             policy=LayerPolicy::Pass
@@ -1435,13 +1435,13 @@ fn OverlaidWindows(editor: ViewEditor, region: View, nodes: ChildNodes) -> NodeI
                                     on_focus={Callback::new(|()| {})}
                                 />
                             </Frame>
-                        </beui::unstyled::Overlay>
+                        </beui::styled::Overlay>
                     }
                 };
                 view! {
                     <Layers>
                         {window}
-                        <beui::unstyled::Overlay
+                        <beui::styled::Overlay
                             anchor={OverlayAnchor::Point(Pos2::ZERO)}
                             placement=Placement::At
                             policy=LayerPolicy::Pass
@@ -1453,7 +1453,7 @@ fn OverlaidWindows(editor: ViewEditor, region: View, nodes: ChildNodes) -> NodeI
                             <Frame width=whole_width height=whole_height>
                                 <AnchoredViews host />
                             </Frame>
-                        </beui::unstyled::Overlay>
+                        </beui::styled::Overlay>
                     </Layers>
                 }
             }</ForEach>

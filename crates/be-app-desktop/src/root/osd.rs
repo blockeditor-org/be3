@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::unstyled::LayerPolicy;
+use be_sdk_beui::beui::styled::LayerPolicy;
 use std::time::{Duration, Instant};
 
 use be_sdk_beui::beui::icons::Glyph;
