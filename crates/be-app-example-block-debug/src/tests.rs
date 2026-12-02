@@ -7,8 +7,10 @@ use uuid::Uuid;
 
 use crate::root::BlockDebugRoot;
 
+mod a_value_changed_in_place_reaches_the_block_as_an_edit;
 mod an_edit_to_the_block_shows_in_its_debug_view;
 mod the_debug_view_shows_what_the_block_holds;
+mod values_can_only_be_changed_after_the_warning_is_dismissed;
 
 fn editor() -> BeuiTest<BlockDebugRoot> {
     let mut test = BeuiTest::editing(Uuid::from_u128(1));
@@ -16,6 +18,13 @@ fn editor() -> BeuiTest<BlockDebugRoot> {
     test.edit::<CounterContent>(None, &Counter::add(3));
     test.run();
     test
+}
+
+/// The counter's value, `count 3`, under the content's document.
+const COUNT: &str = "block-debug.content.3.1";
+
+fn row(path: &str) -> String {
+    format!("{path}.row")
 }
 
 fn says(test: &BeuiTest<BlockDebugRoot>, words: &str) -> bool {

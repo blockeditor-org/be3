@@ -9,6 +9,8 @@ use super::entries::{self, Row};
 
 const PADDING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Xs2;
+const WARNING: &str =
+    "Changing this data by hand can corrupt the block, so that its editors can no longer open it.";
 
 #[component]
 pub fn BlockDebug(editor: Editor) -> NodeId {
@@ -26,6 +28,14 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
         ]
     });
     let toggled = create_signal(HashSet::<String>::new());
+    // Editing waits behind a warning, dismissed for as long as this view is open.
+    let editable = editor.editable();
+    let unlocked = create_signal(false);
+    let warning = create_memo(move || {
+        (editable.get() && !unlocked.get()).then(|| WARNING.to_owned())
+    });
+    let hinted = create_memo(move || editable.get() && unlocked.get());
+    let editing = create_signal(None::<String>);
     let rows = create_memo(move || {
         roots.with(|roots| toggled.with(|toggled| entries::rows(roots, toggled)))
     });
@@ -37,13 +47,44 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
             rows.iter()
                 .find(|row| row.path == path)
                 .map_or_else(TreeItem::default, |row: &Row| TreeItem {
-                    label: row.label.clone(),
+                    // What the edit field starts from: the value alone.
+                    label: match editing.with(|editing| editing.as_ref() == Some(&path)) {
+                        true => row.value.clone(),
+                        false => row.label.clone(),
+                    },
                     depth: row.depth,
                     expandable: row.expandable,
                     expanded: row.expanded,
                 })
         })
     });
+    let start = move |path: String| {
+        let may = editable.get_untracked()
+            && unlocked.get_untracked()
+            && rows.with_untracked(|rows| rows.iter().any(|row| row.path == path && row.at.is_some()));
+        if may {
+            editing.set(Some(path));
+        }
+    };
+    // The value typed goes to the block as an edit of the type's own (`edit_content_toward`),
+    // so undo and sync take it as any other.
+    let commit = move |(path, typed): (String, String)| {
+        editing.set(None);
+        let at = rows.with_untracked(|rows| {
+            rows.iter()
+                .find(|row| row.path == path)
+                .and_then(|row| row.at.clone())
+        });
+        let edited = at.and_then(|at| {
+            head.with_untracked(|head| match head {
+                Ok(Ok(Some(content))) => entries::replaced(&content.bytes, &at, &typed),
+                _ => None,
+            })
+        });
+        if let Some((base, wanted)) = edited {
+            editor.host().edit_content_toward(base, wanted);
+        }
+    };
     // The block's first child, in an editor of its own: a block is never placed inside itself.
     let children = editor.watch_blocks(BlockQuery::Children(editor.block_id()));
     let target = create_memo(move || {
@@ -71,11 +112,30 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
             <Frame padding={Padding::symmetric(PADDING, Space::Xs)}>
                 <Preview editor target />
             </Frame>
+            <Banner
+                message={warning}
+                tone=BannerTone::Warning
+                id="block-debug.warning"
+                dismiss_label="Edit anyway"
+                on_dismiss={move || unlocked.set(true)}
+            />
+            <Show value={hinted}>
+                <Frame padding={Padding::symmetric(PADDING, Space::Xs)}>
+                    <Text style=TextStyle::CAPTION color=TextColor::Muted>
+                        "Double-click a value, or press F2 on it, to change it."
+                    </Text>
+                </Frame>
+            </Show>
             <ListItem grow=1.0>
                 <Tree
                     keys={keys}
                     item={item}
                     selected={None}
+                    editing={editing}
+                    on_open={start}
+                    on_edit={start}
+                    on_rename={commit}
+                    on_cancel_edit={move |_: String| editing.set(None)}
                     spacing=ROW_SPACING
                     padding=PADDING
                     row_test_id={Func::new(|path: String| format!("block-debug.{path}"))}
@@ -87,22 +147,33 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                             }
                         });
                     }}
+                    // The key, kept beside the field while the value is changed.
+                    leading={move |face: TreeRowFace<String>| {
+                        let key = row_text(rows, face.key, |row| row.key.clone());
+                        view! {
+                            <Text style=TextStyle::CODE>{key}</Text>
+                        }
+                    }}
                 >|face: TreeRowFace<String>| {
-                    let path = face.key;
-                    let label = create_memo(move || {
-                        rows.with(|rows| {
-                            rows.iter()
-                                .find(|row| row.path == path)
-                                .map_or_else(String::new, |row| row.label.clone())
-                        })
-                    });
+                    let value = row_text(rows, face.key, |row| row.value.clone());
                     view! {
-                        <Text style=TextStyle::CODE>{label}</Text>
+                        <Text style=TextStyle::CODE color=TextColor::Muted>{value}</Text>
                     }
                 }</Tree>
             </ListItem>
         </List>
     }
+}
+
+/// What `read` takes of the row at `path`, as it changes.
+fn row_text(rows: Memo<Vec<Row>>, path: String, read: impl Fn(&Row) -> String + 'static) -> Memo<String> {
+    create_memo(move || {
+        rows.with(|rows| {
+            rows.iter()
+                .find(|row| row.path == path)
+                .map_or_else(String::new, &read)
+        })
+    })
 }
 
 /// The block's first child in its own editor, in a popover: a child placed above an anchored

@@ -175,6 +175,10 @@ impl<R: Root> LiveEdit for Document<R> {
         R::child_edit_in(self, change, client).map(|edit| vec![edit])
     }
 
+    fn operations_toward(base: &Self, wanted: &Self) -> Option<Vec<Self::Op>> {
+        Some(vec![Edit(base.changes_to(wanted))])
+    }
+
     fn absorb_operation(operation: &mut Self::Op, next: Self::Op) -> Option<Self::Op> {
         for change in next.0 {
             // Of two stamped puts to a key the higher stamp wins whatever else is merged, so the

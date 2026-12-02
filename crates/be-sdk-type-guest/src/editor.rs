@@ -37,6 +37,16 @@ pub enum FromEditor {
     /// jump.
     Break,
     Replace(#[serde(with = "serde_bytes")] Vec<u8>),
+    /// Edits the content by what differs between `base` and `wanted`, each a stored form
+    /// (`BlockContent::decode` reads them): a whole state edited by hand (the debug view),
+    /// applied as the type's own operations (`LiveEdit::operations_toward`), one undo step that leaves others'
+    /// edits alone. A type that cannot say, or bytes that do not read, change nothing.
+    EditToward {
+        #[serde(with = "serde_bytes")]
+        base: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        wanted: Vec<u8>,
+    },
     ShowPresence {
         kind: Uuid,
         #[serde(with = "serde_bytes")]
