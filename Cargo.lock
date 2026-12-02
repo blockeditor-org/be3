@@ -3683,6 +3683,7 @@ name = "be-wasm-root-web-testing"
 version = "0.1.0"
 dependencies = [
  "be-lib-layers",
+ "be-lib-ui-types",
  "be-sdk-api",
  "be-wasm-guest-host",
  "be-wasm-ops",

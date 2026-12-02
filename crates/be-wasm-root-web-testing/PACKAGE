@@ -18,6 +18,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-lib-layers:be-lib-layers",
+                "//crates/be-lib-ui-types:be-lib-ui-types",
                 "//crates/be-sdk-api:be-sdk-api",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//crates/be-wasm-ops:be-wasm-ops",
