@@ -1105,7 +1105,6 @@ const UNNAMED_THUMBNAIL_FRAMES: u32 = 120;
 #[derive(Default)]
 pub(super) struct Thumbnails {
     read: Arc<Mutex<Vec<(be_wasm_root_host::ThumbnailAsk, be_host_stack::thumbnails::Answered)>>>,
-    written: Arc<Mutex<Vec<(u64, be_host_stack::thumbnails::Answered)>>>,
 }
 
 /// Answers the root's thumbnail calls (plans/file_tree_thumbnails.md): `host.thumbnail` from
@@ -1140,81 +1139,92 @@ pub(super) fn serve_thumbnails(
             .unwrap_or_else(std::sync::PoisonError::into_inner),
     );
     for (ask, answer) in read {
-        let Answered::Read(Ok(Some(kept))) = answer else {
-            root.answer_thumbnail(ask.id, ThumbnailAnswer::None);
+        let Answered::Read(Ok(read)) = answer else {
+            root.answer_thumbnail(ask.id, ThumbnailAnswer::None(Vec::new()));
             continue;
         };
-        let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture).filter(
-            |(rgba, width, height)| root.offer_pixels(ask.placer, ask.image, rgba, *width, *height),
-        );
+        let source = read.source.unwrap_or_default();
+        let Some(kept) = read.kept else {
+            root.answer_thumbnail(ask.id, ThumbnailAnswer::None(source));
+            continue;
+        };
+        let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture)
+            .filter(|(rgba, width, height)| {
+                offer(root, pictures, ask.placer, ask.image, rgba, *width, *height)
+            });
         let answer = match offered {
-            Some((rgba, width, height)) => {
-                super::painting::keep_pixels(ask.image, &rgba, width, height);
-                pictures.insert(
-                    (ask.placer, ask.image),
-                    Offered {
-                        size: [width, height],
-                        named: false,
-                        unnamed_for: 0,
-                    },
-                );
-                ThumbnailAnswer::Kept(KeptThumbnail {
-                    width,
-                    height,
-                    current: kept.current,
-                    app: kept.header.app,
-                })
-            }
-            None => ThumbnailAnswer::None,
+            Some((_, width, height)) => ThumbnailAnswer::Kept(KeptThumbnail {
+                width,
+                height,
+                current: kept.current,
+                app: kept.header.app,
+                source,
+            }),
+            None => ThumbnailAnswer::None(source),
         };
         root.answer_thumbnail(ask.id, answer);
     }
+    // A picture to keep is offered to its placer at once, and written beside: shown as kept
+    // whether or not this account may write it for others (a reader without Edit).
     for keep in root.take_thumbnail_keeps() {
-        let picture = root
-            .read_surface(keep.instance, keep.surface)
-            .and_then(|(rgba, width, height)| {
-                Some((
-                    be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height)?,
-                    width,
-                    height,
-                ))
-            });
-        let Some((picture, width, height)) = picture else {
+        let Some((rgba, width, height)) = root.read_surface(keep.instance, keep.surface) else {
             root.answer_keep(keep.id, Err("the preview's picture could not be read".to_owned()));
             continue;
         };
-        let written = Arc::clone(&thumbnails.written);
-        let id = keep.id;
-        be_host_stack::thumbnails::request(
-            Uuid::from_bytes(keep.block),
-            Asked::Write {
-                app: keep.app,
+        if !offer(root, pictures, keep.placer, keep.image, &rgba, width, height) {
+            root.answer_keep(keep.id, Err("the preview's picture could not be offered".to_owned()));
+            continue;
+        }
+        if let Some(picture) = be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height) {
+            be_host_stack::thumbnails::request(
+                Uuid::from_bytes(keep.block),
+                Asked::Write {
+                    source: keep.source.clone(),
+                    app: keep.app.clone(),
+                    width,
+                    height,
+                    picture,
+                },
+                |_| {},
+            );
+        }
+        root.answer_keep(
+            keep.id,
+            Ok(KeptThumbnail {
                 width,
                 height,
-                picture,
-            },
-            move |answer| {
-                written
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .push((id, answer));
-                be_host_base::host::wake();
-            },
+                current: true,
+                app: keep.app,
+                source: keep.source,
+            }),
         );
     }
-    let written = std::mem::take(
-        &mut *thumbnails
-            .written
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    );
-    for (id, answer) in written {
-        let kept = match answer {
-            Answered::Written(kept) => kept,
-            Answered::Read(_) => Err("the block stack answered a write with a read".to_owned()),
-        };
-        root.answer_keep(id, kept);
+}
+
+/// Offers the app `placer` a block's kept thumbnail, `rgba` of `width` by `height`, as `image`,
+/// keeping its pixels for the paintings that draw it. Answers whether it was offered.
+fn offer(
+    root: &Root,
+    pictures: &mut HashMap<(u64, u64), Offered>,
+    placer: u64,
+    image: u64,
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+) -> bool {
+    if !root.offer_pixels(placer, image, rgba, width, height) {
+        return false;
     }
+    super::painting::keep_pixels(image, rgba, width, height);
+    pictures.insert(
+        (placer, image),
+        Offered {
+            size: [width, height],
+            named: false,
+            unnamed_for: 0,
+        },
+    );
+    true
 }
 
 /// Offers each app placing a preview the picture the root names of it (`shown-child.picture`)

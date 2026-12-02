@@ -52,6 +52,10 @@ pub const WORKERS: usize = 16;
 /// (plans/host_as_platform_adapter.md, step 5a).
 pub const APPS_GRANT_NOTHING: &str = "an app may not grant its workers capabilities";
 
+/// The most pixels along a side of a picture offered from pixels (`Sandbox::offer_pixels`): a
+/// block's thumbnail's (be-block's `THUMBNAIL_PIXELS`).
+pub const MAX_PICTURE_SIDE: u32 = 384;
+
 /// What a host lets the root guest grant the instances it spawns (`Server::set_capabilities`).
 #[derive(Clone, Default)]
 pub struct Capabilities {
@@ -259,7 +263,8 @@ impl Server {
 
     /// Offers the instance with the op `to` a picture of `width` by `height` pixels, `rgba` in
     /// rows of RGBA, sRGB, as the image `image` (a block's kept thumbnail). Answers whether it
-    /// was offered: not without a display or such an instance.
+    /// was offered: not without a display or such an instance, nor for a picture more than
+    /// `MAX_PICTURE_SIDE` pixels along a side.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn offer_pixels(&self, to: OpId, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
         let Some((device, queue)) = self.display.as_ref() else {
@@ -268,7 +273,11 @@ impl Server {
         let Some(Ok(target)) = self.instances.get(&to).map(|served| &served.instance) else {
             return false;
         };
-        if width == 0 || height == 0 || rgba.len() != (width * height * 4) as usize {
+        if width == 0
+            || height == 0
+            || width.max(height) > MAX_PICTURE_SIDE
+            || rgba.len() != (width as usize) * (height as usize) * 4
+        {
             return false;
         }
         let size = wgpu::Extent3d {

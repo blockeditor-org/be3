@@ -286,7 +286,7 @@ impl Root {
     }
 
     /// Answers the root's `host.keep-thumbnail` of `id`.
-    pub fn answer_keep(&mut self, id: u64, kept: Result<(), String>) {
+    pub fn answer_keep(&mut self, id: u64, kept: Result<be_wasm_root_api::KeptThumbnail, String>) {
         if self.core.answer_keep(id, kept) {
             self.bell.ring();
         }

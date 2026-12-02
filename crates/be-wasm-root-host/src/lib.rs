@@ -274,18 +274,24 @@ pub struct ThumbnailAsk {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThumbnailKeep {
     pub id: u64,
+    /// The op of the sandbox `instance` resource of the app placing the preview, which the
+    /// picture is offered to as `image`.
+    pub placer: u64,
     /// The op of the sandbox `instance` resource whose surface shows the picture.
     pub instance: u64,
     pub surface: u32,
     pub block: [u8; 16],
     /// The app whose editor drew it.
     pub app: String,
+    /// The content it was drawn from (`kept-thumbnail.source`).
+    pub source: Vec<u8>,
+    pub image: u64,
 }
 
 /// A root's call about thumbnails, waiting for the host's answer.
 enum ThumbnailReply {
     Show(Reply<be_wasm_root_api::ThumbnailAnswer>),
-    Keep(Reply<Result<(), String>>),
+    Keep(Reply<Result<be_wasm_root_api::KeptThumbnail, String>>),
 }
 
 impl ThumbnailReply {
@@ -867,7 +873,11 @@ impl<G: Inline> Core<G> {
     }
 
     /// Answers the root's `host.keep-thumbnail` of `id`. Answers whether the root waited for it.
-    fn answer_keep(&mut self, id: u64, kept: Result<(), String>) -> bool {
+    fn answer_keep(
+        &mut self,
+        id: u64,
+        kept: Result<be_wasm_root_api::KeptThumbnail, String>,
+    ) -> bool {
         let Some(ThumbnailReply::Keep(reply)) = self.take_thumbnail_reply(id) else {
             return false;
         };
@@ -1464,20 +1474,26 @@ impl<G: Inline> Core<G> {
                 self.thumbnail_replies.push((id, ThumbnailReply::Show(reply)));
             }
             embed::Call::Host(embed::host::Call::KeepThumbnail {
+                placer,
                 instance,
                 surface,
                 block,
                 app,
+                source,
+                image,
                 reply,
             }) => {
                 let id = self.next_editor;
                 self.next_editor += 1;
                 self.thumbnail_keeps.push(ThumbnailKeep {
                     id,
+                    placer,
                     instance,
                     surface,
                     block,
                     app,
+                    source,
+                    image,
                 });
                 self.thumbnail_replies.push((id, ThumbnailReply::Keep(reply)));
             }

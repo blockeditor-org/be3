@@ -935,7 +935,9 @@ kept so showing a folder again starts no editor.
   root of the commit it shows, so a rename or define leaves it current), `nested` blocks and the
   `app` that drew it.
 - **Reading and writing.** `be_host_stack::thumbnails::request(block, Asked::Read)` answers the
-  picture and whether it is current, beside the worker's loop; `Asked::Write` (in the loop)
+  picture, whether it is current and the block's `source` now, beside the worker's loop; a
+  render keeps that `source` from before its editor opens and writes it, so edits made while it
+  draws leave the picture stale. `Asked::Write` (in the loop)
   needs Edit on the block and no unsaved edits of it: the first write makes the thumbnail block
   and defines `THUMBNAIL`, later ones seal new content. A `THUMBNAIL` naming anything but a
   `THUMBNAIL_TYPE` block under this one names none (any editor writes metadata), and the next
@@ -944,7 +946,10 @@ kept so showing a folder again starts no editor.
 - **Drawing.** Under a root a preview asks the host first (`host.thumbnail`, be-sdk-root's
   `children/thumbnails.rs`): a current one of its place's shape is offered to the placer's app
   as its picture; otherwise its editor draws it, `RENDERS_AT_ONCE` at a time, and the host keeps
-  a frame with nothing loading (`host.keep-thumbnail`, be-host's `serve_thumbnails`). A block
+  a frame with nothing loading (`host.keep-thumbnail`, be-host's `serve_thumbnails`), offering
+  it to the placer at once, so the editor closes with no second ask. Pictures are decoded and
+  offered at most `THUMBNAIL_PIXELS` along a side (`pixels_of`, `MAX_PICTURE_SIDE`). A preview
+  placed live while it draws keeps its editor. A block
   an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
   live too, since its edits would outdate any kept picture (`Settling::live`).
 

@@ -1155,6 +1155,11 @@ fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[[u8; 16]]) -> Recon
                     *child.editor.thumbnail.borrow_mut() = thumbnails::Thumb::Live;
                     opened.push(kept.len());
                 }
+                // Placed live while it was drawn as a thumbnail: its editor, open already, goes
+                // on showing it live, and its turn among the renders ends.
+                else if thumbnails::rendering(&child.editor) && !child.previewed() {
+                    *child.editor.thumbnail.borrow_mut() = thumbnails::Thumb::Live;
+                }
             }
             None if child.block.is_some_and(|block| above.contains(&block)) => {
                 child.editor = Editor::new(

@@ -517,7 +517,7 @@ impl Root {
     }
 
     /// Answers the root's `host.keep-thumbnail` of `id`.
-    pub fn answer_keep(&self, id: u64, kept: Result<(), String>) {
+    pub fn answer_keep(&self, id: u64, kept: Result<be_wasm_root_api::KeptThumbnail, String>) {
         if self.shared.core.borrow_mut().answer_keep(id, kept) {
             ring(self.shared.id);
         }

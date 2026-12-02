@@ -22,12 +22,15 @@ use super::{
 /// What is asked of a block's thumbnail.
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub enum Asked {
-    /// Its picture, if it has one, and whether it still shows the block's content.
+    /// Its picture, if it has one, whether it still shows the block's content, and that
+    /// content's `source` now, which a picture drawn from here on shows at least.
     Read,
     /// Keeps `picture` (PNG, `width` by `height`), which the editor of the app `app` drew of
-    /// the block's content as it is now, as the block's thumbnail: its `source` is the content
-    /// the block's head holds as it is written.
+    /// the block's content from `source` (as a read before the drawing began answered it, so
+    /// edits made while it was drawn leave it stale rather than wrongly current), as the
+    /// block's thumbnail.
     Write {
+        source: Vec<u8>,
         app: String,
         width: u32,
         height: u32,
@@ -37,8 +40,18 @@ pub enum Asked {
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub enum Answered {
-    Read(Result<Option<Kept>, String>),
+    Read(Result<Read, String>),
     Written(Result<(), String>),
+}
+
+/// What a read of a block's thumbnail answers.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct Read {
+    /// Its kept thumbnail, if it has one.
+    pub kept: Option<Kept>,
+    /// The content its head holds now, as a thumbnail's `source` names it: none for a block
+    /// with no content, which no picture shows.
+    pub source: Option<Vec<u8>>,
 }
 
 /// A block's thumbnail as it is kept.
@@ -92,26 +105,20 @@ pub(super) async fn run(
 ) -> Answered {
     match request {
         Asked::Write {
+            source,
             app,
             width,
             height,
             picture,
         } => {
-            let header = match source(peer, block).await {
-                Ok(Some(source)) => Ok(ThumbnailHeader {
-                    source,
-                    nested: Vec::new(),
-                    app,
-                    width,
-                    height,
-                }),
-                Ok(None) => Err("the block has no content to picture".to_owned()),
-                Err(error) => Err(error),
+            let header = ThumbnailHeader {
+                source,
+                nested: Vec::new(),
+                app,
+                width,
+                height,
             };
-            Answered::Written(match header {
-                Ok(header) => write(peer, replicas, shared, tasks, block, header, picture).await,
-                Err(error) => Err(error),
-            })
+            Answered::Written(write(peer, replicas, shared, tasks, block, header, picture).await)
         }
         read => read_only(peer, shared, block, read).await,
     }
@@ -141,16 +148,35 @@ pub(super) async fn source(peer: &Peer<Store>, block: Uuid) -> Result<Option<Vec
 /// The thumbnail `block`'s metadata names, as the mirror holds it, if it is one: a block of
 /// `THUMBNAIL_TYPE` under `block`. Metadata is anyone's who may edit the block to write, so a
 /// reference to any other block (one they could not read through it, or that pictures another)
-/// names none, and the next write makes a thumbnail in its place.
-async fn named(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) -> Option<Uuid> {
+/// names none, and the next write makes a thumbnail in its place. A check that could not be
+/// made (the server not reached) fails, so a write never makes a second thumbnail beside one it
+/// could not see.
+async fn named(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+) -> Result<Option<Uuid>, String> {
     let named = {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        let node = held.graph.get(block)?;
-        node.metadata.get(&THUMBNAIL).map(|named| *named)?
+        held.graph
+            .get(block)
+            .and_then(|node| node.metadata.get(&THUMBNAIL))
+            .map(|named| *named)
     };
-    let summary = peer.summary(named).await.ok()?;
-    (summary.content_type == THUMBNAIL_TYPE && summary.parent == Some(BlockParent::Block(block)))
-        .then_some(named)
+    let Some(named) = named else {
+        return Ok(None);
+    };
+    let summary = match peer.summary(named).await {
+        Ok(summary) => summary,
+        // One this account may not read, or that is gone, is no thumbnail of this block's.
+        Err(be_block_client::ClientError::Refused(..)) => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    Ok(
+        (summary.content_type == THUMBNAIL_TYPE
+            && summary.parent == Some(BlockParent::Block(block)))
+        .then_some(named),
+    )
 }
 
 /// The room a thumbnail's commit keeps beside its picture, for its header and commit, within
@@ -160,12 +186,20 @@ const HEADER_ROOM: u64 = 64 * 1024;
 /// Why a picture is not written: it is larger than a thumbnail may be.
 pub const TOO_LARGE: &str = "the picture is larger than a thumbnail may be";
 
-async fn read(
+async fn read(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) -> Result<Read, String> {
+    let source = source(peer, block).await?;
+    let kept = kept(peer, shared, block, source.as_ref()).await?;
+    Ok(Read { kept, source })
+}
+
+/// `block`'s kept thumbnail, current while its `source` is `now`.
+async fn kept(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
+    now: Option<&Vec<u8>>,
 ) -> Result<Option<Kept>, String> {
-    let Some(thumbnail) = named(peer, shared, block).await else {
+    let Some(thumbnail) = named(peer, shared, block).await? else {
         return Ok(None);
     };
     let head = match peer.local_head(thumbnail) {
@@ -191,7 +225,7 @@ async fn read(
         .map_err(|error| error.to_string())?;
     let content = ThumbnailContent::decode(&bytes).map_err(|error| error.to_string())?;
     let header = content.header().clone();
-    let mut current = source(peer, block).await? == Some(header.source.clone());
+    let mut current = now == Some(&header.source);
     for nested in &header.nested {
         if !current {
             break;
@@ -227,7 +261,7 @@ async fn write(
         return Err(TOO_LARGE.to_owned());
     }
     let content = ThumbnailContent::new(header, picture);
-    let thumbnail = match named(peer, shared, block).await {
+    let thumbnail = match named(peer, shared, block).await? {
         Some(thumbnail) => thumbnail,
         None => {
             // A define under edits not saved would lose to them: the live preview shows

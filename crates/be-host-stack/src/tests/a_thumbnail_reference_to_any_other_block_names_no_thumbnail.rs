@@ -14,6 +14,7 @@ fn write(block: Uuid, picture: Vec<u8>) -> Result<(), String> {
     let Answered::Written(written) = request(
         block,
         Asked::Write {
+            source: b"its content".to_vec(),
             app: "be3.counter".to_owned(),
             width: 1,
             height: 1,
@@ -43,10 +44,10 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
     flush_and_send();
     define(block, vec![THUMBNAIL.definition(Some(&BlockRef(other)))]);
     flush_and_send();
-    let Answered::Read(Ok(kept)) = request(block, Asked::Read) else {
+    let Answered::Read(Ok(read)) = request(block, Asked::Read) else {
         panic!("the thumbnail is read");
     };
-    assert_eq!(kept, None, "another block's content was read as this one's picture");
+    assert_eq!(read.kept, None, "another block's content was read as this one's picture");
 
     assert_eq!(
         write(block, vec![0; be_block::MAX_THUMBNAIL_BYTES as usize]),
@@ -54,7 +55,10 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
     );
     assert_eq!(write(block, b"a picture".to_vec()), Ok(()));
     flush_and_send();
-    let Answered::Read(Ok(Some(kept))) = request(block, Asked::Read) else {
+    let Answered::Read(Ok(thumbnails::Read {
+        kept: Some(kept), ..
+    })) = request(block, Asked::Read)
+    else {
         panic!("the new thumbnail is read");
     };
     assert_eq!(kept.picture, b"a picture");
