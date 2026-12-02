@@ -1317,8 +1317,10 @@ impl Embedded {
     /// Sends the app `input` routed to its surface `surface`, its positions in the surface's
     /// pixels, sampled at the frame clock's `time` in nanoseconds if the platform said: the
     /// screen showing it hears it in its own points, at that time, and the app is asked for a
-    /// frame. Once the screen went, only what ends a press or the focus still reaches it, so
-    /// the app holds nothing pressed.
+    /// frame. While the screen is not shown, only what ends a press and where the keyboard is
+    /// still reach it, so the app holds nothing pressed, and a screen the router gave the
+    /// keyboard as soon as its layer was listed, before the app painted it (a tab clicked
+    /// shows another text's screen), has it.
     pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>) {
         let mut state = self.state.borrow_mut();
         // An app that does not run yet hears only where the keyboard is, state it is told once it
@@ -1332,7 +1334,7 @@ impl Embedded {
             .painted
             .values()
             .any(|placement| placement.surface == surface);
-        if !shown && !ends(&input) {
+        if !shown && !ends(&input) && !matches!(input, Input::Focus(_)) {
             return;
         }
         let Some(screen) = state
