@@ -32,7 +32,11 @@ fn a_rounded_path_is_the_path_kurbo_makes_of_the_rounded_rect() {
         let bounds = Rect::new(x0, y0, x1, y1);
         let ours = rounded_path(bounds, radii);
         let kurbos = rounded(bounds, radii).to_path(TOLERANCE);
-        assert_eq!(ours.elements().len(), kurbos.elements().len(), "{bounds:?} {radii:?}");
+        assert_eq!(
+            ours.elements().len(),
+            kurbos.elements().len(),
+            "{bounds:?} {radii:?}"
+        );
         for (mine, theirs) in ours.elements().iter().zip(kurbos.elements()) {
             assert_eq!(
                 std::mem::discriminant(mine),

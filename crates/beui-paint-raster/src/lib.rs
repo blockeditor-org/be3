@@ -8,11 +8,11 @@ use beui_paint_format::{
     Cap, Content, Fade, Frame, Glyph, Join, PathCommand, PathShape, PathStyle, Pixels, Primitive,
     Round, RoundedRect, TextureKey, Triangle, Turn,
 };
+use beui_vello::Canvas;
 use beui_vello::vello_common::kurbo::{Affine, BezPath, Rect, Stroke};
 use beui_vello::vello_common::paint::{ImageSource, PaintType, Tint};
 use beui_vello::vello_common::peniko::{BlendMode, Fill, ImageAlphaType};
 use beui_vello::vello_common::pixmap::{PixelMetadata, Pixmap};
-use beui_vello::Canvas;
 use vello_cpu::{RasterizerSettings, RenderContext, RenderMode, Resources};
 
 mod mesh;
@@ -371,9 +371,10 @@ fn joined_fill(primitives: &[Primitive]) -> Primitive {
 
 fn push_round(canvas: &mut Cpu<'_>, round: Round) {
     canvas.set_transform(turned(round.turn));
-    canvas.push_clip_path(
-        &beui_vello::rounded_path(beui_vello::rect(round.rect), [round.radius; 4]),
-    );
+    canvas.push_clip_path(&beui_vello::rounded_path(
+        beui_vello::rect(round.rect),
+        [round.radius; 4],
+    ));
     canvas.set_transform(Affine::IDENTITY);
 }
 

@@ -68,8 +68,7 @@ pub(crate) fn redraw_runs_frame(
     (ran, refresh): (Option<Instant>, Option<Duration>),
     now: Instant,
 ) -> bool {
-    let animating = |due: Instant| {
-        ran.is_some_and(|ran| due <= ran + refresh.unwrap_or(Duration::ZERO))
-    };
+    let animating =
+        |due: Instant| ran.is_some_and(|ran| due <= ran + refresh.unwrap_or(Duration::ZERO));
     !prepared || has_events || next_update.is_some_and(|due| due <= now && !animating(due))
 }

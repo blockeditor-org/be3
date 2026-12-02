@@ -425,8 +425,11 @@ impl RootShell {
             // The root's frame is the wait on its apps; what follows until the window's frame is
             // prepared is the host's own, which the clock measures to place the next deadline.
             let ended = since(Instant::now());
-            self.clock
-                .settled(started, ended, ended > deadline.saturating_duration_since(origin));
+            self.clock.settled(
+                started,
+                ended,
+                ended > deadline.saturating_duration_since(origin),
+            );
             done
         };
         // On the page the root is stepped as far as it goes and answers once its children did,

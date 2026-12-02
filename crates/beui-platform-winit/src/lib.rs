@@ -11,10 +11,10 @@ mod file_picker;
 mod file_saver;
 mod preferences;
 mod presents;
-#[cfg(windows)]
-mod timer_resolution;
 #[cfg(test)]
 mod tests;
+#[cfg(windows)]
+mod timer_resolution;
 mod touchpad;
 mod wheel;
 
@@ -559,8 +559,8 @@ impl Runner {
 impl ApplicationHandler for Runner {
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
         let now = Instant::now();
-        let due = self.runner.has_events()
-            || self.next_update.is_some_and(|deadline| deadline <= now);
+        let due =
+            self.runner.has_events() || self.next_update.is_some_and(|deadline| deadline <= now);
         // A frame run ahead whose redraw has not come holds this one back: the redraw runs it,
         // with whatever arrives until then (`presents`).
         let held = due && !self.presents.may_run(now);
