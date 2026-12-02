@@ -1042,8 +1042,16 @@ impl input::Guest for Root {
         self.embedding.borrow_mut().drag_files(window, drag);
         Box::pin(async {})
     }
-    /// An action on a node of its tree, which it does not act on yet.
-    fn act(&self, _window: Option<u64>, _request: Vec<u8>) -> LocalFuture<()> {
+    /// An assistive technology's action on a node of its tree, done on the app's view showing
+    /// it (`Embedding::act`); its own surface's strip takes none.
+    fn act(&self, window: Option<u64>, request: Vec<u8>) -> LocalFuture<()> {
+        if let Some(request) =
+            be_wasm_ops::decode::<be_sdk_api::accessibility::ActionRequest>(&request)
+            && let be_sdk_root::Acted::App(told) =
+                self.embedding.borrow_mut().act(window, request.into())
+        {
+            self.heard(&told);
+        }
         Box::pin(async {})
     }
 }

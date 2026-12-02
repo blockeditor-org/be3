@@ -3,7 +3,6 @@ use super::*;
 #[test]
 fn a_control_focused_in_the_desktops_apps_panel_reads_as_focused() {
     let mut host = HostTest::start(Options {
-        own_ui: true,
         desktop: true,
         ..Options::default()
     });

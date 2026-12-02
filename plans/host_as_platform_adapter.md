@@ -2300,10 +2300,14 @@ Each step lands on its own.
          `the_roots_tree_grafts_each_surface_where_its_layer_shows_it`.
          - Left: the web has no `--root` yet, so no web host reads `frame-done.accessibility`;
            it will once be-host's web build runs a root.
-         - Left: accessibility actions on the root's nodes (a screen reader's press, focus,
-           a value set) do not reach the root: be-host drops them (drive presses by name at
-           the point the tree says, which the root hears as input); the root would route each
-           back to its surface's document or its app's screen (`Graft::app_node`).
+         - Built since (4g7g2e): accessibility actions on the root's nodes (a screen reader's
+           press, focus, a value set, drive's `a11y`) reach the root. be-host takes them on the
+           root's graft, back in the root's ids (`Graft::app_node`), and hands them over in
+           order with the input (`be3:root`'s `input.act`); the root does each where its node
+           is (`Embedding::act`): on its own surface's document (`BeuiSurface::act`), or on
+           the app's screen (`app.node-action`), which takes the keyboard first for one that
+           focuses, as under be-host. Under the root:
+           `a_control_focused_in_the_desktops_apps_panel_reads_as_focused`.
          - Left: a layer's turn (`placed_transform`'s rotation) is not in its graft's
            placing, which only translates and scales.
        - 4g7g. be-host brings back under `--root` what the host keeps, each answering the
@@ -2799,13 +2803,13 @@ Each step lands on its own.
                  the root: `typing_after_a_new_session_opens_reaches_the_session`.
                - `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back` runs under the
                  root now.
+               - `a_control_focused_in_the_desktops_apps_panel_reads_as_focused` runs under the
+                 root since accessibility actions reach it (`input.act`, 4g7f above).
                - Tried under the root, each with what it showed:
-                 `a_control_focused_in_the_desktops_apps_panel_reads_as_focused` times out;
                  `a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret` reopens
                  without the caret where it was; `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`
                  shows no rows of the text (`the text shows its rows`);
-                 `typing_after_adding_notes_reaches_the_notes` times out. Accessibility actions
-                 (drive's `a11y ... focus`) still do not reach the root.
+                 `typing_after_adding_notes_reaches_the_notes` times out.
              - On a phone (the fourth group). Built: the system back (drive's `back`, Android's
                back gesture), which the root's router gave only the root's own layer, goes to the
                topmost screen whose window asks for it (`window-requests.handles-back`), unless a

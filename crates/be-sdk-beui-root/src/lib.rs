@@ -341,6 +341,14 @@ impl BeuiSurface {
         self.described.take()
     }
 
+    /// Does an assistive technology's action on a node of its document, in beui's ids, as a
+    /// window's platform hands beui one, at its next frame, which is due at once.
+    pub fn act(&mut self, request: beui_core::accesskit::ActionRequest) {
+        self.runner.accessibility_action(request);
+        self.due = Some(Duration::ZERO);
+        (self.wake)();
+    }
+
     /// Which surface this is: a surface made in place of another, under the same id, is
     /// another serial, and another tree.
     pub fn serial(&self) -> u64 {

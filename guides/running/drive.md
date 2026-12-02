@@ -102,8 +102,9 @@ Under a root, which be-host runs natively unless `--own-ui` says otherwise, the 
 be-host's window node is the root's (`frame-done.accessibility`):
 an untitled container for each layer it draws, in z-order, holding what its own surface
 describes or what the app on that screen does, so test ids and labels read as they do in be-host.
-A press by name lands at the point the tree says; other accessibility actions do not reach the
-root yet, nor does revealing a target a scroll cuts: scroll to it first (`drive scroll`).
+A press by name lands at the point the tree says. Other accessibility actions (`a11y`) reach the
+root, which does each where its node is, as be-host does an app's (`be3:root`'s `input.act`).
+Revealing a target a scroll cuts is not known to work there: scroll to it first (`drive scroll`).
 
 - `ids` lists every test id and where it is, apps included. Test ids are the steadiest names.
 - `find TARGET` says where a target is; `find TARGET reveal` scrolls it into view first, and
