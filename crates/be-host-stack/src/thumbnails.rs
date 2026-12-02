@@ -201,14 +201,25 @@ const HEADER_ROOM: u64 = 64 * 1024;
 pub const TOO_LARGE: &str = "the picture is larger than a thumbnail may be";
 
 async fn read(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) -> Result<Read, String> {
+    // The one kept here only while this account may still read the block, as the mirror has
+    // it: the head and key a revoked reader still holds would show it otherwise. One it may no
+    // longer read is forgotten, first, whatever the rest of the read finds.
+    let may_view = {
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.graph
+            .get(block)
+            .is_some_and(|node| node.access.can_view())
+    };
+    if !may_view {
+        let _ = peer.forget_local_thumbnail(block);
+    }
     let source = source(peer, block).await?;
     let kept = kept(peer, shared, block, source.as_ref()).await?;
     // A shared thumbnail that is current wins over the one this device keeps for itself.
-    if kept.as_ref().is_some_and(|kept| kept.current) {
+    if !may_view || kept.as_ref().is_some_and(|kept| kept.current) {
         return Ok(Read { kept, source });
     }
-    let local = kept_here(peer, block, source.as_ref());
-    let kept = match (kept, local) {
+    let kept = match (kept, kept_here(peer, block, source.as_ref())) {
         (_, Some(local)) if local.current => Some(local),
         (Some(kept), _) => Some(kept),
         (None, local) => local,

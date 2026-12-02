@@ -2394,6 +2394,12 @@ impl<S: ObjectStore> Peer<S> {
             .keep_local_thumbnail(block, source.to_vec(), sealed)?)
     }
 
+    /// Forgets the thumbnail this device keeps for itself of `block`: this account may no
+    /// longer read it.
+    pub fn forget_local_thumbnail(&self, block: Uuid) -> Result<(), ClientError> {
+        Ok(self.refs.forget_local_thumbnail(block)?)
+    }
+
     /// The thumbnail this device keeps for itself of `block` (`keep_local_thumbnail`): the
     /// content it shows and the picture. One sealed under a key other than the block's current
     /// one (its keys rotated) or that no longer opens is forgotten.

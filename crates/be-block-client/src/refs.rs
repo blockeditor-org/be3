@@ -307,6 +307,14 @@ impl RefsDb {
             .map_or(Ok(Vec::new()), |value| decode(&value))
     }
 
+    /// Whether `scope` keeps a thumbnail of `block` for this device alone, as the database
+    /// holds it (`Refs::keep_local_thumbnail`): for tests that a forgotten one left no row.
+    pub fn holds_local_thumbnail(&self, scope: &Scope, block: Uuid) -> Result<bool, StoreError> {
+        Ok(self.backend.load(scope)?.into_iter().any(|row| {
+            row.table == Table::LocalThumbnail && row.key == block.as_bytes() && row.value.is_some()
+        }))
+    }
+
     pub fn set_workspaces(
         &self,
         server: &str,
