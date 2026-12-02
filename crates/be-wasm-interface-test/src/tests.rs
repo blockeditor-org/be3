@@ -8,6 +8,7 @@ mod a_call_crosses_as_its_schema_bytes_and_is_answered;
 mod a_host_calls_what_a_guest_exports;
 mod a_resource_is_made_and_its_methods_name_it;
 mod a_stream_carries_each_item_as_its_schema_bytes;
+mod arguments_named_like_the_generated_codes_own_reach_the_host;
 mod each_method_is_numbered_by_the_lockfile;
 
 /// A guest that runs `task` when the host starts it, and the host's end.

@@ -28,11 +28,27 @@
 //! as a struct's gives a field. Each method's arguments' struct has its own entry too, so an
 //! argument list grows as a record does. ./scripts/verify writes them (be-tool-fix-rust-source's
 //! schema_locks.rs) as the macro numbers them.
+//!
+//! The ids are stable as the lockfile keeps them: a method keeps its id however the trait is
+//! reordered, a removed one's id is retired and never given again, and so is a removed
+//! interface's. Renaming a method or an interface is removing it and adding another, unless the
+//! lockfile's entry is renamed with it. An interface the lockfile does not number yet (built
+//! before ./scripts/verify updated it) has a provisional id from its name's hash, at
+//! `be_wasm_schema_lock::PROVISIONAL` or above, which no numbered interface has; the update replaces it. The ids are
+//! the crate's own: interfaces of two crates served on one channel are numbered apart only by
+//! their crates' lockfiles today.
+//!
+//! It refuses clearly what it cannot carry: type parameters and where clauses, a function with
+//! a body, a reference or `impl Trait` argument, a parameter named as the generated code names
+//! its own (`connection`, `reply`, `resource`, `stream`, `this`, or anything starting with
+//! `__`), an interface named `interfaces`, and two methods, or a method and an item of the
+//! module, whose generated names would be one.
 
 use be_wasm_schema_lock::{Lock, args_name, interface_ids, interface_of, snake};
 use heck::{ToShoutySnakeCase, ToUpperCamelCase};
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
+use syn::ext::IdentExt;
 use syn::{
     FnArg, GenericArgument, Ident, Item, ItemMod, ItemTrait, Pat, PathArguments,
     ReturnType, Token, TraitItem, Type, parse_macro_input, punctuated::Punctuated,
@@ -103,9 +119,15 @@ enum Answer {
 
 struct Param {
     name: Ident,
+    /// What the generated code binds it as, a name no code of its own uses.
+    bound: Ident,
     ty: Type,
     secret: bool,
 }
+
+/// The names a parameter may not take: those of the fields `embed::Call`'s cases and the
+/// generated functions add beside the parameters.
+const RESERVED: &[&str] = &["connection", "reply", "resource", "stream", "this"];
 
 struct Method {
     /// Its name in Rust, `fetch` or a resource's `send`.
@@ -155,6 +177,12 @@ fn methods_of(
     item: &ItemTrait,
     resource: Option<&Ident>,
 ) -> syn::Result<Vec<Method>> {
+    if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
+        return Err(syn::Error::new_spanned(
+            &item.generics,
+            "an interface's traits take no type parameters or where clauses",
+        ));
+    }
     let mut methods = Vec::new();
     for member in &item.items {
         let TraitItem::Fn(function) = member else {
@@ -164,6 +192,18 @@ fn methods_of(
             ));
         };
         let signature = &function.sig;
+        if !signature.generics.params.is_empty() || signature.generics.where_clause.is_some() {
+            return Err(syn::Error::new_spanned(
+                &signature.generics,
+                "an interface's functions take no type parameters or where clauses: each argument's type is a Schema type",
+            ));
+        }
+        if let Some(body) = &function.default {
+            return Err(syn::Error::new_spanned(
+                body,
+                "an interface's functions have no body: the guest or host implements them",
+            ));
+        }
         let constructor = has_attribute(&function.attrs, "constructor");
         let mut params = Vec::new();
         let mut takes_self = false;
@@ -185,8 +225,25 @@ fn methods_of(
                             "an interface's parameters are named",
                         ));
                     };
+                    let text = name.ident.unraw().to_string();
+                    if text.starts_with("__") || RESERVED.contains(&text.as_str()) {
+                        return Err(syn::Error::new_spanned(
+                            &name.ident,
+                            format!(
+                                "a parameter is not named `{text}`: the generated code names its own that way (any name starting with `__`, and {})",
+                                RESERVED.join(", ")
+                            ),
+                        ));
+                    }
+                    if matches!(&*typed.ty, Type::Reference(_) | Type::ImplTrait(_)) {
+                        return Err(syn::Error::new_spanned(
+                            &typed.ty,
+                            "an interface's arguments are owned Schema types, not references or impl Trait",
+                        ));
+                    }
                     params.push(Param {
                         name: name.ident.clone(),
+                        bound: format_ident!("__arg_{}", text),
                         ty: (*typed.ty).clone(),
                         secret: has_attribute(&typed.attrs, "secret"),
                     });
@@ -302,6 +359,36 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
                 resources.extend(resource);
             }
             item => kept.push(item),
+        }
+    }
+    // What the macro names for two methods, or for a method and the module's own items, would
+    // be one item: refused by name.
+    let mut taken: std::collections::BTreeMap<String, String> = kept
+        .iter()
+        .filter_map(|item| match item {
+            Item::Struct(item) => Some(item.ident.to_string()),
+            Item::Enum(item) => Some(item.ident.to_string()),
+            Item::Type(item) => Some(item.ident.to_string()),
+            _ => None,
+        })
+        .map(|name| (name.clone(), format!("the module's own `{name}`")))
+        .collect();
+    for method in &methods {
+        let names = [
+            method.args.to_string(),
+            method.constant.to_string(),
+            format!("Call::{}", method.case),
+        ];
+        for name in names {
+            if let Some(other) = taken.insert(name.clone(), format!("`{}`", method.local)) {
+                return Err(syn::Error::new(
+                    method.ident.span(),
+                    format!(
+                        "`{}` and {other} would both be named `{name}` in what #[interface] generates: rename one",
+                        method.local
+                    ),
+                ));
+            }
         }
     }
     for method in &methods {
@@ -491,9 +578,10 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
     for method in methods {
         let (case, constant, args) = (&method.case, &method.constant, &method.args);
         let names: Vec<&Ident> = method.params.iter().map(|param| &param.name).collect();
+        let bound: Vec<&Ident> = method.params.iter().map(|param| &param.bound).collect();
         let fields = method.params.iter().map(|Param { name, ty, .. }| quote!(#name: #ty));
         let this = (method.resource.is_some() && !matches!(method.answer, Answer::Made))
-            .then(|| method.resource.as_ref().map(|resource| (quote!(this: #resource), quote!(this: #resource(started.parent?)))))
+            .then(|| method.resource.as_ref().map(|resource| (quote!(this: #resource), quote!(this: #resource(__parent)))))
             .flatten();
         let (this_field, this_value) = match this {
             Some((field, value)) => (Some(field), Some(value)),
@@ -520,6 +608,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
             ),
             (Answer::Made, None) => unreachable!("only a resource has a constructor"),
         };
+        let needs_parent = this_value.is_some();
         let this_field = this_field.into_iter();
         let this_value = this_value.into_iter();
         cases.push(quote! { #case { #(#this_field,)* #answer_field, #(#fields,)* } });
@@ -529,16 +618,29 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
         let secret = method.params.iter().any(|param| param.secret);
         scrubs |= secret;
         let scrub = secret.then(|| quote!(::be_wasm_ops::scrub(&mut started.args);));
+        // A resource's method started with no resource is no call of it.
+        let parent = needs_parent.then(|| {
+            quote! {
+                let ::core::option::Option::Some(__parent) = started.parent else {
+                    connection.complete(
+                        op,
+                        ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
+                    );
+                    return ::core::option::Option::None;
+                };
+            }
+        });
         arms.push(quote! {
             __args::#constant => {
+                #parent
                 let decoded = ::be_wasm_ops::decode::<
                     ::be_wasm_ops::wire::Decoded<#schema, __args::#args>,
                 >(&started.args)
                 .map(|decoded| decoded.0);
                 #scrub
                 match decoded {
-                    ::core::option::Option::Some(__args::#args { #(#names),* }) => {
-                        Call::#case { #(#this_value,)* #answer_value, #(#names,)* }
+                    ::core::option::Option::Some(__args::#args { #(#names: #bound),* }) => {
+                        Call::#case { #(#this_value,)* #answer_value, #(#names: #bound,)* }
                     }
                     ::core::option::Option::None => {
                         connection.complete(
@@ -624,6 +726,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
 fn decoding(method: &Method, body: TokenStream) -> TokenStream {
     let (constant, args) = (&method.constant, &method.args);
     let names = method.params.iter().map(|param| &param.name);
+    let bound = method.params.iter().map(|param| &param.bound);
     let scrub = method
         .params
         .iter()
@@ -637,7 +740,7 @@ fn decoding(method: &Method, body: TokenStream) -> TokenStream {
             .map(|decoded| decoded.0);
             #scrub
             match decoded {
-                ::core::option::Option::Some(__args::#args { #(#names),* }) => { #body }
+                ::core::option::Option::Some(__args::#args { #(#names: #bound),* }) => { #body }
                 ::core::option::Option::None => ::be_wasm_ops::guest::Serve::Done(
                     ::be_wasm_ops::Outcome::Err(::be_wasm_ops::OpError::Unsupported),
                 ),
@@ -666,7 +769,7 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
             .iter()
             .map(|Param { name, ty, .. }| quote!(#name: #ty))
             .collect();
-        let names: Vec<&Ident> = method.params.iter().map(|param| &param.name).collect();
+        let names: Vec<&Ident> = method.params.iter().map(|param| &param.bound).collect();
         let serve = |call: TokenStream| {
             quote! {
                 let future = #call;
