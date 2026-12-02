@@ -130,6 +130,12 @@ async fn contents(
 
 async fn history(client: &mut TestClient, block: Uuid) -> Result<Vec<HistoryEntry>, Error> {
     client
-        .call(|peer| peer.read::<Vec<HistoryEntry>>(be_block_protocol::Query::History(block)))
+        .call(|peer| {
+            peer.read::<be_block_protocol::HistoryPage>(be_block_protocol::Query::History {
+                block,
+                since: None,
+            })
+        })
         .await
+        .map(|page| page.entries)
 }

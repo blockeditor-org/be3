@@ -969,7 +969,12 @@ through another tree's change sequence stops at the next block of its own;
 `query.keys` pages by key id (`ServerConfig::key_page_bytes`,
 guides/blocks/keys.md). Each budget, with the largest summary and
 `FRAME_ENVELOPE_BYTES`, is held under `MAX_FRAME_BYTES` by a const assertion.
-`query.history` still answers every entry kept at once. Code that walks a block's references must stay linear at `MAX_REFERENCES`:
+`query.history` answers every entry kept at once when asked whole; asked
+`since` the `sequence` a listing answered, it answers only the commits added
+and thinned since (`history_changes`, the block's last `HISTORY_CHANGES`; one
+asking from before those, or from a sequence never answered, is answered
+whole), behind the same View check. `Peer::history` keeps the last listing of
+up to `LISTED_HISTORIES` blocks and asks after it. Code that walks a block's references must stay linear at `MAX_REFERENCES`:
 `BlockGraph::set_references`, `relinked`, `ReferenceChange::apply`, the
 hub's `Links::hold` (`BlockGraph::refers`) and be-host-stack's `Graph::holds_in` use sets, not
 `Vec::contains`.

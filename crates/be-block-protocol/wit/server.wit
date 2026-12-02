@@ -87,7 +87,11 @@ interface server {
         /// (`block-summary.entry`). Needs View on `entry`. Followed, the
         /// connection hears `tree-advanced` as the tree advances.
         tree(tree-query),
-        history(block-id),
+        /// The block's history (`history-page`), whole or, from the sequence
+        /// a listing answered (`since`), what changed of it since: a history
+        /// listed again as each commit lands costs what changed, not all of
+        /// it. Needs View on the block, as either.
+        history(history-query),
         /// The block's access log, or with none the organization's, root first,
         /// each entry as `be_block_keys::Step::encode` writes it: a block's,
         /// every entry whole to a caller with Edit or above on the block or a
@@ -300,6 +304,26 @@ interface server {
         redactions-after: option<u64>,
     }
 
+    record history-query {
+        block: block-id,
+        since: option<u64>,
+    }
+
+    /// A block's history as read: `whole`, every entry of it, newest first;
+    /// else what changed since the sequence asked from, the entries added
+    /// and the commits removed (one added and removed since is only among
+    /// those removed). A `since` the server no longer keeps the changes after
+    /// (it keeps a block's last few hundred), or one it never answered, is
+    /// answered whole. `sequence` is asked from next, and `head` is the
+    /// block's head as read, which every entry's `head` marks.
+    record history-page {
+        sequence: u64,
+        whole: bool,
+        entries: list<history-entry>,
+        removed: list<commit-id>,
+        head: option<commit-id>,
+    }
+
     record log-redactions-query {
         block: block-id,
         after: u64,
@@ -319,7 +343,7 @@ interface server {
         contents(contents),
         listed(listed),
         tree(changed-page),
-        history(list<history-entry>),
+        history(history-page),
         log(access-log-page),
         block-log(log-page),
         log-redactions(list<log-redactions>),

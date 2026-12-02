@@ -5,7 +5,7 @@ use be_block_graph::{
 };
 use be_block_protocol::{
     AccessEntry, AccessList, AccountName, BlockSummary, ChangeCursor, ChangedPage, ErrorCode,
-    HistoryEntry, Hold, Listed, Listing, ObjectChange, OrganizationRole, ReferenceChange,
+    HistoryEntry, HistoryPage, Hold, Listed, Listing, ObjectChange, OrganizationRole, ReferenceChange,
 };
 use be_block_store::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -1226,6 +1226,7 @@ impl ServerStore {
                             be_block_commit::now_milliseconds()
                         ],
                     )?;
+                    note_history_change(&transaction, &organization, block, commit, false)?;
                     for (position, hash) in held.iter().enumerate() {
                         transaction.execute(
                             "INSERT INTO commit_objects
@@ -2035,11 +2036,14 @@ impl ServerStore {
         .await
     }
 
+    /// The block's history, or what changed of it since `since` (`HistoryPage`): a caller
+    /// that may not view the block is refused either way.
     pub async fn list_history(
         &self,
         identity: Identity,
         block: Uuid,
-    ) -> Result<Vec<HistoryEntry>, ServerError> {
+        since: Option<u64>,
+    ) -> Result<HistoryPage, ServerError> {
         self.with_graph(identity.organization, move |_, graph, database| {
             require(
                 graph,
@@ -2049,11 +2053,27 @@ impl ServerStore {
                 "readable",
             )?;
             let head = graph.head(block);
-            let mut entries = read_history(database, identity.organization, block)?;
+            let organization = identity.organization;
+            let (floor, sequence) = history_sequence(database, organization, block)?;
+            let delta = since.filter(|since| *since >= floor && *since <= sequence);
+            let (whole, mut entries, removed) = match delta {
+                Some(since) => {
+                    let (entries, removed) =
+                        history_since(database, organization, block, since)?;
+                    (false, entries, removed)
+                }
+                None => (true, read_history(database, organization, block)?, Vec::new()),
+            };
             for entry in &mut entries {
                 entry.head = head == Some(entry.commit);
             }
-            Ok(entries)
+            Ok(HistoryPage {
+                sequence,
+                whole,
+                entries,
+                removed,
+                head,
+            })
         })
         .await
     }
@@ -2881,6 +2901,149 @@ fn read_history(
     Ok(entries)
 }
 
+/// How many of a block's history changes the server keeps for a listing to ask after
+/// (`history_since`): one asking from before them is answered whole.
+const HISTORY_CHANGES: i64 = 512;
+
+/// Notes `commit` added to (or, `removed`, thinned from) `block`'s history, and lets go of the
+/// block's changes past the last `HISTORY_CHANGES`, raising its floor.
+fn note_history_change(
+    connection: &Connection,
+    organization: &str,
+    block: Uuid,
+    commit: CommitId,
+    removed: bool,
+) -> Result<(), ServerError> {
+    let block = block.to_string();
+    connection.execute(
+        "INSERT INTO history_changes (organization_id, block_id, commit_id, removed)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![organization, block, commit.hash().to_hex(), removed],
+    )?;
+    let oldest_kept: Option<i64> = connection
+        .query_row(
+            "SELECT seq FROM history_changes
+             WHERE organization_id = ?1 AND block_id = ?2
+             ORDER BY seq DESC LIMIT 1 OFFSET ?3",
+            params![organization, block, HISTORY_CHANGES - 1],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(oldest_kept) = oldest_kept {
+        let floor: Option<i64> = connection.query_row(
+            "SELECT MAX(seq) FROM history_changes
+             WHERE organization_id = ?1 AND block_id = ?2 AND seq < ?3",
+            params![organization, block, oldest_kept],
+            |row| row.get(0),
+        )?;
+        if let Some(floor) = floor {
+            connection.execute(
+                "DELETE FROM history_changes
+                 WHERE organization_id = ?1 AND block_id = ?2 AND seq <= ?3",
+                params![organization, block, floor],
+            )?;
+            connection.execute(
+                "INSERT INTO history_floors (organization_id, block_id, seq) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (organization_id, block_id) DO UPDATE SET seq = excluded.seq",
+                params![organization, block, floor],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The sequence a block's history changes were let go of through (0 for none) and the last
+/// it has (the floor, with none since).
+fn history_sequence(
+    connection: &Connection,
+    organization: Uuid,
+    block: Uuid,
+) -> Result<(u64, u64), ServerError> {
+    let (organization, block) = (organization.to_string(), block.to_string());
+    let floor: Option<i64> = connection
+        .query_row(
+            "SELECT seq FROM history_floors WHERE organization_id = ?1 AND block_id = ?2",
+            params![organization, block],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let last: Option<i64> = connection.query_row(
+        "SELECT MAX(seq) FROM history_changes WHERE organization_id = ?1 AND block_id = ?2",
+        params![organization, block],
+        |row| row.get(0),
+    )?;
+    let floor = u64::try_from(floor.unwrap_or(0)).map_err(|_| ServerError::Corrupt)?;
+    let last = last.map_or(Ok(floor), |last| {
+        u64::try_from(last).map_err(|_| ServerError::Corrupt)
+    })?;
+    Ok((floor, last))
+}
+
+/// What changed of `block`'s history after `since`: the entries added and still held, newest
+/// first, and the commits removed.
+fn history_since(
+    connection: &Connection,
+    organization: Uuid,
+    block: Uuid,
+    since: u64,
+) -> Result<(Vec<HistoryEntry>, Vec<CommitId>), ServerError> {
+    let since = i64::try_from(since).map_err(|_| ServerError::Corrupt)?;
+    let mut statement = connection.prepare(
+        "SELECT history_changes.commit_id, history_changes.removed,
+                block_commits.parents, block_commits.time, block_commits.pinned
+         FROM history_changes
+         LEFT JOIN block_commits
+           ON block_commits.organization_id = history_changes.organization_id
+          AND block_commits.block_id = history_changes.block_id
+          AND block_commits.commit_id = history_changes.commit_id
+         WHERE history_changes.organization_id = ?1 AND history_changes.block_id = ?2
+           AND history_changes.seq > ?3
+         ORDER BY history_changes.seq",
+    )?;
+    let rows = statement.query_map(
+        params![organization.to_string(), block.to_string(), since],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, bool>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+                row.get::<_, Option<bool>>(4)?,
+            ))
+        },
+    )?;
+    let mut added: Vec<HistoryEntry> = Vec::new();
+    let mut removed: Vec<CommitId> = Vec::new();
+    for row in rows {
+        let (commit, gone, parents, time, pinned) = row?;
+        let commit = parse_commit(&commit)?;
+        match (gone, parents, time, pinned) {
+            (false, Some(parents), Some(time), Some(pinned)) => {
+                added.retain(|entry| entry.commit != commit);
+                added.push(HistoryEntry {
+                    commit,
+                    parents: decode_parents(&parents)?,
+                    time,
+                    pinned,
+                    head: false,
+                });
+            }
+            // Added and thinned since: only among those removed.
+            (false, ..) => {}
+            (true, ..) => {
+                added.retain(|entry| entry.commit != commit);
+                if !removed.contains(&commit) {
+                    removed.push(commit);
+                }
+            }
+        }
+    }
+    // Newest first, as a whole history is read: the later added first where two share a time.
+    added.reverse();
+    added.sort_by(|a, b| b.time.cmp(&a.time));
+    Ok((added, removed))
+}
+
 /// The tables that keep rows of one block by `block_id`, which `forget_blocks` deletes: every
 /// one that does not cascade from `blocks`, and those that do, so nothing outlives the block.
 /// A new table with a `block_id` column goes here, or in `BLOCK_ROWS_APART` with how it is
@@ -2904,6 +3067,8 @@ pub(crate) const BLOCK_ROWS: &[&str] = &[
     "told_keys",
     "share_links",
     "owner_offers",
+    "history_changes",
+    "history_floors",
 ];
 
 /// The tables with a `block_id` column that `forget_blocks` does not delete by it alone:
@@ -3097,6 +3262,7 @@ fn release_commit(
             commit.hash().to_hex()
         ],
     )?;
+    note_history_change(connection, &organization.to_string(), block, commit, true)?;
     let freed = refs.release(&held);
     persist_refs(connection, refs, &held)?;
     Ok((held, freed))
