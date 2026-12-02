@@ -306,7 +306,8 @@ impl FrameClock {
     /// time or not: what follows until the frame is prepared is the host's own work, which the
     /// next deadlines leave room for. A root's frame is such a wait (be-host's `RootShell`):
     /// without it the clock never measures that work and assumes `UNMEASURED_COMPOSITE`, more
-    /// than a whole refresh at 240 Hz.
+    /// than a whole refresh at 240 Hz. A root's frame includes the root's own steps, so the time
+    /// `take_waited` reports includes them too.
     pub fn settled(&mut self, started: Duration, ended: Duration, out_of_time: bool) {
         self.waited += ended.saturating_sub(started);
         self.over_budget += u64::from(out_of_time);
