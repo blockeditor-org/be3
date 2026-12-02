@@ -14,9 +14,12 @@ The macros already name whichever of `beui`, `beui-documents`, `beui-view`, `beu
 `beui-tree` the calling crate depends on (`resolve_tree` in beui-macros), so no crate needs an
 `extern crate … as beui` alias. `KeepAlive` and the body of `Kept` are beui-tree's
 (`beui_tree::keep`); each tree's `Kept` passes `keep::kept` a holder that shows a child it does
-not own (beui's `Portal`, the mock DOM's `portal` element). That replaced the "detached run"
-this plan first named: a takeover would put the child in two slots for a moment, which the DOM
-and the retained tree's parents cannot hold, while a holder only changes what it points at.
+not own (beui's `Portal`, the mock DOM's `portal` element). That replaced the "detached run" this
+plan first named: a takeover would put the child in two slots for a moment, which the DOM and the
+retained tree's parents cannot hold, while a holder only changes what it points at. beui-tree's
+tests build four trees (the mock DOM, action rows as values, an id-based scene graph, markup
+rendered on a server), each through `Show`, `ForEach`, `Keyed` and `KeepAlive`, and
+`guides/beui/core.md` walks through building one.
 
 ## Done means
 
@@ -28,9 +31,3 @@ and the retained tree's parents cannot hold, while a holder only changes what it
 - **beui-types holds no reactive types.** It needs beui-tree only for `IntoProp` impls (`input.rs`,
   `region.rs`, `text.rs`) that the orphan rule puts there. Those impls move to beui-tree or
   beui-view, or the types that need them move.
-- **More trees in beui-tree's tests**, each with Show, ForEach, Keyed and KeepAlive:
-  - a value tree whose children are not `Rc` nodes (rich text spans, or a message's action rows
-    serialised to JSON);
-  - an id-based tree (an ECS-like scene graph);
-  - a tree rendered to a string on a server.
-- **`guides/beui/core.md` has a section "Building a tree"** walking through the mock DOM.
