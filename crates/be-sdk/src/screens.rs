@@ -577,8 +577,9 @@ impl Screens {
                 let viewed = self.hand_views(&screens);
                 // A camera's move asks for the same screens with another view: only the editors
                 // whose view moved are drawn again, as their view alone changed. The same
-                // screens asked for again unchanged neither lay out nor draw anything.
-                if same_but_views(&self.requests, &screens) {
+                // screens asked for again with no view moved take the whole path, which lays
+                // out what changed meanwhile without them (the views the app anchored).
+                if !viewed.is_empty() && same_but_views(&self.requests, &screens) {
                     self.requests = screens;
                     for instance in viewed {
                         self.mark(instance);
