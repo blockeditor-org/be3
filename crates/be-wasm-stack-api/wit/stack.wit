@@ -4,7 +4,7 @@ package be3:stack@0.1.0;
 /// here once: `be3:root` passes it on to the root, until the root hears it from the stack itself
 /// (plans/host_as_platform_adapter.md, 5g).
 interface types {
-    use be3:shared/ids@0.1.0.{block-id, uuid};
+    use be3:shared/ids@0.1.0.{account-id, block-id, block-type-id, organization-id, uuid};
 
     /// How the block stack's sync stands.
     variant sync-state {
@@ -91,6 +91,704 @@ interface types {
         local(string),
         /// On a server.
         server(server-account),
+    }
+
+    /// Why the server refused a change, which the root words for the person.
+    enum refusal {
+        /// It would go over a limit.
+        over-quota,
+        /// The server could not take it as it is.
+        invalid,
+        /// The person's organization does not allow it.
+        policy,
+        /// The person may not make it there.
+        not-permitted,
+        /// The server would not say why.
+        unexplained,
+    }
+
+    /// Why a block's changes were set aside rather than sent, when it was not
+    /// that the person lost access to it.
+    variant set-aside {
+        /// The server refused them.
+        refused(refusal),
+        /// They were locked offline with a key someone who lost access to the
+        /// block may hold: only discarding them lets the person edit it again.
+        key-outdated,
+        /// They may have been locked with such a key, and the server kept back
+        /// who may see the block now, so they could not be locked again:
+        /// restoring them once it serves that sends them.
+        withheld,
+        /// They were locked offline under a folder the block is not really
+        /// in: only discarding them lets the person edit it again.
+        misplaced,
+    }
+
+    /// A block whose changes made on this device could not be sent, which
+    /// stay until the person restores or discards them.
+    record unsent-edit {
+        block: block-id,
+        /// The block's name, if it has one.
+        name: option<string>,
+        /// Whether the person may edit it again, so restoring sends them.
+        offerable: bool,
+        /// Why they were set aside, or none when access to it was lost.
+        aside: option<set-aside>,
+        /// How many of its changes on this device never became a commit; a
+        /// host with more says as many as fit.
+        kept-edits: u32,
+    }
+
+    /// What the block stack waits for the person to do before it opens an
+    /// organization's blocks.
+    enum core-wait {
+        /// Open or add an account.
+        account,
+        /// Choose, join or create an organization.
+        organization,
+        /// Choose a session in the organization.
+        session,
+        /// Write down the account's recovery phrase and confirm some of its
+        /// words, which it needs before its keys are kept.
+        recovery,
+        /// Unlock the account's keys on this device: with the recovery phrase,
+        /// or by pairing with a device that holds them.
+        unlock,
+        /// Decide what to do after the block stack failed (`failure`).
+        failure,
+    }
+
+    /// An organization the account belongs to.
+    record organization-row {
+        id: organization-id,
+        name: string,
+    }
+
+    /// Whether the account's organizations are listed yet.
+    variant organizations-listed {
+        /// Asked of the server, not answered yet.
+        loading,
+        /// The organizations, as the server answered.
+        loaded(list<organization-row>),
+        /// The server could not list them, which `reload-organizations` asks
+        /// again.
+        failed,
+    }
+
+    /// An invitation into an organization, opened from its link.
+    record invitation {
+        /// The organization's name.
+        organization: string,
+        /// Who invited the person, as their card says.
+        inviter: string,
+        /// Why this account cannot take it (already a member, say), or why
+        /// nobody can (it expired), in words; none while it can be joined.
+        problem: option<string>,
+        /// Whether the account open may join it now.
+        can-join: bool,
+    }
+
+    /// The account's organizations, and joining or creating one.
+    record organizations-area {
+        listed: organizations-listed,
+        /// The invitation opened, until it is joined or put aside.
+        joining: option<invitation>,
+        /// Whether joining, creating or listing is under way.
+        busy: bool,
+        /// Why joining, creating or listing failed last, in words.
+        error: option<string>,
+    }
+
+    /// A session of the organization: the blocks the person had open, as
+    /// they left them.
+    record session-row {
+        id: uuid,
+        name: string,
+        /// The type of session it is, which the editor it opens in names.
+        session-type: block-type-id,
+        /// Whether it is the session the person used last.
+        current: bool,
+    }
+
+    /// A type a new session can be, with its name.
+    record session-kind {
+        id: block-type-id,
+        name: string,
+    }
+
+    /// A profile: which settings this device uses.
+    record profile-row {
+        id: uuid,
+        name: string,
+        /// Whether this device uses it now.
+        current: bool,
+    }
+
+    /// The organization's sessions and this device's profiles.
+    record sessions-area {
+        /// Whether the sessions and profiles are read yet.
+        loaded: bool,
+        /// The organization's sessions, of every type.
+        sessions: list<session-row>,
+        /// The types a new session can be.
+        session-kinds: list<session-kind>,
+        /// The type of session this device opens, which a new session is
+        /// unless the person picks another.
+        session-type: block-type-id,
+        profiles: list<profile-row>,
+    }
+
+    /// An account whose sign-in ended, which the person signs in to again.
+    record reauthenticating {
+        /// The account's key, which `forget-account` names it by.
+        key: string,
+        name: string,
+        /// Whether its sign-in is under way.
+        busy: bool,
+        /// Why signing in again failed, in words.
+        error: option<string>,
+    }
+
+    /// What discarding the changes not saved to this device yet would be for,
+    /// which the host asks the person to confirm before it does it.
+    enum discard-reason {
+        /// Switching organizations.
+        switch-organization,
+        /// Closing the host.
+        close,
+    }
+
+    /// How an invitation into the organization stands.
+    enum invitation-state {
+        /// Made, not opened yet.
+        waiting,
+        /// Opened by someone, not accepted yet.
+        opened,
+        accepted,
+        expired,
+        revoked,
+    }
+
+    /// An invitation into the organization, without its link, a secret that
+    /// `invitation-link` hands over.
+    record invitation-row {
+        id: uuid,
+        state: invitation-state,
+        /// Who made it.
+        inviter: string,
+        /// Who accepted it, once someone did.
+        accepter: option<string>,
+        /// When it was made, opened, expires and ended (accepted or revoked),
+        /// in milliseconds since the Unix epoch.
+        created: s64,
+        opened: option<s64>,
+        expires: s64,
+        ended: option<s64>,
+        /// Whether its link can be had again (one of the person's own, still
+        /// open).
+        has-link: bool,
+    }
+
+    /// The organization's invitations, once the root asked for them.
+    record invitations-area {
+        /// Whether they are listed yet since `list-invitations` last asked.
+        listed: bool,
+        rows: list<invitation-row>,
+        /// Whether inviting, listing or revoking is under way.
+        busy: bool,
+        /// Why it failed last, in words.
+        error: option<string>,
+    }
+
+    /// What a member of the organization may do there.
+    enum member-role {
+        administrator,
+        editor,
+        /// Holds only grants made through share links.
+        guest,
+    }
+
+    /// A member of the organization.
+    record member-row {
+        account: account-id,
+        /// Their name, or their email when they gave none.
+        name: string,
+        email: string,
+        role: member-role,
+        /// Whether it is the person themselves.
+        me: bool,
+        /// Whether it is an agent some member made.
+        agent: bool,
+        /// Whether the server added them on its own, no record in the
+        /// organization's log signing them in.
+        unsigned: bool,
+    }
+
+    /// The organization's members, once the root asked for them.
+    record members-area {
+        /// Whether they are listed yet since `list-members` last asked.
+        listed: bool,
+        members: list<member-row>,
+        /// Whether listing, a role's change or a removal is under way.
+        busy: bool,
+        error: option<string>,
+    }
+
+    /// An agent of the organization's: an account a program signs in as.
+    record agent-row {
+        account: account-id,
+        name: string,
+    }
+
+    /// The organization's agents, once the root asked for them.
+    record agents-area {
+        /// Whether they are listed yet since `list-agents` last asked.
+        listed: bool,
+        agents: list<agent-row>,
+        /// Whether listing, making or removing one is under way.
+        busy: bool,
+        error: option<string>,
+    }
+
+    /// What a program signs in to a new agent with: handed over once, as it
+    /// is made.
+    record agent-credentials {
+        name: string,
+        /// What a program reads from BE3_AGENT_CREDENTIALS, as the host's
+        /// block stack encodes it (`AgentCredentials::bundle`), with the
+        /// token it signs in with: a secret the root only shows and copies.
+        bundle: password,
+        /// The same for an agent whose proxy supplies its token, which it
+        /// leaves out.
+        proxy-bundle: password,
+        /// The Authorization header that proxy adds in its place.
+        proxy-header: password,
+    }
+
+    /// A member's new role.
+    record role-change {
+        account: account-id,
+        role: member-role,
+    }
+
+    /// Who someone is, as their card says.
+    record contact-card {
+        name: string,
+        email: string,
+    }
+
+    /// How the server's record of a contact differed from the one this
+    /// device kept.
+    enum contact-mismatch {
+        /// An older record, as a server bringing back a replaced key would
+        /// serve.
+        older,
+        /// One that does not open: changed, or sealed under a recovery phrase
+        /// this account took on another device, which this one needs too.
+        unreadable,
+    }
+
+    /// A contact: someone the person shares with directly.
+    record contact-row {
+        account: account-id,
+        name: string,
+        email: string,
+        /// Whether this device holds their key.
+        verified: bool,
+        mismatch: option<contact-mismatch>,
+    }
+
+    /// The person's contacts, and connecting with someone by a contact link.
+    record contacts-area {
+        contacts: list<contact-row>,
+        /// Who the contact link opened is from, while the person is asked to
+        /// connect with them.
+        offered: option<contact-card>,
+        /// Who the person just connected with.
+        connected: option<contact-card>,
+        /// Whether making, opening or accepting a link is under way.
+        busy: bool,
+        error: option<string>,
+    }
+
+    /// What a share link lets the person do with what it shares.
+    enum share-access {
+        view,
+        edit,
+        /// Join it while someone hosts it.
+        join,
+    }
+
+    /// What a share link opens: the block's name (its maker's words, sealed
+    /// with the link's code), its organization, what it lets the person do,
+    /// and whether they join the organization as a guest. The name is
+    /// untrusted text from whoever made the link: the root shows it as plain
+    /// text only, on one line and cut short, never as markup or a link.
+    record share-preview {
+        name: string,
+        organization: string,
+        access: share-access,
+        guest: bool,
+    }
+
+    /// Opening a share link someone sent.
+    record share-links-area {
+        /// What the link opened would share, while the person is asked.
+        offered: option<share-preview>,
+        /// What it shared, once accepted.
+        opened: option<share-preview>,
+        busy: bool,
+        error: option<string>,
+    }
+
+    /// A block an editor asked to leave, which the host asks the person to
+    /// confirm: named from the host's graph, never from what the editor says.
+    record leaving {
+        block: block-id,
+        name: string,
+        /// The name of the block it sits in, when it sits in one.
+        within: option<string>,
+        /// Whether leaving is under way.
+        busy: bool,
+        /// Why leaving was refused (it needs the server), in words.
+        refused: option<string>,
+    }
+
+    /// The account's recovery phrase, while the person writes it down: its
+    /// words themselves are a secret `make-secret`'s `recovery-phrase` hands
+    /// over.
+    record recovery-area {
+        /// How many words the phrase has.
+        words: u32,
+        /// The positions, from 1, of the words the person types back to show
+        /// they wrote it down.
+        checked: list<u32>,
+        /// Whether a new phrase replaces one the account had.
+        replacing: bool,
+        busy: bool,
+        error: option<string>,
+    }
+
+    /// Unlocking the account's keys on this device.
+    record unlock-area {
+        /// The account's name, which a device it pairs with shows.
+        account: string,
+        /// Whether a pairing code is out, waiting for a device to approve it
+        /// (the code itself is `make-secret`'s `pairing-code`).
+        pairing: bool,
+        error: option<string>,
+    }
+
+    /// Another device asking to pair, which shows a code its person types
+    /// here to approve it.
+    record pairing-request {
+        /// The host's number for the request.
+        id: u64,
+        /// The device, as it names itself: its own untrusted words. Approving
+        /// rests on the code alone, so a root never presents the name as
+        /// verified.
+        device: string,
+        /// Why approving it was refused (it needs the server), in words.
+        refused: option<string>,
+    }
+
+    /// Approving a pairing request with the code its device shows: a secret.
+    record pairing-approval {
+        id: u64,
+        code: password,
+    }
+
+    /// The block stack failed and cannot go on as it is.
+    record core-failure {
+        /// What failed, in words.
+        message: string,
+        /// How many changes are not saved, which deleting this device's copy
+        /// of the blocks loses.
+        unsaved: u32,
+    }
+
+    /// A secret the host hands the person once, as the answer to the command
+    /// that made it, never in `core-view`: the root holds it only while it
+    /// shows it.
+    variant core-secret {
+        /// A link whoever holds it may use: an invitation's, or a contact
+        /// link.
+        link(password),
+        /// A new agent's credentials.
+        agent(agent-credentials),
+        /// The account's recovery phrase, its words separated by spaces.
+        phrase(password),
+        /// A pairing code, which a device holding the account's keys
+        /// approves.
+        code(password),
+    }
+
+    /// What the block stack shows the person, a field per area, each the
+    /// plain data its area shows; the root words it, and holds what is open
+    /// and what is being asked itself. It changes at the rate its slowest
+    /// areas do; saving, which is fast, is `saving`.
+    record core-view {
+        /// Which change of it this is, which the next `core` call names as
+        /// `seen`: never 0.
+        generation: u64,
+        /// The blocks whose changes could not be sent, oldest first.
+        unsent: list<unsent-edit>,
+        /// What the block stack waits for the person to do, which the root
+        /// shows its area for; none once an organization's blocks are open.
+        waits-for: option<core-wait>,
+        /// The accounts this device keeps.
+        accounts: list<account-row>,
+        /// Adding an account, while the host is at it.
+        signing-in: option<signing-in>,
+        /// Why adding, opening or removing an account failed last, in words,
+        /// until the next attempt.
+        account-error: option<string>,
+        /// The account's organizations.
+        organizations: organizations-area,
+        /// The organization's sessions.
+        sessions: sessions-area,
+        /// An account whose sign-in ended, while the host asks the person to
+        /// sign in to it again.
+        reauthenticating: option<reauthenticating>,
+        /// What discarding unsaved changes would be for, while the host asks
+        /// the person to confirm it.
+        discarding: option<discard-reason>,
+        /// The organization's invitations.
+        invitations: invitations-area,
+        /// The organization's members.
+        members: members-area,
+        /// The organization's agents.
+        agents: agents-area,
+        /// The person's contacts.
+        contacts: contacts-area,
+        /// Opening a share link.
+        share-links: share-links-area,
+        /// A block an editor asked to leave, while the host asks to confirm.
+        leaving: option<leaving>,
+        /// The recovery phrase, while it is written down.
+        recovery: recovery-area,
+        /// Unlocking the account's keys on this device.
+        unlock: unlock-area,
+        /// Other devices asking to pair with this one, oldest first.
+        pairing: list<pairing-request>,
+        /// The block stack's failure, while it has failed.
+        failure: option<core-failure>,
+        /// The organization whose blocks are open, by name, while one is. Who
+        /// is signed in is the account of `accounts` that is `current`.
+        organization: option<string>,
+        /// Whether the organization is a company's, whose members it invites,
+        /// rather than the person's own.
+        company: bool,
+        /// Whether the account is a local one, with no server: it has no
+        /// contacts and opens no share links.
+        local: bool,
+        /// Whether the person administers the organization: its members and
+        /// invitations.
+        administrator: bool,
+        /// Why the organization's escrow key is not to be trusted yet, while
+        /// it is not: the host's own reason, in its words, which the root
+        /// shows as it is.
+        escrow-warning: option<string>,
+        /// The blocks this device keeps hosting with no editor open, oldest
+        /// first.
+        hosting: list<hosted-block>,
+        /// The server this build signs in to unless the person names another,
+        /// which adding an account offers first.
+        default-server: option<default-server>,
+        /// The block of the session this device shows, while the
+        /// organization's blocks are open: the root shows its editor
+        /// (`editor-of`), filling the window under its own UI.
+        showing: option<block-id>,
+        /// What the host is, as its About says it.
+        about: about-host,
+        /// Whether the person can close the host from its menu (`close`), as
+        /// they can but in a browser, which closes its tab instead.
+        can-close: bool,
+    }
+
+    /// What the host is, as its About says it.
+    record about-host {
+        /// Its version.
+        version: string,
+        /// The build it was made from.
+        build: string,
+    }
+
+    /// The server a build signs in to unless the person names another.
+    record default-server {
+        /// Its name, in words.
+        name: string,
+        /// Its address.
+        url: string,
+        /// Whether signing in needs a gateway token.
+        gateway-required: bool,
+    }
+
+    /// A block this device keeps hosting with no editor open (Keep hosting).
+    record hosted-block {
+        block: block-id,
+        name: string,
+        /// Whether it hosts it now: its component runs and the server names
+        /// this device host, rather than standing by while another hosts it.
+        now: bool,
+    }
+
+    /// What the person asked of the block stack, a case per area's request.
+    variant core-command {
+        /// Send a block's unsent changes again.
+        restore-unsent(block-id),
+        /// Drop a block's unsent changes for good, which the root asks the
+        /// person to confirm first.
+        discard-unsent(block-id),
+        /// Open the account of this key, in the organization it was in last.
+        open-account(string),
+        /// Open the account of this key, choosing its organization afresh.
+        choose-organization(string),
+        /// Sign out of the account of this key and forget it on this device;
+        /// one kept on this device alone takes its blocks with it, which the
+        /// root asks the person to confirm first.
+        forget-account(string),
+        /// Add an account, which `signing-in` shows until it is added or
+        /// fails, unless one is being added already.
+        add-account(new-account),
+        /// Open the browser sign-in's page in the person's browser.
+        open-sign-in-page,
+        /// Ask the server now whether the browser sign-in finished, rather
+        /// than at its next turn.
+        check-sign-in,
+        /// Stop adding an account, and forget why the last attempt failed.
+        cancel-sign-in,
+        /// Leave the account open for the accounts, keeping it on this device.
+        switch-account,
+        /// Switch the host's theme to the next of following the system's, light and
+        /// dark, on this device.
+        cycle-theme,
+        /// List the account's organizations again.
+        reload-organizations,
+        /// Open the organization, in the session the person used last.
+        open-organization(organization-id),
+        /// Open the organization, choosing its session.
+        choose-session-in(organization-id),
+        /// Create an organization of this name.
+        create-organization(string),
+        /// Open the invitation of the link the person pasted: a bearer
+        /// secret, so a `password`, zeroed once decoded.
+        open-invitation(password),
+        /// Join the organization of the invitation opened.
+        join-invited,
+        /// Put the invitation opened aside.
+        cancel-join,
+        /// Choose another session of the organization open.
+        choose-session,
+        /// Stop choosing a session, back in the one open.
+        close-sessions,
+        /// Open the session of this id.
+        open-session(uuid),
+        /// Open a new session of this type.
+        new-session(block-type-id),
+        /// Use the profile of this id on this device.
+        use-profile(uuid),
+        /// Make a new profile, and use it on this device.
+        new-profile,
+        /// Sign in again to the account `reauthenticating` names, which
+        /// `signing-in` shows until it is done.
+        reauthenticate,
+        /// Choose another organization, which the host may first ask to
+        /// discard unsaved changes for (`discarding`).
+        switch-organization,
+        /// Discard the unsaved changes, and do what `discarding` named.
+        confirm-discard,
+        /// Keep the unsaved changes, and do nothing.
+        cancel-discard,
+        /// List the organization's invitations.
+        list-invitations,
+        /// Revoke the invitation of this id.
+        revoke-invitation(uuid),
+        /// List the organization's members.
+        list-members,
+        /// Give a member another role. The host refuses a change of the
+        /// person's own role, or one leaving the organization no
+        /// administrator, saying why in `members`' error.
+        set-member-role(role-change),
+        /// Remove a member from the organization, which the root asks the
+        /// person to confirm first.
+        remove-member(account-id),
+        /// List the organization's agents.
+        list-agents,
+        /// Remove an agent from the organization.
+        remove-agent(account-id),
+        /// Open the contact link the person pasted: a bearer secret, so a
+        /// `password`, zeroed once decoded.
+        open-contact-link(password),
+        /// Connect with whoever the contact link opened is from.
+        accept-contact,
+        /// Put the contact link opened aside, with who the person last
+        /// connected with and why it last failed: the root starts afresh.
+        forget-contact-link,
+        /// Remove a contact, which the root asks the person to confirm first.
+        remove-contact(account-id),
+        /// Open the share link the person pasted: a bearer secret, so a
+        /// `password`.
+        open-share-link(password),
+        /// Open what the share link offered.
+        accept-share-link,
+        /// Put the share link offered aside, with what was opened and why it
+        /// last failed: the root starts afresh.
+        forget-share-link,
+        /// Leave the block `leaving` names, unless another is asked by then.
+        confirm-leave(block-id),
+        /// Stay in it.
+        cancel-leave,
+        /// Confirm the recovery phrase with the words at `checked`, typed in
+        /// that order and separated by spaces: a secret.
+        confirm-recovery(password),
+        /// Make a new recovery phrase in place of the one shown.
+        new-recovery-phrase,
+        /// Stop hosting a block this device keeps hosting with no editor open.
+        stop-hosting(block-id),
+        /// Keep the recovery phrase the account had, making no new one.
+        cancel-recovery,
+        /// Unlock the account's keys with its recovery phrase: a secret.
+        unlock-with-phrase(password),
+        /// Withdraw the pairing code out.
+        cancel-pairing,
+        /// Approve a device's pairing request with the code it shows.
+        approve-pairing(pairing-approval),
+        /// Start the block stack again after it failed.
+        restart,
+        /// Delete this device's copy of the blocks, losing the changes not
+        /// saved, after it failed: the root asks the person first.
+        delete-client-database,
+        /// Quit, after it failed.
+        exit,
+        /// Close the host, as its menu's Close be-host does: it asks about
+        /// changes not saved yet first, as it does when its window closes.
+        close,
+        /// Open the host's inspector over its window, as its menu's Inspector
+        /// does.
+        open-inspector,
+    }
+
+    /// What the person asked of the block stack that makes a secret the host
+    /// hands them, which `make-secret` answers with.
+    variant secret-command {
+        /// Make an invitation into the organization: its link.
+        invite-member,
+        /// The link of the invitation of this id again, while it is one of
+        /// the person's own and still open.
+        invitation-link(uuid),
+        /// Make an agent of this name: its credentials.
+        create-agent(string),
+        /// Make a contact link, which whoever holds it may connect with the
+        /// person by.
+        contact-link,
+        /// The recovery phrase being written down, which the host keeps until
+        /// it is confirmed, so it may be had again.
+        recovery-phrase,
+        /// A pairing code for this device, putting one out: a new one
+        /// replaces any already out. One nobody waits for any more when the
+        /// host answers (`answer_secret` says so) the host withdraws.
+        pairing-code,
     }
 
     /// Which gestures over a pan-and-zoom editor's content move the root's
@@ -291,7 +989,10 @@ interface types {
 /// through the sandbox it was granted.
 interface stack {
     use be3:shared/ids@0.1.0.{account-id, organization-id, hash};
-    use types.{saving-state, sync-state, account-row, signing-in, new-account};
+    use types.{
+        saving-state, sync-state, account-row, signing-in, new-account, core-view, core-command,
+        secret-command, core-secret,
+    };
 
     /// The account whose blocks the stack keeps, in an organization of its.
     record account {
@@ -346,36 +1047,18 @@ interface stack {
     /// generation `seen`: at once for any other generation, such as 0.
     saving: async func(seen: u64) -> saving-state;
 
-    /// What the stack shows the person: so far its accounts and adding one
-    /// (plans/host_as_platform_adapter.md, 5d3b), the start of `be3:root`'s `core-view`.
-    record core-view {
-        /// Which change of it this is, which the next `core` call names as `seen`: never 0.
-        generation: u64,
-        /// The accounts this device keeps.
-        accounts: list<account-row>,
-        /// Adding an account, while the stack is at it.
-        signing-in: option<signing-in>,
-        /// Why adding an account failed last, in words, until the next attempt.
-        account-error: option<string>,
-    }
 
     /// What the stack shows the person, once it differs from the generation `seen`: at once for
     /// any other generation, such as 0.
     core: async func(seen: u64) -> core-view;
 
-    /// What the person asked of the stack.
-    variant core-command {
-        /// Add an account, which `signing-in` shows until it is added or fails: a local one at
-        /// once.
-        add-account(new-account),
-        /// Check now whether the person finished signing in in their browser.
-        check-sign-in,
-        /// Stop adding the account being added.
-        cancel-sign-in,
-    }
 
     /// Does what the person asked; what it changed `core` shows.
     ask-core: async func(command: core-command);
+
+    /// Makes the secret `command` asks for and hands it over once made, then lets go of it:
+    /// none if it cannot be made.
+    make-secret: async func(command: secret-command) -> option<core-secret>;
 
     /// The editors the stack opens in apps the root spawned, which `be3:root`'s host opens with
     /// the same calls until the root reaches the stack for them (plans/host_as_platform_adapter.md,
