@@ -4866,7 +4866,7 @@ impl HostCore {
             }),
             contacts: stack_views::contacts::view(&self.stack.contacts),
             share_link: self.stack.share_links.view(),
-            members: self.stack.members.view(self.stack.account.id),
+            members: stack_views::members::view(&self.stack.members, self.stack.account.id),
             invite: stack_views::invitations::invite_view(
                 &self.stack.invitations,
                 organization_name,
