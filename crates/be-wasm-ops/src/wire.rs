@@ -15,6 +15,24 @@ pub trait Decode<T> {
 
 pub enum Plain {}
 
+/// A value in be-wasm-schema's format (plans/unified_serialization.md, step 4), carried as its
+/// bytes inside the frame, which is postcard until step 5 moves the frames too.
+pub enum Schema {}
+
+impl<T: be_wasm_schema::Encode> Encode<T> for Schema {
+    fn serialize<S: Serializer>(value: &T, serializer: S) -> Result<S::Ok, S::Error> {
+        let bytes = be_wasm_schema::encode(value).map_err(serde::ser::Error::custom)?;
+        serializer.serialize_bytes(&bytes)
+    }
+}
+
+impl<T: for<'any> be_wasm_schema::Decode<'any>> Decode<T> for Schema {
+    fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<T, D::Error> {
+        let bytes = serde_bytes::ByteBuf::deserialize(deserializer)?;
+        be_wasm_schema::decode(&bytes).map_err(serde::de::Error::custom)
+    }
+}
+
 pub enum Bytes {}
 
 pub struct List<S>(Infallible, PhantomData<S>);

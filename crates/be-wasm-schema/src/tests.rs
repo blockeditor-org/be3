@@ -343,6 +343,7 @@ mod a_number_widens_but_never_narrows;
 mod a_reader_keeps_unknown_fields_and_writes_them_back_in_place;
 mod a_reader_refuses_what_it_must_understand_and_does_not;
 mod a_reader_skips_fields_it_does_not_know;
+mod a_result_is_a_value_or_an_error;
 mod a_type_describes_its_bytes;
 mod a_type_that_holds_itself_is_described_once;
 mod a_unit_variant_and_an_empty_message_are_a_key_alone;
