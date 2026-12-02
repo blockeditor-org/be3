@@ -161,7 +161,8 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             signature: vec![14; 64],
             payload: some.then(|| vec![15]),
         });
-        reads_back_schema(&SetAside {
+        // The table's row holds a block's set-aside edits, a list.
+        reads_back_schema(&vec![SetAside {
             id: Uuid::new_v4(),
             count: 2,
             kept: some.then(|| OpenEdits {
@@ -172,7 +173,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 edits: std::collections::BTreeMap::from([(1, vec![5])]),
                 submissions: vec![vec![6]],
             }),
-        });
+        }]);
         reads_back(&Unsent {
             head: some.then_some(commit(b"head")),
             since: 9,
@@ -204,6 +205,21 @@ fn every_record_reads_back_with_each_option_none_and_some() {
         // Heads, contacts, names, unmade blocks and awaited keys.
         reads_back_schema(&commit(b"head"));
         reads_back_schema(&vec![(Uuid::new_v4(), "Ada".to_owned())]);
+        reads_back_schema(&vec![(
+            Uuid::new_v4(),
+            crate::contacts::OwnContact {
+                card: be_block_keys::ContactCard {
+                    account: [1; 16],
+                    public: be_block_keys::RecoveryPublic([2; 32]),
+                    signing: be_block_keys::SigningPublic([3; 32]),
+                    display_name: "Ada".into(),
+                    email: "ada@example.com".into(),
+                },
+                verified: 4,
+                through: 5,
+                holds: some.then_some(be_block_keys::RecoveryPublic([6; 32])),
+            },
+        )]);
         reads_back_schema(&vec![Uuid::new_v4()]);
         reads_back_schema(&std::collections::BTreeSet::from([[6u8; 32], [7; 32]]));
         reads_back_schema(&vec![KnownSigner {
