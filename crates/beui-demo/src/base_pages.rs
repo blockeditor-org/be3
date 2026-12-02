@@ -2,6 +2,7 @@ use super::*;
 use beui::KeyPress;
 use beui::Sides;
 use beui::Vec2;
+use beui::WindowHandle;
 use beui::primitives::Backdrop;
 use beui::primitives::Blank;
 use beui::primitives::Drawing;
@@ -15,14 +16,11 @@ use beui::reactive::Painter;
 use beui::styled::Glide;
 use beui::unstyled::FirstFit;
 use beui::unstyled::LayerPolicy;
-use beui::{
-    Align, Align2, Corners, Dismiss, Extent, Justify, Outline, Placement, Track,
-};
+use beui::unstyled::Window;
+use beui::{Align, Align2, Corners, Dismiss, Extent, Justify, Outline, Placement, Track};
 use beui::{Color, Pos2, vec2};
 use beui::{FillRule, LineCap, LineJoin, Path, Stroke};
 use beui::{Overflow, TextLayout, WrapAt};
-use beui::WindowHandle;
-use beui::unstyled::Window;
 use beui::{WindowPlacement, WindowRole};
 
 const SWATCH: f32 = 72.0;

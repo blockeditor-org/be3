@@ -1,6 +1,6 @@
 use super::*;
-use crate::unstyled::Window;
 use crate::WindowHandle;
+use crate::unstyled::Window;
 
 #[test]
 fn a_window_shows_as_an_overlay_where_nothing_opens_windows() {

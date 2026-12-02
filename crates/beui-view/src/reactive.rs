@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use crate::core::reactive as core;
 use crate::types::{
-    Color, Direction, KeyPhase, Modifiers, Outline, Pos2, PreferenceLayer,
-    PreferenceLayers, PreferenceSource, Preferences, Vec2, WindowId,
+    Color, Direction, KeyPhase, Modifiers, Outline, Pos2, PreferenceLayer, PreferenceLayers,
+    PreferenceSource, Preferences, Vec2, WindowId,
 };
 
 pub use crate::actions::{

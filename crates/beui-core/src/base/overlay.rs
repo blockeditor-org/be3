@@ -11,12 +11,12 @@ const ESCAPED: u8 = 1;
 
 use crate::base::frame::{FrameNode, FrameStyle};
 use crate::document::Document;
+use crate::layer::LayerKind;
 use crate::node::{Element, NodeOf, Rects};
 use beui_tree::callback::Callback;
 use beui_types::NodeId;
 use beui_types::NodeRef;
 use beui_types::WindowId;
-use crate::layer::LayerKind;
 use beui_types::{InertBelow, LayerLevel};
 
 use beui_types::OverlayAnchor;
@@ -803,9 +803,15 @@ impl Document {
         }
     }
 
-    pub fn set_overlay_contains_focus(&mut self, overlay: NodeOf<OverlayNode>, contains_focus: bool) {
+    pub fn set_overlay_contains_focus(
+        &mut self,
+        overlay: NodeOf<OverlayNode>,
+        contains_focus: bool,
+    ) {
         if self.arena.get_as::<OverlayNode>(overlay).contains_focus != contains_focus {
-            self.arena.touch_mut_as::<OverlayNode>(overlay).contains_focus = contains_focus;
+            self.arena
+                .touch_mut_as::<OverlayNode>(overlay)
+                .contains_focus = contains_focus;
             // An open layer that starts or stops trapping keeps the focus it gives back.
             if self.arena.get_as::<OverlayNode>(overlay).open {
                 self.set_layer_scope_traps(overlay.id(), contains_focus);
@@ -814,7 +820,11 @@ impl Document {
         }
     }
 
-    pub fn set_overlay_inert_below(&mut self, overlay: NodeOf<OverlayNode>, inert_below: InertBelow) {
+    pub fn set_overlay_inert_below(
+        &mut self,
+        overlay: NodeOf<OverlayNode>,
+        inert_below: InertBelow,
+    ) {
         if self.arena.get_as::<OverlayNode>(overlay).inert_below != inert_below {
             self.arena.get_mut_as::<OverlayNode>(overlay).inert_below = inert_below;
             self.layers_changed();
@@ -869,7 +879,9 @@ impl Document {
         overlay: NodeOf<OverlayNode>,
         on_press_outside: Callback<bool>,
     ) {
-        self.arena.touch_mut_as::<OverlayNode>(overlay).on_press_outside = on_press_outside;
+        self.arena
+            .touch_mut_as::<OverlayNode>(overlay)
+            .on_press_outside = on_press_outside;
     }
 
     pub fn is_overlay_open(&self, overlay: NodeId) -> bool {

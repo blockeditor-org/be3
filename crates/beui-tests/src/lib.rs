@@ -21,15 +21,15 @@
 //! The browser run's `settle` waits until no frame is wanted at once; a frame a timer will ask
 //! for later (an indeterminate progress bar's tick) does not count, as natively.
 
-use beui::unstyled::LayerPolicy;
-use beui::unstyled::on_back;
 use beui::primitives::*;
 use beui::reactive::*;
 use beui::styled;
+use beui::unstyled::LayerPolicy;
+use beui::unstyled::on_back;
 use beui::{
-    Align, Align2, CanvasView, Color32, Corners, Direction, Dismiss, Extent, FontId, Key, KeyPress,
-    InertBelow, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides, TextCaret, TextGlyph,
-    TextMark, Vec2,
+    Align, Align2, CanvasView, Color32, Corners, Direction, Dismiss, Extent, FontId, InertBelow,
+    Key, KeyPress, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides,
+    TextCaret, TextGlyph, TextMark, Vec2,
 };
 
 mod collections;
@@ -1694,7 +1694,10 @@ fn StackTiesFixture() -> NodeId {
                 contains_focus=false
                 open={blocking}
             >
-                <Interactive @test_id="ties.blocking" on_click={move || heard.set("blocking".into())}>
+                <Interactive
+                    @test_id="ties.blocking"
+                    on_click={move || heard.set("blocking".into())}
+                >
                     <Frame width=80.0 height=60.0 fill={GREEN} />
                 </Interactive>
             </Overlay>
@@ -1749,7 +1752,10 @@ fn NestedStackTiesFixture() -> NodeId {
                         contains_focus=false
                         open=true
                     >
-                        <Interactive @test_id="nested.popover" on_click={move || heard.set("popover".into())}>
+                        <Interactive
+                            @test_id="nested.popover"
+                            on_click={move || heard.set("popover".into())}
+                        >
                             <Frame width=100.0 height=60.0 fill={GREEN} />
                         </Interactive>
                     </Overlay>
@@ -1762,7 +1768,10 @@ fn NestedStackTiesFixture() -> NodeId {
                 contains_focus=false
                 open={sibling}
             >
-                <Interactive @test_id="nested.sibling" on_click={move || heard.set("sibling".into())}>
+                <Interactive
+                    @test_id="nested.sibling"
+                    on_click={move || heard.set("sibling".into())}
+                >
                     <Frame width=200.0 height=120.0 fill={AMBER} />
                 </Interactive>
             </Overlay>

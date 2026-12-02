@@ -79,7 +79,9 @@ impl OverlayPresence {
             // from content already gone counts for nothing.
             self.open.get()
                 || self.lingering.with(|lingering| {
-                    lingering.iter().any(|showing| showing.is_alive() && showing.get())
+                    lingering
+                        .iter()
+                        .any(|showing| showing.is_alive() && showing.get())
                 })
         })
     }

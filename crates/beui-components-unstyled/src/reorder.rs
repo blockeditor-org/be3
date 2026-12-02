@@ -20,7 +20,10 @@ use beui_view::drag::{
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::reactive::{KeyAt, NodeId, OverlayAnchor};
-use beui_view::types::{CursorIcon, Direction, Key, KeyPhase, LayerLevel, Placement, PointerPress, Pos2, Rect, TouchDrags, input::PointerId};
+use beui_view::types::{
+    CursorIcon, Direction, Key, KeyPhase, LayerLevel, Placement, PointerPress, Pos2, Rect,
+    TouchDrags, input::PointerId,
+};
 
 use crate::glide::{GlideApi, GlideHold};
 use crate::parting::{Parting, PartingGap, PartingItem};
@@ -596,7 +599,6 @@ where
                 anchor={anchor}
                 placement=Placement::At
                 takes_input=false
-
                 inert_below=InertBelow::Nothing
                 level=LayerLevel::Top
                 contains_focus=false

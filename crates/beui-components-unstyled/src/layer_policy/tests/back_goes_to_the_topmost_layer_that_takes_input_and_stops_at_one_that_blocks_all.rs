@@ -24,7 +24,10 @@ fn back_goes_to_the_topmost_layer_that_takes_input_and_stops_at_one_that_blocks_
     let mut page = base();
     page.back_handler = Some(7);
     assert_eq!(
-        targets(&LayerEvent::Back, &[page, layer(0, LayerPolicy::Pass, false)]),
+        targets(
+            &LayerEvent::Back,
+            &[page, layer(0, LayerPolicy::Pass, false)]
+        ),
         [Target::Handler(7)],
         "past layers that let it through, the base layer's back handler hears it"
     );

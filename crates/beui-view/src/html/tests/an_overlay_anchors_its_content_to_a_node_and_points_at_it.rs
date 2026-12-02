@@ -1,5 +1,5 @@
-use crate::types::InertBelow;
 use super::*;
+use crate::types::InertBelow;
 
 #[test]
 fn an_overlay_anchors_its_content_to_a_node_and_points_at_it() {

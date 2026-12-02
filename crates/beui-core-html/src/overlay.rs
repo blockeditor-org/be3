@@ -119,7 +119,11 @@ pub struct Layer {
 
 /// A layer for `parts`. Nested layers go with the layer they sit in, which the browser does
 /// itself, so nothing reports a close with the parent (`_closed_with_parent`).
-pub fn layer(parts: Parts, pointer: Option<NodeRef>, _closed_with_parent: Callback<()>) -> Rc<Layer> {
+pub fn layer(
+    parts: Parts,
+    pointer: Option<NodeRef>,
+    _closed_with_parent: Callback<()>,
+) -> Rc<Layer> {
     let index = NEXT.with(|next| next.replace(next.get() + 1));
     set_attribute(parts.dialog, "class", Some("beui-overlay".to_owned()));
     set_attribute(parts.dialog, "role", Some("generic".to_owned()));
@@ -254,7 +258,9 @@ fn stack_order() -> Vec<Rc<Layer>> {
             let mut chain: Vec<(usize, usize)> = (0..open.len())
                 .filter(|outer| within(*outer, index))
                 .map(|outer| {
-                    let depth = (0..open.len()).filter(|other| within(*other, outer)).count();
+                    let depth = (0..open.len())
+                        .filter(|other| within(*other, outer))
+                        .count();
                     (depth, outer)
                 })
                 .collect();
@@ -557,7 +563,11 @@ impl Layer {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn lay_out(&self) -> bool {
-        let _ = (self.level.get(), self.contains_focus.get(), self.trigger.get());
+        let _ = (
+            self.level.get(),
+            self.contains_focus.get(),
+            self.trigger.get(),
+        );
         false
     }
 
@@ -690,8 +700,8 @@ mod web {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
-    use beui_types::{Placement, Rect, Vec2, pos2};
     use super::LayerKind;
+    use beui_types::{Placement, Rect, Vec2, pos2};
     use wasm_bindgen::{JsCast, JsValue};
 
     use super::{Layer, OverlayAnchor, PLACED, open_layers};
@@ -851,7 +861,8 @@ mod web {
             .into_iter()
             .rev()
             .find(|layer| layer.kind() != LayerKind::Inert);
-        let Some(layer) = top.filter(|layer| layer.contains_focus.get() && !shown_modal(layer)) else {
+        let Some(layer) = top.filter(|layer| layer.contains_focus.get() && !shown_modal(layer))
+        else {
             return;
         };
         let Some(dialog) = crate::dom::element(layer.parts.dialog) else {

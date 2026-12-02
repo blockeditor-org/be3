@@ -1,8 +1,8 @@
 use super::*;
 use crate::primitives::Overlay;
-use crate::unstyled::LayerPolicy;
 use crate::primitives::*;
 use crate::reactive::*;
+use crate::unstyled::LayerPolicy;
 use beui::layer::{OverlayAnchor, Placement};
 
 #[test]

@@ -9,9 +9,7 @@ use beui_types::{Pos2, Rect};
 
 use crate::node::ANCESTOR_LIMIT;
 
-use beui_types::{
-    AboveEmbeds, InertBelow, LayerLevel, LayerReport, OpenLayer, layer::Scrim,
-};
+use beui_types::{AboveEmbeds, InertBelow, LayerLevel, LayerReport, OpenLayer, layer::Scrim};
 
 #[derive(Default)]
 pub struct OpenLayers {

@@ -107,9 +107,7 @@ impl LayerStack {
                         && spec.policy.get_untracked() == LayerPolicy::BlocksAll;
                     (
                         spec.policy.get_untracked(),
-                        spec.dismissable.get_untracked()
-                            && !spec.on_dismiss.is_empty()
-                            && !locks,
+                        spec.dismissable.get_untracked() && !spec.on_dismiss.is_empty() && !locks,
                     )
                 }
                 // A layer no policy owns (a tooltip, a drag preview, a window) closes on
@@ -237,7 +235,12 @@ impl LayerStack {
         }
         let (_, overlays) = self.facts();
         if let Some(layer) = Self::index_of(&overlays, overlay) {
-            self.run(LayerEvent::PressOutside { layers: vec![layer] }, Dismiss::OutsidePress);
+            self.run(
+                LayerEvent::PressOutside {
+                    layers: vec![layer],
+                },
+                Dismiss::OutsidePress,
+            );
         }
     }
 
@@ -323,7 +326,6 @@ pub struct LayerReports {
     pub on_press_outside: Callback<bool>,
     pub on_closed_with_parent: Callback<()>,
 }
-
 
 /// Registers a layer with the document's policy for as long as the calling scope lives:
 /// `overlay` is the `@node_ref` of the `Overlay` or `Window` the reports go to.
@@ -470,7 +472,9 @@ pub fn Overlay(
         create_memo(move || policy.get() == LayerPolicy::BlocksAll),
     );
     if let Some(within) = use_context::<OverlaysWithin>() {
-        within.follow(create_memo(move || open.get() && policy.get().takes_input()));
+        within.follow(create_memo(move || {
+            open.get() && policy.get().takes_input()
+        }));
     }
     let shown = presence.shown();
     create_effect(move || {

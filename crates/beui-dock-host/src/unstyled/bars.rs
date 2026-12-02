@@ -7,13 +7,14 @@
 //! at the bars' level. Each run of floating dock bars is its own layer at `LayerLevel::Raised`:
 //! floating dock windows pass under it, menus and modals over it.
 
-use beui_view::types::InertBelow;
 use be_lib_stable_hash::HashMap;
+use beui_view::types::InertBelow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use beui_components_unstyled::{Glide, drag_board};
 use beui_components_unstyled::OverlaysWithin;
+use beui_components_unstyled::Window;
+use beui_components_unstyled::{Glide, drag_board};
 use beui_view::components::overlay::Overlay;
 use beui_view::components::root::Root;
 use beui_view::drag::{Candidate, Carry, DragPoint, DragSpec, Driver, closest, custom, floating};
@@ -23,9 +24,10 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::input::PointerId;
 use beui_view::types::window::{WindowId, WindowPlacement, WindowReport};
-use beui_view::types::{AboveEmbeds, Align, Align2, Color, Direction, LayerLevel, Placement, PointerPress};
+use beui_view::types::{
+    AboveEmbeds, Align, Align2, Color, Direction, LayerLevel, Placement, PointerPress,
+};
 use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2, vec2};
-use beui_components_unstyled::Window;
 use beui_view::window::WindowHandle;
 
 use beui_dock::{
@@ -1808,7 +1810,6 @@ pub(super) fn DockBarLifted(dock: State) -> NodeId {
             anchor={anchor}
             placement={Placement::Over(0)}
             takes_input=false
-
             inert_below=InertBelow::Nothing
             level={create_memo(move || dock.bar_level())}
             contains_focus=false

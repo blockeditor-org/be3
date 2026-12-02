@@ -13,8 +13,8 @@ use crate::reactive::untrack;
 use crate::types::Rect;
 use beui_core::current::with_document;
 use beui_types::Color;
-use beui_types::LayerLevel;
 use beui_types::InertBelow;
+use beui_types::LayerLevel;
 use beui_types::NodeId;
 use beui_types::OverlayAnchor;
 use beui_types::Placement;
@@ -113,9 +113,7 @@ pub(crate) fn overlay(
                     Some(held) => held.content,
                     None => {
                         let scope = owner.run(Scope::detached);
-                        let built = scope.context().run(|| {
-                            content.call()
-                        });
+                        let built = scope.context().run(|| content.call());
                         *held = Some(Mounted {
                             content: built,
                             _scope: scope,

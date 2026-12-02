@@ -1,9 +1,9 @@
 use super::*;
+use crate::WindowHandle;
 use crate::WindowId;
 use crate::drag::Carry;
 use crate::reactive::*;
 use crate::unstyled::Window;
-use crate::WindowHandle;
 
 #[test]
 fn a_preview_floats_in_the_window_its_source_was_pressed_in() {

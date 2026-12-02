@@ -16,9 +16,9 @@
 
 use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
+use crate::layer_stack::on_back;
 use beui_view::types::layer::LayerEdge;
 use beui_view::types::{Dismiss, OverlayAnchor, Placement, Pos2};
-use crate::layer_stack::on_back;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -633,8 +633,7 @@ pub fn ModalSheet(
                     </ModalSheetBody>
                 </Backdrop>
             }
-        }
-        </Overlay>
+        }</Overlay>
     }
 }
 

@@ -1270,7 +1270,6 @@ fn Scrolling(
                                     anchor
                                     placement=Placement::Around
                                     takes_input=false
-
                                     inert_below=InertBelow::Nothing
                                     contains_focus=false
                                     open={marked}

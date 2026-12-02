@@ -41,9 +41,8 @@ pub mod parting;
 pub mod picture;
 pub mod pointer_lock;
 pub mod popover;
-pub mod presence;
-pub mod window;
 pub mod popup_trigger;
+pub mod presence;
 pub mod progress;
 pub mod reorder;
 pub mod roving;
@@ -70,6 +69,7 @@ pub mod treemap;
 pub mod typeahead;
 pub mod value_drag;
 mod watched;
+pub mod window;
 
 pub use accessibility::labelled_node;
 pub use action_bar::{ActionBar, ActionBarHandle, ActionLabels, title_action};
@@ -78,13 +78,6 @@ pub use anchored::{
 };
 pub use back_slide::{BackSlide, SlideCurves};
 pub use banner::Banner;
-pub use layer_policy::LayerPolicy;
-pub use window::{Window, WindowAnchor};
-pub use presence::{Modality, OverlayPresence, OverlaysWithin, use_modal, use_overlay_presence};
-pub use layer_stack::{
-    LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, on_back, use_layer,
-    use_window_layer,
-};
 pub use beui_view::drag::DragPoint;
 pub use button::{Button, ButtonApi, ButtonHandle};
 pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
@@ -127,6 +120,11 @@ pub use first_fit::FirstFit;
 pub use floating::{Edge, Floating};
 pub use form::Form;
 pub use glide::{Glide, GlideApi, GlideHold, drawn_child};
+pub use layer_policy::LayerPolicy;
+pub use layer_stack::{
+    LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, on_back, use_layer,
+    use_window_layer,
+};
 pub use link::{Link, LinkApi, LinkHandle};
 pub use list_row::ListRow;
 pub use menu::{
@@ -148,6 +146,7 @@ pub use picture::Picture;
 pub use pointer_lock::{PointerLock, PointerLockHandle};
 pub use popover::{Popover, PopoverApi, PopoverHandle};
 pub use popup_trigger::{PopupTrigger, PopupTriggerHandle};
+pub use presence::{Modality, OverlayPresence, OverlaysWithin, use_modal, use_overlay_presence};
 pub use progress::{Progress, ProgressHandle};
 pub use reorder::{Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
 pub use roving::{
@@ -193,6 +192,7 @@ pub use treemap::{
     TreemapTileKey,
 };
 pub use value_drag::{HeldValue, ValueDrag};
+pub use window::{Window, WindowAnchor};
 
 /// The wall clock now, read from the frame clock so tests can pin it.
 pub(crate) fn now() -> be_lib_datetime::DateTime {

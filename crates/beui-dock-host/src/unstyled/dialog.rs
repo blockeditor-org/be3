@@ -2,6 +2,7 @@ use beui_view::types::icons::Glyph;
 use std::time::Duration;
 
 use beui_components_unstyled::Modality;
+use beui_components_unstyled::{Window, WindowAnchor};
 use beui_view::measure::measure;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -9,7 +10,6 @@ use beui_view::reactive::*;
 use beui_view::types::PointerPress;
 use beui_view::types::{Dismiss, Placement};
 use beui_view::types::{Pos2, Rect, Vec2};
-use beui_components_unstyled::{Window, WindowAnchor};
 use beui_view::window::{WindowHandle, opens_windows};
 
 use super::{DockState, State, TabId};

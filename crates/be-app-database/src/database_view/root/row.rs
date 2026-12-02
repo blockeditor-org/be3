@@ -1,4 +1,3 @@
-use beui::styled::on_back;
 use be_sdk_beui::be_block_content::{BlockContent, ObjectId};
 use be_sdk_beui::beui::icons::{
     ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_ELLIPSIS, ICON_EXTERNAL_LINK, ICON_FILE_PLUS,
@@ -14,6 +13,7 @@ use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::database::{DatabaseValue, RowRef, short_id};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use beui::Overflow;
+use beui::styled::on_back;
 use uuid::Uuid;
 
 use crate::database_view::root::controls::{ChoicePicker, MARK, MARK_SIZE};

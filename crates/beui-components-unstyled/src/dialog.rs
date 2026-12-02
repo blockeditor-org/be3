@@ -1,6 +1,7 @@
 use accesskit::{Node, Role};
 
 use crate::presence::{Modality, use_modal};
+use crate::window::{Window, WindowAnchor};
 use beui_view::components::portal::Portal;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
@@ -11,7 +12,6 @@ use beui_view::types::Key;
 use beui_view::types::KeyPhase;
 use beui_view::types::text::Phrase;
 use beui_view::types::{Dismiss, LayerLevel, Rect, Vec2};
-use crate::window::{Window, WindowAnchor};
 use beui_view::window::{WindowHandle, opens_windows};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

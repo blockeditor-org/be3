@@ -54,7 +54,10 @@ fn a_back_handler_in_kept_content_takes_back_only_while_it_is_shown() {
     assert_eq!(heard.get_untracked(), 0, "and it hears nothing");
 
     open.set(true);
-    assert!(handles_back(&mut harness), "shown again, it takes back again");
+    assert!(
+        handles_back(&mut harness),
+        "shown again, it takes back again"
+    );
     harness.frame(vec![Input::Back(BackGesture::Invoked)]);
     assert_eq!(heard.get_untracked(), 1);
 }

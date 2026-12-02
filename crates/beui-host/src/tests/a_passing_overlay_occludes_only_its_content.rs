@@ -1,6 +1,6 @@
 use super::*;
-use crate::primitives::*;
 use crate::Dismiss;
+use crate::primitives::*;
 use crate::unstyled::LayerPolicy;
 use beui::layer::{OverlayAnchor, Placement};
 

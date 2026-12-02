@@ -5,9 +5,9 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::native::last_pointer;
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::LayerPolicy;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::window_origin;
-use be_sdk_beui::beui::styled::LayerPolicy;
 use be_sdk_beui::beui::{Key, NodeId, Placement, Rect};
 use be_sdk_beui::{Editor, PickAnchor};
 use be_sdk_shell::Workspace;

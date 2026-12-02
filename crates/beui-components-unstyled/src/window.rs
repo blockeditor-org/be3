@@ -7,8 +7,8 @@ use beui_view::components::layers::Layers;
 use beui_view::measure::measure;
 use beui_view::primitives::{Backdrop, Overlay, WindowLayer};
 use beui_view::reactive::{
-    Callback, Get, NodeId, NodeRef, OverlayAnchor, Prop, RenderFn, Set, component,
-    create_effect, create_memo, create_signal, untrack, use_context, use_viewport_size, view,
+    Callback, Get, NodeId, NodeRef, OverlayAnchor, Prop, RenderFn, Set, component, create_effect,
+    create_memo, create_signal, untrack, use_context, use_viewport_size, view,
 };
 use beui_view::types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRole, WindowSpec,
@@ -37,7 +37,6 @@ pub enum WindowAnchor {
     /// Centred on its owner (on its window, with no owner): a confirmation, a large form.
     Centre,
 }
-
 
 #[component]
 pub fn Window(
@@ -417,4 +416,3 @@ pub fn Window(
 /// Where a window of its own may go relative to a window this document does not know the size
 /// of: anywhere.
 const FAR: f32 = 1.0e6;
-

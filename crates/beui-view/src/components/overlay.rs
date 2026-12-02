@@ -10,8 +10,8 @@ use crate::reactive::{
     provide_context, use_context,
 };
 use crate::types::Color;
-use crate::types::LayerLevel;
 use crate::types::InertBelow;
+use crate::types::LayerLevel;
 use crate::types::Placement;
 use crate::types::Rect;
 use crate::types::WindowId;
@@ -235,4 +235,3 @@ pub fn Backdrop(
     });
     content
 }
-

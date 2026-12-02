@@ -1,4 +1,3 @@
-use crate::types::InertBelow;
 use crate::reactive::Callback;
 use crate::reactive::Child;
 use crate::reactive::Func;
@@ -9,6 +8,7 @@ use crate::types::CursorIcon;
 use crate::types::CursorImage;
 use crate::types::ImeEvent;
 use crate::types::ImeText;
+use crate::types::InertBelow;
 use crate::types::KeyPress;
 
 use crate::reactive::{component, view};
@@ -788,7 +788,6 @@ fn CarriedFace(
                 anchor={anchor}
                 placement=Placement::At
                 takes_input=false
-
                 inert_below=InertBelow::Nothing
                 level=LayerLevel::Top
                 contains_focus=false
@@ -815,7 +814,6 @@ fn CarriedFace(
                 anchor={anchor}
                 placement=Placement::At
                 takes_input=false
-
                 inert_below=InertBelow::Nothing
                 level=LayerLevel::Top
                 contains_focus=false

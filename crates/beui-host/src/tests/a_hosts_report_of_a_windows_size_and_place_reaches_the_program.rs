@@ -1,7 +1,7 @@
 use super::*;
-use crate::{HostPlacement, WindowId, WindowReport};
-use crate::unstyled::Window;
 use crate::WindowHandle;
+use crate::unstyled::Window;
+use crate::{HostPlacement, WindowId, WindowReport};
 
 #[test]
 fn a_hosts_report_of_a_windows_size_and_place_reaches_the_program() {

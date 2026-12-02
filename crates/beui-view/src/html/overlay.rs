@@ -14,8 +14,8 @@ use crate::reactive::owner_scope;
 use crate::reactive::store;
 use crate::reactive::untrack;
 use crate::types::Color;
-use crate::types::LayerLevel;
 use crate::types::InertBelow;
+use crate::types::LayerLevel;
 use crate::types::Placement;
 use crate::types::Rect;
 use crate::types::WindowId;
@@ -81,13 +81,19 @@ pub(crate) fn overlay(
     let held = layer.clone();
     bind(scrim, move |scrim| held.set_scrim(scrim));
     let held = layer.clone();
-    bind(inert_below, move |inert_below| held.set_inert_below(inert_below));
+    bind(inert_below, move |inert_below| {
+        held.set_inert_below(inert_below)
+    });
     let held = layer.clone();
-    bind(takes_input, move |takes_input| held.set_takes_input(takes_input));
+    bind(takes_input, move |takes_input| {
+        held.set_takes_input(takes_input)
+    });
     let held = layer.clone();
     bind(level, move |level| held.set_level(level));
     let held = layer.clone();
-    bind(contains_focus, move |contains| held.set_contains_focus(contains));
+    bind(contains_focus, move |contains| {
+        held.set_contains_focus(contains)
+    });
     let held = layer.clone();
     bind(beak, move |reach| held.set_beak(reach));
     let held = layer.clone();
@@ -103,9 +109,7 @@ pub(crate) fn overlay(
             if shown {
                 if held.is_none() {
                     let scope = owner.run(Scope::detached);
-                    let built = scope.context().run(|| {
-                        content.call()
-                    });
+                    let built = scope.context().run(|| content.call());
                     layered.fill(slot, vec![built]);
                     // A layer nested in this content is inside this one's dialog only now.
                     beui_core_html::overlay::forget_stacked();

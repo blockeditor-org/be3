@@ -2,8 +2,8 @@ use super::*;
 use crate::base::overlay::OverlayNode;
 use crate::primitives::*;
 use crate::reactive::*;
-use beui::layer::{OverlayAnchor, Placement};
 use crate::unstyled::use_overlay_presence;
+use beui::layer::{OverlayAnchor, Placement};
 
 #[test]
 fn kept_overlay_content_lingers_on_every_close() {

@@ -7,8 +7,8 @@
 //! keeps its band out while an overlay opened from it is open (a menu, its grip's menu, a panel;
 //! `OverlaysWithin`), so the band never slides away from under it.
 
-use beui_components_unstyled::LayerPolicy;
 use be_lib_stable_hash::HashMap;
+use beui_components_unstyled::LayerPolicy;
 
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;

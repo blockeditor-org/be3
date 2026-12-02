@@ -1,6 +1,6 @@
 use super::*;
-use crate::unstyled::Window;
 use crate::WindowHandle;
+use crate::unstyled::Window;
 use crate::{WindowId, WindowReport};
 
 #[test]

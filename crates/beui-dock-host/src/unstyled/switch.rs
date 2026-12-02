@@ -4,12 +4,12 @@ use beui_view::reactive::KeyEvent;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
+use beui_view::types::Dismiss;
 use beui_view::types::Key;
 use beui_view::types::KeyPhase;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;
 use beui_view::types::icons::Glyph;
-use beui_view::types::Dismiss;
 
 use super::{DockState, State, TabId};
 

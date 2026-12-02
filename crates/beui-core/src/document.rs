@@ -1688,9 +1688,7 @@ impl Document {
         let focused_modal = self
             .focused
             .and_then(|focused| self.layer_of(&layers, focused))
-            .is_some_and(|layer| {
-                layer > 0 && layers[layer].kind != crate::layer::LayerKind::Pass
-            });
+            .is_some_and(|layer| layer > 0 && layers[layer].kind != crate::layer::LayerKind::Pass);
         if layers.takes_keyboard() || focused_modal {
             ctx.want_keyboard();
         }

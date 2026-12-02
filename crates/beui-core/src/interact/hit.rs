@@ -4,8 +4,8 @@ use crate::base::embed::EmbedNode;
 use crate::base::interactive::{InteractiveNode, local_in};
 use crate::base::overlay::OverlayNode;
 use crate::document::Document;
-use crate::node::{NodeOf, Rects};
 use crate::layer::LayerKind;
+use crate::node::{NodeOf, Rects};
 use beui_types::Modifiers;
 use beui_types::NodeId;
 use beui_types::WindowId;
@@ -92,24 +92,23 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
     let mut outside = Vec::new();
     let mut triggered: Vec<NodeOf<OverlayNode>> = Vec::new();
     let mut blocking = false;
-    let settle =
-        |doc: &Document,
-         at: usize,
-         mut hit: Hit,
-         mut outside: Vec<NodeOf<OverlayNode>>,
-         triggered: &[NodeOf<OverlayNode>]| {
-            if let Some(blocker) = doc.in_blocked(&layers, at, hit.path.first().copied(), pos) {
-                outside.push(blocker);
-                return Hit {
-                    blocked: true,
-                    outside,
-                    ..Hit::default()
-                };
-            }
-            hit.outside = outside;
-            hit.triggered.extend(triggered.iter().copied());
-            hit
-        };
+    let settle = |doc: &Document,
+                  at: usize,
+                  mut hit: Hit,
+                  mut outside: Vec<NodeOf<OverlayNode>>,
+                  triggered: &[NodeOf<OverlayNode>]| {
+        if let Some(blocker) = doc.in_blocked(&layers, at, hit.path.first().copied(), pos) {
+            outside.push(blocker);
+            return Hit {
+                blocked: true,
+                outside,
+                ..Hit::default()
+            };
+        }
+        hit.outside = outside;
+        hit.triggered.extend(triggered.iter().copied());
+        hit
+    };
     for index in (0..layers.len()).rev() {
         let layer = &layers[index];
         if layer.kind == LayerKind::Inert {

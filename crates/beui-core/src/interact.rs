@@ -302,9 +302,7 @@ fn outer(doc: &Document, route: &Route, phase: KeyPhase) -> Vec<Placed> {
 }
 
 mod builtin {
-    use super::{
-        BackGesture, Key, KeyEvent, KeyPhase, cycle_step, forward, grab, with_document,
-    };
+    use super::{BackGesture, Key, KeyEvent, KeyPhase, cycle_step, forward, grab, with_document};
 
     pub(super) fn grab(event: KeyEvent) -> bool {
         event.phase != KeyPhase::Held
@@ -343,9 +341,7 @@ mod builtin {
 
     pub(super) fn dismiss(event: KeyEvent) -> bool {
         event.press().is_some_and(|press| {
-            press.pressed
-                && press.key == Key::Escape
-                && with_document(|doc| doc.report_escape())
+            press.pressed && press.key == Key::Escape && with_document(|doc| doc.report_escape())
         })
     }
 

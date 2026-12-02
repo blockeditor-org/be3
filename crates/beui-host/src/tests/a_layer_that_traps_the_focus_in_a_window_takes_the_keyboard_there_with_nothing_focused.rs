@@ -1,5 +1,5 @@
-use crate::InertBelow;
 use super::*;
+use crate::InertBelow;
 use crate::primitives::Overlay;
 use crate::primitives::*;
 use crate::unstyled::Window;

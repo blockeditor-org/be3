@@ -1,6 +1,6 @@
 use super::*;
-use crate::reactive::*;
 use crate::Dismiss;
+use crate::reactive::*;
 use crate::unstyled::LayerPolicy;
 use beui::layer::{OverlayAnchor, Placement};
 
@@ -26,7 +26,6 @@ fn escape_with_the_focus_in_no_layer_passes_over_a_layer_that_never_closes() {
                 >
                     <Frame width=40.0 height=30.0 />
                 </beui::unstyled::Overlay>
-                // A toast stack: it passes input around it and nothing closes it.
                 <beui::unstyled::Overlay
                     anchor=OverlayAnchor::Point(pos2(60.0, 10.0))
                     placement=Placement::At

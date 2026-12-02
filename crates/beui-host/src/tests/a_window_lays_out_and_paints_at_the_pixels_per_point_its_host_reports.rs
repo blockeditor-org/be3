@@ -1,7 +1,7 @@
 use super::*;
+use crate::WindowHandle;
 use crate::primitives::Text;
 use crate::unstyled::Window;
-use crate::WindowHandle;
 use crate::{WindowId, WindowReport};
 
 fn text_scales(shapes: Vec<Shape>) -> Vec<f32> {

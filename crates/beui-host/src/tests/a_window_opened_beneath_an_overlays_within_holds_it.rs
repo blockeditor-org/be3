@@ -15,11 +15,9 @@ fn a_window_opened_beneath_an_overlays_within_holds_it() {
         provide_context(within);
         view! {
             <List spacing=0.0>
-                <Window id={None} size={vec2(80.0, 40.0)} blocks=true open={open}>|_: WindowHandle| {
-                    view! {
-                        <Frame width=80.0 height=40.0 />
-                    }
-                }</Window>
+                <Window id={None} size={vec2(80.0, 40.0)} blocks=true open={open}>|_: WindowHandle|
+                    <Frame width=80.0 height=40.0 />
+                </Window>
             </List>
         }
     });

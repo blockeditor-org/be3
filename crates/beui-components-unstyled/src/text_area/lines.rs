@@ -3,8 +3,8 @@ use be_lib_stable_hash::HashMap;
 use beui_view::types::Overflow;
 use std::rc::Rc;
 
-use beui_text_editor_core::{ListMarker, SynHlColorScope, SynHlStyle};
 use crate::layer_stack::Overlay;
+use beui_text_editor_core::{ListMarker, SynHlColorScope, SynHlStyle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Align;

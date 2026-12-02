@@ -13,6 +13,7 @@ use crate::base::overlay::OverlayNode;
 use crate::context::{Context, EscapedOutput, WindowOutput};
 use crate::display::{Display, Group, Layer as Shown};
 use crate::document::Document;
+use crate::layer::LayerKind;
 use crate::node::NodeOf;
 use crate::painter::Shape;
 use crate::window::WindowState;
@@ -21,7 +22,6 @@ use beui_types::Corners;
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
-use crate::layer::LayerKind;
 use beui_types::layer::Scrim;
 use beui_types::{Pos2, Rect, Rotation, Vec2};
 

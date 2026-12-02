@@ -4,9 +4,7 @@ use std::time::{Duration, Instant};
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{
-    LayerLevel, NodeId, OverlayAnchor, Placement, Rect, TextAlign, vec2,
-};
+use be_sdk_beui::beui::{LayerLevel, NodeId, OverlayAnchor, Placement, Rect, TextAlign, vec2};
 use beui::{Align, Direction};
 
 pub(crate) const OSD_DURATION: Duration = Duration::from_millis(1500);

@@ -1244,7 +1244,14 @@ fn long_presses(doc: &mut Document, frame: &Frame) -> Vec<LongPressed> {
         let window = session.window;
         doc.acted = Acted::Pointer(pos);
         let hit = hit(doc, frame.rects, window, pos, false);
-        doc.pressed_outside(frame.rects, &hit.outside, &hit.triggered, window, pos, false);
+        doc.pressed_outside(
+            frame.rects,
+            &hit.outside,
+            &hit.triggered,
+            window,
+            pos,
+            false,
+        );
         pressed.push(LongPressed {
             pos,
             clicks,
