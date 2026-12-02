@@ -30,6 +30,9 @@ pub mod shelf {
         async fn unlock(#[secret] code: Vec<u8>);
         /// A book's pages, one at a time.
         fn pages(title: String) -> Stream<Vec<u8>>;
+        /// Shelves `count` books at `op`, a shelf's number, answering how many fit: its
+        /// parameters are named as the generated code's own locals are, which they never meet.
+        async fn shelve(op: u64, started: u64, decoded: u64) -> u64;
     }
 
     #[resource]
