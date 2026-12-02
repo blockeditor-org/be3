@@ -73,6 +73,7 @@ mod host;
 mod interactive;
 mod layer_reports;
 mod list;
+mod modal_escape;
 mod long_menus;
 mod menus;
 mod narrow_toast;

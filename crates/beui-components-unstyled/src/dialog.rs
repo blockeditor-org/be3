@@ -625,24 +625,37 @@ pub fn Dialog(
         true => scrim.get(),
         false => Color::TRANSPARENT,
     });
+    let shown = create_memo(move || as_window.get());
+    let leveled = create_memo(move || level.get());
+    let window = NodeRef::new();
+    let reports = crate::layer_stack::use_window_layer(
+        window,
+        shown,
+        create_memo(|| true),
+        leveled,
+        Callback::new(move |reason: Dismiss| {
+            if reason != Dismiss::OutsidePress || dismisses.get_untracked() {
+                on_dismiss.call(());
+            }
+        }),
+    );
     view! {
         <List spacing=0.0>
             <Window
+                @node_ref=&window
                 size={OPENED_AT}
                 fit={fits}
                 own_window={own_window}
                 anchor={anchor}
                 blocks=true
                 scrim={dims}
-                level={level}
+                level={leveled}
                 pointer={pointer}
                 beak={beak}
-                open={as_window}
-                on_dismiss={move |reason: Dismiss| {
-                    if reason != Dismiss::OutsidePress || dismisses.get_untracked() {
-                        on_dismiss.call(());
-                    }
-                }}
+                open={shown}
+                on_escape={reports.on_escape}
+                on_press_outside={reports.on_press_outside}
+                on_closed_with_parent={reports.on_closed_with_parent}
             >|_: WindowHandle|
                 <Shows node={windowed_card} showing />
             </Window>

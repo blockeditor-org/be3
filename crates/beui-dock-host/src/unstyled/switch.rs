@@ -1,4 +1,3 @@
-use beui_view::components::overlay::Overlay;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyEvent;
 use beui_view::reactive::NodeId;
@@ -84,12 +83,12 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
             if press.key != Key::Escape || !press.pressed || !open.get_untracked() {
                 return false;
             }
-            overlay.dismiss_overlay(Dismiss::Escape);
+            beui_components_unstyled::dismiss_layer(overlay, Dismiss::Escape);
             true
         },
     );
     view! {
-        <Overlay
+        <beui_components_unstyled::Overlay
             @node_ref=&overlay
             anchor={OverlayAnchor::Point(Pos2::ZERO)}
             placement=Placement::Center
@@ -99,6 +98,6 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
             on_dismiss={move |_: Dismiss| dock.edit(DockState::cancel_switch)}
         >
             <Frame @test_id="dock.switch">{body()}</Frame>
-        </Overlay>
+        </beui_components_unstyled::Overlay>
     }
 }

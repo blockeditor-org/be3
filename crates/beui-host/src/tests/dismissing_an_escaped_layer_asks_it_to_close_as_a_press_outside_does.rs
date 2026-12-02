@@ -10,7 +10,7 @@ fn dismissing_an_escaped_layer_asks_it_to_close_as_a_press_outside_does() {
     let heard = create_signal(Vec::<Dismiss>::new());
     let document = build_node(move || {
         view! {
-            <Overlay
+            <beui::unstyled::Overlay
                 anchor=OverlayAnchor::Point(pos2(20.0, 20.0))
                 placement=Placement::BELOW_START
                 open={open}
@@ -20,7 +20,7 @@ fn dismissing_an_escaped_layer_asks_it_to_close_as_a_press_outside_does() {
                 }}
             >
                 <Frame width=80.0 height=60.0 />
-            </Overlay>
+            </beui::unstyled::Overlay>
         }
     });
     let mut harness = Harness::new(document);

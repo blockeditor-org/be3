@@ -1,0 +1,9 @@
+# Escape in a layer that may not close passes on to the modal dialog it sits in,
+# on both cores: one policy, not each core's own.
+clock stop
+click '#modal.open'
+wait '#modal.inner'
+click '#modal.inner'
+key Escape
+wait not '#modal.inner'
+wait 'Closed by Escape'

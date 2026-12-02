@@ -622,7 +622,7 @@ impl Surface {
             Key::Enter | Key::Tab => self.complete(highlighted),
             _ => match self.completion_layer.try_get() {
                 Some(layer) => {
-                    layer.dismiss_overlay(Dismiss::Escape);
+                    crate::layer_stack::dismiss_layer(layer, Dismiss::Escape);
                 }
                 None => self.dismiss(),
             },

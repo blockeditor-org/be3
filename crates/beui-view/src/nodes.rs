@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use crate::contract::{Active, Backend};
 use crate::reactive::NodeId;
-use crate::types::{CaretHandle, Color, Dismiss, Rect, ScrollPosition};
+use crate::types::{CaretHandle, Color, Rect, ScrollPosition};
 
 /// Sorts `nodes` into document order, the order focus and a screen reader go through them:
 /// each before what it holds, and siblings in the order their parent places them, wherever
@@ -31,7 +31,6 @@ pub trait TreeNode {
     fn focus_pending_within(&self) -> bool;
     fn focusables_within(&self) -> Vec<NodeId>;
     fn raise_overlay(&self);
-    fn dismiss_overlay(&self, reason: Dismiss);
     fn close_overlay(&self);
     fn is_overlay_open(&self) -> bool;
     fn reveal(&self);
@@ -86,10 +85,6 @@ impl TreeNode for NodeId {
 
     fn raise_overlay(&self) {
         Active::node_raise_overlay(*self);
-    }
-
-    fn dismiss_overlay(&self, reason: Dismiss) {
-        Active::node_dismiss_overlay(*self, reason);
     }
 
     fn close_overlay(&self) {

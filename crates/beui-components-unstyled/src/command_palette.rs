@@ -205,16 +205,28 @@ pub fn CommandPalette(
             hovered: handle.hovered,
         })
     };
+    let shown = create_memo(move || open.get());
+    let window = NodeRef::new();
+    let reports = crate::layer_stack::use_window_layer(
+        window,
+        shown,
+        create_memo(|| true),
+        create_memo(|| beui_view::types::LayerLevel::Normal),
+        Callback::new(move |_: Dismiss| dismiss(state)),
+    );
     view! {
         <Window
+            @node_ref=&window
             size=Vec2::ZERO
             own_window=false
             anchor={Some(WindowAnchor::Top)}
             blocks=true
             scrim
             shown_in
-            open={move || open.get()}
-            on_dismiss={move |_: Dismiss| dismiss(state)}
+            open={shown}
+            on_escape={reports.on_escape}
+            on_press_outside={reports.on_press_outside}
+            on_closed_with_parent={reports.on_closed_with_parent}
         >|_: WindowHandle| {
             panel.call(view! {
                 <SearchList

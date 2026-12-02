@@ -1,12 +1,12 @@
+use crate::layer_stack::Overlay;
 use beui_view::types::{Dismiss, LayerLevel, LayerPolicy};
-
-use beui_view::components::overlay::Overlay;
-use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
-use beui_view::reactive::*;
-use beui_view::types::Color;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;
+
+use beui_view::reactive::NodeId;
+use beui_view::reactive::*;
+use beui_view::types::Color;
 use beui_view::types::WindowId;
 
 /// A plain overlay over its whole window, on a scrim: what is not a window

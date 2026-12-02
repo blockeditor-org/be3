@@ -3,7 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use beui_tree::reactive::Callback;
-use beui_types::{Color, Dismiss, LayerLevel, LayerPolicy, Placement, Rect};
+use beui_types::{Color, LayerLevel, LayerPolicy, Placement, Rect};
 
 use crate::css::px;
 use crate::document::{set_attribute, set_style, style_value};
@@ -69,8 +69,6 @@ pub struct Layer {
     pointer: Option<NodeRef>,
     reach: Cell<f32>,
     wanted: Cell<bool>,
-    dismissable: Cell<bool>,
-    on_dismiss: Callback<Dismiss>,
     /// Hears Escape while the focus is in it, and says whether it took it: a report.
     on_escape: Cell<Callback<(), bool>>,
     /// Hears a press outside it, and whether it fell on its trigger: a report.
@@ -82,7 +80,9 @@ pub struct Layer {
     web: RefCell<web::Held>,
 }
 
-pub fn layer(parts: Parts, pointer: Option<NodeRef>, on_dismiss: Callback<Dismiss>) -> Rc<Layer> {
+/// A layer for `parts`. Nested layers go with the layer they sit in, which the browser does
+/// itself, so nothing reports a close with the parent (`_closed_with_parent`).
+pub fn layer(parts: Parts, pointer: Option<NodeRef>, _closed_with_parent: Callback<()>) -> Rc<Layer> {
     let index = NEXT.with(|next| next.replace(next.get() + 1));
     set_attribute(parts.dialog, "class", Some("beui-overlay".to_owned()));
     set_attribute(parts.dialog, "role", Some("generic".to_owned()));
@@ -108,8 +108,6 @@ pub fn layer(parts: Parts, pointer: Option<NodeRef>, on_dismiss: Callback<Dismis
         pointer,
         reach: Cell::new(0.0),
         wanted: Cell::new(false),
-        dismissable: Cell::new(true),
-        on_dismiss,
         on_escape: Cell::new(Callback::empty()),
         on_press_outside: Cell::new(Callback::empty()),
         inert: Cell::new(None),
@@ -143,8 +141,11 @@ fn open_layers() -> Vec<Rc<Layer>> {
 
 #[cfg(target_arch = "wasm32")]
 pub fn stacked_layers() -> Vec<(NodeId, Rect)> {
-    let mut open = open_layers();
-    open.sort_by_key(|layer| layer.level.get().stacked(layer.policy.get()));
+    let open = open_layers();
+    let levels: Vec<LayerLevel> = open.iter().map(|layer| stack_level(layer, &open)).collect();
+    let mut keyed: Vec<(LayerLevel, Rc<Layer>)> = levels.into_iter().zip(open).collect();
+    keyed.sort_by_key(|(level, _)| *level);
+    let open: Vec<Rc<Layer>> = keyed.into_iter().map(|(_, layer)| layer).collect();
     open.iter()
         .filter(|layer| layer.policy.get() != LayerPolicy::Inert)
         .filter_map(|layer| {
@@ -161,12 +162,33 @@ pub fn stacked_layers() -> Vec<(NodeId, Rect)> {
     Vec::new()
 }
 
-/// The open layers bottom first, in the order they stack: what back walks down from the
-/// top (crate::back).
+/// The level a layer stacks at: the highest of its own and those of the open layers it sits in,
+/// so a popover inside a dialog stacks with the dialog, above what the dialog is above, as
+/// natively.
+#[cfg(target_arch = "wasm32")]
+fn stack_level(layer: &Layer, open: &[Rc<Layer>]) -> LayerLevel {
+    let own = layer.level.get().stacked(layer.policy.get());
+    let Some(host) = crate::dom::element(layer.parts.host) else {
+        return own;
+    };
+    open.iter()
+        .filter(|other| !std::ptr::eq(Rc::as_ptr(other), layer))
+        .filter(|other| {
+            crate::dom::element(other.parts.dialog)
+                .is_some_and(|dialog| dialog.contains(Some(host.as_ref())))
+        })
+        .map(|other| other.level.get().stacked(other.policy.get()))
+        .fold(own, Ord::max)
+}
+
+/// The open layers bottom first, in the order they stack.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn stacked() -> Vec<Rc<Layer>> {
-    let mut open = open_layers();
-    open.sort_by_key(|layer| layer.level.get().stacked(layer.policy.get()));
+    let open = open_layers();
+    let levels: Vec<LayerLevel> = open.iter().map(|layer| stack_level(layer, &open)).collect();
+    let mut keyed: Vec<(LayerLevel, Rc<Layer>)> = levels.into_iter().zip(open).collect();
+    keyed.sort_by_key(|(level, _)| *level);
+    let open: Vec<Rc<Layer>> = keyed.into_iter().map(|(_, layer)| layer).collect();
     open
 }
 
@@ -253,11 +275,6 @@ impl Layer {
         self.trigger.set(trigger);
     }
 
-    pub fn set_dismissable(&self, dismissable: bool) {
-        self.dismissable.set(dismissable);
-        crate::back::layers_changed();
-    }
-
     pub fn set_on_escape(&self, on_escape: Callback<(), bool>) {
         self.on_escape.set(on_escape);
     }
@@ -266,19 +283,9 @@ impl Layer {
         self.on_press_outside.set(on_press_outside);
     }
 
-    /// Whether it hears a press outside it as a report rather than as a request to close.
-    pub fn reports_outside(&self) -> bool {
-        !self.on_press_outside.get().is_empty()
-    }
-
-    /// Escape reported to it; whether it was taken. `None` when it takes no reports.
-    pub fn report_escape(&self) -> Option<bool> {
-        let report = self.on_escape.get();
-        (!report.is_empty()).then(|| report.call(()))
-    }
-
-    pub fn dismisses(&self) -> bool {
-        self.dismissable.get() && !self.on_dismiss.is_empty()
+    /// Escape reported to it; whether it was taken.
+    pub fn report_escape(&self) -> bool {
+        self.on_escape.get().call(())
     }
 
     pub fn set_beak(&self, reach: f32) {
@@ -322,12 +329,6 @@ impl Layer {
 
     pub fn close(&self) {
         self.show(false);
-    }
-
-    pub fn dismiss(&self, reason: Dismiss) {
-        if self.wanted.get() && self.dismisses() {
-            self.on_dismiss.call(reason);
-        }
     }
 
     fn sync_attributes(&self) {
@@ -578,7 +579,7 @@ mod web {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
-    use beui_types::{Dismiss, LayerPolicy, Placement, Rect, Vec2, pos2};
+    use beui_types::{LayerPolicy, Placement, Rect, Vec2, pos2};
     use wasm_bindgen::{JsCast, JsValue};
 
     use super::{Layer, OverlayAnchor, PLACED, open_layers};
@@ -674,11 +675,7 @@ mod web {
                 .and_then(NodeRef::try_get)
                 .and_then(crate::dom::element)
                 .is_some_and(|trigger| within(&trigger, target.as_ref()));
-            if layer.reports_outside() {
-                layer.on_press_outside.get().call(on_trigger);
-            } else if !on_trigger {
-                layer.dismiss(Dismiss::OutsidePress);
-            }
+            layer.on_press_outside.get().call(on_trigger);
             if shown_modal(&layer) {
                 break;
             }
@@ -711,28 +708,15 @@ mod web {
         if key.key() != "Escape" || event.default_prevented() {
             return;
         }
-        if let Some(taken) = report_escape(key) {
-            if taken {
-                event.prevent_default();
-            }
-            beui_reactive::flush();
-            return;
+        if report_escape(key) {
+            event.prevent_default();
         }
-        let top = open_layers()
-            .into_iter()
-            .rev()
-            .find(|layer| layer.policy.get() != LayerPolicy::Inert);
-        let Some(layer) = top.filter(|layer| !shown_modal(layer) && layer.dismisses()) else {
-            return;
-        };
-        event.prevent_default();
-        layer.dismiss(Dismiss::Escape);
         beui_reactive::flush();
     }
 
     /// Escape reported to the topmost layer the focus is in, or to the page's layer listener
-    /// while the focus is in none; `None` when whoever would hear it takes no reports.
-    fn report_escape(key: &web_sys::KeyboardEvent) -> Option<bool> {
+    /// while the focus is in none; whether whoever heard it took it.
+    fn report_escape(key: &web_sys::KeyboardEvent) -> bool {
         let target = key
             .target()
             .and_then(|target| target.dyn_into::<web_sys::Node>().ok());
@@ -742,7 +726,7 @@ mod web {
         });
         match holding {
             Some(layer) => layer.report_escape(),
-            None => crate::back::report(beui_types::LayerReport::Escape),
+            None => crate::back::report(beui_types::LayerReport::Escape).unwrap_or(false),
         }
     }
 
@@ -816,11 +800,11 @@ mod web {
             "cancel",
             false,
             move |event: web_sys::Event| {
+                // A modal dialog's own Escape is a report like any other: the browser does not
+                // close it.
                 event.prevent_default();
-                if let Some(layer) = super::find(host)
-                    && layer.report_escape().is_none()
-                {
-                    layer.dismiss(Dismiss::Escape);
+                if let Some(layer) = super::find(host) {
+                    layer.report_escape();
                 }
                 beui_reactive::flush();
             },
@@ -965,14 +949,15 @@ mod web {
     }
 
     fn raise_above(layer: &Layer) {
-        let level = layer.level.get().stacked(layer.policy.get());
+        let open = open_layers();
+        let level = super::stack_level(layer, &open);
         let mut after = false;
-        for other in open_layers() {
-            if std::ptr::eq(Rc::as_ptr(&other), layer) {
+        for other in open.iter() {
+            if std::ptr::eq(Rc::as_ptr(other), layer) {
                 after = true;
                 continue;
             }
-            let other_level = other.level.get().stacked(other.policy.get());
+            let other_level = super::stack_level(other, &open);
             if other_level < level || (other_level == level && !after) {
                 continue;
             }
@@ -1118,4 +1103,20 @@ pub fn layer_containing(node: NodeId) -> Option<NodeId> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn layer_containing(_node: NodeId) -> Option<NodeId> {
     None
+}
+
+/// Whether `node`'s element is in the page and shown (not hidden kept-alive content).
+#[cfg(target_arch = "wasm32")]
+pub fn node_shown(node: NodeId) -> bool {
+    let Some(element) = crate::dom::element(node) else {
+        return false;
+    };
+    element.is_connected()
+        && crate::dom::call(element.as_ref(), "checkVisibility", &[])
+            .is_none_or(|shown| shown.is_truthy())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn node_shown(node: NodeId) -> bool {
+    crate::document::contains(node)
 }

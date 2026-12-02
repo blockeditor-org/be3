@@ -13,7 +13,7 @@ fn escape_back_and_a_press_outside_all_reach_a_layers_back_handler() {
     let document = build_node(move || {
         view! {
             <Frame>
-                <Overlay
+                <beui::unstyled::Overlay
                     anchor=OverlayAnchor::Point(pos2(10.0, 10.0))
                     placement=Placement::At
                     open=true
@@ -24,7 +24,7 @@ fn escape_back_and_a_press_outside_all_reach_a_layers_back_handler() {
                     >
                         <Frame width=40.0 height=30.0 />
                     </BackTo>
-                </Overlay>
+                </beui::unstyled::Overlay>
             </Frame>
         }
     });

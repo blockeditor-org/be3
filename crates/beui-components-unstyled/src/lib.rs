@@ -27,6 +27,7 @@ pub mod form;
 pub mod gestures;
 pub mod glide;
 pub mod layer_policy;
+pub mod layer_stack;
 pub mod link;
 pub mod list_row;
 pub mod menu;
@@ -75,6 +76,10 @@ pub use anchored::{
 };
 pub use back_slide::{BackSlide, SlideCurves};
 pub use banner::Banner;
+pub use layer_stack::{
+    LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, on_back, use_layer,
+    use_window_layer,
+};
 pub use beui_view::drag::DragPoint;
 pub use button::{Button, ButtonApi, ButtonHandle};
 pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};

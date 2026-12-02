@@ -13,16 +13,27 @@ fn the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys(
     let (owner, inside, unlock) = (NodeRef::new(), NodeRef::new(), NodeRef::new());
     let owned = create_signal(None::<NodeId>);
     let document = build_node(move || {
+        let held = NodeRef::new();
+        let reports = crate::unstyled::use_window_layer(
+            held,
+            create_memo(|| true),
+            create_memo(|| true),
+            create_memo(|| LayerLevel::Normal),
+            Callback::new(move |_: Dismiss| dismissed.update(|n| *n += 1)),
+        );
         view! {
             <List spacing=0.0>
                 <Frame @node_ref=&owner width=100.0 height=60.0 />
                 <Window
+                    @node_ref=&held
                     size={vec2(200.0, 100.0)}
                     own_window=false
                     owner={owned}
                     blocks=true
                     at={pos2(400.0, 300.0)}
-                    on_dismiss={move |_: Dismiss| dismissed.update(|n| *n += 1)}
+                    on_escape={reports.on_escape}
+                    on_press_outside={reports.on_press_outside}
+                    on_closed_with_parent={reports.on_closed_with_parent}
                 >|_: WindowHandle|
                     <List spacing=0.0>
                         <Interactive

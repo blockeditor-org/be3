@@ -13,7 +13,7 @@ fn a_beak_follows_its_pointer_frame_when_the_panel_changes_size() {
         view! {
             <List spacing=0.0>
                 <Frame @node_ref=&button width=40.0 height=20.0 />
-                <Overlay
+                <beui::unstyled::Overlay
                     @node_ref=&overlay
                     anchor={OverlayAnchor::Node(button)}
                     placement={Placement::BELOW_CENTER.gap(10).margin(8)}
@@ -29,7 +29,7 @@ fn a_beak_follows_its_pointer_frame_when_the_panel_changes_size() {
                         width={move || beui::Extent::px(width.get())}
                         height=30.0
                     />
-                </Overlay>
+                </beui::unstyled::Overlay>
             </List>
         }
     });

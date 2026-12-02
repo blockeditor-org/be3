@@ -34,7 +34,7 @@ pub(crate) use beui_core::tree;
 
 use crate::reactive::{NodeId, ReadSignal};
 use crate::types::layout::Measured;
-use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, Vec2};
+use crate::types::{CaretHandle, Color, ScrollPosition, Vec2};
 use std::hash::Hash;
 use std::ops::Range;
 
@@ -113,19 +113,27 @@ impl crate::contract::Backend for Native {
     }
 
     fn set_layer_listener(listener: crate::reactive::Callback<crate::types::LayerReport, bool>) {
-        beui_core::current::with_document(|document| document.set_layer_listener(listener));
+        beui_core::current::try_with_document(|document| document.set_layer_listener(listener));
     }
 
     fn set_wants_back(wants: bool) {
-        beui_core::current::with_document(|document| document.set_wants_back(wants));
+        // Called from cleanups too, which may run once the document has gone.
+        beui_core::current::try_with_document(|document| document.set_wants_back(wants));
     }
 
     fn open_layers() -> Vec<crate::types::OpenLayer> {
-        beui_core::current::with_document(|document| document.open_layers())
+        beui_core::current::try_with_document(|document| document.open_layers()).unwrap_or_default()
     }
 
     fn layer_containing(node: NodeId) -> Option<NodeId> {
-        beui_core::current::with_document(|document| document.layer_containing(node))
+        beui_core::current::try_with_document(|document| document.layer_containing(node)).flatten()
+    }
+
+    fn node_shown(node: NodeId) -> bool {
+        beui_core::current::try_with_document(|document| {
+            document.contains(node) && document.live(node)
+        })
+        .unwrap_or(false)
     }
 
     fn measure(node: NodeId) -> ReadSignal<Option<Measured>> {
@@ -166,10 +174,6 @@ impl crate::contract::Backend for Native {
 
     fn node_raise_overlay(node: NodeId) {
         nodes::raise_overlay(node)
-    }
-
-    fn node_dismiss_overlay(node: NodeId, reason: Dismiss) {
-        nodes::dismiss_overlay(node, reason)
     }
 
     fn node_close_overlay(node: NodeId) {

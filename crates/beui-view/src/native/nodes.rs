@@ -12,7 +12,7 @@ use beui_types::Color;
 use beui_types::NodeId;
 use beui_types::ScrollPosition;
 use beui_types::WindowId;
-use beui_types::{Dismiss, LayerPolicy};
+use beui_types::LayerPolicy;
 use beui_types::{Pos2, Rect};
 use beui_types::{PreferenceLayer, Preferences};
 use beui_types::{PreferenceLayers, PreferenceSource};
@@ -74,10 +74,6 @@ pub(crate) fn focusables_within(node: NodeId) -> Vec<NodeId> {
 
 pub(crate) fn raise_overlay(node: NodeId) {
     with_document(|document| document.raise_overlay(node));
-}
-
-pub(crate) fn dismiss_overlay(node: NodeId, reason: Dismiss) {
-    with_document(|document| document.dismiss_overlay(node, reason));
 }
 
 pub(crate) fn close_overlay(node: NodeId) {

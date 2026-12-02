@@ -1,6 +1,6 @@
 use super::*;
 use crate::base::overlay::OverlayNode;
-use crate::native::{with_document, with_reactive_scope};
+use crate::native::with_reactive_scope;
 use crate::primitives::Frame;
 use crate::primitives::List;
 use crate::reactive::*;
@@ -39,7 +39,7 @@ fn a_locking_overlay_stays_on_top_and_shuts_out_global_keys() {
                 >
                     <Frame width=40.0 height=30.0 @test_id={"menu"} />
                 </Overlay>
-                <Overlay
+                <beui::unstyled::Overlay
                     @node_ref=&lock
                     anchor=OverlayAnchor::Point(Pos2::ZERO)
                     placement=Placement::Fill
@@ -51,7 +51,7 @@ fn a_locking_overlay_stays_on_top_and_shuts_out_global_keys() {
                     <Frame width=200.0 height=40.0>
                         <TextInput @test_id={"password"} value={typed} kind={InputKind::Password} />
                     </Frame>
-                </Overlay>
+                </beui::unstyled::Overlay>
             </List>
         }
     });
@@ -78,7 +78,7 @@ fn a_locking_overlay_stays_on_top_and_shuts_out_global_keys() {
     harness.click(pos2(VIEWPORT.x - 5.0, VIEWPORT.y - 5.0));
     harness.frame(vec![Input::Back(BackGesture::Invoked)]);
     with_reactive_scope(harness.document_mut(), || {
-        with_document(|document| document.request_dismiss(lock, Dismiss::Back));
+        crate::unstyled::dismiss_layer(lock.into(), Dismiss::Back);
     });
     harness.frame(Vec::new());
     assert!(

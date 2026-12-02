@@ -1276,7 +1276,7 @@ fn AnchoredOverlay() -> NodeId {
                     <Text color={ink}>"Open the overlay"</Text>
                 </Frame>
             </Interactive>
-            <Overlay
+            <beui::unstyled::Overlay
                 anchor=anchor
                 placement=Placement::BELOW_START
                 open={open}
@@ -1296,7 +1296,7 @@ fn AnchoredOverlay() -> NodeId {
                         </Text>
                     </Frame>
                 </Frame>
-            </Overlay>
+            </beui::unstyled::Overlay>
         </List>
     }
 }
@@ -1381,7 +1381,7 @@ fn PlacementSet() -> NodeId {
                         </Frame>
                     </Interactive>
                 </Frame>
-                <Overlay
+                <beui::unstyled::Overlay
                     anchor={marked}
                     placement=Placement::At
                     policy=LayerPolicy::Inert
@@ -1398,9 +1398,9 @@ fn PlacementSet() -> NodeId {
                         fill={theme.control}
                         radius={Radius::Sm.px()}
                     />
-                </Overlay>
+                </beui::unstyled::Overlay>
                 <ForEach value={(0..near_corner.len()).collect::<Vec<usize>>()}>|index: usize|
-                    <Overlay
+                    <beui::unstyled::Overlay
                         anchor=marker
                         placement={near_corner[index].0}
                         policy=LayerPolicy::Inert
@@ -1419,10 +1419,10 @@ fn PlacementSet() -> NodeId {
                         >
                             <Text color={theme.text}>{near_corner[index].1}</Text>
                         </Frame>
-                    </Overlay>
+                    </beui::unstyled::Overlay>
                 </ForEach>
                 <ForEach value={(0..PLACEMENTS.len()).collect::<Vec<usize>>()}>|index: usize|
-                    <Overlay
+                    <beui::unstyled::Overlay
                         anchor=anchor
                         placement={PLACEMENTS[index].0.gap(4)}
                         policy=LayerPolicy::Inert
@@ -1440,7 +1440,7 @@ fn PlacementSet() -> NodeId {
                         >
                             <Text color={theme.text}>{PLACEMENTS[index].1}</Text>
                         </Frame>
-                    </Overlay>
+                    </beui::unstyled::Overlay>
                 </ForEach>
             </List>
         </Frame>

@@ -16,7 +16,6 @@ use crate::reactive::owner_scope;
 use crate::reactive::store;
 use crate::reactive::untrack;
 use crate::types::Color;
-use crate::types::Dismiss;
 use crate::types::LayerLevel;
 use crate::types::LayerPolicy;
 use crate::types::Placement;
@@ -47,10 +46,9 @@ pub(crate) fn overlay(
     pointer: Option<NodeRef>,
     beak: Prop<f32>,
     window: Prop<Option<WindowSpec>>,
-    dismissable: Prop<bool>,
-    on_dismiss: Callback<Dismiss>,
     on_escape: Callback<(), bool>,
     on_press_outside: Callback<bool>,
+    on_closed_with_parent: Callback<()>,
     presence: OverlayPresence,
     content: BuildFn<NodeId>,
 ) -> NodeId {
@@ -73,7 +71,7 @@ pub(crate) fn overlay(
             beak: pointing,
         },
         pointer,
-        on_dismiss,
+        on_closed_with_parent,
     );
     layer.set_on_escape(on_escape);
     layer.set_on_press_outside(on_press_outside);
@@ -89,10 +87,6 @@ pub(crate) fn overlay(
     bind(level, move |level| held.set_level(level));
     let held = layer.clone();
     bind(traps_focus, move |traps| held.set_traps_focus(traps));
-    let held = layer.clone();
-    bind(dismissable, move |dismissable| {
-        held.set_dismissable(dismissable)
-    });
     let held = layer.clone();
     bind(beak, move |reach| held.set_beak(reach));
     let held = layer.clone();

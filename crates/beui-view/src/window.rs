@@ -4,7 +4,7 @@ use crate::types::window::{
     WindowEdge, WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRequest, WindowRole,
     WindowSpec,
 };
-use crate::types::{Color, Dismiss, Extent, LayerLevel, LayerPolicy, Placement, Pos2, Rect, Vec2};
+use crate::types::{Color, Extent, LayerLevel, LayerPolicy, Placement, Pos2, Rect, Vec2};
 
 use crate::components::frame::Frame;
 use crate::components::layers::Layers;
@@ -137,8 +137,8 @@ pub fn Window(
     beak: Prop<f32>,
     pointer: Option<NodeRef>,
     /// Blocks its owner (with no owner, its whole window) while open: no presses reach it,
-    /// `scrim` covers it, focus is trapped in the window, and a press there asks the window to
-    /// close (`on_dismiss`).
+    /// `scrim` covers it, focus is trapped in the window, and a press there is reported as a
+    /// press outside the window (`on_press_outside`).
     #[prop(default = false)]
     blocks: Prop<bool>,
     #[prop(default = Color::TRANSPARENT)] scrim: Prop<Color>,
@@ -150,8 +150,13 @@ pub fn Window(
     /// Which of the document's windows shows it while it is an overlay (see `Overlay`).
     #[prop(default = None)]
     shown_in: Prop<Option<WindowId>>,
-    /// Hears Escape, back and a press it shuts out, as an overlay's `on_dismiss` does.
-    on_dismiss: Option<Callback<Dismiss>>,
+    /// Hears Escape with the focus in the window, as an overlay's `on_escape` does: a report,
+    /// which whoever owns the window decides on (unstyled's layer policy, `use_layer`).
+    on_escape: Callback<(), bool>,
+    /// Hears a press outside the window, or on the cover it puts over its owner.
+    on_press_outside: Callback<bool>,
+    /// Hears that the window closed because the layer it hangs from closed.
+    on_closed_with_parent: Callback<()>,
     #[prop(default = Callback::default())] on_report: Callback<WindowReport>,
     #[prop(children)] content: RenderFn<WindowHandle, NodeId>,
 ) -> NodeId {
@@ -391,7 +396,6 @@ pub fn Window(
         None => LayerPolicy::BlocksAll,
     });
     let cover_shown_in = create_memo(move || Some(parent.get()));
-    let dismiss = on_dismiss.unwrap_or_default();
     let leveled = level;
     let separate = own_window;
     let spec = create_memo(move || {
@@ -429,7 +433,7 @@ pub fn Window(
                 shown_in={cover_shown_in}
                 traps_focus=false
                 open={covering}
-                on_dismiss={dismiss}
+                on_press_outside={on_press_outside}
             >
                 <Frame />
             </Overlay>
@@ -455,7 +459,9 @@ pub fn Window(
             window={spec}
             traps_focus={traps}
             open={shows}
-            on_dismiss={dismiss}
+            on_escape={on_escape}
+            on_press_outside={on_press_outside}
+            on_closed_with_parent={on_closed_with_parent}
         >
             <Frame width=width height=height>{inside()}</Frame>
         </Overlay>

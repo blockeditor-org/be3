@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::types::{BackGesture, Direction, KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, NodeRef};
+use crate::types::{Direction, KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, NodeRef};
 use beui_tree::reactive::*;
 
 use beui_core::document::Document;
@@ -107,20 +107,6 @@ pub(crate) fn on_paste(
     });
     with_document(|document| document.pastes.listen(Rc::downgrade(&listener)));
     on_cleanup(move || drop(listener));
-}
-
-pub(crate) fn on_back(enabled: Prop<bool>, handler: impl Fn(BackGesture) + 'static) {
-    let at =
-        beui_tree::reactive::try_current_component().map(|_| beui_core::tree::component_node());
-    let handler = beui_tree::callback::Callback::new(handler);
-    let id = with_document(|document| document.add_back_handler(at, handler));
-    create_binding(move || {
-        let enabled = enabled.get();
-        with_document(|document| document.set_back_handler_enabled(id, enabled));
-    });
-    on_cleanup(move || {
-        try_with_document(|document| document.remove_back_handler(id));
-    });
 }
 
 fn listen(at: KeyAt, phase: KeyPhase, reveal: bool, handler: impl Fn(KeyEvent) -> bool + 'static) {

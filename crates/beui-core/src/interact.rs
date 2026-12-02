@@ -9,7 +9,6 @@ use std::rc::Rc;
 use crate::base::overlay::OverlayNode;
 use crate::context::Context;
 use crate::keys::{AtNode, Handler, Placed, Stop};
-use beui_types::Dismiss;
 use beui_types::Event;
 use beui_types::Vec2;
 use beui_types::{BackGesture, ImeEvent, Key, KeyPress, Modifiers};
@@ -304,7 +303,7 @@ fn outer(doc: &Document, route: &Route, phase: KeyPhase) -> Vec<Placed> {
 
 mod builtin {
     use super::{
-        BackGesture, Dismiss, Key, KeyEvent, KeyPhase, cycle_step, forward, grab, with_document,
+        BackGesture, Key, KeyEvent, KeyPhase, cycle_step, forward, grab, with_document,
     };
 
     pub(super) fn grab(event: KeyEvent) -> bool {
@@ -346,7 +345,7 @@ mod builtin {
         event.press().is_some_and(|press| {
             press.pressed
                 && press.key == Key::Escape
-                && with_document(|doc| doc.report_escape() || doc.dismiss(Dismiss::Escape))
+                && with_document(|doc| doc.report_escape())
         })
     }
 

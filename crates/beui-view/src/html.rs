@@ -70,7 +70,7 @@ mod tests;
 
 use crate::reactive::{NodeId, ReadSignal};
 use crate::types::layout::Measured;
-use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, Vec2};
+use crate::types::{CaretHandle, Color, ScrollPosition, Vec2};
 use std::hash::Hash;
 use std::ops::Range;
 
@@ -164,6 +164,10 @@ impl crate::contract::Backend for Html {
         beui_core_html::overlay::layer_containing(node)
     }
 
+    fn node_shown(node: NodeId) -> bool {
+        beui_core_html::overlay::node_shown(node)
+    }
+
     fn measure(node: NodeId) -> ReadSignal<Option<Measured>> {
         measure::measure(node)
     }
@@ -203,10 +207,6 @@ impl crate::contract::Backend for Html {
 
     fn node_raise_overlay(node: NodeId) {
         nodes::raise_overlay(node)
-    }
-
-    fn node_dismiss_overlay(node: NodeId, reason: Dismiss) {
-        nodes::dismiss_overlay(node, reason)
     }
 
     fn node_close_overlay(node: NodeId) {

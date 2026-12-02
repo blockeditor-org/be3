@@ -1,4 +1,3 @@
-use crate::back::BackHandlerId;
 use crate::base::overlay::OverlayNode;
 use crate::document::Document;
 use crate::node::NodeOf;
@@ -11,7 +10,7 @@ use beui_types::{Pos2, Rect};
 use crate::node::ANCESTOR_LIMIT;
 
 use beui_types::{
-    AboveEmbeds, Dismiss, LayerLevel, LayerPolicy, LayerReport, OpenLayer, layer::Scrim,
+    AboveEmbeds, LayerLevel, LayerPolicy, LayerReport, OpenLayer, layer::Scrim,
 };
 
 #[derive(Default)]
@@ -49,7 +48,6 @@ pub struct Layer {
     pub policy: LayerPolicy,
     pub level: LayerLevel,
     pub traps: bool,
-    pub dismissable: bool,
     /// Hears a press outside itself as a report (`set_overlay_on_press_outside`) rather than
     /// being asked to close.
     pub reports_outside: bool,
@@ -64,16 +62,10 @@ impl Layer {
         self.policy == LayerPolicy::BlocksAll
     }
 
-    /// Whether a press outside it reaches it: as a report, or as a request to close.
+    /// Whether a press outside it reaches it, as a report.
     pub fn hears_outside(&self) -> bool {
-        self.dismissable || self.reports_outside
+        self.reports_outside
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum DismissTarget {
-    Handler(BackHandlerId),
-    Overlay(NodeOf<OverlayNode>),
 }
 
 type StackKey = (LayerLevel, Vec<(bool, u64)>);
@@ -336,7 +328,6 @@ impl Document {
             policy: LayerPolicy::Pass,
             level: LayerLevel::Normal,
             traps: false,
-            dismissable: false,
             reports_outside: false,
             locks: false,
             modal: false,
@@ -355,7 +346,6 @@ impl Document {
                 policy: node.policy,
                 level: *level,
                 traps: node.traps_focus && node.policy != LayerPolicy::Inert,
-                dismissable: !node.on_dismiss.is_empty() && !locks,
                 reports_outside: !node.on_press_outside.is_empty(),
                 locks,
                 modal: node.policy == LayerPolicy::BlocksAll && (node.dims() || locks),
@@ -500,7 +490,10 @@ impl Document {
         }
         self.pop_scope(overlay.id());
         for id in nested {
-            self.call_overlay_dismiss(id, Dismiss::WithParent);
+            if self.contains(id) {
+                let closed = self.arena.get_as::<OverlayNode>(id).on_closed_with_parent;
+                closed.call(());
+            }
         }
     }
 
@@ -511,44 +504,9 @@ impl Document {
             .retain(|opened| opened.overlay.id() != id);
     }
 
-    fn call_overlay_dismiss(&mut self, id: NodeOf<OverlayNode>, reason: Dismiss) {
-        if !self.contains(id) {
-            return;
-        }
-        let handler = self.arena.get_as::<OverlayNode>(id).on_dismiss;
-        if !handler.is_empty() {
-            handler.call(reason);
-        }
-    }
-
-    fn back_handler_in(&self, layers: &Layers, index: usize) -> Option<BackHandlerId> {
-        self.back_handlers
-            .handlers
-            .iter()
-            .rev()
-            .find(|handler| {
-                handler.enabled
-                    && handler.node(self.root).is_some_and(|node| {
-                        self.contains(node)
-                            && self.live(node)
-                            && self.layer_of(layers, node) == Some(index)
-                    })
-            })
-            .map(|handler| handler.id)
-    }
-
-    fn back_handler(&self, id: BackHandlerId) -> Option<Callback<BackGesture>> {
-        self.back_handlers.get(id).map(|handler| handler.on_back)
-    }
-
-    fn dismiss_target_exists(&self, target: DismissTarget) -> bool {
-        match target {
-            DismissTarget::Handler(handler) => self.back_handlers.get(handler).is_some(),
-            DismissTarget::Overlay(overlay) => self.contains(overlay.id()),
-        }
-    }
-
-    pub(crate) fn live(&self, node: NodeId) -> bool {
+    /// Whether `node` is shown in the document: reachable from the root through children that
+    /// list it, inside no closed overlay (not kept-alive content that nothing shows).
+    pub fn live(&self, node: NodeId) -> bool {
         let mut id = node;
         for _ in 0..ANCESTOR_LIMIT {
             if Some(id) == self.root {
@@ -577,175 +535,24 @@ impl Document {
         false
     }
 
-    fn deliver_to(&self, layers: &Layers, index: usize) -> Option<DismissTarget> {
-        if let Some(handler) = self.back_handler_in(layers, index) {
-            return Some(DismissTarget::Handler(handler));
-        }
-        let layer = &layers[index];
-        match (layer.overlay, layer.dismissable) {
-            (Some(overlay), true) => Some(DismissTarget::Overlay(overlay)),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn dismiss_target(&self, reason: Dismiss) -> Option<DismissTarget> {
-        let layers = self.layers();
-        match reason {
-            Dismiss::Back => {
-                for index in (0..layers.len()).rev() {
-                    let layer = &layers[index];
-                    if layer.policy == LayerPolicy::Inert {
-                        continue;
-                    }
-                    if let Some(handler) = self.back_handler_in(&layers, index) {
-                        return Some(DismissTarget::Handler(handler));
-                    }
-                    if let (Some(overlay), true) = (layer.overlay, layer.dismissable) {
-                        return Some(DismissTarget::Overlay(overlay));
-                    }
-                    if layer.blocks_all() {
-                        return None;
-                    }
-                }
-                None
-            }
-            Dismiss::Escape => {
-                let index = self.escape_index(&layers)?;
-                self.deliver_to(&layers, index)
-            }
-            Dismiss::OutsidePress | Dismiss::WithParent => None,
-        }
-    }
-
-    fn escape_index(&self, layers: &Layers) -> Option<usize> {
-        let mut current = match self
-            .focused
-            .and_then(|focused| self.layer_of(layers, focused))
-        {
-            Some(index) => Some(index),
-            None => Some(layers.keyboard()),
-        };
-        while let Some(index) = current.filter(|index| *index > 0) {
-            if layers[index].dismissable {
-                return Some(index);
-            }
-            current = layers[index].parent;
-        }
-        None
-    }
-
-    pub fn escape_layer(&self) -> Option<NodeId> {
-        let layers = self.layers();
-        let index = self.escape_index(&layers)?;
-        layers[index].overlay.map(|overlay| overlay.id())
-    }
-
-    pub fn dismiss_overlay(&mut self, overlay: NodeId, reason: Dismiss) {
-        if let Some(overlay) = self.arena.kind_of::<OverlayNode>(overlay) {
-            self.request_dismiss(overlay, reason);
-        }
-    }
-
-    pub fn handles_back(&self) -> bool {
-        self.dismiss_target(Dismiss::Back).is_some()
-    }
-
-    pub fn dismiss(&mut self, reason: Dismiss) -> bool {
-        let Some(target) = self.dismiss_target(reason) else {
-            return false;
-        };
-        self.deliver_dismiss(target, reason);
-        true
-    }
-
-    pub fn request_dismiss(&mut self, overlay: NodeOf<OverlayNode>, reason: Dismiss) {
-        self.escapes.asked(overlay);
-        let layers = self.layers();
-        let Some(index) = layers.index_of(overlay) else {
-            return;
-        };
-        if !layers[index].dismissable {
-            return;
-        }
-        if let Some(target) = self.deliver_to(&layers, index) {
-            self.deliver_dismiss(target, reason);
-        }
-    }
-
-    fn deliver_dismiss(&mut self, target: DismissTarget, reason: Dismiss) {
-        match target {
-            DismissTarget::Overlay(overlay) => self.call_overlay_dismiss(overlay, reason),
-            DismissTarget::Handler(handler) => {
-                if let Some(on_back) = self.back_handler(handler) {
-                    on_back.call(BackGesture::Invoked);
-                }
-            }
-        }
-    }
-
-    pub fn back(&mut self, gesture: BackGesture) {
-        let listener = self.layer_listener;
-        if !listener.is_empty() {
-            listener.call(LayerReport::Back(gesture));
-            return;
-        }
-        let target = match (gesture, self.back_gesture) {
-            (BackGesture::Started { .. }, _) | (_, None) => self.dismiss_target(Dismiss::Back),
-            (_, Some(target)) => Some(target),
-        };
-        self.back_gesture = match gesture {
-            BackGesture::Started { .. } => target,
-            BackGesture::Progressed(_) => self.back_gesture,
-            BackGesture::Cancelled | BackGesture::Invoked => None,
-        };
-        let Some(target) = target.filter(|target| self.dismiss_target_exists(*target)) else {
-            return;
-        };
-        match target {
-            DismissTarget::Handler(handler) => {
-                if let Some(on_back) = self.back_handler(handler) {
-                    on_back.call(match gesture {
-                        BackGesture::Progressed(progress) => {
-                            BackGesture::Progressed(progress.clamp(0.0, 1.0))
-                        }
-                        gesture => gesture,
-                    });
-                }
-            }
-            DismissTarget::Overlay(overlay) => {
-                if gesture == BackGesture::Invoked {
-                    self.call_overlay_dismiss(overlay, Dismiss::Back);
-                }
-            }
-        }
-    }
-
-    pub(crate) fn forget_back_gesture(&mut self, id: NodeId) {
-        if self.back_gesture.is_some_and(
-            |target| matches!(target, DismissTarget::Overlay(overlay) if overlay.id() == id),
-        ) {
-            self.back_gesture = None;
-        }
-    }
-
-    pub(crate) fn forget_back_handler_gesture(&mut self, id: BackHandlerId) {
-        if self.back_gesture == Some(DismissTarget::Handler(id)) {
-            self.back_gesture = None;
-        }
-    }
-
-    pub(crate) fn press_outside(&mut self, layers: &[NodeOf<OverlayNode>], pos: Option<Pos2>) {
+    /// Reports a press outside each of `layers`, with whether it went on to the layer's trigger
+    /// (`triggered`).
+    pub(crate) fn press_outside(
+        &mut self,
+        layers: &[NodeOf<OverlayNode>],
+        triggered: &[NodeOf<OverlayNode>],
+    ) {
         for overlay in layers {
             if !self.is_overlay_open(overlay.id()) {
                 continue;
             }
-            if self.reports_outside(*overlay) {
-                let on_trigger = pos.is_some_and(|pos| self.on_overlay_trigger(*overlay, pos));
-                let report = self.arena.get_as::<OverlayNode>(*overlay).on_press_outside;
-                report.call(on_trigger);
+            if !self.reports_outside(*overlay) {
                 continue;
             }
-            self.request_dismiss(*overlay, Dismiss::OutsidePress);
+            self.escapes.asked(*overlay);
+            let on_trigger = triggered.contains(overlay);
+            let report = self.arena.get_as::<OverlayNode>(*overlay).on_press_outside;
+            report.call(on_trigger);
         }
     }
 
@@ -771,6 +578,11 @@ impl Document {
         self.wants_back = wants;
     }
 
+    /// Whether back is taken now, as the layer listener last said.
+    pub fn wants_back(&self) -> bool {
+        self.wants_back
+    }
+
     /// Escape, reported to the layer the focus is in, or to the layer listener while the focus
     /// is in none; whether whoever heard it took it.
     pub(crate) fn report_escape(&mut self) -> bool {
@@ -789,6 +601,15 @@ impl Document {
         }
         let listener = self.layer_listener;
         !listener.is_empty() && listener.call(LayerReport::Escape)
+    }
+
+    /// Back, every phase of a gesture, reported to the layer listener, which decides what it
+    /// reaches.
+    pub fn back(&mut self, gesture: BackGesture) {
+        let listener = self.layer_listener;
+        if !listener.is_empty() {
+            listener.call(LayerReport::Back(gesture));
+        }
     }
 
     /// The open layers, bottom to top, as facts a listener decides over.

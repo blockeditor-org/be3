@@ -4,7 +4,7 @@ use std::ops::Range;
 use beui_core_html::{overlay, scroll};
 
 use crate::reactive::NodeId;
-use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, TextCaret, TextMark};
+use crate::types::{CaretHandle, Color, ScrollPosition, TextCaret, TextMark};
 
 pub(crate) fn exists(node: NodeId) -> bool {
     beui_core_html::document::contains(node)
@@ -37,12 +37,6 @@ pub(crate) fn focusables_within(node: NodeId) -> Vec<NodeId> {
 pub(crate) fn raise_overlay(node: NodeId) {
     if let Some(layer) = overlay::find(node) {
         layer.raise();
-    }
-}
-
-pub(crate) fn dismiss_overlay(node: NodeId, reason: Dismiss) {
-    if let Some(layer) = overlay::find(node) {
-        layer.dismiss(reason);
     }
 }
 

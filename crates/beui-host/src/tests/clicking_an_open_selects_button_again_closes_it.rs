@@ -1,5 +1,5 @@
 use super::*;
-use crate::primitives::{Frame, Overlay};
+use crate::primitives::Frame;
 use crate::reactive::*;
 use crate::styled::*;
 use crate::{Dismiss, LayerPolicy};
@@ -12,7 +12,7 @@ fn clicking_an_open_selects_button_again_closes_it() {
     let document = build_node(move || {
         view! {
             <Frame>
-                <Overlay
+                <beui::unstyled::Overlay
                     anchor=OverlayAnchor::Point(pos2(20.0, 20.0))
                     placement=Placement::BELOW_START
                     policy=LayerPolicy::Pass
@@ -27,7 +27,7 @@ fn clicking_an_open_selects_button_again_closes_it() {
                     view! {
                         <Select api={select} options />
                     }
-                }</Overlay>
+                }</beui::unstyled::Overlay>
             </Frame>
         }
     });
