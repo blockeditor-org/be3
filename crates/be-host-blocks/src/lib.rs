@@ -11,6 +11,7 @@
 //! - `serving`: what the host serves an app's editors of their blocks (`Serving`), reaching the
 //!   host that runs it through `ServingHost`.
 
+pub mod apps;
 pub mod cuts;
 pub mod forwarded;
 pub mod heads;
