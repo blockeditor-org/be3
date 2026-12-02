@@ -330,6 +330,7 @@ mod a_canonical_decode_refuses_any_other_bytes;
 mod a_closed_enum_refuses_variants_it_does_not_know;
 mod a_field_takes_a_default_of_its_own;
 mod a_field_travels_as_another_type;
+mod a_variants_value_and_what_holds_a_type_travel_as_another_type;
 mod a_frozen_record_reads_back_as_it_was_written;
 mod a_frozen_type_is_checked_against_its_record;
 mod a_kept_value_fails_only_whoever_asks_for_it;
