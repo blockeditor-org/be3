@@ -17,6 +17,8 @@ pub struct InstanceCore {
     stack: StackState,
     secrets: Secrets,
     client: Uuid,
+    /// The pages the stack's state asked to open, until the instance takes them (`pages`).
+    pages: Vec<String>,
 }
 
 impl InstanceCore {
@@ -33,6 +35,7 @@ impl InstanceCore {
             stack,
             secrets: Secrets::default(),
             client,
+            pages: Vec::new(),
         }))
     }
 
@@ -52,13 +55,14 @@ impl InstanceCore {
                         let _ = be_host_stack::accounts::logout(url, token, None).await;
                     });
                 }
-                // The root starts and stops the stack for an organization (`start`, `stop`),
-                // keeps what it held for one, and opens pages (plans/host_as_platform_adapter.md,
-                // 5f5): the instance has none of these to let go of or do.
+                // The root opens it, through its host's `open-page`.
+                StackEvent::SignInPage(page) => self.pages.push(page),
+                // The root starts and stops the stack for an organization (`start`, `stop`) and
+                // keeps what it held for one (plans/host_as_platform_adapter.md, 5g): the
+                // instance has none of these to let go of.
                 StackEvent::OrganizationOpened
                 | StackEvent::AccountSwitched
-                | StackEvent::LocalAccountAdded
-                | StackEvent::SignInPage(_) => {}
+                | StackEvent::LocalAccountAdded => {}
             }
         }
     }
@@ -90,5 +94,9 @@ impl Core for InstanceCore {
 
     fn client(&self) -> Result<Uuid, String> {
         Ok(self.client)
+    }
+
+    fn pages(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.pages)
     }
 }

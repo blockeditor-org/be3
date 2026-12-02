@@ -70,6 +70,8 @@ pub trait Core {
     fn step(&mut self, answer: &mut Answer<'_>);
     /// This device's id among its account's devices, which an editor opens with.
     fn client(&self) -> Result<Uuid, String>;
+    /// The pages it asked to open since this was last called, oldest first (`pages`).
+    fn pages(&mut self) -> Vec<String>;
 }
 
 /// Hands over the secret of a `make-secret` call by its id, saying whether it was still waited
@@ -100,6 +102,10 @@ struct Served {
     relayed: RefCell<Vec<RelayedFrames>>,
     /// The `forwarded` calls waiting for some.
     forwarding: RefCell<Vec<oneshot::Sender<Vec<RelayedFrames>>>>,
+    /// The pages the core asked to open that no `pages` call took yet.
+    pages: RefCell<Vec<String>>,
+    /// The `pages` calls waiting for some.
+    paging: RefCell<Vec<oneshot::Sender<Vec<String>>>>,
     /// Whether the person's changes are saved (`saving`).
     saving: Watch<SavingState>,
     /// What the stack shows the person (`core`).
@@ -208,6 +214,8 @@ impl Stack {
             asks: RefCell::default(),
             relayed: RefCell::default(),
             forwarding: RefCell::default(),
+            pages: RefCell::default(),
+            paging: RefCell::default(),
             saving: Watch::default(),
             core: Watch::default(),
             open_core,
@@ -257,7 +265,9 @@ impl Stack {
                 handed |= waited;
                 waited
             });
+            self.0.pages.borrow_mut().extend(core.pages());
         }
+        let paged = self.page();
         let saved = self.0.saving.count(saving_now());
         let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
             (Some(core), _) => Some(core.view()),
@@ -271,7 +281,7 @@ impl Stack {
         let shown = core.is_some_and(|core| self.0.core.count(core));
         let asked = self.ask_editors();
         let relayed = self.relay();
-        saved || shown || asked || relayed || handed
+        saved || shown || asked || relayed || handed || paged
     }
 
     /// Asks the editors again for those waiting on the stack to list their block. Whether it
@@ -319,6 +329,23 @@ impl Stack {
         }
         let mut answered = false;
         for waiting in std::mem::take(&mut *self.0.forwarding.borrow_mut()) {
+            match waiting.send(std::mem::take(&mut *held)) {
+                Ok(()) => answered = true,
+                Err(unanswered) => *held = unanswered,
+            }
+        }
+        answered
+    }
+
+    /// Answers the `pages` calls waiting with the pages the core asked to open: the first still
+    /// waited for with all of them, as `relay` does. Whether it answered one.
+    fn page(&self) -> bool {
+        let mut held = self.0.pages.borrow_mut();
+        if held.is_empty() {
+            return false;
+        }
+        let mut answered = false;
+        for waiting in std::mem::take(&mut *self.0.paging.borrow_mut()) {
             match waiting.send(std::mem::take(&mut *held)) {
                 Ok(()) => answered = true,
                 Err(unanswered) => *held = unanswered,
@@ -482,6 +509,21 @@ impl stack::Guest for Stack {
     fn forward(&self, instance: u64, frames: Vec<Vec<u8>>) -> LocalFuture<()> {
         self.0.editors.borrow_mut().forward(instance, frames);
         Box::pin(async {})
+    }
+
+    fn pages(&self) -> LocalFuture<Vec<String>> {
+        let held = std::mem::take(&mut *self.0.pages.borrow_mut());
+        if !held.is_empty() {
+            return Box::pin(async move { held });
+        }
+        let (answer, answered) = oneshot::channel();
+        self.0.paging.borrow_mut().push(answer);
+        let served = Rc::clone(&self.0);
+        Box::pin(async move {
+            let pages = answered.await;
+            drop(served);
+            pages.unwrap_or_default()
+        })
     }
 
     fn forwarded(&self) -> LocalFuture<Vec<RelayedFrames>> {

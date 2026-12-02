@@ -822,7 +822,6 @@ fn stack_command(stack: &mut StackState, command: UiCommand) {
         UiCommand::SwitchAccount | UiCommand::ManageAccounts => stack.choose_account(),
         UiCommand::OpenAddAccount => stack.open_add_account(),
         UiCommand::SubmitAccount(form) => stack.submit_account(form),
-        UiCommand::OpenLoginBrowser => stack.open_login_browser(),
         UiCommand::CheckLoginNow => stack.book.check_sign_in(),
         UiCommand::CloseAddAccount => stack.close_add_account(),
         UiCommand::RetryAccount => stack.retry_account(),
@@ -902,6 +901,17 @@ impl HostCore {
         desk().deliver(self);
     }
 
+    /// Opens the page at `url` in the person's browser: the browser sign-in's, why it could not
+    /// shown as adding the account's error. A login session's own sign-in shows the page itself,
+    /// so it opens none.
+    fn open_page(&mut self, url: &str) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.login_session_mode {
+            return;
+        }
+        self.stack.book.error = platform::open_browser(url).err();
+    }
+
     /// Does what the block stack's state asked of the host since it was last heard.
     fn hear_stack(&mut self) {
         for event in std::mem::take(&mut self.stack.events) {
@@ -909,13 +919,8 @@ impl HostCore {
                 StackEvent::OrganizationOpened => self.organization_opened(),
                 StackEvent::AccountSwitched => self.account_switched(),
                 StackEvent::LocalAccountAdded => self.tell_unkept_storage = true,
-                // A login session's own sign-in shows the page itself.
                 #[cfg(not(target_arch = "wasm32"))]
-                StackEvent::SignInPage(url) => {
-                    if !self.login_session_mode {
-                        self.stack.book.error = platform::open_browser(&url).err();
-                    }
-                }
+                StackEvent::SignInPage(url) => self.open_page(&url),
                 // The browser's page signs in on its own tab.
                 #[cfg(target_arch = "wasm32")]
                 StackEvent::SignInPage(url) => drop(url),
@@ -3405,6 +3410,17 @@ impl HostCore {
             }
             UiCommand::NewProfile => self.root_settings.new_profile(self.client_id),
             UiCommand::OpenInspector => self.inspector_requested = Some(true),
+            UiCommand::OpenLoginBrowser => {
+                let page = self
+                    .stack
+                    .book
+                    .signing_in()
+                    .and_then(|signing_in| signing_in.browser.as_ref())
+                    .map(|browser| browser.url.clone());
+                if let Some(page) = page {
+                    self.open_page(&page);
+                }
+            }
             UiCommand::SwitchOrganization => {
                 if be_host_stack::flush() == 0 {
                     self.stack.scheduled_organization_list = true;
@@ -3474,7 +3490,6 @@ impl HostCore {
             | UiCommand::ChooseOrganization(_)
             | UiCommand::LogOut(_)
             | UiCommand::SubmitAccount(_)
-            | UiCommand::OpenLoginBrowser
             | UiCommand::RetryAccount
             | UiCommand::ReloadOrganizations
             | UiCommand::OpenOrganization(_)

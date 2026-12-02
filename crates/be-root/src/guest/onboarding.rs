@@ -1070,7 +1070,15 @@ pub(super) fn AddAccountDialog(
                         .shown(waiting)
                         .named("check-now"),
                     DialogAction::primary(footer_primary, move || match waiting.get_untracked() {
-                        true => ask_host(HostCommand::OpenSignInPage),
+                        true => {
+                            let page = core.with_untracked(|view| {
+                                let signing_in = view.stack.signing_in.as_ref()?;
+                                Some(signing_in.browser.as_ref()?.url.clone())
+                            });
+                            if let Some(page) = page {
+                                open_page(page);
+                            }
+                        }
                         false => submit(),
                     })
                     .disabled(move || !waiting.get() && !ready.get())
