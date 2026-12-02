@@ -16,9 +16,9 @@ fn keeping_a_mode_leaves_a_lower_layers_rotation_alone() {
     };
     let kept = written(&layers, &changes).into_iter().fold(
         DisplaySettings::default(),
-        |own, (layer, edit)| {
+        |own, (layer, write)| {
             assert_eq!(layer, SettingsLayer::EveryDevice);
-            edited(&own, &[edit(&own)])
+            edited(&own, &[write.edit()])
         },
     );
 

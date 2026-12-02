@@ -1,5 +1,3 @@
-use std::rc::Rc;
-
 use be_block_content::be_block_model::{Document, Edit};
 use be_block_content::{BlockContent, Layered, Layers, LiveEdit, Root, SettingsLayer, layered};
 use uuid::Uuid;
@@ -25,11 +23,32 @@ pub(crate) struct SettingsSync<R> {
     outboxes: [Outbox<R>; 2],
 }
 
-/// An edit the host writes to a layer, made from what that layer holds each time it
-/// is applied or sent. A screen's settings are one entry, so an edit made once would
-/// put back the rest of the entry as it was then; made again, it keeps a rotation
-/// written to the same screen while it was on its way.
-pub(crate) type LayerEdit<R> = Rc<dyn Fn(&R) -> Edit>;
+/// What the host writes to a layer: the layer's content it worked out the write against
+/// (`base`) and the content it wants (`wanted`). Only what differs between the two is
+/// written (`Document::changes_to`), over whatever the layer holds each time it is applied or
+/// sent, so a rotation written to a screen while its mode was on its way stays.
+#[derive(Clone)]
+pub(crate) struct LayerWrite<R> {
+    pub(crate) base: R,
+    pub(crate) wanted: R,
+}
+
+impl<R: Root + Clone> LayerWrite<R> {
+    /// The write that makes `base` into `edit` applied to it.
+    pub(crate) fn editing(base: &R, edit: &Edit) -> Self {
+        let mut document = Document::new(base);
+        document.apply(edit);
+        Self {
+            base: base.clone(),
+            wanted: document.root(),
+        }
+    }
+
+    /// The edit it makes of whatever the layer holds.
+    pub(crate) fn edit(&self) -> Edit {
+        Edit(Document::new(&self.base).changes_to(&Document::new(&self.wanted)))
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayerContents<R> {
@@ -97,8 +116,8 @@ fn slot(layer: SettingsLayer) -> usize {
 const LAYERS: [SettingsLayer; 2] = [SettingsLayer::EveryDevice, SettingsLayer::ThisDevice];
 
 struct Outbox<R> {
-    unwritten: Vec<LayerEdit<R>>,
-    sent: Vec<LayerEdit<R>>,
+    unwritten: Vec<LayerWrite<R>>,
+    sent: Vec<LayerWrite<R>>,
     sent_at: Option<u64>,
 }
 
@@ -113,7 +132,7 @@ impl<R> Default for Outbox<R> {
 }
 
 impl<R: LocalSettings> Outbox<R> {
-    fn queue(&mut self, edit: LayerEdit<R>) {
+    fn queue(&mut self, edit: LayerWrite<R>) {
         self.unwritten.push(edit);
     }
 
@@ -153,13 +172,13 @@ impl<R: LocalSettings> Outbox<R> {
     }
 }
 
-/// Applies `edits` in turn, each made from what the ones before it left.
-fn made<R: Root>(own: &R, edits: &[LayerEdit<R>]) -> (R, Vec<Edit>) {
+/// Applies `writes` in turn over `own`, each over what the ones before it left.
+fn made<R: Root + Clone>(own: &R, writes: &[LayerWrite<R>]) -> (R, Vec<Edit>) {
     let mut document = Document::new(own);
-    let made = edits
+    let made = writes
         .iter()
-        .map(|edit| {
-            let made = edit(&document.root());
+        .map(|write| {
+            let made = write.edit();
             document.apply(&made);
             made
         })
@@ -308,7 +327,7 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
     pub(crate) fn commit(
         &mut self,
         store: &HostStateStore,
-        edits: Vec<(SettingsLayer, LayerEdit<R>)>,
+        edits: Vec<(SettingsLayer, LayerWrite<R>)>,
     ) {
         let mut contents = self.contents.clone().unwrap_or_default();
         let mut applied = self.applied.clone().unwrap_or_default();

@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::rc::Rc;
 use std::time::Duration;
 
 use be_block::DisplaySettings;
@@ -7,7 +6,7 @@ use be_block::display_settings::{Arrangement, DisplayMode, ScreenUse};
 use be_block_content::SettingsLayer;
 use be_block_content::be_block_model::{Document, Edit};
 
-use crate::local_settings::{LayerContents, LayerEdit};
+use crate::local_settings::{LayerContents, LayerWrite};
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -236,37 +235,39 @@ impl Guard {
 pub(crate) fn written(
     layers: &LayerContents<DisplaySettings>,
     changes: &[Change],
-) -> Vec<(SettingsLayer, LayerEdit<DisplaySettings>)> {
+) -> Vec<(SettingsLayer, LayerWrite<DisplaySettings>)> {
     let mut layers = layers.clone();
     changes
         .iter()
         .map(|change| {
-            let (layer, edit): (_, LayerEdit<DisplaySettings>) = match change.clone() {
+            let this_device = layers.own(SettingsLayer::ThisDevice);
+            let (layer, edit): (_, Box<dyn Fn(&DisplaySettings) -> Edit>) = match change.clone() {
                 Change::Mode(change) => {
                     let setting = DisplaySettings::mode_setting(&change.id);
                     let layer = match change.here {
                         true => SettingsLayer::ThisDevice,
-                        false => setting.layer(&layers.own(SettingsLayer::ThisDevice)),
+                        false => setting.layer(&this_device),
                     };
-                    (layer, Rc::new(move |own| setting.set(own, change.mode)))
+                    (layer, Box::new(move |own| setting.set(own, change.mode)))
                 }
                 Change::Use { id, used } => {
                     let setting = DisplaySettings::used_setting(&id);
-                    let layer = setting.layer(&layers.own(SettingsLayer::ThisDevice));
-                    (layer, Rc::new(move |own| setting.set(own, used.clone())))
+                    let layer = setting.layer(&this_device);
+                    (layer, Box::new(move |own| setting.set(own, used.clone())))
                 }
                 Change::Arrangement(arrangement) => {
                     let setting = DisplaySettings::arrangement_setting();
-                    let layer = setting.layer(&layers.own(SettingsLayer::ThisDevice));
+                    let layer = setting.layer(&this_device);
                     (
                         layer,
-                        Rc::new(move |own| setting.set(own, arrangement.clone())),
+                        Box::new(move |own| setting.set(own, arrangement.clone())),
                     )
                 }
             };
             let own = layers.own(layer);
-            layers.set(layer, edited(&own, &[edit(&own)]));
-            (layer, edit)
+            let write = LayerWrite::editing(&own, &edit(&own));
+            layers.set(layer, write.wanted.clone());
+            (layer, write)
         })
         .collect()
 }

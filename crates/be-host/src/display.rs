@@ -5,7 +5,7 @@ use be_block::DisplaySettings;
 use be_block::display_settings::DisplayMode;
 use be_block_content::SettingsLayer;
 
-use crate::local_settings::{LayerContents, LayerEdit, LocalSettings};
+use crate::local_settings::{LayerContents, LayerWrite, LocalSettings};
 use be_host_base::host_state::{HostStateError, HostStateStore};
 
 mod guard;
@@ -71,14 +71,14 @@ pub(crate) fn boot(store: &HostStateStore) {
 pub(crate) fn keep(
     store: &HostStateStore,
     layers: &LayerContents<DisplaySettings>,
-) -> Vec<(SettingsLayer, LayerEdit<DisplaySettings>)> {
+) -> Vec<(SettingsLayer, LayerWrite<DisplaySettings>)> {
     settle(store, layers, Guard::keep)
 }
 
 pub(crate) fn revert(
     store: &HostStateStore,
     layers: &LayerContents<DisplaySettings>,
-) -> Vec<(SettingsLayer, LayerEdit<DisplaySettings>)> {
+) -> Vec<(SettingsLayer, LayerWrite<DisplaySettings>)> {
     settle(store, layers, Guard::revert)
 }
 
@@ -86,7 +86,7 @@ fn settle(
     store: &HostStateStore,
     layers: &LayerContents<DisplaySettings>,
     answer: impl FnOnce(&mut Guard) -> Vec<Change>,
-) -> Vec<(SettingsLayer, LayerEdit<DisplaySettings>)> {
+) -> Vec<(SettingsLayer, LayerWrite<DisplaySettings>)> {
     let (changes, applied, tried) = GUARD.with(|guard| {
         let mut guard = guard.borrow_mut();
         let changes = answer(&mut guard);

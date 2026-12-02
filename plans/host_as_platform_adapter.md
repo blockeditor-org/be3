@@ -3495,7 +3495,23 @@ Each step lands on its own.
            receiver, which opens a push with no stack running, is 5i's.
        - 5f5d. The settings the host applies itself (input, displays, the theme; `SettingsSync`)
          cross as `be3:stack` watches of the settings the stack holds, which the root hands to
-         the host to apply, and what the host kept or reverted goes back as edits.
+         the host to apply, and what the host kept or reverted goes back as edits. In slices:
+         - 5f5d1. Built: a write the host makes of a layer is data, `LayerWrite { base, wanted }`
+           (the layer's content it was worked out against and the content wanted), written as
+           `base.changes_to(wanted)` over whatever the layer holds, in place of a closure made
+           again from the layer each time; the display guard's keep and revert and
+           `cycle_theme` make them. So that a field written beside another stays, a screen's
+           and a pointer's settings are a map apiece (`DisplaySettings::screen_modes` and the
+           rest, `InputSettings::pointer_speeds` and the rest), since a map entry is written
+           whole; plans/deferred/backlog.md has the general fix.
+         - 5f5d2. Holding the layer blocks, layering them and the outbox of writes move to the
+           stack side (be-host-core), be-host keeping only applying and the last value applied
+           in `host_state`, which the seat reads before anyone signs in.
+         - 5f5d3. `be3:stack` serves the held settings (each layer's content and the layered
+           value, a block's document encoding, by kind) and takes the host's writes, the
+           instance answering them; the host names the layer blocks (`hold-settings`) until
+           `RootSettings` moves to the stack with the sessions and profiles, which 5g does, so
+           5g removes `hold-settings`.
    - 5g. The root spawns the stack: be-root spawns `be-host-stack-instance` at start with its grants and talks
      `be3:stack` to it, telling it of each instance that stopped (`let-go`); `be3:root` loses the
      calls `be3:stack` took; be-host under `--root` runs
