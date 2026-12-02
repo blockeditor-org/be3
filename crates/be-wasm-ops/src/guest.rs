@@ -1,7 +1,7 @@
 use std::{
     any::Any,
     cell::{Cell, RefCell},
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     future::Future,
     marker::PhantomData,
     pin::Pin,
@@ -55,7 +55,41 @@ enum Serving {
     },
 }
 
-struct ReadyQueue(Mutex<VecDeque<u64>>);
+/// The tasks woken and not yet polled, in the order they were woken, each once: a task woken
+/// again before it is polled is polled once for both, as a future polled once sees all that
+/// readied it. Queued again for every wake, a task that leaves its waker with several things
+/// it waits on (`Embedded::frame`'s apps each keep it) would be polled once per waker, and each
+/// poll could leave it with more of them, so the polls a step makes would multiply.
+#[derive(Default)]
+struct ReadyQueue(Mutex<Ready>);
+
+#[derive(Default)]
+struct Ready {
+    order: VecDeque<u64>,
+    queued: BTreeSet<u64>,
+}
+
+impl ReadyQueue {
+    fn push(&self, task: u64) {
+        let mut ready = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if ready.queued.insert(task) {
+            ready.order.push_back(task);
+        }
+    }
+
+    fn pop(&self) -> Option<u64> {
+        let mut ready = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let task = ready.order.pop_front()?;
+        ready.queued.remove(&task);
+        Some(task)
+    }
+}
 
 struct TaskWaker {
     task: u64,
@@ -68,11 +102,7 @@ impl Wake for TaskWaker {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        self.ready
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push_back(self.task);
+        self.ready.push(self.task);
     }
 }
 
@@ -82,6 +112,9 @@ struct Inner {
     serving: RefCell<BTreeMap<OpId, Serving>>,
     resources: RefCell<BTreeMap<OpId, Rc<dyn Any>>>,
     tasks: RefCell<BTreeMap<u64, Option<LocalFuture<()>>>>,
+    /// Each task's one waker, so a future can tell it is the waker it already keeps
+    /// (`Waker::will_wake`) and keeps one per task rather than one per poll.
+    wakers: RefCell<BTreeMap<u64, Waker>>,
     next_task: Cell<u64>,
     ready: Arc<ReadyQueue>,
     parent: Cell<Option<OpId>>,
@@ -136,7 +169,8 @@ impl Executor {
                 resources: RefCell::new(BTreeMap::new()),
                 tasks: RefCell::new(BTreeMap::new()),
                 next_task: Cell::new(0),
-                ready: Arc::new(ReadyQueue(Mutex::new(VecDeque::new()))),
+                wakers: RefCell::new(BTreeMap::new()),
+                ready: Arc::new(ReadyQueue::default()),
                 parent: Cell::new(None),
                 request: Cell::new(None),
                 dispatch: RefCell::new(Some(dispatch)),
@@ -207,12 +241,7 @@ impl Inner {
                 self.handle(event);
                 continue;
             }
-            let task = self
-                .ready
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .pop_front();
+            let task = self.ready.pop();
             match task {
                 Some(task) => self.poll(task),
                 None => return,
@@ -285,6 +314,7 @@ impl Inner {
                 match serving {
                     Some(Serving::Task(task)) => {
                         let future = self.tasks.borrow_mut().remove(&task);
+                        self.wakers.borrow_mut().remove(&task);
                         drop(future);
                         self.connection
                             .borrow_mut()
@@ -325,22 +355,34 @@ impl Inner {
         let task = self.next_task.get() + 1;
         self.next_task.set(task);
         self.tasks.borrow_mut().insert(task, Some(future));
-        self.ready
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push_back(task);
+        self.ready.push(task);
         task
     }
 
+    /// The one waker of `task`, made the first time it is asked for.
+    fn waker(&self, task: u64) -> Waker {
+        self.wakers
+            .borrow_mut()
+            .entry(task)
+            .or_insert_with(|| {
+                Waker::from(Arc::new(TaskWaker {
+                    task,
+                    ready: Arc::clone(&self.ready),
+                }))
+            })
+            .clone()
+    }
+
+    /// Polls `future` as the task `task` it becomes if it is still pending (`spawn` gives it
+    /// that number next), so what it keeps of its waker wakes that task.
     fn poll_now<T>(&self, task: u64, future: &mut LocalFuture<T>) -> Poll<T> {
-        let waker = Waker::from(Arc::new(TaskWaker {
-            task,
-            ready: Arc::clone(&self.ready),
-        }));
+        let waker = self.waker(task);
         let parent = self.parent.replace(None);
         let polled = future.as_mut().poll(&mut Context::from_waker(&waker));
         self.parent.set(parent);
+        if polled.is_ready() {
+            self.wakers.borrow_mut().remove(&task);
+        }
         polled
     }
 
@@ -353,10 +395,7 @@ impl Inner {
         else {
             return;
         };
-        let waker = Waker::from(Arc::new(TaskWaker {
-            task,
-            ready: Arc::clone(&self.ready),
-        }));
+        let waker = self.waker(task);
         let mut context = Context::from_waker(&waker);
         let parent = self.parent.replace(None);
         let polled = future.as_mut().poll(&mut context);
@@ -364,6 +403,7 @@ impl Inner {
         match polled {
             Poll::Ready(()) => {
                 self.tasks.borrow_mut().remove(&task);
+                self.wakers.borrow_mut().remove(&task);
             }
             Poll::Pending => {
                 let mut tasks = self.tasks.borrow_mut();
