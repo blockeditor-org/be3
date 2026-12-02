@@ -203,7 +203,7 @@ mod real {
 
     pub(super) fn sleep_until(at: Duration) -> Sleep {
         let until = origin().saturating_add(u64::try_from(at.as_nanos()).unwrap_or(u64::MAX));
-        let slept = be_wasm_capabilities_api::guest::timers::sleep_until(until);
+        let slept = be_wasm_capabilities_api::timers::guest::sleep_until(until);
         // A sleep its host refused (no timers were granted) never fires, rather than firing at
         // once and having whoever waits on it spin; it says so once.
         Box::pin(async move {

@@ -5,10 +5,7 @@
 
 use std::{future::Future, rc::Rc};
 
-use be_wasm_capabilities_api::{
-    guest::net,
-    net::{Failure, Header, Request},
-};
+use be_wasm_capabilities_api::net::{Failure, Header, Request, guest as net};
 
 use super::Frame;
 
@@ -96,6 +93,10 @@ pub(crate) async fn request(
         Failure::TooLarge => Error::TooLarge { limit },
         Failure::Invalid(why) => Error::Invalid(why),
         Failure::Failed(why) => Error::Failed(why),
+        Failure::Other(failure) => Error::Failed(format!(
+            "the host failed in a way this build does not know ({})",
+            failure.id
+        )),
     })?;
     if (200..300).contains(&answered.status) {
         return Ok(answered.body);
@@ -172,5 +173,9 @@ fn describe(failure: &Failure) -> String {
     match failure {
         Failure::TooLarge => "the answer was too large".to_owned(),
         Failure::Invalid(why) | Failure::Failed(why) => why.clone(),
+        Failure::Other(failure) => format!(
+            "the host failed in a way this build does not know ({})",
+            failure.id
+        ),
     }
 }

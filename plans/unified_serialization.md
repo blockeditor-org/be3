@@ -195,6 +195,16 @@ became permanent at the first freeze is done, the rest is below.
      description;
    - **shared ids in one place**, as `be3:shared` is.
 
+   Built so far: `Result` in be-wasm-schema, be-wasm-ops' `wire::Schema` encoding (a value's
+   be-wasm-schema bytes inside today's postcard frames), and `#[interface]` (be-wasm-interface,
+   re-exported as `be_wasm_ops::interface`) on a module: its traits are the interface's
+   functions and `#[resource]` traits its resources, and it generates `guest`, `embed::Call`,
+   `METHODS` and each method's arguments as a `Schema` struct. Method ids are
+   `interface << 16 | member`, both from the lockfile (`interfaces`, `interface <name>`, and an
+   entry per arguments' struct). Converted: be-wasm-capabilities-api (`net`, `timers`). Still to
+   build: exports, `Future<T>`, worlds, `#[since]` and `#[unstable]`, and a descriptor of each
+   interface recorded for other languages.
+
    And what the bindgen does today: latest-value `*-watch`es, a dropped `Reply` answering
    `Unanswered`, one `Complete` per op, children canceled with their parent, and `secret`
    arguments zeroed once decoded, including what `Unknown` and `Kept` copy of them, and the

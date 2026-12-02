@@ -1,16 +1,93 @@
 //! The capabilities a spawner grants a sandbox instance (plans/host_as_platform_adapter.md, step
-//! 5a): the WIT world `be3:capabilities/granted` and the Rust generated from it, which a guest
-//! calls through `guest::net` and `guest::timers` and its host answers from `embed::net::Call` and
-//! `embed::timers::Call` (be_wasm_host::sandbox natively), at the instance's own end of its
+//! 5a), defined in Rust (`#[interface]`, plans/unified_serialization.md step 4): a guest calls
+//! them through `net::guest` and `timers::guest`, and its host answers from `net::embed::Call` and
+//! `timers::embed::Call` (be_wasm_host::sandbox natively), at the instance's own end of its
 //! channel. Files and randomness are WASI's, a preopened directory and `random_get`.
 
 pub use be_wasm_ops as ops;
 
-be_wasm_ops_bindgen::generate!({
-    path: "wit",
-    world: "granted",
-    deps: ["../be-wasm-ops/wit"],
-});
+/// The network an instance its spawner granted `net` reaches (plans/host_as_platform_adapter.md,
+/// step 5a). The host answers it at the instance's own end of its channel, never through its
+/// spawner. Natively any header may be sent (a proxy's credential among them); the browser sends
+/// only those a page may.
+#[be_wasm_ops::interface(package = "be3:capabilities")]
+pub mod net {
+    use be_wasm_schema::{Schema, UnknownVariant};
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Header {
+        pub name: String,
+        pub value: String,
+    }
+
+    /// An HTTP request (`https:`, or `http:` to a loopback host), its answer read whole.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Request {
+        pub method: String,
+        pub url: String,
+        pub headers: Vec<Header>,
+        pub body: Vec<u8>,
+        /// The most bytes of the answer's body read: a longer answer fails as `TooLarge`.
+        pub limit: u64,
+        /// Whether a browser sends its cookies for the URL's origin with it; ignored elsewhere,
+        /// where there are none.
+        pub cookies: bool,
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Response {
+        pub status: u16,
+        pub headers: Vec<Header>,
+        pub body: Vec<u8>,
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub enum Failure {
+        /// The answer's body was longer than the request's limit.
+        TooLarge,
+        /// The URL or a header cannot be sent.
+        Invalid(String),
+        /// The server could not be reached or stopped answering.
+        Failed(String),
+        /// A failure a later build gave, which this one does not know.
+        #[schema(unknown)]
+        Other(UnknownVariant),
+    }
+
+    pub trait Net {
+        async fn fetch(request: Request) -> Result<Response, Failure>;
+    }
+
+    /// A WebSocket, carrying binary messages. Dropping it closes it.
+    #[resource]
+    pub trait Socket {
+        /// Opens a WebSocket to `url` (`wss:`, or `ws:` to a loopback host), sending `headers`
+        /// with its handshake. Whether it opened is `opened`'s.
+        #[constructor]
+        fn new(url: String, headers: Vec<Header>);
+        /// Answered once it opened, or why it could not.
+        async fn opened(&self) -> Result<(), String>;
+        /// Sends one binary message, answered once it is handed to the connection.
+        async fn send(&self, message: Vec<u8>) -> Result<(), String>;
+        /// The next binary message, none once the socket closed, or why it failed. Pings are
+        /// answered by the host.
+        async fn next(&self) -> Result<Option<Vec<u8>>, String>;
+    }
+}
+
+/// Sleeping, for an instance its spawner granted `timers`.
+#[be_wasm_ops::interface(package = "be3:capabilities")]
+pub mod timers {
+    pub trait Timers {
+        /// Answered once the host's monotonic clock, the one WASI's monotonic clock reads to the
+        /// instance, reaches `at` nanoseconds: at once if it already has.
+        async fn sleep_until(at: u64);
+    }
+}
 
 /// What a host implements to serve `net` to the instances it grants it (be_wasm_host's
 /// capabilities natively, which answers the calls and hands this the work).

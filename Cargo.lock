@@ -3422,8 +3422,7 @@ name = "be-wasm-capabilities-api"
 version = "0.1.0"
 dependencies = [
  "be-wasm-ops",
- "be-wasm-ops-bindgen",
- "serde",
+ "be-wasm-schema",
 ]
 
 [[package]]
