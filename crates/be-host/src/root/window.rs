@@ -10,6 +10,7 @@ use std::{
 use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPicture};
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_sdk_api::HostWindowId;
+use be_wasm_host::PresentedTexture;
 use be_wasm_root_host::Root;
 use beui::native::painting::{Painting, Paints, Pixels};
 use beui::native::texture_quad::{Pipelines, Quad, Quads};
@@ -106,12 +107,12 @@ impl Surfaces {
         {
             let shown = match layer.surface {
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
-                    root.surface(instance, surface)
-                        .map(|shown| Shown::Texture(shown.generation, shown.texture.clone()))
+                    root.surface(instance, surface).cloned().map(Shown::Texture)
                 }
                 Surface::Root(surface) => root
                     .own_surface(surface)
-                    .map(|shown| Shown::Texture(shown.generation, shown.texture.clone())),
+                    .cloned()
+                    .map(Shown::Texture),
                 // A program window the root placed, which the desktop host configures to its
                 // layer's size (its pixels are the window's logical pixels) and draws once it
                 // drew something (`DesktopHost::picture`).
@@ -137,9 +138,10 @@ impl Surfaces {
             Host::place_windows(&placed);
         }
         // Where the frame changed what the window shows: each layer whose place or texture
-        // changed, where it was and where it is. The same layers in the same order are redrawn
-        // there alone, so an app's frame recomposites its own layer and not the whole window.
-        let damage = changed_area(&self.drawn.borrow(), &layers, Shown::same);
+        // changed, where it was and where it is, and of a texture presented again in its place
+        // what that present changed. The same layers in the same order are redrawn there alone,
+        // so an app's frame recomposites what it drew of its own layer and not the whole window.
+        let damage = changed_area(&self.drawn.borrow(), &layers, Shown::change);
         if damage.as_ref().is_some_and(beui::native::Region::is_empty) {
             return;
         }
@@ -160,13 +162,22 @@ impl Surfaces {
     }
 }
 
+/// How what a layer shows changed since it was drawn (`Shown::change`).
+pub(crate) enum Change {
+    Nothing,
+    /// These parts of its surface, in its pixels.
+    Parts(Vec<beui::Rect>),
+    Whole,
+}
+
 /// Where showing `layers` in place of `drawn` changes the window, in its points: each layer
-/// whose place or what it shows (`same`) changed, where it was and where it is. None when the
-/// layers are not the same ones in the same order, which redraws the whole window.
+/// that moved, where it was and where it is, and of each in its place what `change` says it
+/// shows anew. None when the layers are not the same ones in the same order, which redraws the
+/// whole window.
 pub(crate) fn changed_area<T>(
     drawn: &[(Layer, T)],
     layers: &[(Layer, T)],
-    same: impl Fn(&T, &T) -> bool,
+    change: impl Fn(&T, &T) -> Change,
 ) -> Option<beui::native::Region> {
     let same_stack = layers.len() == drawn.len()
         && layers
@@ -174,13 +185,27 @@ pub(crate) fn changed_area<T>(
             .zip(drawn)
             .all(|((layer, _), (was, _))| layer.id == was.id);
     same_stack.then(|| {
-        layers
-            .iter()
-            .zip(drawn)
-            .filter(|((layer, shown), (was, drawn))| !(layer == was && same(shown, drawn)))
-            .fold(beui::native::Region::NOTHING, |damage, ((layer, _), (was, _))| {
-                damage.union(layer.bounds().into()).union(was.bounds().into())
-            })
+        layers.iter().zip(drawn).fold(
+            beui::native::Region::NOTHING,
+            |damage, ((layer, shown), (was, drawn))| {
+                if layer != was {
+                    return damage
+                        .union(layer.bounds().into())
+                        .union(was.bounds().into());
+                }
+                match change(shown, drawn) {
+                    Change::Nothing => damage,
+                    Change::Whole => damage.union(layer.bounds().into()),
+                    Change::Parts(parts) => parts.into_iter().fold(damage, |damage, part| {
+                        let part = part.intersect(layer.clip);
+                        match part.is_positive() {
+                            true => damage.union(layer.to_window(part).into()),
+                            false => damage,
+                        }
+                    }),
+                }
+            },
+        )
     })
 }
 
@@ -209,22 +234,39 @@ pub(super) fn start(app: &str, setup: &beui::native::Setup) -> Result<Root, Stri
     Ok(root)
 }
 
-/// What a layer of the root's frame shows: a texture the root or an app drew, with its
-/// generation, or a program window's picture.
+/// What a layer of the root's frame shows: what the root or an app presented, or a program
+/// window's picture.
 #[derive(Clone)]
 enum Shown {
-    Texture(u64, wgpu::Texture),
+    Texture(PresentedTexture),
     Window(WindowPicture),
 }
 
 impl Shown {
-    /// Whether it shows what `other` showed: the same generation of a texture, or the same
-    /// picture of a window.
-    fn same(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Texture(generation, _), Self::Texture(was, _)) => generation == was,
-            (Self::Window(picture), Self::Window(was)) => picture.same(was),
-            _ => false,
+    /// What it shows anew since `was`: nothing for the same present or picture, what a present
+    /// changed of the one drawn just before it, and all of it otherwise. Presents are told apart
+    /// by their serials, not their textures, since a surface alternates between two.
+    fn change(&self, was: &Self) -> Change {
+        match (self, was) {
+            (Self::Texture(now), Self::Texture(was)) if now.serial == was.serial => Change::Nothing,
+            (Self::Texture(now), Self::Texture(was)) if now.previous == Some(was.serial) => {
+                match &now.changed {
+                    Some(rects) => Change::Parts(
+                        rects
+                            .iter()
+                            .map(|rect| {
+                                beui::Rect::from_min_size(
+                                    beui::pos2(rect.x as f32, rect.y as f32),
+                                    beui::vec2(rect.width as f32, rect.height as f32),
+                                )
+                            })
+                            .collect(),
+                    ),
+                    None => Change::Whole,
+                }
+            }
+            (Self::Window(picture), Self::Window(was)) if picture.same(was) => Change::Nothing,
+            _ => Change::Whole,
         }
     }
 }
@@ -370,7 +412,7 @@ impl Draw for ShownLayers {
         let mut bound = Vec::new();
         for (layer, shown) in self.layers.borrow().iter() {
             match shown {
-                Shown::Texture(_, texture) => {
+                Shown::Texture(PresentedTexture { texture, .. }) => {
                     // The root names the layer at the size its surface painted, which the
                     // texture holds at its top left and may be larger than.
                     let held = Layer {

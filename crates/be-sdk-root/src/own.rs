@@ -65,9 +65,22 @@ impl OwnSurface {
         host::age(&self.surface)
     }
 
-    /// Shows what was drawn into the texture `acquire` gave.
-    pub fn present(&self) {
-        host::present(&self.surface);
+    /// Shows what was drawn into the texture `acquire` gave. `changed` is what of the surface
+    /// differs from what its last present showed, as `[x, y, width, height]` in its pixels, or
+    /// None for all of it: its host redraws only that much of where it shows it.
+    pub fn present(&self, changed: Option<&[[u32; 4]]>) {
+        let changed = changed.map(|rects| {
+            rects
+                .iter()
+                .map(|&[x, y, width, height]| be_wasm_gpu_abi::host::CanvasRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                })
+                .collect::<Vec<_>>()
+        });
+        host::present(&self.surface, &changed);
     }
 
     /// Fills the whole surface with `rgba`, sRGB-encoded as an app's screens hold their pixels,
@@ -99,7 +112,7 @@ impl OwnSurface {
         drop(pass);
         let commands = encoder.finish(&None);
         device.queue().submit(&[&commands]);
-        self.present();
+        self.present(None);
         Ok(())
     }
 

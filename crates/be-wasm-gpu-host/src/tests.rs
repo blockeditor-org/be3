@@ -101,6 +101,7 @@ mod a_map_cut_short_settles_failed_once_and_never_settles_a_later_one;
 mod a_mapped_range_is_read_raw_and_only_while_mapped;
 mod a_new_instances_surfaces_never_share_a_generation_with_an_old_ones;
 mod a_pass_that_cannot_begin_raises_once_at_its_encoders_finish;
+mod a_present_names_the_one_before_it_and_what_it_changed;
 mod a_rejected_shader_module_is_kept_and_says_why;
 mod a_render_bundle_that_fails_validation_is_reported_not_panicked;
 mod a_result_longer_than_its_room_waits_to_be_taken;
@@ -415,10 +416,13 @@ mod looking {
             ..Default::default()
         });
         gpu.queue().submit([encoder.finish()]);
-        gpu.present(context);
+        gpu.present(context, None);
         assert_eq!(gpu.take_presented(), vec![0]);
-        let (texture, _) = gpu.presented_surface(0).expect("the canvas was presented");
-        let texture = texture.clone();
+        let texture = gpu
+            .presented_surface(0)
+            .expect("the canvas was presented")
+            .texture
+            .clone();
         let readable = gpu.device().create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: 256 * u64::from(texture.height()),

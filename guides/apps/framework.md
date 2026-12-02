@@ -46,8 +46,12 @@ calls to it as `ShownView`s: input, `frame(&[ShownView])` (one call frames
 every shown view, so a view just asked for is drawn in that call), and
 `paint` into a `PaintTarget`. A surface's age says how many presents ago it
 was last painted; at age 0 the core cleared it and the handler paints
-everything, otherwise only what changed. `paint` returns the rectangles it
-drew so the host redraws only those.
+everything, otherwise only what changed. The texture may be larger than the
+canvas (`PaintTarget::texture`): the handler lays out and paints the canvas
+(`width`, `height`) at its top left. `paint` returns the rectangles it drew,
+which the core reports as the frame's damage and passes to be3:gpu's
+`present` as what changed, so a host redraws only those of where it shows
+the surface (be-host's root window, `root::window::changed_area`).
 
 A `Frame` carries what changed, when to draw again, the reports the host is
 told, `asks` about windows, and `WindowRequests` (cursor, pointer lock, IME

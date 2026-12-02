@@ -27,7 +27,7 @@
   (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-queue.submit" (func $submit (param i32 i32 i32)))
   (import "be3:gpu/host@0.1.0" "surface" (func $surface (param i32) (result i32)))
   (import "be3:gpu/host@0.1.0" "resize" (func $resize (param i32 i32 i32)))
-  (import "be3:gpu/host@0.1.0" "present" (func $present (param i32)))
+  (import "be3:gpu/host@0.1.0" "present" (func $present (param i32 i32 i32)))
   (import "be3_host" "host_send" (func $send (param i32 i32)))
 
   (memory (export "memory") 1)
@@ -98,7 +98,7 @@
     (call $end (local.get $pass))
     (i32.store (i32.const 128) (call $expect (call $finish (local.get $encoder) (i32.const 16) (i32.const 1))))
     (call $submit (global.get $queue) (i32.const 128) (i32.const 1))
-    (call $present (global.get $context))
+    (call $present (global.get $context) (i32.const 16) (i32.const 1))
     (global.set $painted (i32.const 1))
     (call $send (i32.const 112) (i32.const 1)))
 

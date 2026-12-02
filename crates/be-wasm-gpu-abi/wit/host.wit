@@ -16,9 +16,18 @@ interface host {
     /// larger, and a resize within them may keep them: the app draws the
     /// canvas's part, at its size, and the host shows that part.
     resize: func(context: borrow<gpu-canvas-context>, width: u32, height: u32);
+    /// A part of a canvas, in its pixels from its top left.
+    record canvas-rect {
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    }
     /// Shows what was drawn into the context's current texture and ends the
-    /// frame: the next `get-current-texture` starts another.
-    present: func(context: borrow<gpu-canvas-context>);
+    /// frame: the next `get-current-texture` starts another. `changed` is
+    /// what of the canvas differs from what the last present showed, or none
+    /// for all of it: a host redraws only that much of where it shows it.
+    present: func(context: borrow<gpu-canvas-context>, changed: option<list<canvas-rect>>);
     /// How many presents ago the current texture was last drawn: 0 when it
     /// never was, and has to be drawn whole.
     age: func(context: borrow<gpu-canvas-context>) -> u32;

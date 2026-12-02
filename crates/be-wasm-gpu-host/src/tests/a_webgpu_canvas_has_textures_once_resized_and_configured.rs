@@ -47,7 +47,7 @@ fn a_webgpu_canvas_has_textures_once_resized_and_configured() {
         "of the same texture until the frame is presented"
     );
     assert_eq!(gpu.age(context), 0);
-    gpu.present(context);
+    gpu.present(context, None);
     assert_eq!(gpu.take_presented(), vec![7]);
     let next = gpu.gpu_canvas_context_get_current_texture(context);
     assert_ne!(

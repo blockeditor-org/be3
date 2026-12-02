@@ -11,7 +11,7 @@ fn a_surface_reports_how_many_presents_ago_its_texture_was_drawn() {
         gpu.resize(context, width, 8);
         gpu.gpu_canvas_context_get_current_texture(context);
         ages.push(gpu.age(context));
-        gpu.present(context);
+        gpu.present(context, None);
     }
     assert_eq!(
         ages,

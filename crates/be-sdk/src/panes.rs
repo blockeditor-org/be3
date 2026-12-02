@@ -158,11 +158,15 @@ impl Panes {
                 age,
             };
             let drawn = session.paint(placement.view, &target);
-            be_wasm_gpu_guest::present_surface(placement.surface);
             let drawn = match age {
                 0 => target.whole(),
                 _ => drawn,
             };
+            let changed: Vec<[u32; 4]> = drawn
+                .iter()
+                .map(|rect| [rect.x, rect.y, rect.width, rect.height])
+                .collect();
+            be_wasm_gpu_guest::present_surface(placement.surface, Some(&changed));
             damage.extend(drawn.into_iter().map(|rect: SurfaceRect| ScreenDamage {
                 screen: placement.screen,
                 rect,

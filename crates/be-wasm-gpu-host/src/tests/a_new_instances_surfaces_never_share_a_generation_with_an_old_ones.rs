@@ -8,7 +8,7 @@ fn a_new_instances_surfaces_never_share_a_generation_with_an_old_ones() {
         let context = canvas(gpu, device, 0, (320, 200), Vec::new());
         let first = Gpu::surface(gpu, 0).expect("the surface has a texture").1;
         gpu.gpu_canvas_context_get_current_texture(context);
-        gpu.present(context);
+        gpu.present(context, None);
         let second = Gpu::surface(gpu, 0).expect("the surface has a texture").1;
         [first, second]
     };
