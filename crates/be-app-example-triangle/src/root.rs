@@ -33,6 +33,9 @@ pub(crate) struct TriangleViews {
     /// What input each view heard, which tints its background (`Heard::tint`), so a host's
     /// test sees its input reach the triangle.
     heard: HashMap<ViewRef, Heard>,
+    /// Its host, which a view that loses the keyboard asks to paste: a host's test sees the
+    /// paste of an editor without the keyboard refused.
+    host: EditorHost,
 }
 
 /// What input a view heard: a key, a pointer's press, a touch.
@@ -69,7 +72,10 @@ impl Instance for Triangle {
 
     fn open_view(&mut self, _view: View) {
         if !self.host.handles_views() {
-            self.host.handle_views(Box::new(TriangleViews::default()));
+            self.host.handle_views(Box::new(TriangleViews {
+                host: self.host.clone(),
+                ..TriangleViews::default()
+            }));
         }
     }
 }
@@ -82,6 +88,9 @@ impl ViewHandler for TriangleViews {
             Input::Key(_) => heard.key = true,
             Input::PointerButton { pressed: true, .. } => heard.press = true,
             Input::Touch { .. } => heard.touch = true,
+            // Asked once the keyboard went elsewhere, which its host must refuse: the clipboard
+            // is read only for the editor that has the keyboard.
+            Input::Focus(false) => self.host.request_paste(),
             _ => {}
         }
         if *heard != before {
