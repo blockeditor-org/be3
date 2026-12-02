@@ -1089,16 +1089,26 @@ interface host {
     /// does any preview's picture), or with none kept.
     thumbnail: async func(placer: u64, block: block-id, image: u64) -> thumbnail-answer;
 
-    /// Keeps what the surface `surface` of the root's `instance` shows in the
-    /// `width` by `height` pixels at its top left where it was painted (a
-    /// surface may be larger), the
-    /// preview view of the editor of `app` drawn of the block `block` from
-    /// `source` (as `thumbnail` answered before the drawing began) with
-    /// nothing left to load, as the block's thumbnail: shared with its other
-    /// readers where this account may edit it. Answers the picture, offered
-    /// to the root's `placer` instance as `image`, which the preview shows
-    /// from then on with no editor open; or why it could not be read.
-    keep-thumbnail: async func(placer: u64, instance: u64, surface: u32, width: u32, height: u32, block: block-id, app: string, source: list<u8>, image: u64) -> result<kept-thumbnail, string>;
+    /// Keeps as the block `block`'s thumbnail the preview view the editor of
+    /// `app` painted of it from `source` (as `thumbnail` answered before the
+    /// drawing began), with nothing left to load: the `width` by `height`
+    /// pixels at the top left of the surface `surface` of the root's
+    /// `instance`, which may be larger than its painting. A painting larger
+    /// than a thumbnail is refused. It is shared with the block's other
+    /// readers where this account may edit it. Answers the picture, offered to
+    /// the root's `placer` instance as `image`, which the preview shows from
+    /// then on with no editor open, or why it was not kept.
+    keep-thumbnail: async func(
+        placer: u64,
+        instance: u64,
+        surface: u32,
+        width: u32,
+        height: u32,
+        block: block-id,
+        app: string,
+        source: list<u8>,
+        image: u64,
+    ) -> result<kept-thumbnail, string>;
 
     /// A block quick open offers, as be-host's own palette offers it.
     record openable-block {
