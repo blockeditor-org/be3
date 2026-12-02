@@ -1,12 +1,9 @@
-use std::{
-    cell::{Cell, RefCell},
-    collections::HashMap,
-};
+use std::cell::{Cell, RefCell};
 
 use be_sdk_beui::beui::datetime::DateTime;
 use be_sdk_beui::beui::{NodeId, dock::TabId, reactive::*, styled::*};
 use be_sdk_beui::{ChildTarget, Editor, Pushed, answer};
-use be_sdk_beui::{Revision, RevisionPreview};
+use be_sdk_beui::{Revision, RevisionPreview, RevisionsPage};
 use uuid::Uuid;
 
 use be_sdk_shell::{TabItem, Workspace};
@@ -20,18 +17,36 @@ struct Selected {
     time: i64,
 }
 
-/// The revisions listed, with the block they are of.
-type Listed = Option<(Uuid, Vec<Revision>)>;
+/// A page of revisions as the host sent it, with the block it is of and the `since` it was
+/// asked with.
+type Listed = Option<(Uuid, Option<u64>, RevisionsPage)>;
+
+/// The order the host lists revisions in: newest first, then the current one, then by commit.
+fn listed_order(revision: &Revision) -> (std::cmp::Reverse<i64>, bool, std::cmp::Reverse<[u8; 32]>) {
+    (
+        std::cmp::Reverse(revision.time),
+        !revision.current,
+        std::cmp::Reverse(revision.commit),
+    )
+}
 
 #[derive(Clone, Copy)]
 pub(crate) struct RevisionHistory {
     editor: Editor,
     target: Signal<Option<TabItem>>,
     /// The target's revisions as the host lists them, again whenever its head moves: `None`
-    /// while there is no target. It keeps the last listing while it lists again.
+    /// while there is no target. Asked after the last page taken of the same block, the host
+    /// sends only what changed.
     listing: AsyncMemo<Listed>,
-    /// The last listing that arrived, kept while a later one fails for the same block.
-    listed: Memo<Listed>,
+    /// The revisions of `shown`, one item each, kept while the next listing loads and while a
+    /// later one fails for the same block: a page writes only the rows it changes.
+    rows: KeyedStore<[u8; 32], Revision>,
+    /// `rows`' keys in the order the host lists them.
+    order: ReadSignal<Vec<[u8; 32]>>,
+    /// The block `rows` are of.
+    shown: Signal<Option<Uuid>>,
+    /// The commit of the revision previewed, which only its row and the one before it hear.
+    previewed: Selector<Option<[u8; 32]>>,
     selected: Signal<Option<Selected>>,
     busy: Signal<bool>,
     confirm: Signal<bool>,
@@ -42,6 +57,9 @@ pub(crate) struct RevisionHistory {
 #[derive(Default)]
 struct Requests {
     generation: Cell<u64>,
+    /// The block and sequence of the last page `rows` took, which the next listing of the
+    /// block is asked after.
+    taken: Cell<Option<(Uuid, u64)>>,
     /// The preview of the selected revision, closed when dropped.
     preview: RefCell<Option<RevisionPreview>>,
 }
@@ -63,49 +81,97 @@ impl RevisionHistory {
                 .map(|item| (item.id, host.history(item.id).head))
         });
         let host = editor.host();
+        let state = store(Requests::default());
         let listing = create_async_memo(move || {
-            let asked = head
-                .get()
-                .map(|(block, _)| (block, host.list_revisions(block)));
+            let asked = head.get().map(|(block, _)| {
+                let since = state
+                    .value()
+                    .taken
+                    .get()
+                    .filter(|(taken, _)| *taken == block)
+                    .map(|(_, sequence)| sequence);
+                (block, since, host.list_revisions(block, since))
+            });
             async move {
-                let Some((block, asked)) = asked else {
+                let Some((block, since, asked)) = asked else {
                     return Ok(None);
                 };
-                Ok(Some((block, answer(asked).await?)))
+                Ok(Some((block, since, answer(asked).await?)))
             }
         });
-        let listed = create_memo(move |last: Option<&Listed>| {
-            let shown = target.with(|target| target.as_ref().map(|item| item.id));
-            listing.with(|listing| match listing {
-                Ok(listed) => listed.clone(),
-                Err(Pending::Loading) => last.cloned().flatten(),
-                Err(Pending::Failed(_)) => last
-                    .cloned()
-                    .flatten()
-                    .filter(|(block, _)| Some(*block) == shown),
-            })
+        let rows = KeyedStore::new();
+        let order = rows.sorted_by_key(listed_order);
+        let shown = create_signal(None::<Uuid>);
+        let selected = create_signal(None::<Selected>);
+        let previewed = create_selector(move || selected.get().map(|selected| selected.commit));
+        // Each page that arrives writes what it changed into the rows.
+        create_effect(move || {
+            let behind = listing.with(|listed| {
+                untrack(|| match listed {
+                    Ok(Some((block, since, page))) => {
+                        let taken = &state.value().taken;
+                        if page.whole {
+                            rows.reconcile(
+                                page.revisions
+                                    .iter()
+                                    .map(|revision| (revision.commit, revision)),
+                            );
+                        } else if taken.get() == since.map(|since| (*block, since)) {
+                            for commit in &page.removed {
+                                rows.remove(commit);
+                            }
+                            for revision in &page.revisions {
+                                rows.set(revision.commit, *revision);
+                            }
+                        } else {
+                            // Not after what the rows hold: list it whole.
+                            taken.set(None);
+                            return true;
+                        }
+                        taken.set(Some((*block, page.sequence)));
+                        shown.set(Some(*block));
+                        false
+                    }
+                    Ok(None) => {
+                        clear(rows, shown, state);
+                        false
+                    }
+                    Err(Pending::Loading) => false,
+                    Err(Pending::Failed(_)) => {
+                        let target = target.with(|target| target.as_ref().map(|item| item.id));
+                        if shown.get() != target {
+                            clear(rows, shown, state);
+                        }
+                        false
+                    }
+                })
+            });
+            if behind {
+                untrack(|| listing.refresh());
+            }
         });
         let history = Self {
             editor,
             target,
             listing,
-            listed,
-            selected: create_signal(None),
+            rows,
+            order,
+            shown,
+            previewed,
+            selected,
             busy: create_signal(false),
             confirm: create_signal(false),
             wanted: create_signal(None),
-            state: store(Requests::default()),
+            state,
         };
         // A revision asked for before its block was listed is shown once it is.
         create_effect(move || {
             let Some((block, commit)) = history.wanted.get() else {
                 return;
             };
-            let found = listed.with(|listed| match listed {
-                Some((listed, entries)) if *listed == block => {
-                    Some(entries.iter().find(|entry| entry.commit == commit).cloned())
-                }
-                _ => None,
+            let found = (shown.get() == Some(block)).then(|| {
+                order.track();
+                rows.try_get(&commit).map(|row| row.get_untracked())
             });
             if let Some(found) = found {
                 untrack(|| {
@@ -218,6 +284,13 @@ impl RevisionHistory {
     }
 }
 
+/// Empties `rows`: no block's revisions are shown.
+fn clear(rows: KeyedStore<[u8; 32], Revision>, shown: Signal<Option<Uuid>>, state: Stored<Requests>) {
+    rows.reconcile_owned(std::iter::empty());
+    state.value().taken.set(None);
+    shown.set(None);
+}
+
 fn revision_time(time: i64) -> String {
     let seconds = time.div_euclid(1000);
     format!(
@@ -233,33 +306,11 @@ fn revision_key(commit: &[u8; 32]) -> String {
 
 #[component]
 pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistory) -> NodeId {
-    let entries = create_memo(move || {
-        history.listed.with(|listed| {
-            listed
-                .as_ref()
-                .map(|(_, entries)| entries.clone())
-                .unwrap_or_default()
-        })
-    });
-    let revisions = create_memo(move || {
-        entries.with(|entries| {
-            entries
-                .iter()
-                .map(|entry| (entry.commit, *entry))
-                .collect::<HashMap<_, _>>()
-        })
-    });
-    let keys = create_memo(move || {
-        entries.with(|entries| entries.iter().map(|entry| entry.commit).collect::<Vec<_>>())
-    });
+    let none_listed = create_memo(move || history.order.with(Vec::is_empty));
     let no_file = create_memo(move || history.target.get().is_none());
     // Whether the revisions shown are of another block than the target, or none.
-    let elsewhere = create_memo(move || {
-        history
-            .listed
-            .with(|listed| listed.as_ref().map(|(block, _)| *block))
-            != history.target.get().map(|item| item.id)
-    });
+    let elsewhere =
+        create_memo(move || history.shown.get() != history.target.get().map(|item| item.id));
     let stale = create_memo(move || history.busy.get() || elsewhere.get());
     // A failure shows until the history lists again.
     let error = create_memo(move || {
@@ -315,7 +366,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                                 !no_file.get()
                                     && !history.listing.pending()
                                     && error.with(Option::is_none)
-                                    && entries.with(Vec::is_empty)
+                                    && none_listed.get()
                             }}
                         >
                             <Text style=TextStyle::CAPTION>"No saved revisions yet."</Text>
@@ -323,11 +374,12 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                         <Show value={error}>|error: ReadSignal<String>|
                             <ListingFailed history error />
                         </Show>
-                        <ForEach value={keys}>|commit: [u8; 32]| {
-                            let label = create_memo(move || revisions.with(|entries| entries.get(&commit).map(|entry| {
+                        <ForEach value={history.order}>|commit: [u8; 32]| {
+                            let row = history.rows.get(&commit);
+                            let label = create_memo(move || row.with(|entry| {
                                 let date = revision_time(entry.time);
-                                format!("{date}{}", if history.selected.get().is_some_and(|selected| selected.commit == commit) { " · Preview" } else if entry.current { " · Current" } else { "" })
-                            }).unwrap_or_default()));
+                                format!("{date}{}", if history.previewed.is_selected(&Some(commit)) { " · Preview" } else if entry.current { " · Current" } else { "" })
+                            }));
                             view! {
                                 <Button
                                     label
@@ -335,7 +387,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                                     disabled={stale}
                                     @test_id={format!("workspace.revision.{}", revision_key(&commit))}
                                     on_click={move || {
-                                        let revision = revisions.with(|entries| entries.get(&commit).cloned());
+                                        let revision = history.rows.try_get(&commit).map(|row| row.get_untracked());
                                         if let Some(revision) = revision {
                                             history.choose(revision);
                                             if workspace.phone().get_untracked() && let Some(item) = history.target.get_untracked()

@@ -5,7 +5,7 @@ use be_sdk_test::{HostCall, Reply};
 fn listing(
     fixture: &mut Fixture,
     block: Uuid,
-) -> Option<Reply<Result<Vec<Revision>, be_sdk_beui::Failure>>> {
+) -> Option<Reply<Result<be_sdk_beui::RevisionsPage, be_sdk_beui::Failure>>> {
     fixture
         .test
         .take_requests()
@@ -15,6 +15,7 @@ fn listing(
             HostCall::ListRevisions {
                 reply,
                 block: asked,
+                ..
             } if asked == block.into_bytes() => Some(reply),
             _ => None,
         })
@@ -38,11 +39,11 @@ fn revision_history_keeps_its_list_in_place_while_a_save_reloads_it() {
     let request = listing(&mut fixture, opened).expect("the active file requests its history");
     fixture.test.answer(
         request,
-        Ok(vec![Revision {
+        Ok(whole(vec![Revision {
             commit: [1; 32],
             time: 1_800_000_000_000,
             current: true,
-        }]),
+        }])),
     );
     fixture.settle();
     fixture.show_history();
@@ -64,7 +65,7 @@ fn revision_history_keeps_its_list_in_place_while_a_save_reloads_it() {
 
     fixture.test.answer(
         request,
-        Ok(vec![
+        Ok(whole(vec![
             Revision {
                 commit: [2; 32],
                 time: 1_800_000_001_000,
@@ -75,7 +76,7 @@ fn revision_history_keeps_its_list_in_place_while_a_save_reloads_it() {
                 time: 1_800_000_000_000,
                 current: false,
             },
-        ]),
+        ])),
     );
     fixture.settle();
     assert_eq!(button(&fixture, 2), listed);

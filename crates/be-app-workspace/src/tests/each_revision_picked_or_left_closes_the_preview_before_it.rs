@@ -37,17 +37,17 @@ fn each_revision_picked_or_left_closes_the_preview_before_it() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListRevisions { reply, block } if block == opened.into_bytes() => Some(reply),
+            HostCall::ListRevisions { reply, block, .. } if block == opened.into_bytes() => Some(reply),
             _ => None,
         })
         .expect("the active file lists its history");
     fixture.test.answer(
         listing,
-        Ok(vec![
+        Ok(whole(vec![
             revision(1, false),
             revision(2, false),
             revision(3, true),
-        ]),
+        ])),
     );
     fixture.settle();
     fixture.show_history();

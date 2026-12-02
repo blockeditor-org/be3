@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 
 use be_sdk_api::{
     AccessListing, BlockAgent, BlockIdRole, EditorInstanceId, Failure, FileSave, ImportedBlock,
-    PastedBlock, SavedFile,
+    PastedBlock, Revision, RevisionsPage, SavedFile,
     embed::host_services::Call,
     ops::{OpError, OpId, Outcome, Reply, wire},
 };
@@ -112,6 +112,68 @@ impl<T, E: wire::Encode<T>> Answering<T, E> {
 impl<T, E: wire::Encode<Result<T, Failure>>> Answering<Result<T, Failure>, E> {
     fn send_or_fail(self, answer: Result<T, String>) {
         self.send(answer.map_err(Failure::Failed));
+    }
+}
+
+/// The revisions last sent an instance of each block it listed, with the sequence of that page
+/// (`revisions-page`): a listing asked after it is sent only what changed. At most
+/// `LISTED_REVISIONS` blocks; one let go is sent whole when listed again.
+#[derive(Clone, Default)]
+pub struct ListedRevisions(std::sync::Arc<std::sync::Mutex<Listed>>);
+
+/// The pages last sent, by block, and the sequence the next takes: never one sent before, so a
+/// `since` from a page let go never names a later one.
+#[derive(Default)]
+struct Listed {
+    sent: HashMap<Uuid, (u64, Vec<Revision>)>,
+    next: u64,
+}
+
+const LISTED_REVISIONS: usize = 8;
+
+impl ListedRevisions {
+    /// The page to send for `block`'s revisions `now`: what changed since `since` where that is
+    /// the last page sent, else all of them. `now` is kept as the page sent.
+    pub fn page(&self, block: Uuid, since: Option<u64>, now: Vec<Revision>) -> RevisionsPage {
+        let mut listed = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        listed.next += 1;
+        let sequence = listed.next;
+        let sent = &mut listed.sent;
+        let last = sent.remove(&block);
+        let page = match last {
+            Some((last, before)) if Some(last) == since => {
+                let before: HashMap<[u8; 32], Revision> = before
+                    .into_iter()
+                    .map(|revision| (revision.commit, revision))
+                    .collect();
+                let listed: be_lib_stable_hash::HashSet<[u8; 32]> =
+                    now.iter().map(|revision| revision.commit).collect();
+                RevisionsPage {
+                    sequence,
+                    whole: false,
+                    revisions: now
+                        .iter()
+                        .filter(|revision| before.get(&revision.commit) != Some(*revision))
+                        .copied()
+                        .collect(),
+                    removed: before
+                        .into_keys()
+                        .filter(|commit| !listed.contains(commit))
+                        .collect(),
+                }
+            }
+            _ => RevisionsPage {
+                sequence,
+                whole: true,
+                revisions: now.clone(),
+                removed: Vec::new(),
+            },
+        };
+        if sent.len() >= LISTED_REVISIONS {
+            sent.clear();
+        }
+        sent.insert(block, (sequence, now));
+        page
     }
 }
 
@@ -340,17 +402,23 @@ impl Serving {
             return self.refuse(call, OpError::Denied);
         }
         match call {
-            Call::ListRevisions { reply, block } => {
+            Call::ListRevisions {
+                reply,
+                block,
+                since,
+            } => {
+                let block = Uuid::from_bytes(block);
+                let sent = self
+                    .blocks
+                    .get(&instance)
+                    .map(|entry| entry.listed_revisions.clone())
+                    .unwrap_or_default();
                 let answering = self.answering(instance, reply);
-                revisions::request(
-                    Uuid::from_bytes(block),
-                    revisions::Asked::List,
-                    move |listed| {
-                        if let revisions::Answered::Listed(listed) = listed {
-                            answering.send_or_fail(listed);
-                        }
-                    },
-                );
+                revisions::request(block, revisions::Asked::List, move |listed| {
+                    if let revisions::Answered::Listed(listed) = listed {
+                        answering.send_or_fail(listed.map(|now| sent.page(block, since, now)));
+                    }
+                });
             }
             Call::RevisionPreviewNew {
                 resource,

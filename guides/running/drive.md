@@ -59,8 +59,11 @@ file. Arguments after `--` go to it:
 
 - `--fresh` deletes the program's data first; `--stop` stops it.
 - `--size=WxH[@SCALE]`, `--screen=WxH`.
-- `--latency=MS` adds MS to every round trip to the server (`:dev`'s is in-process and
-  otherwise instant). `settle` does not wait for the server, so wait for what should appear.
+- `--latency=MS` adds MS to every round trip to the server. `settle` does not wait for the
+  server, so wait for what should appear. be-host's `:dev` signs in to a local account, which
+  has no server (its history, for one, is what the device holds), unless it is given
+  `--dev-workspace=URL` and `BE_DEV_TOKEN` (a token the server issued for a device of the
+  account), as crates/be-host-tests does for a test's server.
 - `--pin-clock` starts the wall clock at the moment tests use (2026-03-02 09:41 UTC) in UTC,
   moving with the program's clock. Without it `:dev` runs on real time.
 - Anything else goes to the program, such as be-host's `--desktop` (guides/desktop.md).

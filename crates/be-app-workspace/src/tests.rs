@@ -94,6 +94,7 @@ mod on_a_wide_phone_the_more_sheet_fills_the_screen_width;
 mod resetting_an_unreadable_layout_starts_afresh_and_saves_it;
 mod revision_history_follows_the_active_file_and_previews_it;
 mod revision_history_has_no_file_for_a_native_window;
+mod a_save_adds_one_revision_row_from_what_changed;
 mod revision_history_keeps_its_list_in_place_while_a_save_reloads_it;
 mod revision_history_on_a_phone_and_late_replies;
 mod revision_history_previews_a_file_on_a_phone;
@@ -757,4 +758,14 @@ fn report_creation_dialog<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
             menu_asked: None,
         });
     fixture.settle();
+}
+
+/// `revisions` as a whole page of a block's revisions (`list-revisions`).
+fn whole(revisions: Vec<be_sdk_beui::Revision>) -> be_sdk_beui::RevisionsPage {
+    be_sdk_beui::RevisionsPage {
+        sequence: 1,
+        whole: true,
+        revisions,
+        removed: Vec::new(),
+    }
 }
