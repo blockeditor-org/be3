@@ -37,9 +37,18 @@ pub const FILE: &str = "schema.lock";
 /// The entry of the crate's interfaces (`Kind::Interfaces`).
 pub const INTERFACES: &str = "interfaces";
 
-/// The most methods an interface has, and the most interfaces a crate has: a method's id is its
-/// interface's id above sixteen bits of its own.
+/// The most methods an interface has: a method's id is its interface's id above sixteen bits of
+/// its own.
 pub const MAX_INTERFACE_MEMBERS: u32 = 0xffff;
+
+/// The most interfaces a crate's lockfile numbers: the ids from `PROVISIONAL` up are for
+/// interfaces it does not number yet (`interface_ids`), so a build between adding an interface
+/// and the lockfile's update gives it an id no numbered interface has.
+pub const MAX_INTERFACES: u32 = PROVISIONAL - 1;
+
+/// The first id of an interface the lockfile does not number yet: its name's hash (FNV-1a) is
+/// the rest, so two such interfaces of one crate are unlikely to share it.
+pub const PROVISIONAL: u32 = 0x8000;
 
 /// A protocol `#[interface]` defines, as its module says: its name, and each method's lockfile
 /// name (`resource.method` for a resource's) with its parameters' names.
@@ -49,20 +58,15 @@ pub struct Interface {
     pub methods: Vec<(String, Vec<String>)>,
 }
 
-/// `CamelCase` as `snake_case`.
+/// `name`'s FNV-1a hash.
+fn fnv1a(name: &str) -> u32 {
+    name.bytes()
+        .fold(0x811c_9dc5, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193))
+}
+
+/// `CamelCase` as `snake_case`, by heck's rule.
 pub fn snake(name: &str) -> String {
-    let mut out = String::new();
-    for (index, c) in name.chars().enumerate() {
-        if c.is_uppercase() {
-            if index > 0 {
-                out.push('_');
-            }
-            out.extend(c.to_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
+    heck::ToSnakeCase::to_snake_case(name)
 }
 
 /// The name of the struct `#[interface]` carries `method`'s arguments in, from its lockfile
@@ -149,13 +153,18 @@ pub fn interface_entries(interface: &Interface) -> Vec<Described> {
     all
 }
 
-/// The id of `interface` and of each of its methods, in its order, as the next lockfile will
-/// hold them: a method's id is the interface's above sixteen bits of the method's own.
+/// The id of `interface` and of each of its methods, in its order: a method's id is the
+/// interface's above sixteen bits of the method's own. An interface the lockfile does not
+/// number yet has a provisional id (`PROVISIONAL`), which the lockfile's update replaces.
 pub fn interface_ids(lock: &Lock, interface: &Interface) -> Result<Vec<u32>, String> {
-    let interfaces = lock.types.get(INTERFACES);
-    let id = match interfaces.and_then(|entry| entry.id(&interface.name)) {
+    if interface.name == INTERFACES {
+        return Err(format!(
+            "an interface is not named `{INTERFACES}`, which its crate's {FILE} names the entry of its interfaces"
+        ));
+    }
+    let id = match lock.types.get(INTERFACES).and_then(|entry| entry.id(&interface.name)) {
         Some(id) => id,
-        None => interfaces.map_or(1, Entry::next),
+        None => PROVISIONAL | (fnv1a(&interface.name) & (PROVISIONAL - 1)),
     };
     let mut errors = Vec::new();
     let entry = update_entry(
@@ -166,9 +175,7 @@ pub fn interface_ids(lock: &Lock, interface: &Interface) -> Result<Vec<u32>, Str
     if !errors.is_empty() {
         return Err(errors.join("\n"));
     }
-    if id > MAX_INTERFACE_MEMBERS {
-        return Err(format!("{}: a crate has at most {MAX_INTERFACE_MEMBERS} interfaces", interface.name));
-    }
+
     interface
         .methods
         .iter()
@@ -865,6 +872,11 @@ pub fn update(sources: &[Source], old: &Lock) -> Result<Lock, Vec<String>> {
                 "{name} is frozen in {FILE} and no longer in the source: if it was renamed, rename it in {FILE} too; a frozen type is never removed"
             ));
         }
+    }
+    if let Some(entry) = lock.types.get(INTERFACES)
+        && entry.next() > MAX_INTERFACES + 1
+    {
+        errors.push(format!("a crate's {FILE} numbers at most {MAX_INTERFACES} interfaces"));
     }
     if errors.is_empty() {
         Ok(lock)
