@@ -243,7 +243,14 @@ impl Clock {
             .list
             .ids()
             .and_then(|_| untrack(|| listing.list.read()));
-        let listed = self.settled(listing, read);
+        // Each block as the graph holds it now, which `Shapes` watches, the listing's copy only
+        // while the graph has none.
+        let listed = self.settled(listing, read).map(|blocks| {
+            blocks
+                .into_iter()
+                .map(|block| untrack(|| shapes.client.info(block.id)).unwrap_or(block))
+                .collect::<Vec<_>>()
+        });
         for block in listed.iter().flatten() {
             shapes.track(block.id, named);
         }
@@ -287,6 +294,7 @@ struct Watched {
 pub(crate) struct Tree {
     inner: Stored<Inner>,
     rows: Memo<Vec<Row>>,
+    keyed: Keyed,
     outline: Signal<Vec<Outlined>>,
     folded: Signal<Folded>,
     expanded: Signal<HashSet<Uuid>>,
@@ -297,45 +305,12 @@ pub(crate) struct Tree {
 
 struct Inner {
     watched: Rc<RefCell<Watched>>,
-    keyed: Keyed,
 }
 
-/// Each row by its key, set only when that row changed, so a row's or tile's readers run again
-/// for their own row's change and not every other row's (plans/file_tree_rows_by_key.md). A
-/// key no row has any more holds None, and stays for whoever still reads it.
-type Keyed = Rc<RefCell<HashMap<RowKey, OwnedSignal<Option<Row>>>>>;
-
-/// Sets each row's signal in `keyed` to what `built` says of it, and None for a key `built`
-/// lacks, notifying only the rows that changed; signals are set after the map is let go, so a
-/// reader that runs at once may find its own.
-fn set_keyed(keyed: &Keyed, built: &[Row]) {
-    let mut changed: Vec<(Signal<Option<Row>>, Option<Row>)> = Vec::new();
-    {
-        let mut map = keyed.borrow_mut();
-        let mut present: HashSet<&RowKey> = HashSet::with_capacity(built.len());
-        for row in built {
-            present.insert(&row.key);
-            match map.get(&row.key) {
-                Some(signal) => {
-                    if signal.with_untracked(|held| held.as_ref() != Some(row)) {
-                        changed.push((signal.handle(), Some(row.clone())));
-                    }
-                }
-                None => {
-                    map.insert(row.key.clone(), OwnedSignal::new(Some(row.clone())));
-                }
-            }
-        }
-        for (key, signal) in map.iter() {
-            if !present.contains(key) && signal.with_untracked(Option::is_some) {
-                changed.push((signal.handle(), None));
-            }
-        }
-    }
-    for (signal, row) in changed {
-        signal.set(row);
-    }
-}
+/// Each row by its key, written only where that row changed, so a row's or tile's readers run
+/// again for their own row's change and not every other row's (plans/file_tree_rows_by_key.md).
+/// A build reconciles it, which forgets the keys no row has any more.
+type Keyed = KeyedStore<RowKey, Row>;
 
 /// What of a block shapes the tree (`shape_of`): its info but its name and sizes, which change as
 /// a text's title is typed and which no row's place depends on. A container's sizes change with
@@ -393,15 +368,18 @@ impl Shapes {
                 return;
             };
             let (client, host) = (self.client.clone(), self.host.clone());
-            let (keyed, placed) = (Rc::clone(&self.keyed), Rc::clone(&self.placed));
+            let (keyed, placed) = (self.keyed, Rc::clone(&self.placed));
             let (shape, named) = scope.run(|| {
                 let reading = client.clone();
                 let shape = create_memo(move || reading.info(id).map(shape_of));
                 let reading = client.clone();
                 let named = create_memo(move || reading.info(id).map(named_shape_of));
+                // Its first run is in the build that placed its rows, which describes them anew.
+                let mut first = true;
                 create_binding(move || {
-                    if let Some(info) = client.info(id) {
-                        untrack(|| patch(&keyed, &placed, &info, host.block_types().as_ref()));
+                    let info = client.info(id);
+                    if let Some(info) = info.filter(|_| !std::mem::take(&mut first)) {
+                        untrack(|| patch(keyed, &placed, &info, host.block_types().as_ref()));
                     }
                 });
                 (shape, named)
@@ -456,33 +434,28 @@ impl Shapes {
 /// Sets what `info`'s name and sizes show in each of its rows (`Shapes`): its label, file name
 /// and what inspecting it says of them.
 fn patch(
-    keyed: &Keyed,
+    keyed: Keyed,
     placed: &RefCell<HashMap<Uuid, Vec<RowKey>>>,
     info: &BlockInfo,
     types: &dyn BlockTypes,
 ) {
     let keys = placed.borrow().get(&info.id).cloned().unwrap_or_default();
-    let signals: Vec<Signal<Option<Row>>> = {
-        let keyed = keyed.borrow();
-        keys.iter()
-            .filter_map(|key| keyed.get(key).map(OwnedSignal::handle))
-            .collect()
-    };
-    for signal in signals {
-        let Some(mut row) = signal.get_untracked().filter(|row| row.id == Some(info.id)) else {
-            continue;
-        };
-        derived();
-        let label = info.label(types).deleted(row.marked_deleted);
-        row.file_name = info.file_name();
-        row.automatic = label.automatic;
-        if let Some(inspection) = &mut row.inspection {
-            inspection.name = inspected_name(info, &label.name);
-            inspection.size = inspected_size(info);
-            inspection.tree_size = inspected_tree_size(info);
-        }
-        row.label = label.name;
-        signal.set(Some(row));
+    for key in keys {
+        keyed.update(&key, |row| {
+            if row.id != Some(info.id) {
+                return;
+            }
+            derived();
+            let label = info.label(types).deleted(row.marked_deleted);
+            row.file_name = info.file_name();
+            row.automatic = label.automatic;
+            if let Some(inspection) = &mut row.inspection {
+                inspection.name = inspected_name(info, &label.name);
+                inspection.size = inspected_size(info);
+                inspection.tree_size = inspected_tree_size(info);
+            }
+            row.label = label.name;
+        });
     }
 }
 
@@ -494,12 +467,12 @@ impl Tree {
         let shared = Listing::watch(&client, BlockQuery::Shared);
         let offers = Listing::watch(&client, BlockQuery::OwnerOffers);
         let watched = Rc::new(RefCell::new(Watched::default()));
-        let keyed: Keyed = Rc::default();
+        let keyed: Keyed = KeyedStore::new();
         let shaping = Rc::new(RefCell::new(Shapes {
             owner: owner_scope().expect("the files pane's tree is made in a scope"),
             client: client.clone(),
             host: editor.host(),
-            keyed: Rc::clone(&keyed),
+            keyed,
             placed: Rc::default(),
             held: HashMap::new(),
             seen: HashSet::new(),
@@ -557,7 +530,6 @@ impl Tree {
         // files pane shows (decisions/a_guest_makes_only_its_own_shell.md).
         let role = editor.watch::<be_sdk_beui::RoleWatch>();
         let build = Rc::clone(&watched);
-        let keying = Rc::clone(&keyed);
         let host = editor.host();
         let building = client.clone();
         create_binding(move || {
@@ -659,7 +631,7 @@ impl Tree {
                 if let Some(due) = due {
                     timer.start(due.saturating_duration_since(clock.now));
                 }
-                set_keyed(&keying, &built);
+                keyed.reconcile(built.iter().map(|row| (row.key.clone(), row)));
                 outline.set(built.iter().map(Outlined::of).collect());
                 return;
             }
@@ -744,25 +716,21 @@ impl Tree {
             if let Some(due) = due {
                 timer.start(due.saturating_duration_since(clock.now));
             }
-            set_keyed(&keying, &built);
+            keyed.reconcile(built.iter().map(|row| (row.key.clone(), row)));
             outline.set(built.iter().map(Outlined::of).collect());
         });
 
         // The rows in order, each as its own signal holds it: a reader of every row runs again
         // for any row's change, as one of the order does.
-        let reading = Rc::clone(&keyed);
         let rows = create_memo(move || {
-            let signals: Vec<Signal<Option<Row>>> = outline.with(|outline| {
-                let keyed = reading.borrow();
-                outline
-                    .iter()
-                    .filter_map(|row| keyed.get(&row.key).map(OwnedSignal::handle))
-                    .collect()
-            });
-            signals.into_iter().filter_map(|row| row.get()).collect::<Vec<_>>()
+            let rows: Vec<ReadSignal<Row>> = keyed
+                .keys()
+                .with(|keys| keys.iter().filter_map(|key| keyed.try_get(key)).collect());
+            rows.into_iter().map(|row| row.get()).collect::<Vec<_>>()
         });
         Self {
-            inner: store(Inner { watched, keyed }),
+            inner: store(Inner { watched }),
+            keyed,
             rows,
             outline,
             folded,
@@ -790,25 +758,15 @@ impl Tree {
     }
 
     pub(crate) fn row(&self, key: RowKey) -> Memo<Option<Row>> {
-        let row = self.keyed(key);
-        create_memo(move || row.get())
+        let tree = *self;
+        create_memo(move || tree.find(&key))
     }
 
-    /// Row `key`, read where it tracks: a reader runs again when that row changes alone.
+    /// Row `key`, read where it tracks: a reader runs again when that row changes, and when the
+    /// rows' keys do (one comes or goes), not for another row's change.
     pub(crate) fn find(&self, key: &RowKey) -> Option<Row> {
-        self.keyed(key.clone()).get()
-    }
-
-    /// Row `key`'s signal, made holding None for a key no row has yet.
-    fn keyed(&self, key: RowKey) -> Signal<Option<Row>> {
-        self.inner.with(|inner| {
-            inner
-                .keyed
-                .borrow_mut()
-                .entry(key)
-                .or_insert_with(|| OwnedSignal::new(None))
-                .handle()
-        })
+        self.keyed.keys().with(|_| ());
+        self.keyed.try_get(key).map(|row| row.get())
     }
 
     pub(crate) fn remember(&self, id: Uuid, block_type: Uuid) {
