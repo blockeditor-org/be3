@@ -2808,10 +2808,15 @@ Each step lands on its own.
                  root since accessibility actions reach it (`input.act`, 4g7f above), and so does
                  `a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret`, which
                  found the caret by focusing the text as a screen reader does.
-               - Tried under the root, each with what it showed:
-                 `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`
-                 shows no rows of the text (`the text shows its rows`);
-                 `typing_after_adding_notes_reaches_the_notes` times out.
+               - Ctrl+V pastes into an editor the root shows: the root says the formats its
+                 focused surface takes (`frame-done.pastes`, new), and be-host delivers the
+                 paste shortcut as a paste natively as a page's browser does
+                 (`host.paste-shortcut` is true there too), which the root routes to the focus.
+                 An editor's own ask to paste is relayed to the host as a copy is, and refused
+                 unless the editor has the keyboard. Under the root:
+                 `a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed`,
+                 `a_text_shown_by_the_root_takes_ctrl_v_from_the_windows_clipboard`.
+               - Tried under the root: `typing_after_adding_notes_reaches_the_notes` times out.
              - On a phone (the fourth group). Built: the system back (drive's `back`, Android's
                back gesture), which the root's router gave only the root's own layer, goes to the
                topmost screen whose window asks for it (`window-requests.handles-back`), unless a
