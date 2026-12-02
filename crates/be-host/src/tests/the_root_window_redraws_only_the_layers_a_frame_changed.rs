@@ -66,8 +66,24 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     let damage = changed_area(&drawn, &typed, change).expect("the same layers");
     assert_eq!(
         damage.bounds(),
-        caret.expand(1.0),
-        "a present that names what it changed redraws only that of its layer"
+        caret.expand(2.0),
+        "a present that names what it changed redraws only that of its layer, a surface pixel and \
+         a point around it"
+    );
+    // Shown three times its pixels (mid-zoom), the surface pixel around the caret is three
+    // points wide in the window.
+    let zoomed = |serials| {
+        let mut zoomed = layer(1, 0.0, 1000.0);
+        zoomed.transform.xx = 3.0;
+        zoomed.transform.yy = 3.0;
+        vec![(zoomed, serials)]
+    };
+    let damage = changed_area(&zoomed((7, 6, None)), &zoomed((8, 7, Some(vec![caret]))), change)
+        .expect("the same layers");
+    assert_eq!(
+        damage.bounds(),
+        Rect::from_min_max(pos2(896.0, 116.0), pos2(910.0, 172.0)),
+        "the caret's ghost is redrawn where a zoomed surface pixel blends it"
     );
     let skipped = vec![
         (layer(1, 0.0, 1000.0), (9, 8, Some(vec![caret]))),

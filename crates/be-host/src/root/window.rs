@@ -142,10 +142,12 @@ impl Surfaces {
         // what that present changed. The same layers in the same order are redrawn there alone,
         // so an app's frame recomposites what it drew of its own layer and not the whole window.
         let damage = changed_area(&self.drawn.borrow(), &layers, Shown::change);
+        // Kept even when nothing shows anew: a present that changed nothing is still the one the
+        // next present's changes follow, which would otherwise redraw its layer whole.
+        *self.drawn.borrow_mut() = layers;
         if damage.as_ref().is_some_and(beui::native::Region::is_empty) {
             return;
         }
-        *self.drawn.borrow_mut() = layers;
         let drawing = match (damage, &self.drawing) {
             (Some(damage), Some(drawing)) => Some(drawing.redrawn(damage)),
             _ => (!self.drawn.borrow().is_empty()).then(|| {
@@ -197,7 +199,10 @@ pub(crate) fn changed_area<T>(
                     Change::Nothing => damage,
                     Change::Whole => damage.union(around(layer.bounds())),
                     Change::Parts(parts) => parts.into_iter().fold(damage, |damage, part| {
-                        let part = part.intersect(layer.clip);
+                        // A surface pixel shown scaled up blends into its neighbours' pixels
+                        // (bilinear sampling), as far as a surface pixel reaches in the window:
+                        // grown by one before it is mapped, a caret leaves no ghost mid-zoom.
+                        let part = part.expand(1.0).intersect(layer.clip);
                         match part.is_positive() {
                             true => damage.union(around(layer.to_window(part))),
                             false => damage,
