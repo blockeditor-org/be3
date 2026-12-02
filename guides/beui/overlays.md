@@ -218,8 +218,9 @@ what was made in it follows `kept_shown()`. On HTML a modal dialog's
 
 **What decides.** `unstyled::Overlay` is the base `Overlay` registered with the
 document's layer stack (`unstyled::layer_stack`), which installs itself as the
-listener the first time anything registers; a `Window` registers with
-`use_window_layer`, anything else with `use_layer`. Closing is requested, not
+listener the first time anything registers. A `Window` registers itself, as a
+layer that blocks everything while it `blocks` and passes input otherwise, and
+takes `on_dismiss` as `Overlay` does; anything else registers with `use_layer`. Closing is requested, not
 done: `on_dismiss` is called with a `Dismiss` reason and the owner closes the
 overlay by writing `open` false, or doesn't (a modal `DockDialog` pressed on
 its parent flashes instead). Without `on_dismiss`, with `dismissable` false, or

@@ -629,17 +629,6 @@ pub fn Dialog(
     let shown = create_memo(move || as_window.get());
     let leveled = create_memo(move || level.get());
     let window = NodeRef::new();
-    let reports = crate::layer_stack::use_window_layer(
-        window,
-        shown,
-        create_memo(|| true),
-        leveled,
-        Callback::new(move |reason: Dismiss| {
-            if reason != Dismiss::OutsidePress || dismisses.get_untracked() {
-                on_dismiss.call(());
-            }
-        }),
-    );
     view! {
         <List spacing=0.0>
             <Window
@@ -654,9 +643,11 @@ pub fn Dialog(
                 pointer={pointer}
                 beak={beak}
                 open={shown}
-                on_escape={reports.on_escape}
-                on_press_outside={reports.on_press_outside}
-                on_closed_with_parent={reports.on_closed_with_parent}
+                on_dismiss={move |reason: Dismiss| {
+                    if reason != Dismiss::OutsidePress || dismisses.get_untracked() {
+                        on_dismiss.call(());
+                    }
+                }}
             >|_: WindowHandle|
                 <Shows node={windowed_card} showing />
             </Window>
