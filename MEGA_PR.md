@@ -271,6 +271,7 @@ Landed on 2026-11-24:
 - `beui-tree-3`: a KeepAlive keys its kept entries by child type as well as key, so two child types under one key keep separately.
 - `host-adapter-4g7g2e-12`: a presented canvas tells its size, so the root fits its slide to the stage; a presentation leaves the workspace under it out of the frame.
 - `host-adapter-5e2d-5f`: the stack's instance serves the editors it opens and lets them go (`let-go`); a guest's http send fails at once; the apps' catalog moves to be-host-blocks. HostCore keeps the block stack's state in StackState (commands, organizations, sign-in, reauth), and the host state splits into accounts.sqlite3 (the stack's) and host.sqlite3 (the host's).
+- `host-adapter-5f-review`: the review's optionals on 5e2d and 5f: guides name accounts.sqlite3; account_switched reuses organization_opened; one editor choice over one list; forgetting the device's state tries both files and reopens both.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
