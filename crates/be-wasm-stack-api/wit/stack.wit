@@ -374,6 +374,97 @@ interface stack {
 
     /// Does what the person asked; what it changed `core` shows.
     ask-core: async func(command: core-command);
+
+    /// The editors the stack opens in apps the root spawned, which `be3:root`'s host opens with
+    /// the same calls until the root reaches the stack for them (plans/host_as_platform_adapter.md,
+    /// 5e2).
+    use types.{
+        editor-app, shown, opened-editor, relayed-frames, shown-child, view-size,
+    };
+
+    /// The editor that shows `shown`, or why none does: no app edits its
+    /// block's type, or the person may not view it.
+    editor-of: async func(shown: shown) -> result<editor-app, string>;
+
+    /// Opens `shown`'s editor in the app the root spawned as `instance` (the
+    /// op of its sandbox `instance` resource), which must run the app that
+    /// `editor-of` names for it, and may run others the stack opened there.
+    /// The stack serves what the editor asks of it from then on (blocks, host services, the
+    /// network, debug and the published interfaces), as be-host serves an app of its own, until
+    /// the app stops: everything the app sends on the editor's ops and on those it starts under
+    /// them the root forwards (`forward`), and what the stack answers (`forwarded`) it sends the
+    /// app unread. The stack's ops carry be-wasm-ops' `RELAYED_BIT`, so they never meet the
+    /// root's.
+    open-editor: async func(instance: u64, shown: shown) -> result<opened-editor, string>;
+
+    /// Hands the stack what the editor `editor`, opened in the root's
+    /// `instance`, told the shell that the stack acts on (be-sdk-api's
+    /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): for a dialog
+    /// (`shown.dialog`), what its placer's status says: the block it picked
+    /// (`picked`), its answer (`close-dialog`), whether it takes Escape
+    /// itself (`handles-dismiss`), and whether it shows as a card
+    /// (`show-card`); for any editor, a program window it placed it asks to
+    /// close (`close-child`, of a child whose `shown-child.window` names it),
+    /// and what it copied (`copy`), for the clipboard.
+    /// The root acts on the rest itself, and the stack drops any other.
+    tell-shell: async func(instance: u64, editor: u64, messages: list<u8>);
+
+    /// Closes the editor `editor` the stack opened in the root's `instance`:
+    /// the stack stops serving it, drops what it held for it, and closes it in
+    /// the app (the app protocol's `close`), which keeps running its other
+    /// editors. The root calls it once no place shows the editor.
+    close-editor: async func(instance: u64, editor: u64);
+
+    /// The frames for the stack of the app the root spawned as `instance`, in
+    /// the order it sent them: be-wasm-ops frames, each as it encoded it.
+    /// The stack ignores those for an instance it opened no editor in, and
+    /// stops serving an instance's editors, dropping what it held for them,
+    /// once the instance stopped or the root let go of it.
+    forward: async func(instance: u64, frames: list<list<u8>>);
+
+    /// What the stack sent the apps the root spawned since the last call,
+    /// each app's in order: be-wasm-ops frames, each as the stack encoded it.
+    /// Answered once there are some.
+    forwarded: async func() -> list<relayed-frames>;
+
+    /// The children the editor `editor`, opened in the root's `instance`,
+    /// placed in its view `view` (a `view-id`), as the root shows them now:
+    /// every one, each time any changed. The stack tells the editor each
+    /// child's status from it (the app protocol's `child-status`, with what
+    /// the manifest of the app shown in it says), until the next call for
+    /// that view; a child left out it no longer reports.
+    show-children: async func(instance: u64, editor: u64, view: u64, children: list<shown-child>);
+
+    /// Tells the editor `editor`, opened in the root's `instance`, what the
+    /// root saw that the app protocol says as an `editor-event` (be-sdk-api's
+    /// `EditorEvent`, in be-wasm-ops' encoding, as `dock` carries its
+    /// updates): the keyboard went into a child it placed (`child-focused`),
+    /// a child asked for its details (`child-details`), the person picked
+    /// from a menu of its that a dock or a placer showed (`menu-pick`), or a
+    /// block is dragged over one of its views (`drag`). The stack sends it as
+    /// be-host sends its own editors those, and drops any other.
+    tell-editor: async func(instance: u64, editor: u64, event: list<u8>);
+
+    /// Asks an editor the stack opened in an app the root spawned to show one of the host
+    /// panels (the app protocol's `host-panel`, be-sdk-api's `HostPanel`, in be-wasm-ops'
+    /// encoding), as be-host asks its shell when its menu opens one: the root asks the
+    /// editor showing its session's block. The stack drops a panel it cannot read.
+    show-panel: async func(instance: u64, editor: u64, panel: list<u8>);
+
+    /// Tells the editor `editor`, opened in the root's `instance`, the size
+    /// it is laid out at as a child placed with an intrinsic size
+    /// (`child-placement.intrinsic`), which the root draws at its place's
+    /// zoom: the app protocol's `editor-event.resized`, as be-host tells a
+    /// child it lays out so. The root calls it once the size changed.
+    assign-size: async func(instance: u64, editor: u64, size: view-size);
+
+    /// Hands the editor `editor`, opened in the root's `instance`, the dock
+    /// updates the root's docks made for it (guides/apps/children.md, Docks
+    /// across apps), in order: the app protocol's `list<dock-update>`
+    /// (be-sdk-api's `DockUpdate`) in be-wasm-ops' encoding
+    /// (`be_wasm_ops::encode`), as `fonts` is. The stack answers the editor's
+    /// `dock-watch` with them, as it does those of its own docks.
+    dock: async func(instance: u64, editor: u64, updates: list<u8>);
 }
 
 /// The block stack's instance.

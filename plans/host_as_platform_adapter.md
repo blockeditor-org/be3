@@ -3300,8 +3300,11 @@ Each step lands on its own.
          - Left: an app a root embeds plays no audio, which an app of be-host's own does
            (`shell-message.play-audio`): a root is to relay its editors' PlayAudio to the host,
            as it relays a copy, where `Forwarded::shell` now answers and drops it.
-       - 5e2c. be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`, `forward`,
-         `forwarded` and the other editor calls, the shapes of `be3:root`'s host calls.
+       - 5e2c. Built: be-wasm-stack-api's `stack.wit` gains `editor-of`, `open-editor`,
+         `forward`, `forwarded` and the other editor calls, the shapes of `be3:root`'s host
+         calls, whose types `be3:root` now uses from `be3:stack/types`. The stack's instance
+         answers `editor-of` and `open-editor` with why it opens no editor and drops the rest
+         (`the_stacks_instance_says_why_it_opens_no_editor_yet`).
        - 5e2d. be-host-stack's `instance::Entry` serves them through that `Forwarded`. Tested
          with `a_blocks_editor_a_root_embeds_is_sent_its_content_through_the_root` against the
          stack instance.
