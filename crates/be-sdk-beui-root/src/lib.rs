@@ -284,6 +284,8 @@ impl BeuiSurface {
                         renderer: None,
                         pending: None,
                         stale: true,
+                        history: std::collections::VecDeque::new(),
+                        look: None,
                     }),
                     fonts: None,
                 },
@@ -529,6 +531,31 @@ struct OwnRenderer {
     /// Whether the surface needs drawing whole even if the output did not change: it was made
     /// or resized.
     stale: bool,
+    /// What each frame drawn damaged, the newest first (None for all of it), and the scale and
+    /// background they were drawn at: a texture `age` presents old is drawn again where the
+    /// frames since damaged it, as be-sdk's driver draws an app's screens.
+    history: std::collections::VecDeque<Option<Region>>,
+    look: Option<(f32, Color32)>,
+}
+
+/// How many frames' damage `OwnRenderer` keeps: a texture older than that is drawn whole.
+const REMEMBERED_DAMAGE: usize = 4;
+
+/// What to draw again into a texture `age` presents old, given what this frame damaged and what
+/// the frames before it did (`history`, newest first; None for everything): None for the whole.
+fn repaint(
+    age: u32,
+    damage: Option<Region>,
+    history: &std::collections::VecDeque<Option<Region>>,
+) -> Option<Region> {
+    let missed = (age as usize).checked_sub(1)?;
+    if missed > history.len() {
+        return None;
+    }
+    history
+        .iter()
+        .take(missed)
+        .try_fold(damage?, |repaint, older| Some(repaint.union((*older)?)))
 }
 
 /// The format of a root's own surfaces: sRGB-encoded values in a plain format, as an app's
@@ -556,17 +583,38 @@ impl OwnRenderer {
             beui_renderer_wgpu::Renderer::new(&Resources::shared(device, FORMAT, lost))
         });
         let screen = vec2(width as f32, height as f32);
-        // The texture may hold any older frame, so the whole of it is drawn.
+        let frame = Rect::from_min_size(Pos2::ZERO, screen / scale);
         let whole = Repaint::Region {
-            region: Region::from(Rect::from_min_size(Pos2::ZERO, screen / scale)),
+            region: Region::from(frame),
             background,
+        };
+        // Only where this frame and those the texture missed damaged it: a root's own surface
+        // fills the window, and drawing it whole each frame redrew the window for a tab's drag.
+        // Moved content (a scroll) is drawn whole, as an app's screens draw it.
+        let damage = match self.stale
+            || self.look != Some((scale, background))
+            || output.moved().is_some()
+        {
+            true => None,
+            false => output.damaged(),
+        };
+        let region = repaint(surface.age(), damage, &self.history);
+        self.history.push_front(damage);
+        self.history.truncate(REMEMBERED_DAMAGE);
+        self.look = Some((scale, background));
+        let repaint = match region {
+            Some(region) => Repaint::Region {
+                region: region.clipped(frame),
+                background,
+            },
+            None => whole,
         };
         renderer.draw_onto(
             device,
             queue,
             output,
             (screen, scale),
-            (whole, whole),
+            (repaint, whole),
             &view,
             (width, height),
         );
@@ -608,3 +656,6 @@ impl Renderer for OwnRenderer {
         false
     }
 }
+
+#[cfg(test)]
+mod tests;
