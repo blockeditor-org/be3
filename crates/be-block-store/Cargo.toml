@@ -10,6 +10,7 @@ default = ["vault"]
 vault = ["dep:be-block-keys", "dep:rand"]
 
 [dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-keys = { path = "../be-block-keys", optional = true }
 be-lib-cbor = { path = "../be-lib-cbor" }
 ciborium = "0.2"

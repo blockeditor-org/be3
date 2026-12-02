@@ -29,3 +29,15 @@ fn reads_back<T: Serialize + DeserializeOwned>(value: &T) {
         "the record reads back as it was written"
     );
 }
+
+/// As `reads_back`, for a row of a table moved to be-wasm-schema's format (`schema_row`).
+#[track_caller]
+fn reads_back_schema<T: be_wasm_schema::Encode + for<'any> be_wasm_schema::Decode<'any>>(value: &T) {
+    let written = encode_schema(value);
+    let read: T = decode_schema(&written).expect("the record reads back");
+    assert_eq!(
+        encode_schema(&read),
+        written,
+        "the record reads back as it was written"
+    );
+}
