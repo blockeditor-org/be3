@@ -39,7 +39,7 @@ async fn kept_edits_set_aside_are_bounded_told_once_they_read_and_never_sent() {
         },
     ];
     owner
-        .keep_open_edits(block, kept, (1..).zip(edits).collect(), Vec::new(), false, Vec::new())
+        .keep_open_edits(block, kept, (1..).zip(edits).collect(), Vec::new(), true, Vec::new())
         .await
         .unwrap();
     let sealed = owner.sealed_open_edits(block).expect("kept");

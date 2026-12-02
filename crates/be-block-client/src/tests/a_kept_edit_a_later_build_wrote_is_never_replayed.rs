@@ -33,7 +33,7 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
             OpenEdits::default(),
             (1..).zip(edits.clone()).collect(),
             Vec::new(),
-            false,
+            true,
             submissions.clone(),
         )
         .await

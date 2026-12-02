@@ -121,7 +121,9 @@ impl<S: ObjectStore> Peer<S> {
     /// Keeps what the host holds of an open block's local edits no journal holds yet, each
     /// sealed with the block's key (`refs::OpenEdits`): those `added` by sequence, those of
     /// `gone` dropped, or, `replace`, `added` alone. Only `added` are sealed and written, so an
-    /// edit costs one seal and one row however many wait.
+    /// edit costs one seal and one row however many wait. Refused as `NothingKept`, unless
+    /// `replace`, once this device keeps none of the block's edits, which are then to be given
+    /// whole.
     pub async fn keep_open_edits(
         &self,
         block: Uuid,
@@ -134,6 +136,9 @@ impl<S: ObjectStore> Peer<S> {
         // Refused before anything is sealed, which may ask the server for the block's key.
         if self.refs.discarded(block) {
             return Err(ClientError::Discarded(block));
+        }
+        if !replace && !self.refs.keeps_open_edits(block) {
+            return Err(ClientError::NothingKept(block));
         }
         let mut sealed = Vec::with_capacity(added.len());
         let mut sealed_submissions = Vec::with_capacity(submissions.len());
@@ -161,8 +166,9 @@ impl<S: ObjectStore> Peer<S> {
             replace,
         )?;
         match kept {
-            true => Ok(()),
-            false => Err(ClientError::Discarded(block)),
+            crate::OpenEditsKept::Kept => Ok(()),
+            crate::OpenEditsKept::Discarded => Err(ClientError::Discarded(block)),
+            crate::OpenEditsKept::NothingKept => Err(ClientError::NothingKept(block)),
         }
     }
 
@@ -249,7 +255,10 @@ impl<S: ObjectStore> Peer<S> {
     #[cfg(test)]
     pub(crate) fn keep_sealed_open_edits(&self, block: Uuid, kept: crate::OpenEdits) {
         let edits = kept.edits.clone().into_iter().collect();
-        assert!(self.refs.keep_open_edits(block, kept, edits, Vec::new(), true).unwrap());
+        assert_eq!(
+            self.refs.keep_open_edits(block, kept, edits, Vec::new(), true).unwrap(),
+            crate::OpenEditsKept::Kept
+        );
     }
 
     /// What this device keeps of `block`'s edits set aside.
