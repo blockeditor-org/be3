@@ -196,6 +196,19 @@ pub enum Why {
     Restacked(NodeId),
 }
 
+impl Why {
+    /// The node whose painting this is about.
+    pub fn node(self) -> NodeId {
+        match self {
+            Self::Added(node)
+            | Self::Removed(node)
+            | Self::Faded(node)
+            | Self::Changed(node)
+            | Self::Restacked(node) => node,
+        }
+    }
+}
+
 struct Compare<'a> {
     old: &'a Seen,
     new: &'a Seen,

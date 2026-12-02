@@ -2163,7 +2163,7 @@ impl Document {
                 .iter()
                 .zip(retained)
                 .find(|((fresh, at), (retained, held))| at != held || !fresh.same_tree(retained))
-                .map(|((fresh, _), _)| fresh.node),
+                .map(|((fresh, _), _)| format!("{:?}, {}", fresh.node, self.node_chain(fresh.node))),
             fresh
                 .iter()
                 .map(|(display, at)| display.bounds.translate(*at))
@@ -2204,13 +2204,38 @@ impl Document {
             let rect = rect.intersect(viewport);
             assert!(
                 verify::covered(rect, region, scale),
-                "the painting of {window:?} changed outside the damaged region: {rect:?} ({why:?}) is not within {:?}{}",
+                "the painting of {window:?} changed outside the damaged region: {rect:?} ({why:?}, {}) is not within {:?}{}",
+                self.node_chain(why.node()),
                 region.rects(),
                 match moved {
                     Some(moved) => format!(" (with {moved:?} copied)"),
                     None => String::new(),
                 },
             );
+        }
+    }
+
+    /// `id` and the nodes it is in, nearest first, by kind and detail (`text "Save" in button in
+    /// list …`), for a check's panic to say which node it means.
+    fn node_chain(&self, id: NodeId) -> String {
+        const SHOWN: usize = 12;
+        let mut chain = Vec::new();
+        let mut at = Some(id);
+        while let Some(node) = at.filter(|node| self.arena.contains(*node)) {
+            if chain.len() == SHOWN {
+                chain.push("…".to_owned());
+                break;
+            }
+            let element = self.arena.get(node);
+            chain.push(match element.detail() {
+                Some(detail) => format!("{} {detail}", element.kind()),
+                None => element.kind().to_owned(),
+            });
+            at = self.arena.parent(node);
+        }
+        match chain.is_empty() {
+            true => "a node no longer in the document".to_owned(),
+            false => chain.join(" in "),
         }
     }
 

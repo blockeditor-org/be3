@@ -277,6 +277,10 @@ build log.
   harness starts afresh must be reset when it starts (`HeadlessApp::new` restarts the frame
   clock). A test that fails only after others ran passes alone: reproduce it by running the
   whole module.
+- `app_tests(env = {...})` in a crate's BUCK sets rustc's environment when the test module is
+  compiled, not the environment it runs in: read such a value with `option_env!`, never
+  `std::env::var`, and set it from `read_config` to let `./scripts/buck test -c section.key=value`
+  change it.
 - A panic aborts the wasm guest. The runner then reruns each test in its own instance and lists
   every failure with its panic message and call stack (function names, no line numbers: wasm
   has no Rust backtraces).
