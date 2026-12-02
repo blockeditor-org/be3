@@ -456,11 +456,7 @@ fn moved_same(old: &Shape, new: &Shape, landed: Rect) -> bool {
         _ => None,
     };
     let near = |old: &[f32], new: &[f32]| {
-        old.len() == new.len()
-            && old
-                .iter()
-                .zip(new)
-                .all(|(old, new)| same_place(*old, *new))
+        old.len() == new.len() && old.iter().zip(new).all(|(old, new)| same_place(*old, *new))
     };
     let corners = |rect: Rect| [rect.min.x, rect.min.y, rect.max.x, rect.max.y];
     let ((old_place, old_look), (new_place, new_look)) = (placement(old), placement(new));

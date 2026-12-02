@@ -27,7 +27,12 @@ pub fn overlap(left: [f32; 4], right: [f32; 4]) -> [f32; 4] {
 
 /// `rect` moved by `by` pixels.
 pub fn translated(rect: [f32; 4], by: [f32; 2]) -> [f32; 4] {
-    [rect[0] + by[0], rect[1] + by[1], rect[2] + by[0], rect[3] + by[1]]
+    [
+        rect[0] + by[0],
+        rect[1] + by[1],
+        rect[2] + by[0],
+        rect[3] + by[1],
+    ]
 }
 
 /// What a shift copies on a target: the pixels it takes and where they land, each

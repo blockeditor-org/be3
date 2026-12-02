@@ -2169,7 +2169,11 @@ impl Document {
                 .iter()
                 .zip(retained)
                 .find(|((fresh, at), (retained, held))| at != held || !fresh.same_tree(retained))
-                .map(|((fresh, _), _)| format!("{:?}, {}", fresh.node, self.node_chain(fresh.node))),
+                .map(|((fresh, _), _)| format!(
+                    "{:?}, {}",
+                    fresh.node,
+                    self.node_chain(fresh.node)
+                )),
             fresh
                 .iter()
                 .map(|(display, at)| display.bounds.translate(*at))

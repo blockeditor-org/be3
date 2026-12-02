@@ -283,7 +283,13 @@ fn same_but_window_ids(shape: &beui::native::Shape, other: &beui::native::Shape)
                 && masked(galley.text()) == masked(other_galley.text())
                 && galley.font() == other_galley.font()
                 && (origin, scale, color, rotation, clip)
-                    == (other_origin, other_scale, other_color, other_rotation, other_clip)
+                    == (
+                        other_origin,
+                        other_scale,
+                        other_color,
+                        other_rotation,
+                        other_clip,
+                    )
         }
         _ => false,
     }

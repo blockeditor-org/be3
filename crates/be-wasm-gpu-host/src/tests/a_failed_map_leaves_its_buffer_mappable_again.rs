@@ -28,7 +28,10 @@ fn a_failed_map_leaves_its_buffer_mappable_again() {
     };
     map(&mut gpu, GpuMapMode::READ, 1);
     let read: Result<(), MapAsyncError> = settled(&mut gpu, 1);
-    assert!(read.is_err(), "a buffer made for writing does not map for reading");
+    assert!(
+        read.is_err(),
+        "a buffer made for writing does not map for reading"
+    );
     assert_eq!(
         gpu.gpu_buffer_map_state(GpuBuffer(buffer.0)),
         GpuBufferMapState::Unmapped

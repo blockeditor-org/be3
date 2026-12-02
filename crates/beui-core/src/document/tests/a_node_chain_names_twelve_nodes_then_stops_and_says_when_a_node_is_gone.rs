@@ -20,5 +20,8 @@ fn a_node_chain_names_twelve_nodes_then_stops_and_says_when_a_node_is_gone() {
 
     let gone = document.create_frame().id();
     document.remove_node(gone);
-    assert_eq!(document.node_chain(gone), "a node no longer in the document");
+    assert_eq!(
+        document.node_chain(gone),
+        "a node no longer in the document"
+    );
 }

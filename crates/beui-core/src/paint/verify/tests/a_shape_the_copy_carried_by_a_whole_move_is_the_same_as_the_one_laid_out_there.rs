@@ -2,7 +2,10 @@ use super::*;
 use beui_types::{Color32, Corners, Rotation, pos2, vec2};
 
 fn line(top: f32) -> Shape {
-    shape(Rect::from_min_max(pos2(54.0, top), pos2(156.39063, top + 1.0)))
+    shape(Rect::from_min_max(
+        pos2(54.0, top),
+        pos2(156.39063, top + 1.0),
+    ))
 }
 
 fn shape(rect: Rect) -> Shape {

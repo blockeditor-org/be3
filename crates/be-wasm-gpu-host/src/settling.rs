@@ -19,7 +19,10 @@ enum State {
     /// buffer in a poll without holding its state, so an unmap meeting the background poller
     /// there is lost and leaves the buffer mapped, failing every later map. A map the app asks
     /// for meanwhile waits here and starts then.
-    Unmapping { map: u64, then: Option<Asked> },
+    Unmapping {
+        map: u64,
+        then: Option<Asked>,
+    },
 }
 
 /// A map the app asked for: its ticket, mode and range.
@@ -229,7 +232,9 @@ impl Settling {
                     held.states.insert(handle, State::Pending(ticket));
                     Some(asked)
                 }
-                Some(State::Unmapping { then: then @ None, .. }) => {
+                Some(State::Unmapping {
+                    then: then @ None, ..
+                }) => {
                     *then = Some(asked);
                     None
                 }
@@ -243,7 +248,14 @@ impl Settling {
             (ticket, now)
         };
         if let Some(asked) = now {
-            start(&self.shared, self.wake.clone(), device, buffer, handle, asked);
+            start(
+                &self.shared,
+                self.wake.clone(),
+                device,
+                buffer,
+                handle,
+                asked,
+            );
         }
         self.poll_in_background(device);
         Ok(ticket)
@@ -457,7 +469,14 @@ fn start(
                 device_buffer.unmap();
             }
             if let Some(asked) = then {
-                start(&answered, wake.clone(), &device, &device_buffer, handle, asked);
+                start(
+                    &answered,
+                    wake.clone(),
+                    &device,
+                    &device_buffer,
+                    handle,
+                    asked,
+                );
                 // As `poll_in_background` does for each map it starts: whoever waits on
                 // `changed` hears that a map is on the device. With no map waiting nothing
                 // new is on the device, so there is nothing to tell.
