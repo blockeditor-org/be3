@@ -188,7 +188,13 @@ impl Root {
     }
 
     /// Reads no surface back: the page's sandbox keeps each app's pixels in its worker.
-    pub fn read_surface(&self, _from: u64, _surface: u32) -> Option<(Vec<u8>, u32, u32)> {
+    pub fn read_surface(
+        &self,
+        _from: u64,
+        _surface: u32,
+        _width: u32,
+        _height: u32,
+    ) -> Option<(Vec<u8>, u32, u32)> {
         None
     }
 

@@ -280,6 +280,10 @@ pub struct ThumbnailKeep {
     /// The op of the sandbox `instance` resource whose surface shows the picture.
     pub instance: u64,
     pub surface: u32,
+    /// The pixels at the surface's top left the preview view was painted in: a surface may be
+    /// larger than what was painted on it.
+    pub width: u32,
+    pub height: u32,
     pub block: [u8; 16],
     /// The app whose editor drew it.
     pub app: String,
@@ -1497,6 +1501,8 @@ impl<G: Inline> Core<G> {
                 placer,
                 instance,
                 surface,
+                width,
+                height,
                 block,
                 app,
                 source,
@@ -1510,6 +1516,8 @@ impl<G: Inline> Core<G> {
                     placer,
                     instance,
                     surface,
+                    width,
+                    height,
                     block,
                     app,
                     source,
