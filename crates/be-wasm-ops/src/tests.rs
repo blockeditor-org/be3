@@ -7,7 +7,9 @@ mod a_detached_network_call_sends_no_cancel;
 mod a_dropped_reply_answers_that_it_went_unanswered;
 mod a_frame_cut_short_is_refused;
 mod a_guest_asks_for_a_step_to_send_what_work_outside_one_started;
+mod a_task_that_wakes_itself_as_it_is_polled_is_polled_once_more;
 mod a_task_woken_by_each_of_what_it_waits_on_is_polled_once_per_wake;
+mod an_export_that_spawns_a_task_as_it_starts_is_still_woken_itself;
 mod a_guest_stream_grants_credit_as_it_takes_items;
 mod a_guest_stream_tells_a_finished_end_from_a_canceled_one;
 mod a_guest_task_awaits_an_import_and_dropping_it_cancels;
@@ -26,6 +28,27 @@ mod closing_a_network_resource_waits_for_its_end;
 mod dropping_a_network_call_cancels_it;
 mod every_op_completes_once_even_after_a_cancel;
 mod outlets_hold_back_no_more_bytes_than_their_limit;
+
+/// What keeps a task's waker until it has news, keeping each waker once (`Waker::will_wake`),
+/// as an embedded app keeps the root frame that waits for it.
+#[derive(Clone, Default)]
+pub(crate) struct Keeper(std::rc::Rc<std::cell::RefCell<Vec<std::task::Waker>>>);
+
+impl Keeper {
+    pub(crate) fn keep(&self, waker: &std::task::Waker) {
+        let mut kept = self.0.borrow_mut();
+        if !kept.iter().any(|known| known.will_wake(waker)) {
+            kept.push(waker.clone());
+        }
+    }
+
+    pub(crate) fn news(&self) {
+        let woken: Vec<std::task::Waker> = self.0.borrow_mut().drain(..).collect();
+        for waker in woken {
+            waker.wake();
+        }
+    }
+}
 
 fn deliver(from: &mut Connection, to: &mut Connection) {
     for frame in from.take_outbound() {
