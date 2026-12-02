@@ -4,7 +4,7 @@ const SHAPE: &str = "GenericContainer #infinite-canvas.entity.";
 
 /// A block shown as a tile in Large icons, its editor closed, is drawn once by its editor's
 /// preview view and kept as its thumbnail (plans/file_tree_thumbnails.md), which the tile shows
-/// as a picture in place of its icon.
+/// as a picture in place of its icon, after a restart too.
 #[test]
 fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     let mut host = HostTest::start(Options::default());
@@ -13,8 +13,12 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     let stage = host.place("#infinite-canvas.canvas");
     let at = |(x, y): (f32, f32)| format!("{:.0},{:.0}", stage.0 + stage.2 * x, stage.1 + stage.3 * y);
     host.click("#infinite-canvas.dock.tool.Rectangle");
-    host.run(&["drag", &at((0.3, 0.3)), &at((0.6, 0.6))]);
+    host.run(&["drag", &at((0.2, 0.2)), &at((0.4, 0.5))]);
     host.wait(SHAPE);
+    // A second, apart from the first, so the picture fitted to them shows both.
+    host.click("#infinite-canvas.dock.tool.Ellipse");
+    host.run(&["drag", &at((0.55, 0.4)), &at((0.8, 0.7))]);
+    host.run(&["settle"]);
     host.click("Button \"Close tab\"");
     host.gone("#infinite-canvas.canvas");
 
@@ -26,5 +30,13 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     host.run(&["settle"]);
     host.run(&["settle"]);
     host.snapshot("a_closed_blocks_tile_in_large_icons_shows_its_thumbnail");
+
+    // Started again, the tile shows the thumbnail kept for it, with no editor drawing it.
+    host.synced();
+    host.restart();
+    host.wait("ListBoxOption \"Canvas\"");
+    host.run(&["settle"]);
+    host.run(&["settle"]);
+    host.snapshot("a_closed_blocks_tile_in_large_icons_shows_its_thumbnail_after_a_restart");
     host.close();
 }

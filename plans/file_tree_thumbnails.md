@@ -188,8 +188,8 @@ the block's size, as storage does.
 5. Built: **the file tree's grid.** Each Large and Small icons tile places a `ChildBlock`
    preview (`labelled=false`, so a block whose editor draws none shows the tile's icon) over
    today's thumbhash or icon, which shows until the picture arrives. Host test
-   `a_closed_blocks_tile_in_large_icons_shows_its_thumbnail`. Left: the same after a restart
-   with no app started.
+   `a_closed_blocks_tile_in_large_icons_shows_its_thumbnail`, which paints it again after a
+   restart.
 6. Guides: guides/apps/children.md (Preview under a root), guides/blocks/host.md (a Thumbnails
    section beside Search; Metadata names `THUMBNAIL`), guides/blocks/keys.md (thumbnails among
    the blocks that belong to what holds them).
