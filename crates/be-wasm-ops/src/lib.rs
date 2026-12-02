@@ -286,12 +286,25 @@ pub fn decode_frame<T: DeserializeOwned>(frame: &[u8]) -> Result<T, FrameError> 
     postcard::from_bytes(payload).map_err(|error| FrameError::Malformed(error.to_string()))
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct Started {
     pub op: OpId,
     pub parent: Option<OpId>,
     pub method: MethodId,
     pub args: Vec<u8>,
+}
+
+/// Its arguments shown by their length alone: they may hold a secret.
+impl fmt::Debug for Started {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Started")
+            .field("op", &self.op)
+            .field("parent", &self.parent)
+            .field("method", &self.method)
+            .field("args", &format_args!("{} bytes", self.args.len()))
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -482,13 +495,16 @@ impl Connection {
                 op,
                 parent,
                 method,
-                args,
+                mut args,
             } => {
+                // A call dropped unread has its arguments zeroed, as one read is once decoded.
                 if self.side.started(op) || self.live(op) {
+                    scrub(&mut args);
                     return Ok(());
                 }
                 self.served.insert(op, Served::new(parent));
                 if parent.is_some_and(|parent| !self.live(parent)) {
+                    scrub(&mut args);
                     self.complete(op, Outcome::Err(OpError::Canceled));
                     return Ok(());
                 }

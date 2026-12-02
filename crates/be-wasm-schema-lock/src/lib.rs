@@ -202,6 +202,11 @@ pub fn interface_ids(
     }
     let key = interface.key();
     let id = match interfaces.types.get(INTERFACES).and_then(|entry| entry.id(&key)) {
+        Some(id) if id >= PROVISIONAL => {
+            return Err(format!(
+                "{key}: {INTERFACES_FILE} numbers it {id}, which is not below {PROVISIONAL}, where provisional ids start"
+            ));
+        }
         Some(id) => id,
         None => PROVISIONAL | (fnv1a(&key) & (PROVISIONAL - 1)),
     };
