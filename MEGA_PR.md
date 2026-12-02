@@ -300,6 +300,8 @@ Landed on 2026-11-24:
 - `inspector-frame-profiler`: a styled BarChart, chart colours in the theme, and a frame profiler in the inspector's Perf tab that names the bar pointed at (#456).
 - `palette-move-lift`: the palette lists Move only while a source can lift.
 - `no-final-downloads`: a build leaves what it built on the build server unless asked for it (`-M all`, `--out`, `run`).
+- `keystroke-frames`: a stopped clock's frame waits, natively, for the root's apps to finish the steps they were sent or woke for.
+- `host-adapter-4g7g2e-20`: Ctrl+V pastes into the editors the root embeds, read in the formats the focused surface takes and landing only while it has the keyboard.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
