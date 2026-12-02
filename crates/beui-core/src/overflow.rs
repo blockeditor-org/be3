@@ -9,6 +9,7 @@ use crate::node::{Rects, SpaceId};
 use be_lib_stable_hash::HashMap;
 use beui_types::Direction;
 use beui_types::NodeId;
+use beui_types::WindowId;
 use beui_types::{Rect, Vec2};
 
 const TOLERANCE: f32 = 1.0;
@@ -64,6 +65,15 @@ struct Moved {
 }
 
 impl Document {
+    /// What `overflows` finds, each with the window it is in, as a driver reads it: computed
+    /// when asked, from the document as its last frame laid it out.
+    pub fn window_overflows(&self) -> Vec<(WindowId, String)> {
+        self.overflows()
+            .iter()
+            .map(|found| (self.window_of(found.node), found.to_string()))
+            .collect()
+    }
+
     pub fn overflows(&self) -> Vec<Overflow> {
         let mut found = Vec::new();
         let Some(root) = self.root() else {
