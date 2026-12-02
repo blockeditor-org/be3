@@ -26,8 +26,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_capabilities_api::{
-    guest::{net, timers},
-    net::{Header, Request},
+    net::{Header, Request, guest as net},
+    timers::guest as timers,
 };
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::{

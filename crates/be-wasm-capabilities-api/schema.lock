@@ -1,0 +1,56 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+enum Failure
+  1 TooLarge
+  2 Invalid
+  3 Failed
+
+struct Header
+  1 name
+  2 value
+
+struct NetFetchArgs
+  1 request
+
+struct NetSocketNewArgs
+  1 url
+  2 headers
+
+struct NetSocketNextArgs
+
+struct NetSocketOpenedArgs
+
+struct NetSocketSendArgs
+  1 message
+
+struct Request
+  1 method
+  2 url
+  3 headers
+  4 body
+  5 limit
+  6 cookies
+
+struct Response
+  1 status
+  2 headers
+  3 body
+
+struct TimersSleepUntilArgs
+  1 at
+
+interfaces
+  1 net
+  2 timers
+
+interface net
+  1 fetch
+  2 socket.new
+  3 socket.opened
+  4 socket.send
+  5 socket.next
+
+interface timers
+  1 sleep_until

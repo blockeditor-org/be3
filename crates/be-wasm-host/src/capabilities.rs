@@ -21,8 +21,8 @@ use std::{
 
 pub use be_wasm_capabilities_api::host::{Net, Socket, SocketEvent, SocketEvents};
 use be_wasm_capabilities_api::{
-    embed::{net::Call as NetCall, timers::Call as TimersCall},
-    net::{Failure, Response},
+    net::{Failure, Response, embed::Call as NetCall},
+    timers::embed::Call as TimersCall,
 };
 use be_wasm_guest_host::{
     Produced, Wake,
