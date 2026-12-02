@@ -41,8 +41,8 @@ impl Default for ShareLinks {
             waiting: None,
             busy: false,
             error: None,
-            replies: crate::desk().mailbox(|core: &mut crate::HostCore, reply| {
-                core.stack.share_links.replied(reply);
+            replies: crate::stack_desk().mailbox(|stack: &mut crate::StackState, reply| {
+                stack.share_links.replied(reply);
             }),
         }
     }

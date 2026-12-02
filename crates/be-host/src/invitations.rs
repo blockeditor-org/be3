@@ -44,8 +44,8 @@ impl Default for Invitations {
             rows: Vec::new(),
             busy: false,
             error: None,
-            replies: crate::desk().mailbox(|core: &mut crate::HostCore, reply| {
-                core.stack.invitations.replied(reply);
+            replies: crate::stack_desk().mailbox(|stack: &mut crate::StackState, reply| {
+                stack.invitations.replied(reply);
             }),
         }
     }

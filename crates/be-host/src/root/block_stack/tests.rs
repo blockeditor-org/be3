@@ -60,6 +60,8 @@ impl Served {
     /// One frame of the root's host: what the organization's requests answered is delivered,
     /// then the block stack is served the root's `asked`.
     fn step(&mut self, asked: Vec<(u64, SecretCommand)>) {
+        crate::stack_desk().deliver(&mut self.core.stack);
+        self.core.hear_stack();
         crate::desk().deliver(&mut self.core);
         let (answers, waits) = (&mut self.answers, self.waits);
         self.stack.serve(
