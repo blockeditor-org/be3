@@ -32,7 +32,7 @@ fn a_watch_answers_its_next_with_the_latest_change() {
             Incoming::Completed {
                 op,
                 outcome: Outcome::Ok(bytes),
-            } => Some((op, crate::ops::decode::<u32>(&bytes).unwrap())),
+            } => Some((op, crate::ops::wire::decode::<crate::ops::wire::Schema, u32>(&bytes).unwrap())),
             _ => None,
         })
         .collect();
