@@ -62,12 +62,13 @@ its rows (`patch`), and each row is a signal of its own (`Keyed`), which `Tree::
 `renaming_one_row_of_many_derives_only_that_row` counts the rows derived for one rename, at 50
 rows and at 500.
 
-In file-tree's `BeuiTest`, built natively in debug, a rename took 19.4, 35.5 and 156 ms at 50,
-500 and 2,000 rows before. It now takes 5.7, 9.9 and 32.5 ms. What still grows with the rows:
+What reads the rows reads their places (`Tree::outline`, set only by a build) and the rows it
+shows (`Tree::find`): zoom, the toolbar, the menus, the tiles and a pending rename. Only the
+filter, while one is typed, and a drag over the tree still read every row (`Tree::rows`).
 
-- `Tree::rows` (every row, in order) reads every row's signal, so its readers run for any row's
-  change: the filter, zoom, the toolbar, the menus and the tiles. Each that needs only the order
-  or one row should read the keys or `Tree::row` instead.
+In file-tree's `BeuiTest`, built natively in debug, a rename took 19.4, 35.5 and 156 ms at 50,
+500 and 2,000 rows before. It now takes 3.1, 5.6 and 15.0 ms. What still grows with the rows:
+
 - A container sorted by name reads its children's whole info, so a rename in it runs the build.
   The per-container memos of the design would confine that to the one container.
 - What `patch` leaves alone goes stale until the next build: another row's inspection that names

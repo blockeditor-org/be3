@@ -43,27 +43,36 @@ pub(crate) fn zooms(row: &Row) -> bool {
 impl Zoom {
     pub(crate) fn new(editor: Editor, tree: FileTree) -> Self {
         let zoomed = tree.entered();
-        let rows = tree.rows();
+        let outline = tree.outline();
+        // From the rows' places, and the rows it names: another row's change runs it not.
         let focus = create_memo(move || {
             let key = zoomed.get()?;
-            rows.with(|rows| {
-                let at = rows.iter().position(|row| row.key == key)?;
-                let depth = rows[at].depth;
+            let (at, depth, above) = outline.with(|outline| {
+                let at = outline.iter().position(|row| row.key == key)?;
+                let depth = outline[at].depth;
                 let mut above = Vec::new();
                 let mut reach = depth;
-                for row in rows[..at].iter().rev() {
+                for row in outline[..at].iter().rev() {
                     if row.depth < reach {
-                        above.push((row.key.clone(), row.label.clone()));
+                        above.push(row.key.clone());
                         reach = row.depth;
                     }
                 }
                 above.reverse();
-                Some(Focus {
-                    at,
-                    depth,
-                    row: rows[at].clone(),
-                    trail: above,
+                Some((at, depth, above))
+            })?;
+            let trail = above
+                .into_iter()
+                .map(|key| {
+                    let label = tree.find(&key).map(|row| row.label).unwrap_or_default();
+                    (key, label)
                 })
+                .collect();
+            Some(Focus {
+                at,
+                depth,
+                row: tree.find(&key)?,
+                trail,
             })
         });
         let seen = RefCell::new(None::<RowKey>);
@@ -93,12 +102,12 @@ impl Zoom {
     }
 
     pub(crate) fn keys(&self) -> Memo<Vec<RowKey>> {
-        let (rows, focus) = (self.tree.rows(), self.focus);
+        let (outline, focus) = (self.tree.outline(), self.focus);
         create_memo(move || {
             let focus = focus.get();
-            rows.with(|rows| {
+            outline.with(|rows| {
                 let shown = match &focus {
-                    None => rows,
+                    None => &rows[..],
                     Some(focus) => {
                         let below = &rows[focus.at + 1..];
                         let inside = below

@@ -123,13 +123,22 @@ fn NewButton(adding: Adding) -> NodeId {
         })
     });
     let rows = tree.rows();
+    // The sections' rows alone: another row's change runs it not.
+    let outline = tree.outline();
     let workspaces = create_memo(move || {
-        rows.with(|rows| {
-            rows.iter()
-                .filter(|row| row.depth == 0 && row.is_workspace() && row.can_add && !row.deleted)
-                .filter_map(|row| row.id)
-                .collect::<Vec<_>>()
-        })
+        let sections: Vec<RowKey> = outline.with(|outline| {
+            outline
+                .iter()
+                .filter(|row| row.depth == 0 && row.id.is_some())
+                .map(|row| row.key.clone())
+                .collect()
+        });
+        sections
+            .iter()
+            .filter_map(|key| tree.find(key))
+            .filter(|row| row.is_workspace() && row.can_add && !row.deleted)
+            .filter_map(|row| row.id)
+            .collect::<Vec<_>>()
     });
     let add_into = move |id: Uuid| {
         query.set(String::new());

@@ -113,6 +113,25 @@ pub(crate) struct Inspection {
     pub(crate) tree_size: String,
 }
 
+/// A row's place in the tree (`Tree::outline`): its key, its depth, and the block it shows, if
+/// any.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Outlined {
+    pub(crate) key: RowKey,
+    pub(crate) depth: usize,
+    pub(crate) id: Option<Uuid>,
+}
+
+impl Outlined {
+    fn of(row: &Row) -> Self {
+        Self {
+            key: row.key.clone(),
+            depth: row.depth,
+            id: row.id,
+        }
+    }
+}
+
 impl Row {
     pub(crate) fn note(path: Vec<Uuid>, depth: usize, label: &str) -> Self {
         Self::note_at(RowKey::Note(path), depth, label)
@@ -273,6 +292,7 @@ struct Watched {
 pub(crate) struct Tree {
     inner: Stored<Inner>,
     rows: Memo<Vec<Row>>,
+    outline: Signal<Vec<Outlined>>,
     folded: Signal<Folded>,
     expanded: Signal<HashSet<Uuid>>,
     collapsed: Signal<HashSet<Uuid>>,
@@ -460,7 +480,7 @@ impl Tree {
         let expanded = create_signal(HashSet::<Uuid>::new());
         let collapsed = create_signal(HashSet::<Uuid>::new());
         let folded = create_signal(Folded::default());
-        let keys = create_signal(Vec::<RowKey>::new());
+        let outline = create_signal(Vec::<Outlined>::new());
         let remembered = create_trigger();
         let entered = create_signal(None::<RowKey>);
         let tick = create_trigger();
@@ -611,7 +631,7 @@ impl Tree {
                     timer.start(due.saturating_duration_since(clock.now));
                 }
                 set_keyed(&keying, &built);
-                keys.set(built.into_iter().map(|row| row.key).collect());
+                outline.set(built.iter().map(Outlined::of).collect());
                 return;
             }
             match unfiled_open {
@@ -695,17 +715,18 @@ impl Tree {
                 timer.start(due.saturating_duration_since(clock.now));
             }
             set_keyed(&keying, &built);
-            keys.set(built.into_iter().map(|row| row.key).collect());
+            outline.set(built.iter().map(Outlined::of).collect());
         });
 
         // The rows in order, each as its own signal holds it: a reader of every row runs again
         // for any row's change, as one of the order does.
         let reading = Rc::clone(&keyed);
         let rows = create_memo(move || {
-            let signals: Vec<Signal<Option<Row>>> = keys.with(|keys| {
+            let signals: Vec<Signal<Option<Row>>> = outline.with(|outline| {
                 let keyed = reading.borrow();
-                keys.iter()
-                    .filter_map(|key| keyed.get(key).map(OwnedSignal::handle))
+                outline
+                    .iter()
+                    .filter_map(|row| keyed.get(&row.key).map(OwnedSignal::handle))
                     .collect()
             });
             signals.into_iter().filter_map(|row| row.get()).collect::<Vec<_>>()
@@ -713,6 +734,7 @@ impl Tree {
         Self {
             inner: store(Inner { watched, keyed }),
             rows,
+            outline,
             folded,
             expanded,
             collapsed,
@@ -725,8 +747,16 @@ impl Tree {
         self.entered
     }
 
+    /// Every row, in order. Its readers run for any row's change: one that needs only the rows'
+    /// places reads `outline`, and one row `row` or `find`.
     pub(crate) fn rows(&self) -> Memo<Vec<Row>> {
         self.rows
+    }
+
+    /// Where each row is, in order, which changes only when the build places the rows anew, not
+    /// for a row's own change (a rename).
+    pub(crate) fn outline(&self) -> ReadSignal<Vec<Outlined>> {
+        self.outline.read_only()
     }
 
     pub(crate) fn row(&self, key: RowKey) -> Memo<Option<Row>> {
