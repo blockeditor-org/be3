@@ -62,25 +62,32 @@ impl Gpu {
             display_p3: configuration.color_space == Some(web::PredefinedColorSpace::DisplayP3),
             clamped: format == wgpu::TextureFormat::Rgba16Float,
         };
+        let grows = self.grows;
         let matches = self.surfaces.get(&surface).is_some_and(|existing| {
             let (texture, _) = &existing.textures[0];
             existing.textures.len() == 2
                 && existing.view_formats == view_formats
-                && texture.width() == width
-                && texture.height() == height
+                && fits((texture.width(), texture.height()), (width, height), grows)
                 && texture.format() == format
                 && texture.usage() == usage
         });
         if matches {
+            if let Some(existing) = self.surfaces.get_mut(&surface) {
+                existing.canvas = (width, height);
+            }
             return self.look(surface, look);
         }
+        let (made_width, made_height) = match grows {
+            true => (stepped(width, limit), stepped(height, limit)),
+            false => (width, height),
+        };
         let made = self.wrapped(Some(device), |gpu| {
             let texture = || {
                 gpu.device.create_texture(&wgpu::TextureDescriptor {
                     label: Some("app canvas"),
                     size: wgpu::Extent3d {
-                        width,
-                        height,
+                        width: made_width,
+                        height: made_height,
                         depth_or_array_layers: 1,
                     },
                     mip_level_count: 1,
@@ -105,7 +112,8 @@ impl Gpu {
         });
         match made {
             Some(textures) => {
-                self.insert_surface(surface, textures, view_formats);
+                self.textures_made += textures.len() as u64;
+                self.insert_surface(surface, textures, view_formats, (width, height));
                 self.look(surface, look);
             }
             None => self.detach_surface(surface),
@@ -260,6 +268,7 @@ impl Host for Gpu {
                 self.looking.push(surface);
             }
             self.last_presented.insert(surface, target.shown().clone());
+            self.presented_sizes.insert(surface, target.canvas);
         }
         self.presented.push(surface);
     }
@@ -298,4 +307,28 @@ impl Host for Gpu {
             }
         }
     }
+}
+
+/// How finely a growing canvas's textures are made larger than it (`Gpu::set_grows`).
+const GROWTH_STEP: u32 = 256;
+
+/// Whether textures `made` pixels hold a canvas of `size`: exactly, or when the gpu grows,
+/// within them and not below half of them both ways.
+fn fits(made: (u32, u32), size: (u32, u32), grows: bool) -> bool {
+    match grows {
+        false => made == size,
+        true => {
+            size.0 <= made.0
+                && size.1 <= made.1
+                && (size.0 * 2 > made.0 || size.1 * 2 > made.1)
+        }
+    }
+}
+
+/// A side of `side` pixels made up to the next `GROWTH_STEP`, within `limit`.
+fn stepped(side: u32, limit: u32) -> u32 {
+    side.div_ceil(GROWTH_STEP)
+        .saturating_mul(GROWTH_STEP)
+        .min(limit)
+        .max(side)
 }
