@@ -66,7 +66,6 @@ be_wasm_ops_bindgen::generate!({
         "core-secret": ::be_wasm_stack_api::CoreSecret,
         "core-view": ::be_wasm_stack_api::CoreView,
         "default-server": ::be_wasm_stack_api::DefaultServer,
-        "hosted-block": ::be_wasm_stack_api::HostedBlock,
         "core-command": ::be_wasm_stack_api::CoreCommand,
         "secret-command": ::be_wasm_stack_api::SecretCommand,
         "password": ::be_wasm_password::Password,
@@ -83,18 +82,18 @@ be_wasm_ops_bindgen::generate!({
 pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, HostedBlock, Invitation, InvitationRow, InvitationState,
-    InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, OpenedEditor,
-    OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
-    PairingRequest, PanMode, PreviewPicture, Reauthenticating, RecoveryArea, Refusal,
-    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess,
-    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview,
-    SigningIn, SyncState, UnlockArea, UnsentEdit, ViewSize,
+    DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
+    MemberRole, MemberRow, MembersArea, NewAccount, OpenedEditor, OpenedIn, OrganizationRow,
+    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
+    PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
+    SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, ShareLinksArea, SharePreview,
+    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, SigningIn, SyncState, UnlockArea,
+    UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, BlockCatalog, CoreFailure, DiscardReason, DisplayQuestion, DisplayState,
-    HostCommand, HostStatistics, HostView, KeptThumbnail, LockState, MemoryMinutes, MemoryPoint,
-    Notice, NoticeAction, OpenableBlock, PowerAction, ProfileRow, SessionKind, SessionRow,
-    SessionsArea, ShownNotices, StagedApp, StatisticRow, ThumbnailAnswer, ViewRect,
+    HostCommand, HostStatistics, HostView, HostedBlock, KeptThumbnail, LockState, MemoryMinutes,
+    MemoryPoint, Notice, NoticeAction, OpenableBlock, PowerAction, ProfileRow, SessionKind,
+    SessionRow, SessionsArea, ShownNotices, StagedApp, StatisticRow, ThumbnailAnswer, ViewRect,
 };

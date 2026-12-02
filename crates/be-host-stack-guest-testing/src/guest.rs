@@ -10,6 +10,44 @@ use uuid::Uuid;
 const HOST_STATE: &str = "/data/host.sqlite3";
 const ACCOUNTS: &str = "/data/accounts.sqlite3";
 
+/// A file in the granted directory that has the guest serve its core from `FakeCore`.
+const FAKE_CORE: &str = "fake-core";
+
+/// A core that hands over the secret asked of it on its next step, whatever it was asked, and
+/// whose view never changes: what the instance answers then, only a secret handed over wakes.
+#[derive(Default)]
+struct FakeCore {
+    asked: Vec<u64>,
+}
+
+impl be_host_stack::instance::Core for FakeCore {
+    fn view(&self) -> be_wasm_stack_api::CoreView {
+        be_wasm_stack_api::CoreView::default()
+    }
+
+    fn ask(&mut self, _: be_wasm_stack_api::CoreCommand) {}
+
+    fn make_secret(
+        &mut self,
+        id: u64,
+        _: be_wasm_stack_api::SecretCommand,
+        _: &mut be_host_stack::instance::Answer<'_>,
+    ) {
+        self.asked.push(id);
+    }
+
+    fn step(&mut self, answer: &mut be_host_stack::instance::Answer<'_>) {
+        for id in std::mem::take(&mut self.asked) {
+            let code = be_wasm_password::Password::from("123456".to_owned());
+            answer(id, Some(be_wasm_stack_api::CoreSecret::Code(code)));
+        }
+    }
+
+    fn client(&self) -> Result<Uuid, String> {
+        Ok(Uuid::nil())
+    }
+}
+
 thread_local! {
     /// What the requests spawned (`request`) reported, for the next step to send.
     static REQUESTED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -27,7 +65,12 @@ impl Guest for HostStack {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         let stack = be_host_stack::instance::Stack::new(
             be_host_blocks::stack_editors::StackEditors::default(),
-            Box::new(be_host_core::instance::InstanceCore::open),
+            Box::new(
+                |data| match std::path::Path::new(data).join(FAKE_CORE).exists() {
+                    true => Ok(Box::new(FakeCore::default())),
+                    false => be_host_core::instance::InstanceCore::open(data),
+                },
+            ),
         );
         let guest = Self {
             executor: stack.executor(),

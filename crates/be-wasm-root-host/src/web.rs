@@ -505,7 +505,8 @@ impl Root {
     }
 
     /// What the root asked of the host itself since the last call (`host.ask-host`), oldest
-    /// first, which the host does.
+    /// first, which the host does after what it asked of the block stack in the same frame
+    /// (`take_core_commands`), as `ask-host` says.
     pub fn take_host_commands(&self) -> Vec<be_wasm_root_api::HostCommand> {
         self.shared.core.borrow_mut().take_host_commands()
     }

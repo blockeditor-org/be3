@@ -479,7 +479,7 @@ interface types {
         waits-for: option<core-wait>,
         /// The accounts this device keeps.
         accounts: list<account-row>,
-        /// Adding an account, while the host is at it.
+        /// Adding an account, while the stack is at it.
         signing-in: option<signing-in>,
         /// Why adding, opening or removing an account failed last, in words,
         /// until the next attempt.
@@ -536,15 +536,6 @@ interface types {
         url: string,
         /// Whether signing in needs a gateway token.
         gateway-required: bool,
-    }
-
-    /// A block this device keeps hosting with no editor open (Keep hosting).
-    record hosted-block {
-        block: block-id,
-        name: string,
-        /// Whether it hosts it now: its component runs and the server names
-        /// this device host, rather than standing by while another hosts it.
-        now: bool,
     }
 
     /// What the person asked of the block stack, a case per area's request.

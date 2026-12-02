@@ -2,7 +2,7 @@
 
 Once the block stack is an instance the root guest spawns (plans/host_as_platform_adapter.md,
 step 5), that instance runs the whole of what the host runs of the stack today: the worker, the
-reader over its `Seen`, the core (accounts, keys, organizations, sessions) and the block serving
+reader over its `Seen`, the core (accounts, keys and organizations: `host-view`'s `stack`) and the block serving
 of be-host-blocks' `Forwarded` and `Serving`, with every per-app rule. It exports
 `be3:stack`, which takes over, with the same shapes, every block-stack call `be3:root`'s `host`
 answers today (`core`, `ask-core`, `make-secret`, `saving`, `editor-of`, `open-editor`,

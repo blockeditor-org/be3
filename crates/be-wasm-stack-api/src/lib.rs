@@ -27,7 +27,7 @@ pub use stack::{Account, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, HostedBlock, Invitation, InvitationRow, InvitationState,
+    DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState,
     InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, OpenedEditor,
     OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
     PairingRequest, PanMode, PreviewPicture, Reauthenticating, RecoveryArea, Refusal,

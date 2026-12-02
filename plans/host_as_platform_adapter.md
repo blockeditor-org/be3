@@ -3459,6 +3459,11 @@ Each step lands on its own.
          keeps `accounts.sqlite3` open, so the instance holding it too would make two writers.
      - 5f5. The host-applied settings and what the stack shows cross from the stack to the
        root and on to the host's own capabilities.
+       - Opening a page (the browser sign-in's, which `host-command`'s `open-sign-in-page`
+         opens now) is asked of the root by the stack, and the root asks the host's own
+         capabilities, so `open-sign-in-page` and `StackState::open_login_browser` go:
+         `open_login_browser` opens the page itself, ignoring a login session's own sign-in
+         (`login_session_mode`), which `HostCore::hear_stack` keeps.
    - 5g. The root spawns the stack: be-root spawns `be-host-stack-instance` at start with its grants and talks
      `be3:stack` to it, telling it of each instance that stopped (`let-go`); `be3:root` loses the
      calls `be3:stack` took; be-host under `--root` runs
@@ -3469,15 +3474,25 @@ Each step lands on its own.
      be-host's `src/root*.rs` and its host tests, so it waits for the root to be the default
      (4g7g2). The web's `?root=` spawns the same instance in a worker (5b) in place of
      `be-worker.js`'s stack.
-     - be-host under `--root`, opening no `AccountStore`, hands its `accounts.sqlite3` to the
-       stack's directory before it spawns the instance, while it holds the data directory's
-       lock: one rename of the database with its `-wal` and `-shm`, under the data directory,
-       so it is never copied or half moved. A stack directory that already holds accounts keeps
-       them, and be-host's are left where they are and not opened (the instance's moved there
-       earlier, or were made there). The stack's directory is the host's alone, never granted
-       to another app: it holds the account's identity secrets. The web has no grants yet, so
-       its worker keeps the accounts in its host state as now until its instance is spawned
-       with a directory of its own.
+     - be-host under `--root` opens no `AccountStore`. Before it spawns the instance, while it
+       holds the data directory's lock, it hands its `accounts.sqlite3` to the stack's
+       directory: it opens the database, checkpoints its WAL into it (`PRAGMA
+       wal_checkpoint(TRUNCATE)`) and switches it to `journal_mode=DELETE`, so the file alone
+       holds every account, and closes it; then it renames that one file into the stack's
+       directory, on the same file system, and deletes any `-wal` or `-shm` left beside the old
+       name. Start-up finishes a move a crash cut short the same way: a database at the old
+       name and none in the stack's directory is moved again (checkpointing is idempotent),
+       and stray `-wal` or `-shm` files at the old name are deleted.
+     - A stack directory that already holds accounts keeps them, and a database at the old name
+       is left where it is and not opened. That hides the accounts be-host added there after
+       the move, by running without `--root`: they show again only without it. Without
+       `--root`, be-host opens only its own copy, as before.
+     - The stack's directory is the host's alone, never granted to another app: it holds the
+       account's identity secrets.
+     - The web after 5g has one writer of the accounts, the stack's instance in its worker,
+       granted a directory of its own in the origin's storage. The host's worker moves
+       `accounts.sqlite3` into that directory as native does, and under `?root=` opens the
+       accounts no more.
    - 5h. Smaller updates. Within the instance, the reader reads the worker's `Seen` on its own
      thread, so the postcard handover and its diff (`seen::publish`, `Handover`) go for the
      guest and only native be-host keeps them until step 7. Across to the root, `core-view` is
