@@ -77,7 +77,14 @@ fn fragment(input: Output) -> @location(0) vec4<f32> {
     if any(at < placed.clip.xy) || any(at >= placed.clip.zw) {
         discard;
     }
-    let color = textureSampleLevel(quad_texture, quad_sampler, input.uv, 0.0);
+    // Sampled no nearer the edge of what the quad shows than half a texel: a texture may hold
+    // more than it shows (a canvas at the top left of a larger texture, a cropped screen), and
+    // an edge not on whole pixels would otherwise blend in the texels beyond it.
+    let half = vec2<f32>(0.5) / vec2<f32>(textureDimensions(quad_texture));
+    let low = min(placed.uv.xy, placed.uv.zw) + half;
+    let high = max(placed.uv.xy, placed.uv.zw) - half;
+    let uv = clamp(input.uv, min(low, high), max(low, high));
+    let color = textureSampleLevel(quad_texture, quad_sampler, uv, 0.0);
     var rgb = color.rgb;
     var alpha = color.a;
     if placed.decode_srgb > 0.5 && alpha > 0.0 {
