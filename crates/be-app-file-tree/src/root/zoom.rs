@@ -104,7 +104,9 @@ impl Zoom {
     pub(crate) fn keys(&self) -> Memo<Vec<RowKey>> {
         let (outline, focus) = (self.tree.outline(), self.focus);
         // Where the focus is, not the row it shows: renaming the zoomed folder runs this not.
-        let placed = create_memo(move || focus.with(|focus| focus.as_ref().map(|focus| (focus.at, focus.depth))));
+        let placed = create_memo(move || {
+            focus.with(|focus| focus.as_ref().map(|focus| (focus.at, focus.depth)))
+        });
         create_memo(move || {
             let focus = placed.get();
             outline.with(|rows| {
@@ -112,10 +114,7 @@ impl Zoom {
                     None => &rows[..],
                     &Some((at, depth)) => {
                         let below = &rows[at + 1..];
-                        let inside = below
-                            .iter()
-                            .take_while(|row| row.depth > depth)
-                            .count();
+                        let inside = below.iter().take_while(|row| row.depth > depth).count();
                         &below[..inside]
                     }
                 };

@@ -410,7 +410,10 @@ impl GraphState {
         let reordered = match self.results.borrow().get(&query) {
             Some(Ok(was)) => {
                 was.len() != blocks.len()
-                    || was.iter().zip(&blocks).any(|(was, block)| was.id != block.id)
+                    || was
+                        .iter()
+                        .zip(&blocks)
+                        .any(|(was, block)| was.id != block.id)
             }
             _ => true,
         };

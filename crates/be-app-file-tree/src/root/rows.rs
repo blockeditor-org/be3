@@ -341,7 +341,9 @@ impl Reads {
 fn shape_of(info: BlockInfo) -> BlockInfo {
     let mut shape = named_shape_of(info);
     shape.metadata.remove(&be_sdk_beui::be_block_content::NAME);
-    shape.metadata.remove(&be_sdk_beui::be_block_content::INTRINSIC_NAME);
+    shape
+        .metadata
+        .remove(&be_sdk_beui::be_block_content::INTRINSIC_NAME);
     shape
 }
 
@@ -478,12 +480,7 @@ impl Shapes {
 
 /// Sets what `info`'s name and sizes show in each of its rows (`Shapes`): its label, file name
 /// and what inspecting it says of them.
-fn patch(
-    keyed: Keyed,
-    placed: &RefCell<Placed>,
-    info: &BlockInfo,
-    types: &dyn BlockTypes,
-) {
+fn patch(keyed: Keyed, placed: &RefCell<Placed>, info: &BlockInfo, types: &dyn BlockTypes) {
     let (keys, children) = {
         let placed = placed.borrow();
         (
@@ -667,21 +664,26 @@ impl Tree {
                 .map(|_| own_system(held.clone(), host.account_id()))
                 .map_err(Clone::clone);
             let guest = role.get() == Some(be_sdk_beui::AccountRole::Guest);
-            let loose = clock.children(&shared, &mut shapes, Reads::Named).map(|shared| match guest {
-                // What is shared at the top shows there too, as everything else a guest reaches.
-                true => {
-                    let mut all = shared;
-                    all.extend(
-                        held.iter()
-                            .filter(|block| all.iter().all(|shared| shared.id != block.id))
-                            .cloned()
-                            .collect::<Vec<_>>(),
-                    );
-                    shared_with_me(all)
-                }
-                false => shared_with_me(shared),
-            });
-            let offered = clock.children(&offers, &mut shapes, Reads::Named).unwrap_or_default();
+            let loose =
+                clock
+                    .children(&shared, &mut shapes, Reads::Named)
+                    .map(|shared| match guest {
+                        // What is shared at the top shows there too, as everything else a guest reaches.
+                        true => {
+                            let mut all = shared;
+                            all.extend(
+                                held.iter()
+                                    .filter(|block| all.iter().all(|shared| shared.id != block.id))
+                                    .cloned()
+                                    .collect::<Vec<_>>(),
+                            );
+                            shared_with_me(all)
+                        }
+                        false => shared_with_me(shared),
+                    });
+            let offered = clock
+                .children(&offers, &mut shapes, Reads::Named)
+                .unwrap_or_default();
             if guest {
                 let mut builder = Builder {
                     account: host.account_id(),
@@ -1114,7 +1116,10 @@ impl Builder<'_> {
             .used_by
             .entry(id)
             .or_insert_with(|| Listing::watch(client, BlockQuery::Backrefs(id)));
-        let users = self.clock.children(listing, self.shapes, Reads::Named).ok()?;
+        let users = self
+            .clock
+            .children(listing, self.shapes, Reads::Named)
+            .ok()?;
         Some(
             users
                 .iter()
@@ -1198,7 +1203,11 @@ impl Builder<'_> {
             .shown
             .entry(id)
             .or_insert_with(|| Listing::watch(client, BlockQuery::Block(id)));
-        self.clock.children(listing, self.shapes, Reads::Named).ok()?.into_iter().next()
+        self.clock
+            .children(listing, self.shapes, Reads::Named)
+            .ok()?
+            .into_iter()
+            .next()
     }
 
     fn push_pinned(&mut self, section: Uuid) {

@@ -77,6 +77,9 @@ fn derived_for_rename_among(count: u128) -> usize {
 fn renaming_one_row_of_many_derives_only_that_row() {
     let few = derived_for_rename_among(50);
     let many = derived_for_rename_among(500);
-    assert_eq!(few, many, "rows derived for a rename do not grow with the rows around it");
+    assert_eq!(
+        few, many,
+        "rows derived for a rename do not grow with the rows around it"
+    );
     assert!(few <= 2, "rows derived for one rename: {few}");
 }

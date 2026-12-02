@@ -1,5 +1,5 @@
 use super::*;
 
 mod a_preview_is_not_drawn_through_the_frames_view;
-mod renaming_a_listed_block_tells_its_readers_and_not_the_listings;
 mod a_watched_value_that_changes_wakes_the_editor_to_draw_it;
+mod renaming_a_listed_block_tells_its_readers_and_not_the_listings;
