@@ -855,7 +855,8 @@ struct State {
 /// server serves later must reach `head` or counts as withheld, and when no log can be read an
 /// epoch is current only if it names one of `current`, every entry from the last that lowered
 /// anyone's access (at `lowering_place`) through the head (/// `KeyBook::outdated`).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct KeptLog {
     pub head: [u8; 32],
     pub place: u64,
@@ -876,13 +877,15 @@ pub struct KeptLog {
     /// The whole log's entries as served to `head`, with `checked`, so a read after a restart
     /// names its last and is sent only those after it (`Peer::served_access`). Empty for a
     /// proof path.
+    #[schema(with = Signed<Vec<Vec<u8>>>)]
     pub steps: Vec<be_block_keys::Step>,
 }
 
 /// The head of a block's signed log this device last verified: a log the server serves later
 /// must extend it (`be_block_keys::merkle::consistent`), or the server cut or forked it. A local
 /// account, whose log has no server, keeps its tree's right edge to append to (`frontier`).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct KeptLogHead {
     pub size: u64,
     pub root: [u8; 32],
@@ -896,7 +899,8 @@ pub struct KeptLogHead {
 /// whether another device's head showed it (`Peer::compare_log_head`) or the server served
 /// this device a head that does not extend its own (`ClientError::LogForked`). A verdict only
 /// the server could cause holds the block's log (`LogFork::holds`, `Peer::log_held`).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct LogFork {
     pub block: Uuid,
     pub ours: KeptLogHead,
@@ -919,17 +923,22 @@ pub struct LogFork {
 }
 
 /// What a kept verdict on a block's signed log says (`LogFork`).
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub enum ForkKind {
     /// The server showed two devices, or this one at two times, logs that are not one log.
     Forked,
     /// The server answered a proof that does not check (`ClientError::Tampered`): it proved it
     /// misbehaves, though not what it hides.
     Misbehaved,
+    /// A kind a later build kept, which this one does not know.
+    #[schema(unknown)]
+    Later(be_wasm_schema::UnknownVariant),
 }
 
 /// Where the head a fork's other side kept came from.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub enum HeadFrom {
     /// A device of `account` told it in the block's live session, signed with the account's
     /// key (`SignedLogHead`).
@@ -943,6 +952,9 @@ pub enum HeadFrom {
     /// The server served it to this device, though it does not extend the head this device
     /// kept (`ClientError::LogForked`): the server's own word against itself.
     Server,
+    /// A kind a later build kept, which this one does not know.
+    #[schema(unknown)]
+    Later(be_wasm_schema::UnknownVariant),
 }
 
 /// A block's journal on this device, sealed as on the server: what this device's replica
@@ -1193,13 +1205,13 @@ impl State {
                 self.dropped.insert(uuid_key(&row.key)?);
             }
             Table::Logs => {
-                self.logs.insert(uuid_key(&row.key)?, decode(value)?);
+                self.logs.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::Unmade => {
                 self.unmade.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::LogHead => {
-                self.log_heads.insert(uuid_key(&row.key)?, decode(value)?);
+                self.log_heads.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::LogEntry => {
                 let (block, seq) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -1225,7 +1237,7 @@ impl State {
                     .insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::LogForks => {
-                self.log_forks.insert(uuid_key(&row.key)?, decode(value)?);
+                self.log_forks.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::Awaited => {
                 self.awaited.insert(uuid_key(&row.key)?, decode_schema(value)?);
@@ -1247,7 +1259,7 @@ impl State {
                 self.log_places
                     .entry(uuid_key(block)?)
                     .or_default()
-                    .insert(sequence_key(place)?, decode(value)?);
+                    .insert(sequence_key(place)?, decode_schema(value)?);
             }
             Table::NotAppended => {
                 let (block, order) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -2082,7 +2094,7 @@ impl Refs {
         if same(state.log_heads.get(&block)) != same(checked) {
             return Ok(false);
         }
-        let mut rows = vec![row(Table::LogHead, block.as_bytes().to_vec(), &head)];
+        let mut rows = vec![schema_row(Table::LogHead, block.as_bytes().to_vec(), &head)];
         let kept = state.log_entries.entry(block).or_default();
         for entry in entries {
             rows.push(row(
@@ -2291,7 +2303,7 @@ impl Refs {
         {
             return Ok(false);
         }
-        self.write(vec![row(
+        self.write(vec![schema_row(
             Table::LogForks,
             fork.block.as_bytes().to_vec(),
             &fork,
@@ -3696,6 +3708,40 @@ fn local_thumbnail_gone(block: Uuid) -> [Row; 2] {
         key: block.as_bytes().to_vec(),
         value: None,
     })
+}
+
+/// Signed access log steps (`be_block_keys::Step`) as a kept log holds them in be-wasm-schema's
+/// format: each its own postcard bytes, the encoding its signature and hash are over
+/// (decisions/signed_bytes_keep_their_own_encodings.md).
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct Signed<T>(T);
+
+fn not_a_step(_: be_block_keys::KeyError) -> be_wasm_schema::Error {
+    be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange)
+}
+
+impl be_wasm_schema::Via<Vec<be_block_keys::Step>> for Signed<Vec<Vec<u8>>> {
+    fn to(steps: &Vec<be_block_keys::Step>) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Signed(steps.iter().map(be_block_keys::Step::encode).collect()))
+    }
+    fn into_value(self) -> Result<Vec<be_block_keys::Step>, be_wasm_schema::Error> {
+        self.0
+            .iter()
+            .map(|bytes| be_block_keys::Step::decode(bytes).map_err(not_a_step))
+            .collect()
+    }
+}
+
+impl be_wasm_schema::Via<Option<be_block_keys::Step>> for Signed<Option<Vec<u8>>> {
+    fn to(step: &Option<be_block_keys::Step>) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Signed(step.as_ref().map(be_block_keys::Step::encode)))
+    }
+    fn into_value(self) -> Result<Option<be_block_keys::Step>, be_wasm_schema::Error> {
+        self.0
+            .map(|bytes| be_block_keys::Step::decode(&bytes).map_err(not_a_step))
+            .transpose()
+    }
 }
 
 /// A row of a table moved to be-wasm-schema's format: the version, then its bytes. Tables move
