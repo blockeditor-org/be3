@@ -221,10 +221,11 @@ tools pin a Pick toggle and every tool pins Close to the dock's bar.
   against the node it returns, so components returning the same node nest.
 - **Perf** charts the last `SAMPLE_CAPACITY` frames the document measured
   (`PerformanceSnapshot::frames`, each numbered by its tracker) as a styled
-  `BarChart`, each bar stacked by phase against a line at one 60 Hz frame. A
-  frame pointed at, clicked or reached by the arrow keys is told of under it
-  and stays told of as frames arrive; Pause keeps the frames shown while the
-  document goes on measuring, and Reset samples resumes.
+  `BarChart`, each bar stacked by phase against a line at one 60 Hz frame. The
+  frame pointed at is told of under it, else the one clicked or reached by the
+  keys, which stays told of as frames arrive until Escape lets it go, else the
+  newest; Pause keeps the frames shown while the document goes on measuring,
+  and Reset samples resumes.
 - **Keys.** Ctrl+Shift+C picks a node; Ctrl+Shift+F moves the keyboard into the
   panel and back, Escape returns it.
 

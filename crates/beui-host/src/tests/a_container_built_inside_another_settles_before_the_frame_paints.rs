@@ -30,7 +30,7 @@ fn a_container_built_inside_another_settles_before_the_frame_paints() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().performance().latest.layout_passes,
+        harness.document().latest_performance().layout_passes,
         2,
         "the inner container is built from the outer's measurement and laid out again in the same frame"
     );

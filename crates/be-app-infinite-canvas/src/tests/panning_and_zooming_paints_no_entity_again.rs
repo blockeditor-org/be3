@@ -34,7 +34,7 @@ fn grid(count: usize) -> Vec<CanvasEntity> {
 fn work(editor: &mut BeuiTest<CanvasRoot>, view: Rect, scale: f32) -> (usize, usize) {
     editor.set_view(view, scale);
     editor.step(Vec::new());
-    let work = editor.document().performance().latest.work;
+    let work = editor.document().latest_performance().work;
     (work.painted_nodes, work.placed)
 }
 

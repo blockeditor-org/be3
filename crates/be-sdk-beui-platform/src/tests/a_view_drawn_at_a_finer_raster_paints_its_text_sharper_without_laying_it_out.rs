@@ -53,7 +53,7 @@ fn a_view_drawn_at_a_finer_raster_paints_its_text_sharper_without_laying_it_out(
     let work = document
         .borrow()
         .as_ref()
-        .map(|document: &Document| document.performance().latest.work)
+        .map(|document: &Document| document.latest_performance().work)
         .expect("the program built its document");
     assert_eq!(
         (work.measured, work.placed),

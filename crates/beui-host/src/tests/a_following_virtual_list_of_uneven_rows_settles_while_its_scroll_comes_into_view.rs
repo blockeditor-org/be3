@@ -52,13 +52,13 @@ fn a_following_virtual_list_of_uneven_rows_settles_while_its_scroll_comes_into_v
         let offset = harness.document().scroll_offset(page) + 25.0;
         harness.document_mut().set_scroll_offset(page, offset);
         harness.frame(Vec::new());
-        assert!(harness.document().performance().latest.layout_passes <= 2);
+        assert!(harness.document().latest_performance().layout_passes <= 2);
         with_installed(harness.document_mut(), |_| {
             keys.update(|keys| keys.push(keys.len()))
         });
         harness.frame(Vec::new());
         assert!(
-            harness.document().performance().latest.layout_passes <= 2,
+            harness.document().latest_performance().layout_passes <= 2,
             "a pinned list measures its rows from the end, so a second layout settles it"
         );
     }

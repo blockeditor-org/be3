@@ -49,7 +49,7 @@ fn nested_offsets_lay_their_content_out_once_a_layout() {
     harness.document_mut().set_scroll_offset(scroll, 5000.0);
     harness.frame(Vec::new());
 
-    let latest = harness.document().performance().latest;
+    let latest = harness.document().latest_performance();
     assert!(
         latest.work.placed <= latest.layout_passes * latest.nodes,
         "each layout lays each node out at most once: {} placements over {} layouts of {} nodes",

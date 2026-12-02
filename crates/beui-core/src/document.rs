@@ -33,7 +33,9 @@ use crate::layout;
 use crate::node::{ANCESTOR_LIMIT, Arena, Element, NodeMap, NodeOf, Placed, Rects, SpaceId};
 use crate::paint::{self, PaintCache, verify};
 use crate::painter::{Painter, PainterState, Zoom};
-use crate::performance::{FrameMeasurement, FrameWork, PerformanceSnapshot, PerformanceTracker};
+use crate::performance::{
+    FrameMeasurement, FramePerformance, FrameWork, PerformanceSnapshot, PerformanceTracker,
+};
 use crate::screen_simulation::{self, Placement};
 use crate::sight::Sight;
 use beui_types::NodeId;
@@ -1079,6 +1081,12 @@ impl Document {
 
     pub fn performance(&self) -> PerformanceSnapshot {
         self.performance.snapshot()
+    }
+
+    /// The newest frame measured: what a caller wanting only it reads, rather than copying every
+    /// frame kept with `performance`.
+    pub fn latest_performance(&self) -> FramePerformance {
+        self.performance.latest()
     }
 
     pub fn reset_performance(&mut self) {

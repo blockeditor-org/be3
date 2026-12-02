@@ -72,10 +72,15 @@ impl PerformanceTracker {
         self.frames.clear();
     }
 
+    /// The newest frame kept, without the copy of every frame `snapshot` makes.
+    pub fn latest(&self) -> FramePerformance {
+        self.frames.back().copied().unwrap_or_default()
+    }
+
     pub fn snapshot(&self) -> PerformanceSnapshot {
         let mut snapshot = PerformanceSnapshot {
             samples: self.frames.len(),
-            latest: self.frames.back().copied().unwrap_or_default(),
+            latest: self.latest(),
             frames: self.frames.iter().copied().collect(),
             ..PerformanceSnapshot::default()
         };

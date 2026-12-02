@@ -112,7 +112,7 @@ pub struct PerformanceSummary {
     scene: String,
     cache: String,
     reuse: String,
-    frames: Vec<beui_core::performance::FramePerformance>,
+    frames: std::rc::Rc<[beui_core::performance::FramePerformance]>,
 }
 
 impl From<PerformanceSnapshot> for PerformanceSummary {
@@ -163,7 +163,7 @@ impl From<PerformanceSnapshot> for PerformanceSummary {
             scene,
             cache,
             reuse,
-            frames: snapshot.frames,
+            frames: snapshot.frames.into(),
         }
     }
 }

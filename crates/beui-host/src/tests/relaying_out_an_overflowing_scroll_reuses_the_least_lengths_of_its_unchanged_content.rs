@@ -30,7 +30,7 @@ fn relaying_out_an_overflowing_scroll_reuses_the_least_lengths_of_its_unchanged_
     });
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    let first = harness.document().performance().latest.work;
+    let first = harness.document().latest_performance().work;
     assert!(
         first.least_lengths > LABELS,
         "the first layout of an overflowing scroll asks each label how short it can be: {first:?}"
@@ -41,7 +41,7 @@ fn relaying_out_an_overflowing_scroll_reuses_the_least_lengths_of_its_unchanged_
             width.set(300.0 - 20.0 * step as f32)
         });
         harness.frame(Vec::new());
-        let work = harness.document().performance().latest.work;
+        let work = harness.document().latest_performance().work;
         assert!(
             work.least_lengths < 4 && work.reused_least_lengths > 0,
             "laying the scroll out again at another width reuses its unchanged content's least \

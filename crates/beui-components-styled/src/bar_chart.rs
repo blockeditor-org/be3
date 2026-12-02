@@ -38,12 +38,15 @@ const BAR_GAP: Stroke = Stroke::Hairline;
 
 /// A bar chart: each bar a stack of one value per series, standing in its place from the
 /// right (the newest last), on a scale from zero to the tallest bar or `top`, whichever is
-/// higher. `reference` draws a line across at a value (a budget). A pointer over a bar, a click
-/// or the arrow keys pick one, which `picked` holds; the face tints the bar told of. Bars are
-/// drawn as one path per series, so a chart of many bars costs a handful of shapes.
+/// higher. `reference` draws a hairline across at a value (a budget). A click or the arrow keys
+/// pick a bar, which `picked` holds, Home and End the oldest and newest, and Escape, or Right
+/// past the newest, let it go; `on_hover_change` tells of the bar under the pointer. The face
+/// bands the bar hovered and, in the accent, the one picked. A caller telling of a bar tells
+/// of the one hovered, else the one picked, else the newest, as a screen reader hears it. Bars
+/// are drawn as one path per series, so a chart of many bars costs a handful of shapes.
 #[component]
 pub fn BarChart(
-    bars: Prop<Vec<ChartBar>>,
+    bars: Prop<Rc<[ChartBar]>>,
     series: Prop<Vec<ChartSeries>>,
     /// How many places the bars stand in; more than the bars leaves the left empty, so bars
     /// that arrive one at a time fill it from the right.
@@ -56,9 +59,11 @@ pub fn BarChart(
     label: Prop<String>,
     /// What a screen reader says of a bar, by its key.
     text: Callback<u64, String>,
+    /// The bar under the pointer, as it changes.
+    on_hover_change: Callback<Option<u64>>,
 ) -> NodeId {
     view! {
-        <unstyled::BarChart bars slots picked label text>|handle: BarChartHandle|
+        <unstyled::BarChart bars slots picked label text on_hover_change>|handle: BarChartHandle|
             <BarChartFace handle series top reference height />
         </unstyled::BarChart>
     }
@@ -66,9 +71,9 @@ pub fn BarChart(
 
 #[derive(Clone, PartialEq)]
 struct Chart {
-    bars: Vec<ChartBar>,
+    bars: Rc<[ChartBar]>,
     slots: usize,
-    colors: Vec<Color>,
+    colors: Rc<[Color]>,
     top: f32,
     reference: Option<(f32, Color)>,
     hovered: Option<(u64, Color)>,
@@ -89,9 +94,10 @@ fn BarChartFace(
             series
                 .iter()
                 .map(|series| series.color.resolve(&theme))
-                .collect::<Vec<_>>()
+                .collect::<Rc<[Color]>>()
         })
     });
+    // The chart's fields are shared, so neither the memo nor the drawing copies the bars.
     let chart = create_memo(move || Chart {
         bars: handle.bars.get(),
         slots: handle.slots.get(),
@@ -99,11 +105,11 @@ fn BarChartFace(
         top: top.get(),
         reference: reference
             .get()
-            .map(|value| (value, ColorRole::Danger.resolve(&theme))),
+            .map(|value| (value, ColorRole::TextMuted.resolve(&theme))),
         hovered: handle
             .hovered
             .get()
-            .map(|key| (key, ColorRole::Hover.resolve(&theme))),
+            .map(|key| (key, ColorRole::Pressed.resolve(&theme))),
         picked: handle
             .picked
             .get()
@@ -175,17 +181,16 @@ impl Chart {
                 bottom = top;
             }
         }
-        for (path, color) in paths.iter().zip(&self.colors) {
+        for (path, color) in paths.iter().zip(self.colors.iter()) {
             painter.fill_path(path, FillRule::NonZero, *color);
         }
         if let Some((value, color)) = self.reference {
-            let y = grid.snap(rect.bottom() - height(value));
-            painter.line(
-                pos2(rect.left(), y),
-                pos2(rect.right(), y),
-                Stroke::Hairline.px(),
-                color,
+            let y = rect.bottom() - height(value);
+            let line = Rect::from_min_max(
+                pos2(rect.left(), y - Stroke::Hairline.px() / 2.0),
+                pos2(rect.right(), y + Stroke::Hairline.px() / 2.0),
             );
+            painter.rect_filled(grid.snap_rect(line), 0.0, color);
         }
     }
 }

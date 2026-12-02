@@ -75,7 +75,7 @@ fn a_window_drawn_at_a_new_raster_keeps_its_layout_and_lays_out_nothing() {
             pixels_per_point: raster,
         });
         let output = harness.frame(Vec::new());
-        let latest = harness.document().performance().latest;
+        let latest = harness.document().latest_performance();
         assert_eq!(
             (latest.work.measured, latest.work.placed),
             (0, 0),
@@ -103,7 +103,7 @@ fn a_window_drawn_at_a_new_raster_keeps_its_layout_and_lays_out_nothing() {
     harness.rescale(2.0);
     harness.frame(Vec::new());
     assert!(
-        harness.document().performance().latest.work.placed > 0,
+        harness.document().latest_performance().work.placed > 0,
         "a change of the platform's scale lays the document out again"
     );
 }

@@ -33,10 +33,10 @@ fn renamed_among(count: u128) -> [usize; 4] {
         .host
         .set_blocks(BlockQuery::References(MY_FILES), rows(count, "Notes!"));
     fixture.test.step(Vec::new());
-    let work = fixture.test.document().performance().latest.work;
+    let work = fixture.test.document().latest_performance().work;
     fixture.test.step(Vec::new());
     assert_eq!(
-        fixture.test.document().performance().latest.work.measured,
+        fixture.test.document().latest_performance().work.measured,
         0,
         "one frame shows the rename"
     );

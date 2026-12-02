@@ -30,7 +30,7 @@ fn a_row_pushed_down_by_the_row_above_it_is_neither_laid_out_nor_painted_again()
 
     height.set(70.0);
     harness.frame(Vec::new());
-    let work = harness.document().performance().latest.work;
+    let work = harness.document().latest_performance().work;
     assert!(
         work.placed < LABELS,
         "the rows below the one that grew only move, so each keeps its layout: {} nodes were \
