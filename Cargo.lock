@@ -1748,6 +1748,7 @@ dependencies = [
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
+ "be-wasm-stack-api",
  "serde_json",
  "uuid",
 ]
@@ -1913,6 +1914,7 @@ dependencies = [
  "be-lib-web-push",
  "be-sdk",
  "be-sdk-api",
+ "be-sdk-app-host",
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
@@ -1958,6 +1960,7 @@ dependencies = [
  "be-block-content",
  "be-block-graph",
  "be-host-base",
+ "be-host-blocks",
  "be-host-stack",
  "be-type-example-counter",
  "be-wasm-guest-abi",
@@ -1969,8 +1972,10 @@ dependencies = [
 name = "be-host-stack-instance"
 version = "0.1.0"
 dependencies = [
+ "be-host-blocks",
  "be-host-stack",
  "be-wasm-guest-abi",
+ "be-wasm-ops",
 ]
 
 [[package]]

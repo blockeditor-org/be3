@@ -1,0 +1,355 @@
+//! The editors the block stack's instance opens in apps the root spawned (`be3:stack`'s editor
+//! calls, plans/host_as_platform_adapter.md, 5e2d): one `Forwarded` for each of the root's
+//! instances, which serves what each app's editors ask through the root as be-host serves the
+//! root's (be-host's `root/serving.rs`), with what the instance reaches of a host
+//! (`InstanceHost`).
+
+use std::{cell::RefCell, sync::Arc};
+
+use be_lib_stable_hash::HashMap;
+use be_sdk_api::{EditorInstanceId, ParentView, shell_types::ShellMessage};
+use be_sdk_manifest::AppManifest;
+use be_wasm_stack_api::{
+    EditorApp, OpenedEditor, PanMode, RelayedFrames, Shown, ShownBlock, ShownChild, ViewSize,
+};
+use uuid::Uuid;
+
+use crate::forwarded::Forwarded;
+use crate::serving::{
+    AppCatalog, EditorBlock, FileSaver, Focus, InstanceRole, ServedEvent, ServingHost,
+};
+
+/// The editors the stack's instance serves (be-host-stack's `instance::Editors`).
+#[derive(Default)]
+pub struct StackEditors {
+    /// The `Forwarded` of each of the root's instances it opened an editor in.
+    served: HashMap<u64, Forwarded<InstanceHost>>,
+    /// The block each editor it opened shows, by the root's instance and the editor, which the
+    /// stack keeps listed while it shows.
+    opened: HashMap<(u64, u64), Uuid>,
+    /// The blocks asked after since the last step, which the stack lists.
+    asked: Vec<Uuid>,
+    /// The last editor it opened, whose instance ids it counts up from.
+    last_editor: u64,
+    /// What the editors answered the frames the root forwarded, for the next step to hand on.
+    relayed: Vec<RelayedFrames>,
+}
+
+impl StackEditors {
+    /// The app and editor that show `shown`, and its block as it opens, or why none does; none
+    /// while the stack may yet list its block.
+    fn chosen(
+        &mut self,
+        shown: &Shown,
+    ) -> Option<Result<(Arc<AppManifest>, Uuid, EditorBlock), String>> {
+        let shown = match shown {
+            Shown::Block(shown) => shown,
+            Shown::Dialog(_) => return Some(Err("the block stack runs no dialogs yet".to_owned())),
+        };
+        let block = Uuid::from_bytes(shown.block);
+        self.asked.push(block);
+        if unlisted_yet(block) {
+            return None;
+        }
+        Some(editor_of(shown))
+    }
+}
+
+impl be_host_stack::instance::Editors for StackEditors {
+    fn editor_of(&mut self, shown: &Shown) -> Option<Result<EditorApp, String>> {
+        let chosen = self.chosen(shown)?;
+        Some(chosen.map(|(app, editor, _)| editor_app(&app, editor)))
+    }
+
+    fn open_editor(
+        &mut self,
+        instance: u64,
+        shown: &Shown,
+        client: Uuid,
+    ) -> Option<Result<OpenedEditor, String>> {
+        let (app, editor, block) = match self.chosen(shown)? {
+            Ok(chosen) => chosen,
+            Err(why) => return Some(Err(why)),
+        };
+        self.last_editor += 1;
+        let opened = EditorInstanceId(self.last_editor);
+        self.opened.insert((instance, opened.0), block.id);
+        let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
+        let frames = self
+            .served
+            .entry(instance)
+            .or_insert_with(|| Forwarded::new(&app))
+            .open(
+                opened,
+                InstanceRole::Editor(editor, block),
+                client,
+                &catalog,
+            );
+        Some(Ok(OpenedEditor {
+            editor: opened.0,
+            frames,
+            name: app.identity.name.clone(),
+        }))
+    }
+
+    fn tell_shell(&mut self, instance: u64, editor: u64, messages: Vec<u8>) {
+        let Some(forwarded) = self.served.get_mut(&instance) else {
+            return;
+        };
+        // A root that encodes what no editor can read has nothing to relay.
+        let Some(messages) = be_sdk_api::ops::decode::<Vec<ShellMessage>>(&messages) else {
+            return;
+        };
+        let editor = EditorInstanceId(editor);
+        // The block the shell says has the focus is the person's, as be-host's own.
+        forwarded.shell_focus(editor, &messages);
+        // Whether a block's editor presents, which the root shows and its editor is told, and
+        // what it copied; the rest only a dialog's placer hears, and the stack runs no dialogs.
+        let for_any_editor: Vec<ShellMessage> = messages
+            .into_iter()
+            .filter(|message| matches!(message, ShellMessage::Present(_) | ShellMessage::Copy(_)))
+            .collect();
+        if !for_any_editor.is_empty() {
+            forwarded.shell_told(editor, for_any_editor);
+        }
+    }
+
+    fn close_editor(&mut self, instance: u64, editor: u64) {
+        if let Some(forwarded) = self.served.get_mut(&instance) {
+            forwarded.close(EditorInstanceId(editor));
+        }
+        self.opened.remove(&(instance, editor));
+    }
+
+    fn forward(&mut self, instance: u64, frames: Vec<Vec<u8>>) {
+        let Some(forwarded) = self.served.get_mut(&instance) else {
+            return;
+        };
+        match forwarded.receive(frames) {
+            Ok(frames) => self.relayed.push(RelayedFrames { instance, frames }),
+            // It broke the app protocol: its editors are served no more.
+            Err(why) => {
+                eprintln!(
+                    "be-host-stack: the root's instance {instance} broke the app protocol: {why}"
+                );
+                if let Some(mut forwarded) = self.served.remove(&instance) {
+                    forwarded.close_all();
+                }
+                self.opened.retain(|(of, _), _| *of != instance);
+            }
+        }
+    }
+
+    fn show_children(&mut self, _: u64, _: u64, _: u64, _: Vec<ShownChild>) {
+        // The statuses of the children an editor places are be-host's to word (`child_status`)
+        // until the stack words them.
+    }
+
+    fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>) {
+        let Some(forwarded) = self.served.get_mut(&instance) else {
+            return;
+        };
+        // A root that encodes what no editor can read has nothing to tell it.
+        if let Some(event) = be_sdk_api::ops::decode::<be_sdk_api::app::EditorEvent>(&event) {
+            forwarded.tell(EditorInstanceId(editor), event);
+        }
+    }
+
+    fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>) {
+        let Some(forwarded) = self.served.get_mut(&instance) else {
+            return;
+        };
+        // A root that encodes what no editor can read asks for nothing.
+        if let Some(panel) = be_sdk_api::ops::decode::<be_sdk_api::HostPanel>(&panel) {
+            forwarded.show_panel(EditorInstanceId(editor), panel);
+        }
+    }
+
+    fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize) {
+        if let Some(forwarded) = self.served.get_mut(&instance) {
+            forwarded.resized(
+                EditorInstanceId(editor),
+                be_lib_geometry::vec2(size.width, size.height),
+            );
+        }
+    }
+
+    fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>) {
+        let Some(forwarded) = self.served.get_mut(&instance) else {
+            return;
+        };
+        // A root that encodes what no editor can read has nothing to hand it.
+        if let Some(updates) = be_sdk_api::ops::decode::<Vec<be_sdk_api::DockUpdate>>(&updates) {
+            forwarded.dock(EditorInstanceId(editor), updates);
+        }
+    }
+
+    fn step(&mut self) -> Vec<RelayedFrames> {
+        // The stack lists what was asked after and every block an editor it opened shows, as
+        // it lists the blocks be-host's own editors show.
+        let mut wanted: Vec<Uuid> = std::mem::take(&mut self.asked)
+            .into_iter()
+            .chain(self.opened.values().copied())
+            .collect();
+        wanted.sort_unstable();
+        wanted.dedup();
+        be_host_stack::want(
+            be_host_stack::Owner::Root,
+            wanted
+                .into_iter()
+                .map(be_host_stack::Query::Block)
+                .collect(),
+        );
+        let mut relayed = std::mem::take(&mut self.relayed);
+        let mut instances: Vec<u64> = self.served.keys().copied().collect();
+        instances.sort_unstable();
+        for instance in instances {
+            if let Some(forwarded) = self.served.get_mut(&instance) {
+                relayed.push(RelayedFrames {
+                    instance,
+                    frames: forwarded.step(),
+                });
+            }
+        }
+        relayed.retain(|app| !app.frames.is_empty());
+        relayed
+    }
+}
+
+impl Drop for StackEditors {
+    fn drop(&mut self) {
+        // Each `Forwarded` leaves closed, as be-host's do.
+        for forwarded in self.served.values_mut() {
+            forwarded.close_all();
+        }
+    }
+}
+
+/// Whether an ask for an editor of `block` waits: the stack does not list it, but may yet, while
+/// it has yet to read the block's listing, which `StackEditors::step` asks it for.
+fn unlisted_yet(block: Uuid) -> bool {
+    let query = be_host_stack::Query::Block(block);
+    let reading = !be_host_stack::ready(query) && be_host_stack::failure(query).is_none();
+    reading && be_host_stack::node(block).is_none()
+}
+
+/// The app and editor that show `shown`'s block, and the block as it opens: the editor its
+/// placement names if that edits it, else its type's default. Why not, when the block is not
+/// listed, the person may neither view nor join it, or no app edits its type.
+fn editor_of(shown: &ShownBlock) -> Result<(Arc<AppManifest>, Uuid, EditorBlock), String> {
+    let block = Uuid::from_bytes(shown.block);
+    let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
+    // A block this account may only join opens its editor as a Join member, with no content,
+    // as under be-host's own UI (guides/blocks/hosted.md).
+    if !be_host_stack::access(block).can_join() {
+        return Err("the person may neither view nor join the block".to_owned());
+    }
+    let opened = EditorBlock {
+        id: block,
+        block_type: node.content_type,
+        view_block: shown.view_block.map(Uuid::from_bytes),
+    };
+    let (app, editor) = crate::apps::editor_app(
+        &be_host_stack::discovery::manifests(),
+        opened,
+        shown.editor.map(Uuid::from_bytes),
+    )
+    .ok_or("no app edits the block's type")?;
+    Ok((app, editor, opened))
+}
+
+/// What the root spawns to run `editor` of `app`.
+fn editor_app(app: &AppManifest, editor: Uuid) -> EditorApp {
+    let manifest = app.editor(editor.into_bytes());
+    EditorApp {
+        app: app.identity.id.clone(),
+        module: app.entry_point.clone(),
+        editor: editor.into_bytes(),
+        name: app.identity.name.clone(),
+        preview: manifest.is_some_and(|editor| editor.views.contains(&ParentView::Preview)),
+        pan_and_zoom: manifest.is_some_and(|editor| editor.capabilities.pan_and_zoom),
+        pan: match manifest.map(|editor| editor.capabilities.pan) {
+            Some(be_sdk_api::PanMode::None) => PanMode::None,
+            Some(be_sdk_api::PanMode::OneFinger) => PanMode::OneFinger,
+            Some(be_sdk_api::PanMode::TwoFinger) | None => PanMode::TwoFinger,
+        },
+        // Only the desktop shell's editor shows its windows as a desktop's own, and the stack
+        // opens no desktop.
+        hosts_windows: false,
+    }
+}
+
+/// What the stack's instance reaches of a host for the editors it serves: the person's focus,
+/// which they share; nothing it would show the person (a link, a file picker, the clipboard),
+/// which reaches the root only through the root (plans/host_as_platform_adapter.md, 5f).
+#[derive(Default)]
+pub struct InstanceHost {
+    focus: RefCell<Focus>,
+}
+
+impl ServingHost for InstanceHost {
+    fn emit(&self, _: &str, _: EditorInstanceId, _: ServedEvent) {}
+
+    fn copy(&self, _: &str, _: EditorInstanceId, _: be_sdk_api::shell_types::ClipOffer) {}
+
+    fn paste(&self) {}
+
+    fn report_failure(&self, message: String) {
+        eprintln!("be-host-stack: {message}");
+    }
+
+    fn pick_file(&self, _: be_sdk_api::FileFilter, deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>) {
+        deliver(Err("the block stack's instance picks no files".to_owned()));
+    }
+
+    fn file_saver(&self) -> FileSaver {
+        Box::new(|_, deliver| {
+            deliver(be_sdk_api::FileSave::Failed(
+                "the block stack's instance saves no files".to_owned(),
+            ))
+        })
+    }
+
+    fn open_link(&self, _: &str) -> Result<(), String> {
+        Err("the block stack's instance opens no links".to_owned())
+    }
+
+    fn picker(&self, _: EditorInstanceId) -> be_sdk_api::OpenPicker {
+        // Asked only of a picker, which the stack opens none of.
+        be_sdk_api::OpenPicker {
+            filter: Default::default(),
+            parent: be_sdk_api::BlockLocation::Root,
+            sheet: false,
+        }
+    }
+
+    fn export_request(&self, _: EditorInstanceId) -> Option<be_sdk_api::ExportRequest> {
+        None
+    }
+
+    fn page_origin(&self) -> String {
+        String::new()
+    }
+
+    fn host_draws_palette(&self) -> bool {
+        false
+    }
+
+    fn hosting(&self, _: Uuid) -> be_sdk_api::blocks::HostingHere {
+        be_sdk_api::blocks::HostingHere::No
+    }
+
+    fn ask_phone_layout(&self, _: &str, _: EditorInstanceId, _: bool) {}
+
+    fn presence_wanted(&self, _: EditorInstanceId) -> bool {
+        false
+    }
+
+    fn focus(&self) -> Focus {
+        self.focus.borrow().clone()
+    }
+
+    fn set_focus(&self, focus: Focus) {
+        *self.focus.borrow_mut() = focus;
+    }
+}

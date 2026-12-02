@@ -1,17 +1,18 @@
 //! The block stack's instance (plans/host_as_platform_adapter.md, step 5d3): `be3:stack` served
 //! from a guest the root spawns, its stack's objects in the directory its spawner granted it
-//! (`/data`) and its type modules spawned through the sandbox it was granted. crates/be-host-stack-instance is
-//! its module, which `Entry` alone makes; a guest that does more serves `Stack` itself.
+//! (`/data`) and its type modules spawned through the sandbox it was granted. The editors it opens
+//! in apps the root spawned it serves through `Editors`, which be-host-blocks implements, so
+//! crates/be-host-stack-instance, its module, builds `Stack` with them.
 
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
 use be_host_base::host_state::{HostStateStore, SavedAccount, ServerLocation};
-use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     CoreCommand, CoreView, EditorApp, NewAccount, OpenedEditor, RelayedFrames, SavingState, Shown,
     ShownChild, StartConfig, SyncState, ViewSize, guest::exports::stack,
 };
+use tokio::sync::oneshot;
 use uuid::Uuid;
 
 use crate::accounts::{Answered, Book, LoginEvent};
@@ -20,11 +21,57 @@ use crate::accounts::{Answered, Book, LoginEvent};
 const HOST_STATE: &str = "/data/host.sqlite3";
 
 /// `be3:stack`'s calls, answered from the stack this guest runs.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Stack(Rc<Served>);
 
-#[derive(Default)]
+/// The editors the stack opens in apps the root spawned and serves as be-host serves an app of
+/// its own (`be3:stack`'s editor calls), each step after the stack's: be-host-blocks'
+/// `StackEditors`, over its `Forwarded`.
+pub trait Editors {
+    /// The editor that shows `shown`, or why none does; none while the stack may yet list its
+    /// block, which it is asked again for each step.
+    fn editor_of(&mut self, shown: &Shown) -> Option<Result<EditorApp, String>>;
+    /// Opens `shown`'s editor in the root's `instance`, for the device `client`, or says why
+    /// not; none while the stack may yet list its block, as `editor_of`.
+    fn open_editor(
+        &mut self,
+        instance: u64,
+        shown: &Shown,
+        client: Uuid,
+    ) -> Option<Result<OpenedEditor, String>>;
+    fn tell_shell(&mut self, instance: u64, editor: u64, messages: Vec<u8>);
+    fn close_editor(&mut self, instance: u64, editor: u64);
+    fn forward(&mut self, instance: u64, frames: Vec<Vec<u8>>);
+    fn show_children(&mut self, instance: u64, editor: u64, view: u64, children: Vec<ShownChild>);
+    fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>);
+    fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>);
+    fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize);
+    fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>);
+    /// Serves the editors what the stack changed: what they sent the apps since the last step,
+    /// each app's in order.
+    fn step(&mut self) -> Vec<RelayedFrames>;
+}
+
+/// An ask for an editor waiting for the stack to list its block (`Editors::editor_of`).
+enum Ask {
+    EditorOf(Shown, oneshot::Sender<Result<EditorApp, String>>),
+    Open(
+        u64,
+        Shown,
+        Uuid,
+        oneshot::Sender<Result<OpenedEditor, String>>,
+    ),
+}
+
 struct Served {
+    /// The editors it serves.
+    editors: RefCell<Box<dyn Editors>>,
+    /// The asks for an editor that wait for the stack to list their block.
+    asks: RefCell<Vec<Ask>>,
+    /// What the editors sent the apps that no `forwarded` call took yet.
+    relayed: RefCell<Vec<RelayedFrames>>,
+    /// The `forwarded` calls waiting for some.
+    forwarding: RefCell<Vec<oneshot::Sender<Vec<RelayedFrames>>>>,
     /// Whether the person's changes are saved (`saving`).
     saving: Watch<SavingState>,
     /// What the stack shows the person (`core`).
@@ -128,6 +175,22 @@ impl<T: Generations> Watch<T> {
 }
 
 impl Stack {
+    /// Serves `be3:stack`, its editors through `editors`.
+    pub fn new(editors: impl Editors + 'static) -> Self {
+        Self(Rc::new(Served {
+            editors: RefCell::new(Box::new(editors)),
+            asks: RefCell::default(),
+            relayed: RefCell::default(),
+            forwarding: RefCell::default(),
+            saving: Watch::default(),
+            core: Watch::default(),
+            accounts: RefCell::default(),
+            unread: RefCell::default(),
+            current: RefCell::default(),
+            heard: Rc::default(),
+        }))
+    }
+
     /// An executor serving these calls.
     pub fn executor(&self) -> Executor {
         be_wasm_stack_api::guest::executor(self.clone())
@@ -169,7 +232,79 @@ impl Stack {
             (None, None) => None,
         };
         let shown = core.is_some_and(|core| self.0.core.count(core));
-        saved || shown
+        let asked = self.ask_editors();
+        let relayed = self.relay();
+        saved || shown || asked || relayed
+    }
+
+    /// Asks the editors again for those waiting on the stack to list their block. Whether it
+    /// answered any.
+    fn ask_editors(&self) -> bool {
+        let asks = std::mem::take(&mut *self.0.asks.borrow_mut());
+        let mut editors = self.0.editors.borrow_mut();
+        let mut answered = false;
+        for ask in asks {
+            match ask {
+                Ask::EditorOf(shown, answer) => match editors.editor_of(&shown) {
+                    Some(editor) => {
+                        let _ = answer.send(editor);
+                        answered = true;
+                    }
+                    None => self.0.asks.borrow_mut().push(Ask::EditorOf(shown, answer)),
+                },
+                Ask::Open(instance, shown, client, answer) => {
+                    match editors.open_editor(instance, &shown, client) {
+                        Some(opened) => {
+                            let _ = answer.send(opened);
+                            answered = true;
+                        }
+                        None => self
+                            .0
+                            .asks
+                            .borrow_mut()
+                            .push(Ask::Open(instance, shown, client, answer)),
+                    }
+                }
+            }
+        }
+        answered
+    }
+
+    /// Steps the editors, answering a `forwarded` call waiting with what they sent the apps.
+    /// Whether it answered one.
+    fn relay(&self) -> bool {
+        let relayed = self.0.editors.borrow_mut().step();
+        let mut held = self.0.relayed.borrow_mut();
+        held.extend(relayed.into_iter().filter(|app| !app.frames.is_empty()));
+        if held.is_empty() {
+            return false;
+        }
+        let mut forwarding = self.0.forwarding.borrow_mut();
+        while let Some(waiting) = forwarding.pop() {
+            match waiting.send(std::mem::take(&mut *held)) {
+                Ok(()) => return true,
+                Err(unanswered) => *held = unanswered,
+            }
+        }
+        false
+    }
+
+    /// This device's id among its account's devices, which an editor opens with.
+    fn client(&self) -> Result<Uuid, String> {
+        self.accounts(|accounts| {
+            accounts
+                .store
+                .client_id()
+                .map_err(|error| error.to_string())
+        })
+        .unwrap_or_else(|| {
+            Err(self
+                .0
+                .unread
+                .borrow()
+                .clone()
+                .unwrap_or_else(|| "the device's state could not be read".to_owned()))
+        })
     }
 
     /// The accounts this device keeps, read the first time a call needs them, or why they
@@ -299,55 +434,126 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
-    fn editor_of(&self, _: Shown) -> LocalFuture<Result<EditorApp, String>> {
-        Box::pin(async { Err(SERVES_NO_EDITORS.to_owned()) })
+    fn editor_of(&self, shown: Shown) -> LocalFuture<Result<EditorApp, String>> {
+        if let Some(editor) = self.0.editors.borrow_mut().editor_of(&shown) {
+            return Box::pin(async move { editor });
+        }
+        let (answer, answered) = oneshot::channel();
+        self.0.asks.borrow_mut().push(Ask::EditorOf(shown, answer));
+        let served = Rc::clone(&self.0);
+        Box::pin(async move {
+            let editor = answered.await;
+            drop(served);
+            editor.unwrap_or_else(|_| Err("the stack stopped".to_owned()))
+        })
     }
 
-    fn open_editor(&self, _: u64, _: Shown) -> LocalFuture<Result<OpenedEditor, String>> {
-        Box::pin(async { Err(SERVES_NO_EDITORS.to_owned()) })
+    fn open_editor(
+        &self,
+        instance: u64,
+        shown: Shown,
+    ) -> LocalFuture<Result<OpenedEditor, String>> {
+        let client = match self.client() {
+            Ok(client) => client,
+            Err(why) => return Box::pin(async move { Err(why) }),
+        };
+        let opened = self
+            .0
+            .editors
+            .borrow_mut()
+            .open_editor(instance, &shown, client);
+        if let Some(opened) = opened {
+            return Box::pin(async move { opened });
+        }
+        let (answer, answered) = oneshot::channel();
+        self.0
+            .asks
+            .borrow_mut()
+            .push(Ask::Open(instance, shown, client, answer));
+        let served = Rc::clone(&self.0);
+        Box::pin(async move {
+            let opened = answered.await;
+            drop(served);
+            opened.unwrap_or_else(|_| Err("the stack stopped".to_owned()))
+        })
     }
 
-    fn tell_shell(&self, _: u64, _: u64, _: Vec<u8>) -> LocalFuture<()> {
+    fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> LocalFuture<()> {
+        self.0
+            .editors
+            .borrow_mut()
+            .tell_shell(instance, editor, messages);
         Box::pin(async {})
     }
 
-    fn close_editor(&self, _: u64, _: u64) -> LocalFuture<()> {
+    fn close_editor(&self, instance: u64, editor: u64) -> LocalFuture<()> {
+        self.0.editors.borrow_mut().close_editor(instance, editor);
         Box::pin(async {})
     }
 
-    fn forward(&self, _: u64, _: Vec<Vec<u8>>) -> LocalFuture<()> {
+    fn forward(&self, instance: u64, frames: Vec<Vec<u8>>) -> LocalFuture<()> {
+        self.0.editors.borrow_mut().forward(instance, frames);
         Box::pin(async {})
     }
 
     fn forwarded(&self) -> LocalFuture<Vec<RelayedFrames>> {
-        // It opens no editors, so it never has frames for one.
-        Box::pin(std::future::pending())
+        let held = std::mem::take(&mut *self.0.relayed.borrow_mut());
+        if !held.is_empty() {
+            return Box::pin(async move { held });
+        }
+        let (answer, answered) = oneshot::channel();
+        self.0.forwarding.borrow_mut().push(answer);
+        let served = Rc::clone(&self.0);
+        Box::pin(async move {
+            let relayed = answered.await;
+            drop(served);
+            relayed.unwrap_or_default()
+        })
     }
 
-    fn show_children(&self, _: u64, _: u64, _: u64, _: Vec<ShownChild>) -> LocalFuture<()> {
+    fn show_children(
+        &self,
+        instance: u64,
+        editor: u64,
+        view: u64,
+        children: Vec<ShownChild>,
+    ) -> LocalFuture<()> {
+        self.0
+            .editors
+            .borrow_mut()
+            .show_children(instance, editor, view, children);
         Box::pin(async {})
     }
 
-    fn tell_editor(&self, _: u64, _: u64, _: Vec<u8>) -> LocalFuture<()> {
+    fn tell_editor(&self, instance: u64, editor: u64, event: Vec<u8>) -> LocalFuture<()> {
+        self.0
+            .editors
+            .borrow_mut()
+            .tell_editor(instance, editor, event);
         Box::pin(async {})
     }
 
-    fn show_panel(&self, _: u64, _: u64, _: Vec<u8>) -> LocalFuture<()> {
+    fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> LocalFuture<()> {
+        self.0
+            .editors
+            .borrow_mut()
+            .show_panel(instance, editor, panel);
         Box::pin(async {})
     }
 
-    fn assign_size(&self, _: u64, _: u64, _: ViewSize) -> LocalFuture<()> {
+    fn assign_size(&self, instance: u64, editor: u64, size: ViewSize) -> LocalFuture<()> {
+        self.0
+            .editors
+            .borrow_mut()
+            .assign_size(instance, editor, size);
         Box::pin(async {})
     }
 
-    fn dock(&self, _: u64, _: u64, _: Vec<u8>) -> LocalFuture<()> {
+    fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> LocalFuture<()> {
+        self.0.editors.borrow_mut().dock(instance, editor, updates);
         Box::pin(async {})
     }
 }
-
-/// Why the stack opens no editor yet: `Forwarded` serves them here from 5e2d
-/// (plans/host_as_platform_adapter.md).
-const SERVES_NO_EDITORS: &str = "the block stack serves no editors yet";
 
 /// Starts the stack `config` names, handing it the apps staged on this device.
 fn start(config: StartConfig) {
@@ -405,30 +611,5 @@ fn sync_state(status: &crate::Status) -> SyncState {
         (Some(error), true) => SyncState::Failed(error.clone()),
         (None, true) if status.syncing || status.waiting > 0 => SyncState::Syncing,
         (None, true) => SyncState::Saved,
-    }
-}
-
-/// The stack's instance as a module of its own (crates/be-host-stack-instance).
-pub struct Entry {
-    executor: Executor,
-    stack: Stack,
-}
-
-impl Guest for Entry {
-    fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
-        let stack = Stack::default();
-        let executor = stack.executor();
-        executor.set_waker(move || waker.wake());
-        Ok(Self { executor, stack })
-    }
-
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
-        self.stack.step(&self.executor, inbound, outbound)?;
-        Ok(Flow::Running)
     }
 }

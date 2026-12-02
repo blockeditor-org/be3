@@ -18,3 +18,5 @@ pub mod heads;
 pub mod members;
 pub mod published;
 pub mod serving;
+#[cfg(be_guest)]
+pub mod stack_editors;
