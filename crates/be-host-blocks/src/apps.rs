@@ -103,3 +103,29 @@ pub fn editor_app(
         })?;
     Some((Arc::clone(chosen.0), chosen.1))
 }
+
+/// What the root spawns to run `editor` of `app` (`be3:stack`'s `editor-app`): whether it shows
+/// the windows it opens from its main view as a desktop's own is `hosts_windows`.
+pub fn to_spawn(
+    app: &AppManifest,
+    editor: Uuid,
+    hosts_windows: bool,
+) -> be_wasm_stack_api::EditorApp {
+    use be_wasm_stack_api::PanMode;
+    let manifest = app.editor(editor.into_bytes());
+    be_wasm_stack_api::EditorApp {
+        app: app.identity.id.clone(),
+        module: app.entry_point.clone(),
+        editor: editor.into_bytes(),
+        name: app.identity.name.clone(),
+        preview: manifest
+            .is_some_and(|editor| editor.views.contains(&be_sdk_api::ParentView::Preview)),
+        pan_and_zoom: manifest.is_some_and(|editor| editor.capabilities.pan_and_zoom),
+        pan: match manifest.map(|editor| editor.capabilities.pan) {
+            Some(be_sdk_api::PanMode::None) => PanMode::None,
+            Some(be_sdk_api::PanMode::OneFinger) => PanMode::OneFinger,
+            Some(be_sdk_api::PanMode::TwoFinger) | None => PanMode::TwoFinger,
+        },
+        hosts_windows,
+    }
+}

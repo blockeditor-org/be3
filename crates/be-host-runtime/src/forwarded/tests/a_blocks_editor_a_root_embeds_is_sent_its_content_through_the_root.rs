@@ -87,6 +87,7 @@ fn a_blocks_editor_a_root_embeds_is_sent_its_content_through_the_root() {
     }));
     let mut root = Wire::default();
     let mut forwarded = Forwarded::new(&manifest());
+    forwarded.before_each_pass(be_host_stack::take_updates_in_frame);
     let opening = forwarded.open(
         INSTANCE,
         InstanceRole::Editor(

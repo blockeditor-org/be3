@@ -415,11 +415,15 @@ interface stack {
     /// editors. The root calls it once no place shows the editor.
     close-editor: async func(instance: u64, editor: u64);
 
+    /// Lets go of every editor the stack opened in the root's `instance`, which stopped or which
+    /// the root let go of: the stack stops serving them and drops what it held for them (their
+    /// replicas and the blocks it listed for them). The root calls it once the instance is gone.
+    let-go: async func(instance: u64);
+
     /// The frames for the stack of the app the root spawned as `instance`, in
     /// the order it sent them: be-wasm-ops frames, each as it encoded it.
-    /// The stack ignores those for an instance it opened no editor in, and
-    /// stops serving an instance's editors, dropping what it held for them,
-    /// once the instance stopped or the root let go of it.
+    /// The stack ignores those for an instance it opened no editor in, or
+    /// that the root let go of (`let-go`).
     forward: async func(instance: u64, frames: list<list<u8>>);
 
     /// What the stack sent the apps the root spawned since the last call,

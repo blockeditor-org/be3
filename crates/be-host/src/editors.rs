@@ -185,6 +185,9 @@ impl RegisteredEditor {
 }
 
 pub struct EditorRegistry {
+    /// The staged apps' manifests, whose editors `editors` lists.
+    #[cfg(not(target_os = "android"))]
+    manifests: Vec<Arc<AppManifest>>,
     editors: Vec<RegisteredEditor>,
     templates: Vec<TemplateEntry>,
     types: HashMap<Uuid, be_sdk_api::BlockTypeDescriptor>,
@@ -200,6 +203,8 @@ impl EditorRegistry {
 
     pub(crate) fn from_manifests(manifests: Vec<Arc<AppManifest>>) -> Self {
         let mut registry = Self {
+            #[cfg(not(target_os = "android"))]
+            manifests: Vec::new(),
             editors: Vec::new(),
             templates: Vec::new(),
             types: be_host_stack::discovery::block_types(&manifests),
@@ -210,6 +215,10 @@ impl EditorRegistry {
             for editor in &manifest.editors {
                 registry.register_editor(manifest, editor);
             }
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            registry.manifests = manifests;
         }
         registry
     }
@@ -409,10 +418,7 @@ impl EditorRegistry {
         opened: Opened,
         editor: Option<Uuid>,
     ) -> Option<(Arc<AppManifest>, Uuid)> {
-        let chosen = editor
-            .and_then(|editor| self.choice(editor, opened))
-            .or_else(|| self.default_editor(opened.block_type))?;
-        Some((Arc::clone(&chosen.manifest), chosen.id))
+        be_host_blocks::apps::editor_app(&self.manifests, opened, editor)
     }
 
     pub(crate) fn edits(&self, editor: Uuid, opened: Opened) -> bool {

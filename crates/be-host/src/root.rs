@@ -87,13 +87,12 @@ use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
 use be_sdk_api::{
     ChildId, ChildPreview, DialogStatus, EditorCapabilities, EditorInstanceId, HostWindowId,
-    InteractionMode, ParentView, PreviewImage, ResizeMode, ViewId, app::EditorEvent,
-    shell_types::ShellMessage,
+    InteractionMode, PreviewImage, ResizeMode, ViewId, app::EditorEvent, shell_types::ShellMessage,
 };
 use be_sdk_app_host::pacing::FrameClock;
 use be_sdk_manifest::AppManifest;
-use be_wasm_root_api::{EditorApp, OpenedEditor, ShownPreview};
 use be_wasm_root_api::{FrameRequest, Notice, NoticeAction, StatisticRow, WindowSize};
+use be_wasm_root_api::{OpenedEditor, ShownPreview};
 use be_wasm_root_host::EditorOpening;
 use be_wasm_root_host::Root;
 use beui::{CursorIcon, Input, WindowId};

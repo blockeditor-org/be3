@@ -2318,6 +2318,11 @@ pub fn failure(query: Query) -> Option<String> {
     with_seen(|shared| shared.graph.failure(query)).flatten()
 }
 
+/// What `owner` asks the stack to list now (`want`).
+pub fn wanted(owner: Owner) -> Vec<Query> {
+    with_seen(|seen| seen.graph.wanted(owner).to_vec()).unwrap_or_default()
+}
+
 pub fn want(owner: Owner, queries: Vec<Query>) {
     let queries: Vec<Query> = queries.into_iter().map(sourced).collect();
     if with_seen(|seen| seen.graph.wanted(owner) == queries.as_slice()).unwrap_or(true) {

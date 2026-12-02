@@ -70,7 +70,8 @@ impl Root {
 
 /// The stack's instance opens a counter block's editor in an app the root spawned
 /// (`editor-of`, `open-editor`) and serves it through the root: the replica the editor makes
-/// is sent the block's snapshot, as be-host serves an editor a root embeds.
+/// is sent the block's snapshot, as be-host serves an editor a root embeds; once the root lets
+/// go of the instance (`let-go`), what the stack held for the editor goes.
 #[test]
 fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_root() {
     let directory = std::env::temp_dir().join(format!(
@@ -187,6 +188,16 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
         root.exchange(&mut served, relayed);
         while root.exchange(&mut served, Vec::new()) {}
     }
+
+    // The root lets go of its instance (it stopped): the stack drops what it held for the
+    // editor, the blocks it listed for it and for the root.
+    assert_ne!(served.report("wanted root"), "wanted 0");
+    let wanted_by_editor = format!("wanted editor {}", opened.editor);
+    assert_ne!(served.report(&wanted_by_editor), "wanted 0");
+    let let_go = stack::let_go(&mut served.connection, INSTANCE);
+    served.answer(let_go);
+    assert_eq!(served.report("wanted root"), "wanted 0");
+    assert_eq!(served.report(&wanted_by_editor), "wanted 0");
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);
 }

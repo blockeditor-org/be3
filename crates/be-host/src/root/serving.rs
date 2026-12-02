@@ -223,28 +223,11 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             editors.asks.push((id, shown));
             continue;
         }
-        let editor = shown_editor(core, &shown).map(|(app, editor, _)| EditorApp {
-            app: app.identity.id.clone(),
-            module: app.entry_point.clone(),
-            editor: editor.into_bytes(),
-            name: app.identity.name.clone(),
-            preview: app
-                .editor(editor.into_bytes())
-                .is_some_and(|editor| editor.views.contains(&ParentView::Preview)),
-            pan_and_zoom: app
-                .editor(editor.into_bytes())
-                .is_some_and(|editor| editor.capabilities.pan_and_zoom),
-            pan: match app
-                .editor(editor.into_bytes())
-                .map(|editor| editor.capabilities.pan)
-            {
-                Some(be_sdk_api::PanMode::None) => be_wasm_root_api::PanMode::None,
-                Some(be_sdk_api::PanMode::OneFinger) => be_wasm_root_api::PanMode::OneFinger,
-                Some(be_sdk_api::PanMode::TwoFinger) | None => be_wasm_root_api::PanMode::TwoFinger,
-            },
+        let editor = shown_editor(core, &shown).map(|(app, editor, _)| {
             // The desktop shell's windows float on the desktop, as be-host's own UI floats them
             // (`compositor/desktop.rs`).
-            hosts_windows: core.desktop && editor == be_block::DESKTOP_EDITOR,
+            let hosts_windows = core.desktop && editor == be_block::DESKTOP_EDITOR;
+            be_host_blocks::apps::to_spawn(&app, editor, hosts_windows)
         });
         root.answer_editor(id, editor);
     }
