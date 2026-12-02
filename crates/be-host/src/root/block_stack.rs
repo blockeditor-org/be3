@@ -448,7 +448,7 @@ fn view(core: &HostCore) -> CoreView {
                 .flatten(),
         },
         contacts: crate::stack_views::contacts::root_area(&core.stack.contacts),
-        share_links: core.stack.share_links.root_area(),
+        share_links: crate::stack_views::share_links::root_area(&core.stack.share_links),
         leaving: shown.leaving.as_ref().map(|leaving| Leaving {
             block: leaving.block.into_bytes(),
             name: leaving.name.clone(),

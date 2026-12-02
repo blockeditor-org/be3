@@ -4865,7 +4865,7 @@ impl HostCore {
                     .map(|(_, created)| created.clone()),
             }),
             contacts: stack_views::contacts::view(&self.stack.contacts),
-            share_link: self.stack.share_links.view(),
+            share_link: stack_views::share_links::view(&self.stack.share_links),
             members: stack_views::members::view(&self.stack.members, self.stack.account.id),
             invite: stack_views::invitations::invite_view(
                 &self.stack.invitations,

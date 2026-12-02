@@ -5,3 +5,4 @@
 pub(crate) mod contacts;
 pub(crate) mod invitations;
 pub(crate) mod members;
+pub(crate) mod share_links;
