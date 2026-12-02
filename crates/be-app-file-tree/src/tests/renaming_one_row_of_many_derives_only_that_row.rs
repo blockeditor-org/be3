@@ -58,6 +58,18 @@ fn derived_for_rename_among(count: u128) -> usize {
         1,
         "only the grown row's sizes are set again"
     );
+    // And My files, which holds it, grows with it: its own row's sizes are set again, and none
+    // of the rows inside, whose inspection names it only by its name.
+    let before = DERIVED.with(std::cell::Cell::get);
+    let mut files = files_workspace(&fixture.host, &rows(count, "Notes!"));
+    files.tree_size = 100;
+    fixture.host.set_blocks(BlockQuery::Roots, vec![files]);
+    fixture.settle();
+    assert_eq!(
+        DERIVED.with(std::cell::Cell::get) - before,
+        1,
+        "only My files' own row's sizes are set again"
+    );
     derived
 }
 

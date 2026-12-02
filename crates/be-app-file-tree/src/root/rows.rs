@@ -232,12 +232,12 @@ struct Clock {
 
 impl Clock {
     /// The blocks `listing` lists, the build running again when they or their order change, or
-    /// a block's shape (`Shapes`), not for its sizes, nor its name alone unless `named`.
+    /// what `reads` says of a block (`Shapes`).
     fn children(
         &mut self,
         listing: &Listing,
         shapes: &mut Shapes,
-        named: bool,
+        reads: Reads,
     ) -> Result<Vec<BlockInfo>, Option<String>> {
         let read = listing
             .list
@@ -252,7 +252,7 @@ impl Clock {
                 .collect::<Vec<_>>()
         });
         for block in listed.iter().flatten() {
-            shapes.track(block.id, named);
+            shapes.track(block.id, reads);
         }
         listed
     }
@@ -312,6 +312,29 @@ struct Inner {
 /// A build reconciles it, which forgets the keys no row has any more.
 type Keyed = KeyedStore<RowKey, Row>;
 
+/// How much of a listed block the build reads, which a change to runs it again.
+#[derive(Clone, Copy, PartialEq)]
+enum Reads {
+    /// Its shape (`shape_of`): where it is and what it is, not its name or sizes.
+    Shape,
+    /// Its shape and its name (`named_shape_of`): a container sorted by name or kind, and the
+    /// listings whose rows the build names or orders by name (the sections, pins, tags).
+    Named,
+    /// All of it: a container sorted by size, which every edit inside a child changes.
+    Whole,
+}
+
+impl Reads {
+    /// What a container listed in `sort` reads of its children.
+    fn sorted(sort: Option<&Sort>) -> Self {
+        match sort {
+            None | Some(Sort::BlockOrder | Sort::Created) => Self::Shape,
+            Some(Sort::Name | Sort::Kind) => Self::Named,
+            Some(Sort::Size) => Self::Whole,
+        }
+    }
+}
+
 /// What of a block shapes the tree (`shape_of`): its info but its name and sizes, which change as
 /// a text's title is typed and which no row's place depends on. A container's sizes change with
 /// every edit inside it.
@@ -368,9 +391,8 @@ struct Shaped {
 }
 
 impl Shapes {
-    /// Watches block `id` for the build reading it: its shape, and its name too where the build
-    /// reads it (`named`: a container sorted by name, the sections).
-    fn track(&mut self, id: Uuid, named: bool) {
+    /// Watches block `id` for the build reading it, as much of it as `reads` says.
+    fn track(&mut self, id: Uuid, reads: Reads) {
         self.seen.insert(id);
         if !self.held.contains_key(&id) {
             let Some(scope) = self.owner.child() else {
@@ -402,11 +424,13 @@ impl Shapes {
                 },
             );
         }
-        if let Some(shaped) = self.held.get(&id) {
-            match named {
-                true => shaped.named.with(|_| ()),
-                false => shaped.shape.with(|_| ()),
+        match (reads, self.held.get(&id)) {
+            (Reads::Whole, _) => {
+                self.client.info(id);
             }
+            (Reads::Named, Some(shaped)) => shaped.named.with(|_| ()),
+            (Reads::Shape, Some(shaped)) => shaped.shape.with(|_| ()),
+            (_, None) => {}
         }
     }
 
@@ -467,7 +491,10 @@ fn patch(
             placed.children.get(&info.id).cloned().unwrap_or_default(),
         )
     };
+    // The label the first of its rows shows, as `describe` names a parent by, and whether it
+    // changed: its sizes change with every edit inside it, which its children's rows show nothing of.
     let mut named = None;
+    let mut renamed = false;
     for key in keys {
         keyed.update(&key, |row| {
             if row.id != Some(info.id) {
@@ -482,12 +509,13 @@ fn patch(
                 inspection.size = inspected_size(info);
                 inspection.tree_size = inspected_tree_size(info);
             }
-            named = Some(label.name.clone());
+            renamed |= row.label != label.name;
+            named.get_or_insert_with(|| label.name.clone());
             row.label = label.name;
         });
     }
     // Each child's inspection names its parent by the label its parent's row shows.
-    let Some(named) = named else {
+    let Some(named) = named.filter(|_| renamed) else {
         return;
     };
     for key in children {
@@ -625,7 +653,7 @@ impl Tree {
                 now: now(),
                 due: None,
             };
-            let listed = clock.children(&roots, &mut shapes, true);
+            let listed = clock.children(&roots, &mut shapes, Reads::Named);
             let roots_listed = listed.is_ok();
             let held = listed.clone().unwrap_or_default();
             let sections = workspaces(
@@ -639,7 +667,7 @@ impl Tree {
                 .map(|_| own_system(held.clone(), host.account_id()))
                 .map_err(Clone::clone);
             let guest = role.get() == Some(be_sdk_beui::AccountRole::Guest);
-            let loose = clock.children(&shared, &mut shapes, true).map(|shared| match guest {
+            let loose = clock.children(&shared, &mut shapes, Reads::Named).map(|shared| match guest {
                 // What is shared at the top shows there too, as everything else a guest reaches.
                 true => {
                     let mut all = shared;
@@ -653,7 +681,7 @@ impl Tree {
                 }
                 false => shared_with_me(shared),
             });
-            let offered = clock.children(&offers, &mut shapes, true).unwrap_or_default();
+            let offered = clock.children(&offers, &mut shapes, Reads::Named).unwrap_or_default();
             if guest {
                 let mut builder = Builder {
                     account: host.account_id(),
@@ -668,6 +696,8 @@ impl Tree {
                     entered: entered.get(),
                     arranged,
                     shapes: &mut shapes,
+                    labels: HashMap::new(),
+                    labelled: 0,
                 };
                 builder.push_offers(offered);
                 builder.push_shared(loose, !shared_closed);
@@ -725,6 +755,8 @@ impl Tree {
                 entered: entered.get(),
                 arranged,
                 shapes: &mut shapes,
+                labels: HashMap::new(),
+                labelled: 0,
             };
             match listed {
                 Ok(_) if sections.is_empty() => {
@@ -970,6 +1002,10 @@ struct Builder<'a> {
     /// Each container listed sorted, and its sort: it takes no reordering.
     arranged: HashMap<Uuid, Sort>,
     shapes: &'a mut Shapes,
+    /// The label of the first row pushed for each block, as far as `rows` was read
+    /// (`labelled`): what a row's inspection names its parent by.
+    labels: HashMap<Uuid, String>,
+    labelled: usize,
 }
 
 fn note_for(
@@ -1020,7 +1056,7 @@ impl Builder<'_> {
         let Some(orphans) = self.watched.orphans.as_ref() else {
             return;
         };
-        let listed = self.clock.children(orphans, self.shapes, false);
+        let listed = self.clock.children(orphans, self.shapes, Reads::Shape);
         let Some(listed) = note_for(
             &mut self.rows,
             listed,
@@ -1051,7 +1087,7 @@ impl Builder<'_> {
         let Some(listing) = self.watched.unfiled.as_ref() else {
             return;
         };
-        let listed = self.clock.children(listing, self.shapes, false);
+        let listed = self.clock.children(listing, self.shapes, Reads::Shape);
         let Some(mut blocks) = note_for(&mut self.rows, listed, "Nothing unfiled", |label| {
             Row::note_at(RowKey::UnfiledNote, 1, label)
         }) else {
@@ -1078,7 +1114,7 @@ impl Builder<'_> {
             .used_by
             .entry(id)
             .or_insert_with(|| Listing::watch(client, BlockQuery::Backrefs(id)));
-        let users = self.clock.children(listing, self.shapes, true).ok()?;
+        let users = self.clock.children(listing, self.shapes, Reads::Named).ok()?;
         Some(
             users
                 .iter()
@@ -1143,8 +1179,8 @@ impl Builder<'_> {
         let Some(watched) = self.watched.sections.get(&section.id) else {
             return;
         };
-        let sorted = self.arranged.contains_key(&section.id);
-        let listed = listed(self.clock.children(watched, self.shapes, sorted));
+        let reads = Reads::sorted(self.arranged.get(&section.id));
+        let listed = listed(self.clock.children(watched, self.shapes, reads));
         let listed = self.sort(section.id, listed);
         if matches!(&listed, Listed::Blocks(children) if !children.is_empty()) {
             self.push_pinned(section.id);
@@ -1162,7 +1198,7 @@ impl Builder<'_> {
             .shown
             .entry(id)
             .or_insert_with(|| Listing::watch(client, BlockQuery::Block(id)));
-        self.clock.children(listing, self.shapes, true).ok()?.into_iter().next()
+        self.clock.children(listing, self.shapes, Reads::Named).ok()?.into_iter().next()
     }
 
     fn push_pinned(&mut self, section: Uuid) {
@@ -1199,8 +1235,8 @@ impl Builder<'_> {
             self.rows.push(row);
             let listing = self.watched.expanded.get(&id);
             if let Some(listing) = listing.filter(|_| entered) {
-                let sorted = self.arranged.contains_key(&id);
-                let listed = listed(self.clock.children(listing, self.shapes, sorted));
+                let reads = Reads::sorted(self.arranged.get(&id));
+                let listed = listed(self.clock.children(listing, self.shapes, reads));
                 let listed = sort_listed(&self.arranged, self.types, id, listed);
                 self.push_tree(Some(&[id]), |tree, rows| {
                     tree.walk_listed(listed, &[id], 3, false, rows);
@@ -1309,8 +1345,8 @@ impl Builder<'_> {
                         .get(&row.block.id)
                         .filter(|_| row.expanded)
                         .map(|listing| {
-                            let sorted = arranged.contains_key(&row.block.id);
-                            let listed = listed(clock.children(listing, shapes, sorted));
+                            let reads = Reads::sorted(arranged.get(&row.block.id));
+                            let listed = listed(clock.children(listing, shapes, reads));
                             sort_listed(arranged, types, row.block.id, listed)
                         })
                 },
@@ -1356,7 +1392,13 @@ impl Builder<'_> {
         } = tree;
         self.watched.block_types.insert(block.id, block.block_type);
         let expanded = self.watched.expanded.contains_key(&block.id);
-        let rows = &self.rows;
+        for row in &self.rows[self.labelled..] {
+            if let Some(id) = row.id {
+                self.labels.entry(id).or_insert_with(|| row.label.clone());
+            }
+        }
+        self.labelled = self.rows.len();
+        let labels = &self.labels;
         let mut row = describe(
             self.client,
             self.types,
@@ -1370,9 +1412,9 @@ impl Builder<'_> {
                 trashed: in_deleted,
             },
             |id| {
-                rows.iter()
-                    .find(|row| row.id == Some(id))
-                    .map_or_else(|| id.to_string(), |row| format!("{} ({id})", row.label))
+                labels
+                    .get(&id)
+                    .map_or_else(|| id.to_string(), |label| format!("{label} ({id})"))
             },
         );
         row.tags = self.tags_of(&block);
