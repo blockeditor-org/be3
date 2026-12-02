@@ -42,23 +42,21 @@ fn a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one() {
         shared.graph.ready(crate::Query::Roots)
     });
 
-    let mistyped = pair_in_background(&harness, be_block_keys::pairing_code());
+    // A code typed wrong on the open device, or any answer that does not open, hands over
+    // nothing and does not end the pairing: the new device asks again, and the right code
+    // then pairs it.
+    let code = be_block_keys::pairing_code();
+    let paired = pair_in_background(&harness, code.clone());
     wait_until("heard the new device", |shared| !shared.pairing.is_empty());
     let request = pairing_requests().remove(0);
     assert_eq!(request.device, "test");
     approve_pairing(request.from, be_block_keys::pairing_code(), |_| {});
-    assert!(
-        mistyped.join().unwrap().is_err(),
-        "a wrong code still handed over the identity secret"
-    );
-
-    let code = be_block_keys::pairing_code();
-    let paired = pair_in_background(&harness, code.clone());
-    wait_until("heard the new device again", |shared| {
+    wait_until("heard the new device ask again", |shared| {
         !shared.pairing.is_empty()
     });
-    let request = pairing_requests().remove(0);
-    approve_pairing(request.from, code.to_lowercase(), |_| {});
+    assert!(!paired.is_finished(), "a wrong code ended the pairing");
+    let again = pairing_requests().remove(0);
+    approve_pairing(again.from, code.to_lowercase(), |_| {});
     let secret = paired.join().unwrap().expect("the right code pairs");
     assert_eq!(
         secret,
