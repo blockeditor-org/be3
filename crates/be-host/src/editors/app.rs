@@ -326,7 +326,6 @@ pub(crate) struct AppEditor {
     view_block: Option<Uuid>,
     instance: EditorInstanceId,
     opened: bool,
-    shown: u32,
 }
 
 #[derive(Clone)]
@@ -352,7 +351,6 @@ impl AppEditor {
             view_block: None,
             instance: next_instance(),
             opened: false,
-            shown: 0,
         }
     }
 
@@ -445,14 +443,9 @@ impl AppEditor {
         self.presenting()
     }
 
-    pub(crate) fn shown(&mut self, shown: bool) {
-        match shown {
-            true => {
-                self.opened = true;
-                self.shown += 1;
-            }
-            false => self.shown = self.shown.saturating_sub(1),
-        }
+    /// A frame shows the editor, which opens its app.
+    pub(crate) fn framed(&mut self) {
+        self.opened = true;
     }
 
     pub(crate) fn block_type(&self) -> Uuid {

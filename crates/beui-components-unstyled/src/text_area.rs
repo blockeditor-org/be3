@@ -8,6 +8,8 @@ mod lines;
 pub mod look;
 pub mod rows;
 pub mod state;
+#[cfg(test)]
+mod tests;
 
 use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
@@ -81,25 +83,47 @@ pub struct RemoteTextCursor {
     pub color: Color,
 }
 
+/// How many characters of another person's selection a screen reader is read before the rest
+/// is cut and only counted.
+const EXCERPT_CHARS: usize = 24;
+
 /// What a screen reader is told of the others editing a text: each one's selection by its
-/// words, or the line its caret is on; none while no one else is in it.
-fn others(bytes: &[u8], remote: &[RemoteTextCursor]) -> Option<String> {
+/// words, cut to an excerpt and counted when long, or the line its caret is on; none while no
+/// one else is in it. `starts` holds where each line starts (empty for a text of one line).
+/// A masked text says only that someone selects or edits it, since its words and lines are
+/// what it hides.
+fn others(
+    bytes: &[u8],
+    starts: &[usize],
+    remote: &[RemoteTextCursor],
+    masked: bool,
+) -> Option<String> {
     let told: Vec<String> = remote
         .iter()
         .map(|cursor| {
             let within = |at: usize| at.min(bytes.len());
             let selection = within(cursor.selection.start)..within(cursor.selection.end);
-            match selection.is_empty() {
-                false => format!(
-                    "another person selects \u{201c}{}\u{201d}",
-                    String::from_utf8_lossy(&bytes[selection])
-                ),
-                true => {
-                    let line = bytes[..within(cursor.caret)]
-                        .iter()
-                        .filter(|byte| **byte == b'\n')
-                        .count();
-                    format!("another person's caret is on line {}", line + 1)
+            match (selection.is_empty(), masked) {
+                (false, true) => "another person selects some of it".to_owned(),
+                (true, true) => "another person is in it".to_owned(),
+                (false, false) => {
+                    let selected = String::from_utf8_lossy(&bytes[selection]);
+                    let length = selected.chars().count();
+                    match length > EXCERPT_CHARS {
+                        false => format!("another person selects \u{201c}{selected}\u{201d}"),
+                        true => {
+                            let excerpt: String = selected.chars().take(EXCERPT_CHARS).collect();
+                            format!(
+                                "another person selects \u{201c}{excerpt}\u{2026}\u{201d} \
+                                 ({length} characters)"
+                            )
+                        }
+                    }
+                }
+                (true, false) => {
+                    let caret = within(cursor.caret);
+                    let line = starts.partition_point(|start| *start <= caret).max(1);
+                    format!("another person's caret is on line {line}")
                 }
             }
         })
@@ -1475,7 +1499,11 @@ pub fn TextArea(
             node.set_placeholder(placeholder);
         }
         // Where the others editing it are: what each selects, or where each caret is.
-        match remote_cursors.with(|remote| others(&bytes, remote)) {
+        let masked = masked.get();
+        let told = remote_cursors.with(|remote| {
+            state.with_snapshot(|snapshot| others(&bytes, &snapshot.starts, remote, masked))
+        });
+        match told {
             Some(others) => node.set_description(others),
             None => node.clear_description(),
         }
