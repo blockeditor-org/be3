@@ -1232,7 +1232,27 @@ pub fn operate(block: Uuid, operation: Vec<u8>) {
     ));
 }
 
+/// The editors attached to each block on this device, as the host attached them: changed at
+/// once, unlike the replica a detach closes later.
+static ATTACHED: std::sync::Mutex<std::collections::BTreeMap<Uuid, std::collections::BTreeSet<u64>>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Whether an editor of `block` is attached on this device now: open here, where what it
+/// shows may be ahead of any picture kept of it.
+pub fn editing(block: Uuid) -> bool {
+    ATTACHED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .contains_key(&block)
+}
+
 pub fn attach(block: Uuid, content_type: Uuid, editor: u64, editable: bool) {
+    ATTACHED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .entry(block)
+        .or_default()
+        .insert(editor);
     show_staged(block);
     send(Command::Attach {
         block,
@@ -1243,6 +1263,17 @@ pub fn attach(block: Uuid, content_type: Uuid, editor: u64, editable: bool) {
 }
 
 pub fn detach(block: Uuid, editor: u64) {
+    {
+        let mut attached = ATTACHED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(editors) = attached.get_mut(&block) {
+            editors.remove(&editor);
+            if editors.is_empty() {
+                attached.remove(&block);
+            }
+        }
+    }
     send(Command::Detach { block, editor });
 }
 

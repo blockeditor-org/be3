@@ -1119,8 +1119,10 @@ pub(super) fn serve_thumbnails(
     use be_wasm_root_api::{KeptThumbnail, ThumbnailAnswer};
     for ask in root.take_thumbnail_asks() {
         let block = Uuid::from_bytes(ask.block);
-        // Open here, it is drawn live: what it shows may be ahead of any picture kept.
-        if be_host_stack::content(block).is_some() {
+        // An editor of it attached here, it is drawn live: what that shows may be ahead of any
+        // picture kept. (Not content still held: a replica closes some time after its last
+        // editor detaches, as a render's does once its picture is kept.)
+        if be_host_stack::editing(block) {
             root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
             continue;
         }
