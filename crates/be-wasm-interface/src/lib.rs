@@ -6,10 +6,12 @@
 //! `#[constructor] fn new(..)` making one and its `&self` methods its methods. A function
 //! `async fn f(..) -> T` is a call answered with `T` (nothing for none); `fn f(..) -> Stream<T>`
 //! streams `T`s. A parameter marked `#[secret]` has the arguments it travels in zeroed once
-//! decoded, and on every way its host refuses the call; its type zeroes itself when dropped
-//! (be-wasm-password's `Password`), so a secret decoded before a later argument failed to decode
-//! is zeroed as it drops, and a plain `Vec<u8>` or `String` is refused. The frame the arguments
-//! arrived in is the transport's, which this does not zero. Every other item of the module stays as it is, the types the functions take and
+//! decoded, and on every way its host refuses the call or drops it unserved; its type zeroes
+//! itself when dropped (it implements `be_wasm_ops::ZeroesOnDrop`, as be-wasm-password's
+//! `Password` does, and the compiler refuses any other), so a secret decoded before a later
+//! argument failed to decode is zeroed as it drops. The frame the arguments arrived in is the
+//! transport's, which this does not zero, nor does the side that sends a secret zero what it
+//! encoded. Every other item of the module stays as it is, the types the functions take and
 //! give among them, which are `be_wasm_schema::Schema` types.
 //!
 //! It adds to the module what be-wasm-ops-bindgen generates for an import, in its shapes:
@@ -51,7 +53,8 @@
 use be_wasm_schema_lock::{Lock, args_name, interface_ids, interface_of, snake};
 use heck::{ToShoutySnakeCase, ToUpperCamelCase};
 use proc_macro2::{Span, TokenStream};
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, quote_spanned};
+use syn::spanned::Spanned;
 use syn::ext::IdentExt;
 use syn::{
     FnArg, GenericArgument, Ident, Item, ItemMod, ItemTrait, Pat, PathArguments,
@@ -157,17 +160,6 @@ fn has_attribute(attributes: &[syn::Attribute], name: &str) -> bool {
     attributes.iter().any(|attribute| attribute.path().is_ident(name))
 }
 
-/// Whether `ty` is a `Vec`, `String` or `str`, which does not zero itself when dropped.
-fn plain_bytes_or_text(ty: &Type) -> bool {
-    let Type::Path(path) = ty else {
-        return false;
-    };
-    path.path
-        .segments
-        .last()
-        .is_some_and(|last| matches!(last.ident.to_string().as_str(), "Vec" | "String" | "str"))
-}
-
 /// `Stream<T>`'s `T`, if `ty` is one.
 fn stream_of(ty: &Type) -> Option<Type> {
     let Type::Path(path) = ty else {
@@ -257,12 +249,6 @@ fn methods_of(
                         ));
                     }
                     let secret = has_attribute(&typed.attrs, "secret");
-                    if secret && plain_bytes_or_text(&typed.ty) {
-                        return Err(syn::Error::new_spanned(
-                            &typed.ty,
-                            "a #[secret] argument's type zeroes itself when dropped (be_wasm_password::Password), not a plain Vec<u8> or String",
-                        ));
-                    }
                     params.push(Param {
                         name: name.ident.clone(),
                         bound: format_ident!("__arg_{}", text),
@@ -678,7 +664,6 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
     let mut ops = Vec::new();
     let mut accepted = Vec::new();
     let mut debugs = Vec::new();
-    let mut scrubs = false;
     for method in methods {
         let (case, constant, args) = (&method.case, &method.constant, &method.args);
         let names: Vec<&Ident> = method.params.iter().map(|param| &param.name).collect();
@@ -720,8 +705,17 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
         refusals.push(refused_op);
         accepted.push(quote!(__args::#constant));
         let secret = method.params.iter().any(|param| param.secret);
-        scrubs |= secret;
         let scrub = secret.then(|| quote!(::be_wasm_ops::scrub(&mut started.args);));
+        // A secret's type zeroes itself when dropped, which the compiler checks.
+        let zeroes = method.params.iter().filter(|param| param.secret).map(|param| {
+            let ty = &param.ty;
+            quote_spanned! {ty.span()=>
+                const _: () = {
+                    fn must<T: ::be_wasm_ops::ZeroesOnDrop>() {}
+                    let _ = must::<#ty>;
+                };
+            }
+        });
         // A resource's method started with no resource is no call of it.
         let parent = needs_parent.then(|| {
             quote! {
@@ -737,6 +731,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
         });
         arms.push(quote! {
             __args::#constant => {
+                #(#zeroes)*
                 #parent
                 let decoded = ::be_wasm_ops::decode::<
                     ::be_wasm_ops::wire::Decoded<#schema, __args::#args>,
@@ -797,7 +792,6 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
             }
         }
     });
-    let _ = scrubs;
     quote! {
         #(#handles)*
 
@@ -998,14 +992,14 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
 
         #(#traits)*
 
+        /// Serves `started` if it is a call of this interface, leaving it with its caller (to
+        /// try another interface) when it is not.
         pub fn dispatch<G: Guest>(
             guest: &::std::rc::Rc<G>,
             resources: &::be_wasm_ops::guest::Resources<'_>,
-            started: ::be_wasm_ops::Started,
+            started: &mut ::be_wasm_ops::Started,
         ) -> ::core::option::Option<::be_wasm_ops::guest::Serve> {
             let _ = (guest, resources);
-            #[allow(unused_mut)]
-            let mut started = started;
             match started.method {
                 #(#arms)*
                 _ => ::core::option::Option::None,

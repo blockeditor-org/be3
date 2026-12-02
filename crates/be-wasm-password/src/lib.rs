@@ -14,6 +14,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 #[schema(unfrozen)]
 pub struct Password(Vec<u8>);
 
+/// Its `Drop` zeroes its bytes, so it may be a `#[secret]` argument.
+impl be_wasm_schema::ZeroesOnDrop for Password {}
+
 impl Password {
     /// The password `bytes`, as typed.
     pub fn new(bytes: Vec<u8>) -> Self {

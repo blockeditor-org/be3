@@ -1152,7 +1152,8 @@ pub mod stack {
 pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
     let guest = std::rc::Rc::new(guest);
     ops::guest::Executor::new(Box::new(move |resources, started| {
-        stack::exports::dispatch(&guest, resources, started).unwrap_or(ops::guest::Serve::Done(
+        let mut started = started;
+        stack::exports::dispatch(&guest, resources, &mut started).unwrap_or(ops::guest::Serve::Done(
             ops::Outcome::Err(ops::OpError::Unsupported),
         ))
     }))

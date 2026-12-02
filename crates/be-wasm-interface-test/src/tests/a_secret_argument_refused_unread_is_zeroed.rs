@@ -2,7 +2,7 @@ use super::*;
 
 /// A resource's method with a secret argument, started with no resource to be a method of, is
 /// refused, and the arguments it came with are zeroed though they were never decoded; as are
-/// those of a method the interface does not have.
+/// those of a method the interface does not have. Neither a call nor its frame prints them.
 #[test]
 fn a_secret_argument_refused_unread_is_zeroed() {
     let mut host = Connection::new(Side::Host);
@@ -29,5 +29,26 @@ fn a_secret_argument_refused_unread_is_zeroed() {
     };
     assert!(Call::accept_in_place(&mut host, &mut unknown).is_none());
     assert!(unknown.args.iter().all(|byte| *byte == 0));
-    assert!(!format!("{unknown:?}").contains("104"), "the arguments are not printed");
+
+    // Neither a call nor the frame it came in prints its arguments.
+    let unread = be_wasm_ops::Started {
+        op: 3,
+        parent: None,
+        method: 7,
+        args: b"hunter2".to_vec(),
+    };
+    assert_eq!(
+        format!("{unread:?}"),
+        "Started { op: 3, parent: None, method: 7, args: 7 bytes }"
+    );
+    let frame = be_wasm_ops::Frame::Start {
+        op: 3,
+        parent: None,
+        method: 7,
+        args: b"hunter2".to_vec(),
+    };
+    assert_eq!(
+        format!("{frame:?}"),
+        "Start { op: 3, parent: None, method: 7, args: 7 bytes }"
+    );
 }

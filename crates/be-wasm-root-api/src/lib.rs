@@ -979,13 +979,14 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 ) -> ops::guest::Executor {
     let guest = std::rc::Rc::new(guest);
     ops::guest::Executor::new(Box::new(move |resources, started| {
-        if let Some(served) = frames::exports::dispatch(&guest, resources, started.clone()) {
+        let mut started = started;
+        if let Some(served) = frames::exports::dispatch(&guest, resources, &mut started) {
             return served;
         }
-        if let Some(served) = input::exports::dispatch(&guest, resources, started.clone()) {
+        if let Some(served) = input::exports::dispatch(&guest, resources, &mut started) {
             return served;
         }
-        paintings::exports::dispatch(&guest, resources, started)
+        paintings::exports::dispatch(&guest, resources, &mut started)
             .unwrap_or(ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)))
     }))
 }
