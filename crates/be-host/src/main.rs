@@ -318,7 +318,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     }
     let hash = location.hash().map_err(thrown)?;
     if hash.starts_with("#invite/") {
-        core.open_invite(&address);
+        core.stack.open_invite(&address);
     } else if hash.starts_with("#share/") {
         core.stack.share_links.open_from_address(&address);
     } else if hash.starts_with("#contact/") {
@@ -471,7 +471,7 @@ impl beui::native::Program for Shell {
                 .any(|event| matches!(event, beui::Event::Focus(true)))
         }) {
             be_host_stack::retry_now();
-            self.core.retry_organizations();
+            self.core.stack.retry_organizations();
         }
         Host::before(context, rect, &mut self.document);
         self.core.frame();
@@ -608,8 +608,6 @@ struct HostCore {
     /// The block stack as the person deals with it: their accounts, organizations, keys and
     /// what they share (plans/host_as_platform_adapter.md, 5f).
     stack: StackState,
-    /// The organizations each saved account last listed (`host_files`).
-    workspaces: host_files::WorkspaceCache,
     /// Where the web's host worker tells of a change to the host's files it could not keep.
     #[cfg(target_arch = "wasm32")]
     host_files_failed: Option<host::Mailbox>,
@@ -640,7 +638,6 @@ struct HostCore {
     /// its storage.
     tell_unkept_storage: bool,
     be_connected: bool,
-    resumed: bool,
     warmed: bool,
     apps_in_use: Vec<String>,
     /// An organization a share link opened into, which the host opens once it lists it.
@@ -713,7 +710,6 @@ struct HostCore {
     error: Option<String>,
     pending_error_action: Option<ErrorAction>,
     inspector_requested: Option<bool>,
-    dev_workspace: bool,
     #[cfg(target_os = "linux")]
     login_session: Option<login_session::LoginSession>,
     #[cfg(target_os = "linux")]
@@ -741,8 +737,22 @@ struct HostCore {
     rest: Rc<std::cell::Cell<be_host_stack::Rest>>,
 }
 
+/// What the block stack's state asks of the host.
+enum StackEvent {
+    /// An organization opened: what the host held for the one open before goes.
+    OrganizationOpened,
+    /// Another account is signed in to: what the host held for the one before goes.
+    AccountSwitched,
+}
+
 /// What `HostCore` keeps of the block stack as the person deals with it.
 struct StackState {
+    /// What it asked of the host that the host has not done yet (`HostCore::hear_stack`).
+    events: Vec<StackEvent>,
+    /// The organizations each saved account last listed (`host_files`).
+    workspaces: host_files::WorkspaceCache,
+    dev_workspace: bool,
+    resumed: bool,
     host_state: HostStateStore,
     /// The accounts this device keeps, adding one, and why that last failed: what the block
     /// stack's instance keeps too (be-host-stack's `accounts::Book`).
@@ -961,6 +971,529 @@ enum CopyStage {
 }
 
 impl StackState {
+    fn resume_organization(&mut self) {
+        if !self.signed_in || self.identity.is_none() || self.organization.is_some() {
+            return;
+        }
+        let last = self
+            .host_state
+            .last_organization(&self.account)
+            .ok()
+            .flatten()
+            .filter(|organization| Some(organization.id) == self.account.last_organization_id);
+        if let Some(organization) = last {
+            self.open_organization(organization);
+            self.resumed = true;
+            // The dev workspace asked for an organization to open, and one has: an account
+            // added later opens on its organizations, as on a host started without it.
+            self.dev_workspace = false;
+        }
+    }
+
+    fn refresh_open_organization(&mut self) -> bool {
+        if !std::mem::take(&mut self.resumed) {
+            return false;
+        }
+        let Some(open) = self.organization.clone() else {
+            return false;
+        };
+        match self
+            .organizations
+            .iter()
+            .find(|organization| organization.id == open.id)
+            .cloned()
+        {
+            Some(listed) if listed == open => {}
+            Some(listed) => {
+                let _ = self
+                    .host_state
+                    .set_last_organization_details(&self.account, &listed);
+                self.organization = Some(listed);
+                self.publish_role();
+            }
+            None => {
+                let mut account = self.account.clone();
+                account.last_organization_id = None;
+                let _ = self.host_state.set_last_organization(&account, None);
+                self.switch_account(account);
+            }
+        }
+        true
+    }
+
+    fn open_any_organization(&mut self) {
+        if !std::mem::take(&mut self.dev_workspace) || self.organization.is_some() {
+            return;
+        }
+        if let Some(organization) = self.organizations.first().cloned() {
+            self.open_organization(organization);
+        }
+    }
+
+    fn publish_role(&self) {
+        be_host_base::watches::publish::<be_sdk_api::RoleWatch>(
+            &self.organization.as_ref().map(|_| self.role()),
+        );
+    }
+
+    fn begin_organization_request(&mut self, operation: OrganizationOperation) {
+        if self.pending_organization_request.is_some() {
+            return;
+        }
+        let url = self.server_url.clone();
+        let token = self.account.token.clone();
+        let me = self.me();
+        let account = self.account.id;
+        let cached = self.workspaces.workspaces(&url, account);
+        // A local account's one organization, and its key, are on this device: nothing to ask.
+        let local = (self.account.server == ServerLocation::Local).then(|| {
+            let keys = accounts::Keys {
+                account,
+                recovery: self.identity.map(|identity| {
+                    be_block_keys::RecoverySecret::from_bytes(identity)
+                        .identity()
+                        .public
+                }),
+                sealed: Vec::new(),
+                logs: Vec::new(),
+            };
+            let organization = Organization {
+                id: account,
+                name: "Personal".to_owned(),
+                kind: be_block_protocol::OrganizationKind::Personal,
+                role: OrganizationRole::Editor,
+                escrows: Vec::new(),
+            };
+            (organization, keys)
+        });
+        let work = async move {
+            if let Some((organization, keys)) = local {
+                return match operation {
+                    OrganizationOperation::Load => Ok(OrganizationResult::Loaded(
+                        vec![organization],
+                        keys,
+                        (url, account),
+                    )),
+                    _ => Err(AccountError {
+                        message: "A local account has no server to do that with.".to_owned(),
+                        invalid_token: false,
+                    }),
+                };
+            }
+            let me = || {
+                me.clone().ok_or_else(|| AccountError {
+                    message: "Unlock this account with its recovery phrase first.".to_owned(),
+                    invalid_token: false,
+                })
+            };
+            match operation {
+                OrganizationOperation::Load => {
+                    match accounts::organizations(url.clone(), token.clone()).await {
+                        Ok(organizations) => {
+                            let keys = accounts::keys(url.clone(), token.clone()).await?;
+                            // Shown with or without an organization open, so a new account
+                            // sees them too; while one is open, its stack follows changes.
+                            if let Ok(listed) = accounts::account_notices(url.clone(), token).await
+                            {
+                                notices::account_notices(listed);
+                            }
+                            Ok(OrganizationResult::Loaded(
+                                organizations,
+                                keys,
+                                (url, account),
+                            ))
+                        }
+                        Err(error) if !error.invalid_token => match cached.is_empty() {
+                            true => Err(error),
+                            false => Ok(OrganizationResult::Cached(cached)),
+                        },
+                        Err(error) => Err(error),
+                    }
+                }
+                OrganizationOperation::Create(name) => {
+                    accounts::create_organization(url, token, me()?, name)
+                        .await
+                        .map(OrganizationResult::Created)
+                }
+                OrganizationOperation::LookUp(code) => accounts::invitation(url, token, code)
+                    .await
+                    .map(OrganizationResult::Invitation),
+                OrganizationOperation::Join(code) => {
+                    accounts::accept_invitation(url, token, me()?, code)
+                        .await
+                        .map(OrganizationResult::Joined)
+                }
+                OrganizationOperation::ListAgents => be_host_stack::agents()
+                    .await
+                    .map(|agents| OrganizationResult::Agents(Some(agents), None))
+                    .map_err(|message| AccountError {
+                        message,
+                        invalid_token: false,
+                    }),
+                OrganizationOperation::CreateAgent(name) => {
+                    let created = be_host_stack::create_agent(name).await.map_err(|message| {
+                        AccountError {
+                            message,
+                            invalid_token: false,
+                        }
+                    })?;
+                    let agents = be_host_stack::agents().await.ok();
+                    Ok(OrganizationResult::Agents(agents, Some(created)))
+                }
+                OrganizationOperation::RemoveAgent(account) => be_host_stack::remove_agent(account)
+                    .await
+                    .map(|agents| OrganizationResult::Agents(Some(agents), None))
+                    .map_err(|message| AccountError {
+                        message,
+                        invalid_token: false,
+                    }),
+            }
+        };
+        self.organization_error = None;
+        self.pending_organization_request = Some(request(work, |core: &mut HostCore, answer| {
+            core.stack.organization_answered(answer);
+            core.hear_stack();
+        }));
+    }
+
+    fn organization_answered(
+        &mut self,
+        result: Result<OrganizationResult, OrganizationRequestError>,
+    ) {
+        if !self.signed_in {
+            return;
+        }
+        self.pending_organization_request = None;
+        match result {
+            Ok(OrganizationResult::Cached(organizations)) => {
+                self.organizations = organizations;
+                self.organizations_loaded = true;
+                self.organizations_load_failed = false;
+                self.organizations_cached = true;
+                if self.organization.is_some() || self.joining.is_some() {
+                    return;
+                }
+                if let Some(last_organization_id) = self.account.last_organization_id
+                    && let Some(organization) = self
+                        .organizations
+                        .iter()
+                        .find(|organization| organization.id == last_organization_id)
+                        .cloned()
+                {
+                    self.open_organization(organization);
+                }
+                self.open_any_organization();
+            }
+            Ok(OrganizationResult::Loaded(organizations, keys, (url, account))) => {
+                self.workspaces.set(&url, account, organizations.clone());
+                self.organizations = organizations;
+                self.organizations_loaded = true;
+                self.organizations_load_failed = false;
+                self.organizations_cached = false;
+                // A local account's server is this device: nothing it says is a stranger's.
+                let held = match self.account.server {
+                    ServerLocation::Local => None,
+                    _ => self.identity,
+                };
+                self.keys.loaded(keys, held);
+                if let Some(lost) = self.keys.lost() {
+                    self.organization_error = Some(lost.into());
+                    return;
+                }
+                if self.keys.needs_recovery() {
+                    // A local account's key sits in plaintext beside its database, so
+                    // there is nothing to lose and no phrase to make the user save.
+                    if self.dev_workspace || self.account.server == ServerLocation::Local {
+                        self.keys.skip_confirmation(
+                            self.server_url.clone(),
+                            self.account.token.clone(),
+                            self.identity,
+                            StackState::recovery_saved(),
+                        );
+                    }
+                    return;
+                }
+                if self.keys.needs_unlock(self.identity) {
+                    return;
+                }
+                if self.joining.is_some() {
+                    self.look_up_invite();
+                    return;
+                }
+                if self.refresh_open_organization() {
+                    return;
+                }
+                // The organization already open is not opened again: that restarts its stack
+                // under the first start's requests that are still on their way.
+                if let Some(last_organization_id) = self.account.last_organization_id
+                    && self.organization.as_ref().map(|open| open.id) != Some(last_organization_id)
+                    && let Some(organization) = self
+                        .organizations
+                        .iter()
+                        .find(|organization| organization.id == last_organization_id)
+                        .cloned()
+                {
+                    self.open_organization(organization);
+                }
+                self.open_any_organization();
+            }
+            Ok(OrganizationResult::Created(organization)) => {
+                self.organizations.push(organization.clone());
+                self.organization_created += 1;
+                self.open_organization(organization);
+            }
+            Ok(OrganizationResult::Invitation(invitation)) => {
+                if let Some(joining) = &mut self.joining {
+                    joining.invitation = Some(invitation);
+                }
+            }
+            Ok(OrganizationResult::Joined(organization)) => {
+                self.joining = None;
+                self.account.last_organization_id = Some(organization);
+                self.organizations_loaded = false;
+                self.organizations_load_failed = false;
+                self.begin_organization_request(OrganizationOperation::Load);
+            }
+
+            Ok(OrganizationResult::Agents(agents, created)) => {
+                if let Some(agents) = agents {
+                    self.agents = agents;
+                }
+                if created.is_some() {
+                    self.agent_created = created;
+                }
+            }
+            Err(error) if error.invalid_token => self.begin_reauth(),
+            // A preview read is kept: the account signed in can't take the invitation, and is
+            // told whose it is and offered another account.
+            Err(error)
+                if self.joining.as_ref().is_some_and(|joining| {
+                    joining.preview.is_some() && joining.invitation.is_none()
+                }) =>
+            {
+                if let Some(joining) = &mut self.joining {
+                    joining.refused = Some(error.message);
+                }
+            }
+            Err(error) => {
+                self.joining = self
+                    .joining
+                    .take()
+                    .filter(|joining| joining.invitation.is_some());
+                if !self.organizations_loaded {
+                    self.organizations_load_failed = true;
+                }
+                self.organization_error = Some(error.message);
+            }
+        }
+    }
+
+    fn look_up_invite(&mut self) {
+        let Some(joining) = &self.joining else {
+            return;
+        };
+        // Looked up once a preview says it is open, and once per account signed in.
+        let open = joining.preview.as_ref().is_some_and(|preview| {
+            matches!(
+                preview.state,
+                be_block_protocol::InvitationState::Waiting
+                    | be_block_protocol::InvitationState::Opened
+            )
+        });
+        if joining.invitation.is_some() || joining.refused.is_some() || !open {
+            return;
+        }
+        if !joining.link.is_for(&accounts::link_base(&self.server_url)) {
+            self.organization_error = Some(format!(
+                "This invite link is for {}. Switch to an account on that server to join.",
+                joining.link.server.clone().unwrap_or_default()
+            ));
+            self.joining = None;
+            return;
+        }
+        let code = joining.link.code.clone();
+        self.begin_organization_request(OrganizationOperation::LookUp(code));
+    }
+
+    fn invitation_previewed(
+        &mut self,
+        previewed: Result<accounts::InvitationPreview, AccountError>,
+    ) {
+        match previewed {
+            Ok(preview) => {
+                if let Some(joining) = &mut self.joining {
+                    joining.preview = Some(preview);
+                }
+                if self.signed_in
+                    && self.organizations_loaded
+                    && !self.keys.needs_recovery()
+                    && self.keys.lost().is_none()
+                {
+                    self.look_up_invite();
+                }
+            }
+            Err(error) => {
+                self.joining = None;
+                self.organization_error = Some(error.message);
+            }
+        }
+    }
+
+    fn open_invite(&mut self, text: &str) {
+        let Some(link) = InviteLink::parse(text) else {
+            self.organization_error = Some(
+                "That is not an invite link. Copy the whole link from the person who invited you."
+                    .to_owned(),
+            );
+            return;
+        };
+        self.organization_error = None;
+        // The person's own link reads nothing: opening it would mark it opened for them.
+        if self.signed_in
+            && be_host_stack::is_own_invitation(&self.server_url, self.account.id, &link.code)
+        {
+            self.organization_error = Some(
+                "This is your own invite link: send it to the person you want to invite."
+                    .to_owned(),
+            );
+            return;
+        }
+        // Read before signing in at the server the link names, so whoever has no account
+        // here yet sees who invited them and to what.
+        let server = link
+            .server
+            .clone()
+            .unwrap_or_else(|| accounts::link_base(&self.server_url));
+        let code = link.code.clone();
+        self.joining = Some(Joining {
+            link,
+            preview: None,
+            invitation: None,
+            refused: None,
+            _previewing: request(
+                accounts::preview_invitation(server, code),
+                |core: &mut HostCore, answer| {
+                    core.stack.invitation_previewed(answer);
+                    core.hear_stack();
+                },
+            ),
+        });
+    }
+
+    fn retry_organizations(&mut self) {
+        if self.pending_organization_request.is_some() || self.reauth.is_some() {
+            return;
+        }
+        if self.organizations_load_failed {
+            self.organizations_load_failed = false;
+        } else if self.organizations_cached {
+            self.begin_organization_request(OrganizationOperation::Load);
+        }
+    }
+
+    fn load_organizations_if_needed(&mut self) {
+        if !self.organizations_loaded
+            && !self.organizations_load_failed
+            && self.pending_organization_request.is_none()
+            && self.reauth.is_none()
+        {
+            self.begin_organization_request(OrganizationOperation::Load);
+        }
+    }
+
+    fn key_event(&mut self, event: Option<keys::KeyEvent>) {
+        if !self.signed_in {
+            return;
+        }
+        let secret = match event {
+            Some(keys::KeyEvent::RecoverySaved(secret) | keys::KeyEvent::Unlocked(secret)) => {
+                secret
+            }
+            None => return,
+        };
+        if let Err(error) = self.host_state.set_identity(&self.account, secret) {
+            self.organization_error = Some(error.to_string());
+            return;
+        }
+        self.identity = Some(secret);
+        if self.organization.is_none() {
+            self.organizations_loaded = false;
+            self.organizations_load_failed = false;
+            self.begin_organization_request(OrganizationOperation::Load);
+        }
+    }
+
+    fn recovery_saved() -> keys::Answer<()> {
+        desk().mailbox(|core: &mut HostCore, saved| {
+            let event = core.stack.keys.saved(saved);
+            core.stack.key_event(event);
+        })
+    }
+
+    fn paired() -> keys::Answer<[u8; 32]> {
+        desk().mailbox(|core: &mut HostCore, paired| {
+            let event = core.stack.keys.paired(paired);
+            core.stack.key_event(event);
+        })
+    }
+    fn open_organization(&mut self, organization: Organization) {
+        self.resumed = false;
+        // What the host held for the organization open before goes.
+        self.events.push(StackEvent::OrganizationOpened);
+        self.keys.cancel_pairing();
+        self.organization = Some(organization.clone());
+        self.account.last_organization_id = Some(organization.id);
+        let account = self.account.clone();
+        self.book.update(&account);
+        if let Err(error) = self
+            .host_state
+            .set_last_organization(&self.account, Some(organization.id))
+            .and_then(|()| {
+                self.host_state
+                    .set_last_organization_details(&self.account, &organization)
+            })
+        {
+            self.organization_error = Some(error.to_string());
+        }
+    }
+
+    fn switch_account(&mut self, account: Account) {
+        let server_url = account.server.url();
+        // What the host held for the account signed in before goes.
+        self.events.push(StackEvent::AccountSwitched);
+        self.organization = None;
+        self.organizations.clear();
+        // A held invite link is looked up again for the account signed in now.
+        if let Some(joining) = &mut self.joining {
+            joining.invitation = None;
+            joining.refused = None;
+        }
+        self.resumed = false;
+        self.organizations_loaded = false;
+        self.organizations_load_failed = false;
+        self.organizations_cached = false;
+        self.pending_organization_request = None;
+        self.organization_error = None;
+        self.reauth = None;
+        self.invitations = invitations::Invitations::default();
+        self.agents_open = false;
+        self.agent_created = None;
+        self.contacts.close();
+        self.members.close();
+        self.keys = keys::KeyState::default();
+        self.identity = self.host_state.identity(&account).unwrap_or_else(|error| {
+            self.organization_error = Some(error.to_string());
+            None
+        });
+        self.account = account;
+        self.server_url = server_url;
+        self.signed_in = true;
+        if let Err(error) = self.host_state.set_active_account(&self.account) {
+            self.book.error = Some(error.to_string());
+        }
+        self.resume_organization();
+    }
+
     fn forget_account(&mut self, account: &Account) {
         let url = account.server.url();
         let token = account.token.clone();
@@ -1149,6 +1682,23 @@ impl StackState {
 }
 
 impl HostCore {
+    /// The block stack's state's `resume_organization`, with what it asks of the host done.
+    fn resume_organization(&mut self) {
+        let done = self.stack.resume_organization();
+        self.hear_stack();
+        done
+    }
+
+    /// Does what the block stack's state asked of the host since it was last heard.
+    fn hear_stack(&mut self) {
+        for event in std::mem::take(&mut self.stack.events) {
+            match event {
+                StackEvent::OrganizationOpened => self.organization_opened(),
+                StackEvent::AccountSwitched => self.account_switched(),
+            }
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn new(storage_root: Option<PathBuf>) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let data_dir = storage_root
@@ -1159,7 +1709,8 @@ impl HostCore {
         be_host_runtime::cache_code_in(data_dir.join("code-cache"));
         let host_state = HostStateStore::open(data_dir.join("host.sqlite3"))?;
         let mut core = Self::with_state(host_state)?;
-        core.workspaces = host_files::WorkspaceCache::open(&data_dir, core.stack.book.accounts());
+        core.stack.workspaces =
+            host_files::WorkspaceCache::open(&data_dir, core.stack.book.accounts());
         core.programs.keep_files_in(data_dir.join("files"));
         core.data_dir = data_dir;
         Ok(core)
@@ -1175,7 +1726,7 @@ impl HostCore {
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let mut core = Self::with_state(host_state)?;
         core.host_files_failed = failures;
-        core.workspaces = workspaces;
+        core.stack.workspaces = workspaces;
         core.data_dir = PathBuf::from(WEB_DATA_DIR);
         Ok(core)
     }
@@ -1220,6 +1771,10 @@ impl HostCore {
         let editors = compositor::OwnedEditors::install(Rc::clone(&registry), client_id);
         let mut core = Self {
             stack: StackState {
+                events: Vec::new(),
+                resumed: false,
+                dev_workspace: false,
+                workspaces: host_files::WorkspaceCache::default(),
                 host_state,
                 book: accounts::Book::new(accounts),
                 signed_in,
@@ -1254,7 +1809,6 @@ impl HostCore {
                 keys: keys::KeyState::default(),
                 identity,
             },
-            workspaces: host_files::WorkspaceCache::default(),
             #[cfg(target_arch = "wasm32")]
             host_files_failed: None,
             client_id,
@@ -1272,7 +1826,6 @@ impl HostCore {
             root_dialogs: Vec::new(),
             tell_unkept_storage: false,
             be_connected: false,
-            resumed: false,
             warmed: false,
             apps_in_use: Vec::new(),
             opening_after_link: None,
@@ -1328,7 +1881,6 @@ impl HostCore {
             error: None,
             pending_error_action: None,
             inspector_requested: None,
-            dev_workspace: false,
             #[cfg(target_os = "linux")]
             login_session: None,
             #[cfg(target_os = "linux")]
@@ -1698,7 +2250,7 @@ impl HostCore {
             (
                 // A device of the account without its key waits on the unlock screen for a
                 // person (or a test) to pair it, which is not work left to do.
-                self.dev_workspace
+                self.stack.dev_workspace
                     && self.stack.organization.is_none()
                     && !self.stack.keys.needs_unlock(self.stack.identity),
                 "the dev workspace has yet to open",
@@ -1726,7 +2278,7 @@ impl HostCore {
     fn open_dev_workspace(&mut self, remote_url: Option<String>, token: Option<String>) {
         // An organization resumed already is the one it asks for: an organization chosen
         // later is the person's to choose, as on a host started without it.
-        self.dev_workspace = self.stack.organization.is_none();
+        self.stack.dev_workspace = self.stack.organization.is_none();
         if self.stack.signed_in {
             return;
         }
@@ -1757,114 +2309,10 @@ impl HostCore {
         );
     }
 
-    fn open_invite(&mut self, text: &str) {
-        let Some(link) = InviteLink::parse(text) else {
-            self.stack.organization_error = Some(
-                "That is not an invite link. Copy the whole link from the person who invited you."
-                    .to_owned(),
-            );
-            return;
-        };
-        self.stack.organization_error = None;
-        // The person's own link reads nothing: opening it would mark it opened for them.
-        if self.stack.signed_in
-            && be_host_stack::is_own_invitation(
-                &self.stack.server_url,
-                self.stack.account.id,
-                &link.code,
-            )
-        {
-            self.stack.organization_error = Some(
-                "This is your own invite link: send it to the person you want to invite."
-                    .to_owned(),
-            );
-            return;
-        }
-        // Read before signing in at the server the link names, so whoever has no account
-        // here yet sees who invited them and to what.
-        let server = link
-            .server
-            .clone()
-            .unwrap_or_else(|| accounts::link_base(&self.stack.server_url));
-        let code = link.code.clone();
-        self.stack.joining = Some(Joining {
-            link,
-            preview: None,
-            invitation: None,
-            refused: None,
-            _previewing: request(
-                accounts::preview_invitation(server, code),
-                HostCore::invitation_previewed,
-            ),
-        });
-    }
-
-    fn invitation_previewed(
-        &mut self,
-        previewed: Result<accounts::InvitationPreview, AccountError>,
-    ) {
-        match previewed {
-            Ok(preview) => {
-                if let Some(joining) = &mut self.stack.joining {
-                    joining.preview = Some(preview);
-                }
-                if self.stack.signed_in
-                    && self.stack.organizations_loaded
-                    && !self.stack.keys.needs_recovery()
-                    && self.stack.keys.lost().is_none()
-                {
-                    self.look_up_invite();
-                }
-            }
-            Err(error) => {
-                self.stack.joining = None;
-                self.stack.organization_error = Some(error.message);
-            }
-        }
-    }
-
-    fn look_up_invite(&mut self) {
-        let Some(joining) = &self.stack.joining else {
-            return;
-        };
-        // Looked up once a preview says it is open, and once per account signed in.
-        let open = joining.preview.as_ref().is_some_and(|preview| {
-            matches!(
-                preview.state,
-                be_block_protocol::InvitationState::Waiting
-                    | be_block_protocol::InvitationState::Opened
-            )
-        });
-        if joining.invitation.is_some() || joining.refused.is_some() || !open {
-            return;
-        }
-        if !joining
-            .link
-            .is_for(&accounts::link_base(&self.stack.server_url))
-        {
-            self.stack.organization_error = Some(format!(
-                "This invite link is for {}. Switch to an account on that server to join.",
-                joining.link.server.clone().unwrap_or_default()
-            ));
-            self.stack.joining = None;
-            return;
-        }
-        let code = joining.link.code.clone();
-        self.begin_organization_request(OrganizationOperation::LookUp(code));
-    }
-
-    fn open_any_organization(&mut self) {
-        if !std::mem::take(&mut self.dev_workspace) || self.stack.organization.is_some() {
-            return;
-        }
-        if let Some(organization) = self.stack.organizations.first().cloned() {
-            self.open_organization(organization);
-        }
-    }
-
     /// The companies `account` belongs to, by name, as the device last listed them.
     fn companies(&self, account: &SavedAccount) -> Vec<String> {
-        self.workspaces
+        self.stack
+            .workspaces
             .workspaces(&account.server.url(), account.id)
             .into_iter()
             .filter(|organization| {
@@ -1943,260 +2391,6 @@ impl HostCore {
         self.switch_account(account);
     }
 
-    fn begin_organization_request(&mut self, operation: OrganizationOperation) {
-        if self.stack.pending_organization_request.is_some() {
-            return;
-        }
-        let url = self.stack.server_url.clone();
-        let token = self.stack.account.token.clone();
-        let me = self.stack.me();
-        let account = self.stack.account.id;
-        let cached = self.workspaces.workspaces(&url, account);
-        // A local account's one organization, and its key, are on this device: nothing to ask.
-        let local = (self.stack.account.server == ServerLocation::Local).then(|| {
-            let keys = accounts::Keys {
-                account,
-                recovery: self.stack.identity.map(|identity| {
-                    be_block_keys::RecoverySecret::from_bytes(identity)
-                        .identity()
-                        .public
-                }),
-                sealed: Vec::new(),
-                logs: Vec::new(),
-            };
-            let organization = Organization {
-                id: account,
-                name: "Personal".to_owned(),
-                kind: be_block_protocol::OrganizationKind::Personal,
-                role: OrganizationRole::Editor,
-                escrows: Vec::new(),
-            };
-            (organization, keys)
-        });
-        let work = async move {
-            if let Some((organization, keys)) = local {
-                return match operation {
-                    OrganizationOperation::Load => Ok(OrganizationResult::Loaded(
-                        vec![organization],
-                        keys,
-                        (url, account),
-                    )),
-                    _ => Err(AccountError {
-                        message: "A local account has no server to do that with.".to_owned(),
-                        invalid_token: false,
-                    }),
-                };
-            }
-            let me = || {
-                me.clone().ok_or_else(|| AccountError {
-                    message: "Unlock this account with its recovery phrase first.".to_owned(),
-                    invalid_token: false,
-                })
-            };
-            match operation {
-                OrganizationOperation::Load => {
-                    match accounts::organizations(url.clone(), token.clone()).await {
-                        Ok(organizations) => {
-                            let keys = accounts::keys(url.clone(), token.clone()).await?;
-                            // Shown with or without an organization open, so a new account
-                            // sees them too; while one is open, its stack follows changes.
-                            if let Ok(listed) = accounts::account_notices(url.clone(), token).await
-                            {
-                                notices::account_notices(listed);
-                            }
-                            Ok(OrganizationResult::Loaded(
-                                organizations,
-                                keys,
-                                (url, account),
-                            ))
-                        }
-                        Err(error) if !error.invalid_token => match cached.is_empty() {
-                            true => Err(error),
-                            false => Ok(OrganizationResult::Cached(cached)),
-                        },
-                        Err(error) => Err(error),
-                    }
-                }
-                OrganizationOperation::Create(name) => {
-                    accounts::create_organization(url, token, me()?, name)
-                        .await
-                        .map(OrganizationResult::Created)
-                }
-                OrganizationOperation::LookUp(code) => accounts::invitation(url, token, code)
-                    .await
-                    .map(OrganizationResult::Invitation),
-                OrganizationOperation::Join(code) => {
-                    accounts::accept_invitation(url, token, me()?, code)
-                        .await
-                        .map(OrganizationResult::Joined)
-                }
-                OrganizationOperation::ListAgents => be_host_stack::agents()
-                    .await
-                    .map(|agents| OrganizationResult::Agents(Some(agents), None))
-                    .map_err(|message| AccountError {
-                        message,
-                        invalid_token: false,
-                    }),
-                OrganizationOperation::CreateAgent(name) => {
-                    let created = be_host_stack::create_agent(name).await.map_err(|message| {
-                        AccountError {
-                            message,
-                            invalid_token: false,
-                        }
-                    })?;
-                    let agents = be_host_stack::agents().await.ok();
-                    Ok(OrganizationResult::Agents(agents, Some(created)))
-                }
-                OrganizationOperation::RemoveAgent(account) => be_host_stack::remove_agent(account)
-                    .await
-                    .map(|agents| OrganizationResult::Agents(Some(agents), None))
-                    .map_err(|message| AccountError {
-                        message,
-                        invalid_token: false,
-                    }),
-            }
-        };
-        self.stack.organization_error = None;
-        self.stack.pending_organization_request =
-            Some(request(work, HostCore::organization_answered));
-    }
-
-    fn organization_answered(
-        &mut self,
-        result: Result<OrganizationResult, OrganizationRequestError>,
-    ) {
-        if !self.stack.signed_in {
-            return;
-        }
-        self.stack.pending_organization_request = None;
-        match result {
-            Ok(OrganizationResult::Cached(organizations)) => {
-                self.stack.organizations = organizations;
-                self.stack.organizations_loaded = true;
-                self.stack.organizations_load_failed = false;
-                self.stack.organizations_cached = true;
-                if self.stack.organization.is_some() || self.stack.joining.is_some() {
-                    return;
-                }
-                if let Some(last_organization_id) = self.stack.account.last_organization_id
-                    && let Some(organization) = self
-                        .stack
-                        .organizations
-                        .iter()
-                        .find(|organization| organization.id == last_organization_id)
-                        .cloned()
-                {
-                    self.open_organization(organization);
-                }
-                self.open_any_organization();
-            }
-            Ok(OrganizationResult::Loaded(organizations, keys, (url, account))) => {
-                self.workspaces.set(&url, account, organizations.clone());
-                self.stack.organizations = organizations;
-                self.stack.organizations_loaded = true;
-                self.stack.organizations_load_failed = false;
-                self.stack.organizations_cached = false;
-                // A local account's server is this device: nothing it says is a stranger's.
-                let held = match self.stack.account.server {
-                    ServerLocation::Local => None,
-                    _ => self.stack.identity,
-                };
-                self.stack.keys.loaded(keys, held);
-                if let Some(lost) = self.stack.keys.lost() {
-                    self.stack.organization_error = Some(lost.into());
-                    return;
-                }
-                if self.stack.keys.needs_recovery() {
-                    // A local account's key sits in plaintext beside its database, so
-                    // there is nothing to lose and no phrase to make the user save.
-                    if self.dev_workspace || self.stack.account.server == ServerLocation::Local {
-                        self.stack.keys.skip_confirmation(
-                            self.stack.server_url.clone(),
-                            self.stack.account.token.clone(),
-                            self.stack.identity,
-                            Self::recovery_saved(),
-                        );
-                    }
-                    return;
-                }
-                if self.stack.keys.needs_unlock(self.stack.identity) {
-                    return;
-                }
-                if self.stack.joining.is_some() {
-                    self.look_up_invite();
-                    return;
-                }
-                if self.refresh_open_organization() {
-                    return;
-                }
-                // The organization already open is not opened again: that restarts its stack
-                // under the first start's requests that are still on their way.
-                if let Some(last_organization_id) = self.stack.account.last_organization_id
-                    && self.stack.organization.as_ref().map(|open| open.id)
-                        != Some(last_organization_id)
-                    && let Some(organization) = self
-                        .stack
-                        .organizations
-                        .iter()
-                        .find(|organization| organization.id == last_organization_id)
-                        .cloned()
-                {
-                    self.open_organization(organization);
-                }
-                self.open_any_organization();
-            }
-            Ok(OrganizationResult::Created(organization)) => {
-                self.stack.organizations.push(organization.clone());
-                self.stack.organization_created += 1;
-                self.open_organization(organization);
-            }
-            Ok(OrganizationResult::Invitation(invitation)) => {
-                if let Some(joining) = &mut self.stack.joining {
-                    joining.invitation = Some(invitation);
-                }
-            }
-            Ok(OrganizationResult::Joined(organization)) => {
-                self.stack.joining = None;
-                self.stack.account.last_organization_id = Some(organization);
-                self.stack.organizations_loaded = false;
-                self.stack.organizations_load_failed = false;
-                self.begin_organization_request(OrganizationOperation::Load);
-            }
-
-            Ok(OrganizationResult::Agents(agents, created)) => {
-                if let Some(agents) = agents {
-                    self.stack.agents = agents;
-                }
-                if created.is_some() {
-                    self.stack.agent_created = created;
-                }
-            }
-            Err(error) if error.invalid_token => self.stack.begin_reauth(),
-            // A preview read is kept: the account signed in can't take the invitation, and is
-            // told whose it is and offered another account.
-            Err(error)
-                if self.stack.joining.as_ref().is_some_and(|joining| {
-                    joining.preview.is_some() && joining.invitation.is_none()
-                }) =>
-            {
-                if let Some(joining) = &mut self.stack.joining {
-                    joining.refused = Some(error.message);
-                }
-            }
-            Err(error) => {
-                self.stack.joining = self
-                    .stack
-                    .joining
-                    .take()
-                    .filter(|joining| joining.invitation.is_some());
-                if !self.stack.organizations_loaded {
-                    self.stack.organizations_load_failed = true;
-                }
-                self.stack.organization_error = Some(error.message);
-            }
-        }
-    }
-
     fn begin_reauth_request(&mut self) {
         let Some(reauth) = &self.stack.reauth else {
             return;
@@ -2259,7 +2453,8 @@ impl HostCore {
                 self.stack.organization_error = None;
                 self.stack.organizations_loaded = false;
                 self.stack.organizations_load_failed = false;
-                self.begin_organization_request(OrganizationOperation::Load);
+                self.stack
+                    .begin_organization_request(OrganizationOperation::Load);
             }
             Err(error) => {
                 reauth.error = Some(error);
@@ -2268,66 +2463,15 @@ impl HostCore {
         }
     }
 
-    fn resume_organization(&mut self) {
-        if !self.stack.signed_in
-            || self.stack.identity.is_none()
-            || self.stack.organization.is_some()
-        {
-            return;
-        }
-        let last = self
-            .stack
-            .host_state
-            .last_organization(&self.stack.account)
-            .ok()
-            .flatten()
-            .filter(|organization| {
-                Some(organization.id) == self.stack.account.last_organization_id
-            });
-        if let Some(organization) = last {
-            self.open_organization(organization);
-            self.resumed = true;
-            // The dev workspace asked for an organization to open, and one has: an account
-            // added later opens on its organizations, as on a host started without it.
-            self.dev_workspace = false;
-        }
-    }
-
-    fn refresh_open_organization(&mut self) -> bool {
-        if !std::mem::take(&mut self.resumed) {
-            return false;
-        }
-        let Some(open) = self.stack.organization.clone() else {
-            return false;
-        };
-        match self
-            .stack
-            .organizations
-            .iter()
-            .find(|organization| organization.id == open.id)
-            .cloned()
-        {
-            Some(listed) if listed == open => {}
-            Some(listed) => {
-                let _ = self
-                    .stack
-                    .host_state
-                    .set_last_organization_details(&self.stack.account, &listed);
-                self.stack.organization = Some(listed);
-                self.publish_role();
-            }
-            None => {
-                let mut account = self.stack.account.clone();
-                account.last_organization_id = None;
-                let _ = self.stack.host_state.set_last_organization(&account, None);
-                self.switch_account(account);
-            }
-        }
-        true
-    }
-
+    /// Opens `organization`: the block stack's state opens it, and what the host held for the
+    /// one open before goes.
     fn open_organization(&mut self, organization: Organization) {
-        self.resumed = false;
+        self.stack.open_organization(organization);
+        self.hear_stack();
+    }
+
+    /// Lets go of what the host held for the organization open before another opened.
+    fn organization_opened(&mut self) {
         self.focus_reports.clear();
         self.artifact_watches.clear();
         be_host_stack::stop();
@@ -2346,96 +2490,25 @@ impl HostCore {
         self.shell = None;
         self.input.set_layers(Default::default());
         self.display.set_layers(Default::default());
-        self.stack.keys.cancel_pairing();
-        self.stack.organization = Some(organization.clone());
-        self.stack.account.last_organization_id = Some(organization.id);
-        let account = self.stack.account.clone();
-        self.stack.book.update(&account);
-        if let Err(error) = self
-            .stack
-            .host_state
-            .set_last_organization(&self.stack.account, Some(organization.id))
-            .and_then(|()| {
-                self.stack
-                    .host_state
-                    .set_last_organization_details(&self.stack.account, &organization)
-            })
-        {
-            self.stack.organization_error = Some(error.to_string());
-        }
-    }
-
-    fn recovery_saved() -> keys::Answer<()> {
-        desk().mailbox(|core: &mut HostCore, saved| {
-            let event = core.stack.keys.saved(saved);
-            core.key_event(event);
-        })
-    }
-
-    fn paired() -> keys::Answer<[u8; 32]> {
-        desk().mailbox(|core: &mut HostCore, paired| {
-            let event = core.stack.keys.paired(paired);
-            core.key_event(event);
-        })
-    }
-
-    fn key_event(&mut self, event: Option<keys::KeyEvent>) {
-        if !self.stack.signed_in {
-            return;
-        }
-        let secret = match event {
-            Some(keys::KeyEvent::RecoverySaved(secret) | keys::KeyEvent::Unlocked(secret)) => {
-                secret
-            }
-            None => return,
-        };
-        if let Err(error) = self
-            .stack
-            .host_state
-            .set_identity(&self.stack.account, secret)
-        {
-            self.stack.organization_error = Some(error.to_string());
-            return;
-        }
-        self.stack.identity = Some(secret);
-        if self.stack.organization.is_none() {
-            self.stack.organizations_loaded = false;
-            self.stack.organizations_load_failed = false;
-            self.begin_organization_request(OrganizationOperation::Load);
-        }
-    }
-
-    fn retry_organizations(&mut self) {
-        if self.stack.pending_organization_request.is_some() || self.stack.reauth.is_some() {
-            return;
-        }
-        if self.stack.organizations_load_failed {
-            self.stack.organizations_load_failed = false;
-        } else if self.stack.organizations_cached {
-            self.begin_organization_request(OrganizationOperation::Load);
-        }
     }
 
     fn notice_reconnect(&mut self) {
         let connected = be_host_stack::status().connected;
         if connected && !self.be_connected {
-            self.retry_organizations();
+            self.stack.retry_organizations();
         }
         self.be_connected = connected;
     }
 
-    fn load_organizations_if_needed(&mut self) {
-        if !self.stack.organizations_loaded
-            && !self.stack.organizations_load_failed
-            && self.stack.pending_organization_request.is_none()
-            && self.stack.reauth.is_none()
-        {
-            self.begin_organization_request(OrganizationOperation::Load);
-        }
+    /// Signs in to `account`: the block stack's state switches to it, and what the host held
+    /// for the account before goes.
+    fn switch_account(&mut self, account: Account) {
+        self.stack.switch_account(account);
+        self.hear_stack();
     }
 
-    fn switch_account(&mut self, account: Account) {
-        let server_url = account.server.url();
+    /// Lets go of what the host held for the account signed in before another was.
+    fn account_switched(&mut self) {
         self.focus_reports.clear();
         self.artifact_watches.clear();
         be_host_stack::stop();
@@ -2454,25 +2527,6 @@ impl HostCore {
         self.discarding_unsent = None;
         self.pending_destructive_action = None;
         self.allow_close = false;
-        self.stack.organization = None;
-        self.stack.organizations.clear();
-        // A held invite link is looked up again for the account signed in now.
-        if let Some(joining) = &mut self.stack.joining {
-            joining.invitation = None;
-            joining.refused = None;
-        }
-        self.resumed = false;
-        self.stack.organizations_loaded = false;
-        self.stack.organizations_load_failed = false;
-        self.stack.organizations_cached = false;
-        self.stack.pending_organization_request = None;
-        self.stack.organization_error = None;
-        self.stack.reauth = None;
-        self.stack.invitations = invitations::Invitations::default();
-        self.stack.agents_open = false;
-        self.stack.agent_created = None;
-        self.stack.contacts.close();
-        self.stack.members.close();
         self.root_settings = RootSettings::new(self.root_settings.shell());
         offline_choice::forget();
         be_host_stack::unread::forget();
@@ -2480,26 +2534,6 @@ impl HostCore {
         self.shell = None;
         self.input.set_layers(Default::default());
         self.display.set_layers(Default::default());
-        self.stack.keys = keys::KeyState::default();
-        self.stack.identity = self
-            .stack
-            .host_state
-            .identity(&account)
-            .unwrap_or_else(|error| {
-                self.stack.organization_error = Some(error.to_string());
-                None
-            });
-        self.stack.account = account;
-        self.stack.server_url = server_url;
-        self.stack.signed_in = true;
-        if let Err(error) = self
-            .stack
-            .host_state
-            .set_active_account(&self.stack.account)
-        {
-            self.stack.book.error = Some(error.to_string());
-        }
-        self.resume_organization();
     }
 
     fn close_requested(&mut self) -> bool {
@@ -4030,14 +4064,14 @@ impl HostCore {
         }
         if self.stack.organization.is_none() {
             be_host_stack::stop();
-            self.load_organizations_if_needed();
+            self.stack.load_organizations_if_needed();
             performance::end_frame();
             return;
         }
         if self.stack.locked() {
             be_host_stack::stop();
             if !self.stack.organizations_loaded {
-                self.load_organizations_if_needed();
+                self.stack.load_organizations_if_needed();
             }
             performance::end_frame();
             return;
@@ -4073,7 +4107,8 @@ impl HostCore {
             // Listed again, so a guest's new organization is among them, then opened.
             self.opening_after_link = Some(elsewhere);
             self.stack.organizations_loaded = false;
-            self.begin_organization_request(OrganizationOperation::Load);
+            self.stack
+                .begin_organization_request(OrganizationOperation::Load);
         }
         if self.stack.organizations_loaded
             && let Some(wanted) = self.opening_after_link
@@ -4099,7 +4134,7 @@ impl HostCore {
         if changes.mutes {
             self.publish_mutes();
         }
-        self.load_organizations_if_needed();
+        self.stack.load_organizations_if_needed();
         if self.choosing_session {
             be_host_stack::set_guest(self.stack.role() == be_sdk_api::AccountRole::Guest);
             self.root_settings.ensure();
@@ -4213,7 +4248,7 @@ impl HostCore {
             accounts::link_base(&self.stack.server_url)
         };
         be_host_base::watches::publish::<be_sdk_api::LinkBaseWatch>(&link_base);
-        self.publish_role();
+        self.stack.publish_role();
         // On the web a local account lives only in this origin's storage, which the browser may
         // evict unless asked to keep it: asked each time it starts, and said so when it is made.
         let tell = std::mem::take(&mut self.tell_unkept_storage);
@@ -4269,12 +4304,6 @@ impl HostCore {
                 .collect::<Vec<_>>()
         });
         be_host_base::watches::publish::<be_sdk_api::MutesWatch>(&mutes);
-    }
-
-    fn publish_role(&self) {
-        be_host_base::watches::publish::<be_sdk_api::RoleWatch>(
-            &self.stack.organization.as_ref().map(|_| self.stack.role()),
-        );
     }
 
     fn sync_local_settings(&mut self, changes: &be_host_stack::Changes) {
@@ -4379,7 +4408,8 @@ impl HostCore {
             UiCommand::ReloadOrganizations => {
                 self.stack.organizations_loaded = false;
                 self.stack.organizations_load_failed = false;
-                self.begin_organization_request(OrganizationOperation::Load);
+                self.stack
+                    .begin_organization_request(OrganizationOperation::Load);
             }
             UiCommand::OpenOrganization(id) => {
                 if let Some(organization) = self
@@ -4419,18 +4449,20 @@ impl HostCore {
                 self.root_settings.use_profile(self.client_id, profile);
             }
             UiCommand::NewProfile => self.root_settings.new_profile(self.client_id),
-            UiCommand::OpenInvite(text) => self.open_invite(&text),
+            UiCommand::OpenInvite(text) => self.stack.open_invite(&text),
             UiCommand::JoinInvited => {
                 if let Some(joining) = &self.stack.joining
                     && joining.invitation.is_some()
                 {
                     let code = joining.link.code.clone();
-                    self.begin_organization_request(OrganizationOperation::Join(code));
+                    self.stack
+                        .begin_organization_request(OrganizationOperation::Join(code));
                 }
             }
             UiCommand::CreateOrganization(name) => {
                 if !name.trim().is_empty() {
-                    self.begin_organization_request(OrganizationOperation::Create(name));
+                    self.stack
+                        .begin_organization_request(OrganizationOperation::Create(name));
                 }
             }
             UiCommand::SwitchAccount | UiCommand::ManageAccounts => {
@@ -4521,18 +4553,21 @@ impl HostCore {
                 self.stack.agents_open = true;
                 self.stack.agent_created = None;
                 if self.stack.organization.is_some() {
-                    self.begin_organization_request(OrganizationOperation::ListAgents);
+                    self.stack
+                        .begin_organization_request(OrganizationOperation::ListAgents);
                 }
             }
             UiCommand::StopHosting(block) => self.hosts.keep(block, false),
             UiCommand::CreateAgent(name) => {
                 if self.stack.organization.is_some() && !name.trim().is_empty() {
-                    self.begin_organization_request(OrganizationOperation::CreateAgent(name));
+                    self.stack
+                        .begin_organization_request(OrganizationOperation::CreateAgent(name));
                 }
             }
             UiCommand::RemoveAgent(account) => {
                 if self.stack.organization.is_some() {
-                    self.begin_organization_request(OrganizationOperation::RemoveAgent(account));
+                    self.stack
+                        .begin_organization_request(OrganizationOperation::RemoveAgent(account));
                 }
             }
             UiCommand::Discard => self.discard(context),
@@ -4556,7 +4591,7 @@ impl HostCore {
                     self.stack.server_url.clone(),
                     self.stack.account.token.clone(),
                     self.stack.identity,
-                    Self::recovery_saved(),
+                    StackState::recovery_saved(),
                 );
             }
             UiCommand::UnlockWithPhrase(phrase) => {
@@ -4570,7 +4605,8 @@ impl HostCore {
                     }
                     self.stack.identity = Some(secret);
                     if self.stack.organization.is_none() {
-                        self.begin_organization_request(OrganizationOperation::Load);
+                        self.stack
+                            .begin_organization_request(OrganizationOperation::Load);
                     }
                 }
             }
@@ -4579,7 +4615,7 @@ impl HostCore {
                     self.stack.server_url.clone(),
                     self.stack.account.token.clone(),
                     self.stack.account.id,
-                    Self::paired(),
+                    StackState::paired(),
                 );
             }
             UiCommand::ApprovePairing(from, code) => {
@@ -4881,7 +4917,7 @@ impl HostCore {
         be_host_stack::stop();
         let host_state =
             std::mem::replace(&mut self.stack.host_state, HostStateStore::placeholder());
-        let workspaces = std::mem::take(&mut self.workspaces);
+        let workspaces = std::mem::take(&mut self.stack.workspaces);
         match Self::new(host_state, workspaces, self.host_files_failed.take()) {
             Ok(fresh) => *self = fresh,
             Err(error) => self.error = Some(error.to_string()),
@@ -4891,7 +4927,7 @@ impl HostCore {
     /// Has the host's worker delete the host state, and starts again without it.
     #[cfg(target_arch = "wasm32")]
     fn delete_client_database(&mut self) {
-        match self.workspaces.forget_host_state() {
+        match self.stack.workspaces.forget_host_state() {
             Some(fresh) => {
                 self.stack.host_state = fresh;
                 self.restart();
