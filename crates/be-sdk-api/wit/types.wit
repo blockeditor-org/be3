@@ -689,7 +689,7 @@ interface types {
         /// canvas, a bar, a translucent window).
         backdrop: option<color>,
         /// The view the editor was handed when it laid this frame out
-        /// (`editor-event.view-changed`), for a view showing its content:
+        /// (`screen-request.view-frame`), for a view showing its content:
         /// a placer whose host keeps its camera elsewhere (a root) maps the
         /// children it places that follow its view
         /// (`child-placement.follows-view`) from it to the view it hands the
