@@ -15,6 +15,7 @@ be-block-protocol = { path = "../be-block-protocol" }
 be-host-base = { path = "../be-host-base" }
 be-host-stack = { path = "../be-host-stack" }
 be-sdk-api = { path = "../be-sdk-api" }
+be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 uuid = { version = "1", features = ["serde", "v4"] }
 
