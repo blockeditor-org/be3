@@ -19,7 +19,8 @@ pub mod shelf {
         }
     }
 
-    impl be_wasm_ops::ZeroesOnDrop for Code {}
+    // unsafe(memory)
+    unsafe impl be_wasm_ops::ZeroesOnDrop for Code {}
 
     impl std::fmt::Debug for Code {
         fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

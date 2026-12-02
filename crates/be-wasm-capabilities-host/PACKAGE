@@ -19,8 +19,6 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:postcard-1.1.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -32,8 +30,6 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:postcard-1.1.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -45,8 +41,6 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:postcard-1.1.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -58,8 +52,6 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:postcard-1.1.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -71,8 +63,6 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:postcard-1.1.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -84,8 +74,6 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:postcard-1.1.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -97,8 +85,6 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:postcard-1.1.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -110,8 +96,6 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:postcard-1.1.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],

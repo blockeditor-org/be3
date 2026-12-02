@@ -3436,8 +3436,6 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-ops",
- "postcard",
- "serde",
 ]
 
 [[package]]
@@ -3588,7 +3586,6 @@ dependencies = [
  "be-wasm-pure-wasi",
  "getrandom 0.3.4",
  "libc",
- "postcard",
  "rustc-demangle",
  "serde",
  "uuid",

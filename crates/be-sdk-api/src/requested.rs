@@ -16,7 +16,7 @@ use crate::{
 
 fn args<A: for<'any> be_wasm_schema::Decode<'any>>(started: &Started, method: MethodId) -> Option<A> {
     (started.method == method)
-        .then(|| decode::<crate::ops::wire::Decoded<crate::ops::wire::Schema, A>>(&started.args))
+        .then(|| decode::<crate::ops::wire::Decoded<crate::ops::wire::Schema, A>>(started.args()))
         .flatten()
         .map(|decoded| decoded.0)
 }

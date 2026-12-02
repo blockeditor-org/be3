@@ -20,7 +20,7 @@ use be_wasm_capabilities_api::{
     net::{Failure, Response, embed::Call as NetCall},
     timers::embed::Call as TimersCall,
 };
-use be_wasm_ops::{Connection, Frame, Incoming, OpError, OpId, Outcome, Side, Started};
+use be_wasm_ops::{Connection, FrameHead, Incoming, OpError, OpId, Outcome, Side, Started};
 
 /// Why a call to a capability the instance was not granted fails.
 pub const NOT_GRANTED: &str = "the instance was not granted this capability";
@@ -121,26 +121,6 @@ type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
 /// How much of a frame's start `Serving::claims` needs: its length, its kind, and up to two op
 /// ids and a method, each a varint of at most ten bytes.
 pub const CLAIM_HEAD: usize = 64;
-
-/// The start of what a frame says, as be-wasm-ops' `Frame` encodes it, variant for variant, up
-/// to the method: what `Serving::ours` reads to tell a capability call's frames apart.
-#[derive(serde::Deserialize)]
-enum Peeked {
-    Start {
-        op: OpId,
-        parent: Option<OpId>,
-        method: be_wasm_ops::MethodId,
-    },
-    /// What follows the kind is left unread.
-    Yield,
-    Complete,
-    Cancel {
-        op: OpId,
-    },
-    Credit {
-        op: OpId,
-    },
-}
 
 /// A socket as its instance holds it.
 struct Held {
@@ -244,23 +224,16 @@ impl Serving {
     }
 
     /// Whether `frame`, which the guest sent, is one of its capability calls or about one. Only
-    /// the frame's kind, op and method are read (`Peeked`), never its arguments, so a large frame
-    /// the spawner gets (an editor's snapshot) is not copied to be told apart.
+    /// the frame's kind, op and method are read (`FrameHead::of_start`), never its arguments, so a
+    /// large frame the spawner gets (an editor's snapshot) is not copied to be told apart, and
+    /// `frame` may be only its start (`claims`).
     fn ours(&self, frame: &[u8]) -> bool {
-        let Some(peeked) = frame
-            .get(4..)
-            .and_then(|payload| postcard::take_from_bytes::<Peeked>(payload).ok())
-        else {
+        let Ok(head) = FrameHead::of_start(frame) else {
             return false;
         };
-        match peeked.0 {
-            Peeked::Start { op, parent, method } => {
-                let started = Started {
-                    op,
-                    parent,
-                    method,
-                    args: Vec::new(),
-                };
+        match head {
+            FrameHead::Start { op, parent, method } => {
+                let started = Started::new(op, parent, method, Vec::new());
                 NetCall::accepts(&started)
                     || TimersCall::accepts(&started)
                     || self
@@ -268,10 +241,10 @@ impl Serving {
                         .iter()
                         .any(|interface| interface.accepts(&started))
             }
-            Peeked::Cancel { op } | Peeked::Credit { op } => {
+            FrameHead::Cancel { op } | FrameHead::Credit { op } => {
                 self.serves(op) || self.interfaces.iter().any(|interface| interface.serves(op))
             }
-            Peeked::Yield | Peeked::Complete => false,
+            FrameHead::Yield { .. } | FrameHead::Complete { .. } => false,
         }
     }
 
@@ -282,14 +255,8 @@ impl Serving {
     /// host's connection never saw and would end the call for at once: the call is the
     /// instance's own, and the guest's connection cancels it itself when that parent ends.
     /// Answers the frame to take, and the op it starts, if it starts one.
-    fn unparented(&self, frame: Vec<u8>, starting: &[OpId]) -> (Vec<u8>, Option<OpId>) {
-        let Ok(Frame::Start {
-            op,
-            parent,
-            method,
-            args,
-        }) = be_wasm_ops::decode_frame::<Frame>(&frame)
-        else {
+    fn unparented(&self, mut frame: Vec<u8>, starting: &[OpId]) -> (Vec<u8>, Option<OpId>) {
+        let Ok(FrameHead::Start { op, parent, .. }) = FrameHead::of(&frame) else {
             return (frame, None);
         };
         let ours = |parent: &OpId| {
@@ -303,13 +270,11 @@ impl Serving {
         if parent.is_none_or(|parent| ours(&parent)) {
             return (frame, Some(op));
         }
-        let frame = be_wasm_ops::encode_frame(&Frame::Start {
-            op,
-            parent: None,
-            method,
-            args,
-        });
-        (frame, Some(op))
+        // Its arguments are copied across undecoded, and the frame they came in zeroed, as they
+        // may hold a secret.
+        let unparented = be_wasm_ops::unparented_start(&frame);
+        be_wasm_ops::scrub(&mut frame);
+        (unparented.unwrap_or_default(), Some(op))
     }
 
     fn serves(&self, op: OpId) -> bool {
@@ -345,10 +310,12 @@ impl Serving {
         let mut starting = Vec::new();
         for frame in outbound {
             if self.ours(&frame) {
-                let (frame, started) = self.unparented(frame, &starting);
+                let (mut frame, started) = self.unparented(frame, &starting);
                 starting.extend(started);
                 // A frame that does not decode was not taken for ours.
                 let _ = self.connection.receive(&frame);
+                // What it carried lives on only in what it was decoded into.
+                be_wasm_ops::scrub(&mut frame);
             } else {
                 onward.push(frame);
             }
