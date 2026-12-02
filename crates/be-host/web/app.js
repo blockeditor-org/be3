@@ -119,9 +119,16 @@ function answer(wanted, memory, shim, answering) {
 // shim, which opens a device only for a module with a display. Answers the
 // shim's module. A guest on a page, which shares wasi.js with the page's own
 // module, brings a WASI of its own (`wasi`), which answers it instead, and
-// wasi.js stays bound to the page's memory.
-export async function link({ bytes, module: app, guest, imports, initialize, wake, wasi: own }, display) {
+// wasi.js stays bound to the page's memory. An app its spawner granted files
+// has its file calls answered by a files.js worker of its own, as `/data`:
+// `files` is a port to it, which sends the channel to bind (wasi.js's
+// bindFiles).
+export async function link({ bytes, module: app, guest, imports, initialize, wake, wasi: own, files }, display) {
     const answering = own ?? wasi;
+    if (files) {
+        if (own) throw new Error("a guest on a page is granted no files");
+        wasi.bindFiles(await new Promise((resolve) => (files.onmessage = (event) => resolve(event.data))));
+    }
     const shimModule = await import(new URL("./block_gpu_shim.js", import.meta.url).href);
     const shim = await shimModule.default();
     if (display) await shimModule.start();

@@ -21,7 +21,10 @@
 //! - `fetch URL`: GETs URL with the same header and reports `fetched STATUS BODY`;
 //! - `sleep MILLISECONDS`: sleeps that long on the host's monotonic clock and reports `slept` once
 //!   the clock WASI reads has passed it;
-//! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`.
+//! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`;
+//! - `read NAME`: reads `/data/NAME` and reports `read TEXT`;
+//! - `large NAME BYTES`: writes BYTES bytes that differ from one to the next to `/data/NAME`, in
+//!   one call, reads them back in one, and reports `wrote BYTES bytes` if they came back intact.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -281,6 +284,25 @@ async fn run(command: &str) -> Result<String, String> {
             std::fs::write(&path, text).map_err(|error| error.to_string())?;
             let read = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
             Ok(format!("wrote {read}"))
+        }
+        ["read", name] => {
+            let read = std::fs::read_to_string(format!("/data/{name}"))
+                .map_err(|error| error.to_string())?;
+            Ok(format!("read {read}"))
+        }
+        ["large", name, bytes] => {
+            let length: usize = bytes.parse().map_err(|_| "not a number")?;
+            // A pattern no window's length divides, so a piece moved to the wrong place shows.
+            let written: Vec<u8> = (0..length).map(|at| (at % 251) as u8).collect();
+            let path = format!("/data/{name}");
+            std::fs::write(&path, &written).map_err(|error| error.to_string())?;
+            let mut file = std::fs::File::open(&path).map_err(|error| error.to_string())?;
+            let mut read = vec![0; length];
+            std::io::Read::read_exact(&mut file, &mut read).map_err(|error| error.to_string())?;
+            match read == written {
+                true => Ok(format!("wrote {length} bytes")),
+                false => Err("what was read back differs".to_owned()),
+            }
         }
         _ => Err(format!("no command {command:?}")),
     }

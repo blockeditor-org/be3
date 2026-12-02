@@ -21,8 +21,16 @@
 // Where the origin private file system is unavailable, as in some private
 // windows, the same calls are answered from memory, and nothing survives a
 // reload.
+//
+// A guest granted files (an app's instance its spawner granted a directory,
+// app.js) has a worker of its own, which be-wasm-guest-host's page side starts
+// beside the guest's: its preopened directory is that directory of the origin
+// private file system (`directory`), named as the guest sees it (`preopen`,
+// `/data`), and since the guest's memory is never shared, what its calls point
+// at is in a window of shared memory its wasi.js copies through
+// (guestForward), which this worker is handed in the memory's place.
 
-import { FILE_CALLS, CONTROL } from "./wasi.js";
+import { FILE_CALLS, CONTROL, WINDOW } from "./wasi.js";
 
 // WASI errno values.
 const SUCCESS = 0;
@@ -52,6 +60,9 @@ const OFLAGS_TRUNC = 8;
 const FDFLAGS_APPEND = 1;
 
 const PREOPEN = 3;
+
+// The name the caller sees its preopened directory by.
+let preopenName = new TextEncoder().encode("/");
 
 // Sync access handles kept open with no descriptor on them. Each holds the
 // file open, so the least recently used are closed beyond this many.
@@ -366,7 +377,7 @@ const calls = {
         }
         const data = view();
         data.setUint8(pointer, 0);
-        data.setUint32(pointer + 4, 1, true);
+        data.setUint32(pointer + 4, preopenName.length, true);
         return SUCCESS;
     },
 
@@ -374,10 +385,10 @@ const calls = {
         if (fd !== PREOPEN) {
             return EBADF;
         }
-        if (length < 1) {
+        if (length < preopenName.length) {
             return EINVAL;
         }
-        new Uint8Array(memory.buffer, pointer, 1)[0] = "/".charCodeAt(0);
+        new Uint8Array(memory.buffer, pointer, preopenName.length).set(preopenName);
         return SUCCESS;
     },
 
@@ -767,9 +778,25 @@ self.onmessage = async (event) => {
         memoryBound();
         return;
     }
-    const { control, args } = event.data;
+    // be-host's page hands this worker the channel it made (control and args); a guest's page
+    // side hands it a port to the guest's worker instead, through which it sends the channel it
+    // makes, with the window that stands in for the guest's memory.
+    let { control, args, port, directory = "", preopen = "/" } = event.data;
+    if (port) {
+        control = new SharedArrayBuffer(CONTROL.WORDS * 4);
+        args = new SharedArrayBuffer(CONTROL.ARGUMENTS * 8);
+        const window = new SharedArrayBuffer(WINDOW);
+        port.postMessage({ control, args, window });
+        port.close();
+        memory = { buffer: window };
+        memoryBound();
+    }
+    preopenName = new TextEncoder().encode(preopen);
     const opened = await openRoot();
     root = opened.root;
+    for (const part of directory.split("/").filter((part) => part !== "")) {
+        root = await root.getDirectoryHandle(part, { create: true });
+    }
     self.postMessage({ ready: true, persistent: opened.persistent });
     serve(new Int32Array(control), new BigInt64Array(args));
 };

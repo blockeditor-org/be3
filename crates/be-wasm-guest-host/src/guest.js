@@ -253,7 +253,10 @@ export function runtime(post) {
         }
         const wake = () => post({ kind: "wake" });
         if (loading) {
-            extension = await (await loading).boot({ url: data.url, bytes: fetched, module, guest, imports, initialize, wake });
+            // A staged app granted files has its WASI's file calls answered by a files.js worker
+            // of its own, which this port reaches (be-host's app.js).
+            const files = data.grants?.files ?? null;
+            extension = await (await loading).boot({ url: data.url, bytes: fetched, module, guest, imports, initialize, wake, files });
         } else {
             // A pure guest from bytes imports its memory, which the page capped at
             // its spawner's limit and names here by its pages.

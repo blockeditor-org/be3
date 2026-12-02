@@ -307,3 +307,13 @@ clipboard's keys itself, a terminal, is meant to get only the chord, but be-host
 never calls `take_clipboard_keys` for it, so it hears both. Done: a root's shell says which
 windows take the clipboard's keys, the router sends such a window the chord alone, and a page
 test of a terminal's Ctrl+V sees one paste.
+
+## 47. Two web instances granted the same files
+
+On the web, each instance granted files has a files.js worker of its own, holding a sync access
+handle on every file it opened (be-host's `web/files.js`), so a second live instance granted the
+same name finds a file the first still holds busy (`EBUSY`), where natively both reach the one
+directory (decisions/a_web_instances_capabilities_are_served_in_its_worker.md). Nothing grants
+one name twice at once yet. Done: when something does, one files worker serves every instance
+granted a name (or the handles are let go between calls), with a page test of two live instances
+writing and reading the same file.

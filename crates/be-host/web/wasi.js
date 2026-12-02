@@ -26,45 +26,58 @@
 /** @type {WebAssembly.Memory | null} */
 let memory = null;
 
-// The calls files.js answers, by their index in this list.
-export const FILE_CALLS = [
-    "fd_prestat_get",
-    "fd_prestat_dir_name",
-    "path_open",
-    "fd_close",
-    "fd_read",
-    "fd_pread",
-    "fd_write",
-    "fd_pwrite",
-    "fd_seek",
-    "fd_tell",
-    "fd_sync",
-    "fd_datasync",
-    "fd_fdstat_get",
-    "fd_fdstat_set_flags",
-    "fd_filestat_get",
-    "fd_filestat_set_size",
-    "fd_filestat_set_times",
-    "fd_advise",
-    "fd_allocate",
-    "fd_readdir",
-    "path_filestat_get",
-    "path_filestat_set_times",
-    "path_create_directory",
-    "path_remove_directory",
-    "path_unlink_file",
-    "path_rename",
-    "path_readlink",
-    "path_symlink",
-    "path_link",
-];
+// The calls files.js answers, by their index in FILE_CALLS, and what each of
+// their arguments is, which a guest's call is marshalled by (guestForward):
+// "v" a value, as it is; "in" a pointer to bytes the call reads, and "out" one
+// to bytes it writes, each as long as the "len" after it; a number, a pointer
+// to that many bytes the call writes; "read" and "write" the iovecs the call
+// fills or writes from, as many as the "len" after them; "at" the offset a
+// positioned read or write starts at.
+export const FILE_ARGUMENTS = {
+    fd_prestat_get: ["v", 8],
+    fd_prestat_dir_name: ["v", "out", "len"],
+    path_open: ["v", "v", "in", "len", "v", "v", "v", "v", 4],
+    fd_close: ["v"],
+    fd_read: ["v", "read", "len", 4],
+    fd_pread: ["v", "read", "len", "at", 4],
+    fd_write: ["v", "write", "len", 4],
+    fd_pwrite: ["v", "write", "len", "at", 4],
+    fd_seek: ["v", "v", "v", 8],
+    fd_tell: ["v", 8],
+    fd_sync: ["v"],
+    fd_datasync: ["v"],
+    fd_fdstat_get: ["v", 24],
+    fd_fdstat_set_flags: ["v", "v"],
+    fd_filestat_get: ["v", 64],
+    fd_filestat_set_size: ["v", "v"],
+    fd_filestat_set_times: ["v", "v", "v", "v"],
+    fd_advise: ["v", "v", "v", "v"],
+    fd_allocate: ["v", "v", "v"],
+    fd_readdir: ["v", "out", "len", "v", 4],
+    path_filestat_get: ["v", "v", "in", "len", 64],
+    path_filestat_set_times: ["v", "v", "in", "len", "v", "v", "v"],
+    path_create_directory: ["v", "in", "len"],
+    path_remove_directory: ["v", "in", "len"],
+    path_unlink_file: ["v", "in", "len"],
+    path_rename: ["v", "in", "len", "v", "in", "len"],
+    path_readlink: ["v", "in", "len", "out", "len", 4],
+    path_symlink: ["in", "len", "v", "in", "len"],
+    path_link: ["v", "v", "in", "len", "v", "in", "len"],
+};
+
+export const FILE_CALLS = Object.keys(FILE_ARGUMENTS);
+
+// The bytes of a guest's window (guestForward): what one call reads and writes
+// beside its data, and as much of its data as fits. A read or write of more
+// is split into calls of what fits.
+export const WINDOW = 256 * 1024;
 
 // The channel's control words: a lock between callers, the state of the one
 // call in flight, which call it is, and its errno. Its arguments are a
 // BigInt64Array beside it.
 export const CONTROL = { LOCK: 0, STATE: 1, CALL: 2, RESULT: 3, IDLE: 0, ASKED: 1, ANSWERED: 2, WORDS: 4, ARGUMENTS: 10 };
 
-/** @type {{control: Int32Array, args: BigInt64Array} | null} */
+/** @type {{control: Int32Array, args: BigInt64Array, window: Uint8Array | null} | null} */
 let files = null;
 
 // Set on be-host's page, which makes no file call: each one fails, saying so (refuseFiles).
@@ -83,13 +96,17 @@ const canBlock = typeof WorkerGlobalScope !== "undefined" && self instanceof Wor
 
 /**
  * Hands the shim the channel to files.js: two SharedArrayBuffers, the
- * control words and the arguments. A thread is handed the same pair.
+ * control words and the arguments, which a thread is handed too, and for a
+ * guest, whose memory files.js cannot reach, a third, the window its calls
+ * are marshalled through (guestForward), which files.js makes and sends the
+ * guest through the port it was handed.
  */
 export function bindFiles(channel) {
     files = channel && {
         channel,
         control: new Int32Array(channel.control),
         args: new BigInt64Array(channel.args),
+        window: channel.window ? new Uint8Array(channel.window) : null,
     };
 }
 
@@ -130,6 +147,115 @@ function forward(name, values) {
     }
 }
 
+// A guest's call, whose memory files.js cannot reach: what it reads is copied
+// into the window, its pointers are made the window's, and what it wrote is
+// copied back. A read or write longer than fits is split into calls of what
+// does, until one moves less than it was asked to; a positioned one moves on
+// its offset with each.
+function guestForward(name, values) {
+    const window = files.window;
+    const spec = FILE_ARGUMENTS[name];
+    const sent = [...values];
+    const outs = [];
+    let data = null;
+    let used = 0;
+    const take = (length, errno) => {
+        const at = Math.ceil(used / 8) * 8;
+        if (at + length > window.length) throw errno;
+        used = at + length;
+        return at;
+    };
+    try {
+        spec.forEach((kind, index) => {
+            const pointer = values[index] >>> 0;
+            const length = values[index + 1] >>> 0;
+            if (kind === "in") {
+                sent[index] = take(length, ENAMETOOLONG);
+                window.set(bytes(pointer, length), sent[index]);
+            } else if (kind === "out" || typeof kind === "number") {
+                const size = kind === "out" ? length : kind;
+                sent[index] = take(size, ENOBUFS);
+                outs.push([pointer, sent[index], size]);
+            } else if (kind === "read" || kind === "write") {
+                data = { index, writes: kind === "write", at: spec.indexOf("at") };
+            }
+        });
+        if (data === null) {
+            const result = forward(name, sent);
+            if (result === SUCCESS) {
+                for (const [pointer, at, size] of outs) bytes(pointer, size).set(window.subarray(at, at + size));
+            }
+            return result;
+        }
+        return guestData(name, values, sent, data, outs.pop(), take);
+    } catch (errno) {
+        if (typeof errno !== "number") throw errno;
+        return errno;
+    }
+}
+
+// The iovecs a guest's read or write names, as [pointer, length] pairs.
+function iovecs(pointer, count) {
+    const data = view();
+    return Array.from({ length: count }, (_, index) => [
+        data.getUint32(pointer + index * 8, true),
+        data.getUint32(pointer + index * 8 + 4, true),
+    ]);
+}
+
+// Calls `each(pointer, from, length)` for the pieces of `segments` that the
+// bytes [from, from + length) of their concatenation lie in, `from` counted
+// from the range's start.
+function pieces(segments, from, length, each) {
+    let start = 0;
+    for (const [pointer, size] of segments) {
+        const low = Math.max(start, from);
+        const high = Math.min(start + size, from + length);
+        if (low < high) each(pointer + (low - start), low - from, high - low);
+        start += size;
+    }
+}
+
+function guestData(name, values, sent, data, [moved, movedAt], take) {
+    const window = files.window;
+    const shared = new DataView(window.buffer);
+    const segments = iovecs(values[data.index] >>> 0, values[data.index + 1] >>> 0);
+    const total = segments.reduce((sum, [, size]) => sum + size, 0);
+    const iovec = take(8, ENOBUFS);
+    const chunkAt = take(0, ENOBUFS);
+    const room = window.length - chunkAt;
+    if (room === 0) return ENOBUFS;
+    let done = 0;
+    for (;;) {
+        const chunk = Math.min(room, total - done);
+        if (data.writes) {
+            pieces(segments, done, chunk, (pointer, at, length) =>
+                window.set(bytes(pointer, length), chunkAt + at),
+            );
+        }
+        shared.setUint32(iovec, chunkAt, true);
+        shared.setUint32(iovec + 4, chunk, true);
+        sent[data.index] = iovec;
+        sent[data.index + 1] = 1;
+        if (data.at >= 0) sent[data.at] = BigInt(values[data.at]) + BigInt(done);
+        const result = forward(name, sent);
+        if (result !== SUCCESS) {
+            if (done === 0) return result;
+            break;
+        }
+        const count = shared.getUint32(movedAt, true);
+        if (!data.writes) {
+            pieces(segments, done, count, (pointer, at, length) =>
+                bytes(pointer, length).set(window.subarray(chunkAt + at, chunkAt + at + length)),
+            );
+        }
+        done += count;
+        if (count < chunk || done >= total) break;
+    }
+    view().setUint32(moved, done, true);
+    return SUCCESS;
+}
+
 function isStream(fd) {
     return fd === 0 || fd === STDOUT || fd === STDERR;
 }
@@ -147,6 +273,8 @@ export function bindMemory(exported) {
 const SUCCESS = 0;
 const EBADF = 8;
 const EINVAL = 28;
+const ENAMETOOLONG = 37;
+const ENOBUFS = 42;
 const ENOENT = 44;
 const ENOTSUP = 58;
 
@@ -338,7 +466,7 @@ function file(name, stream, none) {
             return stream(...values);
         }
         if (files !== null) {
-            return forward(name, values);
+            return files.window ? guestForward(name, values) : forward(name, values);
         }
         if (refusing) {
             console.error(

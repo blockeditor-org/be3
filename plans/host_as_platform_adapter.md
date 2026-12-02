@@ -3104,8 +3104,12 @@ Each step lands on its own.
        grant it. Tested in Chromium against the page test's own server (buck/program/browser.mjs
        serves a WebSocket echo at `/echo`): a fetch answered whole, one past its limit, one the
        browser refuses, and a socket's echo.
-     - 5b3. Files: WASI on OPFS through sync access handles in the worker, the granted directory as
-       `/data`. Tested with the testing guest's `file`.
+     - 5b3. Built: files, WASI on OPFS, the granted directory as `/data`, answered by a files.js
+       worker of the instance's own (be-host's, which serves be-host's files) that
+       be-wasm-guest-host's `WebGuest` starts beside it, through a window of shared memory the
+       guest's wasi.js marshals each call through by `FILE_ARGUMENTS`, a read or write longer
+       than the window split across calls. Tested in Chromium with the testing guest's `file`,
+       `read` from a second instance, and `large` past four windows.
    - 5c. The block client over the capabilities. A rustc cfg for the guest platform
      (`be_guest`, set as `beui_html` is from `buck/constraints:guest`) picks a third backend in
      be-block-client's `transport` and `clock`, over `be3:capabilities`; the browser halves move
