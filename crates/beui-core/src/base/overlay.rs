@@ -188,6 +188,11 @@ pub struct OverlayNode {
     pub(crate) traps_focus: bool,
     pub(crate) trigger: Option<NodeRef>,
     pub(crate) on_dismiss: Callback<Dismiss>,
+    /// Hears Escape pressed while the focus is in this layer, and says whether it took it: a
+    /// report, which the layer's component decides on (`set_overlay_on_escape`).
+    pub(crate) on_escape: Callback<(), bool>,
+    /// Hears a press that fell outside this layer, and whether it fell on its trigger.
+    pub(crate) on_press_outside: Callback<bool>,
 }
 
 impl OverlayNode {
@@ -221,6 +226,8 @@ impl OverlayNode {
             traps_focus: true,
             trigger: None,
             on_dismiss: Callback::empty(),
+            on_escape: Callback::empty(),
+            on_press_outside: Callback::empty(),
         }
     }
 
@@ -834,6 +841,22 @@ impl Document {
     ) {
         self.arena.touch_mut_as::<OverlayNode>(overlay).on_dismiss = on_dismiss;
         self.layer_state.changed();
+    }
+
+    pub fn set_overlay_on_escape(
+        &mut self,
+        overlay: NodeOf<OverlayNode>,
+        on_escape: Callback<(), bool>,
+    ) {
+        self.arena.touch_mut_as::<OverlayNode>(overlay).on_escape = on_escape;
+    }
+
+    pub fn set_overlay_on_press_outside(
+        &mut self,
+        overlay: NodeOf<OverlayNode>,
+        on_press_outside: Callback<bool>,
+    ) {
+        self.arena.touch_mut_as::<OverlayNode>(overlay).on_press_outside = on_press_outside;
     }
 
     pub fn is_overlay_open(&self, overlay: NodeId) -> bool {

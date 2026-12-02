@@ -46,6 +46,39 @@ struct Handlers {
 
 thread_local! {
     static HANDLERS: RefCell<Handlers> = RefCell::default();
+    /// Hears back, and Escape with the focus in no layer (`set_listener`): the page's layers
+    /// report, and the listener decides.
+    static LISTENER: std::cell::Cell<Callback<beui_types::LayerReport, bool>> =
+        std::cell::Cell::new(Callback::empty());
+    /// Whether the listener takes back now (`set_wants`).
+    static WANTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Hands the page's layer listener what its layers hear as a whole (guides/beui/overlays.md).
+pub fn set_listener(listener: Callback<beui_types::LayerReport, bool>) {
+    LISTENER.with(|held| held.set(listener));
+    changed();
+}
+
+/// Whether the layer listener takes back now: while it does, the page holds its history entry.
+pub fn set_wants(wants: bool) {
+    if WANTS.with(|held| held.replace(wants)) != wants {
+        changed();
+    }
+}
+
+/// `report` handed to the layer listener; `None` while there is none.
+pub fn report(report: beui_types::LayerReport) -> Option<bool> {
+    let listener = LISTENER.with(std::cell::Cell::get);
+    (!listener.is_empty()).then(|| listener.call(report))
+}
+
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(dead_code, reason = "only the browser goes back")
+)]
+fn listened() -> bool {
+    !LISTENER.with(std::cell::Cell::get).is_empty()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -368,6 +401,12 @@ mod web {
     }
 
     fn invoke() {
+        if super::listened() {
+            super::report(beui_types::LayerReport::Back(BackGesture::Invoked));
+            beui_reactive::flush();
+            mark();
+            return;
+        }
         match target() {
             Some(Target::Handler(on_back)) => on_back.call(BackGesture::Invoked),
             Some(Target::Layer(layer)) => layer.dismiss(Dismiss::Back),
@@ -379,7 +418,10 @@ mod web {
 
     fn sync() {
         unobserve_removed();
-        let wanted = target().is_some();
+        let wanted = match super::listened() {
+            true => super::WANTS.with(Cell::get),
+            false => target().is_some(),
+        };
         let Some(history) = history() else {
             return;
         };

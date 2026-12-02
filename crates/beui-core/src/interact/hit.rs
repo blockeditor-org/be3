@@ -119,13 +119,16 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
                 .is_some_and(|rect| rect.contains_half_open(pos));
             if inside && let Some(content) = layer.content {
                 let hit = within(doc, rects, content, pos, touch).unwrap_or_default();
-                outside.retain(|overlay| !doc.on_overlay_trigger(*overlay, pos));
+                // A layer that reports hears a press on its trigger too, as a fact.
+                outside.retain(|overlay| {
+                    doc.reports_outside(*overlay) || !doc.on_overlay_trigger(*overlay, pos)
+                });
                 return settle(doc, index, hit, outside);
             }
             if !layer.blocks_all() {
                 break;
             }
-            outside.extend(layer.overlay.filter(|_| layer.dismissable));
+            outside.extend(layer.overlay.filter(|_| layer.hears_outside()));
             continue;
         }
         let Some(content) = (match index {
@@ -148,7 +151,7 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
             if inside {
                 return settle(doc, index, Hit::default(), outside);
             }
-            outside.extend(layer.overlay.filter(|_| layer.dismissable));
+            outside.extend(layer.overlay.filter(|_| layer.hears_outside()));
             blocking = true;
             continue;
         }
@@ -163,9 +166,9 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
             return settle(doc, index, Hit::default(), outside);
         }
         if layer.policy == LayerPolicy::Pass
-            && layer.dismissable
+            && layer.hears_outside()
             && let Some(overlay) = layer.overlay
-            && !doc.on_overlay_trigger(overlay, pos)
+            && (layer.reports_outside || !doc.on_overlay_trigger(overlay, pos))
         {
             outside.push(overlay);
         }

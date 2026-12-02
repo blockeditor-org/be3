@@ -667,7 +667,7 @@ impl Document {
         pos: Pos2,
         primary: bool,
     ) {
-        self.press_outside(layers);
+        self.press_outside(layers, Some(pos));
         if !primary {
             return;
         }

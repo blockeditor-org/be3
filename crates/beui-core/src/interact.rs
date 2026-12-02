@@ -346,7 +346,7 @@ mod builtin {
         event.press().is_some_and(|press| {
             press.pressed
                 && press.key == Key::Escape
-                && with_document(|doc| doc.dismiss(Dismiss::Escape))
+                && with_document(|doc| doc.report_escape() || doc.dismiss(Dismiss::Escape))
         })
     }
 

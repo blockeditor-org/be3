@@ -10,7 +10,9 @@ use beui_types::{Pos2, Rect};
 
 use crate::node::ANCESTOR_LIMIT;
 
-use beui_types::{AboveEmbeds, Dismiss, LayerLevel, LayerPolicy, layer::Scrim};
+use beui_types::{
+    AboveEmbeds, Dismiss, LayerLevel, LayerPolicy, LayerReport, OpenLayer, layer::Scrim,
+};
 
 #[derive(Default)]
 pub struct OpenLayers {
@@ -48,6 +50,9 @@ pub struct Layer {
     pub level: LayerLevel,
     pub traps: bool,
     pub dismissable: bool,
+    /// Hears a press outside itself as a report (`set_overlay_on_press_outside`) rather than
+    /// being asked to close.
+    pub reports_outside: bool,
     pub locks: bool,
     pub modal: bool,
     pub window: WindowId,
@@ -57,6 +62,11 @@ pub struct Layer {
 impl Layer {
     pub fn blocks_all(&self) -> bool {
         self.policy == LayerPolicy::BlocksAll
+    }
+
+    /// Whether a press outside it reaches it: as a report, or as a request to close.
+    pub fn hears_outside(&self) -> bool {
+        self.dismissable || self.reports_outside
     }
 }
 
@@ -327,6 +337,7 @@ impl Document {
             level: LayerLevel::Normal,
             traps: false,
             dismissable: false,
+            reports_outside: false,
             locks: false,
             modal: false,
             window: WindowId::MAIN,
@@ -345,6 +356,7 @@ impl Document {
                 level: *level,
                 traps: node.traps_focus && node.policy != LayerPolicy::Inert,
                 dismissable: !node.on_dismiss.is_empty() && !locks,
+                reports_outside: !node.on_press_outside.is_empty(),
                 locks,
                 modal: node.policy == LayerPolicy::BlocksAll && (node.dims() || locks),
                 window: self
@@ -672,6 +684,11 @@ impl Document {
     }
 
     pub fn back(&mut self, gesture: BackGesture) {
+        let listener = self.layer_listener;
+        if !listener.is_empty() {
+            listener.call(LayerReport::Back(gesture));
+            return;
+        }
         let target = match (gesture, self.back_gesture) {
             (BackGesture::Started { .. }, _) | (_, None) => self.dismiss_target(Dismiss::Back),
             (_, Some(target)) => Some(target),
@@ -717,12 +734,88 @@ impl Document {
         }
     }
 
-    pub(crate) fn press_outside(&mut self, layers: &[NodeOf<OverlayNode>]) {
+    pub(crate) fn press_outside(&mut self, layers: &[NodeOf<OverlayNode>], pos: Option<Pos2>) {
         for overlay in layers {
-            if self.is_overlay_open(overlay.id()) {
-                self.request_dismiss(*overlay, Dismiss::OutsidePress);
+            if !self.is_overlay_open(overlay.id()) {
+                continue;
             }
+            if self.reports_outside(*overlay) {
+                let on_trigger = pos.is_some_and(|pos| self.on_overlay_trigger(*overlay, pos));
+                let report = self.arena.get_as::<OverlayNode>(*overlay).on_press_outside;
+                report.call(on_trigger);
+                continue;
+            }
+            self.request_dismiss(*overlay, Dismiss::OutsidePress);
         }
+    }
+
+    /// Whether `overlay` hears a press outside it as a report.
+    pub(crate) fn reports_outside(&self, overlay: NodeOf<OverlayNode>) -> bool {
+        self.contains(overlay)
+            && !self
+                .arena
+                .get_as::<OverlayNode>(overlay)
+                .on_press_outside
+                .is_empty()
+    }
+
+    /// Hands the document's layer listener what its layers hear as a whole (back, and Escape
+    /// with the focus in no layer). The core reports; the listener decides (guides/beui/overlays.md).
+    pub fn set_layer_listener(&mut self, listener: Callback<LayerReport, bool>) {
+        self.layer_listener = listener;
+    }
+
+    /// Whether something in the document takes back now, as its layer listener says: the
+    /// window then tells the platform it handles back.
+    pub fn set_wants_back(&mut self, wants: bool) {
+        self.wants_back = wants;
+    }
+
+    /// Escape, reported to the layer the focus is in, or to the layer listener while the focus
+    /// is in none; whether whoever heard it took it.
+    pub(crate) fn report_escape(&mut self) -> bool {
+        let layers = self.layers();
+        let layer = self
+            .focused
+            .and_then(|focused| self.layer_of(&layers, focused))
+            .filter(|index| *index > 0)
+            .and_then(|index| layers[index].overlay);
+        if let Some(overlay) = layer {
+            let report = self.arena.get_as::<OverlayNode>(overlay).on_escape;
+            if !report.is_empty() {
+                return report.call(());
+            }
+            return false;
+        }
+        let listener = self.layer_listener;
+        !listener.is_empty() && listener.call(LayerReport::Escape)
+    }
+
+    /// The open layers, bottom to top, as facts a listener decides over.
+    pub fn open_layers(&self) -> Vec<OpenLayer> {
+        let layers = self.layers();
+        layers
+            .iter()
+            .filter_map(|layer| {
+                let overlay = layer.overlay?;
+                let parent = layer
+                    .parent
+                    .and_then(|parent| layers[parent].overlay)
+                    .map(|parent| parent.id());
+                Some(OpenLayer {
+                    overlay: overlay.id(),
+                    parent,
+                    window: layer.window,
+                })
+            })
+            .collect()
+    }
+
+    /// The open layer `node` is in, `None` for the document's own content or a node in none.
+    pub fn layer_containing(&self, node: NodeId) -> Option<NodeId> {
+        let layers = self.layers();
+        let index = self.layer_of(&layers, node)?;
+        layers[index].overlay.map(|overlay| overlay.id())
     }
 
     fn focus_blocker<'a>(&self, layers: &'a Layers, node: NodeId) -> Option<&'a Layer> {

@@ -19,6 +19,8 @@ use crate::reactive::NodeId;
 use crate::reactive::ReadSignal;
 use crate::types::layout::Measured;
 use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, Vec2};
+use crate::reactive::Callback;
+use crate::types::{LayerReport, OpenLayer};
 use std::hash::Hash;
 use std::ops::Range;
 
@@ -50,6 +52,16 @@ pub(crate) trait Backend {
     /// order their parent places them (natively the retained tree, on HTML the page's
     /// elements). Nodes not in the document go last, in the order given.
     fn sort_in_document_order(nodes: &mut [NodeId]);
+
+    /// Hands the document's layer listener what its layers hear as a whole: back, and Escape
+    /// with the focus in no layer. A core reports facts and decides nothing.
+    fn set_layer_listener(listener: Callback<LayerReport, bool>);
+    /// Whether the layer listener takes back now, which the window tells the platform.
+    fn set_wants_back(wants: bool);
+    /// The open layers, bottom to top.
+    fn open_layers() -> Vec<OpenLayer>;
+    /// The open layer `node` is in, `None` for the document's own content.
+    fn layer_containing(node: NodeId) -> Option<NodeId>;
 
     /// Where `node` was laid out (`measure::measure`).
     fn measure(node: NodeId) -> ReadSignal<Option<Measured>>;

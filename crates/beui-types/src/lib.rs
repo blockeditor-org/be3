@@ -56,7 +56,8 @@ pub use input::{
 pub use keys::{KeyAt, KeyEvent, KeyInput, KeyReveal, KeyTarget};
 pub use layer::{
     AboveEmbeds, AnchorAlign, AnchorSide, Dismiss, EscapedLayer, HostTransform, LayerEdge,
-    LayerLevel, LayerPlacement, LayerPolicy, LayerSpace, OverlayAnchor, Placement,
+    LayerLevel, LayerPlacement, LayerPolicy, LayerReport, LayerSpace, OpenLayer, OverlayAnchor,
+    Placement,
 };
 pub use layout::{
     Align, Align2, CanvasArrangement, CanvasView, Corners, Direction, Extent, ItemSize, Justify,

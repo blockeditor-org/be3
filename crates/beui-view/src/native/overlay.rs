@@ -47,12 +47,16 @@ pub(crate) fn overlay(
     window: Prop<Option<WindowSpec>>,
     dismissable: Prop<bool>,
     on_dismiss: Callback<Dismiss>,
+    on_escape: Callback<(), bool>,
+    on_press_outside: Callback<bool>,
     presence: OverlayPresence,
     content: BuildFn<NodeId>,
 ) -> NodeId {
     let overlay = with_document(|document| {
         let overlay = document.create_overlay(anchor.get_untracked(), Placement::BELOW_START);
         document.set_overlay_pointer(overlay, pointer);
+        document.set_overlay_on_escape(overlay, on_escape);
+        document.set_overlay_on_press_outside(overlay, on_press_outside);
         overlay
     });
     create_binding(move || {

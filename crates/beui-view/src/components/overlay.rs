@@ -36,6 +36,11 @@ pub fn Overlay(
     open: Prop<bool>,
     #[prop(default = true)] dismissable: Prop<bool>,
     on_dismiss: Callback<Dismiss>,
+    /// Hears Escape pressed while the focus is in this layer, and says whether it took it. A
+    /// report: the core decides nothing, the component owning the layer does.
+    on_escape: Callback<(), bool>,
+    /// Hears a press that fell outside this layer, with whether it fell on its `trigger`.
+    on_press_outside: Callback<bool>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     let blocks = policy;
@@ -66,6 +71,8 @@ pub fn Overlay(
         window,
         dismissable,
         on_dismiss,
+        on_escape,
+        on_press_outside,
         presence,
         content,
     )

@@ -49,6 +49,8 @@ pub(crate) fn overlay(
     window: Prop<Option<WindowSpec>>,
     dismissable: Prop<bool>,
     on_dismiss: Callback<Dismiss>,
+    on_escape: Callback<(), bool>,
+    on_press_outside: Callback<bool>,
     presence: OverlayPresence,
     content: BuildFn<NodeId>,
 ) -> NodeId {
@@ -73,6 +75,8 @@ pub(crate) fn overlay(
         pointer,
         on_dismiss,
     );
+    layer.set_on_escape(on_escape);
+    layer.set_on_press_outside(on_press_outside);
     let held = layer.clone();
     bind(anchor, move |anchor| held.set_anchor(anchor));
     let held = layer.clone();

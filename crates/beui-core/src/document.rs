@@ -121,6 +121,10 @@ pub struct Document {
     pub(crate) focus_into: Option<(NodeId, u64)>,
     pub(crate) back_handlers: crate::back::BackHandlers,
     pub(crate) back_gesture: Option<crate::layer::DismissTarget>,
+    /// Hears back, and Escape with the focus in no layer (`set_layer_listener`).
+    pub(crate) layer_listener: beui_tree::callback::Callback<beui_types::LayerReport, bool>,
+    /// Whether the layer listener takes back now (`set_wants_back`).
+    pub(crate) wants_back: bool,
     timers: Rc<RefCell<crate::timer::Timers>>,
     /// Counts the frames that ran timers, so a frame fires each timer at most once.
     timer_frame: Cell<u64>,
@@ -391,6 +395,8 @@ impl Document {
             focus_wanted: None,
             focus_into: None,
             back_handlers: crate::back::BackHandlers::default(),
+            layer_listener: beui_tree::callback::Callback::empty(),
+            wants_back: false,
             back_gesture: None,
             timers: Rc::default(),
             timer_frame: Cell::new(0),
@@ -1667,7 +1673,7 @@ impl Document {
             crate::current::enter(self, || interacted());
         }
         self.dismiss_layers(ctx);
-        if self.handles_back() {
+        if self.wants_back || self.handles_back() {
             ctx.handle_back();
         }
         let layers = self.layers();
