@@ -1652,7 +1652,8 @@ impl EditorHost {
             | FromEditor::Shown { .. }
             | FromEditor::Gesture { .. }
             | FromEditor::Break
-            | FromEditor::Replace(_)) => {
+            | FromEditor::Replace(_)
+            | FromEditor::EditToward { .. }) => {
                 self.content_operations.borrow_mut().push((block, message));
             }
             message @ (FromEditor::Read { .. }
@@ -1666,6 +1667,14 @@ impl EditorHost {
                 self.waker.wake();
             }
         }
+    }
+
+    /// Edits this instance's own block by what differs between `base` and `wanted`, two stored
+    /// forms (`FromEditor::EditToward`): the type makes it its own operations, so
+    /// undo and sync take it as any edit.
+    pub fn edit_content_toward(&self, base: Vec<u8>, wanted: Vec<u8>) {
+        self.send_to_replica(None, FromEditor::EditToward { base, wanted });
+        self.waker.wake();
     }
 
     pub fn operate_content(&self, operation: Vec<u8>) {

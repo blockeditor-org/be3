@@ -68,7 +68,7 @@ pub use accordion::Accordion;
 pub use action_bar::{ActionBar, ActionLabels};
 pub use action_row::ActionRow;
 pub use back_slide::BackSlide;
-pub use banner::Banner;
+pub use banner::{Banner, BannerTone};
 pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NumberDrag;
