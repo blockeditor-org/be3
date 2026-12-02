@@ -1092,13 +1092,13 @@ impl State {
         match row.table {
             Table::Session => self.session = Some(decode(value)?),
             Table::Head => {
-                self.heads.insert(uuid_key(&row.key)?, decode(value)?);
+                self.heads.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::Remote => {
-                self.remotes.insert(uuid_key(&row.key)?, decode(value)?);
+                self.remotes.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::Held => {
-                self.held.insert(uuid_key(&row.key)?, decode(value)?);
+                self.held.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::Objects => {
                 let (block, object) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -1136,8 +1136,8 @@ impl State {
                 self.wraps
                     .insert((wrap.key, wrap.wrapped_by), (sequence, wrap));
             }
-            Table::Contacts => self.contacts = decode(value)?,
-            Table::ContactNames => self.contact_names = decode(value)?,
+            Table::Contacts => self.contacts = decode_schema(value)?,
+            Table::ContactNames => self.contact_names = decode_schema(value)?,
             Table::NameCards => {
                 self.name_cards.insert(uuid_key(&row.key)?, decode(value)?);
             }
@@ -1167,7 +1167,7 @@ impl State {
                 self.logs.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Unmade => {
-                self.unmade.insert(uuid_key(&row.key)?, decode(value)?);
+                self.unmade.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::LogHead => {
                 self.log_heads.insert(uuid_key(&row.key)?, decode(value)?);
@@ -1192,7 +1192,7 @@ impl State {
                 self.log_forks.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Awaited => {
-                self.awaited.insert(uuid_key(&row.key)?, decode(value)?);
+                self.awaited.insert(uuid_key(&row.key)?, decode_schema(value)?);
             }
             Table::Unsure => {
                 self.unsure.insert(uuid_key(&row.key)?, decode(value)?);
@@ -1326,7 +1326,7 @@ impl Refs {
         if self.state.lock().unwrap().heads.insert(block, head) == Some(head) {
             return Ok(());
         }
-        self.write(vec![row(Table::Head, block.as_bytes().to_vec(), &head)])
+        self.write(vec![schema_row(Table::Head, block.as_bytes().to_vec(), &head)])
     }
 
     pub fn set_head_to(&self, block: Uuid, head: Option<CommitId>) -> Result<(), StoreError> {
@@ -1360,7 +1360,7 @@ impl Refs {
         }
         state.remotes.insert(block, head);
         drop(state);
-        self.write(vec![row(Table::Remote, block.as_bytes().to_vec(), &head)])
+        self.write(vec![schema_row(Table::Remote, block.as_bytes().to_vec(), &head)])
     }
 
     /// The state, locked once each of `heads` is judged against the remote head it would
@@ -1429,11 +1429,11 @@ impl Refs {
             }
             if news.contains(&block) {
                 state.remotes.insert(block, head);
-                rows.push(row(Table::Remote, block.as_bytes().to_vec(), &head));
+                rows.push(schema_row(Table::Remote, block.as_bytes().to_vec(), &head));
             }
             let local = state.heads.get(&block).copied();
             if follows(local) && state.heads.insert(block, head) != Some(head) {
-                rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
+                rows.push(schema_row(Table::Head, block.as_bytes().to_vec(), &head));
             }
         }
         self.write(rows)
@@ -1474,7 +1474,7 @@ impl Refs {
                 }
                 let known = state.remotes.insert(block, head);
                 if known != Some(head) {
-                    rows.push(row(Table::Remote, block.as_bytes().to_vec(), &head));
+                    rows.push(schema_row(Table::Remote, block.as_bytes().to_vec(), &head));
                     if known.is_some() {
                         moved.push((block, head, state.heads.get(&block).copied()));
                     }
@@ -1508,7 +1508,7 @@ impl Refs {
         if self.state.lock().unwrap().held.insert(block, head) == Some(head) {
             return Ok(());
         }
-        self.write(vec![row(Table::Held, block.as_bytes().to_vec(), &head)])
+        self.write(vec![schema_row(Table::Held, block.as_bytes().to_vec(), &head)])
     }
 
     /// `summary` with what the outbox has yet to tell the server of its block: where a waiting
@@ -1979,7 +1979,7 @@ impl Refs {
             }
         }
         if keys.len() != before {
-            rows.push(row(Table::Unmade, block.as_bytes().to_vec(), &keys));
+            rows.push(schema_row(Table::Unmade, block.as_bytes().to_vec(), &keys));
         }
         self.write(rows)?;
         if dropped {
@@ -2178,7 +2178,7 @@ impl Refs {
             return Ok(());
         }
         self.write(vec![match awaited.is_empty() {
-            false => row(Table::Awaited, log.as_bytes().to_vec(), &awaited),
+            false => schema_row(Table::Awaited, log.as_bytes().to_vec(), &awaited),
             true => Row {
                 table: Table::Awaited,
                 key: log.as_bytes().to_vec(),
@@ -2344,7 +2344,7 @@ impl Refs {
             }
             state.contacts = contacts.clone();
         }
-        self.write(vec![row(Table::Contacts, Vec::new(), &contacts)])
+        self.write(vec![schema_row(Table::Contacts, Vec::new(), &contacts)])
     }
 
     /// The signing keys this device knows `account` by, oldest first.
@@ -2377,7 +2377,7 @@ impl Refs {
             }
             state.contact_names = names.clone();
         }
-        self.write(vec![row(Table::ContactNames, Vec::new(), &names)])
+        self.write(vec![schema_row(Table::ContactNames, Vec::new(), &names)])
     }
 
     /// The newest name card `account` signed with `signing` that this device showed
@@ -2718,7 +2718,7 @@ impl Refs {
             let sequence = state.take();
             let rows = vec![
                 row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op),
-                row(Table::Head, block.as_bytes().to_vec(), &head),
+                schema_row(Table::Head, block.as_bytes().to_vec(), &head),
             ];
             state.outbox.insert(sequence, op);
             state.heads.insert(block, head);
@@ -3088,7 +3088,7 @@ impl Refs {
             }
             if let Some(head) = state.heads.get(&block).and_then(|head| moved.get(head)) {
                 let head = *head;
-                rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
+                rows.push(schema_row(Table::Head, block.as_bytes().to_vec(), &head));
                 state.heads.insert(block, head);
             }
             for (before, after) in moved {
@@ -3429,7 +3429,7 @@ impl Refs {
                 state.outbox.insert(sequence, op);
             }
             if let Some(head) = unsent.head {
-                rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
+                rows.push(schema_row(Table::Head, block.as_bytes().to_vec(), &head));
                 state.heads.insert(block, head);
             }
             rows
@@ -3471,7 +3471,7 @@ impl Refs {
         match state.remotes.get(&block).copied() {
             Some(remote) => {
                 if state.heads.insert(block, remote) != Some(remote) {
-                    rows.push(row(Table::Head, block.as_bytes().to_vec(), &remote));
+                    rows.push(schema_row(Table::Head, block.as_bytes().to_vec(), &remote));
                 }
             }
             None => {

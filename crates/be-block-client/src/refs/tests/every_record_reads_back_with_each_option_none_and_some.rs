@@ -184,6 +184,11 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             content_type: Uuid::new_v4(),
             head: some.then_some(commit(b"listed")),
         }));
+        // Heads, contacts, names, unmade blocks and awaited keys.
+        reads_back_schema(&commit(b"head"));
+        reads_back_schema(&vec![(Uuid::new_v4(), "Ada".to_owned())]);
+        reads_back_schema(&vec![Uuid::new_v4()]);
+        reads_back_schema(&std::collections::BTreeSet::from([[6u8; 32], [7; 32]]));
         reads_back_schema(&vec![KnownSigner {
             key: [5; 32],
             verified: some,
