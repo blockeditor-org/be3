@@ -1,8 +1,11 @@
 package be3:stack@0.1.0;
 
-/// What the stack says of itself, defined here once: `be3:root` passes it on to the root,
-/// until the root hears it from the stack itself (plans/host_as_platform_adapter.md, 5g).
+/// What the stack says of itself and of the editors it opens in apps the root spawned, defined
+/// here once: `be3:root` passes it on to the root, until the root hears it from the stack itself
+/// (plans/host_as_platform_adapter.md, 5g).
 interface types {
+    use be3:shared/ids@0.1.0.{block-id, uuid};
+
     /// How the block stack's sync stands.
     variant sync-state {
         /// Everything is saved and sent.
@@ -88,6 +91,195 @@ interface types {
         local(string),
         /// On a server.
         server(server-account),
+    }
+
+    /// Which gestures over a pan-and-zoom editor's content move the root's
+    /// camera of it, as its manifest's `pan` capability says.
+    enum pan-mode {
+        /// The wheel, a pinch, and a middle or Space drag.
+        two-finger,
+        /// No gesture: only the editor's own controls move its view.
+        none,
+        /// Also a plain drag, or one finger, when the editor asks
+        /// (`view-change.pan-drag`) for a press on nothing of its own.
+        one-finger,
+    }
+
+    /// What the root spawns to show a block: the staged app and its entry
+    /// point, by the ids its manifest gives them.
+    record editor-app {
+        app: string,
+        module: string,
+        /// The editor, as its app's manifest names it (an `editor-id`): what
+        /// a placement naming an editor is compared with.
+        editor: uuid,
+        /// The app's name, in words, as its manifest gives it.
+        name: string,
+        /// Whether the editor draws a preview of its block (its manifest's
+        /// views name `preview`), which a child placed as one shows.
+        preview: bool,
+        /// Whether the editor pans and zooms its own world (its manifest's
+        /// `pan-and-zoom` capability): placed with an intrinsic size, the
+        /// root tells it the part of its world it shows
+        /// (`screen-request.view-frame`, with the screens it asks for)
+        /// rather than laying it out at that size and drawing it at its
+        /// place's zoom.
+        pan-and-zoom: bool,
+        /// Which gestures over its content move the root's camera of it
+        /// (its manifest's `pan` capability).
+        pan: pan-mode,
+        /// Whether the host shows the windows the editor opens from its
+        /// main view as its own, as a desktop shows its shell's: the root
+        /// asks the view with windows (`screen-request.windows`) and floats
+        /// each window the editor opens (`window-request.open`).
+        hosts-windows: bool,
+    }
+
+    /// A block the root shows in an editor, as its placement names it.
+    record shown-block {
+        block: block-id,
+        /// The editor asked for (an editor's id in its app's manifest), as a
+        /// child's placement may name one: none for the editor the host
+        /// chooses, the session's own for its block, else the type's default.
+        editor: option<uuid>,
+        /// The block the editor is shown through, as a child's placement may
+        /// name one.
+        view-block: option<block-id>,
+    }
+
+    /// What a child the root opens an editor for shows: a block, or a
+    /// dialog an app runs for its placer, a picker, a rename form or an
+    /// Export dialog (the app protocol's `child-content`, be-sdk-api's
+    /// `ChildContent`, in be-wasm-ops' encoding), which the host opens in
+    /// the editor that runs it, as be-host does: the editor accepting
+    /// `pick` or `rename`, or the one declaring the export's exporter.
+    variant shown {
+        block(shown-block),
+        dialog(shown-dialog),
+    }
+
+    /// A dialog a child shows.
+    record shown-dialog {
+        /// What it runs: the app protocol's `child-content`, in be-wasm-ops' encoding.
+        content: list<u8>,
+        /// Whether it opens as a sheet, laid out for touch, as be-host opens a dialog placed in
+        /// a view anchored to an edge of its owner's (a phone's sheet).
+        sheet: bool,
+        /// For a host panel the root draws, whether it is done with: a pick from the host's
+        /// menu, or Escape in it, which the host tells its placer as the dialog's answer
+        /// (`child-status.dialog`), as be-host tells it of its own panel.
+        done: bool,
+    }
+
+    /// An editor the host opened in an app the root spawned.
+    record opened-editor {
+        /// Its instance, as the app protocol names it (`editor-instance-id`):
+        /// what the root's screens of it name.
+        editor: u64,
+        /// The frames that open it, which the root sends the app before
+        /// anything that names it.
+        frames: list<list<u8>>,
+        /// The name of the app it opened in, as its manifest says: the
+        /// label of the pane each screen of the app shows in, as be-host
+        /// labels its own.
+        name: string,
+    }
+
+    /// Frames for one app the root spawned.
+    record relayed-frames {
+        instance: u64,
+        frames: list<list<u8>>,
+    }
+
+    /// An editor the host opened in an app the root spawned.
+    record opened-in {
+        /// The op of the app's sandbox `instance` resource.
+        instance: u64,
+        /// The editor's instance, as `opened-editor` named it.
+        editor: u64,
+    }
+
+    /// A child an editor the host opened placed (the app protocol's
+    /// `child-placement`, which the root reads), as the root shows it.
+    record shown-child {
+        /// The child's id, as the placement names it (`child-id`).
+        child: u64,
+        /// The block it shows, as its placement names it, for a block child
+        /// the root opens an editor for: the host words its status from the
+        /// editor that edits it (`editor-of`) until that editor is open, as
+        /// be-host knows a child's editor before it opens (a canvas sizes a
+        /// new card by its `resize`).
+        shows: option<shown>,
+        /// The program window it shows, for a window child
+        /// (`child-content.window`): the host words its status from the
+        /// window (its title, icon, group, raises, bell, minimizes, full
+        /// screen ask, notice and menu ask), and closes it when its placer
+        /// asks to close the child (`shell-message.close-child`, which the
+        /// root relays with `tell-shell`).
+        window: option<u64>,
+        /// The editor that shows it, once the host opened it (`open-editor`)
+        /// in an app the root spawned for it: none while that is under way,
+        /// or when the root shows nothing of it.
+        shown-in: option<opened-in>,
+        /// Whether it takes input where it is placed rather than leaving it
+        /// to its placer: a child placed active, live or in place.
+        active: bool,
+        /// Why the root shows nothing of it, said for the person to read:
+        /// its app could not start or stopped, or the root shows no such
+        /// child yet.
+        error: option<string>,
+        /// How the root shows a child placed as a preview.
+        preview: shown-preview,
+        /// For a child placed as a preview whose editor painted its preview
+        /// view, the picture of it its placer draws: the host offers the
+        /// placer's app a copy of what that surface shows as this image (the
+        /// app protocol's `child-preview.image`). The root names a new image
+        /// each time the editor presents the view anew.
+        picture: option<preview-picture>,
+        /// The size it wants, in its placer's view's points: for a child placed
+        /// to fit its content (`child-placement.fit`), the room it took once
+        /// it drew, else the size its editor's content wants, as it told the
+        /// shell (`shell-message.intrinsic-size`), which a canvas fits a new
+        /// card to (the app protocol's `child-status.intrinsic`).
+        intrinsic: option<view-size>,
+        /// For a child that takes its placer's frame (placed active or live,
+        /// not taken back), the menu of the editor drawing that frame's
+        /// chrome, the innermost child taking it in turn, which its placer
+        /// may show (the app protocol's `child-status.menu`, as that editor
+        /// told it: be-sdk-api's `Vec<MenuItem>` in be-wasm-ops' encoding);
+        /// empty for none. A pick
+        /// from it the placer says (`shell-message.child-menu-pick`) reaches
+        /// that editor.
+        menu: list<u8>,
+    }
+
+    /// A picture of a child's preview view (`shown-child.picture`).
+    record preview-picture {
+        /// The surface of the instance `shown-child.shown-in` names that
+        /// shows the preview view, as its app presented it last.
+        surface: u32,
+        /// The image the placer's app imports it as (`import-texture`), new
+        /// for each frame the view is presented with.
+        image: u64,
+    }
+
+    /// How the root shows a child placed as a preview (the app protocol's
+    /// `child-mode.preview`).
+    enum shown-preview {
+        /// It is not placed as one: the root runs its editor where it is.
+        none,
+        /// Its editor's preview view, which its placer draws as a picture
+        /// (`shown-child.picture`) once the editor painted it.
+        view,
+        /// Its editor draws no preview, so its placer draws the block's
+        /// name in its place.
+        label,
+    }
+
+    /// A size in a view's points.
+    record view-size {
+        width: f32,
+        height: f32,
     }
 }
 

@@ -20,6 +20,18 @@ be_wasm_ops_bindgen::generate!({
         "signing-in": ::be_wasm_stack_api::SigningIn,
         "server-account": ::be_wasm_stack_api::ServerAccount,
         "new-account": ::be_wasm_stack_api::NewAccount,
+        "pan-mode": ::be_wasm_stack_api::PanMode,
+        "editor-app": ::be_wasm_stack_api::EditorApp,
+        "shown-block": ::be_wasm_stack_api::ShownBlock,
+        "shown": ::be_wasm_stack_api::Shown,
+        "shown-dialog": ::be_wasm_stack_api::ShownDialog,
+        "opened-editor": ::be_wasm_stack_api::OpenedEditor,
+        "relayed-frames": ::be_wasm_stack_api::RelayedFrames,
+        "opened-in": ::be_wasm_stack_api::OpenedIn,
+        "shown-child": ::be_wasm_stack_api::ShownChild,
+        "preview-picture": ::be_wasm_stack_api::PreviewPicture,
+        "shown-preview": ::be_wasm_stack_api::ShownPreview,
+        "view-size": ::be_wasm_stack_api::ViewSize,
         "password": ::be_wasm_password::Password,
     },
     encodings: {"uuid": ::be_wasm_ops::wire::Bytes},
@@ -32,19 +44,19 @@ be_wasm_ops_bindgen::generate!({
 
 /// Defined by the stack's instance, which says them (`be3:stack`).
 pub use be_wasm_stack_api::{
-    AccountRow, BrowserSignIn, NewAccount, SavingState, ServerAccount, SigningIn, SyncState,
+    AccountRow, BrowserSignIn, EditorApp, NewAccount, OpenedEditor, OpenedIn, PanMode,
+    PreviewPicture, RelayedFrames, SavingState, ServerAccount, Shown, ShownBlock, ShownChild,
+    ShownDialog, ShownPreview, SigningIn, SyncState, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, ContactCard, ContactMismatch,
     ContactRow, ContactsArea, CoreCommand, CoreFailure, CoreSecret, CoreView, CoreWait,
-    DefaultServer, DiscardReason, DisplayQuestion, DisplayState, EditorApp, HostStatistics,
-    HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving, LockState,
-    MemberRole, MemberRow, MembersArea, MemoryMinutes, MemoryPoint, Notice, NoticeAction,
-    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PowerAction, PreviewPicture, ProfileRow,
-    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SecretCommand, SessionKind,
-    SessionRow, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
-    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, StagedApp, StatisticRow,
-    UnlockArea, UnsentEdit, ViewRect, ViewSize,
+    DefaultServer, DiscardReason, DisplayQuestion, DisplayState, HostStatistics, HostedBlock,
+    Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving, LockState, MemberRole,
+    MemberRow, MembersArea, MemoryMinutes, MemoryPoint, Notice, NoticeAction, OpenableBlock,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
+    PowerAction, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SecretCommand,
+    SessionKind, SessionRow, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview,
+    ShownNotices, StagedApp, StatisticRow, UnlockArea, UnsentEdit, ViewRect,
 };
