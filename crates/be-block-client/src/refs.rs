@@ -998,8 +998,23 @@ pub struct SetAside {
 }
 
 impl SetAside {
-    /// How many a block keeps, the newest.
+    /// How many tombstones a block keeps, the newest. Edits set aside that have not read are
+    /// never dropped, however many: a later build's among them waits for a build that reads it.
     pub const KEPT: usize = 3;
+
+    /// Drops the oldest tombstones past `KEPT`, never an entry whose edits are kept.
+    fn trim(aside: &mut Vec<SetAside>) {
+        let mut over = aside
+            .iter()
+            .filter(|entry| entry.kept.is_none())
+            .count()
+            .saturating_sub(SetAside::KEPT);
+        aside.retain(|entry| {
+            let dropped = over > 0 && entry.kept.is_none();
+            over -= usize::from(dropped);
+            !dropped
+        });
+    }
 }
 
 /// A local edit the host gave a replica: an editor's frame, or a change the host made. One a
@@ -2666,8 +2681,7 @@ impl Refs {
             count: kept.edits.len(),
             kept: Some(kept),
         });
-        let over = aside.len().saturating_sub(SetAside::KEPT);
-        aside.drain(..over);
+        SetAside::trim(aside);
         let aside = aside.clone();
         let kept = aside.last().and_then(|entry| entry.kept.as_ref());
         let mut rows = vec![
@@ -2723,6 +2737,7 @@ impl Refs {
             return Ok(());
         };
         entry.kept = None;
+        SetAside::trim(aside);
         let aside = aside.clone();
         drop(state);
         self.write(vec![schema_row(
