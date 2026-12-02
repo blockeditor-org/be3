@@ -356,6 +356,12 @@ pub trait Decode<'de>: Encode + Sized {
 
 /// How a type the format does not know travels: as `Self`, a type it does, made from the value
 /// and back. A field of that type marked `#[schema(with = Self)]` is written as `Self`.
+/// A type whose value zeroes what it holds when it is dropped, as a `#[secret]` argument of an
+/// interface must (`be_wasm_interface`): a secret decoded before a later argument failed to
+/// decode is then zeroed as it drops. A plain `Vec<u8>` or `String` does not, nor does a type
+/// holding one, so only a type that zeroes itself implements this, by hand.
+pub trait ZeroesOnDrop {}
+
 pub trait Via<T>: Sized {
     fn to(value: &T) -> Result<Self, Error>;
     fn into_value(self) -> Result<T, Error>;

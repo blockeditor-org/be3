@@ -209,6 +209,10 @@ became permanent at the first freeze is done, the rest is below.
    `Unanswered`, one `Complete` per op, children canceled with their parent, and `secret`
    arguments zeroed once decoded, including what `Unknown` and `Kept` copy of them, and the
    input a borrowed decode read them from.
+
+   Zeroing a `secret` on the side that sends it is a later pass: today the bytes a caller
+   encodes its arguments into, the `Start` frame that carries them and the transport's buffers
+   are dropped unzeroed; only the receiver's arguments, decoded or not, are.
 5. **Protocols moved.** Every interface in `be-sdk-api`, `be-sdk-type-api`, `be-wasm-root-api` and
    the server protocol rewritten from WIT to Rust (the shapes match one to one, so a one-time
    converter can do most of it), carried in the format in place of postcard. Method ids come from

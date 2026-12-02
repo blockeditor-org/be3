@@ -3612,6 +3612,7 @@ version = "0.1.0"
 name = "be-wasm-password"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-schema",
  "serde",
  "serde_bytes",
 ]

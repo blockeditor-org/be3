@@ -10,6 +10,7 @@ pub use serde::{Serialize, de::DeserializeOwned};
 
 /// A protocol defined in Rust, carried in be-wasm-schema's format (be-wasm-interface).
 pub use be_wasm_interface::interface;
+pub use be_wasm_schema::ZeroesOnDrop;
 
 pub mod guest;
 
@@ -106,7 +107,7 @@ impl Side {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Frame {
     Start {
         op: OpId,
@@ -132,6 +133,44 @@ pub enum Frame {
         items: u32,
         bytes: u64,
     },
+}
+
+/// A `Start`'s arguments shown by their length alone, as `Started`'s are: they may hold a
+/// secret.
+impl fmt::Debug for Frame {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Start {
+                op,
+                parent,
+                method,
+                args,
+            } => formatter
+                .debug_struct("Start")
+                .field("op", op)
+                .field("parent", parent)
+                .field("method", method)
+                .field("args", &format_args!("{} bytes", args.len()))
+                .finish(),
+            Self::Yield { op, item } => formatter
+                .debug_struct("Yield")
+                .field("op", op)
+                .field("item", item)
+                .finish(),
+            Self::Complete { op, outcome } => formatter
+                .debug_struct("Complete")
+                .field("op", op)
+                .field("outcome", outcome)
+                .finish(),
+            Self::Cancel { op } => formatter.debug_struct("Cancel").field("op", op).finish(),
+            Self::Credit { op, items, bytes } => formatter
+                .debug_struct("Credit")
+                .field("op", op)
+                .field("items", items)
+                .field("bytes", bytes)
+                .finish(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -278,7 +317,9 @@ pub fn decode_frame<T: DeserializeOwned>(frame: &[u8]) -> Result<T, FrameError> 
     postcard::from_bytes(payload).map_err(|error| FrameError::Malformed(error.to_string()))
 }
 
-#[derive(Clone, Eq, PartialEq)]
+/// A call the other side started. It is not cloned, and its arguments are zeroed when it is
+/// dropped, wherever it goes unserved: they may hold a secret.
+#[derive(Eq, PartialEq)]
 pub struct Started {
     pub op: OpId,
     pub parent: Option<OpId>,
@@ -299,7 +340,13 @@ impl fmt::Debug for Started {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+impl Drop for Started {
+    fn drop(&mut self) {
+        scrub(&mut self.args);
+    }
+}
+
+#[derive(Debug, Eq, PartialEq)]
 pub enum Incoming {
     Started(Started),
     Yielded { op: OpId, item: Vec<u8> },
