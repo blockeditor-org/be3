@@ -261,7 +261,8 @@ pinned_rust_toolchain(
         # give 8 MiB, and a dev build of be-host under the root peaks above 1 MiB
         # there (its nested async entry alone holds about 850 KiB): it overflowed
         # its stack on a click that closed a popup. Every platform gets 8 MiB.
-        "prelude//os:windows": ["-Clink-arg=/STACK:8388608"] + select({
+        "prelude//os:windows": ["-Clink-arg=/STACK:8388608"]
+        + select({
             "DEFAULT": [],
             "root//buck/constraints:release": ["-Clink-arg=/DEBUG:NONE"],
         }),
