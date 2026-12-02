@@ -192,7 +192,7 @@ simple whatever that costs in application code. Each layer has a picture of what
   reactive layer and is not a product of its own
   (`decisions/beui_behaviour_lives_in_unstyled_components.md`,
   `decisions/beui_touch_claims_are_core_arbitration.md`, `plans/beui_core_contract.md`,
-  `plans/beui_input_in_unstyled.md`, `plans/beui_layers_in_unstyled.md`,
+  `plans/beui_input_in_unstyled.md`,
   `plans/beui_core_split.md`).
 - **Unstyled** has all the fiddly behaviour and no look at all. Its components are parts a caller
   places and styles by composing, as with headless libraries on the web, so an app that wants
