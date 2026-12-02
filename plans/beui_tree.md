@@ -12,14 +12,14 @@ to write.
 
 The macros already name whichever of `beui`, `beui-documents`, `beui-view`, `beui-html` and
 `beui-tree` the calling crate depends on (`resolve_tree` in beui-macros), so no crate needs an
-`extern crate … as beui` alias.
+`extern crate … as beui` alias. `KeepAlive` and the body of `Kept` are beui-tree's
+(`beui_tree::keep`); each tree's `Kept` passes `keep::kept` a holder that shows a child it does
+not own (beui's `Portal`, the mock DOM's `portal` element). That replaced the "detached run"
+this plan first named: a takeover would put the child in two slots for a moment, which the DOM
+and the retained tree's parents cannot hold, while a holder only changes what it points at.
 
 ## Done means
 
-- **`KeepAlive` and `Kept` are beui-tree's.** Today they live in
-  `beui-view/src/components/keep_alive.rs`, keyed by the native core's `NodeId`. A `SlotHost`
-  gains detaching and reattaching a stored child, and a kept subtree is a paused scope plus a
-  detached run, written once for every tree.
 - **A smaller type layer.**
   - The five `Count` types and their 20-case `Or` table collapse if they can, to exactly one
     child versus a run, with an absent fallback turning one into the other.
