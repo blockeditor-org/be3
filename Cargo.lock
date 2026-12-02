@@ -1600,6 +1600,7 @@ version = "0.1.0"
 dependencies = [
  "be-block",
  "be-block-client",
+ "be-block-commit",
  "be-block-content",
  "be-block-graph",
  "be-block-input",

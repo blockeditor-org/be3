@@ -272,7 +272,12 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeMessage<'local>(
         let body = env.convert_byte_array(&body)?;
         // With no host state there are no keys to decrypt with: dropped.
         let shown = state_in(&files).and_then(|state| {
-            be_host_stack::device_push::receive(&state, &files, &body, now_milliseconds())
+            be_host_stack::device_push::receive(
+                &state,
+                &files,
+                &body,
+                be_block_commit::now_milliseconds(),
+            )
         });
         let Some(shown) = shown else {
             return Ok(std::ptr::null_mut());
@@ -292,14 +297,6 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeMessage<'local>(
         Ok(fields.into_raw())
     })
     .resolve::<LogErrorAndDefault>()
-}
-
-fn now_milliseconds() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-        })
 }
 
 /// A notification was pressed (`MainActivity`): the host opens its block.

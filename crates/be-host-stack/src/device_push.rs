@@ -119,7 +119,8 @@ mod receiving {
     /// this device's keys, as a browser drops it, or one already shown, which the server can
     /// send again within `MAX_NOTIFICATION_AGE_MILLISECONDS`. A push no saved account here can
     /// open shows `Shown::generic`. `data_dir` holds the refs database
-    /// (`refs_in`); `now` is in Unix milliseconds.
+    /// (`refs_in`). `now`, in Unix milliseconds, is for the store of pushes shown once
+    /// (`first_showing`) only: opening one reads the stack's own clock (`Peer::local_now`).
     pub fn receive(state: &AccountStore, data_dir: &Path, body: &[u8], now: i64) -> Option<Shown> {
         let mut kept = state.push_keys().ok().flatten()?;
         let keys = DeviceKeys::from_bytes(&kept);
