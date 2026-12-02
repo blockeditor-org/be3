@@ -26,11 +26,54 @@ impl<T: be_wasm_schema::Encode> Encode<T> for Schema {
     }
 }
 
+/// Decoded from the frame's bytes where they lie (a call's arguments, which may hold a secret
+/// its host zeroes in the frame once decoded, `crate::scrub`), or, from a deserializer that
+/// copies them, from that copy, zeroed once decoded, whether or not it decoded.
 impl<T: for<'any> be_wasm_schema::Decode<'any>> Decode<T> for Schema {
     fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<T, D::Error> {
-        let bytes = serde_bytes::ByteBuf::deserialize(deserializer)?;
-        be_wasm_schema::decode(&bytes).map_err(serde::de::Error::custom)
+        struct Payload<T>(PhantomData<T>);
+
+        impl<'de, T: for<'any> be_wasm_schema::Decode<'any>> Visitor<'de> for Payload<T> {
+            type Value = T;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("a value's be-wasm-schema bytes")
+            }
+
+            fn visit_borrowed_bytes<E: serde::de::Error>(self, bytes: &'de [u8]) -> Result<T, E> {
+                be_wasm_schema::decode(bytes).map_err(E::custom)
+            }
+
+            fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<T, E> {
+                be_wasm_schema::decode(bytes).map_err(E::custom)
+            }
+
+            fn visit_byte_buf<E: serde::de::Error>(self, bytes: Vec<u8>) -> Result<T, E> {
+                decode_copy(bytes).0.map_err(E::custom)
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut items: A) -> Result<T, A::Error> {
+                let mut bytes = Vec::with_capacity(items.size_hint().unwrap_or(0));
+                while let Some(byte) = items.next_element::<u8>().inspect_err(|_| {
+                    crate::scrub(&mut bytes);
+                })? {
+                    bytes.push(byte);
+                }
+                decode_copy(bytes).0.map_err(serde::de::Error::custom)
+            }
+        }
+
+        deserializer.deserialize_bytes(Payload(PhantomData))
     }
+}
+
+/// `bytes`, a copy of a value's be-wasm-schema bytes, decoded, and the copy, zeroed.
+pub(crate) fn decode_copy<T: for<'any> be_wasm_schema::Decode<'any>>(
+    mut bytes: Vec<u8>,
+) -> (Result<T, be_wasm_schema::Error>, Vec<u8>) {
+    let decoded = be_wasm_schema::decode(&bytes);
+    crate::scrub(&mut bytes);
+    (decoded, bytes)
 }
 
 pub enum Bytes {}
