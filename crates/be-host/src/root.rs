@@ -64,7 +64,7 @@ mod painting;
 mod platform;
 mod serving;
 #[cfg(not(target_arch = "wasm32"))]
-mod window;
+pub(crate) mod window;
 
 use std::{
     cell::RefCell,

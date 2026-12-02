@@ -25,8 +25,10 @@ use super::serving::fonts;
 pub(super) struct Surfaces {
     /// What the window shows of the root's last frame.
     shown: Signal<Option<GpuDrawing>>,
-    /// What the last frame showed, so an unchanged frame keeps its drawing.
-    drawn: Vec<(Layer, Shown)>,
+    /// What the last frame showed, so an unchanged frame keeps its drawing, which shows it.
+    drawn: Rc<RefCell<Vec<(Layer, Shown)>>>,
+    /// The drawing showing `drawn`, redrawn where a frame changed it.
+    drawing: Option<GpuDrawing>,
     /// What the root's own surfaces painted when last asked (drive's `paint`), by their ids.
     paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
 }
@@ -56,7 +58,8 @@ impl Surfaces {
         });
         let surfaces = Self {
             shown: shown.expect("the drawing's signal is made while the document is built"),
-            drawn: Vec::new(),
+            drawn: Rc::default(),
+            drawing: None,
             paintings: Rc::default(),
         };
         (document, surfaces)
@@ -133,25 +136,52 @@ impl Surfaces {
         if desktop {
             Host::place_windows(&placed);
         }
-        let unchanged = layers.len() == self.drawn.len()
-            && layers
-                .iter()
-                .zip(&self.drawn)
-                .all(|((layer, shown), (was, drawn))| layer == was && shown.same(drawn));
-        if unchanged {
+        // Where the frame changed what the window shows: each layer whose place or texture
+        // changed, where it was and where it is. The same layers in the same order are redrawn
+        // there alone, so an app's frame recomposites its own layer and not the whole window.
+        let damage = changed_area(&self.drawn.borrow(), &layers, Shown::same);
+        if damage.as_ref().is_some_and(beui::native::Region::is_empty) {
             return;
         }
-        self.drawn = layers.clone();
-        let drawing = (!layers.is_empty()).then(|| {
-            beui::native::painted_drawing(ShownLayers {
-                layers,
-                quads: Quads::default(),
-                paintings: Rc::clone(&self.paintings),
-            })
-        });
+        *self.drawn.borrow_mut() = layers;
+        let drawing = match (damage, &self.drawing) {
+            (Some(damage), Some(drawing)) => Some(drawing.redrawn(damage)),
+            _ => (!self.drawn.borrow().is_empty()).then(|| {
+                beui::native::painted_drawing(ShownLayers {
+                    layers: Rc::clone(&self.drawn),
+                    quads: Quads::default(),
+                    paintings: Rc::clone(&self.paintings),
+                })
+            }),
+        };
+        self.drawing = drawing.clone();
         let shown = self.shown;
         beui::native::enter(document, || shown.set(drawing));
     }
+}
+
+/// Where showing `layers` in place of `drawn` changes the window, in its points: each layer
+/// whose place or what it shows (`same`) changed, where it was and where it is. None when the
+/// layers are not the same ones in the same order, which redraws the whole window.
+pub(crate) fn changed_area<T>(
+    drawn: &[(Layer, T)],
+    layers: &[(Layer, T)],
+    same: impl Fn(&T, &T) -> bool,
+) -> Option<beui::native::Region> {
+    let same_stack = layers.len() == drawn.len()
+        && layers
+            .iter()
+            .zip(drawn)
+            .all(|((layer, _), (was, _))| layer.id == was.id);
+    same_stack.then(|| {
+        layers
+            .iter()
+            .zip(drawn)
+            .filter(|((layer, shown), (was, drawn))| !(layer == was && same(shown, drawn)))
+            .fold(beui::native::Region::NOTHING, |damage, ((layer, _), (was, _))| {
+                damage.union(layer.bounds().into()).union(was.bounds().into())
+            })
+    })
 }
 
 /// Starts `app`'s entry point as the root on the window's device, which it and its staged apps,
@@ -241,7 +271,8 @@ fn surface_layer(window: &Layer, surface: &PictureSurface) -> Option<Layer> {
 
 /// The surfaces of the root's frame the window shows, bottom first, each with what it shows.
 struct ShownLayers {
-    layers: Vec<(Layer, Shown)>,
+    /// Shared with `Surfaces`, which changes them and redraws where they changed.
+    layers: Rc<RefCell<Vec<(Layer, Shown)>>>,
     quads: Quads,
     /// What the root's own surfaces painted when drive last asked, by their ids.
     paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
@@ -257,7 +288,8 @@ impl Paints for ShownLayers {
         // Each layer with what it painted: the root's and its apps' surfaces as they painted
         // when drive asked, and each of a program window's surfaces as its texture holds it.
         let mut painted: Vec<(Layer, std::borrow::Cow<'_, Painting>)> = Vec::new();
-        for (layer, shown) in &self.layers {
+        let layers = self.layers.borrow();
+        for (layer, shown) in layers.iter() {
             if let Shown::Window(picture) = shown {
                 for (index, surface) in picture.surfaces.iter().enumerate() {
                     let (Some(placed), Some(pixels)) = (
@@ -336,7 +368,7 @@ impl Draw for ShownLayers {
     ) {
         let pipelines = Pipelines::of(device, &at);
         let mut bound = Vec::new();
-        for (layer, shown) in &self.layers {
+        for (layer, shown) in self.layers.borrow().iter() {
             match shown {
                 Shown::Texture(_, texture) => {
                     let quad = Quad {
@@ -388,7 +420,7 @@ impl Draw for ShownLayers {
     fn paint(&self, pass: &mut wgpu::RenderPass<'_>, _at: DrawAt) {
         self.quads.paint(pass);
         // Each program window shown hears so, as when its view draws it.
-        for (_, shown) in &self.layers {
+        for (_, shown) in self.layers.borrow().iter() {
             if let Shown::Window(picture) = shown {
                 picture.painted();
             }

@@ -9,6 +9,7 @@ mod an_editor_closes_only_itself_and_the_children_it_placed;
 mod an_unlink_the_containers_type_makes_places_the_copy_in_it;
 mod an_unlink_the_containers_type_refuses_makes_no_copy;
 mod restore_puts_a_block_back_in_unfiled_and_falls_back_to_it;
+mod the_root_window_redraws_only_the_layers_a_frame_changed;
 mod unlinking_into_a_container_that_cannot_replace_a_child_ends_with_a_notice;
 
 /// The manifests of text, which takes a replaced child and nothing else, and folder, which
