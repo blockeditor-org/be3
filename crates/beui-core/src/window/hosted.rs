@@ -40,7 +40,9 @@ pub(crate) struct Windows {
     /// one is, its node is out of the arena, so an overlay inside it shown in it (or in a window
     /// around it) finds it here.
     laying: Vec<(WindowId, Rect)>,
-    kept_focus: HashMap<WindowId, NodeId>,
+    /// The node each window had focused when the keyboard left it, with where it was among the
+    /// window's focusables in order (`Document::keep_focus`).
+    kept_focus: HashMap<WindowId, (NodeId, Option<usize>)>,
     host_focused: Option<WindowId>,
     pub(crate) focus_resized: bool,
     pub(crate) appearances: HashMap<WindowId, crate::window::Appearance>,
@@ -540,12 +542,15 @@ impl Document {
                     return window.is_main()
                         || self
                             .focused
-                            .is_some_and(|node| self.window_of(node) == window);
+                            .is_some_and(|node| self.window_of(node) == window)
+                        || self
+                            .window_node(window)
+                            .is_some_and(|root| self.focus_pending_within(root.id()));
                 }
                 false => {
                     if let Some(node) = self.focused.filter(|node| self.window_of(*node) == window)
                     {
-                        self.windows.kept_focus.insert(window, node);
+                        self.keep_focus(window, node);
                     }
                     return true;
                 }
@@ -555,25 +560,19 @@ impl Document {
         match focused {
             false => {
                 if let Some(node) = current {
-                    self.windows.kept_focus.insert(window, node);
+                    self.keep_focus(window, node);
                     crate::current::run_in(self, |document| document.update_focus(None));
                 }
                 true
             }
-            true => {
-                let kept = self.windows.kept_focus.remove(&window);
-                match kept.filter(|node| self.contains(*node)) {
-                    Some(node) => {
-                        if self.focused.is_none() {
-                            crate::current::run_in(self, |document| {
-                                document.update_focus(Some(node))
-                            });
-                        }
-                        true
-                    }
-                    None => false,
-                }
-            }
+            true => match self.focused.is_none() {
+                true => self.give_back_focus(window),
+                false => self
+                    .windows
+                    .kept_focus
+                    .remove(&window)
+                    .is_some_and(|(node, _)| self.contains(node)),
+            },
         }
     }
 
@@ -583,17 +582,68 @@ impl Document {
             if holder == window {
                 return;
             }
-            self.windows.kept_focus.insert(holder, node);
+            self.keep_focus(holder, node);
             crate::current::run_in(self, |document| document.update_focus(None));
         }
-        if let Some(node) = self
-            .windows
-            .kept_focus
-            .remove(&window)
-            .filter(|node| self.contains(*node))
-        {
-            crate::current::run_in(self, |document| document.update_focus(Some(node)));
+        self.give_back_focus(window);
+    }
+
+    /// Keeps `node` as what `window` had focused, and where it was among the window's
+    /// focusables in order. A window whose content is built again each time it shows (a dock
+    /// tab's body) has new nodes by the time the keyboard comes back, but the same controls in
+    /// the same order, since the same view built them from the same state: the focusable at the
+    /// same place is the one that had the keyboard, where its first (a scroll view around the
+    /// text that had it) is not. Where it now has fewer, its first gets the keyboard, as a
+    /// window with nothing kept does.
+    fn keep_focus(&mut self, window: WindowId, node: NodeId) {
+        let at = self.window_node(window).and_then(|root| {
+            self.focusables_within(root.id())
+                .iter()
+                .position(|held| *held == node)
+        });
+        self.windows.kept_focus.insert(window, (node, at));
+    }
+
+    /// The focused `node` goes with what holds it while its window, one the platform placed, has
+    /// the keyboard: as a dock tab's body does when its tab is hidden, before the window hears
+    /// it lost the keyboard. It is kept for the window as if the keyboard had left (`keep_focus`),
+    /// while its place among the window's focusables can still be read, so the window gives it
+    /// back once the body is built again and the keyboard returns.
+    pub(crate) fn keep_removed_focus(&mut self, node: NodeId) {
+        if !self.windows.placed.get_untracked() {
+            return;
         }
+        let window = self.window_of(node);
+        if window.is_main() {
+            return;
+        }
+        // Kept already as the keyboard left (its place read then), it stays as it was: what goes
+        // may no longer count among the window's focusables.
+        let kept = self.windows.kept_focus.get(&window);
+        if kept.is_some_and(|(held, at)| *held == node && at.is_some()) {
+            return;
+        }
+        self.keep_focus(window, node);
+    }
+
+    /// Gives `window` back what it had focused when the keyboard left it (`keep_focus`): the
+    /// node, or, where what it showed was built again with new nodes (a dock tab's body shown
+    /// again), the focusable in the same place among its focusables, once a layout has built
+    /// them if it has none yet (`Document::focus_into_nth`). Whether it had anything to give.
+    fn give_back_focus(&mut self, window: WindowId) -> bool {
+        let Some((node, at)) = self.windows.kept_focus.remove(&window) else {
+            return false;
+        };
+        if self.contains(node) {
+            crate::current::run_in(self, |document| document.update_focus(Some(node)));
+            return true;
+        }
+        let (Some(at), Some(root)) = (at, self.window_node(window)) else {
+            return false;
+        };
+        let root = root.id();
+        crate::current::run_in(self, |document| document.focus_into_nth(root, at));
+        true
     }
 
     pub(crate) fn ask_for_windows(&mut self, ctx: &Context) {

@@ -2778,11 +2778,16 @@ Each step lands on its own.
                `a_setting_opens_from_the_settings_tab_beside_the_files`,
                `a_settings_page_and_the_settings_list_show_the_same_block_side_by_side`.
                Left, still on be-host's own UI:
-               - `ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown`: the first
-                 Ctrl+Shift+Tab hands One its caret, the next Ctrl+Tab gives Two's view the
-                 keyboard but its rebuilt body focuses its ScrollView, its first focusable: the
-                 text's focus is remembered by node (the window's, the dock's
-                 `remember_focus`), and a tab body built again each time it shows has new nodes.
+               - Built since: Ctrl+Tab between two texts. A text tab's body goes as its tab is
+                 hidden, taking the focused text with it before its window hears it lost the
+                 keyboard, so the window kept nothing and, shown again, focused its first
+                 focusable (a ScrollView). A placed window now keeps the focus that goes with its
+                 content (`Document::keep_removed_focus`), and gives back the node, or, built
+                 anew, the focusable in its place among its focusables (`keep_focus`,
+                 `give_back_focus`, `Document::focus_into_nth`, which waits a layout for them).
+                 Under the root: `ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown`;
+                 its painting differs from be-host's only in the editors pane's grip, drawn as
+                 its pane has the keyboard (the text in it has).
                - `typing_after_a_new_session_opens_reaches_the_session`: Tab inside a session's
                  window reaches its workspace but not the files it places (Tab between surfaces,
                  4g7d2's Left).
@@ -2845,9 +2850,10 @@ Each step lands on its own.
                  never shows its caret, as it does on be-host's own UI (the keyboard group's
                  `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back`), so it stays
                  there until that is fixed. `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
-                 holds the text app now, but its Ctrl+Shift+Tab to One never gives One's text the
-                 caret once the app catches up: the keyboard group's Ctrl+Tab Left, a tab body
-                 built again with new nodes whose remembered focus is lost.
+                 holds the text app now, but the keyboard its Ctrl+Shift+Tab hands One's view
+                 before the held app has opened a window for it stays on the workspace's pane
+                 (`Pane "Text" focused`) once the app catches up, where be-host passes it on to
+                 the window as it opens.
                - An editor's Copy (built): the root relays `shell-message.copy` with
                  `host.tell-shell`, and be-host puts it on the clipboard as it does its own apps'
                  (`Instances::hear_relayed_shell`, `frame::app_clip` from the root's frame).

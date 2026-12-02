@@ -118,7 +118,9 @@ pub struct Document {
     pub(crate) focus_scopes: crate::focus_scope::FocusScopes,
     pub(crate) focus_dirty: bool,
     pub(crate) focus_wanted: Option<NodeId>,
-    pub(crate) focus_into: Option<(NodeId, u64)>,
+    /// A root to move the focus into once it has focusables, as of a layout pass, and which of
+    /// them in order (`Document::focus_into_nth`).
+    pub(crate) focus_into: Option<(NodeId, u64, usize)>,
     /// Hears back, and Escape with the focus in no layer (`set_layer_listener`).
     pub(crate) layer_listener: beui_tree::callback::Callback<beui_types::LayerReport, bool>,
     /// Whether the layer listener takes back now (`set_wants_back`).
@@ -1367,7 +1369,8 @@ impl Document {
         self.drop_placement(id, &rects, &mut dropped);
         let returning = self.returns_on_removal(id);
         let unfocused = self.focused.filter(|focused| self.is_within(*focused, id));
-        if unfocused.is_some() {
+        if let Some(focused) = unfocused {
+            self.keep_removed_focus(focused);
             self.set_focused(None);
         }
         let mut removed = Vec::new();
