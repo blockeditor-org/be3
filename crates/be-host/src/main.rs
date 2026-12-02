@@ -960,6 +960,88 @@ enum CopyStage {
     },
 }
 
+impl StackState {
+    /// Does a `UiCommand` that only the block stack's state does, which `HostCore::command`
+    /// hands it.
+    fn command(&mut self, command: UiCommand) {
+        match command {
+            UiCommand::OpenAddAccount => {
+                self.book.error = None;
+                self.add_account_open = true;
+                self.add_account_generation += 1;
+            }
+            UiCommand::CheckLoginNow => self.book.check_sign_in(),
+            UiCommand::CloseAddAccount => {
+                self.add_account_open = false;
+                self.book.cancel_sign_in();
+            }
+            UiCommand::CancelJoin => self.joining = None,
+            UiCommand::CancelRemoveAccount => self.removing_account = None,
+            UiCommand::InviteMember => {
+                if self.organization.is_some() {
+                    self.invitations.invite();
+                }
+            }
+            UiCommand::OpenInvitations => self.invitations.show(),
+            UiCommand::CloseInvitations => self.invitations.close(),
+            UiCommand::RevokeInvitation(link) => self.invitations.revoke(link),
+            UiCommand::CloseInvite => self.invitations.close_invite(),
+            // A local account has no server, so no contacts and no share links.
+            UiCommand::OpenContacts
+            | UiCommand::OpenContactLink(_)
+            | UiCommand::OpenShareLinks
+            | UiCommand::OpenShareLink(_)
+                if self.account.server == ServerLocation::Local =>
+            {
+                notices::refuse(NO_SERVER.to_owned());
+            }
+            UiCommand::OpenContacts => self.contacts.show(),
+            UiCommand::OpenMembers => self.members.show(),
+            UiCommand::CloseMembers => self.members.close(),
+            UiCommand::SetMemberRole(account, role) => self.members.set_role(account, role),
+            UiCommand::RemoveMember(account) => self.members.ask_remove(account),
+            UiCommand::ConfirmRemoveMember => self.members.confirm_remove(),
+            UiCommand::CancelRemoveMember => self.members.cancel_remove(),
+            UiCommand::CloseContacts => self.contacts.close(),
+            UiCommand::NewContactLink => self.contacts.new_link(),
+            UiCommand::OpenContactLink(text) => self
+                .contacts
+                .paste(&text, &accounts::link_base(&self.server_url)),
+            UiCommand::AcceptContact => self.contacts.accept(),
+            UiCommand::DeclineContact => self.contacts.decline(),
+            UiCommand::OpenShareLinks => self.share_links.show(),
+            UiCommand::CloseShareLinks => self.share_links.close(),
+            UiCommand::OpenShareLink(text) => self
+                .share_links
+                .paste(&text, &accounts::link_base(&self.server_url)),
+            UiCommand::AcceptShareLink => self.share_links.accept(),
+            UiCommand::DeclineShareLink => self.share_links.decline(),
+            UiCommand::RemoveContact(account) => self.contacts.ask_remove(account),
+            UiCommand::ConfirmRemoveContact => self.contacts.confirm_remove(),
+            UiCommand::CancelRemoveContact => self.contacts.cancel_remove(),
+            UiCommand::CloseAgents => {
+                self.agents_open = false;
+                self.agent_created = None;
+            }
+            UiCommand::CancelLeave => {
+                self.leaving = None;
+                self.leave_answers = None;
+                self.leave_refused = None;
+            }
+            UiCommand::CancelPairing => self.keys.cancel_pairing(),
+            UiCommand::NewRecoveryPhrase => self.keys.replace_recovery(),
+            UiCommand::CancelRecovery => self.keys.cancel_replacing(),
+            UiCommand::DismissPairing(from) => {
+                self.pairing_refused.remove(&from);
+                self.pairing_answers.remove(&from);
+                be_host_stack::dismiss_pairing(from);
+            }
+
+            _ => debug_assert!(false, "HostCore::command does the rest itself"),
+        }
+    }
+}
+
 impl HostCore {
     #[cfg(not(target_arch = "wasm32"))]
     fn new(storage_root: Option<PathBuf>) -> Result<Self, Box<dyn Error + Send + Sync>> {
@@ -3069,7 +3151,8 @@ impl HostCore {
     fn open_pressed_notifications(&mut self, changes: &be_host_stack::Changes) {
         let waiting = |host: &Self| {
             (
-                host.stack.organization
+                host.stack
+                    .organization
                     .as_ref()
                     .map(|organization| organization.id),
                 host.stack.organizations.len(),
@@ -3092,7 +3175,8 @@ impl HostCore {
                 // changes not saved yet, which the organization menu asks about instead: it
                 // waits for them to be saved.
                 let other = self
-                    .stack.organizations
+                    .stack
+                    .organizations
                     .iter()
                     .find(|organization| organization.id == opening.organization)
                     .cloned();
@@ -3140,7 +3224,8 @@ impl HostCore {
             self.push_synced = None;
         }
         let Some(organization) = self
-            .stack.organization
+            .stack
+            .organization
             .as_ref()
             .map(|organization| organization.id)
         else {
@@ -4247,11 +4332,6 @@ impl HostCore {
                     self.log_out_account(&account);
                 }
             }
-            UiCommand::OpenAddAccount => {
-                self.stack.book.error = None;
-                self.stack.add_account_open = true;
-                self.stack.add_account_generation += 1;
-            }
             UiCommand::SubmitAccount(form) => {
                 if self.stack.book.signing_in().is_none() {
                     self.begin_account_request(form, None);
@@ -4267,16 +4347,11 @@ impl HostCore {
                     self.stack.book.error = platform::open_browser(&browser.url).err();
                 }
             }
-            UiCommand::CheckLoginNow => self.stack.book.check_sign_in(),
             UiCommand::RetryAccount => {
                 self.stack.book.cancel_sign_in();
                 if self.stack.reauth.is_some() {
                     self.begin_reauth_request();
                 }
-            }
-            UiCommand::CloseAddAccount => {
-                self.stack.add_account_open = false;
-                self.stack.book.cancel_sign_in();
             }
             UiCommand::ReloadOrganizations => {
                 self.stack.organizations_loaded = false;
@@ -4330,7 +4405,6 @@ impl HostCore {
                     self.begin_organization_request(OrganizationOperation::Join(code));
                 }
             }
-            UiCommand::CancelJoin => self.stack.joining = None,
             UiCommand::CreateOrganization(name) => {
                 if !name.trim().is_empty() {
                     self.begin_organization_request(OrganizationOperation::Create(name));
@@ -4359,16 +4433,7 @@ impl HostCore {
                     self.forget_account(&account);
                 }
             }
-            UiCommand::CancelRemoveAccount => self.stack.removing_account = None,
             UiCommand::OpenInspector => self.inspector_requested = Some(true),
-            UiCommand::InviteMember => {
-                if self.stack.organization.is_some() {
-                    self.stack.invitations.invite();
-                }
-            }
-            UiCommand::OpenInvitations => self.stack.invitations.show(),
-            UiCommand::CloseInvitations => self.stack.invitations.close(),
-            UiCommand::RevokeInvitation(link) => self.stack.invitations.revoke(link),
             UiCommand::SwitchOrganization => {
                 if be_host_stack::flush() == 0 {
                     self.stack.scheduled_organization_list = true;
@@ -4429,7 +4494,6 @@ impl HostCore {
             }
             #[cfg(not(target_os = "linux"))]
             UiCommand::LockScreen | UiCommand::Unlock(_) | UiCommand::LockPower(_) => {}
-            UiCommand::CloseInvite => self.stack.invitations.close_invite(),
             UiCommand::OpenAgents => {
                 self.stack.agents_open = true;
                 self.stack.agent_created = None;
@@ -4438,45 +4502,6 @@ impl HostCore {
                 }
             }
             UiCommand::StopHosting(block) => self.hosts.keep(block, false),
-            // A local account has no server, so no contacts and no share links.
-            UiCommand::OpenContacts
-            | UiCommand::OpenContactLink(_)
-            | UiCommand::OpenShareLinks
-            | UiCommand::OpenShareLink(_)
-                if self.stack.account.server == ServerLocation::Local =>
-            {
-                notices::refuse(NO_SERVER.to_owned());
-            }
-            UiCommand::OpenContacts => self.stack.contacts.show(),
-            UiCommand::OpenMembers => self.stack.members.show(),
-            UiCommand::CloseMembers => self.stack.members.close(),
-            UiCommand::SetMemberRole(account, role) => self.stack.members.set_role(account, role),
-            UiCommand::RemoveMember(account) => self.stack.members.ask_remove(account),
-            UiCommand::ConfirmRemoveMember => self.stack.members.confirm_remove(),
-            UiCommand::CancelRemoveMember => self.stack.members.cancel_remove(),
-            UiCommand::CloseContacts => self.stack.contacts.close(),
-            UiCommand::NewContactLink => self.stack.contacts.new_link(),
-            UiCommand::OpenContactLink(text) => self
-                .stack
-                .contacts
-                .paste(&text, &accounts::link_base(&self.stack.server_url)),
-            UiCommand::AcceptContact => self.stack.contacts.accept(),
-            UiCommand::DeclineContact => self.stack.contacts.decline(),
-            UiCommand::OpenShareLinks => self.stack.share_links.show(),
-            UiCommand::CloseShareLinks => self.stack.share_links.close(),
-            UiCommand::OpenShareLink(text) => self
-                .stack
-                .share_links
-                .paste(&text, &accounts::link_base(&self.stack.server_url)),
-            UiCommand::AcceptShareLink => self.stack.share_links.accept(),
-            UiCommand::DeclineShareLink => self.stack.share_links.decline(),
-            UiCommand::RemoveContact(account) => self.stack.contacts.ask_remove(account),
-            UiCommand::ConfirmRemoveContact => self.stack.contacts.confirm_remove(),
-            UiCommand::CancelRemoveContact => self.stack.contacts.cancel_remove(),
-            UiCommand::CloseAgents => {
-                self.stack.agents_open = false;
-                self.stack.agent_created = None;
-            }
             UiCommand::CreateAgent(name) => {
                 if self.stack.organization.is_some() && !name.trim().is_empty() {
                     self.begin_organization_request(OrganizationOperation::CreateAgent(name));
@@ -4498,11 +4523,6 @@ impl HostCore {
                     self.stack.leave_answers = Some(answers);
                     self.stack.leave_refused = None;
                 }
-            }
-            UiCommand::CancelLeave => {
-                self.stack.leaving = None;
-                self.stack.leave_answers = None;
-                self.stack.leave_refused = None;
             }
             UiCommand::Debug(command) => debug::command(command),
             UiCommand::ShowPanel(panel) => self.show_panel(panel),
@@ -4534,9 +4554,6 @@ impl HostCore {
                     Self::paired(),
                 );
             }
-            UiCommand::CancelPairing => self.stack.keys.cancel_pairing(),
-            UiCommand::NewRecoveryPhrase => self.stack.keys.replace_recovery(),
-            UiCommand::CancelRecovery => self.stack.keys.cancel_replacing(),
             UiCommand::ApprovePairing(from, code) => {
                 self.stack.pairing_refused.remove(&from);
                 let (answers, post) = desk().mailbox(move |core: &mut HostCore, approved| {
@@ -4545,11 +4562,42 @@ impl HostCore {
                 be_host_stack::approve_pairing(from, code, move |approved| post.send(approved));
                 self.stack.pairing_answers.insert(from, answers);
             }
-            UiCommand::DismissPairing(from) => {
-                self.stack.pairing_refused.remove(&from);
-                self.stack.pairing_answers.remove(&from);
-                be_host_stack::dismiss_pairing(from);
-            }
+            command @ (UiCommand::OpenAddAccount
+            | UiCommand::CheckLoginNow
+            | UiCommand::CloseAddAccount
+            | UiCommand::CancelJoin
+            | UiCommand::CancelRemoveAccount
+            | UiCommand::InviteMember
+            | UiCommand::OpenInvitations
+            | UiCommand::CloseInvitations
+            | UiCommand::RevokeInvitation(_)
+            | UiCommand::CloseInvite
+            | UiCommand::OpenContacts
+            | UiCommand::OpenMembers
+            | UiCommand::CloseMembers
+            | UiCommand::SetMemberRole(..)
+            | UiCommand::RemoveMember(_)
+            | UiCommand::ConfirmRemoveMember
+            | UiCommand::CancelRemoveMember
+            | UiCommand::CloseContacts
+            | UiCommand::NewContactLink
+            | UiCommand::OpenContactLink(_)
+            | UiCommand::AcceptContact
+            | UiCommand::DeclineContact
+            | UiCommand::OpenShareLinks
+            | UiCommand::CloseShareLinks
+            | UiCommand::OpenShareLink(_)
+            | UiCommand::AcceptShareLink
+            | UiCommand::DeclineShareLink
+            | UiCommand::RemoveContact(_)
+            | UiCommand::ConfirmRemoveContact
+            | UiCommand::CancelRemoveContact
+            | UiCommand::CloseAgents
+            | UiCommand::CancelLeave
+            | UiCommand::CancelPairing
+            | UiCommand::NewRecoveryPhrase
+            | UiCommand::CancelRecovery
+            | UiCommand::DismissPairing(_)) => self.stack.command(command),
         }
     }
 
