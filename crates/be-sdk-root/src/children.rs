@@ -205,6 +205,10 @@ pub struct Children {
     /// Each editor's latest ask, by the child it names, until the child takes the keyboard or
     /// the ask ends (`keyboard`).
     asks: Vec<Ask>,
+    /// The last ask acted on at this level, and the layer it moved the keyboard into: it stands
+    /// again if that layer goes before the next frame with the keyboard in it, which goes
+    /// nowhere (`keyboard_at`).
+    given: Option<(Ask, LayerId)>,
     /// The bodies of joined docks' tabs its editors place that the docks do not show yet, by
     /// placer and id: an ask naming one waits until they do.
     unresolved_bodies: Vec<(EditorInstanceId, ChildId)>,
@@ -2393,6 +2397,21 @@ impl Children {
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
         let mut moved = None;
+        // A child shows its content in another layer once it lays out anew (a text whose dock
+        // joined its placer's moves it from its main view to its tab's body): the keyboard it
+        // was given went with the layer that went, so the ask stands again, for the layer that
+        // shows the child now, unless the editor asked anew meanwhile.
+        if let Some((ask, layer)) = self.given
+            && focused != Some(layer)
+        {
+            self.given = None;
+            if focused.is_none()
+                && !drawn(layer)
+                && !self.asks.iter().any(|held| held.editor == ask.editor)
+            {
+                self.asks.push(ask);
+            }
+        }
         for mut ask in std::mem::take(&mut self.asks) {
             let new = std::mem::replace(&mut ask.new, false);
             if focused.is_some_and(|focused| !self.within(ask.editor, focused)) {
@@ -2457,7 +2476,10 @@ impl Children {
                 .filter(|layer| child.up && drawn(*layer))
             {
                 Some(layer) => {
-                    moved = moved.or(Some(KeyboardMove::Into(layer)));
+                    if moved.is_none() {
+                        moved = Some(KeyboardMove::Into(layer));
+                        self.given = Some((ask, layer));
+                    }
                     continue;
                 }
                 None => self.asks.push(ask),
