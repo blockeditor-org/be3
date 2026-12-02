@@ -390,10 +390,13 @@ impl Root {
         // The views the session's editor and its children anchored outside their groups, over
         // everything they place (`anchored-placement`).
         children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers);
-        // The editors that present, over all of it, filling the window
-        // (`be_sdk_root::presented_layers`), as be-host's own UI shows a presentation.
-        layers.extend(be_sdk_root::presented_layers());
-        layers
+        // The editors that present fill the window in its place
+        // (`be_sdk_root::presented_layers`), as be-host's own UI shows a presentation: what they
+        // cover is left out of the frame, so a presentation draws none of the workspace under it.
+        match be_sdk_root::presented_layers() {
+            presented if presented.is_empty() => layers,
+            presented => presented,
+        }
     }
 
     /// The app showing the session's editor, by its handle, and the editor, while it runs.

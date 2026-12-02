@@ -16,6 +16,11 @@ fn a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck() {
     }
     host.click("#presentation.present");
     host.wait("#presentation.playback");
+    host.gone("Pane \"Files\"");
+    assert!(
+        !host.shown("#workspace.files"),
+        "a presentation leaves the workspace under it out of the frame"
+    );
     assert!(
         !host.shown("#infinite-canvas.dock"),
         "a presented slide shows no tools"
