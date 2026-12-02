@@ -151,7 +151,7 @@ by a *remapper*: a WebAssembly module an app ships as data, given a config the a
   runs `be-lib-remap`'s engine and text reader (`be_lib_remap::text`, key names in
   `be_lib_remap::names`). Rules can be scoped to a window by executable, program id or title.
 - **The protocol.** A module is a pure guest (guides/app_libraries.md, Pure guests): each frame it
-  is sent is a bincode `be_lib_remap::protocol` request, answered with one frame.
+  is sent is a `be_lib_remap::protocol` request in be-wasm-schema's format, answered with one frame.
   `be-host-remap-host` runs it in the sandbox (`be_wasm_host::sandbox`), on a thread and isolate
   of its own with a memory cap. It sends `Start` when the remaps should run and never waits for
   its answer: input passes through as it is until it comes (`Remapper::poll`, which the instance's

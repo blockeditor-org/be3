@@ -223,7 +223,7 @@ became permanent at the first freeze is done, the rest is below.
    Cap'n Proto do) stays possible later, since the format is ours; compression wins size back
    (plans/deferred/compression.md). The GPU is not in this plan: it is wasi:webgpu in the
    canonical ABI (plans/be3_gpu_is_wasi_webgpu.md, plans/a_component_model_boundary.md).
-6. **The rest.** bincode (be-lib-remap, tabletop) and remaining postcard. JSON for files people
+6. **The rest.** bincode (tabletop) and remaining postcard. JSON for files people
    edit and tools' output stays.
 7. **Transport.** Encode straight into a guest's memory (through `cabi_realloc`, sized by
    `encoded_len`), decode borrowed in the guest, and forward payloads unopened at hops that only

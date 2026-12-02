@@ -102,9 +102,20 @@ fn hostile(handle: &str) -> Remaps {
 }
 
 /// Remaps written by hand: `handle` answers each request, counted in `$calls` (`Start` is the
-/// first), with an `i64` holding where its reply is in memory and how long it is: an empty reply at
-/// 64, ten bytes long, and one pressing X at 128, twenty. They are not started yet.
+/// first), with an `i64` holding where its reply is in memory and how long it is: `$EMPTY` stands
+/// for an empty reply, and `$PRESS_X` for one pressing X. They are not started yet.
 fn hostile_within(handle: &str, limits: Limits) -> Remaps {
+    let empty = encode(&Reply::default());
+    let press_x = encode(&Reply {
+        outputs: vec![press("X")],
+        ..Reply::default()
+    });
+    let at = |address: u64, reply: &[u8]| format!("(i64.const {})", address << 32 | reply.len() as u64);
+    let handle = handle
+        .replace("$EMPTY", &at(64, &empty))
+        .replace("$PRESS_X", &at(128, &press_x));
+    let data = |reply: &[u8]| reply.iter().map(|byte| format!("\\{byte:02x}")).collect::<String>();
+    let (empty, press_x) = (data(&empty), data(&press_x));
     let module = format!(
         r#"
         (module
@@ -112,8 +123,8 @@ fn hostile_within(handle: &str, limits: Limits) -> Remaps {
             (import "be3_host" "host_receive" (func $receive (param i32 i32) (result i64)))
             (memory (export "memory") 1)
             (global $calls (mut i32) (i32.const 0))
-            (data (i32.const 64) "\00\00\00\00\00\00\00\00\00\00")
-            (data (i32.const 128) "\01\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\2d\00\00\00")
+            (data (i32.const 64) "{empty}")
+            (data (i32.const 128) "{press_x}")
             (func (export "app_start"))
             (func (export "app_shutdown"))
             (func (export "app_step") (local $answer i64)
