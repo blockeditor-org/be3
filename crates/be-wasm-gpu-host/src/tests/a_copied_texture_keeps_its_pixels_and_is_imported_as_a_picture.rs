@@ -74,7 +74,13 @@ fn a_copied_texture_keeps_its_pixels_and_is_imported_as_a_picture() {
         view_formats: &[],
     });
     filled(&gpu, &surface, [10, 20, 30, 255]);
-    let picture = copy_texture(&gpu.device, &gpu.queue, &surface);
+    let picture = copy_texture(&gpu.device, &gpu.queue, &surface, (4, 4));
+    let painted = copy_texture(&gpu.device, &gpu.queue, &surface, (3, 2));
+    assert_eq!(
+        (painted.width(), painted.height()),
+        (3, 2),
+        "a picture holds only what was painted, at the surface's top left"
+    );
     filled(&gpu, &surface, [200, 0, 0, 255]);
     assert_eq!(picture.format(), wgpu::TextureFormat::Bgra8Unorm);
     assert_eq!(picture.size(), SIZE);

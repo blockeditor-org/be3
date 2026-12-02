@@ -259,10 +259,11 @@ impl Server {
         image: u64,
     ) -> Option<[u32; 2]> {
         let (device, queue) = self.display.as_ref()?;
-        let shown = &self.surface(from, surface)?.texture;
+        let shown = self.surface(from, surface)?;
         let target = self.instances.get(&to)?.instance.as_ref().ok()?;
-        let size = shown.size();
-        let copy = be_wasm_host::copy_texture(device, queue, shown);
+        // What the surface painted, at its texture's top left: the texture may be larger.
+        let copy = be_wasm_host::copy_texture(device, queue, &shown.texture, shown.size);
+        let size = copy.size();
         target.offer(image, copy);
         Some([size.width, size.height])
     }
