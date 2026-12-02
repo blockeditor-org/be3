@@ -20,9 +20,9 @@ wasi_program_module(
 
 # The page's module through wasm-bindgen, with the shims, and what the root's
 # child needs in its worker: the echo guest and be-wasm-capabilities-testing
-# as staged apps with the base libraries they link, and be-host's worker.js,
+# as staged apps with the base library they link, and be-host's worker.js,
+# which links them through app.js against the gpu shim, which opens no device
 # for them.
-# against the gpu shim, which opens no device for it.
 program(
     name = "web",
     bindgen = [":web-module", "//crates/be-wasm-gpu-shim:module"],
