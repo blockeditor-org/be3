@@ -1805,9 +1805,8 @@ impl StackState {
 impl HostCore {
     /// The block stack's state's `resume_organization`, with what it asks of the host done.
     fn resume_organization(&mut self) {
-        let done = self.stack.resume_organization();
+        self.stack.resume_organization();
         self.hear_stack();
-        done
     }
 
     /// Does what the block stack's state asked of the host since it was last heard.
@@ -2513,17 +2512,8 @@ impl HostCore {
 
     /// Lets go of what the host held for the account signed in before another was.
     fn account_switched(&mut self) {
-        self.focus_reports.clear();
-        self.artifact_watches.clear();
-        be_host_stack::stop();
-        self.block_types.clear();
-        self.registry = Rc::new(EditorRegistry::new());
-        self.editors.reset(Rc::clone(&self.registry));
-        self.watched_artifacts.clear();
-        self.dynamic_artifact_sessions.clear();
-        self.dynamic_artifact_errors.clear();
-        self.dynamic_artifact_settings.clear();
-        self.dynamic_artifact_settings_open = None;
+        // What it held for the organization open goes, as when another opens.
+        self.organization_opened();
         self.pending_transfers.clear();
         self.pending_reorders.clear();
         self.about_open = false;
@@ -2531,13 +2521,6 @@ impl HostCore {
         self.discarding_unsent = None;
         self.pending_destructive_action = None;
         self.allow_close = false;
-        self.root_settings = RootSettings::new(self.root_settings.shell());
-        offline_choice::forget();
-        be_host_stack::unread::forget();
-        self.choosing_session = false;
-        self.shell = None;
-        self.input.set_layers(Default::default());
-        self.display.set_layers(Default::default());
     }
 
     fn close_requested(&mut self) -> bool {
@@ -4947,16 +4930,21 @@ impl HostCore {
     fn delete_client_database(&mut self) {
         let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
         let _ = std::mem::replace(&mut self.stack.store, AccountStore::placeholder());
+        // Each is deleted whether or not the other could be; the host starts again either way,
+        // on what is left.
+        let mut failed = Vec::new();
         for file in [host_state::HOST_STATE_FILE, host_state::ACCOUNTS_FILE] {
             let path = self.data_dir.join(file);
             if let Err(error) = std::fs::remove_file(&path)
                 && error.kind() != io::ErrorKind::NotFound
             {
-                self.error = Some(format!("failed to delete {}: {error}", path.display()));
-                return;
+                failed.push(format!("failed to delete {}: {error}", path.display()));
             }
         }
         self.restart();
+        if !failed.is_empty() {
+            self.error = Some(failed.join("; "));
+        }
     }
 }
 
