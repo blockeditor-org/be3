@@ -296,7 +296,7 @@ fn fail(editor: &Weak<Editor>, why: String, wake: &std::rc::Rc<dyn Fn()>) {
     wake();
 }
 
-fn queue(editor: &Weak<Editor>, stale: Option<u64>, app: EditorApp, source: Vec<u8>) -> Thumb {
+pub(super) fn queue(editor: &Weak<Editor>, stale: Option<u64>, app: EditorApp, source: Vec<u8>) -> Thumb {
     RENDERS.with_borrow_mut(|renders| renders.queued.push_back(editor.clone()));
     Thumb::Queued {
         stale,
@@ -308,41 +308,7 @@ fn queue(editor: &Weak<Editor>, stale: Option<u64>, app: EditorApp, source: Vec<
 /// Starts the renders queued while fewer than `RENDERS_AT_ONCE` run, skipping those whose place
 /// went (their editor is gone) or that no longer wait.
 pub(super) fn pump(spawning: &Spawning, now: Duration) {
-    loop {
-        let next = RENDERS.with_borrow_mut(|renders| {
-            if renders.running >= RENDERS_AT_ONCE {
-                return None;
-            }
-            while let Some(queued) = renders.queued.pop_front() {
-                let Some(editor) = queued.upgrade() else {
-                    continue;
-                };
-                if matches!(&*editor.thumbnail.borrow(), Thumb::Queued { .. }) {
-                    renders.running += 1;
-                    return Some(editor);
-                }
-            }
-            None
-        });
-        let Some(editor) = next else {
-            return;
-        };
-        let Thumb::Queued {
-            stale,
-            editor: app,
-            source,
-        } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
-        else {
-            continue;
-        };
-        *editor.thumbnail.borrow_mut() = Thumb::Rendering {
-            started: now,
-            stale,
-            app: app.app.clone(),
-            source,
-            keeping: false,
-            _slot: Slot,
-        };
+    while let Some((editor, app)) = start_next(now) {
         let weak = std::rc::Rc::downgrade(&editor);
         let shown = editor.shown.clone();
         let with = SpawnWith {
@@ -367,6 +333,61 @@ pub(super) fn pump(spawning: &Spawning, now: Duration) {
     }
 }
 
+/// Starts the next render queued, at the frame clock's `now`, if fewer than `RENDERS_AT_ONCE`
+/// run: its editor, now `Thumb::Rendering`, and the app to open it in.
+pub(super) fn start_next(now: Duration) -> Option<(std::rc::Rc<Editor>, EditorApp)> {
+    let editor = RENDERS.with_borrow_mut(|renders| {
+        if renders.running >= RENDERS_AT_ONCE {
+            return None;
+        }
+        while let Some(queued) = renders.queued.pop_front() {
+            let Some(editor) = queued.upgrade() else {
+                continue;
+            };
+            if matches!(&*editor.thumbnail.borrow(), Thumb::Queued { .. }) {
+                renders.running += 1;
+                return Some(editor);
+            }
+        }
+        None
+    })?;
+    let Thumb::Queued {
+        stale,
+        editor: app,
+        source,
+    } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
+    else {
+        unreachable!("only a queued thumbnail is started");
+    };
+    *editor.thumbnail.borrow_mut() = Thumb::Rendering {
+        started: now,
+        stale,
+        app: app.app.clone(),
+        source,
+        keeping: false,
+        _slot: Slot,
+    };
+    Some((editor, app))
+}
+
+/// Gives up `editor`'s render if it has run past `RENDER_TIMEOUT` by the frame clock's `now`
+/// with no keep under way. Answers whether it did.
+pub(super) fn gave_up(editor: &Editor, now: Duration) -> bool {
+    let overdue = match &*editor.thumbnail.borrow() {
+        Thumb::Rendering {
+            started,
+            stale,
+            keeping: false,
+            ..
+        } => (now.saturating_sub(*started) > RENDER_TIMEOUT).then_some(*stale),
+        _ => None,
+    };
+    if let Some(stale) = overdue {
+        *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept: None };
+    }
+    overdue.is_some()
+}
+
 /// Moves `child`'s render on, in a settle: keeps a frame of its preview with nothing left to
 /// load, gives up past `RENDER_TIMEOUT`, and once it ended closes its editor and asks for the
 /// kept thumbnail again.
@@ -389,61 +410,45 @@ pub(super) fn step(
         go_live(child, spawning, now);
         return;
     }
-    let rendered = match &mut *editor.thumbnail.borrow_mut() {
-        Thumb::Rendering {
-            started,
+    if !gave_up(editor, now)
+        && let Thumb::Rendering {
             stale,
             app,
             source,
-            keeping,
+            keeping: keeping @ false,
             ..
-        } => {
-            if *keeping {
-                return;
-            }
-            if now.saturating_sub(*started) > RENDER_TIMEOUT {
-                Some(Thumb::Rendered {
-                    stale: *stale,
-                    kept: None,
-                })
-            } else {
-                if let (Some((embedded, opened)), Shown::Block(block)) =
-                    (child.hosted(), &child.shown)
-                {
-                    let screen = preview_screen_of(opened);
-                    // A frame of the size it was asked for, with nothing left to load: not one
-                    // painted before it was asked for the thumbnail's size.
-                    let asked = child.editor.preview.borrow().as_ref().map(|request| {
-                        (request.metrics.pixel_width, request.metrics.pixel_height)
-                    });
-                    if let Some((surface, _)) = embedded.presented(screen)
-                        && asked.is_some()
-                        && embedded.painted_size(screen) == asked
-                        && !embedded.loading(screen)
-                    {
-                        *keeping = true;
-                        keep(
-                            std::rc::Rc::downgrade(editor),
-                            Keep {
-                                placer,
-                                instance: embedded.instance(),
-                                surface,
-                                block: block.block,
-                                app: app.clone(),
-                                source: source.clone(),
-                            },
-                            *stale,
-                            std::rc::Rc::clone(&spawning.wake),
-                        );
-                    }
-                }
-                None
-            }
+        } = &mut *editor.thumbnail.borrow_mut()
+        && let (Some((embedded, opened)), Shown::Block(block)) = (child.hosted(), &child.shown)
+    {
+        let screen = preview_screen_of(opened);
+        // A frame of the size it was asked for, with nothing left to load: not one painted
+        // before it was asked for the thumbnail's size.
+        let asked = child
+            .editor
+            .preview
+            .borrow()
+            .as_ref()
+            .map(|request| (request.metrics.pixel_width, request.metrics.pixel_height));
+        if let Some((surface, _)) = embedded.presented(screen)
+            && asked.is_some()
+            && embedded.painted_size(screen) == asked
+            && !embedded.loading(screen)
+        {
+            *keeping = true;
+            keep(
+                std::rc::Rc::downgrade(editor),
+                Keep {
+                    placer,
+                    instance: embedded.instance(),
+                    surface,
+                    block: block.block,
+                    app: app.clone(),
+                    source: source.clone(),
+                },
+                *stale,
+                std::rc::Rc::clone(&spawning.wake),
+            );
         }
-        _ => None,
-    };
-    if let Some(rendered) = rendered {
-        *editor.thumbnail.borrow_mut() = rendered;
     }
     if !matches!(&*editor.thumbnail.borrow(), Thumb::Rendered { .. }) {
         return;
