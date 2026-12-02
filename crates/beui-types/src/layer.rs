@@ -64,7 +64,10 @@ impl LayerLevel {
 
 /// What a core reports to its document's layer listener (`set_layer_listener`): a fact, never
 /// a decision. A core reports Escape here only while the focus is in no open layer (each
-/// layer hears its own); back always comes here. The listener says whether it took it.
+/// layer hears its own); back always comes here. The listener says whether it took it. For
+/// Escape that decides whether the key goes on (to the window's listeners natively, to the
+/// page on the web); for back it is ignored, since whether back is taken has to be known
+/// before it happens (`set_wants_back`).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum LayerReport {
     Escape,
