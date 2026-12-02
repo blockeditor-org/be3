@@ -118,6 +118,32 @@ write_package_value("be3.cargo", {
             "test_deps": [],
             "test_features": [],
         },
+        "wasi-html": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                "//third-party/rust:proc-macro2-1.0.106",
+                "//third-party/rust:quote-1.0.45",
+                "//third-party/rust:syn-2.0.117",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
+        "wasm32-bindgen": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                "//third-party/rust:proc-macro2-1.0.106",
+                "//third-party/rust:quote-1.0.45",
+                "//third-party/rust:syn-2.0.117",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "windows-arm64": {
             "binaries": {},
             "deps": [
