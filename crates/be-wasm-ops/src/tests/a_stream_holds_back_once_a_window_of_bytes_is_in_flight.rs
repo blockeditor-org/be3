@@ -7,7 +7,7 @@ fn a_stream_holds_back_once_a_window_of_bytes_is_in_flight() {
     let op = guest.start(None, method_id("test#items"), encode(&()));
     deliver(&mut guest, &mut host);
     events(&mut host);
-    let producer = Producer::<Vec<u8>>::new(op);
+    let producer = Producer::<Vec<u8>, wire::Plain>::new(op);
     let large = vec![7; STREAM_WINDOW_BYTES as usize / 3 + 1];
     for _ in 0..3 {
         producer.send(&mut host, &large).unwrap();

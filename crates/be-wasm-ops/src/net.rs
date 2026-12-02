@@ -200,7 +200,7 @@ impl<T, S: Decode<T>> Stream<T, S> {
         match self.caller.poll_op(self.op, context) {
             Poll::Pending => Poll::Pending,
             Poll::Ready(Arrival::Done(outcome)) => {
-                self.ended = Some(outcome.decode::<()>());
+                self.ended = Some(outcome.decode_as::<Plain, ()>());
                 Poll::Ready(None)
             }
             Poll::Ready(Arrival::Item(item)) => {
@@ -312,7 +312,7 @@ impl Future for Closed<'_> {
                 Poll::Pending => return Poll::Pending,
                 Poll::Ready(Arrival::Item(_)) => continue,
                 Poll::Ready(Arrival::Done(outcome)) => {
-                    resource.ended = Some(outcome.decode::<()>());
+                    resource.ended = Some(outcome.decode_as::<Plain, ()>());
                 }
             }
         }

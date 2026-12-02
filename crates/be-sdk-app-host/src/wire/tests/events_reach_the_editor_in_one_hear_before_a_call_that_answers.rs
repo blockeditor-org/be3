@@ -66,7 +66,7 @@ fn events_reach_the_editor_in_one_hear_before_a_call_that_answers() {
                 instance: Rc::new(()),
                 on_drop: Box::new(|| Box::pin(async {})),
             },
-            Some(_) => Serve::Done(Outcome::returned(&())),
+            Some(_) => Serve::Done(Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&())),
         }
     }));
     let mut wire = Wire::default();

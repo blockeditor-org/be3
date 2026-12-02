@@ -787,7 +787,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                 }
 
                 pub fn end(self, connection: &mut ::be_wasm_ops::Connection) {
-                    connection.complete(self.0, ::be_wasm_ops::Outcome::returned(&()));
+                    connection.complete(self.0, ::be_wasm_ops::Outcome::returned_as::<::be_wasm_ops::wire::Schema, _>(&()));
                 }
             }
         }

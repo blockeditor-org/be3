@@ -9,7 +9,7 @@ use be_block_client::{ClientError, Clock, Peer};
 use be_block_store::ObjectStore;
 use be_lib_failure_budget::{Failed, FailureBudget};
 
-use be_sdk_type_api::ops::wire::{self, Decode};
+use be_sdk_type_api::ops::wire::Decode;
 use be_sdk_type_api::ByteRange;
 use be_sdk_type_api::Change;
 use be_sdk_type_api::ClientId;
@@ -30,12 +30,9 @@ use be_sdk_type_api::ops::Incoming;
 use be_sdk_type_api::ops::OpError;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
-use be_sdk_type_api::ops::Outlets;
-/// A call's answer, which travels as be-sdk-type-api's protocol encodes it.
-type Reply<T, S = be_sdk_type_api::ops::wire::Schema> = be_sdk_type_api::ops::Reply<T, S>;
+use be_sdk_type_api::Outlets;
+use be_sdk_type_api::{Reply, Ticket};
 use be_sdk_type_api::ops::Side;
-/// An answer awaited, which travels as be-sdk-type-api's protocol encodes it.
-type Ticket<T, S = be_sdk_type_api::ops::wire::Schema> = be_sdk_type_api::ops::Ticket<T, S>;
 use be_wasm_guest_abi::Guest;
 use be_wasm_guest_host::{Channel, InProcess, Wake, Worker};
 use tokio::sync::Notify;
@@ -232,7 +229,7 @@ struct Module {
     worker: Option<Worker<Boxed>>,
     connection: Connection,
     tag: SessionTag,
-    clock: Outlets<(), wire::Schema>,
+    clock: Outlets<()>,
     ticked: Option<u64>,
     sleeping: Option<(u64, Reply<()>)>,
     /// When the module's soonest timer that keeps a block in step comes due (`in-step-at`).
@@ -1011,10 +1008,10 @@ impl Modules {
     pub async fn ask_all<T, E: Decode<T>>(
         &mut self,
         module: usize,
-        calls: Vec<impl FnOnce(&mut Connection) -> Ticket<T, E>>,
+        calls: Vec<impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>>,
     ) -> Vec<Result<T, OpError>> {
         let generation = self.modules[module].generation;
-        let tickets: Vec<Ticket<T, E>> = match self.call(module, |connection| {
+        let tickets: Vec<be_sdk_type_api::ops::Ticket<T, E>> = match self.call(module, |connection| {
             calls
                 .into_iter()
                 .map(|call| call(connection))
@@ -1057,7 +1054,7 @@ impl Modules {
     pub async fn ask<T, E: Decode<T>>(
         &mut self,
         module: usize,
-        call: impl FnOnce(&mut Connection) -> Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
     ) -> Result<T, OpError> {
         self.ask_all(module, vec![call])
             .await
@@ -1072,7 +1069,7 @@ impl Modules {
         module: usize,
         peer: &Peer<S>,
         scope: &mut Scope,
-        call: impl FnOnce(&mut Connection) -> Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
     ) -> Result<T, OpError> {
         let generation = self.modules[module].generation;
         let Some(ticket) = self.call(module, call) else {
@@ -1155,7 +1152,7 @@ impl Modules {
     async fn ask_type<T, E: Decode<Result<T, Failure>>>(
         &mut self,
         content_type: Uuid,
-        call: impl FnOnce(&mut Connection) -> Ticket<Result<T, Failure>, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<Result<T, Failure>, E>,
     ) -> Result<T, String> {
         let Some(module) = self.module_of(content_type) else {
             return Err(unknown(content_type));

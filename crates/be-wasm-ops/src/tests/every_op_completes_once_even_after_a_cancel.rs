@@ -15,7 +15,7 @@ fn every_op_completes_once_even_after_a_cancel() {
     host.cancel(op);
     deliver(&mut host, &mut guest);
     assert_eq!(events(&mut guest), vec![Incoming::Canceled { op }]);
-    guest.complete(op, Outcome::returned(&7u32));
+    guest.complete(op, Outcome::returned_as::<wire::Plain, _>(&7u32));
     guest.complete(op, Outcome::Err(OpError::Canceled));
     deliver(&mut guest, &mut host);
     let completed = events(&mut host);
@@ -23,7 +23,7 @@ fn every_op_completes_once_even_after_a_cancel() {
         completed,
         vec![Incoming::Completed {
             op,
-            outcome: Outcome::returned(&7u32),
+            outcome: Outcome::returned_as::<wire::Plain, _>(&7u32),
         }]
     );
     assert!(!host.is_pending(op));

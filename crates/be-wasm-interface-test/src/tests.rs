@@ -21,7 +21,7 @@ fn guest_running(
         if let Some(task) = task.borrow_mut().take() {
             task();
         }
-        guest::Serve::Done(Outcome::returned(&()))
+        guest::Serve::Done(Outcome::returned_as::<be_wasm_ops::wire::Schema, _>(&()))
     }));
     let mut host = Connection::new(Side::Host);
     host.start(None, be_wasm_ops::method_id("test#run"), be_wasm_ops::encode(&()));

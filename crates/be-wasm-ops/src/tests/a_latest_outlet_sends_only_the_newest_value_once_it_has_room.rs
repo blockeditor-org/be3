@@ -8,7 +8,7 @@ fn a_latest_outlet_sends_only_the_newest_value_once_it_has_room() {
     deliver(&mut guest, &mut host);
     events(&mut host);
     let mut clock = Outlets::default();
-    clock.insert(Producer::<u64>::new(op), (), Backlog::Latest);
+    clock.insert(Producer::<u64, wire::Plain>::new(op), (), Backlog::Latest);
     let behind = u64::from(STREAM_WINDOW) + 5;
     for now in 0..behind {
         clock.send(&mut host, &now, |_| true).unwrap();

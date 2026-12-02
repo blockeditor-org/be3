@@ -9,8 +9,8 @@ fn a_settled_waited_on_an_instance_the_guest_drops_is_canceled() {
     let mut served = stopped_served(Vec::new(), false);
     // Still running as far as `poll` knows: it is not polled here.
     served.settling = vec![
-        (5, Box::new(|_: &()| (5, Outcome::returned(&())))),
-        (6, Box::new(|_: &()| (6, Outcome::returned(&())))),
+        (5, Box::new(|_: &()| (5, Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(&())))),
+        (6, Box::new(|_: &()| (6, Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(&())))),
     ];
     server.instances.insert(1, served);
     assert!(server.serves(5) && server.serves(6));

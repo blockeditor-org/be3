@@ -26,7 +26,7 @@ fn a_call_dropped_at_once_still_reaches_the_host_which_applies_it() {
         host.is_serving(noted.op),
         "the call took effect when it was made, so the host still answers it"
     );
-    host.complete(noted.op, Outcome::returned(&()));
+    host.complete(noted.op, Outcome::returned_as::<wire::Plain, _>(&()));
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     assert!(outbound.is_empty(), "the guest ignores the late answer");
 }

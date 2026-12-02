@@ -49,11 +49,11 @@ impl Guest for Talker {
                     reads: None,
                 }];
                 self.connection
-                    .complete(started.op, Outcome::returned_as::<be_sdk_type_api::ops::wire::Schema, _>(&types));
+                    .complete(started.op, Outcome::returned_as::<be_sdk_type_api::Wire, _>(&types));
                 let _ = self.connection.start(
                     None,
                     be_sdk_type_api::host::__args::HOST_ERROR,
-                    be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::ops::wire::Schema, _>(&be_sdk_type_api::host::__args::HostErrorArgs {
+                    be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(&be_sdk_type_api::host::__args::HostErrorArgs {
                         message: "said while the host waited".to_owned(),
                     }),
                 );

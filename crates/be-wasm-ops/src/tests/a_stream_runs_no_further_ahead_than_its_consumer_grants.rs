@@ -17,7 +17,7 @@ fn a_stream_runs_no_further_ahead_than_its_consumer_grants() {
     let op = guest.start(None, method_id("test#items"), encode(&()));
     deliver(&mut guest, &mut host);
     events(&mut host);
-    let producer = Producer::<u32>::new(op);
+    let producer = Producer::<u32, wire::Plain>::new(op);
     let mut sent = 0;
     while producer.send(&mut host, &sent).is_ok() {
         sent += 1;
