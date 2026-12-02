@@ -274,8 +274,8 @@ impl Host for Gpu {
             target.ages.present();
             target.steady = target.steady.saturating_add(1);
             let texture = &target.textures[0].0;
-            settles = target.steady == SETTLED
-                && (texture.width(), texture.height()) != target.canvas;
+            settles =
+                target.steady == SETTLED && (texture.width(), texture.height()) != target.canvas;
         }
         if let Some(target) = self.surfaces.get(&surface) {
             if !target.shown.is_empty() && !self.looking.contains(&surface) {

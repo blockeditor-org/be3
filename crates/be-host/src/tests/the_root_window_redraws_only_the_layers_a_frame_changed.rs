@@ -81,8 +81,12 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         zoomed.transform.yy = 3.0;
         vec![(zoomed, serials)]
     };
-    let damage = changed_area(&zoomed((7, 6, None)), &zoomed((8, 7, Some(vec![caret]))), change)
-        .expect("the same layers");
+    let damage = changed_area(
+        &zoomed((7, 6, None)),
+        &zoomed((8, 7, Some(vec![caret]))),
+        change,
+    )
+    .expect("the same layers");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(896.0, 116.0), pos2(910.0, 172.0)),
