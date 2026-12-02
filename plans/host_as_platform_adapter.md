@@ -2834,13 +2834,15 @@ Each step lands on its own.
                  first frame recorded was blank. Under the root:
                  `moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app`,
                  `on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`.
-                 Left: `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`
-                 reaches the opened text a frame sooner under the root, and its caret, though the
-                 text has the keyboard, is off in every recorded frame and in the settled one: the
-                 caret blinks under the root (off as the text takes the keyboard, on 600 ms of
-                 the clock later), where be-host's own UI shows it at once, so the blink's start
-                 is the lead (the frame clock the root hands its apps). It stays on be-host's own
-                 UI until that is fixed. `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
+                 `on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`
+                 passes under the root too, reaching the opened text a frame sooner than be-host's
+                 own UI. Its caret was off in every recorded frame: a placed window keeps its
+                 focus, and the text's carets, while it is without the keyboard, so the blink
+                 went on from when the caret last moved, where be-host's own UI built the text
+                 anew. A window given the keyboard starts the blink of the carets in it again
+                 (`Document::restart_carets_within`;
+                 `a_placed_window_given_the_keyboard_again_shows_its_caret_at_once`). Left:
+                 `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`
                  holds the text app now, but the keyboard its Ctrl+Shift+Tab hands One's view
                  before the held app has opened a window for it stays on the workspace's pane
                  (`Pane "Text" focused`) once the app catches up, where be-host passes it on to

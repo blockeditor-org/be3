@@ -1322,6 +1322,32 @@ impl Document {
         }
     }
 
+    /// Starts the blink of every caret within `root` again, shown, as when it last moved: a
+    /// window given the keyboard again shows its caret at once, though the caret stayed where
+    /// it was while the window was without it (a placed window keeps its focus as it loses the
+    /// keyboard).
+    pub(crate) fn restart_carets_within(&mut self, root: NodeId) {
+        let now = self.now();
+        let mut held = vec![root];
+        while let Some(id) = held.pop() {
+            if !self.arena.contains(id) {
+                continue;
+            }
+            let element = self.arena.get(id);
+            held.extend(element.children());
+            let blinks = match element.as_any().downcast_ref::<TextNode>() {
+                Some(text) if !text.carets.is_empty() => {
+                    text.since.set(now);
+                    true
+                }
+                _ => false,
+            };
+            if blinks {
+                self.arena.repaint_node(id);
+            }
+        }
+    }
+
     pub fn set_text_carets(&mut self, text: NodeOf<TextNode>, carets: Vec<TextCaret>) {
         if self.arena.get_as::<TextNode>(text).carets == carets {
             return;

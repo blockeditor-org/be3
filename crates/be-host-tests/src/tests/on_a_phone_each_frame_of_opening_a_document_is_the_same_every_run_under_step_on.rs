@@ -9,13 +9,7 @@ const FRAMES: usize = 5;
 /// frames; without it about a run in five records others (guides/running/drive.md, The clock).
 #[test]
 fn on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on() {
-    // be-host's own UI until a text opened from the files on a phone takes the caret under the
-    // root (plans/host_as_platform_adapter.md, the keyboard group's Left): its frames come in
-    // the same order there, the caret missing.
-    let mut host = HostTest::start(Options {
-        own_ui: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     host.run(&["resize", "390x844"]);
     host.click("#dock.back");
