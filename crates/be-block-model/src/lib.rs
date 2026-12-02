@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 mod byte_string;
 mod carry;
+mod diff;
 mod field;
 mod grid;
 mod history;
