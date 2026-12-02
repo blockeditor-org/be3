@@ -1,6 +1,7 @@
 use super::*;
 use crate::primitives::{KeepAlive, Kept};
-use crate::{Window, WindowHandle, WindowId};
+use crate::unstyled::Window;
+use crate::{WindowHandle, WindowId};
 
 #[test]
 fn a_window_whose_content_is_kept_needs_no_damage_where_it_painted_once_closed() {

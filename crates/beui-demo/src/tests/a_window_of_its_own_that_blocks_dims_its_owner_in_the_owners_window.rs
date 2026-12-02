@@ -1,5 +1,6 @@
 use super::*;
-use beui::{WindowAnchor, WindowHandle};
+use beui::WindowHandle;
+use beui::unstyled::WindowAnchor;
 
 /// A window of its own that blocks its owner dims the owner in the owner's window, where the
 /// lock screen would also be, and leaves the rest of that window bright.

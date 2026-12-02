@@ -2705,7 +2705,8 @@ use crate::native::Document;
 use crate::primitives::Interactive;
 use crate::styled::{Modal, Scrim};
 use crate::unstyled::Scroll;
-use crate::{WindowAnchor, WindowId, WindowPlacement, WindowRequest};
+use crate::unstyled::WindowAnchor;
+use crate::{WindowId, WindowPlacement, WindowRequest};
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
 

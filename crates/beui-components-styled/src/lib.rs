@@ -101,7 +101,8 @@ pub use beui_view::primitives::{
     ListItem, Offset, Portal, SystemBars, TextChild, TextItem, VirtualList,
 };
 pub use beui_components_unstyled::{Modality, Overlay, use_modal};
-pub use beui_view::window::{Window, WindowHandle, opens_windows, use_window};
+pub use beui_components_unstyled::Window;
+pub use beui_view::window::{WindowHandle, opens_windows, use_window};
 pub use border::Separator;
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use calendar::Calendar;

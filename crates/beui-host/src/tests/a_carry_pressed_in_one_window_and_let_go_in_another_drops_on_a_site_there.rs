@@ -2,7 +2,8 @@ use super::*;
 use crate::WindowId;
 use crate::drag::{self, Carry};
 use crate::unstyled::{place_on, use_drop_site};
-use crate::{Window, WindowHandle};
+use crate::unstyled::Window;
+use crate::WindowHandle;
 
 #[test]
 fn a_carry_pressed_in_one_window_and_let_go_in_another_drops_on_a_site_there() {

@@ -1,7 +1,8 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::{Window, WindowHandle, WindowId};
+use crate::unstyled::Window;
+use crate::{WindowHandle, WindowId};
 
 /// Fingers on two touch displays at once are each their own window's: one finger tapped in
 /// each together is two one-finger taps, not a two-finger tap, while two fingers in one

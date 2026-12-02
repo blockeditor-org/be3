@@ -11,7 +11,8 @@ use beui_view::types::Key;
 use beui_view::types::KeyPhase;
 use beui_view::types::text::Phrase;
 use beui_view::types::{Dismiss, LayerLevel, Rect, Vec2};
-use beui_view::window::{Window, WindowAnchor, WindowHandle, opens_windows};
+use crate::window::{Window, WindowAnchor};
+use beui_view::window::{WindowHandle, opens_windows};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DialogKind {

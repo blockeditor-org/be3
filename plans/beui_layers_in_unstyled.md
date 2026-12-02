@@ -48,8 +48,7 @@ modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds pre
    `OverlaysWithin` move to unstyled. Done: they live in unstyled's `presence.rs`, run by
    `unstyled::Overlay` (which `styled::Overlay` now is); the base `Overlay` shows its content
    exactly while `open` holds. Toasts, `Floating`, the text area's widget popups and the dock's
-   revealed band and fullscreen layer use the unstyled one. A `Window` no longer counts in an
-   `OverlaysWithin` nor provides a presence until it moves to unstyled (step 3).
+   revealed band and fullscreen layer use the unstyled one.
 3. Scrim out of `Overlay`: a base `Backdrop { color, radius }` the caller places in the
    overlay's content marks the overlay's scrim. It is a marker and not an arbitrary subtree
    because the core still lays the scrim over the blocked region, counts it in the layer's covers
@@ -57,8 +56,11 @@ modality, scrim and windows, and `beui-view/src/components/overlay.rs` holds pre
    that paints scrims itself across apps (`Context::hosts_scrims`) a colour and a radius. Modal,
    Dialog, Sheet, Window and the command palette place one from their `scrim` colour until
    plans/beui_unstyled_parts.md step 3 makes it the `DialogBackdrop` part. `window` moves off the
-   base `Overlay` onto a base `WindowLayer`, which only `Window` uses; `Window` moves to unstyled
-   and gets presence, modality and `OverlaysWithin` counting back. `shown_in` stays on the base
+   base `Overlay` onto a base `WindowLayer`, which only `Window` uses; `Window` and
+   `WindowAnchor` move to unstyled and `Window` gets presence, modality and `OverlaysWithin`
+   counting back. `WindowHandle` and `use_window` stay in beui-view with the window mechanisms
+   (`opens_windows`, `placed_windows`, `locked`, `clear_window`): beui-view's action registry, key
+   listeners, `Root` and `use_viewport_size` read the window something is built in. `shown_in` stays on the base
    `Overlay`: Modal, the command palette, the dock dialog and be-sdk-beui's popover draw an
    in-window layer in another window with it.
 4. `Selectable` to unstyled.

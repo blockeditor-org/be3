@@ -1,6 +1,7 @@
 use super::*;
 use crate::primitives::*;
-use crate::{HostPlacement, Window, WindowHandle, WindowId, WindowPlacement, WindowReport};
+use crate::unstyled::Window;
+use crate::{HostPlacement, WindowHandle, WindowId, WindowPlacement, WindowReport};
 
 /// A placed window given the keyboard back while the focus never left it forgets what it kept
 /// when it lost it: once the person blurs it on purpose, the next time the window gets the

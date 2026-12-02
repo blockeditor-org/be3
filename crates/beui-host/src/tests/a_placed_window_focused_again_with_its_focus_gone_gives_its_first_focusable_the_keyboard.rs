@@ -1,7 +1,8 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::{HostPlacement, Window, WindowHandle, WindowId, WindowPlacement, WindowReport};
+use crate::unstyled::Window;
+use crate::{HostPlacement, WindowHandle, WindowId, WindowPlacement, WindowReport};
 
 /// Where the platform opens only the windows it placed (an app's views), a window that loses
 /// the keyboard and whose focused node goes meanwhile (a dock tab's body, built again each time
