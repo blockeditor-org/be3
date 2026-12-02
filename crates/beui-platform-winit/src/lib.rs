@@ -37,7 +37,8 @@ use winit::event::{
     WindowEvent,
 };
 use winit::event_loop::{
-    ActiveEventLoop, AsyncRequestSerial, ControlFlow, DndAction, EventLoop, EventLoopProxy,
+    ActiveEventLoop, AsyncRequestSerial, ControlFlow, DeviceEvents, DndAction, EventLoop,
+    EventLoopProxy,
 };
 use winit::keyboard::{NativeKeyCode, PhysicalKey};
 use winit::monitor::Fullscreen;
@@ -103,6 +104,10 @@ fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
     let _fine_timer = timer_resolution::FineTimer::hold();
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Wait);
+    // Raw device events only while the pointer is locked, the one use of them (`device_event`):
+    // on Windows each is a WM_INPUT posted for every report of every mouse, a thousand a second
+    // for some, which keeps the queue from emptying and the redraw (WM_PAINT) from coming.
+    event_loop.listen_device_events(DeviceEvents::Never);
     let size = launch.options.size;
     #[cfg(all(unix, not(target_os = "macos")))]
     let program_id = launch.options.program_id.clone();
@@ -220,6 +225,11 @@ impl PlatformServices for WinitPlatform<'_> {
         }
         let surface = &*self.surface;
         if window.requests.pointer_locked != shown.requests.pointer_locked {
+            self.event_loop
+                .listen_device_events(match window.requests.pointer_locked {
+                    true => DeviceEvents::WhenFocused,
+                    false => DeviceEvents::Never,
+                });
             lock_pointer(
                 &*surface.window,
                 window.requests.pointer_locked && surface.focused,
