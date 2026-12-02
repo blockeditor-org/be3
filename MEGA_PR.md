@@ -299,6 +299,7 @@ Landed on 2026-11-24:
 - `dark-hover`: Dark's hover token stays apart from the control and shade fills it sits on.
 - `inspector-frame-profiler`: a styled BarChart, chart colours in the theme, and a frame profiler in the inspector's Perf tab that names the bar pointed at (#456).
 - `palette-move-lift`: the palette lists Move only while a source can lift.
+- `no-final-downloads`: a build leaves what it built on the build server unless asked for it (`-M all`, `--out`, `run`).
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
