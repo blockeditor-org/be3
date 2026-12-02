@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use crate::components::overlay::OverlayProps;
 
 use crate::reactive::Get;
 use crate::reactive::NodeId;
@@ -17,8 +18,8 @@ struct Mounted {
     _scope: Scope,
 }
 
-pub(crate) fn overlay(props: crate::components::overlay::OverlayProps) -> NodeId {
-    let crate::components::overlay::OverlayProps {
+pub(crate) fn overlay(props: OverlayProps) -> NodeId {
+    let OverlayProps {
         anchor,
         placement,
         bounds,
