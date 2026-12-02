@@ -6,8 +6,8 @@
 //! everything it tells the shell), the gestures over its content move it (the wheel, Ctrl and
 //! the wheel, a pinch, a middle drag or a drag with Space held, and the editor's own
 //! `pan-drag`), and it keeps a fit the editor declares followed until something moves it. Each
-//! change tells the root's host the part of its world the editor shows (`host.place-content`,
-//! with the camera's scale), which hands it on to the editor (`editor-event.view-changed`).
+//! change tells the editor the part of its world it shows, at the camera's scale
+//! (`editor-event.view-changed`, `Embedded::set_view`).
 //!
 //! A gesture is the camera's only over its content: its area less the floating chrome its
 //! editor reports (`frame-report.floating`), as be-host's `gesture_area` is, so a wheel over
@@ -25,8 +25,8 @@ use be_lib_layers::{Layer, LayerId, Surface};
 use be_lib_ui_types::input::{
     Input, Key, Modifiers, PointerButton, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
 };
-use be_sdk_api::{EditorInstanceId, FitArea, ViewChange};
-use be_wasm_root_api::{PanMode, PlacedContent, ViewRect, ViewSize, guest::host};
+use be_sdk_api::{EditorInstanceId, FitArea, ViewChange, ViewFrame};
+use be_wasm_root_api::PanMode;
 
 use crate::Delivery;
 
@@ -337,29 +337,16 @@ impl Camera {
         })
     }
 
-    /// What to tell the host of the part of its world the editor shows, once it changed.
-    fn tell(&mut self) -> Option<PlacedContent> {
+    /// What to tell the editor of the part of its world it shows, once it changed: its app's
+    /// handle, the editor and its view.
+    fn tell(&mut self) -> Option<(u64, EditorInstanceId, ViewFrame)> {
         let shown = (self.shown(), self.viewport.zoom);
         if self.told == Some(shown) {
             return None;
         }
         self.told = Some(shown);
-        let (rect, zoom) = shown;
-        Some(PlacedContent {
-            instance: self.spec.instance,
-            editor: self.spec.editor.0,
-            content: ViewRect {
-                min_x: rect.min.x,
-                min_y: rect.min.y,
-                max_x: rect.max.x,
-                max_y: rect.max.y,
-            },
-            intrinsic: self.spec.intrinsic.map(|size| ViewSize {
-                width: size.x,
-                height: size.y,
-            }),
-            scale: Some(zoom),
-        })
+        let (view, scale) = shown;
+        Some((self.spec.instance, self.spec.editor, ViewFrame { view, scale }))
     }
 
     /// `at`, in the window's points, in its screen's points, where its layer shows.
@@ -444,12 +431,12 @@ pub(crate) struct Cameras {
     /// What editors asked of a camera not kept yet.
     held: HashMap<(u64, EditorInstanceId), Held>,
     /// The placed editors whose last move a camera took, with the view each had laid out with
-    /// then: a view handed through the root's host reaches it a frame or more later, so a move
-    /// it asks before it laid out with another (a reveal asked again) is dropped rather than
-    /// moving its placer's camera twice.
+    /// then: a view reaches it with its next screens and is laid out with its next frame, so a
+    /// move it asks before it laid out with another (a reveal asked again) is dropped rather
+    /// than moving its placer's camera twice.
     awaiting: HashMap<(u64, EditorInstanceId), Option<Rect>>,
-    /// What to tell the host since last taken (`take_placed`).
-    placed: Vec<PlacedContent>,
+    /// The views to tell editors since last taken (`take_placed`), each by its app's handle.
+    placed: Vec<(u64, EditorInstanceId, ViewFrame)>,
     /// Whether Space is held: a drag over a camera's content pans it then.
     space: bool,
     /// Where the mouse pointer is in the main window, in its points: the wheel and a pinch read
@@ -545,7 +532,7 @@ impl Cameras {
         cancels
     }
 
-    /// Follows each camera's fit and tells the host of each that moved, remembering where it
+    /// Follows each camera's fit and tells the editor of each that moved, remembering where it
     /// looks.
     fn settled(&mut self) {
         for camera in &mut self.cameras {
@@ -627,8 +614,8 @@ impl Cameras {
         }
     }
 
-    /// What to tell the host since last taken (`host.place-content`), in order.
-    pub(crate) fn take_placed(&mut self) -> Vec<PlacedContent> {
+    /// The views to tell editors since last taken, in order.
+    pub(crate) fn take_placed(&mut self) -> Vec<(u64, EditorInstanceId, ViewFrame)> {
         std::mem::take(&mut self.placed)
     }
 
@@ -1050,17 +1037,6 @@ enum Touched {
     Taken { cancels: Vec<Delivery>, moved: bool },
     /// It goes on to the layer it was routed to.
     Heard,
-}
-
-/// Tells the root's host where each editor's content shows (`host.place-content`).
-pub(crate) fn place(placed: Vec<PlacedContent>) {
-    for placed in placed {
-        let told = host::place_content(placed);
-        be_wasm_ops::guest::spawn(async move {
-            // A host that stopped answering stops the root too.
-            let _ = told.await;
-        });
-    }
 }
 
 #[cfg(test)]

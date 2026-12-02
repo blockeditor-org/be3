@@ -128,12 +128,6 @@ impl Forwarded {
         self.wire.send(vec![Outbound::Event(instance, event)]);
     }
 
-    /// Hands the editor `instance` the part of its world its main view shows and at what scale
-    /// (`editor-event.view-changed`), as be-host's camera hands a pan-and-zoom editor placed by
-    /// a parent: sent with the next `step`, once it changed.
-    pub fn set_view(&mut self, instance: EditorInstanceId, view: crate::EditorView) {
-        self.instances.serving.set_view(instance, view);
-    }
 
     /// Takes what the dialog `instance` (a picker, a rename form or an Export dialog) told the
     /// shell that its placer's status says, as its root relays it (`be3:root`'s

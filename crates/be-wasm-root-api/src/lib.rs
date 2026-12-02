@@ -42,7 +42,7 @@ pub use host::{
     HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving, LockState,
     MemberRole, MemberRow, MembersArea, MemoryMinutes, MemoryPoint, Notice, NoticeAction,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PlacedContent, PowerAction, PreviewPicture,
+    PairingApproval, PairingRequest, PanMode, PowerAction, PreviewPicture,
     ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SecretCommand,
     SessionKind, SessionRow, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview,
     Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, StagedApp,

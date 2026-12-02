@@ -459,7 +459,6 @@ impl Screens for PassScreens<'_> {
             screen_statuses,
             presence: presence_wanted(instance),
             presenting: entry.presenting || entry.presented,
-            forwarded: self.forwarded,
         })
     }
 

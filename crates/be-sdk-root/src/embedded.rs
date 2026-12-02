@@ -143,6 +143,10 @@ struct State {
     /// in late (`set_drive`, `drive present late`) until the root's next frame hears it first,
     /// so a frame is drawn between the app's layout and its present.
     late: Vec<Heard>,
+    /// The part of its world each of its editors that pans and zooms shows, as the root keeps
+    /// its camera (`Embedded::set_view`), which its screens are asked for with
+    /// (`screen-request.view-frame`).
+    views: HashMap<EditorInstanceId, be_sdk_api::ViewFrame>,
     /// What the app sent while the root's host holds it back (`set_drive`, `drive hold`),
     /// heard in order, after `late`, once the hold ends.
     withheld: Vec<Heard>,
@@ -417,9 +421,13 @@ impl Embedded {
     /// its other editors.
     pub fn close_editor(&self, editor: EditorInstanceId) {
         self.show_editor(editor, Vec::new());
-        // One that presented presents no more, which no host is told: it is gone, and what it
-        // says from now on is not heard.
-        self.state.borrow_mut().presenting.close(editor);
+        {
+            // One that presented presents no more, which no host is told: it is gone, and what
+            // it says from now on is not heard.
+            let mut state = self.state.borrow_mut();
+            state.presenting.close(editor);
+            state.views.remove(&editor);
+        }
         if self.state.borrow().failure.is_some() {
             return;
         }
@@ -445,6 +453,19 @@ impl Embedded {
             .filter(|screen| !floating.contains(&screen.screen))
             .collect();
         state.ask_screens();
+    }
+
+    /// Sets the part of its world the editor `editor`, which pans and zooms, shows: its view's
+    /// rect and the scale it shows its world at, as the root keeps its camera. Its screens are
+    /// asked for with it (`screen-request.view-frame`): next time they are, or at once if
+    /// `now`, as be-host's runtime asks for them, so the app lays the view out against the
+    /// content its frame shows.
+    pub(crate) fn set_view(&self, editor: EditorInstanceId, view: be_sdk_api::ViewFrame, now: bool) {
+        let mut state = self.state.borrow_mut();
+        state.views.insert(editor, view);
+        if now {
+            state.ask_screens();
+        }
     }
 
     /// Notes where the pointer is in the root's main window, in its points.
@@ -583,6 +604,7 @@ impl Embedded {
             name: None,
             wire: Wire::default(),
             late: Vec::new(),
+            views: HashMap::default(),
             withheld: Vec::new(),
             run,
             fonts,
@@ -737,6 +759,17 @@ impl Embedded {
     /// layout said: none for a view that holds none, or one not laid out yet.
     pub fn content(&self, screen: ScreenId) -> Option<Insets> {
         self.state.borrow().contents.get(&screen).copied().flatten()
+    }
+
+    /// Whether its screen `screen` holds its editor's content: its last layout said where, or
+    /// none was laid out yet, as be-host's camera reads `HostFrame::holds_content`. A
+    /// pan-and-zoom editor is handed a view only on one that does.
+    pub(crate) fn holds_content(&self, screen: ScreenId) -> bool {
+        self.state
+            .borrow()
+            .contents
+            .get(&screen)
+            .is_none_or(Option::is_some)
     }
 
     /// Where its screen `screen`'s overlays take input (its floating chrome), in the screen's
@@ -1704,7 +1737,14 @@ impl State {
         // as it was.
         let asked = self.asked.len();
         screens[asked..].sort_by_key(|screen| screen.screen.0);
-        if self.failure.is_some() || self.run.screens == screens {
+        if self.failure.is_some() {
+            return;
+        }
+        // Each editor's screens carry the view its camera shows it.
+        for screen in &mut screens {
+            screen.view_frame = self.views.get(&screen.instance).cloned();
+        }
+        if self.run.screens == screens {
             return;
         }
         self.run.screens.clone_from(&screens);
