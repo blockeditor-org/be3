@@ -74,6 +74,8 @@ struct Renders {
     queued: VecDeque<Weak<Editor>>,
     /// The image the next kept thumbnail is offered as.
     next_image: u64,
+    /// The blocks, with the content they were drawn from, whose renders failed.
+    failed: be_lib_stable_hash::HashSet<([u8; 16], Vec<u8>)>,
 }
 
 thread_local! {
@@ -212,6 +214,12 @@ pub(super) fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Durati
                 }
                 return;
             }
+            // Drawn from this content already and failed: its stale picture, or its label.
+            Ok(ThumbnailAnswer::Kept(kept)) if failed(block, &kept.source) => Thumb::Kept { image },
+            Ok(ThumbnailAnswer::None(source)) if failed(block, &source) => {
+                *held.showing.borrow_mut() = Showing::Label;
+                Thumb::Live
+            }
             Ok(ThumbnailAnswer::Kept(kept)) => queue(&editor, Some(image), app, kept.source),
             Ok(ThumbnailAnswer::None(source)) => queue(&editor, None, app, source),
             Ok(ThumbnailAnswer::Live) | Err(_) => {
@@ -322,11 +330,7 @@ pub(super) fn pump(spawning: &Spawning, now: Duration) {
             if opened.is_err()
                 && let Some(editor) = weak.upgrade()
             {
-                let stale = match &*editor.thumbnail.borrow() {
-                    Thumb::Rendering { stale, .. } => *stale,
-                    _ => None,
-                };
-                *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept: None };
+                kept_as(&editor, None);
             }
             super::opened_editor(&weak, opened, &wake);
         });
@@ -373,19 +377,18 @@ pub(super) fn start_next(now: Duration) -> Option<(std::rc::Rc<Editor>, EditorAp
 /// Gives up `editor`'s render if it has run past `RENDER_TIMEOUT` by the frame clock's `now`
 /// with no keep under way. Answers whether it did.
 pub(super) fn gave_up(editor: &Editor, now: Duration) -> bool {
-    let overdue = match &*editor.thumbnail.borrow() {
+    let overdue = matches!(
+        &*editor.thumbnail.borrow(),
         Thumb::Rendering {
             started,
-            stale,
             keeping: false,
             ..
-        } => (now.saturating_sub(*started) > RENDER_TIMEOUT).then_some(*stale),
-        _ => None,
-    };
-    if let Some(stale) = overdue {
-        *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept: None };
+        } if now.saturating_sub(*started) > RENDER_TIMEOUT
+    );
+    if overdue {
+        kept_as(editor, None);
     }
-    overdue.is_some()
+    overdue
 }
 
 /// Moves `child`'s render on, in a settle: keeps a frame of its preview with nothing left to
@@ -412,7 +415,6 @@ pub(super) fn step(
     }
     if !gave_up(editor, now)
         && let Thumb::Rendering {
-            stale,
             app,
             source,
             keeping: keeping @ false,
@@ -445,7 +447,6 @@ pub(super) fn step(
                     app: app.clone(),
                     source: source.clone(),
                 },
-                *stale,
                 std::rc::Rc::clone(&spawning.wake),
             );
         }
@@ -481,7 +482,7 @@ struct Keep {
 
 /// Asks the host to keep what a render shows as its block's thumbnail, offered to its placer
 /// as a new image, then marks the render ended for the next settle.
-fn keep(editor: Weak<Editor>, keep: Keep, stale: Option<u64>, wake: std::rc::Rc<dyn Fn()>) {
+fn keep(editor: Weak<Editor>, keep: Keep, wake: std::rc::Rc<dyn Fn()>) {
     be_wasm_ops::guest::spawn(async move {
         let image = next_image(keep.placer);
         let kept = host::keep_thumbnail(
@@ -496,18 +497,37 @@ fn keep(editor: Weak<Editor>, keep: Keep, stale: Option<u64>, wake: std::rc::Rc<
         .await;
         let kept = matches!(kept, Ok(Ok(_))).then_some(image);
         if let Some(editor) = editor.upgrade() {
-            kept_as(&editor, stale, kept);
+            kept_as(&editor, kept);
         }
         wake();
     });
 }
 
 /// Ends `editor`'s render, its picture kept as `kept` (or not), for the next settle to show:
-/// only while it still renders, so one placed live meanwhile keeps its editor.
-pub(super) fn kept_as(editor: &Editor, stale: Option<u64>, kept: Option<u64>) {
-    if rendering(editor) {
-        *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept };
+/// only while it still renders, so one placed live meanwhile keeps its editor. One not kept is
+/// remembered, so its block is not drawn again from the same content (`failed`).
+pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) {
+    let Thumb::Rendering { stale, source, .. } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
+    else {
+        return;
+    };
+    if kept.is_none()
+        && let Shown::Block(block) = &editor.shown
+    {
+        RENDERS.with_borrow_mut(|renders| renders.failed.insert((block.block, source)));
     }
+    *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept };
+}
+
+/// Whether a render of `block` from its content `source` failed already (it timed out, its
+/// editor did not open, or its picture was not kept): one that would fail again is not run
+/// for each place it shows in, until its content changes.
+pub(super) fn failed(block: [u8; 16], source: &[u8]) -> bool {
+    RENDERS.with_borrow(|renders| {
+        renders
+            .failed
+            .contains(&(block, source.to_vec()))
+    })
 }
 
 /// How many renders run now.

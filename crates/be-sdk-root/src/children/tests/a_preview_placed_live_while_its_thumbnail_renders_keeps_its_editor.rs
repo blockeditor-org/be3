@@ -35,7 +35,7 @@ fn a_preview_placed_live_while_its_thumbnail_renders_keeps_its_editor() {
     assert_eq!(thumbnails::running(), 0);
 
     // A keep that finishes afterwards leaves it live, so no settle closes its editor.
-    thumbnails::kept_as(&editor, None, Some(9));
+    thumbnails::kept_as(&editor, Some(9));
     assert!(matches!(
         &*editor.thumbnail.borrow(),
         thumbnails::Thumb::Live

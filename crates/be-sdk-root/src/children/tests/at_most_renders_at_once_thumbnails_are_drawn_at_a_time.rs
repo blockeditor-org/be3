@@ -60,6 +60,10 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
         thumbnails::Thumb::Rendered { kept: None, .. }
     ));
     assert_eq!(thumbnails::running(), 1);
+    // Remembered, so its block is not drawn again from the same content, but is once it changes.
+    assert!(thumbnails::failed([2; 16], &[2]));
+    assert!(!thumbnails::failed([2; 16], &[3]));
+    assert!(!thumbnails::failed([4; 16], &[4]));
     while thumbnails::start_next(late).is_some() {}
     assert_eq!(rendering(&children), vec![4, 5]);
     assert!(!thumbnails::gave_up(&children[2].editor, late));
