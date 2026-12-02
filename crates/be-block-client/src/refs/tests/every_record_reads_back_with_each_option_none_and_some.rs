@@ -161,7 +161,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             signature: vec![14; 64],
             payload: some.then(|| vec![15]),
         });
-        reads_back(&SetAside {
+        reads_back_schema(&SetAside {
             id: Uuid::new_v4(),
             count: 2,
             kept: some.then(|| OpenEdits {
@@ -218,7 +218,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             payload: vec![10],
         });
         for sent in [false, true] {
-            reads_back(&Waiting {
+            reads_back_schema(&Waiting {
                 order: 11,
                 sent,
                 made: Made {

@@ -52,12 +52,26 @@ struct ListedBlock
   2 content_type
   3 head
 
+struct Made
+  1 key
+  2 sealed
+  3 several
+  4 mentions
+
 struct Notification
   1 organization
   2 block
   3 sender
   4 sent
   5 text
+
+struct OpenEdits
+  1 origin
+  2 given_up
+  3 submitted_through
+  4 restarts
+  5 edits
+  6 submissions
 
 struct OwnContact
   1 card
@@ -70,8 +84,18 @@ struct Pinned
   2 escrow
   3 made
 
+struct SetAside
+  1 id
+  2 count
+  3 kept
+
 struct SharedHead
   1 size
   2 root
   3 signature
   4 updated
+
+struct Waiting
+  1 order
+  2 sent
+  3 made
