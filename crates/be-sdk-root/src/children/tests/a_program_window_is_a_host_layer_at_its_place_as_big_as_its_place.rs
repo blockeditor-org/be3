@@ -75,29 +75,3 @@ fn placer_surface() -> Surface {
         surface: 0,
     }
 }
-
-/// Editor 1's main view, 400 by 300 points at 2 pixels a point.
-fn screen() -> ScreenRequest {
-    ScreenRequest {
-        screen: ScreenId(1),
-        instance: EditorInstanceId(1),
-        view: ViewId::MAIN,
-        placement: be_sdk_api::ViewPlacement::Parent(be_sdk_api::ParentView::Main),
-        frame: None,
-        metrics: be_sdk_api::ViewportMetrics {
-            logical: be_lib_geometry::vec2(400.0, 300.0),
-            visible: pos2(0.0, 0.0),
-            pixel_width: 800,
-            pixel_height: 600,
-            scale_factor: 2.0,
-            raster: 2.0,
-        },
-        windows: false,
-        host_place: None,
-        origin: None,
-        docked: false,
-        anchor_space: None,
-        fit: false,
-        view_frame: None,
-    }
-}

@@ -342,7 +342,12 @@ is open, so it never steals focus from elsewhere (be-host's
 content (`asks::acts`): a joined editor's content shows in a dock tab body the
 placer places as a child of its own, beside its bars, so an ask for the joined
 child, its tab or one of its bars lands in that body, never in a bar or the
-main view left placed and shown nowhere. For a child whose view is not up yet (not built, or its
+main view left placed and shown nowhere. A view an ask gives the keyboard
+hands it on to the one child it places live with a frame of its own over at
+least four fifths of it (a workspace's Files tab, whose view is Files alone),
+as an ask of its editor's would, once that child is placed and while the view
+still holds the keyboard (be-host's `filling_child`, the root's
+`Children::hand_on`). For a child whose view is not up yet (not built, or its
 app has not laid it out), the keyboard leaves the placer's own view at once
 (`keyboard_into_child`; one already in another of its children stays there),
 and the child's view takes it once it is up, while nothing outside the

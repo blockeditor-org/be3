@@ -2501,10 +2501,9 @@ Each step lands on its own.
                which changed nothing, and took it out again; whether the text never puts its
                saved position back under the root (`select_where_opened` waits for it) is not
                found yet.
-             - Left: a session window the desktop's Apps panel opens takes no keyboard under
-               the root (`typing_after_a_new_session_opens_reaches_the_session` runs be-host's
-               own UI, 4g7g2d); counting the views an editor anchored as its own, tried in
-               4g7g2d, did not help. Its counterpart presses the window's files before
+             - A session window the desktop's Apps panel opens takes the keyboard into its
+               files under the root since 4g7g2e's keyboard group (`Children::hand_on`;
+               `typing_after_a_new_session_opens_reaches_the_session`). Its counterpart presses the window's files before
                Ctrl+Shift+P; quick open's counterparts press a control of the workspace's own,
                since Ctrl+P from the files' filter field opens nothing.
              - Taps the session's editor intercepts (`key-chord.tap`, Super alone) reach it as
@@ -2785,9 +2784,14 @@ Each step lands on its own.
                  Under the root: `ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown`;
                  its painting differs from be-host's only in the editors pane's grip, drawn as
                  its pane has the keyboard (the text in it has).
-               - `typing_after_a_new_session_opens_reaches_the_session`: Tab inside a session's
-                 window reaches its workspace but not the files it places (Tab between surfaces,
-                 4g7d2's Left): the workspace's pane keeps the focus (`Pane "Workspace" focused`).
+               - Built since: a view an ask gives the keyboard hands it on to the child filling
+                 it, as be-host's `filling_child` does. The desktop's ask for a new session lands
+                 in the workspace's Files tab view, whose view is Files alone; be-host passes it
+                 on into Files, where the root kept it, so Tab found nothing to focus
+                 (`Pane "Workspace" focused`): it was not Tab between surfaces. The root hands it
+                 on now, once the child is placed (`Children::hand_on`,
+                 `a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it`). Under
+                 the root: `typing_after_a_new_session_opens_reaches_the_session`.
                - `on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back` runs under the
                  root now.
                - Tried under the root, each with what it showed:
