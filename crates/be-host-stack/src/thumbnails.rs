@@ -416,9 +416,47 @@ async fn write(
             .await
             .map_err(|error| error.to_string())?,
     };
+    // What the thumbnail holds now, its picture as a part already saved, so a new picture with
+    // the same bytes seals only its header.
+    let kept = match head {
+        Some(head) => {
+            let commit = peer
+                .load_head(thumbnail, head)
+                .await
+                .map_err(|error| error.to_string())?;
+            let stored = peer
+                .load_manifest(&commit.manifest)
+                .await
+                .map_err(|error| error.to_string())?;
+            ThumbnailContent::from_stored(&stored).ok()
+        }
+        None => None,
+    };
+    let Some(content) = next_content(kept, content) else {
+        return Ok(());
+    };
     seal(peer, thumbnail, &content, head).await?;
     tasks.sync(peer, shared);
     Ok(())
+}
+
+/// What a thumbnail holding `kept` is written as to hold `drawn`: nothing when it holds it
+/// already; `kept` with `drawn`'s header when their pictures' bytes are the same, so its saved
+/// picture is reused and only the header is sealed and uploaded (`BlobOp::SetHeader`); else
+/// `drawn`.
+pub(crate) fn next_content(
+    kept: Option<ThumbnailContent>,
+    drawn: ThumbnailContent,
+) -> Option<ThumbnailContent> {
+    let Some(mut kept) = kept.filter(|kept| kept.is_loaded() && kept.data() == drawn.data())
+    else {
+        return Some(drawn);
+    };
+    if kept.header() == drawn.header() {
+        return None;
+    }
+    kept.set_header(drawn.header().clone());
+    Some(kept)
 }
 
 /// Seals `content` into the outbox as the thumbnail's commit on `head`.

@@ -184,9 +184,9 @@ the block's size, as storage does.
    not. be-host keeps a kept thumbnail's pixels for its paintings (`painting::keep_pixels`).
    Readers without Edit keep theirs on the device (`Peer::keep_local_thumbnail`, refs table
    `LocalThumbnail`), as "Readers without Edit" describes. The host test reads `drive running` to
-   check no editor stays open after a keep. Left: keeping a picture of a live preview that is
-   saved, and rewriting only the header when a new picture's bytes equal the old one's
-   (`BlobOp::SetHeader`).
+   check no editor stays open after a keep. A picture whose bytes the thumbnail
+   holds already seals only its header, reusing the saved picture (`thumbnails::next_content`).
+   Left: keeping a picture of a live preview that is saved.
 5. Built: **the file tree's grid.** Each Large and Small icons tile places a `ChildBlock`
    preview (`labelled=false`, so a block whose editor draws none shows the tile's icon) over
    today's thumbhash or icon, which shows until the picture arrives. Host test
