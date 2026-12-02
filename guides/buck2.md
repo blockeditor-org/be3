@@ -127,6 +127,12 @@ rebuilds nothing else:
 A file's executable bit is part of every action that reads it, and a Windows checkout has none,
 so `./scripts/verify`'s lint clears the bit outside `scripts/`; scripts are run with `sh`.
 
+**A compile check downloads nothing with `-M none`**: `./scripts/buck build -M none TARGETS`
+builds on the build server and leaves the outputs there. Without it buck2 downloads every output
+it built, and `//crates/X:` (every target in a package) is gigabytes: test harnesses, examples,
+and be-host's three Android APK templates at about 860 MB each. Name the targets a check needs
+(the library, `:test`) rather than a whole package.
+
 ## Adding things
 
 **Target names** are kebab-case, one name per role: `:bin`, `:test` (and `:test[run]`, the action
