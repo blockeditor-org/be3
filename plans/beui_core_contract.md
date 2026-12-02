@@ -16,8 +16,9 @@ gives (`measure`, `scrolled_by`, the `TreeNode` services as `node_*`, `sort_in_d
 ## Steps
 
 1. `Interactive` and `Overlay` move behind `Backend` with `InteractiveProps` and `OverlayProps`,
-   written once in the shape `plans/beui_input_in_unstyled.md` and
-   `plans/beui_layers_in_unstyled.md` leave; those plans do it.
+   written once in the shape `plans/beui_input_in_unstyled.md` leaves for `Interactive` and the
+   base `Overlay` now has (anchor, placement, bounds, level, `inert_below`, `takes_input`,
+   `contains_focus`, `shown_in`, reports).
 
 ## Outside the trait, deliberately
 

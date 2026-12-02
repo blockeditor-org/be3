@@ -5,7 +5,9 @@ Everything that floats over a document. The machinery is in beui-core
 layers that leave their window, `base/overlay.rs` for layout and placement);
 the shared enums (`InertBelow`, `LayerLevel`, `Placement`, `OverlayAnchor`,
 `Dismiss`, `LayerSpace`, `EscapedLayer`) are in `beui_types::layer`; the base
-`Overlay` component is in `beui-view/src/components/overlay.rs`. Unstyled's
+`Overlay`, the `WindowLayer` a host may show as a window of its own, and the
+`Backdrop` that marks an overlay's scrim are in
+`beui-view/src/components/overlay.rs`. Unstyled's
 `Overlay` (`layer_stack.rs`) puts the layer policy, presence and
 `OverlaysWithin` (`presence.rs`) over it; every component that floats uses it, and
 `styled::Overlay` is it. Components built on it (`Modal`,
