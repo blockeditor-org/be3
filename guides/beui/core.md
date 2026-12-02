@@ -369,7 +369,13 @@ them:
   bounds (a document's root spans its window), takes the copy away; what they
   paint over it, and what they damaged in it, is painted again where it is and
   where the copy carried it (the inspector beside a page, its repaint flashes).
-  A move inside `Context::clipped` or `scaled` is painted again instead. A
+  A move inside `Context::clipped` or `scaled` (screen simulation, a zoomed
+  inspector) is always painted again instead. Every presenter copies a move on
+  the texture holding the frame before (`Renderer::shift`) and paints the rest:
+  the standalone one, a DRM screen (`Screen::change`), an app's surface
+  (be-sdk's `Damage::Moved`, kept only for a buffer one frame old) and a root's
+  own surface; a move meeting other damage not yet painted is painted where it
+  landed. A
   frame's `opacity` records a
   `Group::Mask` that fades its subtree as one picture: beui-renderer-wgpu
   draws it as a Vello opacity layer, and a painting holds it as a
