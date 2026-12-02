@@ -199,7 +199,7 @@ fn TileFace(editor: Editor, row: Memo<Option<Row>>, shape: Shape) -> NodeId {
     }
 }
 
-/// The block's picture: its thumbnail, drawn as its preview (plans/file_tree_thumbnails.md), and
+/// The block's picture: its thumbnail, drawn as its preview (guides/blocks/host.md), and
 /// until that comes, or for a block whose editor draws none, its thumbhash in large icons, else
 /// its icon in its color. Each tile asks for its own, so the grid's virtualization decides what
 /// is drawn: a tile scrolled away drops its place, and its picture's turn with it.

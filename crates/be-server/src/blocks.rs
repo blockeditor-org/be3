@@ -313,7 +313,7 @@ pub(crate) fn held_kind(content_type: Uuid) -> Option<&'static str> {
 /// A search index or a thumbnail lies under the block it belongs to, one of each held per block,
 /// and a search index under a top-level block, the root of the tree it indexes: the server cannot
 /// read the metadata that names it (`SEARCH_INDEX`, `THUMBNAIL`), so it holds to the type and
-/// parent (guides/blocks/host.md, "Search"; plans/file_tree_thumbnails.md). `held` is the block
+/// parent (guides/blocks/host.md, "Search" and "Thumbnails"). `held` is the block
 /// being placed, which may already be the one held.
 fn require_held_place(
     graph: &BlockGraph,

@@ -75,8 +75,8 @@ arrow keys inside.
   adapter and its own rename field are deleted, and typeahead works in the icon views.
 - Multiple selection works in both arrangements: shift and control (command) clicks, shift with
   the arrows, and dragging several items.
-- The files pane's host tests and the drop tests keep passing; plans/file_tree_thumbnails.md's
-  large-icon tiles build on the icon face.
+- The files pane's host tests and the drop tests keep passing; the large-icon tiles' thumbnails
+  (guides/blocks/host.md, "Thumbnails") build on the icon face.
 
 ## Later
 

@@ -11,7 +11,7 @@ fn canvases(host: &mut HostTest) -> usize {
 }
 
 /// A block shown as a tile in Large icons, its editor closed, is drawn once by its editor's
-/// preview view and kept as its thumbnail (plans/file_tree_thumbnails.md), which the tile shows
+/// preview view and kept as its thumbnail (guides/blocks/host.md), which the tile shows
 /// as a picture in place of its icon, after a restart too.
 #[test]
 fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {

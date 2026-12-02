@@ -33,7 +33,7 @@ fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) -> Result<(), String> {
 }
 
 /// One who may read a block but not edit it draws its thumbnail as anyone does, and keeps it
-/// for this device alone (plans/file_tree_thumbnails.md, "Readers without Edit"): no thumbnail
+/// for this device alone (guides/blocks/host.md, "Thumbnails"): no thumbnail
 /// block is made and the block's metadata names none, so what every reader sees of the block
 /// stays its editors' to change.
 #[test]

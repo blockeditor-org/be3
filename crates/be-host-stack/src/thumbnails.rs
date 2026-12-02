@@ -1,4 +1,4 @@
-//! Thumbnails (plans/file_tree_thumbnails.md): a picture of a block, kept in a block of
+//! Thumbnails (guides/blocks/host.md, "Thumbnails"): a picture of a block, kept in a block of
 //! `be_block_graph::THUMBNAIL_TYPE` under it that its `THUMBNAIL` metadata names, so showing a
 //! folder again starts no editor. This reads a block's thumbnail and says whether it still
 //! shows the block's content, and writes a new picture: the first into a new thumbnail block
@@ -66,8 +66,7 @@ pub struct Kept {
 }
 
 /// Why a thumbnail is not kept: the account may not read the block. One who may read it but
-/// not edit it keeps the picture for this device alone (plans/file_tree_thumbnails.md,
-/// "Readers without Edit").
+/// not edit it keeps the picture for this device alone (guides/blocks/host.md, "Thumbnails").
 pub const MAY_NOT_READ: &str = "only someone who may read a block keeps a thumbnail of it";
 
 /// Why a thumbnail is not written yet: the block is open with edits not saved, which a define
@@ -248,7 +247,7 @@ async fn read(
 }
 
 /// The thumbnail this device keeps for itself of `block` (one drawn by an account that may
-/// not edit it, plans/file_tree_thumbnails.md, "Readers without Edit"), current while its
+/// not edit it, guides/blocks/host.md, "Thumbnails"), current while its
 /// `source` is `now`.
 fn kept_here(peer: &Peer<Store>, block: Uuid, now: Option<&Vec<u8>>) -> Option<Kept> {
     let (source, bytes) = peer.local_thumbnail(block)?;
