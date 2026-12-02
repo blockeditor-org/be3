@@ -249,8 +249,9 @@ impl Settling {
         Ok(ticket)
     }
 
-    /// Unmaps the buffer for the app, and answers whether to unmap it on the device now: a map
-    /// still pending fails, and the device's buffer is unmapped once it lands (`Unmapping`).
+    /// Unmaps the buffer for the app (`gpu_buffer_unmap`; a destroy or drop goes through `forget`),
+    /// and answers whether to unmap it on the device now: a map still pending fails, and the
+    /// device's buffer is unmapped once it lands (`Unmapping`).
     pub(crate) fn unmap(&mut self, buffer: u32) -> bool {
         let mut held = self.shared.held();
         let (state, now) = match held.states.remove(&buffer) {
@@ -314,6 +315,9 @@ impl Settling {
         Ok(())
     }
 
+    /// Forgets the buffer's map as the app destroys or drops the buffer (or its device), which
+    /// lets go of whatever map is in flight on the device: a map still pending, or one waiting
+    /// on an unmapped one, fails. An unmap goes through `unmap` instead.
     pub(crate) fn forget(&mut self, buffer: u32) {
         let forgot = self.shared.held().forget(buffer);
         if forgot {
@@ -409,7 +413,8 @@ fn start(
     buffer.map_async(mode, range, move |result| {
         // A failed map leaves the buffer unmapped in WebGPU, but wgpu keeps its range as though
         // mapped, failing every later map, until the buffer is unmapped: an unmap the device
-        // reports as unneeded, which nobody hears.
+        // reports as unneeded, which nobody hears. It runs too for a map the app let go of (a
+        // destroyed or dropped buffer), where unmapping again does nothing.
         if result.is_err() {
             let unheard = device.push_error_scope(wgpu::ErrorFilter::Validation);
             device_buffer.unmap();
@@ -453,6 +458,9 @@ fn start(
             }
             if let Some(asked) = then {
                 start(&answered, wake.clone(), &device, &device_buffer, handle, asked);
+                // As `poll_in_background` does for each map it starts: whoever waits on
+                // `changed` hears that a map is on the device. With no map waiting nothing
+                // new is on the device, so there is nothing to tell.
                 answered.changed.notify_all();
             }
         }

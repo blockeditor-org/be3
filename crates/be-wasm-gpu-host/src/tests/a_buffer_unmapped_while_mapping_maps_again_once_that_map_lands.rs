@@ -29,6 +29,8 @@ fn maps(gpu: &mut Gpu, tickets: &[u32]) -> Vec<bool> {
 /// pending is unmapped on the device only once that map lands: a map asked for meanwhile waits
 /// for it and then maps, one unmapped meanwhile fails, and destroying the buffer fails one still
 /// waiting.
+///
+/// Until it lands the device's buffer keeps its map: wgpu refuses another at once.
 #[test]
 fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
     let mut gpu = gpu();
@@ -56,6 +58,21 @@ fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
     map(&mut gpu, 1);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
     assert_eq!(state(&mut gpu), GpuBufferMapState::Unmapped);
+    // The device's buffer still has that map in flight, so it is not unmapped under it: wgpu
+    // refuses a second map of it at once, which it would take had the app's unmap reached it.
+    let probed = Arc::new(Mutex::new(None));
+    let answered = Arc::clone(&probed);
+    gpu.buffers
+        .get(buffer.0, "buffer")
+        .expect("the buffer is held")
+        .map_async(wgpu::MapMode::Read, .., move |result| {
+            *answered.lock().unwrap() = Some(result.is_ok());
+        });
+    assert_eq!(
+        *probed.lock().unwrap(),
+        Some(false),
+        "the app's unmap waits for the map in flight instead of reaching the device"
+    );
     map(&mut gpu, 2);
     assert_eq!(state(&mut gpu), GpuBufferMapState::Pending);
     assert_eq!(
