@@ -8,7 +8,7 @@ mod icons;
 mod kinds;
 mod menu;
 mod rename;
-mod rows;
+pub(crate) mod rows;
 mod toolbar;
 mod ui;
 mod zoom;

@@ -213,7 +213,35 @@ struct Clock {
 
 impl Clock {
     fn listed(&mut self, listing: &Listing) -> Result<Vec<BlockInfo>, Option<String>> {
-        match listing.list.read() {
+        let read = listing.list.read();
+        self.settled(listing, read)
+    }
+
+    /// The children a container's `listing` lists, the build running again when they or their
+    /// order change, or a child's shape (`Shapes`), not for a child's name alone unless `whole`.
+    fn children(
+        &mut self,
+        listing: &Listing,
+        shapes: &mut Shapes,
+        whole: bool,
+    ) -> Result<Vec<BlockInfo>, Option<String>> {
+        let read = listing
+            .list
+            .ids()
+            .and_then(|_| untrack(|| listing.list.read()));
+        let listed = self.settled(listing, read);
+        for block in listed.iter().flatten() {
+            shapes.track(block.id, whole);
+        }
+        listed
+    }
+
+    fn settled(
+        &mut self,
+        listing: &Listing,
+        read: Ready<Vec<BlockInfo>>,
+    ) -> Result<Vec<BlockInfo>, Option<String>> {
+        match read {
             Ok(blocks) => Ok(blocks),
             Err(Pending::Failed(error)) => Err(Some(error)),
             Err(Pending::Loading) if self.now >= listing.since + GRACE => {
@@ -245,8 +273,6 @@ struct Watched {
 pub(crate) struct Tree {
     inner: Stored<Inner>,
     rows: Memo<Vec<Row>>,
-    /// The rows by their keys, which each row and tile finds its own in at once.
-    by_key: Memo<Rc<HashMap<RowKey, Row>>>,
     folded: Signal<Folded>,
     expanded: Signal<HashSet<Uuid>>,
     collapsed: Signal<HashSet<Uuid>>,
@@ -256,6 +282,161 @@ pub(crate) struct Tree {
 
 struct Inner {
     watched: Rc<RefCell<Watched>>,
+    keyed: Keyed,
+}
+
+/// Each row by its key, set only when that row changed, so a row's or tile's readers run again
+/// for their own row's change and not every other row's (plans/file_tree_rows_by_key.md). A
+/// key no row has any more holds None, and stays for whoever still reads it.
+type Keyed = Rc<RefCell<HashMap<RowKey, OwnedSignal<Option<Row>>>>>;
+
+/// Sets each row's signal in `keyed` to what `built` says of it, and None for a key `built`
+/// lacks, notifying only the rows that changed; signals are set after the map is let go, so a
+/// reader that runs at once may find its own.
+fn set_keyed(keyed: &Keyed, built: &[Row]) {
+    let mut changed: Vec<(Signal<Option<Row>>, Option<Row>)> = Vec::new();
+    {
+        let mut map = keyed.borrow_mut();
+        let mut present: HashSet<&RowKey> = HashSet::with_capacity(built.len());
+        for row in built {
+            present.insert(&row.key);
+            match map.get(&row.key) {
+                Some(signal) => {
+                    if signal.with_untracked(|held| held.as_ref() != Some(row)) {
+                        changed.push((signal.handle(), Some(row.clone())));
+                    }
+                }
+                None => {
+                    map.insert(row.key.clone(), OwnedSignal::new(Some(row.clone())));
+                }
+            }
+        }
+        for (key, signal) in map.iter() {
+            if !present.contains(key) && signal.with_untracked(Option::is_some) {
+                changed.push((signal.handle(), None));
+            }
+        }
+    }
+    for (signal, row) in changed {
+        signal.set(row);
+    }
+}
+
+/// What of a block shapes the tree (`shape_of`): its info but its name and sizes, which change as
+/// a text's title is typed and which no row's place depends on.
+fn shape_of(info: BlockInfo) -> BlockInfo {
+    let mut shape = info;
+    shape.metadata.remove(&be_sdk_beui::be_block_content::NAME);
+    shape.metadata.remove(&be_sdk_beui::be_block_content::INTRINSIC_NAME);
+    shape.size = 0;
+    shape.tree_size = 0;
+    shape
+}
+
+/// The blocks a build placed rows for, each watched apart from its listing: the build runs again
+/// when a block's shape changes (`shape_of`), and a change to its name or sizes alone sets only
+/// its own rows (`patch`), so a rename runs no other row (plans/file_tree_rows_by_key.md).
+struct Shapes {
+    /// The tree's scope, which each block's watch is a child of, so it outlives the build that
+    /// made it.
+    owner: ScopeContext,
+    client: Blocks,
+    host: be_sdk_beui::EditorHost,
+    keyed: Keyed,
+    /// The rows each block shows as, by key, as the last build placed them.
+    placed: Rc<RefCell<HashMap<Uuid, Vec<RowKey>>>>,
+    held: HashMap<Uuid, Shaped>,
+    /// The blocks this build watched, which `finish` keeps.
+    seen: HashSet<Uuid>,
+}
+
+struct Shaped {
+    _scope: Scope,
+    shape: Memo<Option<BlockInfo>>,
+}
+
+impl Shapes {
+    /// Watches block `id` for the build reading it: its whole info where the build reads its
+    /// name (a container sorted by name), else its shape.
+    fn track(&mut self, id: Uuid, whole: bool) {
+        self.seen.insert(id);
+        if whole {
+            self.client.info(id);
+        }
+        if !self.held.contains_key(&id) {
+            let Some(scope) = self.owner.child() else {
+                return;
+            };
+            let (client, host) = (self.client.clone(), self.host.clone());
+            let (keyed, placed) = (Rc::clone(&self.keyed), Rc::clone(&self.placed));
+            let shape = scope.run(|| {
+                let reading = client.clone();
+                let shape = create_memo(move || reading.info(id).map(shape_of));
+                create_binding(move || {
+                    if let Some(info) = client.info(id) {
+                        untrack(|| patch(&keyed, &placed, &info, host.block_types().as_ref()));
+                    }
+                });
+                shape
+            });
+            self.held.insert(
+                id,
+                Shaped {
+                    _scope: scope,
+                    shape,
+                },
+            );
+        }
+        if let Some(shaped) = self.held.get(&id).filter(|_| !whole) {
+            shaped.shape.with(|_| ());
+        }
+    }
+
+    /// Lets go of the blocks this build did not watch, and notes where `rows` places each block.
+    fn finish(&mut self, rows: &[Row]) {
+        let seen = std::mem::take(&mut self.seen);
+        self.held.retain(|id, _| seen.contains(id));
+        let mut placed: HashMap<Uuid, Vec<RowKey>> = HashMap::new();
+        for row in rows {
+            if let Some(id) = row.id {
+                placed.entry(id).or_default().push(row.key.clone());
+            }
+        }
+        *self.placed.borrow_mut() = placed;
+    }
+}
+
+/// Sets what `info`'s name and sizes show in each of its rows (`Shapes`): its label, file name
+/// and what inspecting it says of them.
+fn patch(
+    keyed: &Keyed,
+    placed: &RefCell<HashMap<Uuid, Vec<RowKey>>>,
+    info: &BlockInfo,
+    types: &dyn BlockTypes,
+) {
+    let keys = placed.borrow().get(&info.id).cloned().unwrap_or_default();
+    let signals: Vec<Signal<Option<Row>>> = {
+        let keyed = keyed.borrow();
+        keys.iter()
+            .filter_map(|key| keyed.get(key).map(OwnedSignal::handle))
+            .collect()
+    };
+    for signal in signals {
+        let Some(mut row) = signal.get_untracked().filter(|row| row.id == Some(info.id)) else {
+            continue;
+        };
+        derived();
+        let label = info.label(types).deleted(row.marked_deleted);
+        row.file_name = info.file_name();
+        row.automatic = label.automatic;
+        if let Some(inspection) = &mut row.inspection {
+            inspection.name = inspected_name(info, &label.name);
+            inspection.size = inspected_size(info);
+            inspection.tree_size = inspected_tree_size(info);
+        }
+        row.label = label.name;
+        signal.set(Some(row));
+    }
 }
 
 impl Tree {
@@ -266,10 +447,20 @@ impl Tree {
         let shared = Listing::watch(&client, BlockQuery::Shared);
         let offers = Listing::watch(&client, BlockQuery::OwnerOffers);
         let watched = Rc::new(RefCell::new(Watched::default()));
+        let keyed: Keyed = Rc::default();
+        let shaping = Rc::new(RefCell::new(Shapes {
+            owner: owner_scope().expect("the files pane's tree is made in a scope"),
+            client: client.clone(),
+            host: editor.host(),
+            keyed: Rc::clone(&keyed),
+            placed: Rc::default(),
+            held: HashMap::new(),
+            seen: HashSet::new(),
+        }));
         let expanded = create_signal(HashSet::<Uuid>::new());
         let collapsed = create_signal(HashSet::<Uuid>::new());
         let folded = create_signal(Folded::default());
-        let rows = create_signal(Vec::<Row>::new());
+        let keys = create_signal(Vec::<RowKey>::new());
         let remembered = create_trigger();
         let entered = create_signal(None::<RowKey>);
         let tick = create_trigger();
@@ -317,6 +508,7 @@ impl Tree {
         // files pane shows (decisions/a_guest_makes_only_its_own_shell.md).
         let role = editor.watch::<be_sdk_beui::RoleWatch>();
         let build = Rc::clone(&watched);
+        let keying = Rc::clone(&keyed);
         let host = editor.host();
         let building = client.clone();
         create_binding(move || {
@@ -324,6 +516,7 @@ impl Tree {
             tick.track();
             let arranged = sorts.get();
             let mut watched = build.borrow_mut();
+            let mut shapes = shaping.borrow_mut();
             let open = expanded.get();
             let collapsed = collapsed.get();
             let Folded {
@@ -402,6 +595,7 @@ impl Tree {
                     used: HashSet::new(),
                     entered: entered.get(),
                     arranged,
+                    shapes: &mut shapes,
                 };
                 builder.push_offers(offered);
                 builder.push_shared(loose, !shared_closed);
@@ -411,10 +605,13 @@ impl Tree {
                 watched.unfiled = None;
                 watched.orphans = None;
                 drop(watched);
+                shapes.finish(&built);
+                drop(shapes);
                 if let Some(due) = due {
                     timer.start(due.saturating_duration_since(clock.now));
                 }
-                rows.set(built);
+                set_keyed(&keying, &built);
+                keys.set(built.into_iter().map(|row| row.key).collect());
                 return;
             }
             match unfiled_open {
@@ -454,6 +651,7 @@ impl Tree {
                 used: HashSet::new(),
                 entered: entered.get(),
                 arranged,
+                shapes: &mut shapes,
             };
             match listed {
                 Ok(_) if sections.is_empty() => {
@@ -491,24 +689,30 @@ impl Tree {
             builder.push_system(system, system_open);
             let (built, due) = builder.finish();
             drop(watched);
+            shapes.finish(&built);
+            drop(shapes);
             if let Some(due) = due {
                 timer.start(due.saturating_duration_since(clock.now));
             }
-            rows.set(built);
+            set_keyed(&keying, &built);
+            keys.set(built.into_iter().map(|row| row.key).collect());
         });
 
-        let rows = create_memo(move || rows.get());
-        let by_key = create_memo(move || {
-            Rc::new(rows.with(|rows| {
-                rows.iter()
-                    .map(|row| (row.key.clone(), row.clone()))
-                    .collect::<HashMap<_, _>>()
-            }))
+        // The rows in order, each as its own signal holds it: a reader of every row runs again
+        // for any row's change, as one of the order does.
+        let reading = Rc::clone(&keyed);
+        let rows = create_memo(move || {
+            let signals: Vec<Signal<Option<Row>>> = keys.with(|keys| {
+                let keyed = reading.borrow();
+                keys.iter()
+                    .filter_map(|key| keyed.get(key).map(OwnedSignal::handle))
+                    .collect()
+            });
+            signals.into_iter().filter_map(|row| row.get()).collect::<Vec<_>>()
         });
         Self {
-            inner: store(Inner { watched }),
+            inner: store(Inner { watched, keyed }),
             rows,
-            by_key,
             folded,
             expanded,
             collapsed,
@@ -526,13 +730,25 @@ impl Tree {
     }
 
     pub(crate) fn row(&self, key: RowKey) -> Memo<Option<Row>> {
-        let by_key = self.by_key;
-        create_memo(move || by_key.with(|rows| rows.get(&key).cloned()))
+        let row = self.keyed(key);
+        create_memo(move || row.get())
     }
 
-    /// Row `key`, read where it tracks.
+    /// Row `key`, read where it tracks: a reader runs again when that row changes alone.
     pub(crate) fn find(&self, key: &RowKey) -> Option<Row> {
-        self.by_key.with(|rows| rows.get(key).cloned())
+        self.keyed(key.clone()).get()
+    }
+
+    /// Row `key`'s signal, made holding None for a key no row has yet.
+    fn keyed(&self, key: RowKey) -> Signal<Option<Row>> {
+        self.inner.with(|inner| {
+            inner
+                .keyed
+                .borrow_mut()
+                .entry(key)
+                .or_insert_with(|| OwnedSignal::new(None))
+                .handle()
+        })
     }
 
     pub(crate) fn remember(&self, id: Uuid, block_type: Uuid) {
@@ -684,6 +900,7 @@ struct Builder<'a> {
     entered: Option<RowKey>,
     /// Each container listed sorted, and its sort: it takes no reordering.
     arranged: HashMap<Uuid, Sort>,
+    shapes: &'a mut Shapes,
 }
 
 fn note_for(
@@ -734,7 +951,7 @@ impl Builder<'_> {
         let Some(orphans) = self.watched.orphans.as_ref() else {
             return;
         };
-        let listed = self.clock.listed(orphans);
+        let listed = self.clock.children(orphans, self.shapes, false);
         let Some(listed) = note_for(
             &mut self.rows,
             listed,
@@ -765,7 +982,7 @@ impl Builder<'_> {
         let Some(listing) = self.watched.unfiled.as_ref() else {
             return;
         };
-        let listed = self.clock.listed(listing);
+        let listed = self.clock.children(listing, self.shapes, false);
         let Some(mut blocks) = note_for(&mut self.rows, listed, "Nothing unfiled", |label| {
             Row::note_at(RowKey::UnfiledNote, 1, label)
         }) else {
@@ -857,7 +1074,8 @@ impl Builder<'_> {
         let Some(watched) = self.watched.sections.get(&section.id) else {
             return;
         };
-        let listed = listed(self.clock.listed(watched));
+        let sorted = self.arranged.contains_key(&section.id);
+        let listed = listed(self.clock.children(watched, self.shapes, sorted));
         let listed = self.sort(section.id, listed);
         if matches!(&listed, Listed::Blocks(children) if !children.is_empty()) {
             self.push_pinned(section.id);
@@ -912,7 +1130,8 @@ impl Builder<'_> {
             self.rows.push(row);
             let listing = self.watched.expanded.get(&id);
             if let Some(listing) = listing.filter(|_| entered) {
-                let listed = listed(self.clock.listed(listing));
+                let sorted = self.arranged.contains_key(&id);
+                let listed = listed(self.clock.children(listing, self.shapes, sorted));
                 let listed = sort_listed(&self.arranged, self.types, id, listed);
                 self.push_tree(Some(&[id]), |tree, rows| {
                     tree.walk_listed(listed, &[id], 3, false, rows);
@@ -1011,6 +1230,7 @@ impl Builder<'_> {
         let entered = self.entered.clone();
         let expanded = &self.watched.expanded;
         let clock = &mut self.clock;
+        let shapes = &mut *self.shapes;
         let (arranged, types) = (&self.arranged, self.types);
         let mut entries = Vec::new();
         walk(
@@ -1020,7 +1240,8 @@ impl Builder<'_> {
                         .get(&row.block.id)
                         .filter(|_| row.expanded)
                         .map(|listing| {
-                            let listed = listed(clock.listed(listing));
+                            let sorted = arranged.contains_key(&row.block.id);
+                            let listed = listed(clock.children(listing, shapes, sorted));
                             sort_listed(arranged, types, row.block.id, listed)
                         })
                 },
@@ -1174,7 +1395,33 @@ pub(crate) struct Placement {
     pub(crate) trashed: bool,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many rows were derived (`describe`, `patch`), which a test counts for a rename.
+    pub(crate) static DERIVED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn derived() {
+    #[cfg(test)]
+    DERIVED.with(|derived| derived.set(derived.get() + 1));
+}
+
 pub(crate) fn describe(
+    client: &Blocks,
+    types: &dyn BlockTypes,
+    block_types: &HashMap<Uuid, Uuid>,
+    reference: &BlockInfo,
+    placement: Placement,
+    described: impl Fn(Uuid) -> String,
+) -> Row {
+    derived();
+    // What it reads of the graph (its access, its container's) is the block's and its
+    // container's shape, which the build watches (`Shapes`): read here, every row's info would
+    // run the build again for any rename.
+    untrack(|| describe_row(client, types, block_types, reference, placement, described))
+}
+
+fn describe_row(
     client: &Blocks,
     types: &dyn BlockTypes,
     block_types: &HashMap<Uuid, Uuid>,
@@ -1306,10 +1553,6 @@ fn inspect(
     is_reference: bool,
     described: impl Fn(Uuid) -> String,
 ) -> Inspection {
-    let named = match block.named_by_hand() {
-        true => name.to_owned(),
-        false => format!("{name} (automatic)"),
-    };
     let parent = match block.parent {
         Some(BlockParent::Root) => "Root".to_owned(),
         Some(BlockParent::Detached) => "Recently Deleted".to_owned(),
@@ -1329,7 +1572,7 @@ fn inspect(
         |artifact| format!("From {}", type_name(types, artifact.source_type)),
     );
     Inspection {
-        name: named,
+        name: inspected_name(block, name),
         id: block.id.to_string(),
         block_type: type_name(types, block.block_type),
         author,
@@ -1341,18 +1584,34 @@ fn inspect(
             true => "A link to a block that lives elsewhere".to_owned(),
             false => "The block itself".to_owned(),
         },
-        size: match block.tree_size == block.size {
-            true => bytes_label(block.size),
-            false => format!(
-                "{} with what is inside, {} itself",
-                bytes_label(block.tree_size),
-                bytes_label(block.size)
-            ),
-        },
-        tree_size: match block.tree_size {
-            0 => String::new(),
-            bytes => bytes_label(bytes),
-        },
+        size: inspected_size(block),
+        tree_size: inspected_tree_size(block),
+    }
+}
+
+/// What inspecting `block` says its name is, `name` being what its label shows.
+fn inspected_name(block: &BlockInfo, name: &str) -> String {
+    match block.named_by_hand() {
+        true => name.to_owned(),
+        false => format!("{name} (automatic)"),
+    }
+}
+
+fn inspected_size(block: &BlockInfo) -> String {
+    match block.tree_size == block.size {
+        true => bytes_label(block.size),
+        false => format!(
+            "{} with what is inside, {} itself",
+            bytes_label(block.tree_size),
+            bytes_label(block.size)
+        ),
+    }
+}
+
+fn inspected_tree_size(block: &BlockInfo) -> String {
+    match block.tree_size {
+        0 => String::new(),
+        bytes => bytes_label(bytes),
     }
 }
 
