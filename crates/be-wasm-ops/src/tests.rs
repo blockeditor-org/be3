@@ -23,6 +23,7 @@ mod a_network_resource_is_canceled_when_dropped;
 mod a_network_stream_grants_credit_as_it_is_read;
 mod a_queued_outlet_holds_back_what_it_cannot_send_and_fails_when_full;
 mod a_schema_value_travels_as_its_bytes;
+mod a_secret_answer_is_zeroed_on_both_sides;
 mod a_stream_holds_back_once_a_window_of_bytes_is_in_flight;
 mod a_stream_runs_no_further_ahead_than_its_consumer_grants;
 mod an_export_ready_at_once_answers_in_the_step_that_read_it;
@@ -141,7 +142,10 @@ fn book(pages: u32) -> shelf::Book {
 const SENTINEL: &[u8] = b"a-secret-nothing-else-holds";
 
 /// The test binary's allocator: while armed, it notes whether a buffer it frees still holds
-/// `SENTINEL`, so a test sees whether a secret was left in memory it gave back.
+/// `SENTINEL`, so a test sees whether a secret was left in memory it gave back. It is one flag
+/// for the whole binary, so it assumes one test runs at a time, as `./scripts/test` runs them
+/// (each in a process of its own); tests run on threads side by side could set it for each
+/// other.
 struct Watching;
 
 static ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

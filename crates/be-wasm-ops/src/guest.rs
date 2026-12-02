@@ -48,6 +48,16 @@ struct Call {
     waker: Option<Waker>,
 }
 
+/// An answer nobody decoded (the call forgotten, detached, or its executor dropped) is zeroed:
+/// it may hold a secret (`make-secret`'s).
+impl Drop for Call {
+    fn drop(&mut self) {
+        if let Some(outcome) = &mut self.outcome {
+            outcome.scrub();
+        }
+    }
+}
+
 enum Serving {
     Task(u64),
     Resource {
@@ -187,11 +197,13 @@ impl Executor {
     pub fn step(&self, frames: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<(), String> {
         let _entered = Entered::enter(&self.inner);
         let mut failure = None;
-        for mut frame in frames {
-            let received = self.inner.connection.borrow_mut().receive(&frame);
+        // Each frame is zeroed once taken in, and any left if a native guest panics.
+        let mut frames = crate::ZeroedFrames(frames);
+        for frame in &mut frames.0 {
+            let received = self.inner.connection.borrow_mut().receive(frame);
             // What it carried (a password) lives on only in what it was decoded into, whether
             // it decoded or not.
-            scrub(&mut frame);
+            scrub(frame);
             if let Err(error) = received {
                 failure.get_or_insert(error.to_string());
                 continue;

@@ -63,6 +63,7 @@ impl Writer {
 
     pub fn bytes(&mut self, bytes: &[u8]) {
         if let Some(out) = &mut self.bytes {
+            crate::reserve_zeroing(out, bytes.len());
             out.extend_from_slice(bytes);
         }
         self.len += bytes.len();

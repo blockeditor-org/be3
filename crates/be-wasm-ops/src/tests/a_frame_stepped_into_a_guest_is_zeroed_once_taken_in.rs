@@ -27,8 +27,11 @@ fn a_frame_stepped_into_a_guest_is_zeroed_once_taken_in() {
     let mut garbled = vec![0, 0, 0, 1];
     garbled.extend_from_slice(SENTINEL);
     assert!(
-        !frees_the_sentinel_unzeroed(|| assert!(executor.step(vec![garbled], &mut outbound).is_err())),
-        "a frame that does not decode is zeroed too"
+        !frees_the_sentinel_unzeroed(|| {
+            assert!(executor.step(vec![garbled], &mut outbound).is_err());
+            drop(executor);
+        }),
+        "a frame that does not decode is zeroed too, and the executor keeps no copy"
     );
 
     // The watch itself sees a secret freed unzeroed.
