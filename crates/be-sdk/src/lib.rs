@@ -46,6 +46,9 @@ pub use asked::{Asked, Task};
 pub use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 pub use be_sdk_api::SearchLocation;
 pub use be_sdk_api::accesskit;
+/// The clipboard's formats and items, which a view names the formats it takes a paste in with
+/// (`WindowRequests::pastes`).
+pub use be_sdk_api::clipboard;
 pub use be_sdk_api::blocks::{ChannelEvent, HostingHere, JoinedMember, MemberEvent, MemberSaid};
 pub use be_sdk_api::guest::desktop;
 pub use be_sdk_api::{

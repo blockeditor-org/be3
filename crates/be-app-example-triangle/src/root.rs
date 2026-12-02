@@ -117,7 +117,7 @@ impl ViewHandler for TriangleViews {
                     ..Frame::default()
                 };
                 // It takes a paste as plain text, which is what a paste asked for it reads.
-                frame.window.pastes = vec![be_sdk_api::clipboard::formats::TEXT.to_owned()];
+                frame.window.pastes = vec![be_sdk::clipboard::formats::TEXT.to_owned()];
                 frame
             })
             .collect()
