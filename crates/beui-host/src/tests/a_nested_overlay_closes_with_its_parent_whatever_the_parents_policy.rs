@@ -17,7 +17,7 @@ fn a_nested_overlay_closes_with_its_parent_whatever_the_parents_policy() {
     let document = build_node(move || {
         view! {
             <Frame>
-                <Overlay
+                <beui::unstyled::Overlay
                     @node_ref=&outer
                     anchor=OverlayAnchor::Point(pos2(10.0, 10.0))
                     placement=Placement::At
@@ -27,7 +27,7 @@ fn a_nested_overlay_closes_with_its_parent_whatever_the_parents_policy() {
                 >
                     <List spacing=0.0>
                         <Frame width=40.0 height=30.0 />
-                        <Overlay
+                        <beui::unstyled::Overlay
                             @node_ref=&inner
                             anchor=OverlayAnchor::Point(pos2(60.0, 10.0))
                             placement=Placement::At
@@ -38,9 +38,9 @@ fn a_nested_overlay_closes_with_its_parent_whatever_the_parents_policy() {
                             }}
                         >
                             <Frame width=40.0 height=30.0 />
-                        </Overlay>
+                        </beui::unstyled::Overlay>
                     </List>
-                </Overlay>
+                </beui::unstyled::Overlay>
             </Frame>
         }
     });

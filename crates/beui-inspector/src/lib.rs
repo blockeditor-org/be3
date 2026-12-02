@@ -992,7 +992,7 @@ impl Inspector {
             native_pixel_ratio: native_pixel_ratio_label(ctx.native_pixels_per_point()),
             picking: self.state().picking.get(),
             responsive: self.state().screen_simulation.get().is_some(),
-            handles_back: target.handles_back(),
+            handles_back: target.wants_back(),
             bounds: selected
                 .and_then(|id| target.node_rect(id))
                 .map(bounds_label)

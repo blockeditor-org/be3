@@ -371,7 +371,7 @@ pub fn BackSlide(
     let page = view! {
         <Frame translate={shift}>{children}</Frame>
     };
-    beui_view::reactive::on_back(enabled, move |gesture| slide.value().gesture(gesture));
+    crate::layer_stack::on_back(enabled, move |gesture| slide.value().gesture(gesture));
     let Some(behind) = behind else {
         return page;
     };

@@ -119,8 +119,6 @@ pub struct Document {
     pub(crate) focus_dirty: bool,
     pub(crate) focus_wanted: Option<NodeId>,
     pub(crate) focus_into: Option<(NodeId, u64)>,
-    pub(crate) back_handlers: crate::back::BackHandlers,
-    pub(crate) back_gesture: Option<crate::layer::DismissTarget>,
     /// Hears back, and Escape with the focus in no layer (`set_layer_listener`).
     pub(crate) layer_listener: beui_tree::callback::Callback<beui_types::LayerReport, bool>,
     /// Whether the layer listener takes back now (`set_wants_back`).
@@ -394,10 +392,8 @@ impl Document {
             focus_dirty: false,
             focus_wanted: None,
             focus_into: None,
-            back_handlers: crate::back::BackHandlers::default(),
             layer_listener: beui_tree::callback::Callback::empty(),
             wants_back: false,
-            back_gesture: None,
             timers: Rc::default(),
             timer_frame: Cell::new(0),
             timers_open: Cell::new(false),
@@ -1403,7 +1399,6 @@ impl Document {
         removed.extend(self.arena.remove(id));
         self.forget_layer(id);
         self.forget_focus_scope(id);
-        self.forget_back_gesture(id);
         self.paint_cache.borrow_mut().forget(id);
         self.measured.remove(&id);
         self.measured_text.remove(&id);
@@ -1673,7 +1668,7 @@ impl Document {
             crate::current::enter(self, || interacted());
         }
         self.dismiss_layers(ctx);
-        if self.wants_back || self.handles_back() {
+        if self.wants_back {
             ctx.handle_back();
         }
         let layers = self.layers();

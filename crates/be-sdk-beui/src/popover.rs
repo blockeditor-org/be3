@@ -66,7 +66,7 @@ pub(crate) fn ChildPopover(
             <AnchoredPopover window anchor face child size ready room_out={room} on_dismiss />
         },
         Shown::Sheet => view! {
-            <Overlay
+            <beui::unstyled::Overlay
                 anchor={OverlayAnchor::Point(Pos2::ZERO)}
                 placement={Placement::Edge(beui::layer::LayerEdge::Bottom)}
                 policy=LayerPolicy::Pass
@@ -78,11 +78,11 @@ pub(crate) fn ChildPopover(
                 }}
             >
                 <Frame width=Length::FILL height=Length::FILL>{child}</Frame>
-            </Overlay>
+            </beui::unstyled::Overlay>
         },
     };
     view! {
-        <Overlay
+        <beui::unstyled::Overlay
             anchor={OverlayAnchor::Point(Pos2::ZERO)}
             placement=Placement::At
             policy=LayerPolicy::Inert
@@ -93,7 +93,7 @@ pub(crate) fn ChildPopover(
             on_dismiss={|_: Dismiss| {}}
         >
             {inner}
-        </Overlay>
+        </beui::unstyled::Overlay>
     }
 }
 

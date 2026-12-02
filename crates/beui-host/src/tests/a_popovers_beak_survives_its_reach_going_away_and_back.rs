@@ -14,7 +14,7 @@ fn a_popovers_beak_survives_its_reach_going_away_and_back() {
                     let pointer = NodeRef::new();
                     let placement = create_memo(move || if carded.get() { Placement::CARD } else { Placement::BELOW_START });
                     let inner = view! {
-                        <Overlay
+                        <beui::unstyled::Overlay
                             anchor={OverlayAnchor::Node(button)}
                             placement
                             policy=LayerPolicy::Pass
@@ -25,10 +25,10 @@ fn a_popovers_beak_survives_its_reach_going_away_and_back() {
                             on_dismiss={|_: Dismiss| {}}
                         >
                             <Frame @node_ref=&pointer width=50.0 height=50.0 />
-                        </Overlay>
+                        </beui::unstyled::Overlay>
                     };
                     view! {
-                        <Overlay
+                        <beui::unstyled::Overlay
                             anchor={OverlayAnchor::Point(Pos2::ZERO)}
                             placement=Placement::At
                             policy=LayerPolicy::Inert
@@ -38,7 +38,7 @@ fn a_popovers_beak_survives_its_reach_going_away_and_back() {
                             on_dismiss={|_: Dismiss| {}}
                         >
                             {inner}
-                        </Overlay>
+                        </beui::unstyled::Overlay>
                     }
                 }</Show>
             </List>

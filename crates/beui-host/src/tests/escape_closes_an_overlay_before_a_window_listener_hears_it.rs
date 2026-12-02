@@ -28,7 +28,7 @@ fn escape_closes_an_overlay_before_a_window_listener_hears_it() {
         );
         view! {
             <Frame>
-                <Overlay
+                <beui::unstyled::Overlay
                     @node_ref=&overlay
                     anchor=OverlayAnchor::Point(pos2(10.0, 10.0))
                     placement=Placement::At
@@ -36,7 +36,7 @@ fn escape_closes_an_overlay_before_a_window_listener_hears_it() {
                     on_dismiss={move |_: Dismiss| open.set(false)}
                 >
                     <Frame width=40.0 height=30.0 />
-                </Overlay>
+                </beui::unstyled::Overlay>
             </Frame>
         }
     });

@@ -25,7 +25,7 @@ fn escape_stops_a_presentation_rather_than_reaching_the_editor() {
             });
             view! {
                 <beui::styled::Root>
-                    <Overlay
+                    <beui::unstyled::Overlay
                         @node_ref=&overlay
                         anchor=OverlayAnchor::Point(Pos2::ZERO)
                         placement=Placement::Fill
@@ -36,7 +36,7 @@ fn escape_stops_a_presentation_rather_than_reaching_the_editor() {
                             <Interactive @node_ref={&catcher} focusable=true on_forward={forward}>
                                 <Frame width={Size::Custom(100.0)} height={Size::Custom(100.0)} />
                             </Interactive>
-                            <Overlay
+                            <beui::unstyled::Overlay
                                 anchor=OverlayAnchor::Point(Pos2::new(120.0, 10.0))
                                 placement=Placement::At
                                 open={menu}
@@ -45,9 +45,9 @@ fn escape_stops_a_presentation_rather_than_reaching_the_editor() {
                                 <Interactive @node_ref={&item} focusable=true>
                                     <Frame width=Size::Xl height=Size::Sm />
                                 </Interactive>
-                            </Overlay>
+                            </beui::unstyled::Overlay>
                         </List>
-                    </Overlay>
+                    </beui::unstyled::Overlay>
                 </beui::styled::Root>
             }
         }

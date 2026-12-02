@@ -1,0 +1,514 @@
+//! The layer policy, run: which open layer an Escape, a back gesture or a press outside closes.
+//! The cores only report what their layers hear (`Overlay`'s `on_escape` and
+//! `on_press_outside`, and the document's layer listener) and give facts (`beui::layers`);
+//! everything that decides is here, written once for both cores (`layer_policy`).
+//!
+//! A document gets its stack the first time anything registers with it (`Overlay`, `use_layer`,
+//! `on_back`), so every root that uses unstyled's layers has one; a bare core with none
+//! dismisses nothing.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use beui_view::layers;
+use beui_view::reactive::*;
+use beui_view::types::{BackGesture, Dismiss, LayerLevel, LayerPolicy, LayerReport};
+
+use crate::layer_policy::{LayerEvent, LayerFacts, Target, targets};
+
+/// What a layer's owner tells the stack: how it treats input around it, whether it may be
+/// asked to close, and who hears that it should.
+#[derive(Clone, Copy)]
+pub struct LayerSpec {
+    pub open: Memo<bool>,
+    pub policy: Memo<LayerPolicy>,
+    pub level: Memo<LayerLevel>,
+    pub dismissable: Memo<bool>,
+    pub on_dismiss: Callback<Dismiss>,
+}
+
+struct Registered {
+    id: u64,
+    /// The overlay node the layer is, once built.
+    overlay: NodeRef,
+    spec: LayerSpec,
+}
+
+struct Handler {
+    id: u64,
+    at: Option<NodeRef>,
+    enabled: Cell<bool>,
+    on_back: Callback<BackGesture>,
+}
+
+#[derive(Default)]
+struct Inner {
+    layers: RefCell<Vec<Rc<Registered>>>,
+    handlers: RefCell<Vec<Rc<Handler>>>,
+    next: Cell<u64>,
+    /// Where a back gesture under way goes, from its start to its end.
+    gesture: Cell<Option<Target>>,
+    /// Whether whether back is taken is to be worked out again after the next input pass.
+    refreshing: Cell<bool>,
+}
+
+#[derive(Clone)]
+struct LayerStack(Rc<Inner>);
+
+fn stack() -> LayerStack {
+    tree_local(|| {
+        let stack = LayerStack(Rc::default());
+        let heard = stack.clone();
+        layers::set_layer_listener(Callback::new(move |report| heard.heard(report)));
+        stack
+    })
+}
+
+impl LayerStack {
+    fn next_id(&self) -> u64 {
+        let id = self.0.next.get();
+        self.0.next.set(id + 1);
+        id
+    }
+
+    /// The open layers as the policy reads them, base layer first, with the overlay each
+    /// stands for.
+    fn facts(&self) -> (Vec<LayerFacts>, Vec<Option<NodeId>>) {
+        let open = layers::open_layers();
+        let registered = self.0.layers.borrow();
+        let mut facts = vec![LayerFacts {
+            parent: None,
+            policy: LayerPolicy::Pass,
+            dismissable: false,
+            back_handler: self.handler_in(None),
+        }];
+        let mut overlays = vec![None];
+        for layer in &open {
+            let parent = layer
+                .parent
+                .and_then(|parent| open.iter().position(|other| other.overlay == parent))
+                .map_or(0, |index| index + 1);
+            let owner = registered
+                .iter()
+                .find(|registered| registered.overlay.try_get() == Some(layer.overlay));
+            let (policy, dismissable) = match owner {
+                Some(owner) => {
+                    let spec = owner.spec;
+                    let locks = spec.level.get_untracked() == LayerLevel::Lock
+                        && spec.policy.get_untracked() == LayerPolicy::BlocksAll;
+                    (
+                        spec.policy.get_untracked(),
+                        spec.dismissable.get_untracked()
+                            && !spec.on_dismiss.is_empty()
+                            && !locks,
+                    )
+                }
+                // A layer no policy owns (a tooltip, a drag preview) closes on nothing.
+                None => (LayerPolicy::Pass, false),
+            };
+            facts.push(LayerFacts {
+                parent: Some(parent),
+                policy,
+                dismissable,
+                back_handler: self.handler_in(Some(layer.overlay)),
+            });
+            overlays.push(Some(layer.overlay));
+        }
+        (facts, overlays)
+    }
+
+    /// The latest enabled back handler shown in `layer` (the document's own content at `None`).
+    fn handler_in(&self, layer: Option<NodeId>) -> Option<u64> {
+        let handlers = self.0.handlers.borrow();
+        handlers
+            .iter()
+            .rev()
+            .filter(|handler| handler.enabled.get())
+            .find(|handler| match handler.at.and_then(|at| at.try_get()) {
+                Some(node) => layers::node_shown(node) && layers::layer_containing(node) == layer,
+                None => handler.at.is_none() && layer.is_none(),
+            })
+            .map(|handler| handler.id)
+    }
+
+    fn deliver(&self, target: Target, overlays: &[Option<NodeId>], reason: Dismiss) {
+        match target {
+            Target::Handler(id) => {
+                let on_back = self.on_back(id);
+                if let Some(on_back) = on_back {
+                    on_back.call(BackGesture::Invoked);
+                }
+            }
+            Target::Layer(index) => {
+                let on_dismiss = overlays
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .and_then(|overlay| self.owner_of(overlay))
+                    .map(|owner| owner.spec.on_dismiss);
+                if let Some(on_dismiss) = on_dismiss {
+                    on_dismiss.call(reason);
+                }
+            }
+        }
+    }
+
+    fn on_back(&self, id: u64) -> Option<Callback<BackGesture>> {
+        let handlers = self.0.handlers.borrow();
+        handlers
+            .iter()
+            .find(|handler| handler.id == id)
+            .map(|handler| handler.on_back)
+    }
+
+    fn owner_of(&self, overlay: NodeId) -> Option<Rc<Registered>> {
+        let layers = self.0.layers.borrow();
+        layers
+            .iter()
+            .find(|registered| registered.overlay.try_get() == Some(overlay))
+            .cloned()
+    }
+
+    /// Runs `event`, delivering each target `reason`; whether anything heard it.
+    fn run(&self, event: LayerEvent, reason: Dismiss) -> bool {
+        let (facts, overlays) = self.facts();
+        let found = targets(&event, &facts);
+        for target in &found {
+            self.deliver(*target, &overlays, reason);
+        }
+        self.refresh();
+        !found.is_empty()
+    }
+
+    fn index_of(overlays: &[Option<NodeId>], overlay: NodeId) -> Option<usize> {
+        overlays.iter().position(|held| *held == Some(overlay))
+    }
+
+    /// Where Escape starts with the focus where it is now.
+    fn escape_from(&self, facts: &[LayerFacts], overlays: &[Option<NodeId>]) -> usize {
+        let held = focused_node().and_then(layers::layer_containing);
+        match held.and_then(|layer| Self::index_of(overlays, layer)) {
+            Some(index) => index,
+            // With the focus in no layer (still on what opened one, say), Escape starts from the
+            // topmost layer the policy owns that takes input.
+            None => (1..facts.len())
+                .rev()
+                .find(|index| {
+                    facts[*index].policy != LayerPolicy::Inert
+                        && overlays[*index]
+                            .and_then(|overlay| self.owner_of(overlay))
+                            .is_some()
+                })
+                .unwrap_or(0),
+        }
+    }
+
+    fn escape_in(&self, overlay: NodeId) -> bool {
+        let (_, overlays) = self.facts();
+        match Self::index_of(&overlays, overlay) {
+            Some(from) => self.run(LayerEvent::Escape { from }, Dismiss::Escape),
+            None => false,
+        }
+    }
+
+    fn pressed_outside(&self, overlay: NodeId, on_trigger: bool) {
+        // A press on the layer's own trigger is left to it, so it toggles the layer.
+        if on_trigger {
+            return;
+        }
+        let (_, overlays) = self.facts();
+        if let Some(layer) = Self::index_of(&overlays, overlay) {
+            self.run(LayerEvent::PressOutside { layers: vec![layer] }, Dismiss::OutsidePress);
+        }
+    }
+
+    fn asked(&self, overlay: NodeId, reason: Dismiss) {
+        let (_, overlays) = self.facts();
+        if let Some(layer) = Self::index_of(&overlays, overlay) {
+            self.run(LayerEvent::Asked { layer }, reason);
+        }
+    }
+
+    /// What the document's layers hear as a whole.
+    fn heard(&self, report: LayerReport) -> bool {
+        match report {
+            LayerReport::Escape => {
+                let (facts, overlays) = self.facts();
+                let from = self.escape_from(&facts, &overlays);
+                self.run(LayerEvent::Escape { from }, Dismiss::Escape)
+            }
+            LayerReport::Back(gesture) => {
+                self.back(gesture);
+                true
+            }
+        }
+    }
+
+    fn back(&self, gesture: BackGesture) {
+        let (facts, overlays) = self.facts();
+        let target = match (gesture, self.0.gesture.get()) {
+            (BackGesture::Started { .. }, _) | (_, None) => {
+                targets(&LayerEvent::Back, &facts).first().copied()
+            }
+            (_, Some(target)) => Some(target),
+        };
+        self.0.gesture.set(match gesture {
+            BackGesture::Started { .. } => target,
+            BackGesture::Progressed(_) => self.0.gesture.get(),
+            BackGesture::Cancelled | BackGesture::Invoked => None,
+        });
+        match target {
+            Some(Target::Handler(id)) => {
+                if let Some(on_back) = self.on_back(id) {
+                    on_back.call(match gesture {
+                        BackGesture::Progressed(progress) => {
+                            BackGesture::Progressed(progress.clamp(0.0, 1.0))
+                        }
+                        gesture => gesture,
+                    });
+                }
+            }
+            Some(target @ Target::Layer(_)) if gesture == BackGesture::Invoked => {
+                self.deliver(target, &overlays, Dismiss::Back);
+            }
+            _ => {}
+        }
+        self.refresh();
+    }
+
+    /// Tells the document whether back is taken now, and again once the frame's input has run:
+    /// a handler's or a layer's node is filled as it is built, after what registered it.
+    fn refresh_now_and_soon(&self) {
+        self.refresh();
+        if !self.0.refreshing.replace(true) {
+            let stack = self.clone();
+            after_input(move || {
+                stack.0.refreshing.set(false);
+                stack.refresh();
+            });
+        }
+    }
+
+    /// Tells the document whether back is taken now.
+    fn refresh(&self) {
+        let (facts, _) = self.facts();
+        layers::set_wants_back(!targets(&LayerEvent::Back, &facts).is_empty());
+    }
+}
+
+/// What a layer's owner hands its `Overlay` (or `Window`) so the policy hears what it reports,
+/// once it knows the node (`bind`).
+#[derive(Clone, Copy)]
+pub struct LayerReports {
+    pub on_escape: Callback<(), bool>,
+    pub on_press_outside: Callback<bool>,
+    pub on_closed_with_parent: Callback<()>,
+}
+
+
+/// Registers a layer with the document's policy for as long as the calling scope lives:
+/// `overlay` is the `@node_ref` of the `Overlay` or `Window` the reports go to.
+pub fn use_layer(spec: LayerSpec, overlay: NodeRef) -> LayerReports {
+    let stack = stack();
+    let registered = Rc::new(Registered {
+        id: stack.next_id(),
+        overlay,
+        spec,
+    });
+    stack.0.layers.borrow_mut().push(Rc::clone(&registered));
+    let held = Rc::downgrade(&registered);
+    let escaped = stack.clone();
+    let on_escape = Callback::new(move |()| {
+        held.upgrade()
+            .and_then(|registered| registered.overlay.try_get())
+            .is_some_and(|overlay| escaped.escape_in(overlay))
+    });
+    let held = Rc::downgrade(&registered);
+    let pressed = stack.clone();
+    let on_press_outside = Callback::new(move |on_trigger: bool| {
+        if let Some(overlay) = held
+            .upgrade()
+            .and_then(|registered| registered.overlay.try_get())
+        {
+            pressed.pressed_outside(overlay, on_trigger);
+        }
+    });
+    let on_closed_with_parent = Callback::new(move |()| spec.on_dismiss.call(Dismiss::WithParent));
+    // Whether back is taken follows the layer opening, closing and changing what it allows.
+    let watched = stack.clone();
+    create_effect(move || {
+        spec.open.get();
+        spec.dismissable.get();
+        spec.policy.get();
+        untrack(|| watched.refresh_now_and_soon());
+    });
+    let id = registered.id;
+    let removed = stack.clone();
+    on_cleanup(move || {
+        removed
+            .0
+            .layers
+            .borrow_mut()
+            .retain(|registered| registered.id != id);
+        removed.refresh();
+    });
+    LayerReports {
+        on_escape,
+        on_press_outside,
+        on_closed_with_parent,
+    }
+}
+
+/// Hears back while `enabled`: a gesture's start, its progress and its end, or `Invoked` alone.
+/// Within the layer it sits in, the latest enabled handler hears back, Escape, a press outside
+/// and an ask to close before the layer itself, so all of them play the same slide-away. In a
+/// component it belongs to the component's node, and counts only while that is shown; outside
+/// one, to the document's own content.
+pub fn on_back<M1>(
+    enabled: impl beui_view::reactive::IntoPropValue<Prop<bool>, M1>,
+    handler: impl Fn(BackGesture) + 'static,
+) {
+    let enabled: Prop<bool> = enabled.into_prop_value();
+    let stack = stack();
+    let at = try_current_component().map(|_| component_node());
+    let handler = Rc::new(Handler {
+        id: stack.next_id(),
+        at,
+        enabled: Cell::new(enabled.get_untracked()),
+        on_back: Callback::new(handler),
+    });
+    stack.0.handlers.borrow_mut().push(Rc::clone(&handler));
+    let watched = stack.clone();
+    let held = Rc::clone(&handler);
+    create_effect(move || {
+        let enabled = enabled.get();
+        held.enabled.set(enabled);
+        untrack(|| {
+            if !enabled && watched.0.gesture.get() == Some(Target::Handler(held.id)) {
+                watched.0.gesture.set(None);
+            }
+            watched.refresh_now_and_soon();
+        });
+    });
+    let id = handler.id;
+    on_cleanup(move || {
+        stack
+            .0
+            .handlers
+            .borrow_mut()
+            .retain(|handler| handler.id != id);
+        if stack.0.gesture.get() == Some(Target::Handler(id)) {
+            stack.0.gesture.set(None);
+        }
+        stack.refresh();
+    });
+}
+
+/// Asks the layer `overlay` to close for `reason`, as the policy would on a press outside it:
+/// its back handler hears it first, and a layer that may not close stays.
+pub fn dismiss_layer(overlay: NodeId, reason: Dismiss) {
+    stack().asked(overlay, reason);
+}
+
+/// The base `Overlay` with the layer policy deciding its dismissal: Escape with the focus in it, back,
+/// and a press outside it (not on its `trigger`) reach `on_dismiss` as the policy says
+/// (guides/beui/overlays.md, Dismissing). Without `on_dismiss`, or with `dismissable` false, it
+/// closes on none of them. A layer closed because its parent closed hears
+/// `Dismiss::WithParent`. Every other prop is the base `Overlay`'s.
+#[component]
+pub fn Overlay(
+    anchor: Prop<OverlayAnchor>,
+    #[prop(default = beui_view::types::Placement::BELOW_START)] placement: Prop<
+        beui_view::types::Placement,
+    >,
+    #[prop(default = None)] bounds: Prop<Option<beui_view::types::Rect>>,
+    #[prop(default = beui_view::types::Color::TRANSPARENT)] scrim: Prop<beui_view::types::Color>,
+    #[prop(default = 0.0)] scrim_radius: Prop<f32>,
+    #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
+    #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
+    #[prop(default = true)] traps_focus: Prop<bool>,
+    #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
+    #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
+    pointer: Option<NodeRef>,
+    #[prop(default = 0.0)] beak: Prop<f32>,
+    open: Prop<bool>,
+    #[prop(default = true)] dismissable: Prop<bool>,
+    on_dismiss: Callback<Dismiss>,
+    #[prop(children)] content: BuildFn<NodeId>,
+) -> NodeId {
+    let open = create_memo(move || open.get());
+    let policy = create_memo(move || policy.get());
+    let level = create_memo(move || level.get());
+    let dismissable = create_memo(move || dismissable.get());
+    let held = NodeRef::new();
+    let reports = use_layer(
+        LayerSpec {
+            open,
+            policy,
+            level,
+            dismissable,
+            on_dismiss,
+        },
+        held,
+    );
+    view! {
+        <beui_view::components::overlay::Overlay
+            @node_ref=&held
+            anchor={anchor}
+            placement={placement}
+            bounds={bounds}
+            scrim={scrim}
+            scrim_radius={scrim_radius}
+            policy={policy}
+            level={level}
+            traps_focus={traps_focus}
+            shown_in={shown_in}
+            trigger={trigger}
+            pointer={pointer}
+            beak={beak}
+            open={open}
+            on_escape={reports.on_escape}
+            on_press_outside={reports.on_press_outside}
+            on_closed_with_parent={reports.on_closed_with_parent}
+            content={move || content.call()}
+        />
+    }
+}
+
+/// The layer Escape would close now, with the focus where it is: what a listener that hears
+/// Escape before the layers (an embedded program's keys) asks before handing it on.
+pub fn escape_layer() -> Option<NodeId> {
+    let stack = stack();
+    let (facts, overlays) = stack.facts();
+    let from = stack.escape_from(&facts, &overlays);
+    match targets(&LayerEvent::Escape { from }, &facts).first() {
+        Some(Target::Layer(index)) => overlays.get(*index).copied().flatten(),
+        Some(Target::Handler(_)) => overlays.get(from).copied().flatten(),
+        None => None,
+    }
+}
+
+/// The reports a `Window` hands the layer policy: `use_layer` for a window that, while it
+/// `blocks`, keeps everything beneath it out, and may always be asked to close. `window` is
+/// the window's `@node_ref`; the reports are its props.
+pub fn use_window_layer(
+    window: NodeRef,
+    open: Memo<bool>,
+    blocks: Memo<bool>,
+    level: Memo<LayerLevel>,
+    on_dismiss: Callback<Dismiss>,
+) -> LayerReports {
+    use_layer(
+        LayerSpec {
+            open,
+            policy: create_memo(move || match blocks.get() {
+                true => LayerPolicy::BlocksAll,
+                false => LayerPolicy::Pass,
+            }),
+            level,
+            dismissable: create_memo(|| true),
+            on_dismiss,
+        },
+        window,
+    )
+}

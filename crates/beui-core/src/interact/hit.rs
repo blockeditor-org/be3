@@ -21,6 +21,9 @@ pub struct Hit {
     pub shift: Vec2,
     pub blocked: bool,
     pub outside: Vec<NodeOf<OverlayNode>>,
+    /// The layers among `outside` the press fell on the trigger of and goes on to: a fact each
+    /// hears with the press, so its owner can leave it to the trigger.
+    pub triggered: Vec<NodeOf<OverlayNode>>,
 }
 
 enum Walk {
@@ -87,9 +90,14 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
         };
     };
     let mut outside = Vec::new();
+    let mut triggered: Vec<NodeOf<OverlayNode>> = Vec::new();
     let mut blocking = false;
     let settle =
-        |doc: &Document, at: usize, mut hit: Hit, mut outside: Vec<NodeOf<OverlayNode>>| {
+        |doc: &Document,
+         at: usize,
+         mut hit: Hit,
+         mut outside: Vec<NodeOf<OverlayNode>>,
+         triggered: &[NodeOf<OverlayNode>]| {
             if let Some(blocker) = doc.in_blocked(&layers, at, hit.path.first().copied(), pos) {
                 outside.push(blocker);
                 return Hit {
@@ -99,6 +107,7 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
                 };
             }
             hit.outside = outside;
+            hit.triggered.extend(triggered.iter().copied());
             hit
         };
     for index in (0..layers.len()).rev() {
@@ -119,11 +128,14 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
                 .is_some_and(|rect| rect.contains_half_open(pos));
             if inside && let Some(content) = layer.content {
                 let hit = within(doc, rects, content, pos, touch).unwrap_or_default();
-                // A layer that reports hears a press on its trigger too, as a fact.
-                outside.retain(|overlay| {
-                    doc.reports_outside(*overlay) || !doc.on_overlay_trigger(*overlay, pos)
-                });
-                return settle(doc, index, hit, outside);
+                // A press that goes on to a layer's trigger is reported to it as such.
+                let mut hit = hit;
+                hit.triggered = outside
+                    .iter()
+                    .copied()
+                    .filter(|overlay| doc.on_overlay_trigger(*overlay, pos))
+                    .collect();
+                return settle(doc, index, hit, outside, &triggered);
             }
             if !layer.blocks_all() {
                 break;
@@ -142,14 +154,14 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
             .is_some_and(|rect| rect.contains_half_open(pos));
         if index == 0 {
             let hit = within(doc, rects, content, pos, touch).unwrap_or_default();
-            return settle(doc, index, hit, outside);
+            return settle(doc, index, hit, outside, &triggered);
         }
         if layer.blocks_all() {
             if let Some(hit) = within(doc, rects, content, pos, touch && inside) {
-                return settle(doc, index, hit, outside);
+                return settle(doc, index, hit, outside, &triggered);
             }
             if inside {
-                return settle(doc, index, Hit::default(), outside);
+                return settle(doc, index, Hit::default(), outside, &triggered);
             }
             outside.extend(layer.overlay.filter(|_| layer.hears_outside()));
             blocking = true;
@@ -160,22 +172,25 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
             continue;
         }
         if let Some(hit) = reach(doc, rects, content, pos, touch, walked) {
-            return settle(doc, index, hit, outside);
+            return settle(doc, index, hit, outside, &triggered);
         }
         if inside {
-            return settle(doc, index, Hit::default(), outside);
+            return settle(doc, index, Hit::default(), outside, &triggered);
         }
         if layer.policy == LayerPolicy::Pass
             && layer.hears_outside()
             && let Some(overlay) = layer.overlay
-            && (layer.reports_outside || !doc.on_overlay_trigger(overlay, pos))
         {
+            if doc.on_overlay_trigger(overlay, pos) {
+                triggered.push(overlay);
+            }
             outside.push(overlay);
         }
     }
     Hit {
         blocked: true,
         outside,
+        triggered,
         ..Hit::default()
     }
 }

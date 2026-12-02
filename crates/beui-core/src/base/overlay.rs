@@ -16,7 +16,7 @@ use beui_tree::callback::Callback;
 use beui_types::NodeId;
 use beui_types::NodeRef;
 use beui_types::WindowId;
-use beui_types::{Dismiss, LayerLevel, LayerPolicy};
+use beui_types::{LayerLevel, LayerPolicy};
 
 use beui_types::OverlayAnchor;
 
@@ -187,7 +187,8 @@ pub struct OverlayNode {
     pub(crate) level: LayerLevel,
     pub(crate) traps_focus: bool,
     pub(crate) trigger: Option<NodeRef>,
-    pub(crate) on_dismiss: Callback<Dismiss>,
+    /// Hears that the layer closed because the layer it hangs from closed: a report.
+    pub(crate) on_closed_with_parent: Callback<()>,
     /// Hears Escape pressed while the focus is in this layer, and says whether it took it: a
     /// report, which the layer's component decides on (`set_overlay_on_escape`).
     pub(crate) on_escape: Callback<(), bool>,
@@ -225,7 +226,7 @@ impl OverlayNode {
             level: LayerLevel::Normal,
             traps_focus: true,
             trigger: None,
-            on_dismiss: Callback::empty(),
+            on_closed_with_parent: Callback::empty(),
             on_escape: Callback::empty(),
             on_press_outside: Callback::empty(),
         }
@@ -596,7 +597,7 @@ impl Element for OverlayNode {
                     .as_ref()
                     .map_or_else(|| "none".to_owned(), |window| format!("{:?}", window.id)),
             ),
-            ("dismissable", (!self.on_dismiss.is_empty()).to_string()),
+            ("reports", (!self.on_press_outside.is_empty()).to_string()),
         ]
     }
 
@@ -834,13 +835,14 @@ impl Document {
         self.arena.get_mut_as::<OverlayNode>(overlay).trigger = trigger;
     }
 
-    pub fn set_overlay_on_dismiss(
+    pub fn set_overlay_on_closed_with_parent(
         &mut self,
         overlay: NodeOf<OverlayNode>,
-        on_dismiss: Callback<Dismiss>,
+        closed: Callback<()>,
     ) {
-        self.arena.touch_mut_as::<OverlayNode>(overlay).on_dismiss = on_dismiss;
-        self.layer_state.changed();
+        self.arena
+            .touch_mut_as::<OverlayNode>(overlay)
+            .on_closed_with_parent = closed;
     }
 
     pub fn set_overlay_on_escape(

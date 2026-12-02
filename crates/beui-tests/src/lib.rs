@@ -21,6 +21,7 @@
 //! The browser run's `settle` waits until no frame is wanted at once; a frame a timer will ask
 //! for later (an indeterminate progress bar's tick) does not count, as natively.
 
+use beui::unstyled::on_back;
 use beui::primitives::*;
 use beui::reactive::*;
 use beui::styled;
@@ -135,6 +136,9 @@ pub fn Fixture(name: String) -> Root {
         },
         "layer_reports" => view! {
             <LayerReportsFixture />
+        },
+        "modal_escape" => view! {
+            <ModalEscapeFixture />
         },
         "document_order" => view! {
             <DocumentOrderFixture />
@@ -1287,7 +1291,7 @@ fn OverlayFixture() -> NodeId {
     view! {
         <List spacing=60.0>
             {trigger}
-            <Overlay
+            <beui::unstyled::Overlay
                 anchor={anchor}
                 placement={Placement::BELOW_START}
                 open={open}
@@ -1297,7 +1301,7 @@ fn OverlayFixture() -> NodeId {
                 }}
             >
                 <OverlayContent anchor={anchor_rect} />
-            </Overlay>
+            </beui::unstyled::Overlay>
             <Text color={INK} @test_id="overlay.report">{report}</Text>
         </List>
     }
@@ -1354,14 +1358,14 @@ fn CoveringFixture() -> NodeId {
         });
         view! {
             <List spacing=4.0>
-                <Overlay
+                <beui::unstyled::Overlay
                     anchor={anchor}
                     placement={placement}
                     open={open}
                     on_dismiss={move |_: Dismiss| open.set(false)}
                 >
                     {content}
-                </Overlay>
+                </beui::unstyled::Overlay>
                 <Text color={INK}>{report}</Text>
             </List>
         }
@@ -1610,6 +1614,63 @@ fn LayerReportsFixture() -> NodeId {
             </Overlay>
             <Text color={INK} @test_id="reports.away">{report}</Text>
             <Text color={INK}>{facts}</Text>
+        </List>
+    }
+}
+
+/// A modal dialog (a `<dialog>` shown modal on the web) holding a layer that may not close:
+/// Escape with the focus in that inner layer passes on to the dialog it was opened from and
+/// closes it, as the one layer policy says on every core.
+#[component]
+fn ModalEscapeFixture() -> NodeId {
+    let open = create_signal(false);
+    let closed = create_signal(String::from("none"));
+    let anchor = NodeRef::new();
+    let inner_anchor = NodeRef::new();
+    let report = create_memo(move || format!("Closed by {}", closed.get()));
+    view! {
+        <List spacing=40.0>
+            <Interactive
+                @test_id="modal.open"
+                @node_ref=&anchor
+                focusable=true
+                on_click={move || open.set(true)}
+            >
+                <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
+                    <Text color={INK}>"Open"</Text>
+                </Frame>
+            </Interactive>
+            <beui::unstyled::Overlay
+                anchor={anchor}
+                placement={Placement::BELOW_START}
+                policy={LayerPolicy::BlocksAll}
+                open={open}
+                on_dismiss={move |reason: Dismiss| {
+                    closed.set(format!("{reason:?}"));
+                    open.set(false);
+                }}
+            >
+                <Frame fill={PAPER} padding={Sides::all(8.0)}>
+                    <List spacing=8.0>
+                        <Text color={INK} @node_ref=&inner_anchor>"Dialog"</Text>
+                        <beui::unstyled::Overlay
+                            anchor={inner_anchor}
+                            placement={Placement::BELOW_START}
+                            policy={LayerPolicy::Pass}
+                            open=true
+                            dismissable=false
+                            on_dismiss={move |_: Dismiss| {}}
+                        >
+                            <Interactive @test_id="modal.inner" focusable=true>
+                                <Frame fill={GREEN} padding={Sides::all(6.0)}>
+                                    <Text color={INK}>"Pinned"</Text>
+                                </Frame>
+                            </Interactive>
+                        </beui::unstyled::Overlay>
+                    </List>
+                </Frame>
+            </beui::unstyled::Overlay>
+            <Text color={INK}>{report}</Text>
         </List>
     }
 }

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use crate::core::reactive as core;
 use crate::types::{
-    BackGesture, Color, Direction, KeyPhase, Modifiers, Outline, Pos2, PreferenceLayer,
+    Color, Direction, KeyPhase, Modifiers, Outline, Pos2, PreferenceLayer,
     PreferenceLayers, PreferenceSource, Preferences, Vec2, WindowId,
 };
 
@@ -312,13 +312,6 @@ pub fn on_paste<M1>(
     handler: impl Fn(crate::types::ClipItem) + 'static,
 ) {
     core::on_paste(at, formats.into_prop_value(), handler);
-}
-
-pub fn on_back<M1>(
-    enabled: impl IntoPropValue<Prop<bool>, M1>,
-    handler: impl Fn(BackGesture) + 'static,
-) {
-    core::on_back(enabled.into_prop_value(), handler);
 }
 
 pub fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {

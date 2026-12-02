@@ -11,7 +11,6 @@ use be_sdk_api::{
     View, ViewId,
 };
 use beui::KeyPhase;
-use beui::native::with_document;
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{Color32, Dismiss, Key, KeyEvent, NodeId, Pos2, Rect, Vec2, vec2};
@@ -753,7 +752,7 @@ pub(crate) fn PresentingSurface() -> NodeId {
     let overlay = NodeRef::new();
     stop_on_escape(overlay);
     view! {
-        <Overlay
+        <beui::unstyled::Overlay
             @node_ref=&overlay
             anchor=OverlayAnchor::Point(Pos2::ZERO)
             placement=Placement::Fill
@@ -794,7 +793,7 @@ pub(crate) fn PresentingSurface() -> NodeId {
                     }
                 }</Dynamic>
             </Layers>
-        </Overlay>
+        </beui::unstyled::Overlay>
     }
 }
 
@@ -963,13 +962,11 @@ fn stop_on_escape(overlay: NodeRef) {
             let Some(overlay) = overlay.try_get() else {
                 return false;
             };
-            with_document(|document| {
-                let reaches = document.escape_layer() == Some(overlay);
-                if reaches {
-                    document.dismiss_overlay(overlay, Dismiss::Escape);
-                }
-                reaches
-            })
+            let reaches = beui::unstyled::escape_layer() == Some(overlay);
+            if reaches {
+                beui::unstyled::dismiss_layer(overlay, Dismiss::Escape);
+            }
+            reaches
         },
     );
 }

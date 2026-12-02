@@ -164,81 +164,86 @@ captured press.
 
 ## Dismissing
 
-Closing is requested, not done. `on_dismiss` is called with a `Dismiss` reason
-and the owner closes the overlay by writing `open` false, or doesn't (a modal
-`DockDialog` pressed on its parent flashes instead). No `on_dismiss` means it
-can't be dismissed. Each request goes to one layer:
+The cores keep mechanisms and report; unstyled decides
+(decisions/beui_behaviour_lives_in_unstyled_components.md). A bare core, with
+nothing from unstyled registered, dismisses nothing: no Escape, back or press
+outside closes anything.
 
-- Escape nothing on the focus path took: the nearest dismissable layer holding
-  the focus, or with nothing focused, the topmost trapping layer.
+**What a core reports.** The base `Overlay` given `on_escape` hears Escape
+while the focus is in it and says whether it took it; given
+`on_press_outside`, it hears each press that fell outside it, with whether the
+press went on to its `trigger`; given `on_closed_with_parent`, it hears that it
+closed because the layer it hangs from closed. The document's layer listener
+(`beui::layers::set_layer_listener`) hears back, every phase of a gesture, and
+Escape while the focus is in no layer; `set_wants_back` says whether back is
+taken (`WindowRequests::handles_back`: Android's `setBackHandled`, the
+browser's history entry). Facts to decide over: `open_layers` (bottom to top,
+with parents), `layer_containing` and `node_shown`. On HTML a modal dialog's
+`cancel` is such an Escape, its default prevented.
+
+**What decides.** `unstyled::Overlay` is the base `Overlay` registered with the
+document's layer stack (`unstyled::layer_stack`), which installs itself as the
+listener the first time anything registers; a `Window` registers with
+`use_window_layer`, anything else with `use_layer`. Closing is requested, not
+done: `on_dismiss` is called with a `Dismiss` reason and the owner closes the
+overlay by writing `open` false, or doesn't (a modal `DockDialog` pressed on
+its parent flashes instead). Without `on_dismiss`, with `dismissable` false, or
+at `LayerLevel::Lock`, a layer can't be dismissed. Each request goes to one
+layer, as `unstyled::layer_policy::targets` says, the same on both cores:
+
+- Escape nothing on the focus path took: the nearest dismissable layer from the
+  one holding the focus outwards through the layers each was opened from, or
+  with the focus in no layer, from the topmost layer that takes input.
 - Back (Android's gesture, the Back key or mouse button): the topmost layer
   with an enabled `on_back` handler or an `on_dismiss`, stopping at the first
   layer that blocks everything; the root's handlers come last.
-  `WindowRequests::handles_back` says whether anything would take it (on
-  Android it feeds `setBackHandled`, so otherwise the system's back plays).
-- A press outside: every dismissable layer it is outside of, top down, until it
-  lands in one or one that blocks everything shuts it out; then up the chain of
-  blocking layers that one is nested in, so a press outside a submenu closes
-  the whole menu. A blocking layer still lets the pointer reach the blocking
-  layers it is nested in, so a menu's rows stay pressable under its submenu. A
-  mouse asks on press, a finger on tap, so a scroll starting outside leaves it
-  open.
-- A press on the `trigger` of a layer above is left to that trigger, so a
-  `MenuButton` or `Select` closes on a second click instead of reopening. Every
-  component whose button opens an overlay names the button as `trigger` and
-  toggles on click. be-host's escaped layers follow the same rule
+- A press outside: every layer it is outside of, top down, until it lands in
+  one or one that blocks everything shuts it out; then up the chain of blocking
+  layers that one is nested in, so a press outside a submenu closes the whole
+  menu. A blocking layer still lets the pointer reach the blocking layers it is
+  nested in, so a menu's rows stay pressable under its submenu. A mouse asks on
+  press, a finger on tap, so a scroll starting outside leaves it open.
+- A press that goes on to the `trigger` of a layer is left to that trigger, so
+  a `MenuButton` or `Select` closes on a second click instead of reopening.
+  Every component whose button opens an overlay names the button as `trigger`
+  and toggles on click. be-host's escaped layers follow the same rule
   (`be_host_runtime::dismissed_by_press`).
 
 Within the layer, the request goes first to the most recently made enabled
-`on_back` handler whose component is in the tree (not hidden kept-alive `Show`
+`unstyled::on_back` handler whose component is shown (not hidden kept-alive
 content), and to `on_dismiss` only when there is none, so Escape, back and a
-press outside all play the same slide-away. A layer closed because its parent
-closed is told afterwards (`Dismiss::WithParent`). The owner writing `open`
-false (`Document::close_overlay`) runs nothing, so a prompt whose dismiss means
+press outside all play the same slide-away. `unstyled::dismiss_layer` asks a
+layer to close as a press outside would, and `unstyled::escape_layer` says
+which layer Escape would close now. A layer closed because its parent closed
+is told afterwards (`Dismiss::WithParent`). The owner writing `open` false
+(`Document::close_overlay`) runs nothing, so a prompt whose dismiss means
 "cancel" needs no guard against its own Keep button.
-
-### What a core reports
-
-A core can also only report, leaving the decision to the component that owns
-the layer (plans/beui_layers_in_unstyled.md moves every layer there). An
-`Overlay` given `on_escape` hears Escape while the focus is in it and says
-whether it took it; given `on_press_outside`, it hears each press that fell
-outside it, with whether the press landed on its `trigger`, instead of being
-asked to close. The document's layer listener (`beui::layers::set_layer_listener`)
-hears back, every phase of a gesture, and Escape while the focus is in no
-layer; while one is set, back goes to it alone, and `set_wants_back` says
-whether back is taken (`handles_back`, the browser's history entry). Facts to
-decide over: `open_layers` (bottom to top, with parents) and
-`layer_containing`. On HTML a modal dialog's `cancel` is such an Escape, its
-default prevented.
 
 ### Back and `BackSlide`
 
-`on_back(enabled, handler)` is a hook like `on_key` that only routes: the
-handler hears every phase of the back gesture, or `BackGesture::Invoked` alone
-for a key, Escape or press outside. `unstyled::BackSlide` supplies the motion,
-as the stacked dock's tabs use it.
+`unstyled::on_back(enabled, handler)` is a hook like `on_key` that only routes:
+the handler hears every phase of the back gesture, or `BackGesture::Invoked`
+alone for a key, Escape or press outside. `unstyled::BackSlide` supplies the
+motion, as the stacked dock's tabs use it. Whether back is taken is worked out
+again whenever a layer or handler changes, and once more after the next input
+pass, when what registered has been built.
 
-On the HTML core back is the browser's: it reaches the same target, found the
-same way, as `BackGesture::Invoked` alone (crates/beui-core-html/src/back.rs).
-While anything would take it, the page holds one history entry of its own, which
-the back button and Android's back pop. A handler that starts disabled never
-touches history. A page reloaded onto its entry clears the marker in place with
-`replaceState`: the entry below belongs to the document that is gone, so going
-back to it would load the page again, and a fresh entry is pushed if something
-wants one.
+On the HTML core back is the browser's, reported as `BackGesture::Invoked`
+alone (crates/beui-core-html/src/back.rs). While back is taken, the page holds
+one history entry of its own, which the back button and Android's back pop. A
+page reloaded onto its entry clears the marker in place with `replaceState`:
+the entry below belongs to the document that is gone, so going back to it would
+load the page again, and a fresh entry is pushed if something wants one.
 
-History is brought in step once on a frame after something changed: a handler or
-layer, or a handler's element shown, hidden or removed. When the target goes,
-the page takes its entry back with one `history.back()`, and the next popstate,
-whatever it was, ends that retraction. A push waits until then, and is skipped
-if the page is still on its own entry. If that popstate never comes (a `back`
-that did nothing, a dropped traversal) nothing is pushed and back leaves the
-page, rather than the page polling for it. A handler's element is watched with
-a `ResizeObserver`, so `display: contents`, which has no box, is not seen. Browsers skip an entry made without a
-user activation, so a page may get one back per activation before back leaves
-it. It is not a `CloseWatcher`, which would also take Esc from the layers' own
-Escape handling.
+History is brought in step once on a frame after whether back is taken changed.
+When it no longer is, the page takes its entry back with one `history.back()`,
+and the next popstate, whatever it was, ends that retraction. A push waits
+until then, and is skipped if the page is still on its own entry. If that
+popstate never comes (a `back` that did nothing, a dropped traversal) nothing
+is pushed and back leaves the page, rather than the page polling for it.
+Browsers skip an entry made without a user activation, so a page may get one
+back per activation before back leaves it. It is not a `CloseWatcher`, which
+would also take Esc from the layers' own Escape reports.
 
 ## Focus and layers
 

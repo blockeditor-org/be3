@@ -10,7 +10,6 @@ use crate::reactive::{
     provide_context, untrack, use_context,
 };
 use crate::types::Color;
-use crate::types::Dismiss;
 use crate::types::LayerLevel;
 use crate::types::LayerPolicy;
 use crate::types::Placement;
@@ -34,13 +33,13 @@ pub fn Overlay(
     #[prop(default = 0.0)] beak: Prop<f32>,
     #[prop(default = None)] window: Prop<Option<WindowSpec>>,
     open: Prop<bool>,
-    #[prop(default = true)] dismissable: Prop<bool>,
-    on_dismiss: Callback<Dismiss>,
     /// Hears Escape pressed while the focus is in this layer, and says whether it took it. A
     /// report: the core decides nothing, the component owning the layer does.
     on_escape: Callback<(), bool>,
     /// Hears a press that fell outside this layer, with whether it fell on its `trigger`.
     on_press_outside: Callback<bool>,
+    /// Hears that the layer closed because the layer it hangs from closed.
+    on_closed_with_parent: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     let blocks = policy;
@@ -69,10 +68,9 @@ pub fn Overlay(
         pointer,
         beak,
         window,
-        dismissable,
-        on_dismiss,
         on_escape,
         on_press_outside,
+        on_closed_with_parent,
         presence,
         content,
     )

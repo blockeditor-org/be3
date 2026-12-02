@@ -8,7 +8,7 @@ fn a_passing_overlay_occludes_only_its_content() {
     let document = build_node(|| {
         view! {
             <Frame>
-                <Overlay
+                <beui::unstyled::Overlay
                     anchor=OverlayAnchor::Point(pos2(10.0, 10.0))
                     placement=Placement::BELOW_START
                     policy=LayerPolicy::Pass
@@ -16,7 +16,7 @@ fn a_passing_overlay_occludes_only_its_content() {
                     on_dismiss={|_: Dismiss| {}}
                 >
                     <Frame width=40.0 height=30.0 />
-                </Overlay>
+                </beui::unstyled::Overlay>
             </Frame>
         }
     });

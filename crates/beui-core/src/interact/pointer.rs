@@ -197,7 +197,7 @@ struct Session {
     long_press: Option<Instant>,
     last_drag: Option<Pos2>,
     dragged_this_frame: bool,
-    outside: Option<Vec<NodeOf<OverlayNode>>>,
+    outside: Option<(Vec<NodeOf<OverlayNode>>, Vec<NodeOf<OverlayNode>>)>,
 }
 
 impl Session {
@@ -631,6 +631,7 @@ fn down(
     doc.pressed_outside(
         frame.rects,
         &down.hit.outside,
+        &down.hit.triggered,
         event.window,
         event.pos,
         role == Role::Press,
@@ -705,7 +706,7 @@ fn press_down(doc: &mut Document, frame: &Frame, down: Down) {
         last_drag: None,
         dragged_this_frame: false,
         outside: match kind.settles && role == Role::Press {
-            true => Some(hit.outside.clone()),
+            true => Some((hit.outside.clone(), hit.triggered.clone())),
             false => None,
         },
     };
@@ -1148,13 +1149,14 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             {
                 doc.press_focus(session.focus);
             }
-            if let Some(outside) = session.outside.take()
+            if let Some((outside, triggered)) = session.outside.take()
                 && !session.dragged
                 && !cancelled
             {
                 doc.pressed_outside(
                     frame.rects,
                     &outside,
+                    &triggered,
                     session.origin_window,
                     session.origin - session.shift,
                     true,
@@ -1242,7 +1244,7 @@ fn long_presses(doc: &mut Document, frame: &Frame) -> Vec<LongPressed> {
         let window = session.window;
         doc.acted = Acted::Pointer(pos);
         let hit = hit(doc, frame.rects, window, pos, false);
-        doc.pressed_outside(frame.rects, &hit.outside, window, pos, false);
+        doc.pressed_outside(frame.rects, &hit.outside, &hit.triggered, window, pos, false);
         pressed.push(LongPressed {
             pos,
             clicks,

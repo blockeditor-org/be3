@@ -28,3 +28,9 @@ pub fn open_layers() -> Vec<OpenLayer> {
 pub fn layer_containing(node: NodeId) -> Option<NodeId> {
     Active::layer_containing(node)
 }
+
+/// Whether `node` is shown in the document now: not in kept-alive content nothing shows, nor in
+/// a closed layer.
+pub fn node_shown(node: NodeId) -> bool {
+    Active::node_shown(node)
+}

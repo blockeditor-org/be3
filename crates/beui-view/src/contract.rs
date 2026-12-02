@@ -18,7 +18,7 @@ use crate::components::virtual_list::VirtualListProps;
 use crate::reactive::NodeId;
 use crate::reactive::ReadSignal;
 use crate::types::layout::Measured;
-use crate::types::{CaretHandle, Color, Dismiss, ScrollPosition, Vec2};
+use crate::types::{CaretHandle, Color, ScrollPosition, Vec2};
 use crate::reactive::Callback;
 use crate::types::{LayerReport, OpenLayer};
 use std::hash::Hash;
@@ -62,6 +62,8 @@ pub(crate) trait Backend {
     fn open_layers() -> Vec<OpenLayer>;
     /// The open layer `node` is in, `None` for the document's own content.
     fn layer_containing(node: NodeId) -> Option<NodeId>;
+    /// Whether `node` is shown in the document now, not in content nothing shows.
+    fn node_shown(node: NodeId) -> bool;
 
     /// Where `node` was laid out (`measure::measure`).
     fn measure(node: NodeId) -> ReadSignal<Option<Measured>>;
@@ -77,7 +79,6 @@ pub(crate) trait Backend {
     fn node_focus_pending_within(node: NodeId) -> bool;
     fn node_focusables_within(node: NodeId) -> Vec<NodeId>;
     fn node_raise_overlay(node: NodeId);
-    fn node_dismiss_overlay(node: NodeId, reason: Dismiss);
     fn node_close_overlay(node: NodeId);
     fn node_is_overlay_open(node: NodeId) -> bool;
     fn node_reveal(node: NodeId);

@@ -11,7 +11,7 @@ fn placed(placement: Placement, height: f32) -> (f32, f32) {
     let document = build_node(move || {
         view! {
             <Frame>
-                <Overlay
+                <beui::unstyled::Overlay
                     @node_ref=&overlay
                     anchor=OverlayAnchor::Point(pos2(10.0, 200.0))
                     placement=placement
@@ -19,7 +19,7 @@ fn placed(placement: Placement, height: f32) -> (f32, f32) {
                     on_dismiss={|_: Dismiss| {}}
                 >
                     <Frame width=40.0 height=height />
-                </Overlay>
+                </beui::unstyled::Overlay>
             </Frame>
         }
     });

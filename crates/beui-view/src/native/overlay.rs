@@ -15,7 +15,6 @@ use crate::reactive::untrack;
 use crate::types::Rect;
 use beui_core::current::with_document;
 use beui_types::Color;
-use beui_types::Dismiss;
 use beui_types::LayerLevel;
 use beui_types::LayerPolicy;
 use beui_types::NodeId;
@@ -45,10 +44,9 @@ pub(crate) fn overlay(
     pointer: Option<NodeRef>,
     beak: Prop<f32>,
     window: Prop<Option<WindowSpec>>,
-    dismissable: Prop<bool>,
-    on_dismiss: Callback<Dismiss>,
     on_escape: Callback<(), bool>,
     on_press_outside: Callback<bool>,
+    on_closed_with_parent: Callback<()>,
     presence: OverlayPresence,
     content: BuildFn<NodeId>,
 ) -> NodeId {
@@ -59,12 +57,8 @@ pub(crate) fn overlay(
         document.set_overlay_on_press_outside(overlay, on_press_outside);
         overlay
     });
-    create_binding(move || {
-        let on_dismiss = match dismissable.get() {
-            true => on_dismiss,
-            false => Callback::empty(),
-        };
-        with_document(|document| document.set_overlay_on_dismiss(overlay, on_dismiss))
+    with_document(|document| {
+        document.set_overlay_on_closed_with_parent(overlay, on_closed_with_parent)
     });
     create_binding(move || {
         let trigger = trigger.get();

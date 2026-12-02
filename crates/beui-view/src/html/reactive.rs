@@ -155,13 +155,6 @@ pub(crate) fn tree_local<T: Clone + 'static>(make: impl FnOnce() -> T) -> T {
 pub(crate) use beui_core_html::frame::after_input;
 pub(crate) use beui_core_html::page::touched_by_finger;
 
-pub(crate) fn on_back(enabled: Prop<bool>, handler: impl Fn(crate::types::BackGesture) + 'static) {
-    let at = try_current_component().map(|_| beui_core_html::tree::component_node());
-    let id = beui_core_html::back::add(at, enabled.get_untracked(), Callback::new(handler));
-    create_binding(move || beui_core_html::back::set_enabled(id, enabled.get()));
-    on_cleanup(move || beui_core_html::back::remove(id));
-}
-
 pub(crate) fn use_document_keyboard() -> ReadSignal<bool> {
     create_signal(true).read_only()
 }

@@ -663,11 +663,12 @@ impl Document {
         &mut self,
         rects: &Rects,
         layers: &[NodeOf<OverlayNode>],
+        triggered: &[NodeOf<OverlayNode>],
         window: beui_types::WindowId,
         pos: Pos2,
         primary: bool,
     ) {
-        self.press_outside(layers, Some(pos));
+        self.press_outside(layers, triggered);
         if !primary {
             return;
         }
