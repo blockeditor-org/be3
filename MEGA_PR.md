@@ -258,6 +258,7 @@ Landed on 2026-11-24:
 - `beui-core-contract-1`: one `Core` trait in beui-view that both cores implement, with a props struct per base node.
 - `beui-core-contract-4`: `sort_in_document_order` on both beui cores (arena paths natively, compareDocumentPosition on the web).
 - `host-adapter-5e2b2`: Serving runs an app's pass over its instances (stack changes, openings, kinds, wants, tell) and keeps the client, block types, waiting and shell state; the screen side answers through a `Screens` trait.
+- `host-adapter-4g7g2e-9`: the root relays an editor's copy to its host's clipboard, with checkout ids translated.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
