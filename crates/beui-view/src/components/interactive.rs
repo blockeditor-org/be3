@@ -102,6 +102,11 @@ pub fn Interactive(
     /// preview, never as the source's own face.
     #[prop(default = true)]
     lifts_by_keys: bool,
+    /// Whether the keyboard can lift `drag`'s carry now: the palette lists Move for the source
+    /// only while it can, so one whose carry is none for now (a canvas with nothing selected)
+    /// offers none.
+    #[prop(default = true)]
+    can_lift: Prop<bool>,
     on_pointer: Callback<PointerInput, bool>,
     on_wheel: Callback<WheelInput, bool>,
     #[prop(default = Area::Whole)] hit_area: Prop<Area>,
@@ -142,6 +147,7 @@ pub fn Interactive(
                     on_long_press_drag,
                     (on_active_change, on_cancel),
                     (lifts_on_long_press, lifts_on_press, lifts_by_keys),
+                    can_lift,
                 );
                 let Face {
                     said,
@@ -280,6 +286,7 @@ fn carrying(
     on_long_press_drag: Callback<PointerPress>,
     (on_active_change, on_cancel): (Callback<bool>, Callback<()>),
     (lifts_on_long_press, lifts_on_press, lifts_by_keys): (bool, bool, bool),
+    can_lift: Prop<bool>,
 ) -> Carrying {
     use crate::reactive::{Get, Set, create_memo, create_signal, on_cleanup};
     use crate::types::Rect;
@@ -522,10 +529,15 @@ fn carrying(
         let at = (wrapped, laid_out);
         // The source hears the carry keys while it or a node within it has the focus (a tab
         // bar's row, whose tab is the focusable button inside it), and offers "Move" in the
-        // palette then, in an action scope of its own.
+        // palette then, while it can lift, in an action scope of its own: registered afresh each
+        // time it comes to, and let go with the run that registered it.
         {
             let lift = Rc::clone(&keyboard_lift);
-            crate::reactive::child_scope(move || {
+            crate::reactive::create_effect(move || {
+                if !can_lift.get() {
+                    return;
+                }
+                let lift = Rc::clone(&lift);
                 crate::actions::action_scope(&source);
                 crate::actions::Action::new("drag.move", "Move", move || {
                     lift_by_keys(drag, at, &lift);

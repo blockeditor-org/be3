@@ -52,8 +52,8 @@ control's exact keys are in its code and tests. The patterns that span them:
 - A source given `drag` (guides/beui/components.md, Carries and drop sites), with the
   focus on it or within it (a dock tab's row, a `Reorder` row holding a
   button), moves one place with Ctrl+Shift and an arrow, lifted, stepped and dropped at
-  once, and offers Move in the command palette while it has the focus, which
-  starts a keyboard carry. A source that does not also activate (a drag handle,
+  once, and offers Move in the command palette while it has the focus and can lift
+  (`can_lift`: a canvas with nothing selected offers none), which starts a keyboard carry. A source that does not also activate (a drag handle,
   a row with no action) lifts that carry on Space too, and on Enter where its own
   keys don't take Enter; one that activates (a
   tab, a row button) keeps Space and Enter for activating

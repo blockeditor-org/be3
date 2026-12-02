@@ -191,6 +191,14 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             None => inks(state.tool.get()),
         })
     });
+    // Move in the palette only while the keyboard could lift a selection (`lift_move`): the
+    // tool selects, nothing is being written in, and something selected is not locked.
+    let can_lift = create_memo(move || {
+        interactive
+            && state.tool.get().selects()
+            && state.focused_editor.get().is_none()
+            && !state.selected_unlocked().is_empty()
+    });
     let pastes = [formats::CANVAS_ITEMS, formats::BLOCKS, formats::PNG].map(str::to_owned);
     on_paste(surface, pastes.to_vec(), move |pasted: ClipItem| {
         state.take_paste(pasted)
@@ -212,6 +220,7 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             on_secondary_press={move |press: PointerPress| state.secondary_press(press)}
             on_drag={move |press: PointerPress| state.drag(press)}
             drag={move |press: PointerPress| state.lift_move(press)}
+            can_lift={can_lift}
             lifts_on_space=false
             on_hover_move={move |press: PointerPress| {
                 state.hover(state.world_at(press.pos));
