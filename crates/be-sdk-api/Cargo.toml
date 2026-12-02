@@ -9,7 +9,8 @@ accesskit = { version = "0.24.1", features = ["serde"] }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-gpu-abi = { path = "../be-wasm-gpu-abi" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
-be-wasm-ops-bindgen = { path = "../be-wasm-ops-bindgen" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+be-lib-geometry = { path = "../be-lib-geometry" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }

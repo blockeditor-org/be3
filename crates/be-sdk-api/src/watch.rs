@@ -1,4 +1,4 @@
-use crate::ops::{Connection, OpError, OpId, Outcome, Reply};
+use crate::ops::{Connection, OpError, OpId, Outcome, Reply, wire};
 
 pub struct Watch<T> {
     open: Option<OpId>,
@@ -68,15 +68,16 @@ impl<T> Watch<T> {
     }
 }
 
-impl<T: serde::Serialize> Watch<T> {
+/// A watched value, answered in be-wasm-schema's format, as its interface's `next` answers.
+impl<T: be_wasm_schema::Encode> Watch<T> {
     pub fn change(&mut self, connection: &mut Connection, change: impl FnOnce(Option<T>) -> T) {
         self.held = Some(change(self.held.take()));
-        self.answer(connection, |value| Outcome::returned(&value));
+        self.answer(connection, |value| Outcome::Ok(wire::encode::<wire::Schema, T>(&value)));
     }
 
-    pub fn next(&mut self, connection: &mut Connection, reply: Reply<T>) {
+    pub fn next(&mut self, connection: &mut Connection, reply: Reply<T, wire::Schema>) {
         self.wait(connection, reply.into_op());
-        self.answer(connection, |value| Outcome::returned(&value));
+        self.answer(connection, |value| Outcome::Ok(wire::encode::<wire::Schema, T>(&value)));
     }
 }
 

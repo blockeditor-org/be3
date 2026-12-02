@@ -14,7 +14,8 @@ use crate::state::Subscription;
 use be_lib_geometry::{Pos2, Rect, Vec2};
 use be_sdk_api::OfferedClipItem;
 use be_sdk_api::TopBar;
-use be_sdk_api::guest::{host_services, network};
+use be_sdk_api::host_services::guest as host_services;
+use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, DragStart, ShellMessage};
 use be_sdk_api::{

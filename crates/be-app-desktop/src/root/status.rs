@@ -205,7 +205,7 @@ fn QuickMain(
     };
     let refresh = move || {
         close.call(());
-        editor.act(|| desktop::epaper::refresh().detach());
+        editor.act(|| desktop::epaper::guest::refresh().detach());
     };
     view! {
         <List spacing=SPACING>

@@ -751,7 +751,7 @@ impl Screens {
     pub(crate) fn outbound(&mut self) {
         let missing = crate::fonts::take_missing();
         if !missing.is_empty() {
-            be_sdk_api::guest::host::missing_characters(missing).detach();
+            be_sdk_api::host::guest::missing_characters(missing).detach();
         }
         let woken = self
             .dirty

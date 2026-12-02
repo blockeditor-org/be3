@@ -85,7 +85,7 @@ impl HiddenEdges {
                     return;
                 }
                 *sent.borrow_mut() = Some(input.clone());
-                editor.act(move || desktop::displays::set_screen_input(input).detach());
+                editor.act(move || desktop::displays::guest::set_screen_input(input).detach());
             });
         });
         edges

@@ -151,7 +151,7 @@ pub(super) fn ProgramDialog(
             title.set(scope.title);
             if installed_offered.get() {
                 editor.act(move || {
-                    desktop::programs::request(ProgramAction::List {
+                    desktop::programs::guest::request(ProgramAction::List {
                         icon_size: ICON_SIZE,
                     })
                     .detach()

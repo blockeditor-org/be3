@@ -98,7 +98,7 @@ pub fn PickableList(
                 variant=ButtonVariant::Ghost
                 @test_id={format!("{}.{id}", row_prefix.get_untracked())}
                 on_click={move || {
-                    editor.act(move || desktop::windows::pick(id, launch).detach());
+                    editor.act(move || desktop::windows::guest::pick(id, launch).detach());
                     on_picked.call(());
                 }}
             />

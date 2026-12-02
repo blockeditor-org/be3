@@ -106,20 +106,20 @@ impl Runtime {
                 self.asked = false;
                 let laid = surfaces.lay_out(&mut self.screens);
                 if surfaces.take_relaid() {
-                    be_sdk_api::guest::host::layout(surfaces.layout().clone()).detach();
+                    be_sdk_api::host::guest::layout(surfaces.layout().clone()).detach();
                 }
                 if let Some((commit, ran)) = laid {
                     self.laid = Some((commit.serial, ran));
-                    be_sdk_api::guest::host::laid_out(commit).detach();
+                    be_sdk_api::host::guest::laid_out(commit).detach();
                     self.waker.wake();
                 }
                 if surfaces.take_owed() {
                     self.asked = true;
-                    be_sdk_api::guest::host::frame_needed().detach();
+                    be_sdk_api::host::guest::frame_needed().detach();
                 }
             } else if (changed || replaced) && !self.asked {
                 self.asked = true;
-                be_sdk_api::guest::host::frame_needed().detach();
+                be_sdk_api::host::guest::frame_needed().detach();
             }
         }
         for painted in paintings {
@@ -142,7 +142,7 @@ impl Runtime {
             return Ok(false);
         }
         surfaces.place(layout.clone());
-        be_sdk_api::guest::host::layout(layout).detach();
+        be_sdk_api::host::guest::layout(layout).detach();
         Ok(true)
     }
 }

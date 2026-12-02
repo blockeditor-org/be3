@@ -9,11 +9,10 @@ mod store;
 mod tests;
 mod workers;
 
-pub use be_sdk_api::{
-    PickedBlock,
-    ops::{Reply, wire},
-    requested,
-};
+pub use be_sdk_api::{PickedBlock, ops::wire, requested};
+
+/// A reply to the app's call, in the app protocol's format.
+pub type Reply<T> = be_sdk_api::ops::Reply<T, wire::Schema>;
 pub use beui::{AskedPreview, BeuiTest, HostCall};
 
 /// A manifest of one editor, `test`, with no camera limits of its own: what a root a test

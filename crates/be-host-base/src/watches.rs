@@ -44,7 +44,8 @@ pub fn serve(host: &'static dyn WatchHost) {
 }
 
 pub fn publish<W: Watched>(value: &W::Value) {
-    let bytes = be_sdk_api::ops::encode(value);
+    // As the watch's `next` answers it (`be_sdk_api::Watch`).
+    let bytes = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
     let value = PUBLISHED.with(|published| {
         let mut published = published.borrow_mut();
         if published

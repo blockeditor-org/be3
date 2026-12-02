@@ -2,18 +2,6 @@ load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package", "cargo_test
 
 cargo_package()
 
-WIT = {
-    "foreign_resources": {
-        "//crates/be-lib-ui-keys:wit": "crates/be-lib-ui-keys",
-    },
-    "resources": glob(["wit/*.wit"]),
-}
+cargo_library()
 
-cargo_library(**WIT)
-
-cargo_test(**WIT)
-
-filegroup(
-    name = "wit",
-    srcs = glob(["wit/*.wit"]),
-)
+cargo_test()

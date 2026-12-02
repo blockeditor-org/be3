@@ -1,20 +1,23 @@
 # The app protocol
 
-The host and an app speak the `be3:app` WIT world `editor-app`
-(`wit/`), carried by be-wasm-ops (guides/type_modules.md, "Operations and WIT"); the
-Rust on both sides is generated from it into this crate. The world imports:
+The host and an app speak the `be3:app` protocol, its world `editor-app`, defined in Rust in
+this crate (`#[interface]` modules, plans/unified_serialization.md step 4) and carried by
+be-wasm-ops in be-wasm-schema's format; `editor_app` gathers the world's calls (`Call`) and serves
+its exports (`executor`). Its names below are the protocol's own, in kebab case, as the
+description of the protocols for other languages gives them; in Rust they are snake or camel
+case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The world imports:
 
-- wasi:webgpu and `be3:gpu/host` (crates/be-wasm-gpu-abi/wit), the gpu the app
+- wasi:webgpu and `be3:gpu/host` (crates/be-wasm-gpu-abi/wit, still WIT: the canonical ABI), the gpu the app
   draws with and the surfaces it draws into, answered inside the app's own
   worker or thread;
-- `host` (`host.wit`): the handshake (`connect`, the app's first call), what a
+- `host` (`host`): the handshake (`connect`, the app's first call), what a
   frame tells the host besides itself (`layout`, `frame-needed`,
   `missing-characters`) and the watches of preferences, the UTC offset, fonts
   and input;
-- `blocks` (`blocks.wit`): the blocks an editor reads and changes, its replicas,
+- `blocks` (`blocks`): the blocks an editor reads and changes, its replicas,
   the graph, history, heads, artifact states, version control and who may
   view the editor's block, named;
-- `shell` (`shell.wit`, with its shapes in `shell-types`): what an editor tells
+- `shell` (`shell`, with its shapes in `shell_types`): what an editor tells
   the shell around it, its menus, children, audio, web views and creations.
   Everything one way is a `shell-message` in a `tell`, sent once a pass in
   the order the editor made the messages, then the ones the frame works out
@@ -22,14 +25,14 @@ Rust on both sides is generated from it into this crate. The world imports:
   tells inside the pass's block calls follows in a second `tell`. Where only
   the latest counts (the focus, whether a drag is taken, a paste asked), a
   message replaces one of its kind not yet sent;
-- `host-services` (`host-services.wit`): what an editor asks of the host and
+- `host-services` (`host_services`): what an editor asks of the host and
   waits for, files, revisions, access and staged data;
-- `network` (`network.wit`): the app's only network, its fetches and the links
+- `network` (`network`): the app's only network, its fetches and the links
   it opens;
-- `account` and `contacts` (`account.wit`): whether the account administers its
+- `account` and `contacts` (`account`, `contacts`): whether the account administers its
   company, the base of block links, where preferences come from, and the
   account's contacts, which the host answers only to the shell;
-- the interfaces of `be3:desktop` (`wit/deps/desktop`), an extension
+- the interfaces of `be3:desktop` (`desktop`), an extension
   beside the core protocol rather than part of it: what a host running a desktop
   (a Linux session, or Windows) offers the editors that draw it, one interface
   per part of the desktop (windows, input devices and remaps, displays, power, media, Wi-Fi,
@@ -41,19 +44,19 @@ Rust on both sides is generated from it into this crate. The world imports:
   manifest names the extensions it uses (`extensions`); the host answers a call
   into one it did not name `denied`, and a host without a desktop answers its
   watches `unsupported`;
-- `be3:debug/debug` (`wit/deps/debug`), the debugging extension, beside the core
+- `be3:debug/debug` (`debug`), the debugging extension, beside the core
   protocol too: performance measurements, simulating a lower access to a block,
   and which catalog templates are for debugging (the picker's Debug group). The
   world also exports its `paintings`, what the app painted for the host's
   tests. A host without these tools answers and asks none of it.
 
-Ids and access levels come from `be3:shared` (crates/be-wasm-ops/wit), which the
-type-module world and `be3:gpu` use too, so an id has one shape everywhere: a
+Ids and access levels come from be-wasm-ops (`ids`, `access`; `be3:shared` for the protocols
+still in WIT), which the type-module world and `be3:gpu` use too, so an id has one shape everywhere: a
 uuid is its 16 bytes and a hash its 32, each under the alias of what it names
 (`block-id`, `block-type-id`, `commit-id`, ...), and a number one side hands
 out is an alias named `<thing>-id` (`screen-id`, `child-id`, `web-view-id`).
 
-It exports `app` (`app.wit`): `resource editor`, one open editor instance,
+It exports `app`: `resource editor`, one open editor instance,
 whose methods are what the host says to that instance and whose drop closes it:
 what happens around the editor, one way (`editor-event`: menu picks, child
 bars, focus, resizes, drags, dialogs), is a list in one `hear`, and the
@@ -66,7 +69,7 @@ its artifact, unlink, delete, move, reorder, place, restore, a version control
 command (`version`), `share`, `leave`, `close-editor`, `set-parent` and
 `define`; only `create-block`, which names a block that does not exist yet, is
 a call of its own. Shapes shared by several
-interfaces are in `types.wit` and `accessibility.wit`, which mirrors AccessKit.
+interfaces are in `types` and `accessibility`, which mirrors AccessKit.
 
 Every call an app makes about an editor instance is made under that editor's
 resource, so the host knows the instance from the call's parent and closing an
@@ -74,7 +77,7 @@ editor ends everything it opened. A value the app follows is a resource
 whose `next` answers with the latest value once it changed; a change made while
 the app does not ask is kept, folded into the ones after it, until it does.
 One named `*-watch` with a `constructor()` and `next` and nothing else is a
-latest-value watch, which be-wasm-ops-bindgen implements `be_wasm_ops::Watched` for, so
+latest-value watch, which `#[interface]` implements `be_wasm_ops::Watched` for, so
 an editor follows any of them with `editor.watch::<W>()`.
 Input is one of them: batches for one screen that the app has not taken yet
 merge by the rules beui queues a frame's input by: each pointer's moves fold into
@@ -528,7 +531,7 @@ own content band, which is what a tab of its own means.
 Docks cross apps the way windows do: one root dock, the outermost, holds
 the only dock state and draws every tab bar, splitter and drag; a dock nested
 in it only declares its own tree and draws its tab bodies (`dock-message`,
-`dock-update` in `dock.wit`, records at the end of `types.wit`). An instance
+`dock-update` in `dock`, records at the end of `types`). An instance
 that places a child in the body of one of its dock's tabs names that tab
 (`child-placement.docks`); the host then requests the child's frame with
 `screen-request.docked`, and the child's dock declares itself

@@ -7,12 +7,22 @@
 
 use std::collections::BTreeMap;
 
-use be_sdk_api::{
-    BlockCommand, BlockLocation, BlockQuery, EditorInstanceId, MetadataEntries, SearchResults,
-    blocks::{BlockSubject, BlockValue, OpenRequest, ShowRequest},
-    embed::blocks::Call,
-    ops::{OpError, OpId, Outcome, Serialize, encode},
-};
+use be_sdk_api::BlockCommand;
+use be_sdk_api::BlockLocation;
+use be_sdk_api::BlockQuery;
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::MetadataEntries;
+use be_sdk_api::SearchResults;
+use be_sdk_api::blocks::BlockSubject;
+use be_sdk_api::blocks::BlockValue;
+use be_sdk_api::blocks::OpenRequest;
+use be_sdk_api::blocks::ShowRequest;
+use be_sdk_api::blocks::embed::Call;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::Outcome;
+use be_sdk_api::ops::Serialize;
+use be_sdk_api::ops::encode;
 use uuid::Uuid;
 
 /// What a block watch follows.
@@ -278,7 +288,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             changed: false,
         };
     }
-    let done = |reply: be_sdk_api::ops::Reply<()>, result: Result<bool, OpError>| match result {
+    let done = |reply: be_sdk_api::ops::Reply<(), be_sdk_api::ops::wire::Schema>, result: Result<bool, OpError>| match result {
         Ok(changed) => {
             let (op, outcome) = reply.answer(&());
             Dispatched {

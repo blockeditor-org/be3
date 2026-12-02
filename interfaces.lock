@@ -12,3 +12,25 @@ interfaces
   7 be3:root/input
   8 be3:root/paintings
   9 be3:stack/stack
+  10 be3:app/account
+  11 be3:app/app
+  12 be3:app/blocks
+  13 be3:app/contacts
+  14 be3:app/dock
+  15 be3:app/host
+  16 be3:app/host_services
+  17 be3:app/network
+  18 be3:app/shell
+  19 be3:debug/debug
+  20 be3:debug/paintings
+  21 be3:desktop/displays
+  22 be3:desktop/epaper
+  23 be3:desktop/input
+  24 be3:desktop/media
+  25 be3:desktop/notifications
+  26 be3:desktop/power
+  27 be3:desktop/programs
+  28 be3:desktop/screen_lock
+  29 be3:desktop/tray
+  30 be3:desktop/wifi
+  31 be3:desktop/windows

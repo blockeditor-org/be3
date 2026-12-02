@@ -1,5 +1,6 @@
 use super::*;
-use be_sdk_api::{AccessLevel, embed::host_services::Call as HostCall};
+use be_sdk_api::AccessLevel;
+use be_sdk_api::host_services::embed::Call as HostCall;
 use be_type_example_counter::CounterContent;
 
 /// An app opens a block it made while the server is out of reach, so the opening waits

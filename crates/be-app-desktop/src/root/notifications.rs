@@ -257,7 +257,7 @@ impl Shared {
         if received.is_some() || !signals.is_empty() || moved {
             self.reported.replace(kept.clone());
             self.editor.act(move || {
-                desktop::notifications::report(NotificationReport {
+                desktop::notifications::guest::report(NotificationReport {
                     received,
                     signals,
                     kept,

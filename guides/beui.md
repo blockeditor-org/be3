@@ -89,7 +89,7 @@ crate needs an alias. From the bottom up:
 
 | Crate | Owns |
 | --- | --- |
-| `be-lib-ui-keys`, `be-lib-ui-preferences`, `be-lib-ui-types` | keys, preferences and the input and window vocabulary beui shares with the app protocol; serde only, generated from WIT |
+| `be-lib-ui-keys`, `be-lib-ui-preferences`, `be-lib-ui-types` | keys, preferences and the input and window vocabulary beui shares with the app protocol, as `be_wasm_schema::Schema` types (serde too, for what is saved as JSON) |
 | `beui-types` | plain values with no nodes in them, shared by both cores: colours, images, layout and text values, pointer and gesture values, the `drive` protocol, `icons` |
 | `beui-tree` | `#[component]` and `view!`'s runtime, `Prop`, child slots, control flow; knows nothing of documents, so it can build any tree |
 | `beui-macros` | the `view!` and `#[component]` grammar (the formatter's twin is `be-tool-fix-rust-source/src/views.rs`; change both) |

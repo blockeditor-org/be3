@@ -1,10 +1,11 @@
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 
 use be_block_content::BlockContent as _;
-use be_sdk_api::{
-    guest::blocks::Replica,
-    ops::guest::{Executor, Serve, spawn, with_parent},
-};
+use be_sdk_api::blocks::guest::Replica;
+use be_sdk_api::ops::guest::Executor;
+use be_sdk_api::ops::guest::Serve;
+use be_sdk_api::ops::guest::spawn;
+use be_sdk_api::ops::guest::with_parent;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use be_type_example_counter::CounterContent;
 

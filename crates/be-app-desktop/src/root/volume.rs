@@ -32,7 +32,7 @@ pub(crate) fn VolumePanel(editor: Editor, levels: Memo<MediaLevels>) -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                 <ListItem grow=1.0>
                     <Slider
-                        value={Binding::new(volume, move |level: f32| editor.act(move || desktop::media::request(MediaRequest::SetVolume(level)).detach()))}
+                        value={Binding::new(volume, move |level: f32| editor.act(move || desktop::media::guest::request(MediaRequest::SetVolume(level)).detach()))}
                         max={MediaLevel::LOUDEST}
                         mark=1.0
                         label="Volume"
@@ -48,7 +48,7 @@ pub(crate) fn VolumePanel(editor: Editor, levels: Memo<MediaLevels>) -> NodeId {
                     <Text>"Mute"</Text>
                 </ListItem>
                 <Switch
-                    on={Binding::new(muted, move |mute: bool| editor.act(move || desktop::media::request(MediaRequest::SetMute(mute)).detach()))}
+                    on={Binding::new(muted, move |mute: bool| editor.act(move || desktop::media::guest::request(MediaRequest::SetMute(mute)).detach()))}
                     label="Mute"
                     @test_id={"desktop.volume.mute"}
                 />
@@ -74,7 +74,7 @@ fn OutputPicker(editor: Editor, levels: Memo<MediaLevels>) -> NodeId {
     let selected = create_memo(move || levels.with(|levels| levels.default_output.clone()));
     let choose = move |chosen: Option<String>| {
         if let Some(id) = chosen {
-            editor.act(move || desktop::media::request(MediaRequest::ChooseOutput(id)).detach());
+            editor.act(move || desktop::media::guest::request(MediaRequest::ChooseOutput(id)).detach());
         }
     };
     view! {

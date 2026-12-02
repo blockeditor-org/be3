@@ -1,8 +1,143 @@
-be_wasm_ops_bindgen::generate!({
-    path: "wit",
-    world: "keys",
-    default: ["modifiers"],
-});
+/// The keys and modifiers beui, the app protocol and the terminal share.
+/// The Rust in `be-lib-ui-keys` is generated from this. None of it is frozen
+/// (guides/frozen_formats.md), so a shape may change like any other.
+pub mod types {
+    use be_wasm_schema::Schema;
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum Key {
+        ArrowDown,
+        ArrowLeft,
+        ArrowRight,
+        ArrowUp,
+        Backspace,
+        BracketLeft,
+        BracketRight,
+        Delete,
+        End,
+        Enter,
+        Escape,
+        Home,
+        Minus,
+        PageDown,
+        PageUp,
+        Plus,
+        Space,
+        Tab,
+        Zero,
+        One,
+        Two,
+        Three,
+        Four,
+        Five,
+        Six,
+        Seven,
+        Eight,
+        Nine,
+        Backtick,
+        A,
+        B,
+        C,
+        D,
+        E,
+        F,
+        G,
+        H,
+        I,
+        J,
+        K,
+        L,
+        M,
+        N,
+        O,
+        P,
+        Q,
+        R,
+        S,
+        T,
+        U,
+        V,
+        W,
+        X,
+        Y,
+        Z,
+        Insert,
+        Comma,
+        Period,
+        Slash,
+        Backslash,
+        Semicolon,
+        Quote,
+        BrowserBack,
+        ContextMenu,
+        F1,
+        F2,
+        F3,
+        F4,
+        F5,
+        F6,
+        F7,
+        F8,
+        F9,
+        F10,
+        F11,
+        F12,
+        F13,
+        F14,
+        F15,
+        F16,
+        F17,
+        F18,
+        F19,
+        F20,
+        F21,
+        F22,
+        F23,
+        F24,
+        VolumeUp,
+        VolumeDown,
+        VolumeMute,
+        MicMute,
+        BrightnessUp,
+        BrightnessDown,
+        MediaPlayPause,
+        MediaNext,
+        MediaPrevious,
+        MediaStop,
+        Shift,
+        Ctrl,
+        Alt,
+        Logo,
+        Unidentified,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct Modifiers {
+        pub alt: bool,
+        pub ctrl: bool,
+        pub shift: bool,
+        pub logo: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct KeyPress {
+        pub key: Key,
+        pub pressed: bool,
+        pub repeat: bool,
+        pub modifiers: Modifiers,
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct KeyChord {
+        pub key: Key,
+        pub modifiers: Modifiers,
+        pub tap: bool,
+    }
+}
 
 mod names;
 

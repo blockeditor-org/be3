@@ -28,6 +28,17 @@ newtype CountV2
 struct Drawing
   1 shape
 
+enum Edit
+  1 Select
+  2 Caret
+
+struct Edit#Caret
+  1 at
+  2 marks
+
+enum EditWire
+  1 Select
+
 struct Everything
   1 flag
   2 small

@@ -29,7 +29,7 @@ impl Layouts {
 
     fn switch(self, index: u32) {
         self.editor
-            .act(move || desktop::input::switch_layout(index).detach());
+            .act(move || desktop::input::guest::switch_layout(index).detach());
     }
 
     fn next(self) {

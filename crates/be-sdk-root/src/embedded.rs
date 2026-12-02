@@ -14,16 +14,37 @@ use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_lib_ui_types::input::{Input, PenPhase, TouchPhase};
-use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, Catalog, ChildPlacement, ChildPlacements, DebugTemplate,
-    DockMessage, EditorInstanceId, Fonts, HostTransform, ImeArea, InputBatch, Insets, Opening,
-    Pos2 as ViewPos2, Preferences, ScreenId, ScreenPlacement, ScreenRequest, SurfaceSpec,
-    TimedInput, Vec2 as ViewVec2, ViewPlacement, ViewSize, ViewportMetrics, WindowRequests,
-    accessibility::Color,
-    app::EditorEvent,
-    embed::shell::Call as ShellCall,
-    shell_types::{DragStart, ShellMessage},
-};
+use be_sdk_api::AnchorSpace;
+use be_sdk_api::AnchoredPlacement;
+use be_sdk_api::Catalog;
+use be_sdk_api::ChildPlacement;
+use be_sdk_api::ChildPlacements;
+use be_sdk_api::DebugTemplate;
+use be_sdk_api::DockMessage;
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::Fonts;
+use be_sdk_api::HostTransform;
+use be_sdk_api::ImeArea;
+use be_sdk_api::InputBatch;
+use be_sdk_api::Insets;
+use be_sdk_api::Opening;
+use be_sdk_api::Pos2 as ViewPos2;
+use be_sdk_api::Preferences;
+use be_sdk_api::ScreenId;
+use be_sdk_api::ScreenPlacement;
+use be_sdk_api::ScreenRequest;
+use be_sdk_api::SurfaceSpec;
+use be_sdk_api::TimedInput;
+use be_sdk_api::Vec2 as ViewVec2;
+use be_sdk_api::ViewPlacement;
+use be_sdk_api::ViewSize;
+use be_sdk_api::ViewportMetrics;
+use be_sdk_api::WindowRequests;
+use be_sdk_api::accessibility::Color;
+use be_sdk_api::app::EditorEvent;
+use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::shell_types::DragStart;
+use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_app_host::{
     accessibility::{Graft, Placing},
     calls::{AppCall, Heard, Outbound},

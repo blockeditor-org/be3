@@ -3,7 +3,8 @@ use be_lib_geometry::{Pos2, Rect, Vec2, vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::WebViewCommand;
 use be_sdk_api::accesskit::{ActionRequest, NodeId, TreeUpdate};
-use be_sdk_api::guest::{debug::debug, shell};
+use be_sdk_api::debug::debug::guest as debug;
+use be_sdk_api::shell::guest as shell;
 use be_sdk_api::ops::guest::{Sender, spawn};
 use be_sdk_api::shell_types::{MenuSet, ShellMessage, ViewEnd};
 use be_sdk_api::{

@@ -1,17 +1,89 @@
-be_wasm_ops_bindgen::generate!({
-    path: "wit",
-    world: "preferences",
-    with: {
-        "pointer-speed": crate::pointer::PointerSpeed,
-    },
-    copy: ["pointer-speed"],
-    default: [
-        "rotation", "pointer-settings", "theme-kind", "motion", "canvas-touch", "preferences",
-        "preference-layer",
-    ],
-    lenient: ["preference-layer"],
-    ordered: ["input-device"],
-});
+/// The preferences and the display and pointer settings that beui, the app
+/// protocol and the display and input settings blocks share. The Rust in
+/// `be-lib-ui-preferences` is generated from this, so these shapes are what every
+/// program serializes. None of them is frozen (guides/frozen_formats.md), so a
+/// shape may change like any other.
+pub mod types {
+    use be_wasm_schema::Schema;
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct DisplayMode {
+        pub width: u32,
+        pub height: u32,
+        pub refresh_millihertz: u32,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum Rotation {
+        #[default]
+        Normal,
+        Clockwise90,
+        Clockwise180,
+        Clockwise270,
+    }
+
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct InputDevice {
+        pub name: String,
+        pub vendor: u32,
+        pub product: u32,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct PointerSettings {
+        pub speed: Option<crate::pointer::PointerSpeed>,
+        pub tap_to_click: Option<bool>,
+        pub natural_scroll: Option<bool>,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum ThemeKind {
+        #[default]
+        Dark,
+        OledDark,
+        Light,
+        EPaper,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum Motion {
+        #[default]
+        Animated,
+        Instant,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum CanvasTouch {
+        #[default]
+        On,
+        Off,
+    }
+
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct Preferences {
+        pub theme: ThemeKind,
+        pub motion: Motion,
+        pub canvas_touch: CanvasTouch,
+    }
+
+    /// Read with every field defaulted, as a settings block saved it.
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[serde(default)]
+    #[schema(unfrozen)]
+    pub struct PreferenceLayer {
+        pub theme: Option<ThemeKind>,
+        pub motion: Option<Motion>,
+        pub canvas_touch: Option<CanvasTouch>,
+    }
+}
 
 pub mod display;
 pub mod pointer;

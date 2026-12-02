@@ -1,14 +1,13 @@
 use super::*;
 use be_lib_stable_hash::HashSet;
 
+/// `value` reads back as it was from its bytes in the protocol's format (be-wasm-schema).
 fn round_trips<T>(value: &T)
 where
-    T: Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+    T: be_wasm_schema::Encode + for<'any> be_wasm_schema::Decode<'any> + PartialEq + std::fmt::Debug,
 {
-    assert_eq!(
-        crate::ops::decode::<T>(&crate::ops::encode(value)).as_ref(),
-        Some(value)
-    );
+    let bytes = be_wasm_schema::encode(value).expect("a protocol value encodes");
+    assert_eq!(be_wasm_schema::decode::<T>(&bytes).as_ref(), Ok(value));
 }
 
 fn hello() -> Hello {
@@ -155,7 +154,6 @@ mod creation_children_round_trip;
 mod creation_messages_round_trip;
 mod dock_bar_requests_round_trip_and_reach_the_root_through_their_owner;
 mod every_block_id_a_message_carries_is_visited;
-mod every_id_the_wit_maps_onto_an_array_has_its_wire_form;
 mod every_key_round_trips;
 mod frame_round_trips;
 mod frame_screens_and_reports_round_trip;

@@ -1,7 +1,8 @@
 use super::*;
 use crate::EditorBlock;
 use be_block_content::BlockContent as _;
-use be_sdk_api::embed::blocks::{self as wire, Call};
+use be_sdk_api::blocks::embed as wire;
+use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::ops::{OpId, Outcome};
 use be_sdk_api::{Input, OpeningKind};
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
@@ -128,7 +129,8 @@ fn input_events<T: Clone + Into<Outbound>>(messages: &[T]) -> Vec<Input> {
 }
 
 fn publish<W: be_sdk_api::Watched>(instances: &mut Instances, value: &W::Value) -> bool {
-    instances.publish(W::OPEN, Arc::new(be_sdk_api::ops::encode(value)))
+    let bytes = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
+    instances.publish(W::OPEN, Arc::new(bytes))
 }
 
 fn watched_sent<W: be_sdk_api::Watched>(messages: &[Outbound]) -> Vec<W::Value> {
@@ -138,7 +140,7 @@ fn watched_sent<W: be_sdk_api::Watched>(messages: &[Outbound]) -> Vec<W::Value> 
             Outbound::Editor(instance, EditorCall::Watched { open, value })
                 if *instance == INSTANCE && *open == W::OPEN =>
             {
-                be_sdk_api::ops::decode(value)
+                be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(value)
             }
             _ => None,
         })
@@ -149,9 +151,10 @@ fn watch<W: be_sdk_api::Watched>(instances: &mut Instances) -> bool {
     instances.watch_published(INSTANCE, W::OPEN)
 }
 
-fn host_call<W: be_sdk_api::Watched, A: serde::Serialize>(
+/// The app calls `method` of a published interface with `args`, its arguments' struct.
+fn host_call<A: be_wasm_schema::Encode>(
     instances: &mut Instances,
-    function: &str,
+    method: be_sdk_api::ops::MethodId,
     args: &A,
 ) -> bool {
     instances.published_call(
@@ -159,8 +162,8 @@ fn host_call<W: be_sdk_api::Watched, A: serde::Serialize>(
         be_sdk_api::ops::Started {
             op: next_op(),
             parent: None,
-            method: be_sdk_api::ops::method_id(&format!("{}#{function}", W::INTERFACE)),
-            args: be_sdk_api::ops::encode(args),
+            method,
+            args: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(args),
         },
     )
 }
@@ -248,11 +251,11 @@ fn preview_revision(
     block: Uuid,
     commit: [u8; 32],
 ) {
-    use be_sdk_api::embed::host_services::Call as Services;
+    use be_sdk_api::host_services::embed::Call as Services;
     instances.serve(crate::wire::Service {
         instance: INSTANCE,
         call: Services::RevisionPreviewNew {
-            resource: be_sdk_api::embed::host_services::RevisionPreview(preview),
+            resource: be_sdk_api::host_services::embed::RevisionPreview(preview),
             block: block.into_bytes(),
             commit,
         },
@@ -261,7 +264,7 @@ fn preview_revision(
         instances.serve(crate::wire::Service {
             instance: INSTANCE,
             call: Services::RevisionPreviewOpened {
-                this: be_sdk_api::embed::host_services::RevisionPreview(preview),
+                this: be_sdk_api::host_services::embed::RevisionPreview(preview),
                 reply: reply(opened),
             },
         });
@@ -338,12 +341,15 @@ fn open_watch(instances: &mut Instances, open: impl FnOnce(OpId) -> Call) -> OpI
     op
 }
 
-fn answered<T: be_sdk_api::ops::DeserializeOwned>(
+fn answered<T: for<'any> be_wasm_schema::Decode<'any>>(
     instances: &mut Instances,
     watch: OpId,
 ) -> Option<T> {
     let (_, bytes) = instances.answers(&[watch]).pop()?;
-    Some(be_sdk_api::ops::decode(&bytes).expect("an answer decodes"))
+    Some(
+        be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(&bytes)
+            .expect("an answer decodes"),
+    )
 }
 
 /// The members the watch is answered with next, waiting for the server's names to come back.

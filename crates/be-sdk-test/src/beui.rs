@@ -1,6 +1,6 @@
 use be_sdk_api::app::{DialogRequest, EditorEvent, MenuChoice};
-use be_sdk_api::embed::debug::debug::Call as DebugCall;
-use be_sdk_api::embed::shell::Call as ShellCall;
+use be_sdk_api::debug::debug::embed::Call as DebugCall;
+use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, MenuSet, ShellMessage};
 use be_sdk_api::{
     BlockTypeDescriptor, Catalog, ChildId, FitArea, FrameChrome, FrameReport, HelloAccepted,
@@ -9,10 +9,11 @@ use be_sdk_api::{
     ViewportMetrics,
 };
 use be_sdk_api::{Opening, OpeningKind};
-use be_sdk_api::{
-    embed::host_services::Call,
-    ops::{OpError, OpId, Outcome, Reply},
-};
+use be_sdk_api::host_services::embed::Call;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::Outcome;
+use be_sdk_api::ops::Reply;
 use be_sdk_app_host::{
     calls::{AppCall, EditorCall, Heard},
     wire::{Service, Wire},
@@ -78,7 +79,7 @@ const SCREEN: ScreenId = ScreenId(1);
 pub struct AskedPreview {
     pub block: [u8; 16],
     pub commit: [u8; 32],
-    pub reply: Reply<Result<[u8; 16], be_sdk_api::Failure>, be_sdk_api::ops::wire::FallibleBytes>,
+    pub reply: Reply<Result<[u8; 16], be_sdk_api::Failure>, be_sdk_api::ops::wire::Schema>,
 }
 
 /// Runs an editor headless through the app's own session (`be_sdk::headless`), acting as
@@ -153,7 +154,7 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     #[allow(clippy::type_complexity)]
     preview_asks: Vec<(
         OpId,
-        Reply<Result<[u8; 16], be_sdk_api::Failure>, be_sdk_api::ops::wire::FallibleBytes>,
+        Reply<Result<[u8; 16], be_sdk_api::Failure>, be_sdk_api::ops::wire::Schema>,
     )>,
     /// The commits of the previews the editor dropped.
     closed_previews: Vec<[u8; 32]>,
@@ -1166,7 +1167,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn set_watched<W: be_sdk_api::Watched>(&mut self, value: &W::Value) {
-        let value = be_sdk_api::ops::encode(value);
+        let value = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
         self.wire.call(
             INSTANCE,
             EditorCall::Watched {
@@ -1558,7 +1559,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             call => call,
         };
         let shown =
-            |this: &be_sdk_api::embed::shell::WebView| self.web_views.get(&this.op()).copied();
+            |this: &be_sdk_api::shell::embed::WebView| self.web_views.get(&this.op()).copied();
         let (commanded, reply) = match call {
             ShellCall::WebViewLoad { this, url, reply } => (
                 shown(&this).map(|id| (id, WebViewCommand::Load(url))),
@@ -2491,8 +2492,14 @@ impl<A: BeuiRoot + AppEditor> Snapshots for BeuiTest<A> {
     }
 }
 
-fn roundtrip<T: serde::Serialize + serde::de::DeserializeOwned>(value: T, what: &str) -> T {
-    be_sdk_api::ops::decode(&be_sdk_api::ops::encode(&value))
+/// `value` as the app reads it from its bytes in the protocol's format (be-wasm-schema).
+fn roundtrip<T: be_wasm_schema::Encode + for<'any> be_wasm_schema::Decode<'any>>(
+    value: T,
+    what: &str,
+) -> T {
+    be_wasm_schema::encode(&value)
+        .ok()
+        .and_then(|bytes| be_wasm_schema::decode(&bytes).ok())
         .unwrap_or_else(|| panic!("{what} could not be read back"))
 }
 

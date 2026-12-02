@@ -1,5 +1,8 @@
 use super::*;
-use be_sdk_api::{AccessLevel, Failure, embed::host_services::Call as HostCall, ops::Outcome};
+use be_sdk_api::AccessLevel;
+use be_sdk_api::Failure;
+use be_sdk_api::host_services::embed::Call as HostCall;
+use be_sdk_api::ops::Outcome;
 use be_type_example_counter::CounterContent;
 
 /// An app whose manifest does not set `sharing` opens a block it just made to anyone inside,

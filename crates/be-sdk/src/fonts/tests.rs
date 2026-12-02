@@ -1,10 +1,10 @@
 use super::*;
 use crate::headless::HeadlessApp;
-use be_sdk_api::{
-    HelloAccepted,
-    embed::host::Call,
-    ops::{Connection, Incoming, Side},
-};
+use be_sdk_api::HelloAccepted;
+use be_sdk_api::host::embed::Call;
+use be_sdk_api::ops::Connection;
+use be_sdk_api::ops::Incoming;
+use be_sdk_api::ops::Side;
 
 fn accepted(app: &mut HeadlessApp) {
     app.accept(HelloAccepted {

@@ -1,0 +1,125 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+enum Key
+  1 ArrowDown
+  2 ArrowLeft
+  3 ArrowRight
+  4 ArrowUp
+  5 Backspace
+  6 BracketLeft
+  7 BracketRight
+  8 Delete
+  9 End
+  10 Enter
+  11 Escape
+  12 Home
+  13 Minus
+  14 PageDown
+  15 PageUp
+  16 Plus
+  17 Space
+  18 Tab
+  19 Zero
+  20 One
+  21 Two
+  22 Three
+  23 Four
+  24 Five
+  25 Six
+  26 Seven
+  27 Eight
+  28 Nine
+  29 Backtick
+  30 A
+  31 B
+  32 C
+  33 D
+  34 E
+  35 F
+  36 G
+  37 H
+  38 I
+  39 J
+  40 K
+  41 L
+  42 M
+  43 N
+  44 O
+  45 P
+  46 Q
+  47 R
+  48 S
+  49 T
+  50 U
+  51 V
+  52 W
+  53 X
+  54 Y
+  55 Z
+  56 Insert
+  57 Comma
+  58 Period
+  59 Slash
+  60 Backslash
+  61 Semicolon
+  62 Quote
+  63 BrowserBack
+  64 ContextMenu
+  65 F1
+  66 F2
+  67 F3
+  68 F4
+  69 F5
+  70 F6
+  71 F7
+  72 F8
+  73 F9
+  74 F10
+  75 F11
+  76 F12
+  77 F13
+  78 F14
+  79 F15
+  80 F16
+  81 F17
+  82 F18
+  83 F19
+  84 F20
+  85 F21
+  86 F22
+  87 F23
+  88 F24
+  89 VolumeUp
+  90 VolumeDown
+  91 VolumeMute
+  92 MicMute
+  93 BrightnessUp
+  94 BrightnessDown
+  95 MediaPlayPause
+  96 MediaNext
+  97 MediaPrevious
+  98 MediaStop
+  99 Shift
+  100 Ctrl
+  101 Alt
+  102 Logo
+  103 Unidentified
+
+struct KeyChord
+  1 key
+  2 modifiers
+  3 tap
+
+struct KeyPress
+  1 key
+  2 pressed
+  3 repeat
+  4 modifiers
+
+struct Modifiers
+  1 alt
+  2 ctrl
+  3 shift
+  4 logo

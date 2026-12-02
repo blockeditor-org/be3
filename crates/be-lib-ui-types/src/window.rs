@@ -30,9 +30,21 @@ impl ImeArea {
 }
 
 #[derive(
-    Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, Serialize, Deserialize,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Debug,
+    Default,
+    Serialize,
+    Deserialize,
+    be_wasm_schema::Schema,
 )]
 #[serde(transparent)]
+#[schema(unfrozen)]
 pub struct WindowId(u64);
 
 static NEXT_WINDOW: AtomicU64 = AtomicU64::new(1);
@@ -53,8 +65,9 @@ impl WindowId {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize, be_wasm_schema::Schema)]
 #[serde(transparent)]
+#[schema(unfrozen)]
 pub struct HostPlacement(pub String);
 
 impl WindowRequest {

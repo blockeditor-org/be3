@@ -1855,6 +1855,7 @@ dependencies = [
  "be-wasm-panic",
  "be-wasm-sandbox-api",
  "be-wasm-sandbox-host",
+ "be-wasm-schema",
  "beui-documents",
  "beui-font-skrifa",
  "beui-layer-drive",
@@ -2132,6 +2133,7 @@ version = "0.1.0"
 name = "be-lib-geometry"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-schema",
  "serde",
 ]
 
@@ -2268,7 +2270,7 @@ dependencies = [
 name = "be-lib-ui-keys"
 version = "0.1.0"
 dependencies = [
- "be-wasm-ops-bindgen",
+ "be-wasm-schema",
  "serde",
 ]
 
@@ -2276,7 +2278,7 @@ dependencies = [
 name = "be-lib-ui-preferences"
 version = "0.1.0"
 dependencies = [
- "be-wasm-ops-bindgen",
+ "be-wasm-schema",
  "serde",
 ]
 
@@ -2288,7 +2290,7 @@ dependencies = [
  "be-lib-ui-keys",
  "be-lib-ui-preferences",
  "be-wasm-ops",
- "be-wasm-ops-bindgen",
+ "be-wasm-schema",
  "postcard",
  "serde",
  "uuid",
@@ -2357,6 +2359,7 @@ dependencies = [
  "be-type-checklist",
  "be-wasm-gpu-guest",
  "be-wasm-guest-abi",
+ "be-wasm-schema",
  "beui-lucide",
  "beui-paint-format",
  "serde",
@@ -2371,6 +2374,7 @@ name = "be-sdk-api"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-geometry",
  "be-lib-stable-hash",
  "be-lib-ui-keys",
  "be-lib-ui-preferences",
@@ -2378,7 +2382,7 @@ dependencies = [
  "be-sdk-manifest",
  "be-wasm-gpu-abi",
  "be-wasm-ops",
- "be-wasm-ops-bindgen",
+ "be-wasm-schema",
  "serde",
  "serde_json",
  "uuid",
@@ -2519,7 +2523,7 @@ name = "be-sdk-manifest"
 version = "0.1.0"
 dependencies = [
  "be-wasm-ops",
- "be-wasm-ops-bindgen",
+ "be-wasm-schema",
  "serde",
  "serde_json",
  "uuid",
@@ -2603,6 +2607,7 @@ dependencies = [
  "be-sdk-window-stack",
  "be-type-text",
  "be-wasm-sandbox-api",
+ "be-wasm-schema",
  "beui",
  "beui-core",
  "beui-host",

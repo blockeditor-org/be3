@@ -8,10 +8,13 @@
 
 use std::sync::Arc;
 
-use be_sdk_api::{
-    DockUpdate, EditorInstanceId, ViewId, app::EditorEvent, embed::shell::Call as ShellCall,
-    ops::OpError, shell_types::ShellMessage,
-};
+use be_sdk_api::DockUpdate;
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::ViewId;
+use be_sdk_api::app::EditorEvent;
+use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_manifest::AppManifest;
 use uuid::Uuid;
 

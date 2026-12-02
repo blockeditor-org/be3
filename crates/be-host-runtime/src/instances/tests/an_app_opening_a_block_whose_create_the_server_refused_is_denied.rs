@@ -1,5 +1,8 @@
 use super::*;
-use be_sdk_api::{AccessLevel, Failure, embed::host_services::Call as HostCall, ops::Outcome};
+use be_sdk_api::AccessLevel;
+use be_sdk_api::Failure;
+use be_sdk_api::host_services::embed::Call as HostCall;
+use be_sdk_api::ops::Outcome;
 use be_type_example_counter::CounterContent;
 
 /// An app names, as its new block's id, a block the server holds that this device has never

@@ -428,9 +428,41 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
         method.id.set(ids[at]);
     }
     let args = arguments(&methods);
+    let interface_name = format!("{}/{interface}", options.package);
+    let watched = watched(&methods, &resources);
+    let watches = watched.iter().map(|(_, open, next, _)| {
+        let (open, next) = (&open.constant, &next.constant);
+        quote! {
+            ::be_wasm_ops::Watching {
+                interface: #interface_name,
+                open: __args::#open,
+                next: __args::#next,
+            }
+        }
+    });
     let sides = match options.export {
         false => {
-            let guest = guest(&methods, &resources);
+            let mut guest = guest(&methods, &resources);
+            for (resource, open, next, value) in &watched {
+                let (open, next) = (&open.constant, &next.constant);
+                guest.extend(quote! {
+                    impl ::be_wasm_ops::Watched for #resource {
+                        type Value = #value;
+
+                        const INTERFACE: &'static str = #interface_name;
+                        const OPEN: ::be_wasm_ops::MethodId = __args::#open;
+                        const NEXT: ::be_wasm_ops::MethodId = __args::#next;
+
+                        fn open() -> Self {
+                            Self::new()
+                        }
+
+                        fn next(&self) -> ::be_wasm_ops::guest::Pending<#value, ::be_wasm_ops::wire::Schema> {
+                            #resource::next(self)
+                        }
+                    }
+                });
+            }
             let embed = embed(&methods, &resources);
             quote! {
                 /// A wasm guest's calls (`be_wasm_ops::guest`).
@@ -487,6 +519,10 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
 
             #sides
 
+            /// The latest-value watches among its resources: each `*Watch` made with no
+            /// arguments whose one method, `next`, answers its value once it changed.
+            pub const WATCHES: &[::be_wasm_ops::Watching] = &[#(#watches),*];
+
             /// Each method's id and name.
             pub const METHODS: &[(::be_wasm_ops::MethodId, &str)] = &[#(#named),*];
 
@@ -498,6 +534,33 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
             }
         }
     })
+}
+
+/// The resources that are latest-value watches (`be_wasm_ops::Watched`): named `*Watch`, with a
+/// constructor taking nothing and one method, `async fn next(&self) -> T`; each with its
+/// constructor, its `next` and `T`.
+fn watched<'a>(
+    methods: &'a [Method],
+    resources: &'a [Ident],
+) -> Vec<(&'a Ident, &'a Method, &'a Method, &'a Type)> {
+    resources
+        .iter()
+        .filter(|resource| resource.to_string().ends_with("Watch"))
+        .filter_map(|resource| {
+            let of: Vec<&Method> = methods
+                .iter()
+                .filter(|method| method.resource.as_ref() == Some(resource))
+                .collect();
+            let open = of
+                .iter()
+                .find(|method| matches!(method.answer, Answer::Made) && method.params.is_empty())?;
+            let next = of.iter().find(|method| method.ident == "next" && method.params.is_empty())?;
+            let Answer::Call(value) = &next.answer else {
+                return None;
+            };
+            (of.len() == 2).then_some((resource, *open, *next, value))
+        })
+        .collect()
 }
 
 fn arguments(methods: &[Method]) -> TokenStream {

@@ -1,10 +1,9 @@
 use super::*;
 use be_block_content::{BlockContent, LiveEdit};
 use be_sdk_api::BlockCommand;
-use be_sdk_api::{
-    embed::host_services::Call,
-    ops::{OpError, Outcome},
-};
+use be_sdk_api::host_services::embed::Call;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::Outcome;
 use be_type_example_counter::CounterContent;
 
 #[test]

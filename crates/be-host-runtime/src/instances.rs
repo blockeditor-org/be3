@@ -6,12 +6,16 @@ use be_sdk_api::{
     EditorInstanceId, FrameReport, FrameSpec, Occluder, ScreenId, ScreenLayout, ScreenRequest,
     ScreenWindow, Stopped, View, ViewAnchor, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
 };
-use be_sdk_api::{
-    DescribedAction, HostView, WindowOpen, WindowRequests,
-    embed::{debug::debug::Call as DebugCall, shell::Call as ShellCall},
-    ops::OpError,
-    shell_types::{ChildMenuChoice, ShellMessage, ViewEnd},
-};
+use be_sdk_api::DescribedAction;
+use be_sdk_api::HostView;
+use be_sdk_api::WindowOpen;
+use be_sdk_api::WindowRequests;
+use be_sdk_api::debug::debug::embed::Call as DebugCall;
+use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::shell_types::ChildMenuChoice;
+use be_sdk_api::shell_types::ShellMessage;
+use be_sdk_api::shell_types::ViewEnd;
 use be_sdk_app_host::{accessibility::Graft, run::Descriptions};
 use beui::{ImeArea, Pos2, Rect, Vec2, pos2, vec2};
 use std::sync::Arc;

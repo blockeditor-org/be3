@@ -68,7 +68,7 @@ under another desktop that owns the watcher, it registers with that one as a hos
   tasks of their own, ticketed so a slow answer never replaces a newer one.
 - `icons.rs` picks the picture; `model.rs` is the pure part and where to test parsing (pixmaps are
   ARGB in network order; hidden menu entries dropped, `_` mnemonics removed).
-- WIT has no recursive types, so a menu crosses flat as `TrayMenuItem`s with depths, and the shell
+- The protocol keeps its types flat, as WIT did (no recursive types), so a menu crosses flat as `TrayMenuItem`s with depths, and the shell
   nests it with `HostTrayItem::entries` (be-sdk-api's `nesting.rs`, capped at `MAX_MENU_DEPTH`).
 - Many items, every libappindicator one among them (Discord, Steam, Nextcloud), have no
   `Activate`. As Plasma and waybar do, the host publishes such an item as `item_is_menu` when its

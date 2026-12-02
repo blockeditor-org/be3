@@ -1,0 +1,65 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct AppIdentity
+  1 id
+  2 name
+  3 version
+
+struct BlockTypeDescriptor
+  1 block_type
+  2 display_name
+  3 color
+  4 icon_codepoint
+  5 children
+  6 press
+  7 plain_file
+
+struct ChildOperations
+  1 add
+  2 delete
+  3 replace
+  4 reorder
+
+struct EditorCapabilities
+  1 rotation
+  2 preserve_aspect_ratio
+  3 pan_and_zoom
+  4 max_zoom
+  5 pan
+
+enum Edits
+  1 Type
+  2 Any
+  3 Nothing
+
+enum InteractionMode
+  1 Live
+  2 Preview
+  3 Playback
+
+enum PanMode
+  1 TwoFinger
+  2 None
+  3 OneFinger
+
+enum ParentView
+  1 Main
+  2 Preview
+  3 ArtifactSettings
+
+enum Press
+  1 Open
+  2 Zoom
+
+enum ResizeMode
+  1 Both
+  2 None
+  3 Horizontal
+  4 Vertical
+
+enum TemplateCategory
+  1 Regular
+  2 Important
+  3 Template
