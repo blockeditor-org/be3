@@ -24,8 +24,9 @@ library is `//crates/NAME:NAME`, abbreviated `//crates/NAME`, with its other tar
   (`be-sdk`, `be-sdk-beui`),
   the libraries apps link against and the test harness.
 - `be-host-*`: be-host, split into crates that build in parallel. `be-host-base`,
-  `be-host-stack` and `be-host-server` (be-server on a thread, which tests start to sign in
-  against) have no beui, and `be-host-services` (the Linux D-Bus services) and `be-host-programs` (the desktop's
+  `be-host-stack`, `be-host-core` (the person's accounts, organizations, keys and what they
+  share, as the block stack keeps them) and `be-host-server` (be-server on a thread, which tests
+  start to sign in against) have no beui, and `be-host-services` (the Linux D-Bus services) and `be-host-programs` (the desktop's
   installed programs and icons) only beui's types; `be-host-runtime` runs apps, and
   `be-host-audio` plays their sound, which be-host hands the runtime so that `be` links no audio library;
   `be-host-desktop` holds the desktop hosts; `be-host-testing` and `be-host-tests` are its test

@@ -1610,6 +1610,7 @@ dependencies = [
  "be-host-audio",
  "be-host-base",
  "be-host-blocks",
+ "be-host-core",
  "be-host-desktop",
  "be-host-runtime",
  "be-host-services",
@@ -1750,6 +1751,17 @@ dependencies = [
  "be-sdk-type-guest",
  "be-wasm-stack-api",
  "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "be-host-core"
+version = "0.1.0"
+dependencies = [
+ "be-block-client",
+ "be-block-protocol",
+ "be-host-base",
+ "be-host-stack",
  "uuid",
 ]
 

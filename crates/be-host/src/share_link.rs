@@ -76,7 +76,7 @@ impl ShareLinks {
     pub(crate) fn poll(&mut self, base: &str, ready: bool, local: bool) {
         if ready && let Some(text) = self.waiting.take() {
             match local {
-                true => be_host_base::notices::refuse(crate::NO_SERVER.to_owned()),
+                true => be_host_base::notices::refuse(be_host_core::NO_SERVER.to_owned()),
                 false => self.paste(&text, base),
             }
         }

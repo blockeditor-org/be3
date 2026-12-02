@@ -1,0 +1,18 @@
+[package]
+name = "be-host-core"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# The block stack as the person deals with it, apart from how a host shows it: their accounts,
+# organizations, keys and what they share (plans/host_as_platform_adapter.md, 5f). No beui,
+# wgpu or V8, so the block stack's instance links it as be-host does.
+[dependencies]
+be-block-client = { path = "../be-block-client" }
+be-block-protocol = { path = "../be-block-protocol" }
+be-host-base = { path = "../be-host-base" }
+be-host-stack = { path = "../be-host-stack" }
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[lints]
+workspace = true

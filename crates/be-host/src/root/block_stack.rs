@@ -226,13 +226,13 @@ fn commands(command: CoreCommand) -> Vec<ui::UiCommand> {
         CoreCommand::ForgetAccount(key) => vec![Ui::LogOut(key), Ui::ConfirmRemoveAccount],
         CoreCommand::AddAccount(account) => {
             let form = match account {
-                NewAccount::Local(name) => ui::AccountForm {
+                NewAccount::Local(name) => be_host_core::AccountForm {
                     remote: false,
                     remote_url: String::new(),
                     authorization: String::new(),
                     display_name: name,
                 },
-                NewAccount::Server(server) => ui::AccountForm {
+                NewAccount::Server(server) => be_host_core::AccountForm {
                     remote: true,
                     remote_url: server.url,
                     authorization: server.gateway.map(text).unwrap_or_default(),

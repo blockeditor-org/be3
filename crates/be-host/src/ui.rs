@@ -7,6 +7,7 @@ mod onboarding;
 mod organization;
 mod saving;
 
+use be_host_core::AccountForm;
 use std::cell::RefCell;
 
 use be_block_protocol::OrganizationRole;
@@ -138,27 +139,6 @@ pub(crate) struct AddAccountView {
     pub(crate) generation: u64,
     pub(crate) pending: bool,
     pub(crate) error: Option<String>,
-}
-
-#[derive(Clone)]
-pub(crate) struct AccountForm {
-    pub(crate) remote: bool,
-    pub(crate) remote_url: String,
-    pub(crate) authorization: String,
-    pub(crate) display_name: String,
-}
-
-/// Leaves out the authorization, so no log ever holds it.
-impl std::fmt::Debug for AccountForm {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("AccountForm")
-            .field("remote", &self.remote)
-            .field("remote_url", &self.remote_url)
-            .field("authorization", &"..")
-            .field("display_name", &self.display_name)
-            .finish()
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

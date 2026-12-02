@@ -1,6 +1,6 @@
 //! The organizations each saved account last listed (the refs database's cache), which the
 //! block stack's state shows while no stack runs and opens offline: kept here in the refs
-//! database, or, on the web, by the host's worker (`host_files`).
+//! database, or, on the web, by the host's worker (be-host's `host_files`).
 
 use std::collections::HashMap;
 
@@ -9,10 +9,10 @@ use be_host_base::host_state::SavedAccount;
 use uuid::Uuid;
 
 /// The organizations each saved account last listed, by server address and account.
-pub(crate) type Listed = HashMap<(String, Uuid), Vec<Organization>>;
+pub type Listed = HashMap<(String, Uuid), Vec<Organization>>;
 
 /// Who keeps the organizations listed: the refs database here, or whatever keeps them elsewhere
-/// (the web's host worker, `host_files`).
+/// (the web's host worker, be-host's `host_files`).
 enum Keep {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Here(Option<be_block_client::RefsDb>),
@@ -22,7 +22,7 @@ enum Keep {
 
 /// The organizations each saved account last listed, for the screens shown while no stack runs
 /// and for opening one offline.
-pub(crate) struct WorkspaceCache {
+pub struct WorkspaceCache {
     listed: Listed,
     keep: Keep,
 }
@@ -37,7 +37,7 @@ impl Default for WorkspaceCache {
 }
 
 /// What `refs` lists for each of `accounts`.
-pub(crate) fn read(refs: &be_block_client::RefsDb, accounts: &[SavedAccount]) -> Listed {
+pub fn read(refs: &be_block_client::RefsDb, accounts: &[SavedAccount]) -> Listed {
     accounts
         .iter()
         .map(|account| {
@@ -51,7 +51,7 @@ pub(crate) fn read(refs: &be_block_client::RefsDb, accounts: &[SavedAccount]) ->
 impl WorkspaceCache {
     /// Reads the refs database in `data_dir` here, in this process.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn open(data_dir: &std::path::Path, accounts: &[SavedAccount]) -> Self {
+    pub fn open(data_dir: &std::path::Path, accounts: &[SavedAccount]) -> Self {
         let refs = be_host_stack::refs_in(data_dir).ok();
         Self {
             listed: refs
@@ -62,7 +62,7 @@ impl WorkspaceCache {
         }
     }
 
-    pub(crate) fn workspaces(&self, url: &str, account: Uuid) -> Vec<Organization> {
+    pub fn workspaces(&self, url: &str, account: Uuid) -> Vec<Organization> {
         self.listed
             .get(&(url.to_owned(), account))
             .cloned()
@@ -71,7 +71,7 @@ impl WorkspaceCache {
 
     /// The organizations a keeper elsewhere read (`read`), each change to which goes to `keep`.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn kept_elsewhere(
+    pub fn kept_elsewhere(
         listed: Listed,
         keep: impl Fn(&str, Uuid, &[Organization]) + 'static,
     ) -> Self {
@@ -81,7 +81,7 @@ impl WorkspaceCache {
         }
     }
 
-    pub(crate) fn set(&mut self, url: &str, account: Uuid, organizations: Vec<Organization>) {
+    pub fn set(&mut self, url: &str, account: Uuid, organizations: Vec<Organization>) {
         match &self.keep {
             Keep::Here(refs) => {
                 if let Some(refs) = refs {

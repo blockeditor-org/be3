@@ -1,3 +1,4 @@
+use be_host_core::AccountForm;
 use be_root_accounts_ui::{AccountDetails, Column, ErrorText};
 use beui::icons::{
     ICON_BOXES, ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CLOUD, ICON_COPY, ICON_ELLIPSIS, ICON_MONITOR,
@@ -8,9 +9,7 @@ use beui::styled::*;
 use beui::{NodeId, TextAlign};
 use uuid::Uuid;
 
-use super::{
-    AccountForm, ErrorAction, HostUiStore, JoiningRow, OrganizationsState, UiCommand, send,
-};
+use super::{ErrorAction, HostUiStore, JoiningRow, OrganizationsState, UiCommand, send};
 use crate::root_settings::{SESSION_TYPES, session_type_name};
 use be_host_base::platform;
 use beui::{Align, Direction};
