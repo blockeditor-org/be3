@@ -631,7 +631,7 @@ An editor's features belong to the view that holds its content, not to view
 holding none of the editor's content, such as a bar of its tools or a window
 of its own, reports `none`, and so does a docked main view whose content is in
 a dock tab. The host hands the camera to the view holding the content
-(`view-changed`, `change-view`), shows a child that takes the frame over (an
+(`screen-request.view-frame`, `change-view`), shows a child that takes the frame over (an
 `active` or `live` child placed without `own-frame`) over that view, and says
 whether the instance's chrome is drawn through that view's `frame` (a dock
 view holding the content is requested with one; the chrome of a docked main

@@ -1040,7 +1040,7 @@ interface host {
         /// Whether the editor pans and zooms its own world (its manifest's
         /// `pan-and-zoom` capability): placed with an intrinsic size, the
         /// root tells it the part of its world it shows
-        /// (`editor-event.view-changed`, sent with the screens it asks for)
+        /// (`screen-request.view-frame`, with the screens it asks for)
         /// rather than laying it out at that size and drawing it at its
         /// place's zoom.
         pan-and-zoom: bool,

@@ -310,9 +310,6 @@ impl OpenEditor {
             EditorEvent::SetEditable(editable) => {
                 wire.heard(instance, move |session| session.set_editable(editable));
             }
-            EditorEvent::ViewChanged(be_sdk_api::ViewFrame { view, scale }) => {
-                wire.heard(instance, move |session| session.set_view(view, scale));
-            }
             EditorEvent::PresentingChanged(presenting) => {
                 wire.heard(instance, move |session| session.set_presenting(presenting));
             }
