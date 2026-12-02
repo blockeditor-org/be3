@@ -3,7 +3,7 @@ pub(crate) mod app;
 use std::{collections::HashMap, sync::Arc};
 
 use be_block_graph::Access;
-use be_sdk_api::{Edits, TemplateCategory};
+use be_sdk_api::Edits;
 use be_sdk_manifest::{AppManifest, EditorManifest, ShellRequest};
 use uuid::Uuid;
 
@@ -162,34 +162,21 @@ pub(crate) struct TemplateEntry {
     /// The app whose editor makes it.
     #[cfg(not(target_os = "android"))]
     app: Arc<AppManifest>,
-    pub(crate) icon: &'static str,
-    pub(crate) category: TemplateCategory,
-    pub(crate) debug: bool,
     create: CreateOptions,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Opened {
-    pub(crate) id: Uuid,
-    pub(crate) block_type: Uuid,
-    pub(crate) view_block: Option<Uuid>,
-}
+/// A block as an editor opens it.
+pub(crate) type Opened = be_host_blocks::serving::EditorBlock;
 
 struct RegisteredEditor {
     id: Uuid,
     edits: Edits,
     manifest: Arc<AppManifest>,
-    name: String,
-    icon: String,
 }
 
 impl RegisteredEditor {
     fn edits(&self, opened: Opened) -> bool {
-        match self.edits {
-            Edits::Type(edited) => Uuid::from_bytes(edited) == opened.block_type,
-            Edits::Any => true,
-            Edits::Nothing => opened.view_block == Some(opened.id),
-        }
+        be_host_blocks::apps::edits(self.edits, opened)
     }
 
     fn open(&self, id: Uuid, block_type: Uuid) -> AppEditor {
@@ -216,72 +203,14 @@ impl EditorRegistry {
             editors: Vec::new(),
             templates: Vec::new(),
             types: be_host_stack::discovery::block_types(&manifests),
-            app_block_types: Arc::default(),
+            app_block_types: Arc::new(AppCatalog::of(&manifests)),
             hosted: crate::hosting::HostedTypes::of(&manifests),
         };
-        for manifest in manifests {
+        for manifest in &manifests {
             for editor in &manifest.editors {
-                registry.register_editor(&manifest, editor);
+                registry.register_editor(manifest, editor);
             }
         }
-        let debug_templates = registry
-            .templates
-            .iter()
-            .filter(|entry| entry.debug)
-            .map(|entry| be_sdk_api::DebugTemplate {
-                editor: entry.target.editor.into_bytes(),
-                template: entry.target.template.to_owned(),
-            })
-            .collect();
-        let catalog = be_sdk_api::Catalog {
-            types: {
-                let mut types: Vec<_> = registry.types.values().cloned().collect();
-                types.sort_by_key(|descriptor| descriptor.block_type);
-                types
-            },
-            templates: registry
-                .templates
-                .iter()
-                .map(|entry| be_sdk_api::TemplateDescriptor {
-                    editor: entry.target.editor.into_bytes(),
-                    template: entry.target.template.to_owned(),
-                    block_type: entry.target.block_type.into_bytes(),
-                    name: entry.target.name.to_owned(),
-                    icon_codepoint: entry.icon.to_owned(),
-                    category: entry.category,
-                    dialog: entry.target.dialog,
-                })
-                .collect(),
-            editors: registry
-                .editors
-                .iter()
-                .map(|editor| be_sdk_api::EditorDescriptor {
-                    editor: editor.id.into_bytes(),
-                    edits: editor.edits,
-                    name: editor.name.clone(),
-                    icon_codepoint: editor.icon.clone(),
-                    extensions: Vec::new(),
-                    exporters: editor
-                        .manifest
-                        .editor(editor.id.into_bytes())
-                        .map(|manifest| {
-                            manifest
-                                .exporters
-                                .iter()
-                                .map(|exporter| be_sdk_api::ExporterDescriptor {
-                                    name: exporter.name.clone(),
-                                    label: exporter.label.clone(),
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                })
-                .collect(),
-        };
-        registry.app_block_types = Arc::new(AppCatalog {
-            catalog,
-            debug_templates,
-        });
         registry
     }
 
@@ -299,14 +228,11 @@ impl EditorRegistry {
             id,
             edits: editor.edits,
             manifest: Arc::clone(manifest),
-            name: editor.display_name.clone(),
-            icon: editor.icon.clone(),
         });
         for template in &editor.templates {
             let target = app::CreationTarget {
                 editor: id,
                 template: Box::leak(template.id.clone().into_boxed_str()),
-                block_type: Uuid::from_bytes(template.block_type),
                 dialog: template.dialog,
                 name: Box::leak(template.name.clone().into_boxed_str()),
             };
@@ -315,9 +241,6 @@ impl EditorRegistry {
                 target,
                 #[cfg(not(target_os = "android"))]
                 app: Arc::clone(&app),
-                icon: Box::leak(template.icon.clone().into_boxed_str()),
-                category: template.category,
-                debug: template.debug,
                 create: Box::new(move || Box::new(app::AppCreation::new(Arc::clone(&app), target))),
             });
         }

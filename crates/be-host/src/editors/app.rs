@@ -65,7 +65,6 @@ pub(crate) fn next_instance() -> EditorInstanceId {
 pub(crate) struct CreationTarget {
     pub(crate) editor: Uuid,
     pub(crate) template: &'static str,
-    pub(crate) block_type: Uuid,
     pub(crate) dialog: bool,
     pub(crate) name: &'static str,
 }
