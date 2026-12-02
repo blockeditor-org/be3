@@ -1,0 +1,11 @@
+# A row that lifts on a hold, in a list that scrolls the way it moves: held
+# still past the long press, the row follows the finger down the list, and the
+# list does not scroll.
+clock stop
+wait 'value="List at the start: 1 2 3 4 5 6 7 8 9 10 11 12"'
+touch down '#held.1'
+pause 600
+touch move '#held.2'
+touch move '#held.3+0,4'
+touch up
+wait 'value="List at the start: 2 3 1 4 5 6 7 8 9 10 11 12"'

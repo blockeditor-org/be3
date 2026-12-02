@@ -400,6 +400,59 @@ pub fn ReorderFixture() -> NodeId {
     }
 }
 
+/// Rows a finger reorders once it has held one still, in a list that scrolls the way they move:
+/// before the hold a finger scrolls the list, after it the row follows it.
+#[component]
+pub fn HeldReorderFixture() -> NodeId {
+    let rows = create_signal((1..=12).collect::<Vec<u32>>());
+    let reached = create_signal("start");
+    let report = create_memo(move || {
+        let order: Vec<String> = rows.with(|rows| rows.iter().map(u32::to_string).collect());
+        format!("List at the {}: {}", reached.get(), order.join(" "))
+    });
+    view! {
+        <List spacing=Space::Xs>
+            <Frame width=Size::Custom(120.0) height=Size::Custom(200.0)>
+                <Scroll on_change={move |at: ScrollPosition| reached.set(reach(at))}>
+                    <Reorder
+                        value={rows}
+                        payload={Func::new(|row: u32| Some(row))}
+                        text={|row: u32| format!("Row {row}")}
+                        preview={|row: u32| view! {
+                            <Frame
+                                width=Size::Custom(120.0)
+                                height=Size::Custom(SHELF_ROW)
+                                fill=ColorRole::Accent
+                            >
+                                <Text>{format!("Row {row}")}</Text>
+                            </Frame>
+                        }}
+                        lifts_on_long_press=true
+                        on_move={move |moved: ReorderMove<u32, u32>| {
+                            rows.update(|rows| moved_to(rows, moved.payload, moved.after));
+                        }}
+                    >|reorder: ReorderHandle<u32, u32>|
+                        <List spacing=SHELF_GAP>
+                            <ForEach value={reorder.order} handle={reorder.rows}>|row: u32|
+                                <ReorderItem reorder item=row>|_: ReorderItemHandle|
+                                    <Frame
+                                        height=Size::Custom(SHELF_ROW)
+                                        fill=ColorRole::Surface
+                                        @test_id={format!("held.{row}")}
+                                    >
+                                        <Text>{format!("Row {row}")}</Text>
+                                    </Frame>
+                                </ReorderItem>
+                            </ForEach>
+                        </List>
+                    </Reorder>
+                </Scroll>
+            </Frame>
+            <Text>{report}</Text>
+        </List>
+    }
+}
+
 #[component]
 fn LongList() -> NodeId {
     let rows = create_signal((1..=12).collect::<Vec<u32>>());

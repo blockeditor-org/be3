@@ -6,7 +6,7 @@ use crate::context::Context;
 use crate::document::{Acted, Document};
 use crate::input::FINGER_TAP_TIME;
 use crate::node::{NodeOf, Rects};
-use beui_types::{FingerMoves, settle_finger};
+use beui_types::{FingerMoves, settle_finger, settle_on};
 use beui_types::Direction;
 use beui_types::NodeId;
 use beui_types::WindowId;
@@ -1015,11 +1015,7 @@ fn offer(
     let mut heard = Vec::new();
     let mut winner = None;
     for id in candidates {
-        let holds = interactive(doc, id).is_some_and(|node| {
-            node.holds_drag(axis)
-                && hit::covers(doc, frame.rects, id, &node.takes.within, session.origin)
-        });
-        if holds {
+        if claim_at(doc, frame.rects, id, session.origin).takes(axis, false) {
             winner = Some(id);
             break;
         }
@@ -1054,15 +1050,13 @@ fn offer(
     if winner.is_none() || session.claimed {
         return;
     }
-    // The owners that do not take the axis lose the finger, as `settle_finger` says.
+    // The owners that do not take the axis where the finger landed lose it.
     let claims: Vec<FingerMoves> = session
         .owners
         .iter()
-        .map(|id| interactive(doc, *id).map_or(FingerMoves::None, |node| node.takes.moves))
+        .map(|id| claim_at(doc, frame.rects, *id, session.origin))
         .collect();
-    let cancelled = settle_finger(pos - session.origin, 0.0, false, &claims)
-        .map(|settled| settled.cancelled)
-        .unwrap_or_default();
+    let cancelled = settle_on(axis, false, &claims).cancelled;
     let (kept, lost): (Vec<(usize, NodeId)>, Vec<(usize, NodeId)>) = session
         .owners
         .iter()
@@ -1074,6 +1068,14 @@ fn offer(
     for owner in lost.into_iter().rev() {
         cancel_owner(doc, owner);
     }
+}
+
+/// The movement `id`'s finger claim takes for a finger that landed at `origin`: none where
+/// the claim's area misses it.
+fn claim_at(doc: &Document, rects: &Rects, id: NodeId, origin: Pos2) -> FingerMoves {
+    interactive(doc, id)
+        .filter(|node| hit::covers(doc, rects, id, &node.takes.within, origin))
+        .map_or(FingerMoves::None, |node| node.takes.moves)
 }
 
 fn cancel_owner(doc: &mut Document, owner: NodeId) {
@@ -1281,7 +1283,7 @@ fn lift_long_press(doc: &mut Document, frame: &Frame, index: usize) -> bool {
         interactive(doc, *owner).is_some_and(|node| {
             // A hold lifts a node that lifts on one and takes the finger then: after a hold
             // (`AfterHold`), or for any movement it takes anyway (a row of a list).
-            node.takes.moves != FingerMoves::None && !node.on_long_press_drag.is_empty()
+            node.takes.moves.lifts_on_hold(!node.on_long_press_drag.is_empty())
         })
     }) else {
         return false;

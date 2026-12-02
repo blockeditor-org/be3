@@ -137,18 +137,17 @@ pub(crate) fn interactive(
         held.keyboard.set(keyboard);
         beui_core_html::ime::keyboard(node, keyboard);
     });
-    // A node a held finger lifts keeps the browser's long-press callout off.
-    let lifts_on_hold = !on_long_press_drag.is_empty();
+    // A node a held finger lifts keeps the browser's long-press callout and text selection
+    // off, which would otherwise take the hold.
+    let lifts = !on_long_press_drag.is_empty();
     create_binding(move || {
         let claim = takes.get();
         set_style(node, "touch-action", touch_action(&claim).map(str::to_owned));
-        held_switches.moves.set(claim.moves);
-        let held_lifts = lifts_on_hold || claim.moves == FingerMoves::AfterHold;
-        set_style(
-            node,
-            "-webkit-touch-callout",
-            held_lifts.then(|| "none".to_owned()),
-        );
+        held_switches.set_moves(claim.moves);
+        let held_lifts = claim.moves.lifts_on_hold(lifts);
+        for name in ["-webkit-touch-callout", "user-select", "-webkit-user-select"] {
+            set_style(node, name, held_lifts.then(|| "none".to_owned()));
+        }
     });
     create_binding(move || beui_core_html::ime::sync(ime_text.get().as_ref()));
     create_binding(move || {
@@ -188,8 +187,9 @@ pub(crate) fn interactive(
 }
 
 /// The browser's own contender, its scroller, is told the claim ahead of time: what it may still
-/// pan. A claim after a hold leaves panning to it until the hold, then blocks it
-/// (beui-core-html's `Switches::moves`).
+/// pan. `touch-action` covers the whole element, so a claim narrowed `within` part of it holds
+/// the browser off the rest of it too. A claim after a hold leaves panning to the browser until
+/// the hold, then the core blocks it (beui-core-html's `attach_hold`).
 fn touch_action(claim: &FingerClaim) -> Option<&'static str> {
     if claim.within == Area::Nowhere {
         return None;
