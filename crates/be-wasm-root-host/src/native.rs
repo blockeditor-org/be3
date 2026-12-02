@@ -118,6 +118,30 @@ impl Root {
         })
     }
 
+    /// With the host's clock stopped, waits until no app the root spawned has a step on frames
+    /// it was sent in flight (`Server::steps_on_frames`), up to `limit`: what one sent the root
+    /// meanwhile (its calls on a key it heard, a rename) is then in before the root's next frame,
+    /// so which frame takes it in does not depend on how fast the app's thread ran, as be-host's
+    /// own runtime waits for its apps' steps (`finish_steps`). False, with the wait logged, when
+    /// it gave up.
+    pub fn finish_app_steps(&mut self, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        loop {
+            let rung = self.bell.rung();
+            if !self.core.sandbox.steps_on_frames() {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                eprintln!(
+                    "be-wasm-root-host: a stopped clock's frame went on after {} s with the root's apps still stepping",
+                    limit.as_secs()
+                );
+                return false;
+            }
+            self.bell.wait(rung, deadline);
+        }
+    }
+
     /// Lets the root grant the instances it spawns `capabilities` (the block stack's instance its
     /// directory, the network and the sandbox for its type modules): nothing unless set.
     pub fn with_capabilities(mut self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
