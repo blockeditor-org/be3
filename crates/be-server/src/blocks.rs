@@ -2903,7 +2903,11 @@ fn read_history(
 
 /// How many of a block's history changes the server keeps for a listing to ask after
 /// (`history_since`): one asking from before them is answered whole.
+#[cfg(not(test))]
 const HISTORY_CHANGES: i64 = 512;
+/// Few, so a test lets go of changes in a few publishes.
+#[cfg(test)]
+const HISTORY_CHANGES: i64 = 4;
 
 /// Notes `commit` added to (or, `removed`, thinned from) `block`'s history, and lets go of the
 /// block's changes past the last `HISTORY_CHANGES`, raising its floor.
