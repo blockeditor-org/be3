@@ -40,5 +40,13 @@ fn a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck() {
     host.key("Escape");
     host.gone("#presentation.playback");
     host.wait("#infinite-canvas.dock");
+    host.wait("Pane \"Files\"");
+    assert!(
+        host.shown("#workspace.files"),
+        "the workspace comes back under the deck once it stops presenting"
+    );
+    host.click("TextInput \"Filter files\"");
+    host.type_text("Pres");
+    host.wait("TextInput \"Filter files\" value=\"Pres\"");
     host.close();
 }
