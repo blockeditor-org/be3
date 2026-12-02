@@ -1874,12 +1874,7 @@ impl Document {
         } else {
             if measurement.painted || measurement.layout_passes > 0 || self.out_of_bounds.is_none()
             {
-                let found = self
-                    .overflows()
-                    .iter()
-                    .map(|found| (self.window_of(found.node), found.to_string()))
-                    .collect();
-                self.out_of_bounds = Some(found);
+                self.out_of_bounds = Some(self.window_overflows());
             }
             ctx.report_overflows(self.out_of_bounds.as_deref().unwrap_or_default());
         }

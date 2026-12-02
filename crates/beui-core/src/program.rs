@@ -124,6 +124,12 @@ pub trait Program: std::any::Any {
         false
     }
 
+    /// What the program's documents show out of bounds now, by window, for a driver that asks
+    /// (`Document::window_overflows`): computed when asked rather than every frame.
+    fn overflows(&self) -> Vec<(WindowId, String)> {
+        Vec::new()
+    }
+
     fn other_frames(&mut self) -> Vec<(String, FrameTimes)> {
         Vec::new()
     }

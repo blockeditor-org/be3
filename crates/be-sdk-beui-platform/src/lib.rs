@@ -94,7 +94,6 @@ impl Platform for AppPlatform {
                 listed: HashSet::default(),
                 toggles: HashMap::default(),
                 toggled: 0,
-                overflows: Vec::new(),
                 floated: HashMap::default(),
                 asks: Vec::new(),
                 escaped: HashMap::default(),
@@ -200,7 +199,6 @@ struct ModuleRunner {
     listed: HashSet<ViewRef>,
     toggles: HashMap<ViewRef, u32>,
     toggled: u32,
-    overflows: Vec<(WindowId, String)>,
     floated: HashMap<WindowId, Floated>,
     asks: Vec<(ViewRef, be_sdk_api::WindowRequest)>,
     escaped: HashMap<ViewRef, Vec<escaped::Shown>>,
@@ -531,8 +529,6 @@ impl ModuleRunner {
             true => self.runner.accessibility_deactivated(),
             false => self.runner.accessibility_requested(),
         }
-        self.runner.context().set_automated(!described.is_empty());
-        self.runner.context().want_overflows(!described.is_empty());
         self.described = described;
     }
 
@@ -1091,11 +1087,6 @@ impl Regions for ModuleRunner {
         );
         self.follow_actions(regions);
         self.count_toggles(regions, active);
-        self.overflows = self
-            .runner
-            .output()
-            .map(|output| output.window_overflows.clone())
-            .unwrap_or_default();
         Ok(Ran {
             keyboard: self.keyboard_view(),
             asks: std::mem::take(&mut self.asks),
@@ -1193,10 +1184,14 @@ impl Regions for ModuleRunner {
         let Some(window) = self.windows.get(&region) else {
             return Vec::new();
         };
-        self.overflows
-            .iter()
+        // Asked only for the host's paintings (be-sdk's `Screens::paintings`), so computed now
+        // rather than every frame while the app is described.
+        self.runner
+            .program()
+            .overflows()
+            .into_iter()
             .filter(|(held, _)| held == window)
-            .map(|(_, found)| found.clone())
+            .map(|(_, found)| found)
             .collect()
     }
 
