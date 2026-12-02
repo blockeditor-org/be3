@@ -159,14 +159,21 @@ fn painted(device: &wgpu::Device, queue: &wgpu::Queue, mut app: App, editor: [u8
         app.take_presented().contains(&SURFACE),
         "the app presented its surface"
     );
-    let (texture, _) = app.surface(SURFACE).expect("the app asked for a surface");
-    let pixels = read_back(device, queue, &texture);
+    let shown = app
+        .presented_surface(SURFACE)
+        .expect("the app asked for a surface");
+    let pixels = read_back(device, queue, &shown.texture, shown.size);
     app.stop();
     pixels
 }
 
-fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {
-    let (width, height) = (texture.width(), texture.height());
+/// The pixels of the canvas `(width, height)` at `texture`'s top left.
+fn read_back(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    (width, height): (u32, u32),
+) -> Vec<u8> {
     let row = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
         * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let readback = device.create_buffer(&wgpu::BufferDescriptor {
@@ -186,7 +193,11 @@ fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture
                 rows_per_image: Some(height),
             },
         },
-        texture.size(),
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
     );
     queue.submit(Some(encoder.finish()));
     readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});

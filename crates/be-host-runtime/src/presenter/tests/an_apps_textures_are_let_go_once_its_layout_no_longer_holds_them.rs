@@ -35,6 +35,7 @@ fn presented(device: &wgpu::Device, surface: u32) -> PresentedTexture {
             view_formats: &[],
         }),
         generation: 1,
+        size: (4, 4),
     }
 }
 

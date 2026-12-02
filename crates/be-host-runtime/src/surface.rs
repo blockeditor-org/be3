@@ -14,11 +14,20 @@ pub(super) fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
     GPU.with(|gpu| gpu.borrow().clone())
 }
 
-pub(super) fn copied(texture: &wgpu::Texture) -> Option<wgpu::Texture> {
+/// A copy of what `texture` holds of a painting `(width, height)` pixels at its top left.
+pub(super) fn copied(texture: &wgpu::Texture, (width, height): (u32, u32)) -> Option<wgpu::Texture> {
     let (device, queue) = gpu()?;
+    let size = wgpu::Extent3d {
+        width: width.min(texture.width()),
+        height: height.min(texture.height()),
+        depth_or_array_layers: 1,
+    };
+    if size.width == 0 || size.height == 0 {
+        return None;
+    }
     let copy = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("app preview"),
-        size: texture.size(),
+        size,
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -31,11 +40,7 @@ pub(super) fn copied(texture: &wgpu::Texture) -> Option<wgpu::Texture> {
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("app preview"),
     });
-    encoder.copy_texture_to_texture(
-        texture.as_image_copy(),
-        copy.as_image_copy(),
-        texture.size(),
-    );
+    encoder.copy_texture_to_texture(texture.as_image_copy(), copy.as_image_copy(), size);
     queue.submit([encoder.finish()]);
     Some(copy)
 }
@@ -72,7 +77,10 @@ use beui::native::texture_quad::{Bound, Pipelines};
 struct Target {
     generation: u64,
     bound: Bound,
+    /// What the surface painted: the canvas, at the texture's top left.
     size: (u32, u32),
+    /// The texture's own size, which may be larger.
+    texture: (u32, u32),
 }
 
 pub struct Presenter {
@@ -114,11 +122,11 @@ impl SurfacePresenter for Presenter {
             {
                 continue;
             }
-            let size = presented.texture.size();
             *shown = Some(Target {
                 generation: presented.generation,
                 bound: self.pipelines.bind(&presented.texture),
-                size: (size.width, size.height),
+                size: presented.size,
+                texture: presented.texture_size(),
             });
         }
         Ok(())
@@ -134,6 +142,10 @@ impl SurfacePresenter for Presenter {
 
     fn size(&self, slot: u32, surface: u32) -> Option<(u32, u32)> {
         self.held(slot, surface).map(|target| target.size)
+    }
+
+    fn texture_size(&self, slot: u32, surface: u32) -> Option<(u32, u32)> {
+        self.held(slot, surface).map(|target| target.texture)
     }
 
     fn retain(&mut self, slot: u32, surfaces: &[u32]) {

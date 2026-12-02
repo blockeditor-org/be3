@@ -66,7 +66,14 @@ pub(super) trait SurfacePresenter {
         quad
     }
 
+    /// The size a surface painted, at its texture's top left, where the platform knows it.
     fn size(&self, _slot: u32, _surface: u32) -> Option<(u32, u32)> {
+        None
+    }
+
+    /// The size of the texture `texture` binds, which holds what the surface painted at its top
+    /// left and may be larger, where it is not the painted size.
+    fn texture_size(&self, _slot: u32, _surface: u32) -> Option<(u32, u32)> {
         None
     }
 
@@ -1015,6 +1022,11 @@ impl beui::native::Draw for AppDrawing {
             for (slot, surface, layer) in placed {
                 let Some(texture) = platform.texture(slot, surface) else {
                     continue;
+                };
+                // The layer names what the surface painted; its texture may be larger.
+                let layer = match platform.texture_size(slot, surface) {
+                    Some(size) => Layer { size, ..layer },
+                    None => layer,
                 };
                 let inline = !matches!(layer.surface, Surface::Anchored { .. });
                 if inline || !at.composited {

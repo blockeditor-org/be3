@@ -254,7 +254,7 @@ pub(super) fn pictures(frame: &SurfaceFrame, surfaces: &[u32]) -> Vec<(u32, Pict
         .filter_map(|presented| {
             Some((
                 presented.surface,
-                super::surface::copied(&presented.texture)?,
+                super::surface::copied(&presented.texture, presented.size)?,
             ))
         })
         .collect()

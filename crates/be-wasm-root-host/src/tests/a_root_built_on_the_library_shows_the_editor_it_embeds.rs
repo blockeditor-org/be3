@@ -70,7 +70,7 @@ fn a_root_built_on_the_library_shows_the_editor_it_embeds() {
         "the host holds what the triangle presented to its screen, by the handle the root named",
     );
     assert_eq!(
-        (presented.texture.width(), presented.texture.height()),
+        presented.size,
         pixels,
         "the triangle drew its screen at the size the root asked for, on the host's device"
     );

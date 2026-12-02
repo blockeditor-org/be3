@@ -63,7 +63,7 @@ pub struct Gpu {
     /// The canvas size each surface had when the app last presented it: the part of its
     /// texture, from the top left, that the frame painted (`presented_size`).
     presented_sizes: HashMap<u32, (u32, u32)>,
-    /// Whether a canvas resized within its textures keeps them (`set_grows`).
+    /// Whether a canvas resized within its textures keeps them (`growing`).
     grows: bool,
     /// How many surface textures were made, for tests that count them.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -82,7 +82,7 @@ type Outcome<T> = Result<T, String>;
 
 struct Surface {
     textures: Vec<(wgpu::Texture, u64)>,
-    /// The size the app gave the canvas (`resize`), within its textures' (`Gpu::set_grows`).
+    /// The size the app gave the canvas (`resize`), within its textures' (`Gpu::growing`).
     canvas: (u32, u32),
     /// The formats its textures may also be viewed as.
     view_formats: Vec<wgpu::TextureFormat>,
@@ -232,9 +232,12 @@ impl Gpu {
     /// than it, and given up only when it outgrows them or shrinks below half of them both
     /// ways: what the app paints then is the canvas's part of the texture, from its top left,
     /// which `presented_size` tells the host to show. A dock's pane springing between sizes
-    /// made two textures a frame, and a whole repaint, without it.
-    pub fn set_grows(&mut self, grows: bool) {
-        self.grows = grows;
+    /// made two textures a frame, and a whole repaint, without it. be-wasm-host's native
+    /// hosts grow; the web's gpu shim does not, since it copies each presented texture whole
+    /// into a canvas the page shows.
+    pub fn growing(mut self) -> Self {
+        self.grows = true;
+        self
     }
 
     fn insert_surface(
@@ -343,7 +346,7 @@ impl Gpu {
 
     /// The canvas size `surface` had when it was last presented: the part of its presented
     /// texture, from the top left, that the frame painted, all of it unless the gpu grows
-    /// (`set_grows`).
+    /// (`growing`).
     pub fn presented_size(&self, surface: u32) -> Option<(u32, u32)> {
         self.presented_sizes.get(&surface).copied()
     }

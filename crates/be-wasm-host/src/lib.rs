@@ -93,7 +93,9 @@ impl Devices {
     fn open(&self, imports: &Imports) -> Device {
         match self {
             Self::Given(device, queue) => Device::Ready(Box::new(
-                Gpu::new(device.clone(), queue.clone()).sharing(Arc::clone(imports)),
+                Gpu::new(device.clone(), queue.clone())
+                    .sharing(Arc::clone(imports))
+                    .growing(),
             )),
             Self::Awaited(connect) => Device::Unconnected {
                 connect: Arc::clone(connect),
@@ -856,12 +858,19 @@ impl App {
 
     /// The texture `surface` showed when the app last presented it, and its generation, kept
     /// while the app configures it afresh until it presents again.
-    pub fn presented_surface(&self, surface: u32) -> Option<(wgpu::Texture, u64)> {
-        self.state()
-            .device
-            .ready()?
-            .presented_surface(surface)
-            .map(|(texture, generation)| (texture.clone(), generation))
+    /// What `surface` last presented, as a host draws it.
+    pub fn presented_surface(&self, surface: u32) -> Option<PresentedTexture> {
+        let state = self.state();
+        let gpu = state.device.ready()?;
+        let (texture, generation) = gpu.presented_surface(surface)?;
+        Some(PresentedTexture {
+            surface,
+            size: gpu
+                .presented_size(surface)
+                .unwrap_or((texture.width(), texture.height())),
+            texture: texture.clone(),
+            generation,
+        })
     }
 
     pub fn surface(&self, surface: u32) -> Option<(wgpu::Texture, u64)> {
@@ -930,13 +939,24 @@ impl Call {
 }
 
 /// A surface an app presented: the texture it shows now, on the host's device, which the host
-/// draws from without its pixels leaving the GPU, and its generation, which changes whenever the
-/// app shows another texture.
+/// draws from without its pixels leaving the GPU, its generation, which changes whenever the
+/// app shows another texture, and the size of its canvas when presented: the part of the
+/// texture, from its top left, the frame painted. The texture may be larger (the host's gpu
+/// grows its textures in steps, `be_wasm_gpu_host::Gpu::growing`), so a host shows only that
+/// part, and `size` is the painted size.
 #[derive(Clone)]
 pub struct PresentedTexture {
     pub surface: u32,
     pub texture: wgpu::Texture,
     pub generation: u64,
+    pub size: (u32, u32),
+}
+
+impl PresentedTexture {
+    /// The texture's own size, which holds `size` at its top left.
+    pub fn texture_size(&self) -> (u32, u32) {
+        (self.texture.width(), self.texture.height())
+    }
 }
 
 impl be_wasm_guest_host::Presented for PresentedTexture {
@@ -1020,15 +1040,11 @@ impl Presenting {
         }
         let mut presented: Vec<PresentedTexture> = Vec::new();
         for surface in app.take_presented() {
-            let Some((texture, generation)) = app.presented_surface(surface) else {
+            let Some(shown) = app.presented_surface(surface) else {
                 continue;
             };
             presented.retain(|held| held.surface != surface);
-            presented.push(PresentedTexture {
-                surface,
-                texture,
-                generation,
-            });
+            presented.push(shown);
         }
         Produced {
             painted: !presented.is_empty(),

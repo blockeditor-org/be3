@@ -184,7 +184,9 @@ impl State {
         if let Device::Unconnected { connect, wakes } = &self.device {
             self.device = match connect() {
                 Ok((device, queue)) => {
-                    let gpu = Gpu::new(device, queue).sharing(Arc::clone(&self.imports));
+                    let gpu = Gpu::new(device, queue)
+                        .sharing(Arc::clone(&self.imports))
+                        .growing();
                     let wake = Arc::clone(&self.wake);
                     Device::Ready(Box::new(match wakes {
                         true => gpu.waking(Arc::new(move || wake.wake())),

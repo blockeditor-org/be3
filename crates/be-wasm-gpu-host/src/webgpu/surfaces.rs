@@ -309,7 +309,7 @@ impl Host for Gpu {
     }
 }
 
-/// How finely a growing canvas's textures are made larger than it (`Gpu::set_grows`).
+/// How finely a growing canvas's textures are made larger than it (`Gpu::growing`).
 const GROWTH_STEP: u32 = 256;
 
 /// Whether textures `made` pixels hold a canvas of `size`: exactly, or when the gpu grows,
