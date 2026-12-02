@@ -827,7 +827,7 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
                     ::be_wasm_ops::Outcome::Ok(::be_wasm_ops::wire::encode::<
                         ::be_wasm_ops::wire::Schema,
                         _,
->(&future.await).into())
+                    >(&future.await).into())
                 }))
             }
         };
