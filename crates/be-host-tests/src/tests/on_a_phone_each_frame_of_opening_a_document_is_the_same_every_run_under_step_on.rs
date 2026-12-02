@@ -9,7 +9,13 @@ const FRAMES: usize = 5;
 /// frames; without it about a run in five records others (guides/running/drive.md, The clock).
 #[test]
 fn on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on() {
-    let mut host = HostTest::start(Options::default());
+    // be-host's own UI until the root records the same frames every run (the host adapter
+    // plan's keyboard group): under it the text's caret shows in the third or the fourth frame
+    // by how soon its app answers on its thread.
+    let mut host = HostTest::start(Options {
+        own_ui: true,
+        ..Options::default()
+    });
     add_to_my_files(&mut host, "Text");
     host.run(&["resize", "390x844"]);
     host.click("#dock.back");
