@@ -1,7 +1,6 @@
 # beui: a smaller beui-core
 
-Depends on: plans/beui_input_in_unstyled.md and plans/beui_layers_in_unstyled.md, so code that
-leaves the core is not moved twice.
+Depends on: plans/beui_input_in_unstyled.md, so code that leaves the core is not moved twice.
 
 `beui-core` is about 34k lines. `Document` (`document.rs`, 3240 lines, about 100 fields, `impl
 Document` blocks in 26 files) bundles the tree and layout with timers, clipboard and file queues,
@@ -22,8 +21,7 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
   software keyboard host, `program/accessibility_dump.rs`, `paint/verify.rs`, damage flashes
   (`flash.rs`, `fade.rs`) and inspector requests. About 2k lines.
 - beui-view holds bindings only: `actions.rs` (994 lines) moves to unstyled, `KeepAlive` to
-  beui-tree (plans/beui_tree.md), `window.rs`'s `Window` to unstyled (after
-  plans/beui_layers_in_unstyled.md).
+  beui-tree (plans/beui_tree.md).
 - The windowing maths of virtual lists, in `beui-core/src/base/virtual_list.rs`,
   `beui-view/src/native/virtual_list.rs` and `beui-view/src/html/virtual_list.rs`, is one pure
   function (range, anchor, overscan).

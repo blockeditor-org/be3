@@ -19,8 +19,8 @@ Where a backend's own element serves better (a real `<button>`, link or `<form>`
 scroller, the browser's text selection), unstyled switches on `CORE` at that component. The core
 never makes that choice itself: no core turns an `Interactive` into a button.
 
-`plans/beui_input_in_unstyled.md` and `plans/beui_layers_in_unstyled.md` move what is still in
-the cores.
+`plans/beui_input_in_unstyled.md` moves what input policy is still in the cores; the layer
+policy (dismissal, presence, scrims, windows, selection) already lives in unstyled.
 
 ## Why
 
