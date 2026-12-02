@@ -49,6 +49,8 @@ fn exchange(root: &mut Wire, forwarded: &mut Forwarded, guest: &Executor, relaye
                 .expect("the app's frames decode");
         }
         assert!(heard.is_empty(), "the root hears nothing of the editor");
+        // be-host's frame takes the stack's updates before each pass; this test has no frame.
+        be_host_stack::take_updates_in_frame();
         relayed = forwarded
             .receive(root.take_forwarded())
             .expect("the forwarded frames are the protocol's");
@@ -87,7 +89,7 @@ fn a_blocks_editor_a_root_embeds_is_sent_its_content_through_the_root() {
     }));
     let mut root = Wire::default();
     let mut forwarded = Forwarded::new(&manifest());
-    forwarded.before_each_pass(be_host_stack::take_updates_in_frame);
+    be_host_stack::take_updates_in_frame();
     let opening = forwarded.open(
         INSTANCE,
         InstanceRole::Editor(
@@ -135,6 +137,7 @@ fn a_blocks_editor_a_root_embeds_is_sent_its_content_through_the_root() {
     exchange(&mut root, &mut forwarded, &guest, Vec::new());
     while !snapshot() {
         be_host_stack::wait_for_frames("the editor's snapshot", INSTANCE.0);
+        be_host_stack::take_updates_in_frame();
         let relayed = forwarded.step();
         exchange(&mut root, &mut forwarded, &guest, relayed);
     }

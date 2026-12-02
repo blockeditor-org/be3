@@ -298,22 +298,23 @@ mod web {
                     None => Err("the device's accounts could not be opened again".to_owned()),
                 },
                 Job::ForgetState => {
-                    // Closed before their files go.
+                    // Closed before their files go; each is deleted and opened again whether
+                    // or not the other could be, so one that failed loses no more.
                     self.keeper = None;
                     self.accounts = None;
                     let state = self.data_dir.join(HOST_STATE_FILE);
                     let accounts = self.data_dir.join(ACCOUNTS_FILE);
-                    forget(&state)
-                        .and_then(|()| forget(&accounts))
-                        .and_then(|()| {
-                            self.keeper =
-                                Some(Keeper::open(&state).map_err(|error| error.to_string())?);
-                            self.accounts = Some(
-                                AccountKeeper::open(&accounts)
-                                    .map_err(|error| error.to_string())?,
-                            );
-                            Ok(())
-                        })
+                    let forgotten = [forget(&state), forget(&accounts)];
+                    self.keeper = Keeper::open(&state).ok();
+                    self.accounts = AccountKeeper::open(&accounts).ok();
+                    let reopened = match (&self.keeper, &self.accounts) {
+                        (Some(_), Some(_)) => Ok(()),
+                        _ => Err("the host's files could not be opened again".to_owned()),
+                    };
+                    forgotten
+                        .into_iter()
+                        .chain([reopened])
+                        .collect::<Result<(), _>>()
                 }
                 Job::Workspaces {
                     url,

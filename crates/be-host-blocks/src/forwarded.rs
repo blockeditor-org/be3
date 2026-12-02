@@ -34,18 +34,9 @@ pub struct Forwarded<H: ServingHost> {
     shell: Option<EditorInstanceId>,
     /// The revision of what the host publishes its editors last took (`step`).
     published: Option<u64>,
-    /// What runs before each pass, which a test with no host frame sets (`before_each_pass`).
-    before_pass: Option<fn()>,
 }
 
 impl<H: ServingHost + Default> Forwarded<H> {
-    /// Runs `hook` before each pass: be-host's frame takes the stack's updates before the pass,
-    /// so a test that runs passes with no host takes them there
-    /// (`be_host_stack::take_updates_in_frame`).
-    pub fn before_each_pass(&mut self, hook: fn()) {
-        self.before_pass = Some(hook);
-    }
-
     /// Serves the app `app` with its manifest's grants: its extensions, its network, its block
     /// agents and sharing.
     pub fn new(app: &AppManifest) -> Self {
@@ -64,7 +55,6 @@ impl<H: ServingHost + Default> Forwarded<H> {
             outside: H::default(),
             shell: None,
             published: None,
-            before_pass: None,
         }
     }
 
@@ -354,9 +344,6 @@ impl<H: ServingHost + Default> Forwarded<H> {
             for (open, value) in be_host_base::watches::published() {
                 self.serving.publish(open, value);
             }
-        }
-        if let Some(before_pass) = self.before_pass {
-            before_pass();
         }
         let mut messages = self
             .serving

@@ -88,18 +88,35 @@ pub fn editor_app(
     block: EditorBlock,
     named: Option<Uuid>,
 ) -> Option<(Arc<AppManifest>, Uuid)> {
-    let editors = || {
+    choose(
         manifests.iter().flat_map(|manifest| {
             manifest
                 .editors
                 .iter()
                 .map(move |editor| (manifest, Uuid::from_bytes(editor.id), editor.edits))
-        })
-    };
+        }),
+        block,
+        named,
+    )
+}
+
+/// The app and editor `block` opens in among `editors` (each its app, id and what it edits),
+/// as `editor_app` chooses: a host that lists its editors itself chooses from its list.
+pub fn choose<'a>(
+    editors: impl Iterator<Item = (&'a Arc<AppManifest>, Uuid, Edits)> + Clone,
+    block: EditorBlock,
+    named: Option<Uuid>,
+) -> Option<(Arc<AppManifest>, Uuid)> {
     let chosen = named
-        .and_then(|named| editors().find(|(_, id, kind)| *id == named && edits(*kind, block)))
+        .and_then(|named| {
+            editors
+                .clone()
+                .find(|(_, id, kind)| *id == named && edits(*kind, block))
+        })
         .or_else(|| {
-            editors().find(|(_, _, kind)| *kind == Edits::Type(block.block_type.into_bytes()))
+            editors
+                .clone()
+                .find(|(_, _, kind)| *kind == Edits::Type(block.block_type.into_bytes()))
         })?;
     Some((Arc::clone(chosen.0), chosen.1))
 }
