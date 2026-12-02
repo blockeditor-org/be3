@@ -118,8 +118,24 @@ became permanent at the first freeze is done, the rest is below.
    (`PairingMessage`), an open enum, as devices may run different builds. A
    moved type inside a row still on serde travels as its bytes (be-block-client's refs.rs
    `schema_bytes`). An imported log entry (`ExportedEntry::sealed`) stays postcard: its hash is
-   what its importer signs. What the model needs, which
-   is more than a move:
+   what its importer signs.
+
+   The refs database (be-block-client's refs.rs) moves table by table, each row its version
+   byte then be-wasm-schema's bytes (`schema_row`, `decode_schema`) where the rest are still
+   serde (`row`). Moved: the signers, let-go blocks, heads, contacts and their names, unmade
+   blocks, awaited lowerings, open edits (one row per kept edit, `Table::OpenEdit`, and the
+   kept edits themselves, `KeptEdit`, open, refused whole when one is a later build's), edits set
+   aside, announcements, kept logs with be-block-keys' `Checked` (signed steps kept as their
+   own postcard bytes), log heads, places and forks, refused entries, redactions, name cards and
+   replaced commits. The tables whose values are WIT protocol types stay on serde and move with
+   step 5, which defines those types in Rust: `Session` (`OrganizationRole`, `ServerAccount`),
+   `Summary` (`BlockSummary`), `Key` and `Wrap` (`KeyRow`, `WrappedKey`), `Outbox` and `Unsent`
+   (refs' `Op`, holding `JournalSeal`, `KeySet` and `ErrorCode`), `Listing` and `ListingEntry`
+   (keyed by `Listing`), `LogEntry` (`LogEntry`), the journal rows (`JournalHead`,
+   `JournalEntry`) and `Unsure` (the protocol's `Op`). No `with` mirror or bindgen support is
+   added for them, as step 5 replaces both.
+
+   What the model needs, which is more than a move:
    - **Block references** as `Reference`, so `references` finds them in data a newer build
      wrote, for the graph and reclamation.
    - **Parts**: today's CBOR tags (`PART(hash)`, `SPLICE([...])`, UUID tag 37) become a design
