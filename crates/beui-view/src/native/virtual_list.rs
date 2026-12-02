@@ -68,7 +68,6 @@ where
         list: Cell::new(None),
         keys: RefCell::new(Vec::new()),
         indices: RefCell::new(None),
-        previous: RefCell::new(None),
         pool: Rc::clone(&pool),
         text,
         watchers: RefCell::new(Vec::new()),
@@ -225,7 +224,6 @@ struct Rows<K: 'static> {
     keys: RefCell<Vec<K>>,
     /// Each row's place, by its key and which of the key's rows it is.
     indices: RefCell<Option<HashMap<(K, usize), usize>>>,
-    previous: RefCell<Option<Vec<K>>>,
     pool: Rc<RefCell<Pool<K>>>,
     text: Callback<K, String>,
     watchers: RefCell<Vec<Weak<dyn RowWatcher>>>,
@@ -259,11 +257,10 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
         if watchers.is_empty() {
             return;
         }
-        *self.previous.borrow_mut() = Some(previous);
+        let previous: Vec<RowKey> = previous.into_iter().map(RowKey::new).collect();
         for watcher in watchers {
-            watcher.keys_changed(list);
+            watcher.keys_changed(list, &previous);
         }
-        *self.previous.borrow_mut() = None;
     }
 
     /// Hands each built row its place in the new order.
@@ -371,35 +368,6 @@ impl<K: Clone + Hash + Eq + 'static> SelectableRows for Rows<K> {
     fn text(&self, key: &RowKey) -> Option<String> {
         let key = key.get::<K>()?.clone();
         (!self.text.is_empty()).then(|| self.text.call(key))
-    }
-
-    fn previous_index(&self, key: &RowKey) -> Option<usize> {
-        let key = key.get::<K>()?;
-        let previous = self.previous.borrow();
-        previous.as_ref()?.iter().position(|shown| shown == key)
-    }
-
-    fn replacement(&self, key: &RowKey, forward: bool) -> Option<(RowKey, bool)> {
-        let at = self.previous_index(key)?;
-        let previous = self.previous.borrow();
-        let previous = previous.as_ref()?;
-        let after = || {
-            previous[at + 1..]
-                .iter()
-                .find(|key| self.position(key).is_some())
-                .map(|key| (RowKey::new(key.clone()), true))
-        };
-        let before = || {
-            previous[..at]
-                .iter()
-                .rev()
-                .find(|key| self.position(key).is_some())
-                .map(|key| (RowKey::new(key.clone()), false))
-        };
-        match forward {
-            true => after().or_else(before),
-            false => before().or_else(after),
-        }
     }
 
     fn watch(&self, watcher: &Rc<dyn RowWatcher>) {

@@ -94,7 +94,7 @@ struct Coverage {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct State(Stored<Inner>);
+pub struct State(Stored<Inner>);
 
 impl Default for State {
     fn default() -> Self {
@@ -129,9 +129,9 @@ impl RowWatcher for Watcher {
         }
     }
 
-    fn keys_changed(&self, list: NodeId) {
+    fn keys_changed(&self, list: NodeId, previous: &[RowKey]) {
         if self.0.0.try_value().is_some() {
-            self.0.clamp(list);
+            self.0.clamp(list, previous);
         }
     }
 }
@@ -552,7 +552,10 @@ impl State {
         self.paint();
     }
 
-    fn clamp(&self, list: NodeId) {
+    /// Moves an end in a row of `list` that went to the nearest row that stayed, in the order
+    /// the keys were in (`previous`): after it for an end that starts the selection, else
+    /// before it, and the other way when there is none that way.
+    fn clamp(&self, list: NodeId, previous: &[RowKey]) {
         let Some(rows) = rows_of(list) else {
             return;
         };
@@ -572,7 +575,11 @@ impl State {
                 list: held,
                 key,
                 part,
-            } if *held == list => Some((rows.previous_index(key)?, *part, caret.index)),
+            } if *held == list => Some((
+                previous.iter().position(|shown| shown == key)?,
+                *part,
+                caret.index,
+            )),
             _ => None,
         };
         let starts = |caret: &Caret, other: &Caret| match (item_of(caret), item_of(other)) {
@@ -593,7 +600,7 @@ impl State {
                 return None;
             }
             Some(
-                rows.replacement(key, starts(caret, other))
+                replacement(&*rows, previous, key, starts(caret, other))
                     .map(|(key, after)| match after {
                         true => Caret::row(list, key, 0, 0),
                         false => Caret::row(list, key, END, END),
@@ -723,6 +730,30 @@ impl State {
             }
         }
         copied
+    }
+}
+
+/// The row that takes the place of `key`, which went: the nearest one after it in `previous` that
+/// stayed (`true`), or before it (`false`), looking `forward` first.
+fn replacement(
+    rows: &dyn SelectableRows,
+    previous: &[RowKey],
+    key: &RowKey,
+    forward: bool,
+) -> Option<(RowKey, bool)> {
+    let at = previous.iter().position(|shown| shown == key)?;
+    let stayed = |key: &&RowKey| rows.index_of(key).is_some();
+    let after = || previous[at + 1..].iter().find(stayed).map(|key| (key.clone(), true));
+    let before = || {
+        previous[..at]
+            .iter()
+            .rev()
+            .find(stayed)
+            .map(|key| (key.clone(), false))
+    };
+    match forward {
+        true => after().or_else(before),
+        false => before().or_else(after),
     }
 }
 

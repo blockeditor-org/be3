@@ -56,14 +56,15 @@ pub trait SelectableRows {
     fn index_of(&self, key: &RowKey) -> Option<usize>;
     fn shown(&self) -> Vec<(RowKey, NodeId)>;
     fn text(&self, key: &RowKey) -> Option<String>;
-    fn previous_index(&self, key: &RowKey) -> Option<usize>;
-    fn replacement(&self, key: &RowKey, forward: bool) -> Option<(RowKey, bool)>;
     fn watch(&self, watcher: &Rc<dyn RowWatcher>);
 }
 
+/// Hears what a long list's rows did. Facts only: what a selection does about them (where an
+/// end in a row that went moves to) is the selection's.
 pub trait RowWatcher {
     fn row_shown(&self, list: NodeId, row: NodeId, key: RowKey);
-    fn keys_changed(&self, list: NodeId);
+    /// The list's keys changed; `previous` is the order they were in.
+    fn keys_changed(&self, list: NodeId, previous: &[RowKey]);
 }
 
 #[derive(Clone)]

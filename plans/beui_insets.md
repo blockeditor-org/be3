@@ -1,7 +1,7 @@
 # beui insets: padding a child may reach into
 
-Depends on: plans/beui_core_contract.md, steps 1 and 2 (`Frame`'s and `List`'s props structs, so
-the new props land on both cores at once).
+Depends on: none. `Frame` and `List` already go through `Backend` with props structs, so the new
+props land on both cores at once.
 
 A container's padding becomes insets it offers its children. A child that doesn't take them is
 placed inside them, exactly as padding places it today. A child wrapped in `TakesInsets` fills

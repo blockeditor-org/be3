@@ -14,34 +14,46 @@ use beui_view::{CORE, Core};
 pub const COPY_KEY: Chord = Chord::ctrl(Key::C);
 pub const SELECT_ALL_KEY: Chord = Chord::ctrl(Key::A);
 
-/// A `Selectable`'s selection: what is selected, and asking it to select everything.
-#[derive(Clone, Copy, Default)]
-pub struct SelectableState {
-    native: native::State,
-    browser: browser::State,
+/// A `Selectable`'s selection: what is selected, and asking it to select everything. It holds
+/// the state of its core's selection only.
+#[derive(Clone, Copy)]
+pub enum SelectableState {
+    #[doc(hidden)]
+    Native(native::State),
+    #[doc(hidden)]
+    Browser(browser::State),
+}
+
+impl Default for SelectableState {
+    fn default() -> Self {
+        match CORE {
+            Core::Native => Self::Native(native::State::default()),
+            Core::Html => Self::Browser(browser::State::default()),
+        }
+    }
 }
 
 impl SelectableState {
     pub fn selected_text(&self) -> String {
-        match CORE {
-            Core::Native => self.native.selected_text(),
-            Core::Html => self.browser.selected_text(),
+        match self {
+            Self::Native(state) => state.selected_text(),
+            Self::Browser(state) => state.selected_text(),
         }
     }
 
     pub fn select_all(&self) {
-        match CORE {
-            Core::Native => self.native.select_all(),
-            Core::Html => self.browser.select_all(),
+        match self {
+            Self::Native(state) => state.select_all(),
+            Self::Browser(state) => state.select_all(),
         }
     }
 }
 
 /// Puts what `state` has selected on the clipboard, if anything.
 pub fn copy_selection(state: SelectableState) {
-    match CORE {
-        Core::Native => native::copy_selection(state.native),
-        Core::Html => browser::copy_selection(state.browser),
+    match state {
+        SelectableState::Native(state) => native::copy_selection(state),
+        SelectableState::Browser(state) => browser::copy_selection(state),
     }
 }
 
@@ -58,11 +70,11 @@ pub fn Selectable(
     on_toolbar: Callback<Option<Rect>>,
 ) -> NodeId {
     api.fill(state);
-    match CORE {
-        Core::Native => view! {
+    match state {
+        SelectableState::Native(state) => view! {
             <native::NativeSelectable
                 children
-                state={state.native}
+                state
                 color
                 handle_color
                 caret_width
@@ -71,6 +83,6 @@ pub fn Selectable(
                 on_toolbar
             />
         },
-        Core::Html => browser::selectable(children, state.browser, copy_key, select_all_key),
+        SelectableState::Browser(state) => browser::selectable(children, state, copy_key, select_all_key),
     }
 }
