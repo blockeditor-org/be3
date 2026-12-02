@@ -60,6 +60,14 @@ pub struct Gpu {
     /// The texture each surface showed when the app last presented it, and its generation:
     /// what its host draws, whatever the app configured since.
     last_presented: HashMap<u32, (wgpu::Texture, u64)>,
+    /// The canvas size each surface had when the app last presented it: the part of its
+    /// texture, from the top left, that the frame painted (`presented_size`).
+    presented_sizes: HashMap<u32, (u32, u32)>,
+    /// Whether a canvas resized within its textures keeps them (`set_grows`).
+    grows: bool,
+    /// How many surface textures were made, for tests that count them.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) textures_made: u64,
     /// The surfaces let go of since `take_released`.
     released: Vec<u32>,
     error: Option<String>,
@@ -74,6 +82,8 @@ type Outcome<T> = Result<T, String>;
 
 struct Surface {
     textures: Vec<(wgpu::Texture, u64)>,
+    /// The size the app gave the canvas (`resize`), within its textures' (`Gpu::set_grows`).
+    canvas: (u32, u32),
     /// The formats its textures may also be viewed as.
     view_formats: Vec<wgpu::TextureFormat>,
     /// How its configuration asks it to be shown, and, unless as it is, the textures each of
@@ -175,6 +185,9 @@ impl Gpu {
             imports: Imports::default(),
             presented: Vec::new(),
             last_presented: HashMap::default(),
+            presented_sizes: HashMap::default(),
+            grows: false,
+            textures_made: 0,
             released: Vec::new(),
             error: None,
             web: webgpu::Web::default(),
@@ -211,7 +224,17 @@ impl Gpu {
     }
 
     pub fn attach_surface(&mut self, surface: u32, texture: wgpu::Texture) {
-        self.insert_surface(surface, vec![texture], Vec::new());
+        let canvas = (texture.width(), texture.height());
+        self.insert_surface(surface, vec![texture], Vec::new(), canvas);
+    }
+
+    /// Lets a canvas resized within its textures keep them, its textures made in steps larger
+    /// than it, and given up only when it outgrows them or shrinks below half of them both
+    /// ways: what the app paints then is the canvas's part of the texture, from its top left,
+    /// which `presented_size` tells the host to show. A dock's pane springing between sizes
+    /// made two textures a frame, and a whole repaint, without it.
+    pub fn set_grows(&mut self, grows: bool) {
+        self.grows = grows;
     }
 
     fn insert_surface(
@@ -219,6 +242,7 @@ impl Gpu {
         surface: u32,
         textures: Vec<wgpu::Texture>,
         view_formats: Vec<wgpu::TextureFormat>,
+        canvas: (u32, u32),
     ) {
         let textures: Vec<(wgpu::Texture, u64)> = textures
             .into_iter()
@@ -232,6 +256,7 @@ impl Gpu {
             surface,
             Surface {
                 textures,
+                canvas,
                 view_formats,
                 look: looks::Look::default(),
                 shown: Vec::new(),
@@ -294,6 +319,7 @@ impl Gpu {
         if self.surfaces.remove(&surface).is_some() {
             self.presented.retain(|presented| *presented != surface);
             self.last_presented.remove(&surface);
+            self.presented_sizes.remove(&surface);
             self.released.push(surface);
         }
     }
@@ -313,6 +339,13 @@ impl Gpu {
     pub fn presented_surface(&self, surface: u32) -> Option<(&wgpu::Texture, u64)> {
         let (texture, generation) = self.last_presented.get(&surface)?;
         Some((texture, *generation))
+    }
+
+    /// The canvas size `surface` had when it was last presented: the part of its presented
+    /// texture, from the top left, that the frame painted, all of it unless the gpu grows
+    /// (`set_grows`).
+    pub fn presented_size(&self, surface: u32) -> Option<(u32, u32)> {
+        self.presented_sizes.get(&surface).copied()
     }
 
     /// The surfaces presented since the last call, each as it is now shown.
