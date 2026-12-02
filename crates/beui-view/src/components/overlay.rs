@@ -6,8 +6,8 @@ use crate::reactive::OverlayAnchor;
 use crate::reactive::Prop;
 use crate::reactive::component;
 use crate::reactive::{
-    Get, Set, Signal, create_effect, create_memo, create_signal, on_cleanup, provide_context,
-    use_context,
+    Get, Set, Signal, StoredCell, create_binding, create_memo, create_signal, on_cleanup,
+    provide_context, use_context,
 };
 use crate::types::Color;
 use crate::types::LayerLevel;
@@ -161,6 +161,7 @@ fn layer(layer: Layer) -> NodeId {
     let backdrop = OverlayBackdrop {
         color: create_signal(Color::TRANSPARENT),
         radius: create_signal(0.0),
+        claimed: StoredCell::new(false),
     };
     let scrim = Prop::dynamic(move || backdrop.color.get());
     let scrim_radius = Prop::dynamic(move || backdrop.radius.get());
@@ -195,6 +196,8 @@ fn layer(layer: Layer) -> NodeId {
 struct OverlayBackdrop {
     color: Signal<Color>,
     radius: Signal<f32>,
+    /// Whether a `Backdrop` holds it: an overlay has one scrim.
+    claimed: StoredCell<bool>,
 }
 
 /// The scrim of the overlay it is placed in, around that overlay's content (a dialog's panel):
@@ -203,7 +206,8 @@ struct OverlayBackdrop {
 /// keeps the scrim's node, so it covers exactly the blocked region, counts in what the layer
 /// covers for presses and embeds, makes a layer that blocks everything modal to assistive
 /// technology while it dims, and is handed to a host that paints scrims itself across other
-/// apps (`Context::hosts_scrims`) as a colour and a radius. It returns its children.
+/// apps (`Context::hosts_scrims`) as a colour and a radius. One per overlay, directly around
+/// its panel: a second in the same overlay panics. It returns its children.
 #[component]
 pub fn Backdrop(
     color: Prop<Color>,
@@ -212,9 +216,18 @@ pub fn Backdrop(
 ) -> NodeId {
     let backdrop =
         use_context::<OverlayBackdrop>().expect("a `Backdrop` is placed in an overlay's content");
-    create_effect(move || backdrop.color.set(color.get()));
-    create_effect(move || backdrop.radius.set(radius.get()));
+    assert!(
+        !backdrop.claimed.replace(true),
+        "an overlay has one `Backdrop`, directly around its panel; this one is its second"
+    );
+    // Bindings, not effects: the scrim is set as the content is built, in the flush the
+    // overlay opens in, and even while a kept subtree holding it is paused.
+    create_binding(move || backdrop.color.set(color.get()));
+    create_binding(move || backdrop.radius.set(radius.get()));
     on_cleanup(move || {
+        if backdrop.claimed.is_alive() {
+            backdrop.claimed.set(false);
+        }
         if backdrop.color.is_alive() {
             backdrop.color.set(Color::TRANSPARENT);
             backdrop.radius.set(0.0);
