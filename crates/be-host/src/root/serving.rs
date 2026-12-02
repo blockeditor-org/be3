@@ -302,7 +302,9 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             // and what any editor copied, which goes on the clipboard (`frame::app_clip`).
             let for_any_editor: Vec<ShellMessage> = messages
                 .iter()
-                .filter(|message| matches!(message, ShellMessage::Present(_) | ShellMessage::Copy(_)))
+                .filter(|message| {
+                    matches!(message, ShellMessage::Present(_) | ShellMessage::Copy(_))
+                })
                 .cloned()
                 .collect();
             if !for_any_editor.is_empty() {
