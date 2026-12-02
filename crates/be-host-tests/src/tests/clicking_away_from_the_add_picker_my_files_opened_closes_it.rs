@@ -1,0 +1,18 @@
+use super::*;
+
+#[test]
+fn clicking_away_from_the_add_picker_my_files_opened_closes_it() {
+    // Under the root, as a person runs it: in My files, press + New, then click away from the
+    // picker it opens. That once overflowed the stack.
+    let mut host = HostTest::start(Options::default());
+    host.click("TreeItem \"My files\"");
+    host.click("#file-tree.new");
+    host.wait("#picker.more");
+    host.run(&["click", "1000,650"]);
+    host.run(&["settle"]);
+    assert!(
+        !host.shown("#picker.more"),
+        "a press outside the picker closes it"
+    );
+    host.close();
+}
