@@ -18,6 +18,8 @@ const WORKER_SOURCE: &str = concat!(include_str!("guest.js"), "\nserve();\n");
 /// 5b).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Grants {
+    /// The browser's WebSockets and `fetch`, from its worker.
+    pub net: bool,
     /// Sleeping on the clock WASI reads to it as its monotonic one.
     pub timers: bool,
 }
@@ -67,6 +69,7 @@ impl<P: Pictures> WebGuest<P> {
         set(&message, "extension", &absolute(extension).into());
         if let Some(grants) = grants {
             let granted = js_sys::Object::new();
+            set(&granted, "net", &grants.net.into());
             set(&granted, "timers", &grants.timers.into());
             set(&message, "grants", &granted.into());
         }

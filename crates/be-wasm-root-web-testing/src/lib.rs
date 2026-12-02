@@ -29,7 +29,7 @@ use be_wasm_sandbox_api::{
     embed, guest,
     sandbox::{Config, FromBytes, Grant, Source, StagedModule},
 };
-use be_wasm_sandbox_host::Server;
+use be_wasm_sandbox_host::{Capabilities, Server};
 use js_sys::{Function, Promise};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::JsFuture;
@@ -71,6 +71,7 @@ pub async fn run() -> Result<String, JsValue> {
     passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
     passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
     passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
+    passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
     Ok(passed.join("; "))
 }
 
@@ -848,21 +849,7 @@ async fn an_instance_granted_timers_sleeps_on_its_workers_clock() -> Result<Stri
                     grants: vec![Grant::Timers],
                 },
             );
-            let mut reports = Vec::new();
-            for command in ["sleep 20", "fetch http://127.0.0.1/"] {
-                instance
-                    .send(vec![capabilities::command(command)])
-                    .await
-                    .map_err(|error| error.to_string())?;
-                let report = loop {
-                    let frames = instance.next().await.map_err(|error| error.to_string())??;
-                    if let Some(frame) = frames.into_iter().next() {
-                        break String::from_utf8_lossy(&frame).into_owned();
-                    }
-                };
-                reports.push(report);
-            }
-            Ok::<_, String>(reports)
+            ran(&instance, ["sleep 20", "fetch http://127.0.0.1/"]).await
         })
         .await?;
     check(reports[0] == "slept", || {
@@ -872,4 +859,76 @@ async fn an_instance_granted_timers_sleeps_on_its_workers_clock() -> Result<Stri
         format!("an instance not granted net answered a fetch with {:?}", reports[1])
     })?;
     Ok("an instance granted timers slept on its worker's clock and was refused net".to_owned())
+}
+
+/// An instance granted the network, which this host lets its guest grant, reaches the page's
+/// server from its worker: a request answered whole, one whose answer is longer than its limit,
+/// one whose URL the browser refuses, and a WebSocket that echoes.
+async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<String, JsValue> {
+    let origin = web_sys::window()
+        .ok_or("no window")?
+        .location()
+        .origin()?;
+    let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
+    let commands = [
+        format!("fetch {origin}/fetched.txt"),
+        // The root guest's bytes: longer than the testing guest's limit, a kilobyte.
+        format!("fetch {origin}/root.wasm"),
+        "fetch http://[::1/".to_owned(),
+        format!("socket {socket}"),
+    ];
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        net: true,
+        ..Capabilities::default()
+    });
+    let reports = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
+                Source::App(StagedModule {
+                    app: capabilities::APP_ID.to_owned(),
+                    module: capabilities::ENTRY.to_owned(),
+                }),
+                Config {
+                    name: "capabilities".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: vec![Grant::Net],
+                },
+            );
+            ran(&instance, commands.iter().map(String::as_str)).await
+        })
+        .await?;
+    let wanted = [
+        (reports[0] == "fetched 200 hello", "a fetch of a file it serves"),
+        (reports[1] == "failed TooLarge", "a fetch of a file past its limit"),
+        (reports[2].starts_with("failed Invalid("), "a fetch of a URL the browser refuses"),
+        (reports[3] == "heard hello", "a WebSocket to its echo"),
+    ];
+    for (index, (met, what)) in wanted.iter().enumerate() {
+        check(*met, || format!("{what} answered {:?}", reports[index]))?;
+    }
+    Ok("an instance granted the network fetched and opened a WebSocket from its worker".to_owned())
+}
+
+/// What be-wasm-capabilities-testing's `instance` reported for each of `commands`, run one after
+/// another.
+async fn ran<'a>(
+    instance: &guest::sandbox::Instance,
+    commands: impl IntoIterator<Item = &'a str>,
+) -> Result<Vec<String>, String> {
+    let mut reports = Vec::new();
+    for command in commands {
+        instance
+            .send(vec![capabilities::command(command)])
+            .await
+            .map_err(|error| error.to_string())?;
+        let report = loop {
+            let frames = instance.next().await.map_err(|error| error.to_string())??;
+            if let Some(frame) = frames.into_iter().next() {
+                break String::from_utf8_lossy(&frame).into_owned();
+            }
+        };
+        reports.push(report);
+    }
+    Ok(reports)
 }

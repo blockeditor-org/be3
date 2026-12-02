@@ -3091,9 +3091,12 @@ Each step lands on its own.
        sandbox grants `timers` and still refuses the rest. Tested in Chromium by
        be-wasm-root-web-testing spawning `be-wasm-capabilities-testing` granted timers: it sleeps,
        and its fetch is denied.
-     - 5b2. `net`: WebSocket and `fetch` from the worker, a header the browser refuses failing as
-       `invalid`, `cookies` as the request's credentials. Tested against a server the page test
-       reaches.
+     - 5b2. Built: `net`, WebSocket and `fetch` from the worker (the shim's `net`), a header or
+       URL the browser refuses failing as `invalid`, the headers it sets itself dropped,
+       `cookies` as the request's credentials, and `Capabilities::net` letting a web host's root
+       grant it. Tested in Chromium against the page test's own server (buck/program/browser.mjs
+       serves a WebSocket echo at `/echo`): a fetch answered whole, one past its limit, one the
+       browser refuses, and a socket's echo.
      - 5b3. Files: WASI on OPFS through sync access handles in the worker, the granted directory as
        `/data`. Tested with the testing guest's `file`.
    - 5c. The block client over the capabilities. A rustc cfg for the guest platform

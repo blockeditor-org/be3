@@ -62,6 +62,10 @@ pub struct Capabilities {
     /// The network, natively as the host reaches it.
     #[cfg(not(target_arch = "wasm32"))]
     pub net: Option<std::sync::Arc<dyn be_wasm_host::capabilities::Net>>,
+    /// Whether the root may grant the network, on the web the browser's as each instance's
+    /// worker reaches it.
+    #[cfg(target_arch = "wasm32")]
+    pub net: bool,
     /// Where the directories granted as files are kept, one per name: under the host's data
     /// directory.
     pub files: Option<std::path::PathBuf>,
@@ -598,7 +602,10 @@ impl Server {
 
     #[cfg(target_arch = "wasm32")]
     fn net(&self) -> Result<(), String> {
-        Err(web::NO_GRANTS_YET.to_owned())
+        self.capabilities
+            .net
+            .then_some(())
+            .ok_or_else(|| "this host lets its guest grant no network".to_owned())
     }
 
     /// The directory kept for the files grant `name`, made if need be. The name is one plain

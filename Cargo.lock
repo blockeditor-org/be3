@@ -3436,9 +3436,11 @@ dependencies = [
 name = "be-wasm-capabilities-shim"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-capabilities-api",
  "be-wasm-capabilities-host",
  "js-sys",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
