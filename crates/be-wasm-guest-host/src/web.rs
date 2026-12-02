@@ -16,12 +16,16 @@ const WORKER_SOURCE: &str = concat!(include_str!("guest.js"), "\nserve();\n");
 /// What a staged app's worker answers at its end beside its frames (`be3:capabilities`), with
 /// the capabilities shim that `guest.js` loads for it (plans/host_as_platform_adapter.md, step
 /// 5b).
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Grants {
     /// The browser's WebSockets and `fetch`, from its worker.
     pub net: bool,
     /// Sleeping on the clock WASI reads to it as its monotonic one.
     pub timers: bool,
+    /// The directory of the origin private file system its WASI reaches as `/data`, which a
+    /// files.js worker of its own answers (be-host's `web/files.js`), started beside its worker
+    /// and staged beside the extension that links it.
+    pub files: Option<String>,
 }
 
 pub trait Pictures: Presented + Sized + 'static {
@@ -50,6 +54,8 @@ impl<P> Default for Inbox<P> {
 
 pub struct WebGuest<P> {
     worker: web_sys::Worker,
+    /// The files.js worker that answers its file calls, if it was granted files.
+    files: Option<web_sys::Worker>,
     inbox: Rc<RefCell<Inbox<P>>>,
     _onmessage: Closure<dyn FnMut(web_sys::MessageEvent)>,
 }
@@ -67,13 +73,22 @@ impl<P: Pictures> WebGuest<P> {
         let message = message("start");
         set(&message, "url", &absolute(url).into());
         set(&message, "extension", &absolute(extension).into());
+        let mut files = None;
         if let Some(grants) = grants {
             let granted = js_sys::Object::new();
             set(&granted, "net", &grants.net.into());
             set(&granted, "timers", &grants.timers.into());
+            if let Some(directory) = &grants.files {
+                let (worker, port) = start_files(extension, directory)?;
+                set(&granted, "files", &port);
+                files = Some((worker, port));
+            }
             set(&message, "grants", &granted.into());
         }
-        Self::starting(&message, wake, waiting)
+        let (files, transfer) = files.unzip();
+        let mut started = Self::starting(&message, transfer.as_ref(), wake, waiting)?;
+        started.files = files;
+        Ok(started)
     }
 
     /// Starts the pure guest (guides/app_libraries.md, Pure guests) at `url`, such as a type
@@ -92,7 +107,7 @@ impl<P: Pictures> WebGuest<P> {
             "seed",
             &js_sys::Uint8Array::from(&seed[..]).into(),
         );
-        Self::starting(&message, wake, waiting)
+        Self::starting(&message, None, wake, waiting)
     }
 
     /// Starts a pure guest (guides/app_libraries.md, Pure guests) of `module`, which the page
@@ -120,22 +135,26 @@ impl<P: Pictures> WebGuest<P> {
             set(&pages, "maximum", &(maximum as f64).into());
             set(&message, "memory", &pages);
         }
-        Self::starting(&message, wake, waiting)
+        Self::starting(&message, None, wake, waiting)
     }
 
     fn starting(
         message: &js_sys::Object,
+        transfer: Option<&web_sys::MessagePort>,
         wake: Wake,
         waiting: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let worker = spawn()?;
         let inbox = Rc::new(RefCell::new(Inbox::default()));
         let onmessage = listen(&worker, Rc::clone(&inbox), wake, waiting);
-        worker
-            .post_message(message)
-            .map_err(|_| "the guest's worker could not be started".to_owned())?;
+        match transfer {
+            Some(port) => worker.post_message_with_transfer(message, &js_sys::Array::of1(port)),
+            None => worker.post_message(message),
+        }
+        .map_err(|_| "the guest's worker could not be started".to_owned())?;
         Ok(Self {
             worker,
+            files: None,
             inbox,
             _onmessage: onmessage,
         })
@@ -156,7 +175,35 @@ impl<P> Drop for WebGuest<P> {
     fn drop(&mut self) {
         let _ = self.worker.post_message(&message("shutdown"));
         self.worker.terminate();
+        if let Some(files) = &self.files {
+            files.terminate();
+        }
     }
+}
+
+/// Starts the files.js worker staged beside `extension`, answering from `directory` of the origin
+/// private file system as `/data`, and answers it and the port the guest's worker is handed:
+/// files.js sends the channel it made (be-host's wasi.js, `bindFiles`) through it, so this side
+/// needs to know nothing of its shape.
+fn start_files(
+    extension: &str,
+    directory: &str,
+) -> Result<(web_sys::Worker, web_sys::MessagePort), String> {
+    let refused = |_| "the guest's files worker could not be started".to_owned();
+    let url = web_sys::Url::new_with_base("./files.js", &absolute(extension))
+        .map_err(|_| "the guest's files worker could not be addressed".to_owned())?;
+    let options = web_sys::WorkerOptions::new();
+    options.set_type(web_sys::WorkerType::Module);
+    let worker = web_sys::Worker::new_with_options(&url.href(), &options).map_err(refused)?;
+    let channel = web_sys::MessageChannel::new().map_err(refused)?;
+    let message = js_sys::Object::new();
+    set(&message, "port", &channel.port1());
+    set(&message, "directory", &JsValue::from_str(directory));
+    set(&message, "preopen", &JsValue::from_str("/data"));
+    worker
+        .post_message_with_transfer(&message, &js_sys::Array::of1(&channel.port1()))
+        .map_err(refused)?;
+    Ok((worker, channel.port2()))
 }
 
 impl<P: Pictures> Channel for WebGuest<P> {

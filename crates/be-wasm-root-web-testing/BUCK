@@ -30,6 +30,7 @@ program(
         "//crates/be-host:app.js",
         "//crates/be-host:dylink.js",
         "//crates/be-host:env.js",
+        "//crates/be-host:files.js",
         "//crates/be-host:thread.js",
         "//crates/be-host:threads.js",
         "//crates/be-host:wasi.js",

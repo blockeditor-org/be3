@@ -195,17 +195,18 @@ pub struct Config {
     /// Whether a staged app draws, on a device of its worker's own into the canvases the page
     /// hands it (`Instance::show`). A module from bytes never draws.
     pub display: bool,
-    /// What it may do beside its frames: on the web, the network and timers so far.
+    /// What it may do beside its frames: on the web, the network, timers and files so far.
     pub grants: Grants,
 }
 
-/// Why an instance on the web may not be granted a capability yet: files and the sandbox come in
-/// the later slices of step 5b of plans/host_as_platform_adapter.md.
-pub const NO_GRANTS_YET: &str = "instances on the web may be granted only the network and timers yet";
+/// Why an instance on the web may not be granted the sandbox yet: plans/host_as_platform_adapter.md
+/// leaves it to a later step.
+pub const NO_GRANTS_YET: &str =
+    "instances on the web may be granted only the network, timers and files yet";
 
 /// What an instance may do beside its frames (be_wasm_host::capabilities natively), answered in
-/// its worker by the capabilities shim (be-wasm-capabilities-shim): the network and timers so
-/// far. An instance asking for any other does not start.
+/// its worker by the capabilities shim (be-wasm-capabilities-shim), and files by a files.js
+/// worker of its own: all but the sandbox so far. An instance asking for it does not start.
 #[derive(Default)]
 pub struct Grants {
     pub net: Option<()>,
@@ -262,13 +263,16 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         files,
         interfaces,
     } = &config.grants;
-    if files.is_some() || !interfaces.is_empty() {
+    if !interfaces.is_empty() {
         return Err(NO_GRANTS_YET.to_owned());
     }
     // As natively, a module from bytes is granted nothing.
     let granted = (!config.grants.is_empty()).then_some(be_wasm_guest_host::web::Grants {
         net: net.is_some(),
         timers: *timers,
+        files: files
+            .as_ref()
+            .map(|directory| directory.to_string_lossy().into_owned()),
     });
     if granted.is_some() && matches!(source, Source::Module { .. }) {
         return Err(format!("{} is a module from bytes, which is granted nothing", config.name));

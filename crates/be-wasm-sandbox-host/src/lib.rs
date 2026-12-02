@@ -67,7 +67,7 @@ pub struct Capabilities {
     #[cfg(target_arch = "wasm32")]
     pub net: bool,
     /// Where the directories granted as files are kept, one per name: under the host's data
-    /// directory.
+    /// directory, or on the web a directory of the origin private file system.
     pub files: Option<std::path::PathBuf>,
     /// Finds a staged app's type module by the app's id, which the root guest may spawn, and
     /// grant an instance the sandbox to spawn (the block stack, `grant.sandbox`).
@@ -611,8 +611,8 @@ impl Server {
     /// The directory kept for the files grant `name`, made if need be. The name is one plain
     /// component of a path, so the directory is always one directly under the host's: no
     /// separator, `.` or `..`, root or drive prefix (`C:`, which `join` would put in place of the
-    /// host's directory on Windows).
-    #[cfg(not(target_arch = "wasm32"))]
+    /// host's directory on Windows). On the web it is a directory of the origin private file
+    /// system, which the instance's files worker makes.
     fn files(&self, name: &str) -> Result<std::path::PathBuf, String> {
         let root = self
             .capabilities
@@ -628,14 +628,10 @@ impl Server {
             return Err(format!("{name:?} is not a plain directory name"));
         }
         let directory = root.join(name);
+        #[cfg(not(target_arch = "wasm32"))]
         std::fs::create_dir_all(&directory)
             .map_err(|error| format!("could not make {}: {error}", directory.display()))?;
         Ok(directory)
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    fn files(&self, _: &str) -> Result<std::path::PathBuf, String> {
-        Err(web::NO_GRANTS_YET.to_owned())
     }
 
     /// Takes one of the guest's calls, then answers whatever finished since as `poll` does,

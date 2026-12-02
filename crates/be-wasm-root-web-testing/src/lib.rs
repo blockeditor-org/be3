@@ -72,6 +72,7 @@ pub async fn run() -> Result<String, JsValue> {
     passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
     passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
     passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
+    passed.push(an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?);
     Ok(passed.join("; "))
 }
 
@@ -931,4 +932,55 @@ async fn ran<'a>(
         reports.push(report);
     }
     Ok(reports)
+}
+
+/// An instance granted files, which this host keeps under `grants`, writes and reads them as
+/// `/data` in a directory of the origin private file system, which a files.js worker of its own
+/// answers through a window, a read or write larger than the window split across calls; a second
+/// instance granted the same name, once the first is gone, finds what it wrote.
+async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system()
+-> Result<String, JsValue> {
+    let spawn = || {
+        guest::sandbox::Instance::new(
+            Source::App(StagedModule {
+                app: capabilities::APP_ID.to_owned(),
+                module: capabilities::ENTRY.to_owned(),
+            }),
+            Config {
+                name: "capabilities".to_owned(),
+                memory_limit: 1 << 30,
+                grants: vec![Grant::Files("page-test".to_owned())],
+            },
+        )
+    };
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        files: Some("grants".into()),
+        ..Capabilities::default()
+    });
+    // Four times be-host's window, and a few bytes more.
+    let large = format!("large big {}", 4 * 256 * 1024 + 7);
+    let (first, second) = pump
+        .run(async move {
+            let first = {
+                let instance = spawn();
+                ran(&instance, ["file note hello", large.as_str()]).await?
+            };
+            let instance = spawn();
+            let second = ran(&instance, ["read note"]).await?;
+            Ok::<_, String>((first, second))
+        })
+        .await?;
+    check(first[0] == "wrote hello", || {
+        format!("a file written in /data answered {:?}", first[0])
+    })?;
+    check(first[1] == format!("wrote {} bytes", 4 * 256 * 1024 + 7), || {
+        format!("a file larger than the window answered {:?}", first[1])
+    })?;
+    check(second[0] == "read hello", || {
+        format!("a second instance reading the first's file answered {:?}", second[0])
+    })?;
+    Ok("an instance granted files kept them in the origin private file system, larger than \
+        its window too, where a second found them"
+        .to_owned())
 }

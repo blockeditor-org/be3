@@ -100,7 +100,8 @@ web_files = glob(["web/*.js"]) + ["//crates/be-tool-local:host-index"] + ["//buc
 # (web_program in buck/wasm/defs.bzl) needs too, with what thread.js imports, app.js, which boots an app
 # in its worker (be-wasm-host's :standalone-web-test boots one with it), and
 # worker.js, which boots an app's worker (be-wasm-root-web-testing's page
-# spawns the root's child with it).
+# spawns the root's child with it), and files.js, which answers the file calls of
+# an app granted files there.
 [
     export_file(
         name = shim,
@@ -114,7 +115,7 @@ web_files = glob(["web/*.js"]) + ["//crates/be-tool-local:host-index"] + ["//buc
             "//crates/beui-tests:",
         ],
     )
-    for shim in ["wasi.js", "threads.js", "thread.js", "dylink.js", "env.js", "app.js", "worker.js"]
+    for shim in ["wasi.js", "files.js", "threads.js", "thread.js", "dylink.js", "env.js", "app.js", "worker.js"]
 ]
 
 program(

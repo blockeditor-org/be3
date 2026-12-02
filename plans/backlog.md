@@ -297,3 +297,13 @@ Left from the Windows `--desktop` picker (crates/be-host-win32, guides/desktop/w
 ## 45. A palette Move that can never lift
 
 beui's `Interactive` lists "Move" (`drag.move`) in the command palette for any source given `drag`, whether or not that drag can ever start a carry (interactive.rs `finish`), so a source whose payload is always none offers a Move that does nothing. List it only while the source can lift (a `draggable` signal, or a check before the entry is listed).
+
+## 46. Two web instances granted the same files
+
+On the web, each instance granted files has a files.js worker of its own, holding a sync access
+handle on every file it opened (be-host's `web/files.js`), so a second live instance granted the
+same name finds a file the first still holds busy (`EBUSY`), where natively both reach the one
+directory (decisions/a_web_instances_capabilities_are_served_in_its_worker.md). Nothing grants
+one name twice at once yet. Done: when something does, one files worker serves every instance
+granted a name (or the handles are let go between calls), with a page test of two live instances
+writing and reading the same file.
