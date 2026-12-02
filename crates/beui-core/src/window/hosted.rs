@@ -527,6 +527,15 @@ impl Document {
     /// one to give back. One given the keyboard that ends with nothing focused in it falls back
     /// as above. The main window gets no fallback.
     fn window_focused(&mut self, window: WindowId, focused: bool) -> bool {
+        let given = self.window_given_keyboard(window, focused);
+        // Its caret, which stayed put while it was without the keyboard, shows again at once.
+        if focused && let Some(node) = self.focused.filter(|node| self.window_of(*node) == window) {
+            self.restart_carets_within(node);
+        }
+        given
+    }
+
+    fn window_given_keyboard(&mut self, window: WindowId, focused: bool) -> bool {
         if self.windows.placed.get_untracked() {
             match focused {
                 true => {
