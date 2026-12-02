@@ -677,7 +677,10 @@ impl ContactCard {
 /// signs (`open`), so a rename reaches the account's contacts without a new link, and a server,
 /// which renames accounts in its portal but holds no signing key, cannot rename one itself.
 /// `dated` only grows, so the server keeps the newest.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// Signed as its postcard bytes (`message`); kept, once opened, in be-wasm-schema's format
+/// (be-block-client's refs).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct NameCard {
     pub account: [u8; 16],
     pub display_name: String,
