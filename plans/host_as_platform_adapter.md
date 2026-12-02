@@ -2307,7 +2307,11 @@ Each step lands on its own.
            is (`Embedding::act`): on its own surface's document (`BeuiSurface::act`), or on
            the app's screen (`app.node-action`), which takes the keyboard first for one that
            focuses, as under be-host. Under the root:
-           `a_control_focused_in_the_desktops_apps_panel_reads_as_focused`.
+           `a_control_focused_in_the_desktops_apps_panel_reads_as_focused`. Left: an action's
+           data is handed on as it came, so what it names in the tree's terms is not mapped to
+           the node's own (`SetTextSelection`'s node ids, `ScrollToPoint`'s point,
+           `SetScrollOffset`'s offset); and a dock whose host withdraws it for good keeps its
+           tabs' windows until its editor goes (`DockedTabs`'s drop).
          - Left: a layer's turn (`placed_transform`'s rotation) is not in its graft's
            placing, which only translates and scales.
        - 4g7g. be-host brings back under `--root` what the host keeps, each answering the
