@@ -26,6 +26,7 @@ pub mod floating;
 pub mod form;
 pub mod gestures;
 pub mod glide;
+pub mod layer_policy;
 pub mod link;
 pub mod list_row;
 pub mod menu;
