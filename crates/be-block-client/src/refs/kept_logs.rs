@@ -7,17 +7,18 @@
 use std::collections::BTreeMap;
 
 use be_block_keys::{Level, Placement, Step};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{KeptLog, Row, Table, row};
+use super::{KeptLog, Row, Signed, Table, schema_row};
 
 /// What a kept log holds at one of its places.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct KeptPlace {
     /// The hash of the entry there.
     hash: [u8; 32],
     /// The step served there (`KeptLog::steps`), for a whole log.
+    #[schema(with = Signed<Option<Vec<u8>>>)]
     step: Option<Step>,
     /// The levels the log set there, in the order it set them (`Checked::levels`).
     levels: Vec<([u8; 16], Level)>,
@@ -126,7 +127,7 @@ fn places(block: Uuid, kept: &KeptLog, from: u64) -> Vec<Row> {
     }
     places
         .into_iter()
-        .map(|(place, held)| row(Table::LogPlace, key(block, place), &held))
+        .map(|(place, held)| schema_row(Table::LogPlace, key(block, place), &held))
         .collect()
 }
 
@@ -162,7 +163,7 @@ fn deleted(block: Uuid, place: u64) -> Row {
 /// `old` kept beyond them.
 pub(super) fn rows(block: Uuid, old: Option<&KeptLog>, new: &KeptLog) -> Vec<Row> {
     let from = first(new);
-    let mut rows = vec![row(Table::Logs, block.as_bytes().to_vec(), &own(new))];
+    let mut rows = vec![schema_row(Table::Logs, block.as_bytes().to_vec(), &own(new))];
     let grew = old.filter(|old| {
         alike(old, new)
             && new.place >= old.place

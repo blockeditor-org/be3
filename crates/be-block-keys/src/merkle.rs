@@ -286,7 +286,10 @@ fn consistency_fold(
 /// The right edge of a log's tree: the perfect subtrees its size splits into, largest (leftmost)
 /// first, O(log n) of them. Enough to append leaves and know the new root without the rest of
 /// the tree: how a store appends a batch, and how a log with no server keeps its head.
-#[derive(Clone, Debug, Default, serde::Deserialize, Eq, PartialEq, serde::Serialize)]
+#[derive(
+    Clone, Debug, Default, serde::Deserialize, Eq, PartialEq, serde::Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen)]
 pub struct Frontier {
     size: u64,
     nodes: Vec<TreeHash>,

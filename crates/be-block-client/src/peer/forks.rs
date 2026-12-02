@@ -679,6 +679,8 @@ impl<S: ObjectStore> Peer<S> {
                 HeadFrom::Server | HeadFrom::Account { .. } => true,
                 HeadFrom::Session { account, .. } => *account == self.account(),
                 HeadFrom::Commit { author, .. } => *author == self.account(),
+                // One a later build kept proves nothing this build can tell.
+                HeadFrom::Later(_) => false,
             };
         LogFork {
             block,

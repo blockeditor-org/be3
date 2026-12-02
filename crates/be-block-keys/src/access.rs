@@ -191,7 +191,9 @@ fn opened(
 pub const FORMER_OWNER: Level = Level::Edit;
 
 /// Where a block lies, as a parent record (`Record::Parent`) places it.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+/// Closed, as `Level` is: only a cache holds it in be-wasm-schema's format.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Placement {
     /// At the top of the organization (`BlockParent::Root`).
     Top,
@@ -211,11 +213,16 @@ pub struct Parent {
 }
 
 /// A member's access to a block, from least to most (`be_block_graph::Access`).
+/// Closed in be-wasm-schema's format, which only a device's cache of a checked log holds
+/// (`Checked`): a build that cannot read it reads the log again. Its signed form is postcard.
 #[derive(
     Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
+    be_wasm_schema::Schema,
 )]
+#[schema(unfrozen, closed)]
 pub enum Level {
     #[default]
+    #[schema(default)]
     None,
     KnowExists,
     /// May connect to the block's host (guides/blocks/hosted.md); sealed nothing.
@@ -275,7 +282,11 @@ pub struct Link {
 /// held it (guides/blocks/keys.md, "Commitments below"). A record there naming a head of this
 /// log before the entry checks only at or before that head (`answer`), so a server colluding with
 /// a revoked manager, or with whoever stole a retired key, cannot place one below after it.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
+    be_wasm_schema::Schema,
+)]
+#[schema(unfrozen)]
 pub struct Below {
     pub block: [u8; 16],
     pub head: EntryHash,
@@ -364,7 +375,8 @@ pub fn agent_account(maker: [u8; 16], identity: &PublicIdentity) -> [u8; 16] {
 }
 
 /// A member as the organization's log names them: their keys, and for an agent, its maker.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Named {
     pub identity: PublicIdentity,
     pub maker: Option<[u8; 16]>,
@@ -1133,7 +1145,10 @@ impl CarriedKey {
 /// A log checked from its root to its head (`check_log`): the hash of its head, the signing key
 /// each account that holds a record in it signs with now, and what the records give. A device
 /// keeps it, and checks only what is appended after its head (`extend`, `resume`).
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+/// Kept by a device in be-wasm-schema's format (be-block-client's `KeptLog`), its places in the
+/// log written as `u64`s.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Checked {
     pub head: EntryHash,
     /// The hash of the log's root, which the device pinned.
@@ -1172,24 +1187,30 @@ pub struct Checked {
     /// For a block's log: where its parent records placed it, by place, oldest first; the last
     /// is where it lies now (`placement`). None for one served reduced, whose placement the
     /// reader does not know.
+    #[schema(with = Places<Vec<(u64, Option<Placement>)>>)]
     pub placements: Vec<(usize, Option<Placement>)>,
     /// Each entry's place in the log, root first: whether the log reaches a head an epoch
     /// names (`holds`).
+    #[schema(with = Places<HashMap<EntryHash, u64>>)]
     pub positions: HashMap<EntryHash, usize>,
     /// Each account's level as the log changed it, by place (`level_as_of`): for a block's log,
     /// its grants (the creator's Manage at the root); for an organization's, administering it
     /// as Manage.
+    #[schema(with = Places<HashMap<[u8; 16], Vec<(u64, Level)>>>)]
     pub levels: HashMap<[u8; 16], Vec<(usize, Level)>>,
     /// The places at which each account's key was retired (`Record::Retirement`).
+    #[schema(with = Places<HashMap<[u8; 16], Vec<u64>>>)]
     pub retired: HashMap<[u8; 16], Vec<usize>>,
     /// What each entry that names any commits to of the blocks below (`Entry::below`), by
     /// place: whole entries only, which every lowering and retirement is on a path authority is
     /// taken from.
+    #[schema(with = Places<HashMap<u64, Vec<Below>>>)]
     pub below: HashMap<usize, Vec<Below>>,
     /// The place of the newest entry that lowered anyone's access (a revocation, a downgrade,
     /// a closing; in an organization's log, a demotion or an administrator signed out), or the
     /// root's: an epoch named under a head before it is outdated (`outdates`). On a proof path,
     /// a reduced entry that lowered anyone counts, whomever it lowered.
+    #[schema(with = u64)]
     pub last_lowering: usize,
     /// Whether a reduced entry lowered anyone: on a block's path, someone else's revocation; on
     /// an organization's, which reduces none that did when honest (`proof_path`), a demotion
@@ -1211,8 +1232,96 @@ pub struct Checked {
     pub partial: bool,
     /// The place of the last opening, and of the last reduced entry that lowered anyone: one
     /// after the opening may have closed it.
+    #[schema(with = u64)]
     opened_at: usize,
+    #[schema(with = u64)]
     hidden_lowering: usize,
+}
+
+/// Places in a log, which the code holds as `usize`, as `Checked` keeps them: `u64`s.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct Places<T>(T);
+
+fn wide(place: usize) -> u64 {
+    place as u64
+}
+
+fn narrow(place: u64) -> Result<usize, be_wasm_schema::Error> {
+    usize::try_from(place).map_err(|_| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
+}
+
+impl be_wasm_schema::Via<Vec<(usize, Option<Placement>)>> for Places<Vec<(u64, Option<Placement>)>> {
+    fn to(value: &Vec<(usize, Option<Placement>)>) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Places(value.iter().map(|(place, at)| (wide(*place), *at)).collect()))
+    }
+    fn into_value(self) -> Result<Vec<(usize, Option<Placement>)>, be_wasm_schema::Error> {
+        self.0.into_iter().map(|(place, at)| Ok((narrow(place)?, at))).collect()
+    }
+}
+
+impl be_wasm_schema::Via<HashMap<EntryHash, usize>> for Places<HashMap<EntryHash, u64>> {
+    fn to(value: &HashMap<EntryHash, usize>) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Places(value.iter().map(|(hash, place)| (*hash, wide(*place))).collect()))
+    }
+    fn into_value(self) -> Result<HashMap<EntryHash, usize>, be_wasm_schema::Error> {
+        self.0.into_iter().map(|(hash, place)| Ok((hash, narrow(place)?))).collect()
+    }
+}
+
+impl be_wasm_schema::Via<HashMap<[u8; 16], Vec<(usize, Level)>>>
+    for Places<HashMap<[u8; 16], Vec<(u64, Level)>>>
+{
+    fn to(value: &HashMap<[u8; 16], Vec<(usize, Level)>>) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Places(
+            value
+                .iter()
+                .map(|(account, levels)| {
+                    (*account, levels.iter().map(|(place, level)| (wide(*place), *level)).collect())
+                })
+                .collect(),
+        ))
+    }
+    fn into_value(self) -> Result<HashMap<[u8; 16], Vec<(usize, Level)>>, be_wasm_schema::Error> {
+        self.0
+            .into_iter()
+            .map(|(account, levels)| {
+                let levels = levels
+                    .into_iter()
+                    .map(|(place, level)| Ok((narrow(place)?, level)))
+                    .collect::<Result<_, be_wasm_schema::Error>>()?;
+                Ok((account, levels))
+            })
+            .collect()
+    }
+}
+
+impl be_wasm_schema::Via<HashMap<[u8; 16], Vec<usize>>> for Places<HashMap<[u8; 16], Vec<u64>>> {
+    fn to(value: &HashMap<[u8; 16], Vec<usize>>) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Places(
+            value
+                .iter()
+                .map(|(account, places)| (*account, places.iter().copied().map(wide).collect()))
+                .collect(),
+        ))
+    }
+    fn into_value(self) -> Result<HashMap<[u8; 16], Vec<usize>>, be_wasm_schema::Error> {
+        self.0
+            .into_iter()
+            .map(|(account, places)| {
+                Ok((account, places.into_iter().map(narrow).collect::<Result<_, _>>()?))
+            })
+            .collect()
+    }
+}
+
+impl be_wasm_schema::Via<HashMap<usize, Vec<Below>>> for Places<HashMap<u64, Vec<Below>>> {
+    fn to(value: &HashMap<usize, Vec<Below>>) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Places(value.iter().map(|(place, below)| (wide(*place), below.clone())).collect()))
+    }
+    fn into_value(self) -> Result<HashMap<usize, Vec<Below>>, be_wasm_schema::Error> {
+        self.0.into_iter().map(|(place, below)| Ok((narrow(place)?, below))).collect()
+    }
 }
 
 impl Checked {

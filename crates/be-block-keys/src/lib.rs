@@ -494,7 +494,8 @@ fn authored(block: [u8; 16], bytes: &[u8]) -> Vec<u8> {
 }
 
 /// An account's public keys: the identity key keys are sealed to, and the signing key.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct PublicIdentity {
     pub public: RecoveryPublic,
     pub signing: SigningPublic,

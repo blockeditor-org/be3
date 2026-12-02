@@ -125,7 +125,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
         let creator = be_block_keys::RecoveryPhrase::generate().secret();
         let root =
             be_block_keys::Entry::root(&creator, [1; 16], be_block_keys::LogKind::Block, [2; 16]);
-        reads_back(&KeptLog {
+        reads_back_schema(&KeptLog {
             head: root.hash(),
             place: 0,
             lowering_place: 0,
@@ -147,7 +147,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 false => Vec::new(),
             },
         });
-        reads_back(&KeptLogHead {
+        reads_back_schema(&KeptLogHead {
             size: 1,
             root: [13; 32],
             frontier: some.then_some(frontier),

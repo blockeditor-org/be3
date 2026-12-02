@@ -112,7 +112,7 @@ fn a_kept_log_writes_only_what_was_appended() {
     steps.push(step);
     refs.keep_log(block, kept(&checked, &steps)).unwrap();
     assert!(!checked.below.is_empty() && !checked.retired.is_empty());
-    let whole: u64 = encode(&kept(&checked, &steps)).len() as u64;
+    let whole: u64 = encode_schema(&kept(&checked, &steps)).len() as u64;
     let early = writes[10];
     let last = *writes.last().unwrap();
     assert!(

@@ -211,29 +211,55 @@ pub fn has_schema_word(attributes: &[syn::Attribute], word: &str) -> bool {
                 if meta.path.is_ident(word) {
                     found = true;
                 }
-                if meta.input.peek(syn::Token![=]) {
-                    let _: syn::Expr = meta.value()?.parse()?;
-                }
-                Ok(())
+                skip_value(&meta)
             });
         }
     }
     found
 }
 
-/// The expression of `#[schema(key = ...)]`, if `attributes` hold one.
+/// Reads past the value of `#[schema(key = value)]`, if `meta` has one: a type for `with`, an
+/// expression otherwise.
+fn skip_value(meta: &syn::meta::ParseNestedMeta) -> syn::Result<()> {
+    if meta.input.peek(syn::Token![=]) {
+        if meta.path.is_ident("with") {
+            let _: syn::Type = meta.value()?.parse()?;
+        } else {
+            let _: syn::Expr = meta.value()?.parse()?;
+        }
+    }
+    Ok(())
+}
+
+/// The expression of `#[schema(key = ...)]`, if `attributes` hold one; not for `with`, whose
+/// value is a type (`schema_type`).
 pub fn schema_value(attributes: &[syn::Attribute], key: &str) -> Option<syn::Expr> {
     let mut found = None;
     for attribute in attributes {
         if attribute.path().is_ident("schema") {
             let _ = attribute.parse_nested_meta(|meta| {
-                if meta.input.peek(syn::Token![=]) {
-                    let value: syn::Expr = meta.value()?.parse()?;
-                    if meta.path.is_ident(key) {
-                        found = Some(value);
-                    }
+                if meta.path.is_ident(key) && !meta.path.is_ident("with") {
+                    found = Some(meta.value()?.parse()?);
+                    return Ok(());
                 }
-                Ok(())
+                skip_value(&meta)
+            });
+        }
+    }
+    found
+}
+
+/// The type of `#[schema(with = ...)]`, if `attributes` hold one: what the field is written as.
+pub fn schema_with(attributes: &[syn::Attribute]) -> Option<syn::Type> {
+    let mut found = None;
+    for attribute in attributes {
+        if attribute.path().is_ident("schema") {
+            let _ = attribute.parse_nested_meta(|meta| {
+                if meta.path.is_ident("with") {
+                    found = Some(meta.value()?.parse()?);
+                    return Ok(());
+                }
+                skip_value(&meta)
             });
         }
     }
@@ -371,7 +397,7 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
                 .map(ToString::to_string)
                 .unwrap_or_default();
             // A field written through another type (`with`) is that type on the wire.
-            if schema_value(&field.attrs, "with").is_none() {
+            if schema_with(&field.attrs).is_none() {
                 portable(&field.ty, &format!("{of}.{ident}"))?;
             } else if schema_default(&field.attrs).is_some() {
                 return Err(format!(

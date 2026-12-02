@@ -13,7 +13,7 @@
 
 use be_wasm_schema_lock::{
     Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered,
-    schema_default, schema_value,
+    schema_default, schema_with,
 };
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
@@ -589,7 +589,7 @@ impl<'a> Message<'a> {
                 .id(&ident.to_string())
                 .expect("every field is numbered");
             let default = schema_default(&field.attrs);
-            let via = schema_value(&field.attrs, "with").map(|path| parse_quote!(#path));
+            let via = schema_with(&field.attrs);
             let wire_ty: &syn::Type = via.as_ref().unwrap_or(&field.ty);
             if frozen {
                 checks.frozen(wire_ty, &format!("{of}.{ident}"));
