@@ -23,10 +23,17 @@ rendered on a server), each through `Show`, `ForEach`, `Keyed` and `KeepAlive`, 
 
 ## Done means
 
-- **A smaller type layer.**
-  - The five `Count` types and their 20-case `Or` table collapse if they can, to exactly one
-    child versus a run, with an absent fallback turning one into the other.
-  - `macro_support`'s roughly 45 marker types are reviewed for which still pull their weight.
+- **A smaller type layer.** Four counts are left (`CountOne`, `CountZeroOrOne`, `CountMany`, and
+  `CountNone` for no fallback at all) and twelve `Or` cases; a missing `Show` fallback and
+  `fallback=()` count as `CountZeroOrOne`, which `CountZero` duplicated. What is left to decide:
+  - Whether `CountNone` goes. It is the identity a `Dynamic` or `Keyed` without a fallback needs;
+    dropping it means the fallback traits map the body's count (`type Count<B>`), which in turn
+    needs each count to carry its three joins as associated types: nine either way, so only worth
+    it if it reads better in error messages.
+  - `macro_support`: the `By*`, `*Takes`, `ReadProp` and `HandsAValue` markers (18) are named by
+    no macro and no crate outside beui-tree. Each still marks one `IntoPropValue`/`Takes` impl, so
+    coherence needs them; they are re-exported only so compiler messages name them short. Keep
+    them unless a message is shown to read as well without.
   - The error messages stay as good as they are.
 - **beui-types holds no reactive types.** It needs beui-tree only for `IntoProp` impls (`input.rs`,
   `region.rs`, `text.rs`) that the orphan rule puts there. Those impls move to beui-tree or
