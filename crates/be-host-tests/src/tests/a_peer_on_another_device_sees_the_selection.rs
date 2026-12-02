@@ -17,7 +17,8 @@ fn a_peer_on_another_device_sees_the_selection() {
     laptop.synced();
 
     phone.synced();
-    phone.click("TreeItem \"Text\"");
+    // A text is named by its first line.
+    phone.click("TreeItem \"brave new world\"");
     phone.wait("MultilineTextInput value=\"brave new world\"");
     phone.click("#text.surface");
     phone.key("ctrl+End");
