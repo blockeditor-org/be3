@@ -421,6 +421,9 @@ pub struct Peer<S: ObjectStore> {
     /// learned it, until taken (`take_moved_heads`): one per block, so a peer that never takes
     /// them holds no more than it knows blocks.
     moved_heads: Mutex<HashMap<Uuid, CommitId>>,
+    /// Each block's history as `history_held` last walked it, which a walk from a later head
+    /// takes up where it reaches a commit already walked.
+    held_histories: Mutex<HashMap<Uuid, offline::HeldHistory>>,
     /// The creations and moves the server took, for listings out while it did (`SentSince`).
     taken: Mutex<Taken>,
     /// How many outbox drains are under way: announcements wait for their end
@@ -796,6 +799,7 @@ impl<S: ObjectStore> Peer<S> {
             pending_rotations: Mutex::new(HashMap::new()),
             keys_arrived: Arc::default(),
             moved_heads: Mutex::new(HashMap::new()),
+            held_histories: Mutex::new(HashMap::new()),
             taken: Mutex::new(Taken::default()),
             draining: std::sync::atomic::AtomicUsize::new(0),
             whole: Mutex::new(HashSet::new()),
