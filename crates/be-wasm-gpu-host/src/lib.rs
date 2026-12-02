@@ -53,17 +53,25 @@ pub struct Presentation {
 
 pub type Imports = Arc<Mutex<HashMap<u64, wgpu::Texture>>>;
 
-/// A copy of `texture`, made on `queue`, which keeps what it shows now whatever is drawn to
-/// `texture` next: a picture of a surface handed to another instance (a preview's), which
-/// samples it and may copy it again.
+/// A copy of the `(width, height)` pixels at `texture`'s top left, made on `queue`, which keeps
+/// what they show now whatever is drawn to `texture` next: a picture of a surface handed to
+/// another instance (a preview's), which samples it and may copy it again. A surface's texture
+/// may be larger than what was painted on it (`Presentation::canvas`), which is all the picture
+/// holds.
 pub fn copy_texture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     texture: &wgpu::Texture,
+    (width, height): (u32, u32),
 ) -> wgpu::Texture {
+    let size = wgpu::Extent3d {
+        width: width.clamp(1, texture.width()),
+        height: height.clamp(1, texture.height()),
+        depth_or_array_layers: 1,
+    };
     let copy = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("picture of a surface"),
-        size: texture.size(),
+        size,
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -76,11 +84,7 @@ pub fn copy_texture(
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("picture of a surface"),
     });
-    encoder.copy_texture_to_texture(
-        texture.as_image_copy(),
-        copy.as_image_copy(),
-        texture.size(),
-    );
+    encoder.copy_texture_to_texture(texture.as_image_copy(), copy.as_image_copy(), size);
     queue.submit([encoder.finish()]);
     copy
 }
