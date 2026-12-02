@@ -16,7 +16,7 @@ fn clicking_an_open_selects_button_again_closes_it() {
                     anchor=OverlayAnchor::Point(pos2(20.0, 20.0))
                     placement=Placement::BELOW_START
                     policy=LayerPolicy::Pass
-                    traps_focus=false
+                    contains_focus=false
                     open=true
                     on_dismiss={|_: Dismiss| {}}
                 >|| {

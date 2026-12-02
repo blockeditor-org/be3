@@ -1,3 +1,4 @@
+use crate::types::InertBelow;
 use crate::reactive::Callback;
 use crate::reactive::Child;
 use crate::reactive::Func;
@@ -769,7 +770,7 @@ fn CarriedFace(
 ) -> NodeId {
     use crate::components::overlay::Overlay;
     use crate::primitives::{Frame, Layers, Replica};
-    use crate::types::{LayerLevel, LayerPolicy, Placement};
+    use crate::types::{LayerLevel, Placement};
     // Stacked over one box, the face lays its child out as a plain `Interactive` does: a
     // child that fills what it is given (a canvas) fills it here too. The status and the
     // overlay's anchor take no room and catch no pointer.
@@ -786,9 +787,11 @@ fn CarriedFace(
             <Overlay
                 anchor={anchor}
                 placement=Placement::At
-                policy=LayerPolicy::Inert
+                takes_input=false
+
+                inert_below=InertBelow::Nothing
                 level=LayerLevel::Top
-                traps_focus=false
+                contains_focus=false
                 open={open}
             >|| {
                 let shown = preview.borrow().clone();
@@ -811,9 +814,11 @@ fn CarriedFace(
             <Overlay
                 anchor={anchor}
                 placement=Placement::At
-                policy=LayerPolicy::Inert
+                takes_input=false
+
+                inert_below=InertBelow::Nothing
                 level=LayerLevel::Top
-                traps_focus=false
+                contains_focus=false
                 open={replicated}
             >||
                 <Frame

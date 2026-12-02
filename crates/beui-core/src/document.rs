@@ -1676,7 +1676,7 @@ impl Document {
             .focused
             .and_then(|focused| self.layer_of(&layers, focused))
             .is_some_and(|layer| {
-                layer > 0 && layers[layer].policy != beui_types::layer::LayerPolicy::Pass
+                layer > 0 && layers[layer].kind != crate::layer::LayerKind::Pass
             });
         if layers.takes_keyboard() || focused_modal {
             ctx.want_keyboard();

@@ -16,7 +16,7 @@ use crate::types::Rect;
 use beui_core::current::with_document;
 use beui_types::Color;
 use beui_types::LayerLevel;
-use beui_types::LayerPolicy;
+use beui_types::InertBelow;
 use beui_types::NodeId;
 use beui_types::OverlayAnchor;
 use beui_types::Placement;
@@ -36,9 +36,10 @@ pub(crate) fn overlay(
     bounds: Prop<Option<Rect>>,
     scrim: Prop<Color>,
     scrim_radius: Prop<f32>,
-    policy: Prop<LayerPolicy>,
+    inert_below: Prop<InertBelow>,
+    takes_input: Prop<bool>,
     level: Prop<LayerLevel>,
-    traps_focus: Prop<bool>,
+    contains_focus: Prop<bool>,
     shown_in: Prop<Option<WindowId>>,
     trigger: Prop<Option<NodeRef>>,
     pointer: Option<NodeRef>,
@@ -89,13 +90,15 @@ pub(crate) fn overlay(
         with_document(|document| document.set_overlay_shown_in(overlay, shown_in))
     });
     create_binding(move || {
-        let (placement, scrim, traps_focus) = (placement.get(), scrim.get(), traps_focus.get());
-        let (policy, level) = (policy.get(), level.get());
+        let (placement, scrim, contains_focus) =
+            (placement.get(), scrim.get(), contains_focus.get());
+        let (inert_below, takes_input, level) = (inert_below.get(), takes_input.get(), level.get());
         with_document(|document| {
             document.set_overlay_placement(overlay, placement);
             document.set_overlay_scrim(overlay, scrim);
-            document.set_overlay_traps_focus(overlay, traps_focus);
-            document.set_overlay_policy(overlay, policy);
+            document.set_overlay_contains_focus(overlay, contains_focus);
+            document.set_overlay_inert_below(overlay, inert_below);
+            document.set_overlay_takes_input(overlay, takes_input);
             document.set_overlay_level(overlay, level);
         })
     });

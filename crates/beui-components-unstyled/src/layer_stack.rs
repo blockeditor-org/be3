@@ -12,9 +12,9 @@ use std::rc::Rc;
 
 use beui_view::layers;
 use beui_view::reactive::*;
-use beui_view::types::{BackGesture, Dismiss, LayerLevel, LayerPolicy, LayerReport};
+use beui_view::types::{BackGesture, Dismiss, LayerLevel, LayerReport};
 
-use crate::layer_policy::{LayerEvent, LayerFacts, Target, targets};
+use crate::layer_policy::{LayerEvent, LayerFacts, LayerPolicy, Target, targets};
 
 /// What a layer's owner tells the stack: how it treats input around it, whether it may be
 /// asked to close, and who hears that it should.
@@ -426,7 +426,7 @@ pub fn Overlay(
     #[prop(default = 0.0)] scrim_radius: Prop<f32>,
     #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
     #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
-    #[prop(default = true)] traps_focus: Prop<bool>,
+    #[prop(default = true)] contains_focus: Prop<bool>,
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
     pointer: Option<NodeRef>,
@@ -459,9 +459,10 @@ pub fn Overlay(
             bounds={bounds}
             scrim={scrim}
             scrim_radius={scrim_radius}
-            policy={policy}
+            inert_below={move || policy.get().inert_below()}
+            takes_input={move || policy.get().takes_input()}
             level={level}
-            traps_focus={traps_focus}
+            contains_focus={contains_focus}
             shown_in={shown_in}
             trigger={trigger}
             pointer={pointer}

@@ -89,7 +89,7 @@ fn Panel(id: u64) -> NodeId {
     let built = view! {
         <Layers>
             <Frame @test_id={format!("content.{id}")} />
-            <Overlay anchor traps_focus=false open=false>
+            <Overlay anchor contains_focus=false open=false>
                 <Frame width=40.0 height=20.0 />
             </Overlay>
         </Layers>

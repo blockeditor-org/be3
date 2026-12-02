@@ -1,5 +1,5 @@
+use crate::InertBelow;
 use super::*;
-use crate::LayerPolicy;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::Text;
@@ -14,8 +14,8 @@ fn a_frame_moved_past_the_windows_edge_is_checked_where_it_rests() {
                 <Overlay
                     anchor=OverlayAnchor::Point(pos2(0.0, 10.0))
                     placement=Placement::At
-                    policy=LayerPolicy::Pass
-                    traps_focus=false
+                    inert_below=InertBelow::Nothing
+                    contains_focus=false
                     open=true
                 >
                     <Frame translate={vec2(150.0, 0.0)}>
@@ -25,8 +25,8 @@ fn a_frame_moved_past_the_windows_edge_is_checked_where_it_rests() {
                 <Overlay
                     anchor=OverlayAnchor::Point(pos2(150.0, 50.0))
                     placement=Placement::At
-                    policy=LayerPolicy::Pass
-                    traps_focus=false
+                    inert_below=InertBelow::Nothing
+                    contains_focus=false
                     open=true
                 >
                     <Frame @test_id="moved" translate={vec2(-100.0, 0.0)} width=100.0 height=20.0 />

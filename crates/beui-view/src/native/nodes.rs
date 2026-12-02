@@ -12,7 +12,6 @@ use beui_types::Color;
 use beui_types::NodeId;
 use beui_types::ScrollPosition;
 use beui_types::WindowId;
-use beui_types::LayerPolicy;
 use beui_types::{Pos2, Rect};
 use beui_types::{PreferenceLayer, Preferences};
 use beui_types::{PreferenceLayers, PreferenceSource};
@@ -206,7 +205,7 @@ pub(crate) fn stacked_at(nodes: &[NodeId], window: WindowId, pos: Pos2) -> Vec<N
         placed.sort_by_key(|(layer, _)| std::cmp::Reverse(*layer));
         let foreign = (1..layers.len()).rev().find(|index| {
             layers[*index].window == window
-                && layers[*index].policy != LayerPolicy::Inert
+                && layers[*index].kind != beui_core::layer::LayerKind::Inert
                 && !placed.iter().any(|(layer, _)| layer == index)
                 && document
                     .layer_covers(&layers[*index])

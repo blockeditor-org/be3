@@ -1,4 +1,4 @@
-use beui_view::types::LayerPolicy;
+use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -1269,8 +1269,10 @@ fn Scrolling(
                                 <Overlay
                                     anchor
                                     placement=Placement::Around
-                                    policy=LayerPolicy::Inert
-                                    traps_focus=false
+                                    takes_input=false
+
+                                    inert_below=InertBelow::Nothing
+                                    contains_focus=false
                                     open={marked}
                                 >
                                     <Kept>{marker}</Kept>

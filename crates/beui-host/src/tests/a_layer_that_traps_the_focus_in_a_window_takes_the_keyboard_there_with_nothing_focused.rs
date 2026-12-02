@@ -1,5 +1,5 @@
+use crate::InertBelow;
 use super::*;
-use crate::LayerPolicy;
 use crate::primitives::*;
 use crate::{Window, WindowHandle, WindowId};
 use beui::layer::{OverlayAnchor, Placement};
@@ -16,7 +16,7 @@ fn a_layer_that_traps_the_focus_in_a_window_takes_the_keyboard_there_with_nothin
                     <Overlay
                         anchor=OverlayAnchor::Point(pos2(100.0, 100.0))
                         placement=Placement::At
-                        policy=LayerPolicy::Pass
+                        inert_below=InertBelow::Nothing
                         open={open}
                     >
                         <Frame width=40.0 height=30.0 />

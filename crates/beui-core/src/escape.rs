@@ -21,7 +21,8 @@ use beui_types::Corners;
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
-use beui_types::{LayerPolicy, layer::Scrim};
+use crate::layer::LayerKind;
+use beui_types::layer::Scrim;
 use beui_types::{Pos2, Rect, Rotation, Vec2};
 
 use beui_types::{EscapedLayer, HostTransform, LayerPlacement, LayerSpace, Placement};
@@ -107,7 +108,7 @@ impl Document {
                     .trigger
                     .as_ref()
                     .and_then(beui_types::node::NodeRef::try_get);
-                let menu = held.policy() == LayerPolicy::BlocksAll && trigger.is_some();
+                let menu = held.kind() == LayerKind::BlocksAll && trigger.is_some();
                 let from = trigger.or_else(|| held.anchor_node());
                 match (menu || !held.is_open(), from) {
                     (true, Some(from)) if self.contains(from) => {
@@ -245,8 +246,8 @@ impl Document {
                 .map(|rect| to_host.rect(rect))
                 .collect();
             let content = layer.content.and_then(|content| self.node_rect(content));
-            let floating = match layer.policy {
-                LayerPolicy::Inert => Vec::new(),
+            let floating = match layer.kind {
+                LayerKind::Inert => Vec::new(),
                 _ => content.map(|rect| to_host.rect(rect)).into_iter().collect(),
             };
             let scrims = self
@@ -290,12 +291,12 @@ impl Document {
                 // document shuts presses out itself: a press in a sibling frame leaves it open.
                 dismiss_on_outside_press: layer.reports_outside
                     && !layer.modal
-                    && matches!(layer.policy, LayerPolicy::BlocksAll | LayerPolicy::Pass),
+                    && matches!(layer.kind, LayerKind::BlocksAll | LayerKind::Pass),
                 trigger: self
                     .overlay_trigger_rect(overlay)
                     .map(|rect| to_host.rect(rect)),
                 keyboard: layer.traps,
-                blocks_owner: layer.policy == LayerPolicy::BlocksAll,
+                blocks_owner: layer.kind == LayerKind::BlocksAll,
             });
         }
         escaped

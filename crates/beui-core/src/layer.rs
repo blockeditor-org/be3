@@ -10,7 +10,7 @@ use beui_types::{Pos2, Rect};
 use crate::node::ANCESTOR_LIMIT;
 
 use beui_types::{
-    AboveEmbeds, LayerLevel, LayerPolicy, LayerReport, OpenLayer, layer::Scrim,
+    AboveEmbeds, InertBelow, LayerLevel, LayerReport, OpenLayer, layer::Scrim,
 };
 
 #[derive(Default)]
@@ -39,13 +39,38 @@ struct Opened {
     seq: u64,
 }
 
+/// How an open layer treats input, from the mechanisms its overlay was given: whether it takes
+/// input, and what it makes inert beneath it (`InertBelow`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LayerKind {
+    /// Takes no input at all.
+    Inert,
+    /// Takes the pointer where its content is; everything around stays live.
+    Pass,
+    /// Makes the node it hangs from inert.
+    BlocksParent,
+    /// Makes everything beneath it inert.
+    BlocksAll,
+}
+
+impl LayerKind {
+    pub fn of(inert_below: InertBelow, takes_input: bool) -> LayerKind {
+        match (takes_input, inert_below) {
+            (false, _) => LayerKind::Inert,
+            (true, InertBelow::Nothing) => LayerKind::Pass,
+            (true, InertBelow::Owner) => LayerKind::BlocksParent,
+            (true, InertBelow::Everything) => LayerKind::BlocksAll,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Layer {
     pub overlay: Option<NodeOf<OverlayNode>>,
     pub parent: Option<usize>,
     pub hangs_from: Option<NodeId>,
     pub content: Option<NodeId>,
-    pub policy: LayerPolicy,
+    pub kind: LayerKind,
     pub level: LayerLevel,
     pub traps: bool,
     /// Hears a press outside itself as a report (`set_overlay_on_press_outside`) rather than
@@ -59,7 +84,7 @@ pub struct Layer {
 
 impl Layer {
     pub fn blocks_all(&self) -> bool {
-        self.policy == LayerPolicy::BlocksAll
+        self.kind == LayerKind::BlocksAll
     }
 
     /// Whether a press outside it reaches it, as a report.
@@ -157,7 +182,7 @@ impl Layers {
                     .and_then(|parent| kept.iter().position(|kept| *kept == parent));
                 if *index == first {
                     layer.parent = None;
-                    layer.policy = LayerPolicy::Pass;
+                    layer.kind = LayerKind::Pass;
                 }
                 layer
             })
@@ -195,7 +220,7 @@ impl Document {
         let locked = self.layer_state.open.iter().any(|opened| {
             self.contains(opened.overlay) && {
                 let node = self.arena.get_as::<OverlayNode>(opened.overlay);
-                node.open && node.policy == LayerPolicy::BlocksAll && node.level == LayerLevel::Lock
+                node.open && node.kind() == LayerKind::BlocksAll && node.level == LayerLevel::Lock
             }
         });
         self.publish_locked(locked);
@@ -304,7 +329,7 @@ impl Document {
                 .iter()
                 .map(|overlay| {
                     let node = self.arena.get_as::<OverlayNode>(*overlay);
-                    node.level.stacked(node.policy)
+                    node.level.stacked(node.kind() == LayerKind::BlocksAll)
                 })
                 .max()
                 .unwrap_or_default();
@@ -312,7 +337,7 @@ impl Document {
                 .iter()
                 .map(|overlay| {
                     let blocks =
-                        self.arena.get_as::<OverlayNode>(*overlay).policy == LayerPolicy::BlocksAll;
+                        self.arena.get_as::<OverlayNode>(*overlay).kind() == LayerKind::BlocksAll;
                     (blocks, seq_of(*overlay))
                 })
                 .collect();
@@ -325,7 +350,7 @@ impl Document {
             parent: None,
             hangs_from: None,
             content: self.root,
-            policy: LayerPolicy::Pass,
+            kind: LayerKind::Pass,
             level: LayerLevel::Normal,
             traps: false,
             reports_outside: false,
@@ -337,18 +362,18 @@ impl Document {
         for ((level, _), index) in &keyed {
             let (overlay, _, hangs_from) = entries[*index];
             let node = self.arena.get_as::<OverlayNode>(overlay);
-            let locks = node.policy == LayerPolicy::BlocksAll && node.level == LayerLevel::Lock;
+            let locks = node.kind() == LayerKind::BlocksAll && node.level == LayerLevel::Lock;
             layers.push(Layer {
                 overlay: Some(overlay),
                 parent: None,
                 hangs_from,
                 content: node.content,
-                policy: node.policy,
+                kind: node.kind(),
                 level: *level,
-                traps: node.traps_focus && node.policy != LayerPolicy::Inert,
+                traps: node.contains_focus && node.kind() != LayerKind::Inert,
                 reports_outside: !node.on_press_outside.is_empty(),
                 locks,
-                modal: node.policy == LayerPolicy::BlocksAll && (node.dims() || locks),
+                modal: node.kind() == LayerKind::BlocksAll && (node.dims() || locks),
                 window: self
                     .real_window(overlay)
                     .or_else(|| self.shown_in(overlay))
@@ -407,7 +432,7 @@ impl Document {
         if self.arena.get_as::<OverlayNode>(overlay).open {
             return;
         }
-        let traps = self.arena.get_as::<OverlayNode>(overlay).traps_focus;
+        let traps = self.arena.get_as::<OverlayNode>(overlay).contains_focus;
         self.push_layer_scope(overlay.id(), traps);
         let node = self.arena.get_mut_as::<OverlayNode>(overlay);
         node.open = true;
@@ -441,7 +466,7 @@ impl Document {
         };
         let mut chain = vec![];
         let mut current = Some(index);
-        let alone = layers[index].policy == LayerPolicy::Inert;
+        let alone = layers[index].kind == LayerKind::Inert;
         while let Some(at) = current.filter(|at| *at > 0) {
             chain.push(layers[at].overlay.expect("not the root layer"));
             current = layers[at].parent.filter(|_| !alone);
@@ -641,7 +666,7 @@ impl Document {
 
     fn focus_blocker<'a>(&self, layers: &'a Layers, node: NodeId) -> Option<&'a Layer> {
         layers.iter().find(|layer| {
-            layer.policy == LayerPolicy::BlocksParent
+            layer.kind == LayerKind::BlocksParent
                 && layer
                     .hangs_from
                     .is_some_and(|blocked| self.is_within(node, blocked))
@@ -695,7 +720,7 @@ impl Document {
     pub(crate) fn blocked_roots(&self, layers: &Layers) -> Vec<NodeId> {
         layers
             .iter()
-            .filter(|layer| layer.policy == LayerPolicy::BlocksParent)
+            .filter(|layer| layer.kind == LayerKind::BlocksParent)
             .filter_map(|layer| layer.hangs_from)
             .collect()
     }
@@ -720,10 +745,10 @@ impl Document {
             .and_then(|overlay| self.node_rect(self.overlay_scrim(overlay)));
         let blocked = layer
             .hangs_from
-            .filter(|_| layer.policy == LayerPolicy::BlocksParent)
+            .filter(|_| layer.kind == LayerKind::BlocksParent)
             .and_then(|node| self.node_rect(node));
-        let covers = match (layer.policy, scrim.or(blocked)) {
-            (LayerPolicy::BlocksAll, Some(scrim)) => vec![scrim.union(content)],
+        let covers = match (layer.kind, scrim.or(blocked)) {
+            (LayerKind::BlocksAll, Some(scrim)) => vec![scrim.union(content)],
             (_, Some(scrim)) => vec![scrim, content],
             (_, None) => vec![content],
         };
@@ -882,7 +907,7 @@ impl Document {
     pub fn floating_rects(&self, window: WindowId) -> Vec<Rect> {
         self.window_overlays(window)
             .iter()
-            .filter(|(_, layer)| layer.policy == LayerPolicy::Pass)
+            .filter(|(_, layer)| layer.kind == LayerKind::Pass)
             .filter_map(|(_, layer)| self.node_rect(layer.content?))
             .collect()
     }
@@ -945,7 +970,7 @@ impl Document {
             .enumerate()
             .skip(at + 1)
             .find_map(|(_, layer)| {
-                if layer.policy != LayerPolicy::BlocksParent {
+                if layer.kind != LayerKind::BlocksParent {
                     return None;
                 }
                 let blocked = layer.hangs_from?;

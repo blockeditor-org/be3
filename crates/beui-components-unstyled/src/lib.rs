@@ -76,6 +76,7 @@ pub use anchored::{
 };
 pub use back_slide::{BackSlide, SlideCurves};
 pub use banner::Banner;
+pub use layer_policy::LayerPolicy;
 pub use layer_stack::{
     LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, on_back, use_layer,
     use_window_layer,

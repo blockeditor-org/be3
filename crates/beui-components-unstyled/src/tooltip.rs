@@ -1,4 +1,4 @@
-use beui_view::types::LayerPolicy;
+use crate::layer_policy::LayerPolicy;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -203,7 +203,7 @@ pub fn Tooltip(
                     bounds
                     sheet=SheetWhen::Never
                     policy=LayerPolicy::Inert
-                    traps_focus=false
+                    contains_focus=false
                     open={shown}
                 >|handle: AnchoredHandle| {
                     content.call(TooltipHandle { label: label.clone(), shown: handle.shown })

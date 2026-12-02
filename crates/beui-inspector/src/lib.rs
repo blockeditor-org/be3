@@ -25,7 +25,6 @@ use beui_core::current::{with_document, with_reactive_scope};
 use beui_core::document::{Document, Tools, trim_bottom};
 use beui_core::screen_simulation::ScreenSimulation;
 use beui_dock::{DockKey, DockMode, DockingLayout};
-use beui_types::LayerPolicy;
 use beui_types::NodeId;
 use beui_types::PreferenceLayer;
 use beui_types::PreferenceSource;
@@ -633,7 +632,7 @@ impl Inspector {
         let layers = self.document.layers();
         layers.iter().skip(1).any(|layer| {
             layer.window.is_main()
-                && layer.policy != LayerPolicy::Inert
+                && layer.kind != beui_core::layer::LayerKind::Inert
                 && self
                     .document
                     .layer_covers(layer)

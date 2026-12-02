@@ -3,10 +3,11 @@
 //! dock is a drop site whose places are the slots of every band the bar may dock in, read from the
 //! bars' laid-out rects, and, away from them, wherever it floats: `closest(band slots, sticky)
 //! .when_far(float).thrown()`. The bands draw the chosen place from the site's `over`, the bars
-//! beside it springing aside, and the carried bar is drawn in its own `LayerPolicy::Inert` layer
+//! beside it springing aside, and the carried bar is drawn in its own layer that takes no input
 //! at the bars' level. Each run of floating dock bars is its own layer at `LayerLevel::Raised`:
 //! floating dock windows pass under it, menus and modals over it.
 
+use beui_view::types::InertBelow;
 use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,9 +22,7 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::input::PointerId;
 use beui_view::types::window::{WindowId, WindowPlacement, WindowReport};
-use beui_view::types::{
-    AboveEmbeds, Align, Align2, Color, Direction, LayerLevel, LayerPolicy, Placement, PointerPress,
-};
+use beui_view::types::{AboveEmbeds, Align, Align2, Color, Direction, LayerLevel, Placement, PointerPress};
 use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2, vec2};
 use beui_view::window::{Window, WindowHandle};
 
@@ -1475,9 +1474,9 @@ fn DockBarOverlay(dock: State, edge: DockEdge, align: DockAlign, ends: Signal<[f
             @node_ref=&layer
             anchor={anchor}
             placement={Placement::Over(0)}
-            policy=LayerPolicy::Pass
+            inert_below=InertBelow::Nothing
             level={level}
-            traps_focus=false
+            contains_focus=false
             open={open}
         >
             <Frame align=Align2::START>
@@ -1806,9 +1805,11 @@ pub(super) fn DockBarLifted(dock: State) -> NodeId {
             @node_ref=&layer
             anchor={anchor}
             placement={Placement::Over(0)}
-            policy=LayerPolicy::Inert
+            takes_input=false
+
+            inert_below=InertBelow::Nothing
             level={create_memo(move || dock.bar_level())}
-            traps_focus=false
+            contains_focus=false
             open={open}
         >
             <Frame align=Align2::START>{held}</Frame>

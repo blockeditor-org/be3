@@ -18,7 +18,7 @@ fn a_beak_follows_its_pointer_frame_when_the_panel_changes_size() {
                     anchor={OverlayAnchor::Node(button)}
                     placement={Placement::BELOW_CENTER.gap(10).margin(8)}
                     policy=LayerPolicy::Pass
-                    traps_focus=false
+                    contains_focus=false
                     pointer={pointer}
                     beak=10.0
                     open=true

@@ -1385,7 +1385,7 @@ fn PlacementSet() -> NodeId {
                     anchor={marked}
                     placement=Placement::At
                     policy=LayerPolicy::Inert
-                    traps_focus=false
+                    contains_focus=false
                     dismissable=false
                     open={corner}
                     on_dismiss={|_: Dismiss| {}}
@@ -1404,7 +1404,7 @@ fn PlacementSet() -> NodeId {
                         anchor=marker
                         placement={near_corner[index].0}
                         policy=LayerPolicy::Inert
-                        traps_focus=false
+                        contains_focus=false
                         dismissable=false
                         open={corner}
                         on_dismiss={|_: Dismiss| {}}
@@ -1426,7 +1426,7 @@ fn PlacementSet() -> NodeId {
                         anchor=anchor
                         placement={PLACEMENTS[index].0.gap(4)}
                         policy=LayerPolicy::Inert
-                        traps_focus=false
+                        contains_focus=false
                         dismissable=false
                         open={open}
                         on_dismiss={|_: Dismiss| {}}

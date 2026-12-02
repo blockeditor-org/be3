@@ -1,4 +1,5 @@
-use beui::{LayerPolicy, OverlayAnchor, Placement};
+use beui::InertBelow;
+use beui::{OverlayAnchor, Placement};
 
 use super::*;
 
@@ -19,7 +20,9 @@ fn an_overlay_brings_only_what_it_draws_not_the_views_clear_color() {
                             vec2(160.0, 100.0),
                         ))}
                         placement=Placement::InsideBottom
-                        policy=LayerPolicy::Inert
+                        takes_input=false
+
+                        inert_below=InertBelow::Nothing
                         open=true
                     >
                         <styled::Frame

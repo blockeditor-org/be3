@@ -86,7 +86,7 @@ pub(crate) fn ChildPopover(
             anchor={OverlayAnchor::Point(Pos2::ZERO)}
             placement=Placement::At
             policy=LayerPolicy::Inert
-            traps_focus=false
+            contains_focus=false
             dismissable=false
             shown_in={window}
             open=true
