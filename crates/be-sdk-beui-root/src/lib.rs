@@ -615,20 +615,12 @@ impl OwnRenderer {
             },
             None => whole,
         };
-        let landed = shift.map(|shift| {
+        let landed = shift.and_then(|shift| {
             let mut encoder =
                 device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            renderer.shift(device, &mut encoder, &texture, shift, scale);
+            let landed = renderer.shift(device, &mut encoder, &texture, shift, scale);
             queue.submit([encoder.finish()]);
-            let to = shift.to().intersect(frame);
-            let [left, top] = [(to.min.x * scale).floor(), (to.min.y * scale).floor()];
-            let [right, bottom] = [(to.max.x * scale).ceil(), (to.max.y * scale).ceil()];
-            [
-                left.max(0.0) as u32,
-                top.max(0.0) as u32,
-                (right - left).max(0.0) as u32,
-                (bottom - top).max(0.0) as u32,
-            ]
+            landed
         });
         renderer.draw_onto(
             device,

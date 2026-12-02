@@ -69,7 +69,14 @@ pub(crate) fn note(
     let painter = &mut surface.painter;
     let moved = painter.look.as_ref() != Some(&look);
     painter.look = Some(look);
-    let damage = match (output.moved(), output.damaged()) {
+    // The view is erased under its overlays (`erased_under`), which a copy would carry.
+    let shift = output.moved().filter(|shift| {
+        let area = shift.from.union(shift.to());
+        !overlays
+            .iter()
+            .any(|overlay| overlay.translate(-by).intersects(area))
+    });
+    let damage = match (shift, output.damaged()) {
         _ if moved => Some(Damage::Everything),
         // A scroll is copied on the texture, and only the rest painted.
         (Some(shift), _) if !output.damage.is_empty() => Some(Damage::Moved {
@@ -87,6 +94,30 @@ pub(crate) fn note(
     }
 }
 
+/// What painting `damage` on a target of `size` pixels at `scale` does: the region it paints
+/// (everything when none) and the move it copies first. Nothing when neither reaches the target: a
+/// scroll whose exposed strip is past the view's edge still copies what stays in it.
+pub(crate) fn planned(
+    damage: Damage,
+    size: (u32, u32),
+    scale: f32,
+) -> Option<(Option<Region>, Option<Moved>)> {
+    let frame = Rect::from_min_size(
+        beui_types::Pos2::ZERO,
+        vec2(size.0 as f32, size.1 as f32) / scale,
+    );
+    let (region, shift) = match damage {
+        Damage::Everything => return Some((None, None)),
+        Damage::Region(region) => (region.clipped(frame), None),
+        Damage::Moved { region, from, by } => {
+            let shift = Moved { from, by };
+            let lands = beui_renderer_wgpu::shift_on(size, Vec2::ZERO, None, shift, scale);
+            (region.clipped(frame), lands.map(|_| shift))
+        }
+    };
+    (!region.is_empty() || shift.is_some()).then_some((Some(region), shift))
+}
+
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn paint(
     painter: &mut Painter,
@@ -97,6 +128,7 @@ pub(crate) fn paint(
 ) -> Option<Vec<SurfaceRect>> {
     let output = painter.output.as_ref()?;
     let scale = output.pixels_per_point;
+    let (region, shift) = planned(damage, (width, height), scale)?;
     let screen = vec2(width as f32, height as f32);
     let frame = Rect::from_min_size(Pos2::ZERO, screen / scale);
     let background = painter
@@ -106,28 +138,10 @@ pub(crate) fn paint(
         region: Region::from(frame),
         background,
     };
-    let (repaint, shift) = match damage {
-        Damage::Everything => (whole, None),
-        Damage::Region(region) => (
-            Repaint::Region {
-                region: region.clipped(frame),
-                background,
-            },
-            None,
-        ),
-        Damage::Moved { region, from, by } => (
-            Repaint::Region {
-                region: region.clipped(frame),
-                background,
-            },
-            Some(Moved { from, by }),
-        ),
+    let repaint = match region {
+        Some(region) => Repaint::Region { region, background },
+        None => whole,
     };
-    if let Repaint::Region { region, .. } = repaint
-        && region.is_empty()
-    {
-        return None;
-    }
     let resources =
         beui_renderer_wgpu::Resources::shared(&gpu.device, gpu.format, &watched(&gpu.device));
     if painter
@@ -142,21 +156,18 @@ pub(crate) fn paint(
         .get_or_insert_with(|| beui_renderer_wgpu::Renderer::new(&resources));
     // What the scroll moved, copied on the texture that holds the frame before
     // (`Surface::repaint` keeps a move only for it), with where it landed changed too.
-    let landed = shift.map(|shift| {
+    let landed = shift.and_then(|shift| {
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        renderer.shift(&gpu.device, &mut encoder, target.buffer, shift, scale);
+        let landed = renderer.shift(&gpu.device, &mut encoder, target.buffer, shift, scale);
         gpu.queue.submit([encoder.finish()]);
-        let to = shift.to().intersect(frame);
-        let [left, top] = [(to.min.x * scale).floor(), (to.min.y * scale).floor()];
-        let [right, bottom] = [(to.max.x * scale).ceil(), (to.max.y * scale).ceil()];
-        SurfaceRect {
-            x: left.max(0.0) as u32,
-            y: top.max(0.0) as u32,
-            width: (right - left).max(0.0) as u32,
-            height: (bottom - top).max(0.0) as u32,
-        }
+        landed.map(|[x, y, width, height]| SurfaceRect {
+            x,
+            y,
+            width,
+            height,
+        })
     });
     renderer.draw_onto(
         &gpu.device,

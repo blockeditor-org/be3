@@ -718,6 +718,57 @@ fn pixels(rect: Rect, factor: f32, origin: [f32; 2]) -> [f32; 4] {
     ]
 }
 
+/// What a shift copies on a target: the pixels it takes and where they land, each
+/// `[x, y, width, height]` and the same size.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Shift {
+    pub from: [u32; 4],
+    pub to: [u32; 4],
+}
+
+/// What `Renderer::shift` copies of `moved` on a target of `size` pixels, for a renderer drawing
+/// at `origin` within `bounds`: the part that stays on the target (and in its bounds) both before
+/// and after the move, by `moved.by` rounded to whole pixels. Nothing when no such part is left.
+pub fn shift_on(
+    size: (u32, u32),
+    origin: Vec2,
+    bounds: Option<[u32; 4]>,
+    moved: Moved,
+    pixels_per_point: f32,
+) -> Option<Shift> {
+    let whole = [0.0, 0.0, size.0 as f32, size.1 as f32];
+    let by = [
+        (moved.by.x * pixels_per_point).round(),
+        (moved.by.y * pixels_per_point).round(),
+    ];
+    let mut from = overlap(
+        translated(
+            pixels(moved.from, pixels_per_point, [0.0; 2]),
+            [-origin.x, -origin.y],
+        ),
+        whole,
+    );
+    from = overlap(from, translated(whole, [-by[0], -by[1]]));
+    if let Some([left, top, width, height]) = bounds {
+        let bounds = [
+            left as f32,
+            top as f32,
+            (left + width) as f32,
+            (top + height) as f32,
+        ];
+        from = overlap(overlap(from, bounds), translated(bounds, [-by[0], -by[1]]));
+    }
+    let [left, top, right, bottom] = from;
+    if left >= right || top >= bottom {
+        return None;
+    }
+    let [width, height] = [(right - left) as u32, (bottom - top) as u32];
+    Some(Shift {
+        from: [left as u32, top as u32, width, height],
+        to: [(left + by[0]) as u32, (top + by[1]) as u32, width, height],
+    })
+}
+
 fn overlap(left: [f32; 4], right: [f32; 4]) -> [f32; 4] {
     [
         left[0].max(right[0]),
@@ -837,6 +888,9 @@ impl Renderer {
         self.held = std::mem::take(&mut self.using);
     }
 
+    /// Copies what `moved` moved on `texture`, which holds the frame before, and returns where
+    /// it landed in the texture's pixels (`[x, y, width, height]`), which changed: nothing when
+    /// none of it is on the texture.
     pub fn shift(
         &mut self,
         device: &wgpu::Device,
@@ -844,37 +898,18 @@ impl Renderer {
         texture: &wgpu::Texture,
         moved: Moved,
         pixels_per_point: f32,
-    ) {
+    ) -> Option<[u32; 4]> {
         let size = texture.size();
-        let whole = [0.0, 0.0, size.width as f32, size.height as f32];
-        let by = [
-            (moved.by.x * pixels_per_point).round(),
-            (moved.by.y * pixels_per_point).round(),
-        ];
-        let mut from = overlap(
-            translated(
-                pixels(moved.from, pixels_per_point, [0.0; 2]),
-                [-self.origin.x, -self.origin.y],
-            ),
-            whole,
-        );
-        from = overlap(from, translated(whole, [-by[0], -by[1]]));
-        if let Some([left, top, width, height]) = self.bounds {
-            let bounds = [
-                left as f32,
-                top as f32,
-                (left + width) as f32,
-                (top + height) as f32,
-            ];
-            from = overlap(overlap(from, bounds), translated(bounds, [-by[0], -by[1]]));
-        }
-        let [left, top, right, bottom] = from;
-        if left >= right || top >= bottom {
-            return;
-        }
+        let Shift { from, to } = shift_on(
+            (size.width, size.height),
+            self.origin,
+            self.bounds,
+            moved,
+            pixels_per_point,
+        )?;
         let extent = wgpu::Extent3d {
-            width: (right - left) as u32,
-            height: (bottom - top) as u32,
+            width: from[2],
+            height: from[3],
             depth_or_array_layers: 1,
         };
         let scratch = match &self.scratch {
@@ -908,13 +943,11 @@ impl Renderer {
             .iter()
             .flat_map(|composition| composition.roots());
         for texture in std::iter::once(texture).chain(roots) {
-            encoder.copy_texture_to_texture(at(texture, left, top), at(scratch, 0.0, 0.0), extent);
-            encoder.copy_texture_to_texture(
-                at(scratch, 0.0, 0.0),
-                at(texture, left + by[0], top + by[1]),
-                extent,
-            );
+            let (from, to) = (from.map(|value| value as f32), to.map(|value| value as f32));
+            encoder.copy_texture_to_texture(at(texture, from[0], from[1]), at(scratch, 0.0, 0.0), extent);
+            encoder.copy_texture_to_texture(at(scratch, 0.0, 0.0), at(texture, to[0], to[1]), extent);
         }
+        Some(to)
     }
 
     pub fn id(&self) -> u64 {
