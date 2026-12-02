@@ -2004,7 +2004,9 @@ impl input::Guest for Root {
         };
         let acted = self.embedding.borrow_mut().act(window, request.into());
         match acted {
-            be_sdk_root::Acted::Own(surface, request) => {
+            be_sdk_root::Acted::Own(surface, request, told) => {
+                self.heard(&told);
+                self.follow_focus();
                 let mut request = Some(request);
                 self.each_surface(&mut |own| {
                     if own.id() == surface

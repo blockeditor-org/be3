@@ -175,13 +175,12 @@ struct FilesOver {
     over: Option<(Over, ViewPos2)>,
 }
 
-/// What a window's input did (`Embedding::input`).
 /// Where an assistive technology's action went (`Embedding::act`).
 #[derive(Debug)]
 pub enum Acted {
     /// To a node of the root's own surface `surface`, in that surface's own ids, which the root
-    /// does there.
-    Own(u32, be_sdk_api::accesskit::ActionRequest),
+    /// does there: what the layers the keyboard left and went to hear if it moved.
+    Own(u32, be_sdk_api::accesskit::ActionRequest, Vec<Delivery>),
     /// To an app's view, which the app heard: what the layers the keyboard left and went to hear
     /// if it moved.
     App(Vec<Delivery>),
@@ -189,6 +188,7 @@ pub enum Acted {
     Nothing,
 }
 
+/// What a window's input did (`Embedding::input`).
 #[derive(Debug, Default)]
 pub struct Routed {
     /// What the root's own surfaces hear of it.
@@ -1178,16 +1178,30 @@ impl Embedding {
 
     /// Does an assistive technology's action (`be3:root`'s `input.act`) on the node of the tree
     /// `describe` gave for `window` that `request` targets, where that node is: on an app's
-    /// screen, which takes the keyboard first for an action that focuses, as be-host gives an
-    /// app's view the keyboard for one (`description`'s `request_focus`), or on a surface of
-    /// the root's own, which its caller hands it (`Acted::Own`). Nothing for a node the tree
-    /// no longer holds.
+    /// screen, or on a surface of the root's own, which its caller hands it (`Acted::Own`).
+    /// Either takes the keyboard first for an action that focuses, as be-host gives an app's
+    /// view the keyboard for one (`description`'s `request_focus`), if its layer takes the
+    /// keyboard as a press on it would (`LayerInput::focuses`). Nothing for a node the tree no
+    /// longer holds.
     pub fn act(
         &mut self,
         window: Option<u64>,
         mut request: be_sdk_api::accesskit::ActionRequest,
     ) -> Acted {
         use be_sdk_api::accesskit::Action;
+        let focuses = matches!(
+            request.action,
+            Action::Focus | Action::Click | Action::SetValue | Action::ReplaceSelectedText
+        );
+        // The keyboard into `layer` for an action that focuses, before the action is done, as
+        // under be-host: what the layers it left and went to hear.
+        let take_keyboard = |embedding: &mut Self, layer: &Layer| {
+            let held = embedding.focused(window).map(|held| held.id);
+            match focuses && layer.input.focuses && held != Some(layer.id) {
+                true => embedding.focus(window, Some(layer.id)),
+                false => Vec::new(),
+            }
+        };
         let layers: Vec<Layer> = self
             .windows
             .layers(window)
@@ -1204,7 +1218,8 @@ impl Embedding {
                         .and_then(|(_, graft)| graft.app_node(request.target_node));
                     if let Some(node) = node {
                         request.target_node = node;
-                        return Acted::Own(surface, request);
+                        let told = take_keyboard(self, &layer);
+                        return Acted::Own(surface, request, told);
                     }
                 }
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
@@ -1221,16 +1236,7 @@ impl Embedding {
                         continue;
                     };
                     request.target_node = node;
-                    // Its view takes the keyboard before it hears the action, as under be-host.
-                    let focuses = matches!(
-                        request.action,
-                        Action::Focus | Action::Click | Action::SetValue | Action::ReplaceSelectedText
-                    );
-                    let held = self.focused(window).map(|held| held.id);
-                    let told = match focuses && held != Some(layer.id) {
-                        true => self.focus(window, Some(layer.id)),
-                        false => Vec::new(),
-                    };
+                    let told = take_keyboard(self, &layer);
                     app.node_action(screen, request);
                     return Acted::App(told);
                 }

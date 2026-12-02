@@ -539,7 +539,9 @@ impl RootShell {
             // The window's tree holds the root's as its last frame described it meanwhile: beui
             // drops a document no frame publishes, and the next answer would resend the whole tree.
             let acts = publish_tree(&mut self.tree, context, area, None);
-            take_acts(&mut self.input, context, acts);
+            // Handed over with the frame after the one still being drawn, whose answer wakes the
+            // host: no frame is asked for meanwhile.
+            self.input.extend(acts.into_iter().map(Taken::Act));
             // The frame its last answer wanted is this one, still being drawn: its answer wakes
             // the host, so the host asks for no other meanwhile, or it would draw every frame
             // while the root waits on its children.

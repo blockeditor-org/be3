@@ -1043,7 +1043,9 @@ impl input::Guest for Root {
         Box::pin(async {})
     }
     /// An assistive technology's action on a node of its tree, done on the app's view showing
-    /// it (`Embedding::act`); its own surface's strip takes none.
+    /// it (`Embedding::act`). One on its own surface's strip (`Acted::Own`) is dropped: the
+    /// strip takes no action, and the keyboard it would move there is left where it is, so it
+    /// follows nothing (`follow_focus`).
     fn act(&self, window: Option<u64>, request: Vec<u8>) -> LocalFuture<()> {
         if let Some(request) =
             be_wasm_ops::decode::<be_sdk_api::accessibility::ActionRequest>(&request)
