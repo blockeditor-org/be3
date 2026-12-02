@@ -11,7 +11,9 @@ fn revision_history_previews_a_file_on_a_phone() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListRevisions { reply, block, .. } if block == opened.into_bytes() => Some(reply),
+            HostCall::ListRevisions { reply, block, .. } if block == opened.into_bytes() => {
+                Some(reply)
+            }
             _ => None,
         })
         .unwrap();

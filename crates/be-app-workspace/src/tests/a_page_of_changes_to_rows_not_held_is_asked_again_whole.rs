@@ -72,8 +72,14 @@ fn a_page_of_changes_to_rows_not_held_is_asked_again_whole() {
     fixture.settle();
     let (request, since) = listing(&mut fixture, second).expect("the page is asked again");
     assert_eq!(since, None, "asked again whole");
-    assert!(row(&fixture, 1).is_some(), "the rows held stay until the whole page lands");
-    assert!(row(&fixture, 2).is_none(), "the page of changes was not laid over them");
+    assert!(
+        row(&fixture, 1).is_some(),
+        "the rows held stay until the whole page lands"
+    );
+    assert!(
+        row(&fixture, 2).is_none(),
+        "the page of changes was not laid over them"
+    );
 
     fixture.test.answer(
         request,

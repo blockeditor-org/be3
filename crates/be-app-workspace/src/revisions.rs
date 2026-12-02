@@ -22,7 +22,9 @@ struct Selected {
 type Listed = Option<(Uuid, Option<u64>, RevisionsPage)>;
 
 /// The order the host lists revisions in: newest first, then the current one, then by commit.
-fn listed_order(revision: &Revision) -> (std::cmp::Reverse<i64>, bool, std::cmp::Reverse<[u8; 32]>) {
+fn listed_order(
+    revision: &Revision,
+) -> (std::cmp::Reverse<i64>, bool, std::cmp::Reverse<[u8; 32]>) {
     (
         std::cmp::Reverse(revision.time),
         !revision.current,
@@ -117,7 +119,9 @@ impl RevisionHistory {
                                     .iter()
                                     .map(|revision| (revision.commit, revision)),
                             );
-                        } else if since.is_some() && taken.get() == since.map(|since| (*block, since)) {
+                        } else if since.is_some()
+                            && taken.get() == since.map(|since| (*block, since))
+                        {
                             for commit in &page.removed {
                                 rows.remove(commit);
                             }
@@ -290,7 +294,11 @@ impl RevisionHistory {
 const REVISION_ROW: f32 = 40.0;
 
 /// Empties `rows`: no block's revisions are shown.
-fn clear(rows: KeyedStore<[u8; 32], Revision>, shown: Signal<Option<Uuid>>, state: Stored<Requests>) {
+fn clear(
+    rows: KeyedStore<[u8; 32], Revision>,
+    shown: Signal<Option<Uuid>>,
+    state: Stored<Requests>,
+) {
     rows.reconcile_owned(std::iter::empty());
     state.value().taken.set(None);
     shown.set(None);

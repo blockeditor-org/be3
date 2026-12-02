@@ -50,7 +50,13 @@ fn revisions_listed_again_are_sent_only_what_changed() {
     );
 
     let stale = listed.page(block, Some(first.sequence), vec![revision(3, 30, true)]);
-    assert!(stale.whole, "asked after a page not the last, the list is sent whole");
+    assert!(
+        stale.whole,
+        "asked after a page not the last, the list is sent whole"
+    );
     let other = listed.page(uuid::Uuid::from_u128(2), Some(stale.sequence), Vec::new());
-    assert!(other.whole, "another block's sequence names no page of this one");
+    assert!(
+        other.whole,
+        "another block's sequence names no page of this one"
+    );
 }

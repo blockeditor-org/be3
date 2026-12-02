@@ -137,7 +137,10 @@ impl ListedRevisions {
     /// The page to send for `block`'s revisions `now`: what changed since `since` where that is
     /// the last page sent, else all of them. `now` is kept as the page sent.
     pub fn page(&self, block: Uuid, since: Option<u64>, now: Vec<Revision>) -> RevisionsPage {
-        let mut listed = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut listed = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let sequence = NEXT_PAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let sent = &mut listed.sent;
         let last = sent.remove(&block);

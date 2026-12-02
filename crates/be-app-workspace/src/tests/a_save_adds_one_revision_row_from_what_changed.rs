@@ -74,7 +74,11 @@ fn a_save_adds_one_revision_row_from_what_changed() {
 
     saved(&mut fixture, opened, 3);
     let (request, since) = listing(&mut fixture, opened).expect("a save lists the history again");
-    assert_eq!(since, Some(7), "listed again, it asks after the page it holds");
+    assert_eq!(
+        since,
+        Some(7),
+        "listed again, it asks after the page it holds"
+    );
     fixture.test.answer(
         request,
         Ok(RevisionsPage {
@@ -85,8 +89,16 @@ fn a_save_adds_one_revision_row_from_what_changed() {
         }),
     );
     fixture.settle();
-    assert_eq!(row(&fixture, 1), Some(kept), "an unchanged row stays the node it was");
-    assert_eq!(row(&fixture, 2), Some(before), "a relabelled row stays the node it was");
+    assert_eq!(
+        row(&fixture, 1),
+        Some(kept),
+        "an unchanged row stays the node it was"
+    );
+    assert_eq!(
+        row(&fixture, 2),
+        Some(before),
+        "a relabelled row stays the node it was"
+    );
     let says = |commit, words| {
         let document = fixture.test.document();
         let node = row(&fixture, commit).expect("each revision is listed");
@@ -94,7 +106,15 @@ fn a_save_adds_one_revision_row_from_what_changed() {
     };
     assert!(says(3, "· Current"), "the new revision is current");
     assert!(!says(2, "·") && !says(1, "·"), "the others are not");
-    let top = |commit| fixture.test.document().node_rect(row(&fixture, commit).unwrap()).unwrap().min.y;
+    let top = |commit| {
+        fixture
+            .test
+            .document()
+            .node_rect(row(&fixture, commit).unwrap())
+            .unwrap()
+            .min
+            .y
+    };
     assert!(top(3) < top(2) && top(2) < top(1), "newest first");
 
     saved(&mut fixture, opened, 4);
