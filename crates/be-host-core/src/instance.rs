@@ -17,7 +17,8 @@ pub struct InstanceCore {
     stack: StackState,
     secrets: Secrets,
     client: Uuid,
-    /// The pages the stack's state asked to open, until the instance takes them (`pages`).
+    /// The browser sign-in pages the stack's state asked to open, until the instance takes them
+    /// (`sign-in-pages`).
     pages: Vec<String>,
 }
 
@@ -96,20 +97,11 @@ impl Core for InstanceCore {
         Ok(self.client)
     }
 
-    fn pages(&mut self) -> Vec<String> {
+    fn sign_in_pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
     }
 
     fn dismiss_notice(&mut self, id: u64) {
-        if let Some(account) = be_host_base::notices::dismiss(id) {
-            let dismissing = be_host_stack::accounts::dismiss_account_notice(
-                self.stack.server_url.clone(),
-                self.stack.account.token.clone(),
-                account,
-            );
-            be_host_base::platform::spawn_request(async move {
-                let _ = dismissing.await;
-            });
-        }
+        self.stack.dismiss_notice(id);
     }
 }

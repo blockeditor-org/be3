@@ -98,9 +98,10 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
         "a press beside the toasts reaches the strip of text under them"
     );
     assert_eq!(under(width as f32 - 40.0, 40.0), Some(TOAST_LAYER));
-    // The first toast, the failure, is at the top right, its action under its message, where
-    // the accepted painting shows it.
-    let copy = pos2(width as f32 - 84.0, 72.0);
+    // The first toast, the failure, is at the top right, where the accepted painting shows it:
+    // its close button at its top right, its action under its message, at the right.
+    let close = pos2(width as f32 - 40.0, 36.0);
+    let action = pos2(width as f32 - 52.0, 72.0);
 
     // What beui drew: the failure as an alert with its action, the refusal under it.
     let painting = own_paintings(&mut root, SETTLED + 1)
@@ -117,49 +118,32 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
         "nothing answered the notices yet"
     );
 
-    // Pressed through the root's router: the failure's action, which the root does with its
-    // own host and which ends the failure.
+    // Pressed through the root's router: the failure's Copy report, which the root does with
+    // its own host and which ends the failure.
     let mut time = SETTLED + 2;
-    let mut press = |root: &mut Root, at| {
-        root.input(
-            None,
-            encode(&[
-                Input::PointerMoved(at).into(),
-                Input::PointerButton {
-                    pos: at,
-                    button: PointerButton::Primary,
-                    pressed: true,
-                }
-                .into(),
-                Input::PointerButton {
-                    pos: at,
-                    button: PointerButton::Primary,
-                    pressed: false,
-                }
-                .into(),
-            ]),
-        )
-        .expect("the root takes input");
-        (0..5)
-            .flat_map(|_| {
-                time += FRAME;
-                draw(root, time);
-                root.take_dismissed_notices()
-            })
-            .collect::<Vec<_>>()
-    };
     assert_eq!(
-        press(&mut root, copy),
+        press(&mut root, &mut time, action),
         vec![1],
         "pressing the failure's action ends it"
     );
+    let copies = root.take_copies();
+    let [copy] = copies.as_slice() else {
+        panic!("the root copied once, got {copies:?}");
+    };
+    let copied: Vec<_> = copy
+        .iter()
+        .map(|item| {
+            be_sdk_api::ops::decode::<be_lib_ui_types::ClipItem>(item)
+                .and_then(|item| item.as_text())
+        })
+        .collect();
     assert_eq!(
-        root.take_copies().len(),
-        1,
-        "and the root copied its report with its host's clipboard"
+        copied,
+        vec![Some("the disk is full".to_owned())],
+        "it copied the report with its host's clipboard"
     );
 
-    // The refusal goes when its time is up, which the root tells its host; the failure stays
+    // The refusal goes when its time is up, which the root tells its host; a failure stays
     // until the person answers it.
     let answers: Vec<_> = (0..10)
         .flat_map(|step| {
@@ -170,8 +154,86 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
     assert_eq!(
         answers,
         vec![2],
-        "the refusal is dismissed once its time is up, and the failure is not"
+        "the refusal is dismissed once its time is up"
     );
+
+    // A notice with a link offers Open, which the root opens with its host's `open-page` and
+    // which ends it.
+    let mut time = PAST_ITS_TIME + 10 * FRAME;
+    let link = "https://example.com/release".to_owned();
+    root.show_notices(vec![Notice {
+        id: 3,
+        message: "A new version of the app is ready.".to_owned(),
+        failure: true,
+        report: None,
+        link: Some(link.clone()),
+    }]);
+    settle(&mut root, &mut time);
+    assert_eq!(
+        press(&mut root, &mut time, action),
+        vec![3],
+        "pressing Open ends the notice"
+    );
+    assert_eq!(
+        root.take_pages(),
+        vec![(link, false)],
+        "and opens its link with the host"
+    );
+
+    // A failure's close button dismisses it.
+    root.show_notices(vec![Notice {
+        id: 4,
+        message: "This device could not save the draft.".to_owned(),
+        failure: true,
+        report: None,
+        link: None,
+    }]);
+    settle(&mut root, &mut time);
+    assert_eq!(
+        press(&mut root, &mut time, close),
+        vec![4],
+        "pressing its close button dismisses it"
+    );
+    assert!(root.take_copies().is_empty() && root.take_pages().is_empty());
+}
+
+/// Presses `at` through the root's router, then draws a few frames on from `*time`, answering
+/// the notices it dismissed meanwhile.
+fn press(root: &mut Root, time: &mut u64, at: be_lib_geometry::Pos2) -> Vec<u64> {
+    root.input(
+        None,
+        encode(&[
+            Input::PointerMoved(at).into(),
+            Input::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: true,
+            }
+            .into(),
+            Input::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: false,
+            }
+            .into(),
+        ]),
+    )
+    .expect("the root takes input");
+    (0..5)
+        .flat_map(|_| {
+            *time += FRAME;
+            draw(root, *time);
+            root.take_dismissed_notices()
+        })
+        .collect()
+}
+
+/// Draws frames from `*time` until the toasts shown slid in and rest.
+fn settle(root: &mut Root, time: &mut u64) {
+    for _ in 0..12 {
+        *time += FRAME;
+        draw(root, *time);
+    }
 }
 
 /// Draws a frame for the frame clock's `time`.

@@ -3114,7 +3114,7 @@ pub const OFFLINE_LEAVING: &str =
 pub const OFFLINE_PAIRING: &str =
     "You're offline. Adding a device needs a connection; try again once you're back online.";
 
-const NEEDS_CONNECTION: &str =
+pub(crate) const NEEDS_CONNECTION: &str =
     "This needs a connection to the server. Try again once be-host is back online.";
 
 fn refuse_offline(command: Command, shared: &Arc<Mutex<Shared>>) -> Option<Command> {

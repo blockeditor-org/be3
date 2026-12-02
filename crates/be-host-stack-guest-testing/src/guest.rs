@@ -58,7 +58,7 @@ impl be_host_stack::instance::Core for FakeCore {
         Ok(Uuid::nil())
     }
 
-    fn pages(&mut self) -> Vec<String> {
+    fn sign_in_pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
     }
 

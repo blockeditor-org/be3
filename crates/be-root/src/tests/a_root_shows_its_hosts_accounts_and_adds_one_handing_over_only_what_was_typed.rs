@@ -207,7 +207,7 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
     );
     let commands = asks(&mut root, &mut time, chord(Key::Enter, Modifiers::NONE));
     assert!(
-        matches!(commands.as_slice(), [Asked::Page(page)] if page == "https://example.com/auth"),
+        matches!(commands.as_slice(), [Asked::Page(page, true)] if page == "https://example.com/auth"),
         "Open browser opens the sign-in's page: {commands:?}"
     );
 

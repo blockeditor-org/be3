@@ -14,7 +14,8 @@
 //! It tells the app the fonts its host gave. Over everything it shows its host's notices
 //! (`be3:root`'s `host.notices`) as toasts, drawn with beui on `TOAST_SURFACE` at the window's
 //! top right and shown by `TOAST_LAYER` while any show, hit only where they are and never
-//! taking the focus; what the person answers it tells its host (`answer-notice`).
+//! taking the focus: it copies a notice's report and opens its link with its host (`host.copy`,
+//! `host.open-page`) and tells its host a notice is gone (`dismiss-notice`).
 //! F2 (`OPENS_DIALOG`), which the root always intercepts, opens a dialog of its own: a scrim
 //! (`SCRIM_LAYER`, its own surface filled with `SCRIM_COLOR`) over everything but its toasts,
 //! hit nowhere and capturing presses for the root's own layer, and over it the dialog

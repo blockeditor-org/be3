@@ -671,7 +671,7 @@ fn answer(notices: Signal<Vec<Notice>>, id: u64, action: Option<String>) {
         }
         (Some(OPEN_LINK), _, Some(link)) => {
             be_wasm_ops::guest::spawn(async move {
-                let _ = host::open_page(link).await;
+                let _ = host::open_page(link, false).await;
             });
         }
         // An action the notice does not offer changes nothing.

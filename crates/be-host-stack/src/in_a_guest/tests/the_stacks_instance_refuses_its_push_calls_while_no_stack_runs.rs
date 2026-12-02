@@ -3,7 +3,7 @@ use be_wasm_stack_api::{PushEndpoint, PushService, embed::exports::stack};
 use super::*;
 
 /// The stack's push calls answer through the instance: with no stack running each is refused
-/// at once, why given, and a push that does not decode opens no notification.
+/// at once, why given, and a push opens no notification; nor does one that does not decode.
 #[test]
 fn the_stacks_instance_refuses_its_push_calls_while_no_stack_runs() {
     let directory = std::env::temp_dir().join(format!(
@@ -32,8 +32,16 @@ fn the_stacks_instance_refuses_its_push_calls_while_no_stack_runs() {
         "https://push.example.com/endpoint".to_owned(),
     );
     assert_eq!(served.answer(unregistered), Err(refused()));
+    let push = be_block_protocol::PushMessage {
+        organization: uuid::Uuid::new_v4(),
+        block: uuid::Uuid::new_v4(),
+        sender: uuid::Uuid::new_v4(),
+        sealed: vec![1; 64],
+    };
+    let opened = stack::open_push(&mut served.connection, push.encode(), 0);
+    assert_eq!(served.answer(opened), None, "no stack runs to open it");
     let opened = stack::open_push(&mut served.connection, b"not a push".to_vec(), 0);
-    assert_eq!(served.answer(opened), None);
+    assert_eq!(served.answer(opened), None, "a push too short to decode");
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);
 }

@@ -71,8 +71,9 @@ pub trait Core {
     fn step(&mut self, answer: &mut Answer<'_>);
     /// This device's id among its account's devices, which an editor opens with.
     fn client(&self) -> Result<Uuid, String>;
-    /// The pages it asked to open since this was last called, oldest first (`pages`).
-    fn pages(&mut self) -> Vec<String>;
+    /// The browser sign-in pages it asked to open since this was last called, oldest first
+    /// (`sign-in-pages`).
+    fn sign_in_pages(&mut self) -> Vec<String>;
     /// Lets go of the notice `id` (`dismiss-notice`): an account's notice from the server it
     /// dismisses there too.
     fn dismiss_notice(&mut self, id: u64);
@@ -106,9 +107,9 @@ struct Served {
     relayed: RefCell<Vec<RelayedFrames>>,
     /// The `forwarded` calls waiting for some.
     forwarding: RefCell<Vec<oneshot::Sender<Vec<RelayedFrames>>>>,
-    /// The pages the core asked to open that no `pages` call took yet.
+    /// The pages the core asked to open that no `sign-in-pages` call took yet.
     pages: RefCell<Vec<String>>,
-    /// The `pages` calls waiting for some.
+    /// The `sign-in-pages` calls waiting for some.
     paging: RefCell<Vec<oneshot::Sender<Vec<String>>>>,
     /// Whether the person's changes are saved (`saving`).
     saving: Watch<SavingState>,
@@ -116,6 +117,8 @@ struct Served {
     core: Watch<CoreView>,
     /// The stack's notices (`notices`), be-host-base's in this guest.
     notices: Watch<ShownNotices>,
+    /// The generation of be-host-base's notices `notices` last counted.
+    notices_seen: std::cell::Cell<Option<u64>>,
     /// Opens the core.
     open_core: OpenCore,
     /// The core, once a call needed it.
@@ -235,6 +238,7 @@ impl Stack {
             saving: Watch::default(),
             core: Watch::default(),
             notices: Watch::default(),
+            notices_seen: std::cell::Cell::new(None),
             open_core,
             core_state: RefCell::default(),
             unread: RefCell::default(),
@@ -282,7 +286,7 @@ impl Stack {
                 handed |= waited;
                 waited
             });
-            self.0.pages.borrow_mut().extend(core.pages());
+            self.0.pages.borrow_mut().extend(core.sign_in_pages());
         }
         let paged = self.page();
         let saved = self.0.saving.count(saving_now());
@@ -296,7 +300,10 @@ impl Stack {
             (None, None) => None,
         };
         let shown = core.is_some_and(|core| self.0.core.count(core));
-        let noticed = self.0.notices.count(notices_now());
+        // Read again only once they changed.
+        let generation = be_host_base::notices::generation();
+        let noticed = self.0.notices_seen.replace(Some(generation)) != Some(generation)
+            && self.0.notices.count(notices_now());
         let asked = self.ask_editors();
         let relayed = self.relay();
         saved || shown || noticed || asked || relayed || handed || paged
@@ -355,7 +362,7 @@ impl Stack {
         answered
     }
 
-    /// Answers the `pages` calls waiting with the pages the core asked to open: the first still
+    /// Answers the `sign-in-pages` calls waiting with the pages the core asked to open: the first still
     /// waited for with all of them, as `relay` does. Whether it answered one.
     fn page(&self) -> bool {
         let mut held = self.0.pages.borrow_mut();
@@ -583,7 +590,7 @@ impl stack::Guest for Stack {
         })
     }
 
-    fn pages(&self) -> LocalFuture<Vec<String>> {
+    fn sign_in_pages(&self) -> LocalFuture<Vec<String>> {
         let held = std::mem::take(&mut *self.0.pages.borrow_mut());
         if !held.is_empty() {
             return Box::pin(async move { held });

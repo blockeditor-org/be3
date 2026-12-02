@@ -16,7 +16,7 @@ fn the_stacks_instance_hands_over_the_pages_its_core_asks_to_open() {
     std::fs::write(directory.join("fake-core"), b"").expect("the fake core is asked for");
     let mut served = Served::new(directory.clone());
 
-    let waiting = stack::pages(&mut served.connection);
+    let waiting = stack::sign_in_pages(&mut served.connection);
     let asked = stack::ask_core(&mut served.connection, CoreCommand::CheckSignIn);
     served.answer(asked);
     assert_eq!(

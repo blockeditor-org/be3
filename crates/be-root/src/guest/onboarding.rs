@@ -1076,7 +1076,7 @@ pub(super) fn AddAccountDialog(
                                 Some(signing_in.browser.as_ref()?.url.clone())
                             });
                             if let Some(page) = page {
-                                open_page(page);
+                                open_page(page, true);
                             }
                         }
                         false => submit(),

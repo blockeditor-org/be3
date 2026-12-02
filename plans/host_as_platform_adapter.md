@@ -1186,7 +1186,8 @@ Each step lands on its own.
          whose blocks go with it, so be-host's `removing_account` is the root's), `add-account`
          with a `new-account` (`local(name)`, or `server` with its address and the gateway
          token, a `password`: be-host's `SubmitAccount` and its `AccountForm`), and
-         `open-sign-in-page`, `check-sign-in` and `cancel-sign-in` (its `OpenLoginBrowser`,
+         `open-sign-in-page` (since 5f5a, the host's `open-page`), `check-sign-in` and
+         `cancel-sign-in` (its `OpenLoginBrowser`,
          `CheckLoginNow`, and `RetryAccount` and `CloseAddAccount`, which both drop the sign-in
          and its error). Whether the dialog is open and which step it is on are the root's
          (be-host's `add_account_open`, its generation and the form). The gateway token is a
@@ -3524,6 +3525,15 @@ Each step lands on its own.
        granted a directory of its own in the origin's storage. The host's worker moves
        `accounts.sqlite3` into that directory as native does, and under `?root=` opens the
        accounts no more.
+     - The root shows the stack's notices (`be3:stack`'s `notices`) beside the host's, and
+       routes `dismiss-notice` to whichever showed one. Both count their ids from
+       be-host-base's counter in their own process, so the same id can name one of each: the
+       root keeps the two sets apart (in its toasts and in what it dismisses), by numbering one
+       set past the other or by keying each by where it came from.
+     - The root relays the stack's `sign-in-pages` to `open-page` as sign-in pages. On the web a
+       page opens only within a press (the browser blocks a tab opened outside one): be-host's
+       `hear_stack` drops a sign-in page there today, the person pressing Open browser, while
+       the instance queues them, so the root drops them on the web too.
    - 5h. Smaller updates. Within the instance, the reader reads the worker's `Seen` on its own
      thread, so the postcard handover and its diff (`seen::publish`, `Handover`) go for the
      guest and only native be-host keeps them until step 7. Across to the root, `core-view` is

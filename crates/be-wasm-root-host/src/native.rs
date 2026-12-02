@@ -259,8 +259,9 @@ impl Root {
     }
 
     /// The pages the root asked to open since the last call (`host.open-page`), oldest first,
-    /// which the host opens with its own capability.
-    pub fn take_pages(&mut self) -> Vec<String> {
+    /// each with whether it is a browser sign-in's, which the host opens with its own
+    /// capability.
+    pub fn take_pages(&mut self) -> Vec<(String, bool)> {
         self.core.take_pages()
     }
 

@@ -1015,10 +1015,10 @@ interface stack {
     /// no stack running).
     open-push: async func(message: list<u8>, now: s64) -> option<shown-notification>;
 
-    /// The pages the stack asked to open since this was last answered (the browser sign-in's),
-    /// oldest first, which the root opens through its host's `open-page`: answered once there
-    /// are some.
-    pages: async func() -> list<string>;
+    /// The browser sign-in pages the stack asked to open since this was last answered, oldest
+    /// first, which the root opens through its host's `open-page` as sign-in pages: answered
+    /// once there are some.
+    sign-in-pages: async func() -> list<string>;
 
     /// The editors the stack opens in apps the root spawned, which `be3:root`'s host opens with
     /// the same calls until the root reaches the stack for them (plans/host_as_platform_adapter.md,
