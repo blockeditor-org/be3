@@ -30,7 +30,9 @@ fn seeded_input_keeps_the_demo_painting_settled_and_deterministic() {
     let reported = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         let (seed, run, frame) = AT.get();
-        eprintln!("in frame {frame} of seed {seed}'s run {run}");
+        if run > 0 {
+            eprintln!("in frame {frame} of seed {seed}'s run {run}");
+        }
         reported(panic);
     }));
     let (seeds, steps) = budget();
@@ -38,14 +40,22 @@ fn seeded_input_keeps_the_demo_painting_settled_and_deterministic() {
         let first = run(seed, 1, steps);
         let live = beui::reactive::live_values();
         let second = run(seed, 2, steps);
+        AT.set((seed, 0, 0));
         assert_eq!(
             beui::reactive::live_values(),
             live,
             "seed {seed} left reactive values alive after its document was dropped"
         );
         assert_eq!(first.len(), second.len(), "seed {seed} drew a different number of frames");
-        for (index, (first, second)) in first.iter().zip(&second).enumerate() {
-            if let Some(differs) = first.differs(second) {
+        for (index, (frame, second)) in first.iter().zip(&second).enumerate() {
+            // A window's id is unique in the process, so the second run's windows have other
+            // ids, and a page that shows one (an overlay's properties) draws other text there:
+            // its damage, and the next frame's where it is painted over, can differ too.
+            let ids_shown = [index.checked_sub(1), Some(index)]
+                .into_iter()
+                .flatten()
+                .any(|shown| first[shown].shapes.iter().any(|shape| window_id(shape).is_some()));
+            if let Some(differs) = frame.differs(second, ids_shown) {
                 panic!("seed {seed}'s frame {index} differs between two runs in {differs}");
             }
         }
@@ -103,7 +113,8 @@ struct Traced {
 
 impl Traced {
     /// What differs from `other`, the same frame of another run, if anything.
-    fn differs(&self, other: &Self) -> Option<String> {
+    /// `ids_shown` lets the damage differ where window ids were shown.
+    fn differs(&self, other: &Self, ids_shown: bool) -> Option<String> {
         if self.shapes.len() != other.shapes.len() {
             return Some(format!(
                 "how many shapes it paints: {} and {}",
@@ -111,15 +122,11 @@ impl Traced {
                 other.shapes.len()
             ));
         }
-        let mut shows_window_ids = false;
         for (index, (shape, other)) in self.shapes.iter().zip(&other.shapes).enumerate() {
-            if shape.same_look(other) || same_across_runs(shape, other) {
-                continue;
-            }
-            // A window's id is unique in the process, so the second run's windows have other
-            // ids, and a page that shows one (an overlay's properties) draws other text there.
-            if window_id(shape).is_some() && window_id(other).is_some() {
-                shows_window_ids = true;
+            if shape.same_look(other)
+                || same_across_runs(shape, other)
+                || (window_id(shape).is_some() && window_id(other).is_some())
+            {
                 continue;
             }
             return Some(format!(
@@ -129,7 +136,7 @@ impl Traced {
                 describe(other)
             ));
         }
-        if self.damage != other.damage && !shows_window_ids {
+        if self.damage != other.damage && !ids_shown {
             return Some(format!("its damage: {:?} and {:?}", self.damage, other.damage));
         }
         if self.moved != other.moved {
@@ -248,7 +255,7 @@ fn trace(output: &beui::native::FrameOutput) -> Traced {
 }
 
 thread_local! {
-    /// The seed, run and frame being drawn.
+    /// The seed, run and frame being drawn: run 0 between runs.
     static AT: std::cell::Cell<(u64, u32, usize)> = const { std::cell::Cell::new((0, 0, 0)) };
 }
 
