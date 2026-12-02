@@ -1,0 +1,587 @@
+//! Previews drawn from kept thumbnails (plans/file_tree_thumbnails.md). A block placed as a
+//! preview first asks the host for its thumbnail (`host.thumbnail`): one that is current is its
+//! picture, and no editor opens; a block open on this device is drawn live, as any preview is.
+//! One with none, or a stale one (shown meanwhile), waits for a render: at most
+//! `RENDERS_AT_ONCE` at a time, in the order asked, opening its editor for its preview view at
+//! the thumbnail's size; once a frame of it has nothing left to load the host keeps it
+//! (`host.keep-thumbnail`), the editor closes, and the kept picture shows. A place that goes
+//! drops its editor, and with it its turn in the queue.
+
+use std::{cell::RefCell, collections::VecDeque, rc::Weak, time::Duration};
+
+use be_wasm_root_api::{EditorApp, PreviewPicture, Shown, ThumbnailAnswer, guest::host};
+
+use super::{
+    Child, Editor, Embedding, Showing, SpawnWith, Spawning, close, open_with, preview_screen_of,
+};
+
+/// How many renders run at once, so a folder of many blocks never starts their apps together.
+pub(super) const RENDERS_AT_ONCE: usize = 2;
+
+/// How long a render waits for a frame with nothing left to load before it gives up.
+pub(super) const RENDER_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The most pixels along a thumbnail's longer side (be-block's `THUMBNAIL_PIXELS`).
+pub(super) const THUMBNAIL_PIXELS: f32 = 384.0;
+
+/// Where a preview's picture comes from.
+#[derive(Default)]
+pub(super) enum Thumb {
+    /// Its editor draws it live: a block open on this device, or a child not placed as a
+    /// preview.
+    #[default]
+    Live,
+    /// Its kept thumbnail is asked for.
+    Asking,
+    /// Its kept thumbnail, current, offered to its placer as this image.
+    Kept { image: u64 },
+    /// Waiting its turn to be drawn from its block's content `source`, showing its stale
+    /// thumbnail meanwhile if it has one.
+    Queued {
+        stale: Option<u64>,
+        editor: EditorApp,
+        source: Vec<u8>,
+    },
+    /// Being drawn by its editor, which the host keeps a frame of once nothing in it loads.
+    Rendering {
+        started: Duration,
+        stale: Option<u64>,
+        app: String,
+        /// The content it is drawn from, as read before its editor opened: edits made while
+        /// it draws leave the kept picture stale, not wrongly current.
+        source: Vec<u8>,
+        keeping: bool,
+        /// Its place among the renders running, freed as it ends or its editor goes.
+        _slot: Slot,
+    },
+    /// Its render ended: the next settle closes its editor and shows the picture kept, offered
+    /// as `kept`, or else its stale one.
+    Rendered { stale: Option<u64>, kept: Option<u64> },
+}
+
+/// A render's place among the `RENDERS_AT_ONCE` that may run.
+pub(super) struct Slot;
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        RENDERS.with_borrow_mut(|renders| renders.running = renders.running.saturating_sub(1));
+    }
+}
+
+#[derive(Default)]
+struct Renders {
+    running: usize,
+    queued: VecDeque<Weak<Editor>>,
+    /// The image the next kept thumbnail is offered as.
+    next_image: u64,
+    /// The blocks, with the content they were drawn from, whose renders failed.
+    failed: be_lib_stable_hash::HashSet<([u8; 16], Vec<u8>)>,
+}
+
+thread_local! {
+    static RENDERS: RefCell<Renders> = RefCell::new(Renders::default());
+}
+
+/// A new image id for a kept thumbnail offered to `placer`, within the 48 bits a painting
+/// names a picture by.
+fn next_image(placer: u64) -> u64 {
+    let count = RENDERS.with_borrow_mut(|renders| {
+        renders.next_image += 1;
+        renders.next_image
+    });
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    ("thumbnail", placer, count).hash(&mut hasher);
+    (hasher.finish() & super::PICTURE_IDS).max(1)
+}
+
+/// The picture a preview shows from its thumbnail, if it shows one: kept, or stale while it
+/// waits or its render has not presented yet.
+pub(super) fn picture(child: &Child) -> Option<PreviewPicture> {
+    let image = match &*child.editor.thumbnail.borrow() {
+        Thumb::Live | Thumb::Asking => return None,
+        Thumb::Kept { image } => Some(*image),
+        Thumb::Queued { stale, .. } | Thumb::Rendered { stale, .. } => *stale,
+        Thumb::Rendering { stale, .. } => {
+            let presented = child
+                .hosted()
+                .and_then(|(app, editor)| app.presented(preview_screen_of(editor)));
+            match presented {
+                Some(_) => return None,
+                None => *stale,
+            }
+        }
+    }?;
+    Some(PreviewPicture {
+        surface: None,
+        image,
+    })
+}
+
+/// Whether its editor is drawing its thumbnail, so its preview view is asked at the
+/// thumbnail's size.
+pub(super) fn rendering(editor: &Editor) -> bool {
+    matches!(&*editor.thumbnail.borrow(), Thumb::Rendering { .. })
+}
+
+/// Whether it shows its kept thumbnail and opens no editor: nothing is opening for it. One
+/// still asked for or waiting to be drawn is, so a settle waits for its picture.
+pub(super) fn kept(editor: &Editor) -> bool {
+    matches!(&*editor.thumbnail.borrow(), Thumb::Kept { .. })
+}
+
+/// Whether it shows a picture from its thumbnail with no editor open, to open once placed to
+/// run its editor.
+pub(super) fn pictured(editor: &Editor) -> bool {
+    matches!(
+        &*editor.thumbnail.borrow(),
+        Thumb::Asking | Thumb::Kept { .. } | Thumb::Queued { .. }
+    )
+}
+
+/// The raster a preview being drawn as a thumbnail is asked at: its longer side
+/// `THUMBNAIL_PIXELS`.
+pub(super) fn raster(size: be_lib_geometry::Vec2) -> f32 {
+    THUMBNAIL_PIXELS / size.x.max(size.y).max(1.0)
+}
+
+/// The screen a preview placed as `placement` asks of its editor `editor` while it is drawn as
+/// its thumbnail: its preview view at `raster`, never more than `THUMBNAIL_PIXELS` along a
+/// side, which a rounding up of the raster's pixels could pass and the host would refuse.
+pub(super) fn screen(
+    placement: &be_sdk_api::ChildPlacement,
+    editor: be_sdk_api::EditorInstanceId,
+) -> be_sdk_api::ScreenRequest {
+    let mut screen = super::preview_screen(placement, editor, raster(placement.rect.size()));
+    let most = THUMBNAIL_PIXELS as u32;
+    screen.metrics.pixel_width = screen.metrics.pixel_width.min(most);
+    screen.metrics.pixel_height = screen.metrics.pixel_height.min(most);
+    screen
+}
+
+/// Opens `child`, a block placed as a preview by an editor of the app `placer`: from its kept
+/// thumbnail when the host has a current one, live when its block is open here, else queued to
+/// be drawn.
+pub(super) fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
+    let Shown::Block(block) = &child.shown else {
+        return;
+    };
+    let block = block.block;
+    let place = place_of(child);
+    let editor = std::rc::Rc::downgrade(&child.editor);
+    *child.editor.thumbnail.borrow_mut() = Thumb::Asking;
+    let shown = child.editor.shown.clone();
+    let with = SpawnWith {
+        surface: spawning.surface.clone(),
+        fonts: std::rc::Rc::clone(&spawning.fonts),
+        now,
+    };
+    let wake = std::rc::Rc::clone(&spawning.wake);
+    be_wasm_ops::guest::spawn(async move {
+        let app = host::editor_of(shown.clone()).await;
+        let app = match app {
+            Ok(Ok(app)) => app,
+            Ok(Err(why)) => return fail(&editor, why, &wake),
+            Err(error) => {
+                let why = format!("the host did not answer which app edits the block: {error:?}");
+                return fail(&editor, why, &wake);
+            }
+        };
+        if !app.preview {
+            if let Some(editor) = editor.upgrade() {
+                *editor.thumbnail.borrow_mut() = Thumb::Live;
+                *editor.showing.borrow_mut() = Showing::Label;
+            }
+            return wake();
+        }
+        let image = next_image(placer);
+        let answer = host::thumbnail(placer, block, image).await;
+        let Some(held) = editor.upgrade() else {
+            return;
+        };
+        let thumb = match answer {
+            // A block with no content (or whose content could not be read) has nothing a kept
+            // picture could be current for: drawn live.
+            Ok(ThumbnailAnswer::None(source)) if source.is_empty() => {
+                {
+                    drop(held);
+                    live(app, shown, &with, &editor, &wake).await;
+                }
+                return;
+            }
+            Ok(ThumbnailAnswer::Kept(kept)) if !fits(kept.width, kept.height, place) => {
+                // Of another shape, or smaller than its place: drawn live there, so one kept for
+                // one shape of place is not drawn again for another.
+                {
+                    drop(held);
+                    live(app, shown, &with, &editor, &wake).await;
+                }
+                return;
+            }
+            Ok(ThumbnailAnswer::Kept(kept)) if kept.current && kept.app == app.app => {
+                Thumb::Kept { image }
+            }
+            Ok(ThumbnailAnswer::Kept(kept)) if kept.source.is_empty() => {
+                {
+                    drop(held);
+                    live(app, shown, &with, &editor, &wake).await;
+                }
+                return;
+            }
+            // Drawn from this content already and failed: its stale picture, or its label.
+            Ok(ThumbnailAnswer::Kept(kept)) if failed(block, &kept.source) => Thumb::Kept { image },
+            Ok(ThumbnailAnswer::None(source)) if failed(block, &source) => {
+                *held.showing.borrow_mut() = Showing::Label;
+                Thumb::Live
+            }
+            Ok(ThumbnailAnswer::Kept(kept)) => queue(&editor, Some(image), app, kept.source),
+            Ok(ThumbnailAnswer::None(source)) => queue(&editor, None, app, source),
+            Ok(ThumbnailAnswer::Live) | Err(_) => {
+                {
+                    drop(held);
+                    live(app, shown, &with, &editor, &wake).await;
+                }
+                return;
+            }
+        };
+        *held.thumbnail.borrow_mut() = thumb;
+        wake();
+    });
+}
+
+/// The size in pixels `child` is placed at: as its place last asked of its editor, else as it
+/// is placed now.
+fn place_of(child: &Child) -> be_lib_geometry::Vec2 {
+    match &*child.editor.asks.borrow() {
+        Some(ask) => ask.placement.rect.size() * ask.raster,
+        None => child.placement.rect.size() * child.raster,
+    }
+}
+
+/// Whether a thumbnail `width` by `height` pixels serves a place `place` pixels big: of its
+/// shape, and as large as the place or as large as a thumbnail is.
+fn fits(width: u32, height: u32, place: be_lib_geometry::Vec2) -> bool {
+    let (width, height) = (width as f32, height as f32);
+    if width < 1.0 || height < 1.0 || place.x < 1.0 || place.y < 1.0 {
+        return false;
+    }
+    let shape = (width / height) / (place.x / place.y);
+    let wanted = place.x.max(place.y).min(THUMBNAIL_PIXELS);
+    (0.9..=1.1).contains(&shape) && width.max(height) >= wanted * 0.95
+}
+
+/// Opens `editor`'s editor to draw its preview live.
+async fn live(
+    app: EditorApp,
+    shown: Shown,
+    with: &SpawnWith,
+    editor: &Weak<Editor>,
+    wake: &std::rc::Rc<dyn Fn()>,
+) {
+    if let Some(held) = editor.upgrade() {
+        *held.thumbnail.borrow_mut() = Thumb::Live;
+    }
+    let opened = open_with(app, shown, true, with).await;
+    super::opened_editor(editor, opened, wake);
+}
+
+/// Opens `child`'s editor to draw its preview live, in place of a kept or queued picture.
+fn go_live(child: &Child, spawning: &Spawning, now: Duration) {
+    *child.editor.thumbnail.borrow_mut() = Thumb::Live;
+    *child.editor.showing.borrow_mut() = Showing::Opening;
+    let editor = std::rc::Rc::downgrade(&child.editor);
+    let shown = child.editor.shown.clone();
+    let with = SpawnWith {
+        surface: spawning.surface.clone(),
+        fonts: std::rc::Rc::clone(&spawning.fonts),
+        now,
+    };
+    let wake = std::rc::Rc::clone(&spawning.wake);
+    be_wasm_ops::guest::spawn(async move {
+        match host::editor_of(shown.clone()).await {
+            Ok(Ok(app)) => live(app, shown, &with, &editor, &wake).await,
+            Ok(Err(why)) => fail(&editor, why, &wake),
+            Err(error) => fail(
+                &editor,
+                format!("the host did not answer which app edits the block: {error:?}"),
+                &wake,
+            ),
+        }
+    });
+}
+
+fn fail(editor: &Weak<Editor>, why: String, wake: &std::rc::Rc<dyn Fn()>) {
+    if let Some(editor) = editor.upgrade() {
+        *editor.thumbnail.borrow_mut() = Thumb::Live;
+        *editor.showing.borrow_mut() = Showing::Failed(why);
+    }
+    wake();
+}
+
+pub(super) fn queue(editor: &Weak<Editor>, stale: Option<u64>, app: EditorApp, source: Vec<u8>) -> Thumb {
+    RENDERS.with_borrow_mut(|renders| renders.queued.push_back(editor.clone()));
+    Thumb::Queued {
+        stale,
+        editor: app,
+        source,
+    }
+}
+
+/// Starts the renders queued while fewer than `RENDERS_AT_ONCE` run, skipping those whose place
+/// went (their editor is gone) or that no longer wait.
+pub(super) fn pump(spawning: &Spawning, now: Duration) {
+    while let Some((editor, app)) = start_next(now) {
+        let weak = std::rc::Rc::downgrade(&editor);
+        let shown = editor.shown.clone();
+        let with = SpawnWith {
+            surface: spawning.surface.clone(),
+            fonts: std::rc::Rc::clone(&spawning.fonts),
+            now,
+        };
+        let wake = std::rc::Rc::clone(&spawning.wake);
+        be_wasm_ops::guest::spawn(async move {
+            let opened = open_with(app, shown, true, &with).await;
+            if opened.is_err()
+                && let Some(editor) = weak.upgrade()
+            {
+                kept_as(&editor, None);
+            }
+            super::opened_editor(&weak, opened, &wake);
+        });
+    }
+}
+
+/// Starts the next render queued, at the frame clock's `now`, if fewer than `RENDERS_AT_ONCE`
+/// run: its editor, now `Thumb::Rendering`, and the app to open it in.
+pub(super) fn start_next(now: Duration) -> Option<(std::rc::Rc<Editor>, EditorApp)> {
+    let editor = RENDERS.with_borrow_mut(|renders| {
+        if renders.running >= RENDERS_AT_ONCE {
+            return None;
+        }
+        while let Some(queued) = renders.queued.pop_front() {
+            let Some(editor) = queued.upgrade() else {
+                continue;
+            };
+            if matches!(&*editor.thumbnail.borrow(), Thumb::Queued { .. }) {
+                renders.running += 1;
+                return Some(editor);
+            }
+        }
+        None
+    })?;
+    let Thumb::Queued {
+        stale,
+        editor: app,
+        source,
+    } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
+    else {
+        unreachable!("only a queued thumbnail is started");
+    };
+    *editor.thumbnail.borrow_mut() = Thumb::Rendering {
+        started: now,
+        stale,
+        app: app.app.clone(),
+        source,
+        keeping: false,
+        _slot: Slot,
+    };
+    Some((editor, app))
+}
+
+/// Gives up `editor`'s render if it has run past `RENDER_TIMEOUT` by the frame clock's `now`
+/// with no keep under way. Answers whether it did.
+pub(super) fn gave_up(editor: &Editor, now: Duration) -> bool {
+    let overdue = matches!(
+        &*editor.thumbnail.borrow(),
+        Thumb::Rendering {
+            started,
+            keeping: false,
+            ..
+        } if now.saturating_sub(*started) > RENDER_TIMEOUT
+    );
+    if overdue {
+        kept_as(editor, None);
+    }
+    overdue
+}
+
+/// Moves `child`'s render on, in a settle: keeps a frame of its preview with nothing left to
+/// load, gives up past `RENDER_TIMEOUT`, and once it ended closes its editor and asks for the
+/// kept thumbnail again.
+pub(super) fn step(
+    child: &Child,
+    placer: u64,
+    spawning: &Spawning,
+    now: Duration,
+    embedding: &mut Embedding,
+    live: &be_lib_stable_hash::HashSet<[u8; 16]>,
+) {
+    let editor = &child.editor;
+    // Its block is shown live elsewhere, where it may be edited: its preview is drawn live
+    // too, not from a picture its edits would outdate.
+    let pictured = matches!(
+        &*editor.thumbnail.borrow(),
+        Thumb::Kept { .. } | Thumb::Queued { .. }
+    );
+    if pictured && child.block.is_some_and(|block| live.contains(&block)) {
+        go_live(child, spawning, now);
+        return;
+    }
+    if !gave_up(editor, now)
+        && let Thumb::Rendering {
+            app,
+            source,
+            keeping: keeping @ false,
+            ..
+        } = &mut *editor.thumbnail.borrow_mut()
+        && let (Some((embedded, opened)), Shown::Block(block)) = (child.hosted(), &child.shown)
+    {
+        let screen = preview_screen_of(opened);
+        // A frame of the size it was asked for, with nothing left to load: not one painted
+        // before it was asked for the thumbnail's size.
+        let asked = child
+            .editor
+            .preview
+            .borrow()
+            .as_ref()
+            .map(|request| (request.metrics.pixel_width, request.metrics.pixel_height));
+        if let Some((surface, _)) = embedded.presented(screen)
+            && asked.is_some()
+            && embedded.painted_size(screen) == asked
+            && !embedded.loading(screen)
+        {
+            *keeping = true;
+            keep(
+                std::rc::Rc::downgrade(editor),
+                Keep {
+                    placer,
+                    instance: embedded.instance(),
+                    surface,
+                    block: block.block,
+                    app: app.clone(),
+                    source: source.clone(),
+                },
+                std::rc::Rc::clone(&spawning.wake),
+            );
+        }
+    }
+    if !matches!(&*editor.thumbnail.borrow(), Thumb::Rendered { .. }) {
+        return;
+    }
+    let Thumb::Rendered { stale, kept } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
+    else {
+        return;
+    };
+    close(editor, embedding, None);
+    *editor.showing.borrow_mut() = Showing::Opening;
+    match kept.or(stale) {
+        // Kept: shown from what was kept, as any preview with a current thumbnail is. Not
+        // kept (it took too long, or the picture could not be read): its stale picture, or
+        // its label, until it is placed again.
+        Some(image) => *editor.thumbnail.borrow_mut() = Thumb::Kept { image },
+        None => *editor.showing.borrow_mut() = Showing::Label,
+    }
+}
+
+/// What a render asks the host to keep: what `surface` of `instance` shows, as `block`'s
+/// thumbnail drawn by `app` from `source`, offered to `placer`.
+struct Keep {
+    placer: u64,
+    instance: u64,
+    surface: u32,
+    block: [u8; 16],
+    app: String,
+    source: Vec<u8>,
+}
+
+/// Asks the host to keep what a render shows as its block's thumbnail, offered to its placer
+/// as a new image, then marks the render ended for the next settle.
+fn keep(editor: Weak<Editor>, keep: Keep, wake: std::rc::Rc<dyn Fn()>) {
+    be_wasm_ops::guest::spawn(async move {
+        let image = next_image(keep.placer);
+        let kept = host::keep_thumbnail(
+            keep.placer,
+            keep.instance,
+            keep.surface,
+            keep.block,
+            keep.app,
+            keep.source,
+            image,
+        )
+        .await;
+        let kept = matches!(kept, Ok(Ok(_))).then_some(image);
+        let shown = editor.upgrade().is_some_and(|editor| kept_as(&editor, kept));
+        // Placed live meanwhile, or its place went: the picture offered for it shows nowhere.
+        if !shown && let Some(image) = kept {
+            let _ = host::forget_thumbnail(keep.placer, image).await;
+        }
+        wake();
+    });
+}
+
+/// Ends `editor`'s render, its picture kept as `kept` (or not), for the next settle to show:
+/// only while it still renders, so one placed live meanwhile keeps its editor. One not kept is
+/// remembered, so its block is not drawn again from the same content (`failed`).
+/// Answers whether it still rendered.
+pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) -> bool {
+    if !rendering(editor) {
+        return false;
+    }
+    let Thumb::Rendering { stale, source, .. } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
+    else {
+        return false;
+    };
+    if kept.is_none()
+        && let Shown::Block(block) = &editor.shown
+    {
+        remember_failed(block.block, source);
+    }
+    *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept };
+    true
+}
+
+/// Remembers that a render of `block` from its content `source` failed (`failed`). Each block's
+/// every content would be remembered otherwise: past `MOST_FAILED`, all go, and one that fails
+/// again is drawn once more before it is remembered again.
+pub(super) fn remember_failed(block: [u8; 16], source: Vec<u8>) {
+    RENDERS.with_borrow_mut(|renders| {
+        if renders.failed.len() >= MOST_FAILED {
+            renders.failed.clear();
+        }
+        renders.failed.insert((block, source));
+    });
+}
+
+/// How many failed renders are remembered now.
+#[cfg(test)]
+pub(super) fn failed_count() -> usize {
+    RENDERS.with_borrow(|renders| renders.failed.len())
+}
+
+/// The most failed renders remembered at once (`failed`).
+pub(super) const MOST_FAILED: usize = 1024;
+
+/// Whether a render of `block` from its content `source` failed already (it timed out, its
+/// editor did not open, or its picture was not kept): one that would fail again is not run
+/// for each place it shows in, until its content changes.
+pub(super) fn failed(block: [u8; 16], source: &[u8]) -> bool {
+    RENDERS.with_borrow(|renders| {
+        renders
+            .failed
+            .contains(&(block, source.to_vec()))
+    })
+}
+
+/// How many renders run now.
+#[cfg(test)]
+pub(super) fn running() -> usize {
+    RENDERS.with_borrow(|renders| renders.running)
+}
+
+/// A place among the renders running, as `pump` takes one.
+#[cfg(test)]
+pub(super) fn slot() -> Slot {
+    RENDERS.with_borrow_mut(|renders| renders.running += 1);
+    Slot
+}
+

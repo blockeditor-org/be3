@@ -86,6 +86,7 @@ fn presented(serial: u64, sequence: Option<u64>) -> Heard {
             sequence,
             damage: Vec::new(),
             painted: Vec::new(),
+            loading: Vec::new(),
         }),
     })
 }

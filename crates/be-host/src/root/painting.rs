@@ -5,7 +5,46 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use be_lib_layers::{Layer, Surface};
-use beui::native::painting::{Painting, Placement, ScreenPaintings};
+use beui::native::painting::{
+    Content, Painting, Pixels, Placement, Primitive, ScreenPaintings, preview_key, previewed,
+};
+
+thread_local! {
+    /// The pixels of each block's kept thumbnail offered to an app, by its image
+    /// (`serving::serve_thumbnails`), which a painting drawing that picture holds as its texture.
+    static KEPT: std::cell::RefCell<std::collections::HashMap<u64, Pixels>> =
+        std::cell::RefCell::default();
+}
+
+/// Keeps the pixels of a kept thumbnail offered as `image`, for paintings that draw it.
+pub(super) fn keep_pixels(image: u64, rgba: &[u8], width: u32, height: u32) {
+    let pixels = Pixels {
+        size: [width, height],
+        rgba: rgba
+            .chunks_exact(4)
+            .map(|pixel| [pixel[0], pixel[1], pixel[2], pixel[3]])
+            .collect(),
+    };
+    KEPT.with_borrow_mut(|kept| kept.insert(image, pixels));
+}
+
+/// Forgets the pixels of the picture `image`, withdrawn.
+pub(super) fn forget_pixels(image: u64) {
+    KEPT.with_borrow_mut(|kept| kept.remove(&image));
+}
+
+/// The kept thumbnails `primitives` draw, by image.
+fn kept_drawn(primitives: &[Primitive], drawn: &mut Vec<u64>) {
+    for primitive in primitives {
+        match &primitive.content {
+            Content::Mesh(triangles) => {
+                drawn.extend(triangles.iter().filter_map(|triangle| previewed(triangle.texture)));
+            }
+            Content::Group(group) => kept_drawn(&group.primitives, drawn),
+            _ => {}
+        }
+    }
+}
 
 /// What the root's surfaces painted, by key (`key`), as `be3:root`'s `paintings` answers it:
 /// none for an answer that cannot be read, which is for the tests, not the user.
@@ -57,6 +96,18 @@ pub(super) fn compose(painted: &[(Layer, Cow<'_, Painting>)]) -> Painting {
             textures.entry(*key).or_insert_with(|| pixels.clone());
         }
     }
+    // A kept thumbnail's picture is the host's alone: its pixels go with the painting.
+    let mut drawn = Vec::new();
+    kept_drawn(&primitives, &mut drawn);
+    KEPT.with_borrow(|kept| {
+        for image in drawn {
+            if let Some(pixels) = kept.get(&image) {
+                textures
+                    .entry(preview_key(image))
+                    .or_insert_with(|| pixels.clone());
+            }
+        }
+    });
     Painting {
         frame: beui::native::painting::Frame {
             size: [1, 1],

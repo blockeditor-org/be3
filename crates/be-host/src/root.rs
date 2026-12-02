@@ -70,7 +70,7 @@ use std::{
     cell::RefCell,
     error::Error,
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -841,6 +841,10 @@ impl beui::native::Program for RootShell {
 
     fn out_of_step(&self) -> Option<Vec<String>> {
         Some(self.core.out_of_step())
+    }
+
+    fn running(&self) -> Option<Vec<String>> {
+        Some(serving::running(&self.editors))
     }
 
     fn connected(&self) -> Option<bool> {

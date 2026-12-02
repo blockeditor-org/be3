@@ -87,7 +87,8 @@ session, so it is not tried again until the content changes.
   asked. A render opens the block's editor for its preview view only, unplaced, at the
   thumbnail's size, and waits for a frame whose view is settled: a new `frame-report.settled`
   (nothing the view shows is still loading; be-sdk-beui sets it once the preview's `Loaded`
-  boundary revealed and no child preview it places is still `Waiting`), within `RENDER_TIMEOUT`
+  boundary revealed and no child preview it places is still `Waiting`; built as
+  `presented-frame.loading`), within `RENDER_TIMEOUT`
   (10 s). The host then reads that screen back from the GPU (the one place a picture leaves the
   GPU, since it is stored), closes the editor, encodes it off the frame, and writes it. An app
   started only for renders stops as an idle app does today.
@@ -162,26 +163,45 @@ the block's size, as storage does.
    counts) and a day of its old states. `be_block_graph::held_by_metadata` is what search skips.
    Block files leave it out and drop the reference; duplicates and version snapshots drop it.
    Left to step 4, where it is used: `Node::content` in the mirror.
-3. **Settled frames.** `frame-report.settled`, set by be-sdk-beui from the preview's `Loaded`
-   boundary and its child previews. Tests: a be-sdk-beui test whose preview settles once its
-   projection answers and its child preview has its picture.
-4. **Rendering and the cache.** be-host-stack's `thumbnails` (read the current thumbnail, decode,
-   write shared or local, the failure memory) and the scheduler under the root (the queue,
-   `RENDERS_AT_ONCE`, cancelling a queued render whose places all left, readback, encode).
-   Tests: a be-host-stack test that writes a thumbnail, reads it back current, reads it stale
-   after an edit and current after a rename; a viewer's render stays local and is gone once its
-   access is; a host test that counts renders (a folder of six previewable blocks shown twice
-   renders six once, never more than two at a time).
-5. **The file tree's grid.** Large icons tiles, then Small icons tiles (the same thumbnail,
-   smaller), place a `ChildBlock` preview for a block whose
-   editor draws one, at the thumbnail's aspect inside the tile's square, over today's thumbhash
-   or icon, which shows until the picture arrives. Tests: a file-tree painting of the grid with
-   preview images (BeuiTest answering `ChildPreview::Image`), and a host test painting a folder
-   of a text, an image and a canvas in Large icons once their thumbnails are written, then again
-   after a restart with no app started for them.
+3. Built: **loading frames.** `presented-frame.loading` lists the screens painted while their
+   view still waited for something it shows. be-sdk-beui counts it for the preview view
+   (`loading::Loads`: each `LoadingPane` shown, each child preview still `Waiting`), be-sdk
+   carries it through `Frame::loading`, and be-sdk-root's `Embedded::loading(screen)` reads it.
+   The plan's `frame-report.settled` became this, since a preview view sends no frame report.
+4. Built, but for what follows: **rendering and the store.** be-host-stack's `thumbnails`
+   (`Asked::Read`, which also answers the block's `source` now, and `Asked::Write`, which writes
+   the `source` the render read before its editor opened). Under a root,
+   be-sdk-root's `children/thumbnails.rs`: a preview first asks `host.thumbnail` (a current one
+   of its place's shape and size is its picture, no editor opening; a block open here, or a
+   thumbnail of another shape or smaller than the place, draws live); else it is queued,
+   `RENDERS_AT_ONCE` at a time, drawn at the thumbnail's size, and a frame of that size with
+   nothing loading is kept (`host.keep-thumbnail`: read back, offered to the placer at once,
+   PNG, written). A render that fails is remembered per block and source and not run again for
+   that content. "Open here" is an editor of the block attached (`be_host_stack::editing`). A preview whose
+   block an editor shows live anywhere in the root (the slide a presentation edits) is drawn
+   live, switching from a kept or queued picture as soon as that editor runs. A queued or asked
+   preview counts as an editor opening, so a settle waits for its picture; a kept one does
+   not. be-host keeps a kept thumbnail's pixels for its paintings (`painting::keep_pixels`).
+   Readers without Edit keep theirs on the device (`Peer::keep_local_thumbnail`, refs table
+   `LocalThumbnail`), as "Readers without Edit" describes. Left: keeping a picture of a live
+   preview that is saved, and a host test
+   that no editor stays open after a keep (drive has no query for open editors yet).
+5. Built: **the file tree's grid.** Each Large and Small icons tile places a `ChildBlock`
+   preview (`labelled=false`, so a block whose editor draws none shows the tile's icon) over
+   today's thumbhash or icon, which shows until the picture arrives. Host test
+   `a_closed_blocks_tile_in_large_icons_shows_its_thumbnail`, which paints it again after a
+   restart.
 6. Guides: guides/apps/children.md (Preview under a root), guides/blocks/host.md (a Thumbnails
    section beside Search; Metadata names `THUMBNAIL`), guides/blocks/keys.md (thumbnails among
    the blocks that belong to what holds them).
+
+## Open
+
+- **The web.** The page's sandbox draws each app in a worker of its own and hands no surface to
+  another (be-wasm-root-host's web `Root::offer_surface`, `offer_pixels` and `read_surface`
+  answer nothing), so under a root on the web a preview stays waiting and no thumbnail is drawn
+  or shown. It needs the page to pass a picture between workers (an `ImageBitmap`, as be-host's
+  own web runtime offers previews) and to read one back.
 
 ## Rejected
 

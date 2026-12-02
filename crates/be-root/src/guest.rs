@@ -2109,29 +2109,42 @@ impl paintings::Guest for Root {
             // paint them, each by the id of the layer that shows it. An app answers at once, and
             // one that stopped answers nothing, so this waits for no frame: a deadline would
             // leave a screen out of a slow frame's painting and in the next's.
-            for (app, screen, layer) in session {
-                if let Some(painted) = app.paintings().await
-                    && let Ok(painted) = ScreenPaintings::decode(&painted)
-                    && let Some((_, painting)) = painted
-                        .screens
-                        .into_iter()
-                        .find(|(painted, _)| *painted == screen.0)
-                {
+            // Each app is asked once, for every screen it paints that the root shows: the
+            // session's editor's and its children's screens, and the previews' pictures.
+            let mut painted_by: Vec<(u64, HashMap<u64, Painting>)> = Vec::new();
+            let every = session
+                .iter()
+                .map(|(app, ..)| app)
+                .chain(pictures.iter().map(|(app, ..)| app));
+            for app in every {
+                if painted_by.iter().any(|(held, _)| *held == app.instance()) {
+                    continue;
+                }
+                let screens = match app.paintings().await {
+                    Some(painted) => ScreenPaintings::decode(&painted)
+                        .map(|painted| painted.screens.into_iter().collect())
+                        .unwrap_or_default(),
+                    None => HashMap::default(),
+                };
+                painted_by.push((app.instance(), screens));
+            }
+            let painting_of = |app: &be_sdk_root::Embedded, screen: be_sdk_api::ScreenId| {
+                painted_by
+                    .iter()
+                    .find(|(held, _)| *held == app.instance())
+                    .and_then(|(_, screens)| screens.get(&screen.0).cloned())
+            };
+            for (app, screen, layer) in &session {
+                if let Some(painting) = painting_of(app, *screen) {
                     screens.push((layer.0, painting));
                 }
             }
             // Each preview's picture, by its image, as its app painted its preview view: put
             // where its placer drew the image, a few levels deep.
             let mut pictured = HashMap::default();
-            for (app, screen, image) in pictures {
-                if let Some(painted) = app.paintings().await
-                    && let Ok(painted) = ScreenPaintings::decode(&painted)
-                    && let Some((_, painting)) = painted
-                        .screens
-                        .into_iter()
-                        .find(|(painted, _)| *painted == screen.0)
-                {
-                    pictured.insert(image, painting);
+            for (app, screen, image) in &pictures {
+                if let Some(painting) = painting_of(app, *screen) {
+                    pictured.insert(*image, painting);
                 }
             }
             if !pictured.is_empty() {

@@ -36,6 +36,8 @@ pub struct StorageLimits {
     pub upload_grace: Duration,
     /// The bytes one commit of a search index may hold (`ServerConfig::max_index_bytes`).
     pub max_index_bytes: u64,
+    /// The bytes one commit of a thumbnail may hold (`ServerConfig::max_thumbnail_bytes`).
+    pub max_thumbnail_bytes: u64,
     /// The bytes of keys one `query.keys` page holds (`ServerConfig::key_page_bytes`).
     pub key_page_bytes: usize,
     /// The bytes of summaries one `query.list` page holds (`ServerConfig::listing_page_bytes`).
@@ -47,6 +49,7 @@ impl StorageLimits {
         account_quota: Some(DEFAULT_ACCOUNT_QUOTA),
         upload_grace: DEFAULT_UPLOAD_GRACE,
         max_index_bytes: crate::limits::MAX_INDEX_BYTES,
+        max_thumbnail_bytes: be_block::MAX_THUMBNAIL_BYTES,
         key_page_bytes: crate::limits::KEY_PAGE_BYTES,
         listing_page_bytes: crate::limits::LISTING_PAGE_BYTES,
     };
@@ -379,6 +382,10 @@ impl ServerStore {
     /// How long an upload no block took, or an `until-committed` hold, lasts.
     pub(crate) fn max_index_bytes(&self) -> u64 {
         self.limits.max_index_bytes
+    }
+
+    pub(crate) fn max_thumbnail_bytes(&self) -> u64 {
+        self.limits.max_thumbnail_bytes
     }
 
     /// Never more than a frame holds, whatever a configuration asks.

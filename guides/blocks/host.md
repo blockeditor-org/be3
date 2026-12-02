@@ -920,6 +920,45 @@ index and search it locally.
   be-host's quick open (`found_blocks` in `compositor/palette.rs`) lists them
   after the blocks whose names match.
 
+## Thumbnails
+
+A block's picture for the files' tiles and other previews (plans/file_tree_thumbnails.md),
+kept so showing a folder again starts no editor.
+
+- **The block.** A `be_block_graph::THUMBNAIL_TYPE` block under the block it pictures, named by
+  its `THUMBNAIL` metadata, held like a search index: exactly its parent's access
+  (`BlockNode::takes_parent_access`), no grants, share links, ownership offers or moves (the
+  server refuses them by type, `held_kind`), one held per block, a day of old states kept.
+  Search, `be sync`, block files, duplicates and version snapshots leave it out
+  (`be_block_graph::held_by_metadata`). Its content is `be_block::ThumbnailContent`: a PNG of at
+  most `THUMBNAIL_PIXELS` along its longer side, its header naming the `source` (the manifest
+  root of the commit it shows, so a rename or define leaves it current), `nested` blocks and the
+  `app` that drew it.
+- **Reading and writing.** `be_host_stack::thumbnails::request(block, Asked::Read)` answers the
+  picture, whether it is current and the block's `source` now, beside the worker's loop; a
+  render keeps that `source` from before its editor opens and writes it, so edits made while it
+  draws leave the picture stale. `Asked::Write` (in the loop)
+  needs Edit on the block and no unsaved edits of it: the first write makes the thumbnail block
+  and defines `THUMBNAIL`, later ones seal new content. A `THUMBNAIL` naming anything but a
+  `THUMBNAIL_TYPE` block under this one names none (any editor writes metadata), and the next
+  write replaces it. One commit holds at most `MAX_THUMBNAIL_BYTES`, which the server holds it
+  to as it does a search index (`max_thumbnail_bytes`). A reader without Edit keeps its
+  picture on this device alone (`Peer::keep_local_thumbnail`, the refs table
+  `LocalThumbnail`, its picture apart in `LocalThumbnailPicture`, which loading a scope skips):
+  sealed under the block's current key, at most `LOCAL_THUMBNAIL_BYTES` per organization,
+  those shown longest ago going first (their shows kept across restarts), shown only while the
+  mirror says the account may read the block and forgotten once it may not, its key is no
+  longer current or the account loses the block, never synced. A read takes a current shared thumbnail over it.
+- **Drawing.** Under a root a preview asks the host first (`host.thumbnail`, be-sdk-root's
+  `children/thumbnails.rs`): a current one of its place's shape is offered to the placer's app
+  as its picture; otherwise its editor draws it, `RENDERS_AT_ONCE` at a time, and the host keeps
+  a frame with nothing loading (`host.keep-thumbnail`, be-host's `serve_thumbnails`), offering
+  it to the placer at once, so the editor closes with no second ask. Pictures are decoded and
+  offered at most `THUMBNAIL_PIXELS` along a side (`pixels_of`, `MAX_PICTURE_SIDE`). A preview
+  placed live while it draws keeps its editor. A block
+  an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
+  live too, since its edits would outdate any kept picture (`Settling::live`).
+
 ## Creating, seeding and replacing
 
 - **Creating.** `create-block` carries the first content, written as the first

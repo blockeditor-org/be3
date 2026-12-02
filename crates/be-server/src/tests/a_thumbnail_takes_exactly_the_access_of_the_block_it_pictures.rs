@@ -184,5 +184,18 @@ async fn a_thumbnail_takes_exactly_the_access_of_the_block_it_pictures() {
         Some(BlockParent::Block(note))
     );
 
+    // Trashing the block takes its thumbnail with it: those who read it through the folder
+    // read neither any more.
+    let trashed = owner
+        .move_keyed(note, BlockParent::Detached, KeySet::default())
+        .await;
+    assert!(matches!(trashed, Ok(())), "{trashed:?}");
+    let read = viewer.try_read_block(thumbnail).await;
+    assert!(
+        read.is_err(),
+        "a trashed block's thumbnail stayed readable through the folder: {read:?}"
+    );
+    assert_eq!(owner.read_block(thumbnail).await.parent, Some(BlockParent::Block(note)));
+
     harness.stop().await;
 }

@@ -118,7 +118,12 @@ offers the placer's app a copy of that surface under the id
 tells it `ChildPreview::Image`, which be-sdk-beui draws as it does under
 be-host, withdrawing each image the root no longer names. The root's paintings
 put the preview's own painting where the placer drew the image
-(`Children::pictures`, `with_pictures` in be-root). The web's sandbox offers no
+(`Children::pictures`, `with_pictures` in be-root). A present lists the screens
+painted while their view still waited for something it shows
+(`presented-frame.loading`: for a preview view, be-sdk-beui's `Loads`, held by
+each `LoadingPane` and each child preview still waiting for its picture), which
+be-sdk-root reads as `Embedded::loading`, so a picture kept as a thumbnail is
+taken from a frame that shows the content. The web's sandbox offers no
 pictures yet, so there a root's preview stays waiting. One whose editor draws no
 preview runs no app, and its placer draws the block's label
 (`ChildPreview::Label`). Promoted,
