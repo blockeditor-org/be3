@@ -61,5 +61,9 @@ fn a_described_view_finds_what_overflows_only_when_the_host_asks() {
     );
     assert_eq!(asked.get(), 0);
     assert_eq!(surface.overflows(described.id()), Vec::<String>::new());
-    assert_eq!(asked.get(), 1, "the host's ask for paintings finds them then");
+    assert_eq!(
+        asked.get(),
+        1,
+        "the host's ask for paintings finds them then"
+    );
 }
