@@ -34,7 +34,7 @@ fn a_root_names_what_its_child_presented_only_by_handle() {
         .expect("the host holds what the root's child presented, by the handle the root named");
     assert_eq!(presented.surface, PAINTED_SURFACE);
     assert_eq!(
-        (presented.texture.width(), presented.texture.height()),
+        presented.size,
         (4, 4),
         "it is the texture the painter configured, on the host's device"
     );

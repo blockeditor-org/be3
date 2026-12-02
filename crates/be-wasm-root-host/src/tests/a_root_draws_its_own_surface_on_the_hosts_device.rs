@@ -38,7 +38,7 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
         .expect("the host holds what the root presented to its own surface")
         .clone();
     assert_eq!(
-        (drawn.texture.width(), drawn.texture.height()),
+        drawn.size,
         SIZE,
         "the root drew its surface at the size it asked for, on the host's device"
     );
@@ -87,12 +87,8 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
         .own_surface(ROOT_SURFACE)
         .expect("a surface configured afresh still shows what was presented to it");
     assert_eq!(
-        (
-            resized.texture.width(),
-            resized.texture.height(),
-            resized.generation
-        ),
-        (SIZE.0, SIZE.1, drawn.generation),
+        (resized.size, resized.generation),
+        (SIZE, drawn.generation),
         "until the root presents it at its new size {RESIZED:?}, it shows its last frame"
     );
     assert!(

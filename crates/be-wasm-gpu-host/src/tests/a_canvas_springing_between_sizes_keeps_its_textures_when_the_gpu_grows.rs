@@ -11,8 +11,10 @@ const SPRING: [u32; 24] = [
 #[test]
 fn a_canvas_springing_between_sizes_keeps_its_textures_when_the_gpu_grows() {
     for grows in [false, true] {
-        let mut gpu = gpu();
-        gpu.set_grows(grows);
+        let mut gpu = match grows {
+            true => gpu().growing(),
+            false => gpu(),
+        };
         let device = device(&mut gpu, Vec::new()).unwrap();
         let context = canvas(&mut gpu, device, 0, (SPRING[0], 639), Vec::new());
         for width in SPRING.into_iter().skip(1) {

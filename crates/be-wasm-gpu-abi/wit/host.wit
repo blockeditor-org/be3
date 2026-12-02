@@ -10,9 +10,11 @@ interface host {
     /// The context of a surface the host shows the app, by the id the host
     /// gave it. Dropping it lets the host forget the surface.
     surface: func(id: surface-id) -> gpu-canvas-context;
-    /// Sets the size of the context's textures, as a canvas's width and
-    /// height do: it may come before or after `configure`. A context has
-    /// textures once it has both; a resize to the size it has keeps them.
+    /// Sets the size of the context's canvas, as a canvas's width and height
+    /// do: it may come before or after `configure`. A context has textures
+    /// once it has both. They hold the canvas at their top left and may be
+    /// larger, and a resize within them may keep them: the app draws the
+    /// canvas's part, at its size, and the host shows that part.
     resize: func(context: borrow<gpu-canvas-context>, width: u32, height: u32);
     /// Shows what was drawn into the context's current texture and ends the
     /// frame: the next `get-current-texture` starts another.

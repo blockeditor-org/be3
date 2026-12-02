@@ -606,15 +606,8 @@ impl Root {
             self.own.remove(&surface);
         }
         for surface in guest.take_presented() {
-            if let Some((texture, generation)) = guest.presented_surface(surface) {
-                self.own.insert(
-                    surface,
-                    PresentedTexture {
-                        surface,
-                        texture,
-                        generation,
-                    },
-                );
+            if let Some(shown) = guest.presented_surface(surface) {
+                self.own.insert(surface, shown);
             }
         }
     }

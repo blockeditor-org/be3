@@ -776,7 +776,15 @@ present says the placement each surface was painted at
 snapshots, damage) places it through `Blit::shown_at` and `presenter::unscaled`
 from that size and raster over the view's zoom, never from the size the layout
 asked for, since a layout commit can land before the present that brings
-textures of its size. Natively the size is the texture's own; in the browser
+textures of its size. Natively the size is the canvas's
+(`PresentedTexture::size`), the part of the texture from its top left the frame
+painted: the host's gpu makes a canvas's textures in 256-pixel steps larger than
+it and keeps them while it resizes within them (`be_wasm_gpu_host`'s `fits`),
+so a pane springing between sizes does not make two textures a frame. A host
+draws that part alone, giving a layer the texture's own size when it draws it,
+since a root and the presenter name layers at the painted size. The guest
+renders at the texture's size and lays out at the canvas's (`PaintTarget`'s
+`texture`). In the browser
 the canvas keeps its natural size, the backing store its worker last showed,
 placed with a matrix from its pixels and clipped in them
 (`presenter::canvas_style`), so the browser never scales it into a box of

@@ -371,11 +371,17 @@ impl Draw for ShownLayers {
         for (layer, shown) in self.layers.borrow().iter() {
             match shown {
                 Shown::Texture(_, texture) => {
+                    // The root names the layer at the size its surface painted, which the
+                    // texture holds at its top left and may be larger than.
+                    let held = Layer {
+                        size: (texture.width(), texture.height()),
+                        ..layer.clone()
+                    };
                     let quad = Quad {
                         clip: at.clip,
                         // An app presents sRGB-encoded values, as it does to the host's own UI.
                         srgb_encoded: true,
-                        ..compose::quad(layer, at.pixels_per_point, [0.0; 2])
+                        ..compose::quad(&held, at.pixels_per_point, [0.0; 2])
                     };
                     bound.push((pipelines.bind(texture), quad));
                 }
