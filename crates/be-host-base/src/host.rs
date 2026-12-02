@@ -258,6 +258,17 @@ impl<C: 'static> Desk<C> {
     }
 
     pub fn deliver(self, context: &mut C) {
+        self.deliver_within(context, |context| context, |_| {});
+    }
+
+    /// Delivers to the part of `outer` that `context` names, and runs `after` on `outer` after
+    /// each letter: what one letter did is acted on before the next is taken.
+    pub fn deliver_within<O>(
+        self,
+        outer: &mut O,
+        context: impl Fn(&mut O) -> &mut C,
+        mut after: impl FnMut(&mut O),
+    ) {
         let here = thread::current().id();
         let at_this_desk = |mailbox: u64| {
             MAILBOXES
@@ -272,7 +283,8 @@ impl<C: 'static> Desk<C> {
                     .map(|(_, receive)| Rc::clone(receive))
             });
             if let Some(receive) = receive {
-                receive(context, letter);
+                receive(context(outer), letter);
+                after(outer);
             }
         }
     }
