@@ -47,7 +47,6 @@ interface app {
         child-focused(child-id),
         /// Whether the user may edit what the editor shows.
         set-editable(bool),
-        view-changed(view-frame),
         /// Whether the editor is presented full screen.
         presenting-changed(bool),
         /// Whether the editor shows its user's presence to others.

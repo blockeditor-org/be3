@@ -124,11 +124,11 @@ block is placed:
   zoom it asks for goes to the nearest frame above that owns a camera
   (`CameraOwner`), never through the parent. That is why zooming while focused
   into a card moves the canvas under it. Under a root (guides/apps/children.md,
-  Under a root) the root works that view out itself and tells a pan-and-zoom
-  editor it (`editor-event.view-changed`, `Embedded::set_view`) in the same
-  batch as the screens it asks of the editor's app, so the app lays the view
-  out against the content its frame shows, as be-host sends an editor's view
-  with its screens under one configure serial. Under a root an
+  Under a root) the root works that view out itself and asks for a
+  pan-and-zoom editor's screens with it (`screen-request.view-frame`,
+  `Embedded::set_view`), so the app lays the view out against the content its
+  frame shows, as be-host asks for its own editors' screens with the view its
+  camera shows. Under a root an
   editor with a frame of its own is shown through a camera of the root's
   (be-sdk-root's `camera`,
   decisions/a_roots_camera_is_the_host_camera_for_its_editors.md): it hears the
