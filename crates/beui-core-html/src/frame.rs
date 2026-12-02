@@ -267,6 +267,7 @@ fn layout_pass() -> bool {
 }
 
 pub fn frame() {
+    crate::overlay::forget_stacked();
     PENDING.with(|pending| pending.set(false));
     WANTED_NOW.with(|wanted| wanted.set(false));
     if !FROZEN.with(Cell::get) {

@@ -41,6 +41,7 @@ pub fn layers_revision() -> beui_reactive::ReadSignal<u64> {
 }
 
 fn publish_layers() {
+    forget_stacked();
     REVISION.with(|revision| {
         use beui_reactive::Set;
         revision.update(|revision| *revision += 1);
@@ -178,12 +179,8 @@ fn open_layers() -> Vec<Rc<Layer>> {
 
 #[cfg(target_arch = "wasm32")]
 pub fn stacked_layers() -> Vec<(NodeId, Rect)> {
-    let open = open_layers();
-    let levels: Vec<LayerLevel> = open.iter().map(|layer| stack_level(layer, &open)).collect();
-    let mut keyed: Vec<(LayerLevel, Rc<Layer>)> = levels.into_iter().zip(open).collect();
-    keyed.sort_by_key(|(level, _)| *level);
-    let open: Vec<Rc<Layer>> = keyed.into_iter().map(|(_, layer)| layer).collect();
-    open.iter()
+    stacked()
+        .iter()
         .filter(|layer| layer.kind() != LayerKind::Inert)
         .filter_map(|layer| {
             Some((
@@ -199,34 +196,87 @@ pub fn stacked_layers() -> Vec<(NodeId, Rect)> {
     Vec::new()
 }
 
-/// The level a layer stacks at: the highest of its own and those of the open layers it sits in,
-/// so a popover inside a dialog stacks with the dialog, above what the dialog is above, as
-/// natively.
 #[cfg(target_arch = "wasm32")]
-fn stack_level(layer: &Layer, open: &[Rc<Layer>]) -> LayerLevel {
-    let own = layer.level.get().stacked(layer.kind() == LayerKind::BlocksAll);
-    let Some(host) = crate::dom::element(layer.parts.host) else {
-        return own;
-    };
-    open.iter()
-        .filter(|other| !std::ptr::eq(Rc::as_ptr(other), layer))
-        .filter(|other| {
-            crate::dom::element(other.parts.dialog)
-                .is_some_and(|dialog| dialog.contains(Some(host.as_ref())))
-        })
-        .map(|other| other.level.get().stacked(other.kind() == LayerKind::BlocksAll))
-        .fold(own, Ord::max)
+thread_local! {
+    /// `stacked`, worked out once until the layers change or the next frame starts: each fact
+    /// a listener asks for reads it, and working it out is quadratic in the open layers.
+    static STACKED: RefCell<Option<Vec<Weak<Layer>>>> = const { RefCell::new(None) };
+}
+
+/// Forgets the order the layers stack in, to be worked out again when next asked.
+pub(crate) fn forget_stacked() {
+    #[cfg(target_arch = "wasm32")]
+    STACKED.with(|held| held.borrow_mut().take());
 }
 
 /// The open layers bottom first, in the order they stack.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn stacked() -> Vec<Rc<Layer>> {
+    let held = STACKED.with(|held| {
+        held.borrow()
+            .as_ref()
+            .map(|held| held.iter().filter_map(Weak::upgrade).collect::<Vec<_>>())
+    });
+    if let Some(held) = held {
+        return held;
+    }
+    let order = stack_order();
+    STACKED.with(|held| *held.borrow_mut() = Some(order.iter().map(Rc::downgrade).collect()));
+    order
+}
+
+#[cfg(target_arch = "wasm32")]
+/// The open layers in the order they stack, as natively: each by the chain of open layers it sits
+/// in, outermost first, then itself. The chain's highest level comes first, so a popover inside
+/// a dialog stacks with the dialog, above what the dialog is above; then, step by step along the
+/// chain, a layer that blocks everything above one that doesn't, then the one opened later.
+fn stack_order() -> Vec<Rc<Layer>> {
     let open = open_layers();
-    let levels: Vec<LayerLevel> = open.iter().map(|layer| stack_level(layer, &open)).collect();
-    let mut keyed: Vec<(LayerLevel, Rc<Layer>)> = levels.into_iter().zip(open).collect();
-    keyed.sort_by_key(|(level, _)| *level);
-    let open: Vec<Rc<Layer>> = keyed.into_iter().map(|(_, layer)| layer).collect();
-    open
+    let hosts: Vec<_> = open
+        .iter()
+        .map(|layer| crate::dom::element(layer.parts.host))
+        .collect();
+    let dialogs: Vec<_> = open
+        .iter()
+        .map(|layer| crate::dom::element(layer.parts.dialog))
+        .collect();
+    let within = |outer: usize, inner: usize| {
+        outer != inner
+            && matches!(
+                (&dialogs[outer], &hosts[inner]),
+                (Some(dialog), Some(host)) if dialog.contains(Some(host.as_ref()))
+            )
+    };
+    let blocks = |index: usize| open[index].kind() == LayerKind::BlocksAll;
+    let mut keyed: Vec<((LayerLevel, Vec<(bool, usize)>), usize)> = (0..open.len())
+        .map(|index| {
+            let mut chain: Vec<(usize, usize)> = (0..open.len())
+                .filter(|outer| within(*outer, index))
+                .map(|outer| {
+                    let depth = (0..open.len()).filter(|other| within(*other, outer)).count();
+                    (depth, outer)
+                })
+                .collect();
+            chain.sort();
+            let chain: Vec<usize> = chain
+                .into_iter()
+                .map(|(_, outer)| outer)
+                .chain([index])
+                .collect();
+            let level = chain
+                .iter()
+                .map(|layer| open[*layer].level.get().stacked(blocks(*layer)))
+                .max()
+                .unwrap_or_default();
+            let steps = chain.iter().map(|layer| (blocks(*layer), *layer)).collect();
+            ((level, steps), index)
+        })
+        .collect();
+    keyed.sort();
+    keyed
+        .into_iter()
+        .map(|(_, index)| Rc::clone(&open[index]))
+        .collect()
 }
 
 impl Drop for Layer {
@@ -297,6 +347,7 @@ impl Layer {
     }
 
     fn kind_changed(&self) {
+        forget_stacked();
         let kind = self.kind();
         crate::back::layers_changed();
         publish_layers();
@@ -312,6 +363,7 @@ impl Layer {
 
     pub fn set_level(&self, level: LayerLevel) {
         if self.level.replace(level) != level {
+            forget_stacked();
             publish_layers();
         }
         crate::frame::request_frame();
@@ -352,6 +404,7 @@ impl Layer {
             let weak = self.weak();
             OPEN.with(|open| open.borrow_mut().push(weak));
         }
+        forget_stacked();
         self.sync_attributes();
         self.sync_inert();
         self.place();
@@ -371,6 +424,7 @@ impl Layer {
             open.retain(|layer| !std::ptr::eq(layer.as_ptr(), self));
             open.push(weak);
         });
+        forget_stacked();
         #[cfg(target_arch = "wasm32")]
         {
             self.web.borrow_mut().shown = None;
@@ -1003,19 +1057,17 @@ mod web {
         set_style(layer.parts.beak, "bottom", bottom);
     }
 
+    /// Shows again every layer that stacks above `layer`, so the browser's top layer keeps
+    /// them over it.
     fn raise_above(layer: &Layer) {
-        let open = open_layers();
-        let level = super::stack_level(layer, &open);
-        let mut after = false;
-        for other in open.iter() {
-            if std::ptr::eq(Rc::as_ptr(other), layer) {
-                after = true;
-                continue;
-            }
-            let other_level = super::stack_level(other, &open);
-            if other_level < level || (other_level == level && !after) {
-                continue;
-            }
+        let stacked = super::stacked();
+        let Some(at) = stacked
+            .iter()
+            .position(|other| std::ptr::eq(Rc::as_ptr(other), layer))
+        else {
+            return;
+        };
+        for other in &stacked[at + 1..] {
             other.web.borrow_mut().shown = None;
             crate::frame::request_frame();
         }
@@ -1132,6 +1184,8 @@ pub fn open_layer_facts() -> Vec<beui_types::OpenLayer> {
                 overlay: layer.parts.host,
                 parent,
                 window: beui_types::WindowId::MAIN,
+                inert_below: layer.inert_below.get(),
+                takes_input: layer.takes_input.get(),
             }
         })
         .collect()

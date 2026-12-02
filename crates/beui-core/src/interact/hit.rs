@@ -128,14 +128,16 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
                 .is_some_and(|rect| rect.contains_half_open(pos));
             if inside && let Some(content) = layer.content {
                 let hit = within(doc, rects, content, pos, touch).unwrap_or_default();
-                // A press that goes on to a layer's trigger is reported to it as such.
+                // A press that goes on to a layer's trigger is reported to it as such. Every
+                // layer it fell outside is in `outside`, the passing ones `triggered` already
+                // checked among them, so the list is built here once.
                 let mut hit = hit;
                 hit.triggered = outside
                     .iter()
                     .copied()
                     .filter(|overlay| doc.on_overlay_trigger(*overlay, pos))
                     .collect();
-                return settle(doc, index, hit, outside, &triggered);
+                return settle(doc, index, hit, outside, &[]);
             }
             if !layer.blocks_all() {
                 break;

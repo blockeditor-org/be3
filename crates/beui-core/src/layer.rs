@@ -649,10 +649,13 @@ impl Document {
                     .parent
                     .and_then(|parent| layers[parent].overlay)
                     .map(|parent| parent.id());
+                let node = self.arena.get_as::<OverlayNode>(overlay);
                 Some(OpenLayer {
                     overlay: overlay.id(),
                     parent,
                     window: layer.window,
+                    inert_below: node.inert_below,
+                    takes_input: node.takes_input,
                 })
             })
             .collect()
