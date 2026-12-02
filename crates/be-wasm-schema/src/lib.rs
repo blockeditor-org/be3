@@ -84,6 +84,30 @@ pub use walk::{dump, dump_as, references};
 pub use wire::{Items, ItemsReader, Key, Nested, Number, Packed, Reader, Reference, Value, Wire};
 pub use writer::Writer;
 
+/// Zeroes `bytes` in place, in a way the compiler keeps: what a buffer held (a password) is then
+/// gone from it.
+pub fn scrub(bytes: &mut [u8]) {
+    for byte in bytes.iter_mut() {
+        // Volatile, so the zeroing is not optimised away as a dead store.
+        // unsafe(memory)
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+}
+
+/// Makes room in `buffer` for `more` bytes as `Vec::reserve` does, but by moving them into a
+/// buffer twice as big and zeroing the one left, so growing leaves no copy of what it held
+/// behind (an encoded secret).
+pub fn reserve_zeroing(buffer: &mut Vec<u8>, more: usize) {
+    if buffer.capacity() - buffer.len() >= more {
+        return;
+    }
+    let wanted = (buffer.len() + more).max(buffer.capacity() * 2).max(64);
+    let mut grown = Vec::with_capacity(wanted);
+    grown.extend_from_slice(buffer);
+    scrub(buffer);
+    *buffer = grown;
+}
+
 #[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzz;
 

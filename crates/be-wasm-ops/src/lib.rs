@@ -206,33 +206,78 @@ impl Outcome {
         Outcome::Ok(encode(value))
     }
 
+    /// The answer, its bytes zeroed once decoded, whether or not it decoded: an answer may hold
+    /// a secret (`make-secret`'s), which then lives on only in what it was decoded into.
     pub fn decode<T: DeserializeOwned>(self) -> Result<T, OpError> {
+        self.decode_with(|bytes| decode(bytes))
+    }
+
+    fn decode_as<S: wire::Decode<T>, T>(self) -> Result<T, OpError> {
+        self.decode_with(|bytes| wire::decode::<S, T>(bytes))
+    }
+
+    fn decode_with<T>(self, decode: impl FnOnce(&[u8]) -> Option<T>) -> Result<T, OpError> {
         match self {
-            Outcome::Ok(bytes) => decode(&bytes).ok_or(OpError::Unsupported),
+            Outcome::Ok(mut bytes) => {
+                let decoded = decode(&bytes).ok_or(OpError::Unsupported);
+                scrub(&mut bytes);
+                decoded
+            }
             Outcome::Err(error) => Err(error),
         }
     }
 
-    fn decode_as<S: wire::Decode<T>, T>(self) -> Result<T, OpError> {
-        match self {
-            Outcome::Ok(bytes) => wire::decode::<S, T>(&bytes).ok_or(OpError::Unsupported),
-            Outcome::Err(error) => Err(error),
+    /// Zeroes what it answered, once it is framed or left undecoded.
+    pub fn scrub(&mut self) {
+        if let Outcome::Ok(bytes) = self {
+            scrub(bytes);
         }
     }
 }
 
-/// Zeroes `bytes` in place, in a way the compiler keeps: what a decoded call's arguments or a
-/// received frame held (a password) is then gone from that buffer.
-pub fn scrub(bytes: &mut [u8]) {
-    for byte in bytes.iter_mut() {
-        // Volatile, so the zeroing is not optimised away as a dead store.
-        // unsafe(memory)
-        unsafe { std::ptr::write_volatile(byte, 0) };
+/// Zeroes `bytes` in place: what a decoded call's arguments or a received frame held (a
+/// password) is then gone from that buffer.
+pub use be_wasm_schema::scrub;
+
+/// Frames being taken in, each zeroed once handled, and every one zeroed when this is dropped:
+/// those an early return or a panic left unhandled too. A frame may carry a secret.
+pub struct ZeroedFrames(pub Vec<Vec<u8>>);
+
+impl Drop for ZeroedFrames {
+    fn drop(&mut self) {
+        for frame in &mut self.0 {
+            scrub(frame);
+        }
+    }
+}
+
+/// Where postcard writes: a buffer that, growing, zeroes the one it leaves
+/// (`be_wasm_schema::reserve_zeroing`), so encoding a value leaves no copy of it behind.
+struct Zeroing(Vec<u8>);
+
+impl postcard::ser_flavors::Flavor for Zeroing {
+    type Output = Vec<u8>;
+
+    fn try_push(&mut self, byte: u8) -> postcard::Result<()> {
+        be_wasm_schema::reserve_zeroing(&mut self.0, 1);
+        self.0.push(byte);
+        Ok(())
+    }
+
+    fn try_extend(&mut self, bytes: &[u8]) -> postcard::Result<()> {
+        be_wasm_schema::reserve_zeroing(&mut self.0, bytes.len());
+        self.0.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn finalize(self) -> postcard::Result<Vec<u8>> {
+        Ok(self.0)
     }
 }
 
 pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {
-    postcard::to_stdvec(value).expect("operation values always encode")
+    postcard::serialize_with_flavor(value, Zeroing(Vec::new()))
+        .expect("operation values always encode")
 }
 
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
@@ -293,11 +338,13 @@ impl fmt::Display for FrameError {
 
 impl std::error::Error for FrameError {}
 
+/// `message` behind its length, written in place: no payload is copied into the frame, and
+/// growing leaves nothing behind (`Zeroing`).
 pub fn encode_frame<T: Serialize>(message: &T) -> Vec<u8> {
-    let payload = postcard::to_stdvec(message).expect("protocol messages always encode");
-    let mut frame = Vec::with_capacity(4 + payload.len());
-    frame.extend_from_slice(&(payload.len() as u32).to_be_bytes());
-    frame.extend_from_slice(&payload);
+    let mut frame = postcard::serialize_with_flavor(message, Zeroing(vec![0; 4]))
+        .expect("protocol messages always encode");
+    let length = (frame.len() - 4) as u32;
+    frame[..4].copy_from_slice(&length.to_be_bytes());
     frame
 }
 
@@ -598,7 +645,12 @@ impl Connection {
         if self.served.remove(&op).is_none() {
             return;
         }
-        self.send(&Frame::Complete { op, outcome });
+        let mut complete = Frame::Complete { op, outcome };
+        self.send(&complete);
+        // The answer lives on only in its frame: it may hold a secret.
+        if let Frame::Complete { outcome, .. } = &mut complete {
+            outcome.scrub();
+        }
         self.ended(op);
     }
 

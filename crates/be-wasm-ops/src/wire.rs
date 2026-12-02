@@ -21,8 +21,11 @@ pub enum Schema {}
 
 impl<T: be_wasm_schema::Encode> Encode<T> for Schema {
     fn serialize<S: Serializer>(value: &T, serializer: S) -> Result<S::Ok, S::Error> {
-        let bytes = be_wasm_schema::encode(value).map_err(serde::ser::Error::custom)?;
-        serializer.serialize_bytes(&bytes)
+        let mut bytes = be_wasm_schema::encode(value).map_err(serde::ser::Error::custom)?;
+        let serialized = serializer.serialize_bytes(&bytes);
+        // The value lives on only where it was serialized to: it may hold a secret.
+        crate::scrub(&mut bytes);
+        serialized
     }
 }
 
