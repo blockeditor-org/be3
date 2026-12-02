@@ -8,13 +8,14 @@ use be_block_store::StoreError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Refs, Row, Table, row};
+use super::{Refs, Row, Table, schema_row};
 
 /// How many sent announcements a block remembers, so an edit made again (a replica restarted
 /// with it) is not told twice.
 const REMEMBERED: usize = 256;
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Waiting {
     pub(crate) order: u64,
     /// Sent, or given up: remembered so it is not sent again. Otherwise the server holds the
@@ -23,8 +24,10 @@ pub(crate) struct Waiting {
     pub(crate) made: Made,
 }
 
-/// An announcement as this device keeps it: its text sealed with the block's key.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// An announcement as this device keeps it: its text sealed with the block's key. Serde stays
+/// while the outbox's `Appending`, which holds one, is on it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Made {
     pub(crate) key: String,
     #[serde(with = "serde_bytes")]
@@ -89,7 +92,7 @@ impl Refs {
                     sent: false,
                     made,
                 };
-                rows.push(row(Table::Announcement, key, &waiting));
+                rows.push(schema_row(Table::Announcement, key, &waiting));
                 state
                     .announcements
                     .entry(block)
@@ -112,7 +115,7 @@ impl Refs {
                         continue;
                     }
                     waiting.sent = true;
-                    rows.push(row(Table::Announcement, key_of(*block, key), &*waiting));
+                    rows.push(schema_row(Table::Announcement, key_of(*block, key), &*waiting));
                     taken.push((
                         waiting.order,
                         Announcing {
@@ -166,7 +169,7 @@ impl Refs {
                 for (key, waiting) in held.iter_mut() {
                     if waiting.sent && keys.contains(key) {
                         waiting.sent = false;
-                        rows.push(row(Table::Announcement, key_of(block, key), &*waiting));
+                        rows.push(schema_row(Table::Announcement, key_of(block, key), &*waiting));
                     }
                 }
             }
