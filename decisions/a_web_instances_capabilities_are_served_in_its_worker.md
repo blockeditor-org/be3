@@ -3,8 +3,8 @@
 On the web, a sandbox instance granted `be3:capabilities` (plans/host_as_platform_adapter.md,
 step 5b) has its calls answered in its own worker, as natively they are on its own thread: a
 small capabilities host, be-wasm-capabilities-shim, a wasm-bindgen module as the gpu shim is,
-which be-wasm-guest-host's `guest.js` loads beside a granted instance. Its frame routing is native `Capable`'s, shared
-rather than copied. It splits what the guest sends into the calls it answers and the frames for
+which be-wasm-guest-host's `guest.js` loads beside a granted instance. Its frame routing is
+native `Capable`'s, shared rather than copied. It splits what the guest sends into the calls it answers and the frames for
 the page, and steps the guest itself when an answer arrives. Its JS surface is only
 `setTimeout`/`clearTimeout`, `WebSocket` and `fetch`. The `program` rule binds it beside every
 bundle that binds anything with wasm-bindgen, so no bundle lists it separately.
@@ -24,6 +24,7 @@ beside it and ends it with it.
 
 Two live instances granted the same name each have a files worker, so the second finds a file
 the first holds busy (`EBUSY`), where natively both reach the one directory (plans/backlog.md).
+Files asynchronous to the guest, as `net` and `timers` are, are plans/deferred/async_guest_files.md.
 
 ## Why
 
@@ -41,6 +42,9 @@ the first holds busy (`EBUSY`), where natively both reach the one directory (pla
 - **Net and timers served on the page** (`WebGuest` splitting each step's frames before the
   sandbox's `Server` takes them, answering with web-sys): far less to build and no new module
   kind, but every byte an app reads or writes would cross the page's main thread twice.
+- **The capabilities host built as a pure guest** (a wasm module whose only imports are its
+  transport and a pure guest's few WASI calls): every browser API it reaches (`WebSocket`,
+  `fetch`, `setTimeout`) would need a JS import written by hand, where wasm-bindgen writes them.
 - **The capability calls answered in JS in `guest.js`**: the calls are be-wasm-ops frames, whose
   decoding and routing would be written a second time, in another language.
 - **Files answered in the instance's own worker through JSPI** (`WebAssembly.Suspending`, the

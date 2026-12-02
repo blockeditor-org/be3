@@ -1,8 +1,12 @@
 //! The browser's network as a granted instance's worker reaches it: WebSockets and `fetch`, as
-//! natively be-block-client's `net::Native` serves the same calls. The browser sends a socket's
-//! handshake itself, with no header a page may add, and drops the request headers it sets itself
-//! (`OWN_HEADERS`); a header or URL it refuses fails the request as `invalid`. A request sends the
-//! page's cookies for its origin only when it asks to (`cookies`).
+//! natively be-block-client's `net::Native` serves the same calls, with what the browser allows a
+//! page. A socket's handshake carries none of the headers the instance gives, since a page may
+//! add none, and a `ws:` socket from an `https:` page is blocked. Of a request's headers, those
+//! the browser sets itself are dropped here (`OWN_HEADERS`); a malformed name or value (a line
+//! break in it) fails the request as `invalid`, as does a URL the browser cannot parse; and a
+//! forbidden one (`Cookie`, `Origin`, `Sec-` names) the browser drops without saying so. Of a
+//! response's headers, only those its server exposes to the page through CORS are read. A request
+//! sends the page's cookies for its origin only when it asks to (`cookies`).
 //!
 //! Every JavaScript object stays on the worker's one thread, in `SOCKETS`; what the instance holds
 //! names its socket by id.
@@ -275,6 +279,16 @@ async fn exchange(request: web_sys::Request, limit: u64) -> Result<Response, Fai
 /// Reads `response`'s body a chunk at a time, failing as `TooLarge` as soon as it is longer than
 /// `limit`.
 async fn read_body(response: &web_sys::Response, limit: usize) -> Result<Vec<u8>, Failure> {
+    // An answer that says it is longer fails before any of it is read.
+    let length = response
+        .headers()
+        .get("content-length")
+        .ok()
+        .flatten()
+        .and_then(|length| length.trim().parse::<usize>().ok());
+    if length.is_some_and(|length| length > limit) {
+        return Err(Failure::TooLarge);
+    }
     let Some(stream) = response.body() else {
         return Ok(Vec::new());
     };

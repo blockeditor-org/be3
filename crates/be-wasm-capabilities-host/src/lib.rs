@@ -1,7 +1,7 @@
 //! Answering what an instance its spawner granted `be3:capabilities` calls
 //! (plans/host_as_platform_adapter.md, steps 5a and 5b), wherever its end of its channel is: on
 //! its thread natively (be-wasm-host's `Capable`), in its worker on the web
-//! (be-wasm-capabilities-worker). `Serving` splits what the guest sends into its capability calls,
+//! (be-wasm-capabilities-shim). `Serving` splits what the guest sends into its capability calls,
 //! which it answers, and the frames for its spawner, and takes in what the calls answer from
 //! wherever they arrive (`Inbox`), asking the instance for a step of its own to hand them over.
 //! What it needs of its platform is the network (`Net`), a timer (`Timers`) and a way to ask for
@@ -117,6 +117,10 @@ impl Inbox {
 }
 
 type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
+
+/// How much of a frame's start `Serving::claims` needs: its length, its kind, and up to two op
+/// ids and a method, each a varint of at most ten bytes.
+pub const CLAIM_HEAD: usize = 64;
 
 /// The start of what a frame says, as be-wasm-ops' `Frame` encodes it, variant for variant, up
 /// to the method: what `Serving::ours` reads to tell a capability call's frames apart.
@@ -325,8 +329,15 @@ impl Serving {
             })
     }
 
+    /// Whether a frame the guest sent, of which `head` is the start (`CLAIM_HEAD` bytes, or all of
+    /// it if shorter), is one of its capability calls' frames, which `route` takes: so a caller
+    /// that has to copy a frame to hand it over (the web's shim) copies only those.
+    pub fn claims(&self, head: &[u8]) -> bool {
+        self.ours(head)
+    }
+
     /// Splits what the guest sent: its capability frames are taken here, the rest returned for the
-    /// spawner.
+    /// spawner. Asks for a step of the instance's own if answers wait for it already.
     pub fn route(&mut self, outbound: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
         let mut onward = Vec::with_capacity(outbound.len());
         // The calls this batch starts, which a later frame of it may start a call under (a
@@ -343,6 +354,9 @@ impl Serving {
             }
         }
         self.serve();
+        if self.has_answers() {
+            self.ask_step();
+        }
         onward
     }
 

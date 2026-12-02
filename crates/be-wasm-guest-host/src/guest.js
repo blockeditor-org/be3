@@ -190,12 +190,13 @@ export function runtime(post) {
     function fail(error) {
         guest.exports = null;
         running = false;
+        stopCapabilities();
         post({ kind: "error", message: String((error && error.message) || error) });
     }
 
     function report(kind, step) {
         const extra = extension?.report() ?? {};
-        const sent = capabilities ? Array.from(capabilities.route(outbox)) : outbox;
+        const sent = capabilities ? routed(outbox) : outbox;
         const frames = sent.map((frame) => frame.buffer);
         outbox = [];
         const wasWoken = woken;
@@ -212,21 +213,43 @@ export function runtime(post) {
     // Steps the guest with what its capability calls answered, from a task of the browser's own
     // (never inside the shim's call that asked), and reports it as a step its host ran, which the
     // page never asked for (be-wasm-guest-host's `Event::Ran`).
+    // A MessageChannel's message, not setTimeout(0), which browsers clamp to 4 ms once nested.
+    const stepping = new MessageChannel();
+    stepping.port1.onmessage = () => {
+        hostStep = false;
+        if (!running || !capabilities) return;
+        try {
+            const started = performance.now();
+            for (const frame of capabilities.answers()) inbox.push(frame);
+            guest.exports.app_step();
+            report("ran", performance.now() - started);
+        } catch (error) {
+            fail(error);
+        }
+    };
     function askStep() {
         if (hostStep) return;
         hostStep = true;
-        setTimeout(() => {
-            hostStep = false;
-            if (!running) return;
-            try {
-                const started = performance.now();
-                for (const frame of capabilities.answers()) inbox.push(frame);
-                guest.exports.app_step();
-                report("ran", performance.now() - started);
-            } catch (error) {
-                fail(error);
-            }
-        }, 0);
+        stepping.port2.postMessage(null);
+    }
+
+    // What the guest sent, its capability frames taken out by the shim, which is handed only the
+    // head of each frame to claim it and then only the frames it claimed.
+    function routed(frames) {
+        const head = capabilities.claim_head();
+        const claimed = [];
+        const onward = [];
+        for (const frame of frames) {
+            (capabilities.claims(frame.subarray(0, head)) ? claimed : onward).push(frame);
+        }
+        if (claimed.length > 0) onward.push(...capabilities.route(claimed));
+        return onward;
+    }
+
+    // Lets go of what the shim holds for the instance, its sockets and sleeps, once it stopped.
+    function stopCapabilities() {
+        capabilities?.stop();
+        capabilities = null;
     }
 
     // The capabilities shim, staged beside the extension that links the guest, for an instance
@@ -293,6 +316,7 @@ export function runtime(post) {
                     report("stepped", performance.now() - started);
                 } else if (data.kind === "shutdown") {
                     if (guest.exports !== null) guest.exports.app_shutdown();
+                    stopCapabilities();
                     self.close();
                 } else if (!running) {
                     held.push(data);
