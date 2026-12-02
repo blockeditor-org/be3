@@ -4,10 +4,9 @@
 //! (`UiCommand`); and its `make-secret` requests, answered once the stack made the secret and
 //! then let go of on the host's side, since the root holds it while it shows it.
 
-use be_wasm_password::Password;
 use be_wasm_root_api::{
     AboutHost, CoreCommand, CoreFailure, CoreSecret, CoreView, DiscardReason, HostedBlock,
-    MemberRole, NewAccount, ProfileRow, SecretCommand, SessionKind, SessionRow, SessionsArea,
+    ProfileRow, SecretCommand, SessionKind, SessionRow, SessionsArea,
 };
 use be_wasm_root_host::Root;
 use uuid::Uuid;
@@ -56,112 +55,39 @@ impl BlockStack {
     ) {
         self.secrets.answer_made(&mut core.stack, &mut answer);
         for command in commands {
-            for command in self::commands(command) {
-                core.command(context, command);
+            match core.stack.core_command(command) {
+                Some(command) => {
+                    for command in host_command(command) {
+                        core.command(context, command);
+                    }
+                }
+                // What the block stack's state asked of the host in doing it.
+                None => core.hear_stack(),
             }
         }
         self.secrets.ask(&mut core.stack, asked, answer);
     }
 }
 
-/// What be-host's own UI sends for the root's `command`: what the root asks the person to
-/// confirm first, it asks and confirms in one.
-fn commands(command: CoreCommand) -> Vec<ui::UiCommand> {
+/// What be-host's own UI sends for what only the host does of the root's commands, which
+/// `StackState::core_command` hands back.
+fn host_command(command: CoreCommand) -> Vec<ui::UiCommand> {
     use ui::UiCommand as Ui;
-    let text = |secret: Password| secret.as_str().unwrap_or_default().to_owned();
     let id = Uuid::from_bytes;
     match command {
-        CoreCommand::RestoreUnsent(block) => vec![Ui::RestoreUnsent(id(block))],
-        CoreCommand::DiscardUnsent(block) => {
-            vec![Ui::DiscardUnsent(id(block)), Ui::ConfirmDiscardUnsent]
-        }
-        CoreCommand::OpenAccount(key) => vec![Ui::OpenAccount(key)],
-        CoreCommand::ChooseOrganization(key) => vec![Ui::ChooseOrganization(key)],
-        // A local account is only removed once confirmed, which the root has asked.
-        CoreCommand::ForgetAccount(key) => vec![Ui::LogOut(key), Ui::ConfirmRemoveAccount],
-        CoreCommand::AddAccount(account) => {
-            let form = match account {
-                NewAccount::Local(name) => be_host_core::AccountForm {
-                    remote: false,
-                    remote_url: String::new(),
-                    authorization: String::new(),
-                    display_name: name,
-                },
-                NewAccount::Server(server) => be_host_core::AccountForm {
-                    remote: true,
-                    remote_url: server.url,
-                    authorization: server.gateway.map(text).unwrap_or_default(),
-                    display_name: String::new(),
-                },
-            };
-            vec![Ui::OpenAddAccount, Ui::SubmitAccount(form)]
-        }
-        CoreCommand::OpenSignInPage => vec![Ui::OpenLoginBrowser],
-        CoreCommand::CheckSignIn => vec![Ui::CheckLoginNow],
-        CoreCommand::CancelSignIn => vec![Ui::CloseAddAccount],
-        CoreCommand::SwitchAccount => vec![Ui::SwitchAccount],
         CoreCommand::CycleTheme => vec![Ui::CycleTheme],
-        CoreCommand::ReloadOrganizations => vec![Ui::ReloadOrganizations],
-        CoreCommand::OpenOrganization(organization) => vec![Ui::OpenOrganization(id(organization))],
-        CoreCommand::ChooseSessionIn(organization) => vec![Ui::ChooseSession(id(organization))],
-        CoreCommand::CreateOrganization(name) => vec![Ui::CreateOrganization(name)],
-        CoreCommand::OpenInvitation(link) => vec![Ui::OpenInvite(text(link))],
-        CoreCommand::JoinInvited => vec![Ui::JoinInvited],
-        CoreCommand::CancelJoin => vec![Ui::CancelJoin],
         CoreCommand::ChooseSession => vec![Ui::SwitchSession],
         CoreCommand::CloseSessions => vec![Ui::CloseSessions],
         CoreCommand::OpenSession(session) => vec![Ui::OpenSession(id(session))],
         CoreCommand::NewSession(kind) => vec![Ui::OpenNewSession(id(kind))],
         CoreCommand::UseProfile(profile) => vec![Ui::UseProfile(id(profile))],
         CoreCommand::NewProfile => vec![Ui::NewProfile],
-        CoreCommand::Reauthenticate => vec![Ui::ReauthSubmit],
         CoreCommand::SwitchOrganization => vec![Ui::SwitchOrganization],
         CoreCommand::ConfirmDiscard => vec![Ui::Discard],
         CoreCommand::CancelDiscard => vec![Ui::CancelDiscard],
-        CoreCommand::ListInvitations => vec![Ui::OpenInvitations],
-        CoreCommand::RevokeInvitation(invitation) => vec![Ui::RevokeInvitation(id(invitation))],
-        CoreCommand::ListMembers => vec![Ui::OpenMembers],
-        CoreCommand::SetMemberRole(change) => vec![Ui::SetMemberRole(
-            id(change.account),
-            match change.role {
-                MemberRole::Administrator => be_block_protocol::OrganizationRole::Administrator,
-                MemberRole::Editor => be_block_protocol::OrganizationRole::Editor,
-                MemberRole::Guest => be_block_protocol::OrganizationRole::Guest,
-            },
-        )],
-        CoreCommand::RemoveMember(account) => {
-            vec![Ui::RemoveMember(id(account)), Ui::ConfirmRemoveMember]
-        }
-        CoreCommand::ListAgents => vec![Ui::OpenAgents],
-        CoreCommand::RemoveAgent(account) => vec![Ui::RemoveAgent(id(account))],
-        // Opened as the host's own dialog does, so the area shows it.
-        CoreCommand::OpenContactLink(link) => {
-            vec![Ui::OpenContacts, Ui::OpenContactLink(text(link))]
-        }
-        CoreCommand::AcceptContact => vec![Ui::AcceptContact],
-        CoreCommand::ForgetContactLink => vec![Ui::CloseContacts],
-        CoreCommand::RemoveContact(account) => {
-            vec![Ui::RemoveContact(id(account)), Ui::ConfirmRemoveContact]
-        }
-        CoreCommand::OpenShareLink(link) => {
-            vec![Ui::OpenShareLinks, Ui::OpenShareLink(text(link))]
-        }
-        CoreCommand::AcceptShareLink => vec![Ui::AcceptShareLink],
-        CoreCommand::ForgetShareLink => vec![Ui::CloseShareLinks],
-        CoreCommand::ConfirmLeave(block) => vec![Ui::ConfirmLeave(id(block))],
-        CoreCommand::CancelLeave => vec![Ui::CancelLeave],
-        CoreCommand::ConfirmRecovery(words) => vec![Ui::ConfirmRecovery(
-            text(words).split_whitespace().map(str::to_owned).collect(),
-        )],
-        CoreCommand::NewRecoveryPhrase => vec![Ui::NewRecoveryPhrase],
         CoreCommand::StopHosting(block) => vec![Ui::StopHosting(id(block))],
-        CoreCommand::CancelRecovery => vec![Ui::CancelRecovery],
-        CoreCommand::UnlockWithPhrase(phrase) => vec![Ui::UnlockWithPhrase(text(phrase))],
-        CoreCommand::CancelPairing => vec![Ui::CancelPairing],
-        CoreCommand::ApprovePairing(approval) => {
-            vec![Ui::ApprovePairing(approval.id, text(approval.code))]
-        }
         CoreCommand::Restart => vec![Ui::Restart],
+        // Confirmed already: the root asked.
         CoreCommand::DeleteClientDatabase => vec![
             Ui::AskErrorAction(ui::ErrorAction::DeleteClientDatabase),
             Ui::ConfirmErrorAction,
@@ -169,6 +95,7 @@ fn commands(command: CoreCommand) -> Vec<ui::UiCommand> {
         CoreCommand::Exit => vec![Ui::Exit],
         CoreCommand::Close => vec![Ui::CloseApp],
         CoreCommand::OpenInspector => vec![Ui::OpenInspector],
+        _ => unreachable!("the block stack's state does the rest"),
     }
 }
 

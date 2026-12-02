@@ -4,14 +4,14 @@
 
 use be_block_protocol::{InvitationState, OrganizationKind};
 use be_host_base::host_state::SavedAccount;
+pub use be_wasm_root_api::CoreWait;
+use be_wasm_root_api::Invitation;
 #[cfg(not(target_os = "android"))]
 use be_wasm_root_api::{
     AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, OrganizationRow, OrganizationsArea,
     OrganizationsListed, PairingRequest, Reauthenticating, RecoveryArea, Refusal, SetAside,
     UnlockArea, UnsentEdit,
 };
-pub use be_wasm_root_api::CoreWait;
-use be_wasm_root_api::Invitation;
 use uuid::Uuid;
 
 use crate::{Joining, StackState};
