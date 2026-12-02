@@ -978,6 +978,8 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
                 self.fail(reason);
                 None
             }
+            // The host tells its editor (`EditorHost::edit_refused`); the content is unchanged.
+            ToEditor::EditRefused(_) => None,
             // The replica dropped the gesture's edits, and drops what comes before it hears the
             // gesture end: the cancel answering is what ends it for the host and the replica,
             // so only a commit already on its way crosses it.
