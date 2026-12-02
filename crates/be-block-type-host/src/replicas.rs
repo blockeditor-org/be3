@@ -2511,18 +2511,20 @@ impl<H: Host> Replicas<H> {
         let replay: Vec<Replayed> = recovered_edits
             .unwrap_or_default()
             .into_iter()
-            .map(|edit| match edit {
-                be_block_client::KeptEdit::Frame { editor, bytes } => Replayed::Message {
+            .filter_map(|edit| match edit {
+                be_block_client::KeptEdit::Frame { editor, bytes } => Some(Replayed::Message {
                     from: Endpoint::Editor(editor),
                     bytes,
                     at: 0,
                     held: None,
-                },
-                be_block_client::KeptEdit::Change(change) => Replayed::Change {
-                    change: api_change(change),
+                }),
+                be_block_client::KeptEdit::Change(change) => Some(Replayed::Change {
+                    change: api_change(change)?,
                     op: None,
                     withheld: None,
-                },
+                }),
+                // `Peer::open_edits` refuses kept edits holding one, so none comes here.
+                be_block_client::KeptEdit::Later(_) => None,
             })
             .collect();
         let departed: BTreeMap<EditorId, bool> = replay
@@ -7535,11 +7537,12 @@ fn kept_change(change: &Change) -> be_block_client::KeptChange {
     }
 }
 
-fn api_change(kept: be_block_client::KeptChange) -> Change {
+/// The change `kept` asked, unless a later build kept it, which `Peer::open_edits` refuses.
+fn api_change(kept: be_block_client::KeptChange) -> Option<Change> {
     use be_block_client::KeptChange;
     use be_block_content::ChildChange;
     use be_sdk_type_api::FileChange;
-    match kept {
+    Some(match kept {
         KeptChange::AddChild(block) => Change::Child(ChildChange::Add(block)),
         KeptChange::DeleteChild(block) => Change::Child(ChildChange::Delete(block)),
         KeptChange::ReplaceChild { old, new } => Change::Child(ChildChange::Replace { old, new }),
@@ -7550,7 +7553,8 @@ fn api_change(kept: be_block_client::KeptChange) -> Change {
         KeptChange::Replace(bytes) => Change::Replace(bytes),
         KeptChange::Undo => Change::Undo,
         KeptChange::Redo => Change::Redo,
-    }
+        KeptChange::Later(_) => return None,
+    })
 }
 
 /// Opens the server's journal as joining answered it, keeping it sealed too.
