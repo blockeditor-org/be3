@@ -61,6 +61,14 @@ fn stack() -> LayerStack {
         let stack = LayerStack(Rc::default());
         let heard = stack.clone();
         layers::set_layer_listener(Callback::new(move |report| heard.heard(report)));
+        // Whether back is taken follows the layers: one opening or closing changes which
+        // handlers are shown and which layer they are in, owned by the policy or not.
+        let revision = layers::revision();
+        let followed = stack.clone();
+        create_effect(move || {
+            revision.get();
+            untrack(|| followed.refresh_now_and_soon());
+        });
         stack
     })
 }
@@ -350,6 +358,7 @@ pub fn use_layer(spec: LayerSpec, overlay: NodeRef) -> LayerReports {
         spec.open.get();
         spec.dismissable.get();
         spec.policy.get();
+        spec.level.get();
         untrack(|| watched.refresh_now_and_soon());
     });
     let id = registered.id;
@@ -390,7 +399,13 @@ pub fn on_back<M1>(
     stack.0.handlers.borrow_mut().push(Rc::clone(&handler));
     let watched = stack.clone();
     let held = Rc::clone(&handler);
+    // Made in kept-alive content, it counts only while that content is shown, which a kept
+    // subtree says itself: no layer changes as a collapsed `Disclosure` opens again.
+    let kept = kept_shown();
     create_effect(move || {
+        if let Some(kept) = kept {
+            kept.get();
+        }
         let enabled = enabled.get();
         held.enabled.set(enabled);
         untrack(|| {

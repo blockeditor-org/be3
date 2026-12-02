@@ -164,6 +164,10 @@ impl crate::contract::Backend for Html {
         beui_core_html::overlay::layer_containing(node)
     }
 
+    fn layers_revision() -> ReadSignal<u64> {
+        beui_core_html::overlay::layers_revision()
+    }
+
     fn node_shown(node: NodeId) -> bool {
         beui_core_html::overlay::node_shown(node)
     }

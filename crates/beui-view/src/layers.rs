@@ -3,7 +3,7 @@
 //! (guides/beui/overlays.md).
 
 use crate::contract::{Active, Backend};
-use crate::reactive::{Callback, NodeId};
+use crate::reactive::{Callback, NodeId, ReadSignal};
 use crate::types::{LayerReport, OpenLayer};
 
 /// Hands the document's layer listener back, and Escape while the focus is in no open layer
@@ -30,8 +30,15 @@ pub fn layer_containing(node: NodeId) -> Option<NodeId> {
     Active::layer_containing(node)
 }
 
+/// Changes each time a layer opens, closes, is raised or changes how it stacks or blocks: what
+/// a listener deciding over `open_layers` and `layer_containing` tracks, so it never polls.
+pub fn revision() -> ReadSignal<u64> {
+    Active::layers_revision()
+}
+
 /// Whether `node` is shown in the document now: not in kept-alive content nothing shows, nor in
-/// a closed layer.
+/// a closed layer. Kept-alive content showing or hiding is no layer change: a listener tracks it
+/// with `kept_shown()` where what it watches was made.
 pub fn node_shown(node: NodeId) -> bool {
     Active::node_shown(node)
 }

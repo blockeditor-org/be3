@@ -134,6 +134,8 @@ pub struct Document {
     focus_visible: ::beui_reactive::OwnedSignal<bool>,
     focus_watched: ::beui_reactive::OwnedSignal<Option<NodeId>>,
     locked_watched: ::beui_reactive::OwnedSignal<bool>,
+    /// Bumped each time the layers change (`watch_layers`).
+    layers_watched: ::beui_reactive::OwnedSignal<u64>,
     fullscreen: ::beui_reactive::OwnedSignal<bool>,
     share_sheet: ::beui_reactive::OwnedSignal<bool>,
     viewport_size: ::beui_reactive::OwnedSignal<Vec2>,
@@ -402,6 +404,7 @@ impl Document {
             focus_visible: ::beui_reactive::OwnedSignal::new(false),
             focus_watched: ::beui_reactive::OwnedSignal::new(None),
             locked_watched: ::beui_reactive::OwnedSignal::new(false),
+            layers_watched: ::beui_reactive::OwnedSignal::new(0),
             fullscreen: ::beui_reactive::OwnedSignal::new(false),
             share_sheet: ::beui_reactive::OwnedSignal::new(false),
             viewport_size: ::beui_reactive::OwnedSignal::new(Vec2::ZERO),
@@ -646,6 +649,16 @@ impl Document {
     /// window of its own, which the lock layer does not paint over, closes while it is.
     pub fn watch_locked(&self) -> ::beui_reactive::ReadSignal<bool> {
         self.locked_watched.read_only()
+    }
+
+    /// Changes each time a layer opens, closes, is raised or changes how it stacks or blocks:
+    /// what a listener deciding over the layers follows, so it never polls.
+    pub fn watch_layers(&self) -> ::beui_reactive::ReadSignal<u64> {
+        self.layers_watched.read_only()
+    }
+
+    pub(crate) fn publish_layers(&self) {
+        self.layers_watched.update(|revision| *revision += 1);
     }
 
     pub(crate) fn publish_locked(&self, locked: bool) {
