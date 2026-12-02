@@ -1859,11 +1859,17 @@ impl Document {
             window_damage = Some(taken);
             for damaged in region.rects() {
                 self.damage_flashes.record(*damaged, now);
-                ctx.report_damage(*damaged);
             }
-            if let Some(moved) = moved {
-                let roots = self.painting.iter().map(|(display, _)| Rc::clone(display));
-                ctx.report_move(moved, roots.collect());
+            match moved {
+                Some(moved) => {
+                    let roots = self.painting.iter().map(|(display, _)| Rc::clone(display));
+                    ctx.report_move(moved, roots.collect(), region);
+                }
+                None => {
+                    for damaged in region.rects() {
+                        ctx.report_damage(*damaged);
+                    }
+                }
             }
             self.next_paint = self.paint_cache.get_mut().next_deadline();
         }

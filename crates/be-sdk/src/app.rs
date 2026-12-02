@@ -217,6 +217,9 @@ pub struct PaintTarget<'a> {
     /// The size of the texture `view` shows, which holds the canvas and may be larger: a
     /// renderer whose attachments must match its target renders at this size.
     pub texture: (u32, u32),
+    /// The texture itself, which holds the frame painted `age` frames before: a painter copies
+    /// on it what a scroll moved (`Damage::Moved`).
+    pub buffer: &'a wgpu::Texture,
     pub age: u32,
 }
 

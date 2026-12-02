@@ -6,7 +6,7 @@ use beui::{
     Color32, CursorIcon, Pos2, Rect, Vec2, WindowId, native::RendererInfo, native::Setup,
     native::WindowOutput,
 };
-use beui_host::{native::GpuSetup, native::Repainting};
+use beui_host::native::GpuSetup;
 use beui_runner::renderer::Renderer;
 
 use crate::cursors::{Cursors, Shape};
@@ -183,7 +183,7 @@ impl Outputs {
             if self.shown.insert(output.id().to_owned(), shown) != Some(shown) {
                 output.screen.invalidate();
             } else if window.changed {
-                output.screen.damage(window.repaint(background));
+                output.screen.change(window, background);
             }
             output.screen.prepare(&self.gpu, window);
         }

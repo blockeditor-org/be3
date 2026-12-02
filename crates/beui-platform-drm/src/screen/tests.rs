@@ -1,5 +1,7 @@
 use super::*;
 
+mod a_scroll_by_part_of_a_pixel_at_the_screens_scale_is_painted_again_not_copied;
+mod a_scrolled_window_is_copied_on_the_screen_and_shows_what_a_full_repaint_would;
 mod a_turned_screen_captures_its_picture_upright_without_the_pointer;
 mod a_turned_screen_draws_its_picture_turned_onto_the_panel;
 mod each_screen_shows_its_own_window_at_its_own_scale;

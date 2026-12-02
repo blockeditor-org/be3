@@ -59,6 +59,7 @@ mod an_srgb_encoded_texture_keeps_its_colour_on_an_srgb_target;
 mod changing_what_lies_between_two_anchored_views_draws_again_only_there;
 mod closing_the_second_of_two_anchored_views_leaves_two_roots;
 mod copying_a_faded_scroll_paints_what_a_full_repaint_would;
+mod copying_a_scroll_under_an_overlay_paints_what_a_full_repaint_would;
 mod copying_a_scrolled_region_paints_what_a_full_repaint_would;
 mod nested_faded_frames_paint_as_the_painting_does_through_partial_repaints;
 mod overlapping_shapes_in_a_faded_frame_do_not_show_through_each_other;
@@ -142,6 +143,8 @@ pub struct Target {
     format: wgpu::TextureFormat,
     cleared: bool,
     bounded: bool,
+    /// What the last frame `draw_moving` drew damaged besides what it copied.
+    pub damage: beui_types::geometry::Region,
 }
 
 impl Target {
@@ -204,6 +207,7 @@ impl Target {
             format,
             cleared: false,
             bounded: false,
+            damage: beui_types::geometry::Region::NOTHING,
         }
     }
 
@@ -239,6 +243,7 @@ impl Target {
         paint: impl FnOnce(&Painter),
     ) -> Option<beui_core::context::Moved> {
         let output = context.run(|context| paint(&context.painter()));
+        self.damage = output.main().damage;
         let (repaint, moved) = output.main().repaint_moving(background);
         let effective = self.renderer.prepare(
             &self.device,
