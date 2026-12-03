@@ -230,7 +230,7 @@ impl Editors {
 
     /// Opens `id` for the child `place` shows and returns its key in `open`. Every placement
     /// of a block shares the editor under the block's own id, the one the host's own requests
-    /// (focus, menus, `ensure_editor`, renaming a new block) reach, except one asking for
+    /// (focus, menus, renaming a new block) reach, except one asking for
     /// another editor than the placement holding that id has: that one is a twin, an instance
     /// of its own under a key of its own, closed when it goes.
     fn place(

@@ -14,38 +14,6 @@ impl TransferHost for Untouched {
         panic!("a refused transfer remembers no type")
     }
 
-    fn ensure_container(&mut self, _: Uuid) -> bool {
-        panic!("a refused transfer readies no container")
-    }
-
-    fn add_child(&mut self, _: Uuid, _: Uuid) -> Option<ChildChanged> {
-        panic!("a refused transfer adds nothing")
-    }
-
-    fn delete_child(&mut self, _: Uuid, _: Uuid) -> Option<ChildChanged> {
-        panic!("a refused transfer deletes nothing")
-    }
-
-    fn reorder_child(&mut self, _: Uuid, _: Uuid, _: Option<Uuid>) -> Option<ChildChanged> {
-        panic!("a refused transfer reorders nothing")
-    }
-
-    fn takes_replace(&mut self, _: Uuid) -> Option<bool> {
-        panic!("a refused transfer copies nothing")
-    }
-
-    fn copy_in_place(&mut self, _: Uuid, _: Uuid) -> Option<(Uuid, ChildChanged)> {
-        panic!("a refused transfer copies nothing")
-    }
-
-    fn unfiled(&self) -> Option<Uuid> {
-        None
-    }
-
-    fn set_block_parent(&mut self, _: Uuid, _: BlockParent) {
-        panic!("a refused transfer moves nothing")
-    }
-
     fn show_copy(&mut self, _: Uuid, _: Uuid, _: Uuid) {
         panic!("a refused transfer shows nothing")
     }

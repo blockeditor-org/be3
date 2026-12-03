@@ -40,7 +40,7 @@ use std::io;
 
 use be_block::DisplaySettings;
 use be_block_content::Root;
-use be_block_graph::{Access, BlockParent};
+use be_block_graph::Access;
 use be_block_input::InputSettings;
 use be_block_protocol::OrganizationRole;
 use be_host_base::{host, host_state, notices, panic_guard, performance, platform};
@@ -726,8 +726,8 @@ enum PendingDestructiveAction {
     Close,
 }
 
-/// be-host runs its transfers through the editors it opens of the containers (`AppEditor`),
-/// which change a container's content through its type.
+/// be-host runs its transfers on the types it knows its blocks by, and shows an Unlink's copy
+/// as it shows a block an editor opens.
 impl be_host_blocks::transfers::TransferHost for HostCore {
     fn block_type_of(&self, block: Uuid) -> Option<Uuid> {
         HostCore::block_type_of(self, block)
@@ -735,56 +735,6 @@ impl be_host_blocks::transfers::TransferHost for HostCore {
 
     fn remember_type(&mut self, block: Uuid, block_type: Uuid) {
         self.block_types.insert(block, block_type);
-    }
-
-    fn ensure_container(&mut self, block: Uuid) -> bool {
-        self.ensure_editor(block)
-    }
-
-    fn add_child(&mut self, container: Uuid, child: Uuid) -> Option<be_host_stack::ChildChanged> {
-        self.with_editor(container, |editor| editor.add_child(child))
-            .flatten()
-    }
-
-    fn delete_child(
-        &mut self,
-        container: Uuid,
-        child: Uuid,
-    ) -> Option<be_host_stack::ChildChanged> {
-        self.with_editor(container, |editor| editor.delete_child(child))
-            .flatten()
-    }
-
-    fn reorder_child(
-        &mut self,
-        container: Uuid,
-        child: Uuid,
-        after: Option<Uuid>,
-    ) -> Option<be_host_stack::ChildChanged> {
-        self.with_editor(container, |editor| editor.reorder_child(child, after))
-            .flatten()
-    }
-
-    fn takes_replace(&mut self, container: Uuid) -> Option<bool> {
-        self.with_editor(container, |editor| editor.takes_replace())
-            .flatten()
-    }
-
-    fn copy_in_place(
-        &mut self,
-        container: Uuid,
-        source: Uuid,
-    ) -> Option<(Uuid, be_host_stack::ChildChanged)> {
-        self.with_editor(container, |editor| editor.copy_in_place(source))
-            .flatten()
-    }
-
-    fn unfiled(&self) -> Option<Uuid> {
-        self.stack.root_settings.unfiled()
-    }
-
-    fn set_block_parent(&mut self, block: Uuid, parent: BlockParent) {
-        be_host_stack::set_parent(block, parent);
     }
 
     fn show_copy(&mut self, container: Uuid, copy: Uuid, block_type: Uuid) {
@@ -1543,19 +1493,6 @@ impl HostCore {
                 .map(|node| node.content_type)
                 .or_else(|| self.with_editor(id, |editor| editor.block_type()))
         })
-    }
-
-    fn ensure_editor(&mut self, id: Uuid) -> bool {
-        if self.editors.with(|open| open.contains_key(&id)) {
-            return true;
-        }
-        let Some(block_type) = self.block_type_of(id) else {
-            return false;
-        };
-        self.block_types.insert(id, block_type);
-        let editor = self.registry.open(id, block_type);
-        self.editors.with(|open| open.insert(id, editor));
-        true
     }
 
     /// Does `act` with its transfers, itself the host that runs them.
