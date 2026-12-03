@@ -85,10 +85,11 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
     input, laying out, placing what layout hands on, painting, publishing), with `paint` and
     `settle_moves`; the layout loop is `document/layout_loop.rs`. `document.rs` is about 1800
     lines, most of them the one-line methods through which the structs above are reached.
-19. `Context`'s paint recording is `PaintRecorder`; its output types (`FrameOutput`,
-    `WindowOutput`, `Moved`, `EscapedOutput`) a module of their own, one path and no alias; its
-    scale (pixels per point, simulated and screen scale, zoom) `Scale`; its pacing and drive
-    flags `Pacing`. With step 15, its action registry goes with `actions.rs`.
+19. Done: `Context`'s paint recording is `PaintRecorder` (`paint_recorder.rs`); its output
+    types (`FrameOutput`, `WindowOutput`, `Moved`, `EscapedOutput`) are `beui_core::frame_output`;
+    its scale (the platform's pixels per point, zoom, what applies) is `Scale` (`scale.rs`); its
+    pacing and a driver's holds are `Pacing` (`pacing.rs`). With step 15, its action registry
+    goes with `actions.rs`.
 20. `rich.rs` and the shaped text it lays out (`Galley`, `GalleyLine`, `Glyph`, `Wraps`) are the
     `beui-text-layout` crate; the core shapes (`FontBackend`) and paints them
     (`Painter::rich_runs`).
