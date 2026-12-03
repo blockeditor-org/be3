@@ -36,12 +36,14 @@ pub trait Editors {
     /// block, which it is asked again for each step.
     fn editor_of(&mut self, shown: &Shown) -> Option<Result<EditorApp, String>>;
     /// Opens `shown`'s editor in the root's `instance`, for the device `client`, or says why
-    /// not; none while the stack may yet list its block, as `editor_of`.
+    /// not; none while the stack may yet list its block, as `editor_of`. The editor of the
+    /// session's block, `showing`, is the shell, which shows the dialogs editors ask for.
     fn open_editor(
         &mut self,
         instance: u64,
         shown: &Shown,
         client: Uuid,
+        showing: Option<Uuid>,
     ) -> Option<Result<OpenedEditor, String>>;
     fn tell_shell(&mut self, instance: u64, editor: u64, messages: Vec<u8>);
     fn close_editor(&mut self, instance: u64, editor: u64);
@@ -53,9 +55,13 @@ pub trait Editors {
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>);
     fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize);
     fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>);
-    /// Serves the editors what the stack changed: what they sent the apps since the last step,
-    /// each app's in order.
-    fn step(&mut self) -> Vec<RelayedFrames>;
+    /// Acts on what the editors raised (a block one opens, a dialog it asks for), the
+    /// session's editor being the one showing `showing`, and serves the editors what the stack
+    /// changed: what they sent the apps since the last step, each app's in order.
+    fn step(&mut self, showing: Option<Uuid>) -> Vec<RelayedFrames>;
+    /// The blocks the editors asked to leave since this was last called, which the core asks
+    /// the person about (`Core::ask_to_leave`).
+    fn take_leaving(&mut self) -> Vec<Uuid>;
     /// The catalog of the apps staged on this device (`block-types`), its generation for the
     /// instance to count: none while the apps staged are those it was last read from.
     fn changed_block_types(&mut self) -> Option<BlockCatalog>;
@@ -97,6 +103,11 @@ pub trait Core {
     fn start(&mut self, dev_workspace: bool, device: be_wasm_stack_api::DeviceClass);
     /// Starts no block stack from now on (`stop`), which the instance stops.
     fn stop(&mut self);
+    /// The session's block, once listed (`core-view`'s `showing`): its editor is the shell.
+    fn showing(&self) -> Option<Uuid>;
+    /// Asks the person whether to leave `block`, which an editor asked to (`core-view`'s
+    /// `leaving`), unless it asks about another already.
+    fn ask_to_leave(&mut self, block: Uuid);
 }
 
 /// The settings the host applies itself, as the stack holds them (`hold-settings`,
@@ -418,6 +429,7 @@ impl Stack {
     /// Asks the editors again for those waiting on the stack to list their block. Whether it
     /// answered any.
     fn ask_editors(&self) -> bool {
+        let showing = self.showing();
         let asks = std::mem::take(&mut *self.0.asks.borrow_mut());
         let mut editors = self.0.editors.borrow_mut();
         let mut answered = false;
@@ -440,7 +452,7 @@ impl Stack {
                     None => self.0.asks.borrow_mut().push(Ask::EditorOf(shown, answer)),
                 },
                 Ask::Open(instance, shown, client, answer) => {
-                    match editors.open_editor(instance, &shown, client) {
+                    match editors.open_editor(instance, &shown, client, showing) {
                         Some(opened) => {
                             let _ = answer.send(opened);
                             answered = true;
@@ -461,7 +473,14 @@ impl Stack {
     /// waited for with what they sent the apps, and any after it with nothing, as it was taken.
     /// Whether it answered one.
     fn relay(&self) -> bool {
-        let relayed = self.0.editors.borrow_mut().step();
+        let showing = self.showing();
+        let (relayed, leaving) = {
+            let mut editors = self.0.editors.borrow_mut();
+            (editors.step(showing), editors.take_leaving())
+        };
+        for block in leaving {
+            self.with_core(|core| core.ask_to_leave(block));
+        }
         let mut held = self.0.relayed.borrow_mut();
         held.extend(relayed.into_iter().filter(|app| !app.frames.is_empty()));
         if held.is_empty() {
@@ -508,6 +527,11 @@ impl Stack {
 
     /// The core, opened the first time a call needs it, or why it could not be (`unread`,
     /// which `core` shows).
+    /// The session's block, once the core lists it.
+    fn showing(&self) -> Option<Uuid> {
+        self.with_core(|core| core.showing()).flatten()
+    }
+
     fn with_core<R>(&self, with: impl FnOnce(&mut dyn Core) -> R) -> Option<R> {
         let mut core = self.0.core_state.borrow_mut();
         if core.is_none() {
@@ -599,10 +623,7 @@ impl stack::Guest for Stack {
         opener: Option<be_wasm_stack_api::OpenedIn>,
         block: OpenableBlock,
     ) -> LocalFuture<()> {
-        let showing = self
-            .with_core(|core| core.view().showing)
-            .flatten()
-            .map(Uuid::from_bytes);
+        let showing = self.showing();
         let from = opener.map(|opener| (opener.instance, opener.editor));
         self.0.editors.borrow_mut().open_block(from, block, showing);
         Box::pin(async {})
@@ -706,11 +727,12 @@ impl stack::Guest for Stack {
             Ok(client) => client,
             Err(why) => return Box::pin(async move { Err(why) }),
         };
+        let showing = self.showing();
         let opened = self
             .0
             .editors
             .borrow_mut()
-            .open_editor(instance, &shown, client);
+            .open_editor(instance, &shown, client, showing);
         if let Some(opened) = opened {
             return Box::pin(async move { opened });
         }

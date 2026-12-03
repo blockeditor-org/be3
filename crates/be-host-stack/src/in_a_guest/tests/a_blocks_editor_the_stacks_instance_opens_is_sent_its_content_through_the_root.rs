@@ -6,7 +6,6 @@ use be_sdk_api::ops::guest::{Executor, Serve, spawn, with_parent};
 use be_sdk_app_host::wire::Wire;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use be_type_example_counter::CounterContent;
-use be_wasm_stack_api::RelayedFrames;
 use be_wasm_stack_api::Shown;
 use be_wasm_stack_api::ShownBlock;
 use be_wasm_stack_api::StagedApp;
@@ -14,60 +13,6 @@ use be_wasm_stack_api::StartConfig;
 use be_wasm_stack_api::stack::embed as stack;
 
 use super::*;
-
-/// The root's instance the editor opens in.
-const INSTANCE: u64 = 7;
-
-/// The counter's editor, as its manifest names it.
-const COUNTER_EDITOR: [u8; 16] =
-    *uuid::Uuid::from_u128(0x1c13640d_d444_4406_b19b_3fa0c75a073a).as_bytes();
-
-/// Passes frames between the app, the root's wire and the stack's instance until none moves:
-/// what the app sends on the editor's ops the root forwards (`forward`), and what the stack
-/// answers (`forwarded`) it relays to the app unread.
-struct Root {
-    wire: Wire,
-    app: Executor,
-}
-
-impl Root {
-    /// Moves what is waiting: the stack's answers to the app, the app's frames to the stack.
-    /// Whether anything moved.
-    fn exchange(&mut self, served: &mut Served, relayed: Vec<Vec<u8>>) -> bool {
-        self.wire
-            .relay_forwarded(relayed)
-            .expect("the stack's frames decode");
-        let mut items = Vec::new();
-        self.app
-            .step(self.wire.take_outbound(), &mut items)
-            .expect("the root's frames decode");
-        let mut heard = Vec::new();
-        for item in &items {
-            self.wire
-                .receive(item, &mut heard)
-                .expect("the app's frames decode");
-        }
-        assert!(heard.is_empty(), "the root hears nothing of the editor");
-        let frames = self.wire.take_forwarded();
-        let moved = !items.is_empty() || !frames.is_empty();
-        if !frames.is_empty() {
-            let forward = stack::forward(&mut served.connection, INSTANCE, frames);
-            served.answer(forward);
-        }
-        moved
-    }
-
-    /// What the stack sent the app since, waiting for some.
-    fn take_relayed(&mut self, served: &mut Served) -> Vec<Vec<u8>> {
-        let forwarded = stack::forwarded(&mut served.connection);
-        let relayed: Vec<RelayedFrames> = served.answer(forwarded);
-        relayed
-            .into_iter()
-            .inspect(|app| assert_eq!(app.instance, INSTANCE, "only one app is open"))
-            .flat_map(|app| app.frames)
-            .collect()
-    }
-}
 
 /// The stack's instance opens a counter block's editor in an app the root spawned
 /// (`editor-of`, `open-editor`) and serves it through the root: the replica the editor makes

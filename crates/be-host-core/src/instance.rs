@@ -171,6 +171,17 @@ impl Core for InstanceCore {
         Ok(self.stack.client)
     }
 
+    fn showing(&self) -> Option<Uuid> {
+        self.stack.showing
+    }
+
+    fn ask_to_leave(&mut self, block: Uuid) {
+        // One asked about already is answered first, as be-host's own UI asks.
+        if self.stack.leaving.is_none() {
+            self.stack.leaving = Some(block);
+        }
+    }
+
     fn sign_in_pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
     }
