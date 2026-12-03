@@ -205,33 +205,11 @@ impl StackEditors {
             ))
         });
         self.last_editor = next.get();
-        // Each session's exporter is wanted, and what it asked of it handed on once open.
-        let mut keys = std::collections::BTreeSet::new();
-        for session in self.artifacts.sessions_mut() {
-            keys.insert(session.key());
-            session.want(&mut self.headless);
-            let opened_in = self
-                .headless
-                .state(session.key())
-                .and_then(|(opened_in, _)| opened_in);
-            let Some(forwarded) = opened_in.and_then(|instance| self.served.get_mut(&instance))
-            else {
-                continue;
-            };
-            let editor = EditorInstanceId(session.key());
-            for asked in session.take_asked() {
-                match asked {
-                    crate::instance_host::Asked::Settings(data) => {
-                        forwarded.artifact_settings(editor, &data);
-                    }
-                    crate::instance_host::Asked::Regenerate(data) => {
-                        forwarded.regenerate_artifact(editor, &data);
-                    }
-                }
-            }
-        }
-        self.headless
-            .retain_exporters(&mut self.served, |key| keys.contains(&key));
+        crate::instance_host::serve_exporters(
+            &mut self.artifacts,
+            &mut self.headless,
+            &mut self.served,
+        );
         // Every watching editor is told the states, as be-host tells its own.
         let states = self.artifacts.states().to_vec();
         for (instance, editor) in self.opened.keys() {
