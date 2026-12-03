@@ -102,6 +102,60 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     assert_eq!(runner.editing_and_hosting().1, [instance], "it runs");
     runner.close(&app, instance);
     runner.set_hosting(block.id, be_sdk_api::blocks::HostingHere::No);
+    drop(runner);
     assert!(headless.listed().is_empty());
     assert!(hosting.borrow().is_empty());
+
+    // One whose app the root says failed fails to open, which the hosts take as failed.
+    let mut runner = Runner {
+        editing: Vec::new(),
+        headless: &mut headless,
+        served: &mut served,
+        last_editor: &mut last_editor,
+        hosting: &hosting,
+    };
+    let again = runner.next_instance();
+    assert!(matches!(
+        runner.open(&app, host, block, again),
+        Opening::Starting
+    ));
+    drop(runner);
+    headless.failed(again.0);
+    let mut runner = Runner {
+        editing: Vec::new(),
+        headless: &mut headless,
+        served: &mut served,
+        last_editor: &mut last_editor,
+        hosting: &hosting,
+    };
+    assert!(matches!(
+        runner.open(&app, host, block, again),
+        Opening::Failed
+    ));
+    drop(runner);
+
+    // Nor does one open in a root's instance that runs another app.
+    let other = Arc::new(be_sdk_manifest::AppManifest {
+        identity: be_sdk_manifest::AppIdentity {
+            id: "be3.other".to_owned(),
+            ..app.identity.clone()
+        },
+        ..(*app).clone()
+    });
+    let mut runner = Runner {
+        editing: Vec::new(),
+        headless: &mut headless,
+        served: &mut served,
+        last_editor: &mut last_editor,
+        hosting: &hosting,
+    };
+    let elsewhere = runner.next_instance();
+    runner.open(&other, host, block, elsewhere);
+    drop(runner);
+    assert!(
+        headless
+            .open(&mut served, 9, elsewhere.0, Uuid::nil(), &catalog, make)
+            .is_err(),
+        "the root's instance 9 runs the counter"
+    );
 }

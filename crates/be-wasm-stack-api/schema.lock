@@ -527,6 +527,10 @@ struct StackForwardedArgs
 struct StackHeadlessArgs
   1 seen
 
+struct StackHeadlessFailedArgs
+  1 key
+  2 why
+
 struct StackHeldSettingsArgs
   1 kind
   2 seen
@@ -697,3 +701,4 @@ interface stack
   34 keep_thumbnail
   35 headless
   36 open_headless
+  37 headless_failed
