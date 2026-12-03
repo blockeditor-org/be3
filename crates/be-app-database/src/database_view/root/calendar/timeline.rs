@@ -104,9 +104,11 @@ fn Grid(
         let hour = (at.y / HOUR_HEIGHT).floor().clamp(0.0, 23.0) as u8;
         on_pick_slot.call((first_day.get_untracked() + column as i64, hour));
     };
+    let press =
+        beui::styled::Press::new().on_click_at(move |press: PointerPress| slot(press.local));
     let built = view! {
         <Frame height={Size::Custom(CONTENT_HEIGHT)}>
-            <Interactive on_click_at={move |press: PointerPress| slot(press.local)}>
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                 <Canvas>
                     <ForEach value={hours}>|hour: u8| {
                         let top = f32::from(hour) * HOUR_HEIGHT;

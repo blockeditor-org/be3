@@ -343,6 +343,7 @@ fn Stage(review: Review) -> NodeId {
                                     + (press.local.x - HANDLE_WIDTH / 2.0) / scale.get_untracked().max(0.01);
                                 split.set((x / content.x.max(1.0)).clamp(0.0, 1.0));
                             };
+                            let press = beui::styled::Press::new().on_press(drag);
                             view! {
                                 <Frame focus={focused}>
                                     <Canvas view>
@@ -393,7 +394,8 @@ fn Stage(review: Review) -> NodeId {
                                             <Show value={comparing}>
                                                 <Interactive
                                                     cursor={Some(CursorIcon::ResizeColumn)}
-                                                    on_press={drag}
+                                                    presses={press.presses()}
+                                                    on_pointer={press.on_pointer()}
                                                     on_drag={drag}
                                                     @test_id="paint_review.split"
                                                 >

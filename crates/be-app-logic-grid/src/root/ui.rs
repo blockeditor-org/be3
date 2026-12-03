@@ -310,15 +310,18 @@ fn GridCanvas(session: Session) -> NodeId {
     editor.content(&content);
     let canvas = NodeRef::new();
     editor.name_canvas(&canvas);
+    let press = beui::styled::Press::new()
+        .on_press(on_press)
+        .on_secondary_press(on_secondary);
     let built = view! {
         <Frame @node_ref={&content}>
             <Interactive
                 cursor=CursorIcon::Crosshair
                 @test_id={"logic-grid.canvas"}
-                on_press={on_press}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 on_drag={on_drag}
                 on_active_change={on_active_change}
-                on_secondary_press={on_secondary}
                 on_hover_move={on_hover_move}
                 on_hover_change={on_hover_change}
             >

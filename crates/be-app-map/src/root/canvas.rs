@@ -206,6 +206,9 @@ fn MapSurface(state: MapState, children: Option<Child>) -> NodeId {
         vec![formats::PNG.to_owned()],
         move |pasted: ClipItem| state.take_paste(pasted),
     );
+    let press = beui::styled::Press::new()
+        .on_press(move |press: PointerPress| state.press(press.pos))
+        .listening(pan.pointer);
     view! {
         <Interactive
             @node_ref=&surface
@@ -219,14 +222,14 @@ fn MapSurface(state: MapState, children: Option<Child>) -> NodeId {
                 false
             }}
             cursor=CursorIcon::Default
-            on_press={move |press: PointerPress| state.press(press.pos)}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={move |press: PointerPress| state.drag(press.pos)}
             on_active_change={move |active: bool| {
                 if !active {
                     state.release();
                 }
             }}
-            on_pointer={pan.pointer}
             on_wheel={pan.wheel}
             children={children}
         />

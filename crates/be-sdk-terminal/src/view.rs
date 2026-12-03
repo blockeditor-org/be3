@@ -154,6 +154,11 @@ pub fn TerminalView(
             row: (gesture.local.y / cell.y).max(0.0) as u16,
         });
     };
+    let press = beui::styled::Press::new().on_press(move |_: PointerPress| {
+        if let Some(node) = focus.try_get() {
+            node.focus();
+        }
+    });
     let built = view! {
         <Frame fill={ColorRole::custom(background)}>
             <Scroll follow_end=true api>
@@ -165,11 +170,8 @@ pub fn TerminalView(
                             @test_id={"terminal.screen"}
                             touch_target=false
                             clipboard_keys={input}
-                            on_press={move |_: PointerPress| {
-                                if let Some(node) = focus.try_get() {
-                                    node.focus();
-                                }
-                            }}
+                            presses={press.presses()}
+                            on_pointer={press.on_pointer()}
                             on_text={move |text: String| typed(TerminalInput::Key(text_event(&text)))}
                             on_key={move |press: KeyPress| {
                                 if !press.pressed || !input.get_untracked() {

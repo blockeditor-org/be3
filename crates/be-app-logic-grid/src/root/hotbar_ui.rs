@@ -362,6 +362,7 @@ fn HotbarSlotButton(
             .collect::<Vec<_>>()
             .join(".")
     );
+    let press = beui::styled::Press::new().on_click(clicked);
     view! {
         <Frame @node_ref=&face border={border} radius=Radius::Sm>
             <ContextMenu
@@ -391,7 +392,8 @@ fn HotbarSlotButton(
                         cursor=CursorIcon::PointingHand
                         drag={Some(drag)}
                         on_activate={clicked}
-                        on_click={clicked}
+                        presses={press.presses()}
+                        on_pointer={press.on_pointer()}
                         on_hover_change={hovered}
                     >
                         <SlotFace shown={shown} hovered={hovered.read_only()} />

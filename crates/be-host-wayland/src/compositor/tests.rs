@@ -247,15 +247,17 @@ fn Shown(windows: Windows) -> NodeId {
                 .map(|id| (id, moved))
                 .collect::<Vec<_>>()
         });
+        let press = beui::styled::Press::new().on_press(|press: beui::PointerPress| {
+            if press.modifiers.logo {
+                CLAIMED.with(|claimed| claimed.set(claimed.get() + 1));
+            }
+        });
         view! {
             <Interactive
                 claims={vec![beui::Claim::holding(beui::Modifiers::LOGO, true)]}
                 touch_target=false
-                on_press={|press: beui::PointerPress| {
-                    if press.modifiers.logo {
-                        CLAIMED.with(|claimed| claimed.set(claimed.get() + 1));
-                    }
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <List spacing=Space::None>
                     <TextInput @test_id={"test.input"} value={text} />

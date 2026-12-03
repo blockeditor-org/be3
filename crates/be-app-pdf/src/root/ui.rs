@@ -241,11 +241,14 @@ fn Viewer(editor: Editor, content: NodeRef, shown: Memo<Shown>) -> NodeId {
     let pan = gestures::pan_zoom(move |delta: Vec2| editor.pan(delta), Callback::empty());
     let canvas = NodeRef::new();
     editor.name_canvas(&canvas);
+    let press = beui::styled::Press::new()
+        .on_press(move |_: PointerPress| editor.pan_drag())
+        .listening(pan.pointer);
     view! {
         <Frame @node_ref={&content}>
             <Interactive
-                on_press={move |_: PointerPress| editor.pan_drag()}
-                on_pointer={pan.pointer}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 on_wheel={pan.wheel}
             >
                 <PageCanvas shown={shown} view={editor.canvas()} canvas />
