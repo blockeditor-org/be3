@@ -5,8 +5,9 @@ use uuid::Uuid;
 
 use crate::{StoreError, hash::Hash};
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[derive(be_wasm_schema::Schema)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct ChunkRef {
     pub hash: Hash,
@@ -14,8 +15,9 @@ pub struct ChunkRef {
 }
 
 /// A sealed `Node` and the length of the bytes under it.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[derive(be_wasm_schema::Schema)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct NodeRef {
     pub hash: Hash,
@@ -23,8 +25,9 @@ pub struct NodeRef {
 }
 
 /// A saved part of a block's stored form, as a manifest names it.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[derive(be_wasm_schema::Schema)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen, closed)]
 pub enum PartRef {
     /// A part's bytes in one chunk.

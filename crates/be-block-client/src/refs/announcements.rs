@@ -115,7 +115,11 @@ impl Refs {
                         continue;
                     }
                     waiting.sent = true;
-                    rows.push(schema_row(Table::Announcement, key_of(*block, key), &*waiting));
+                    rows.push(schema_row(
+                        Table::Announcement,
+                        key_of(*block, key),
+                        &*waiting,
+                    ));
                     taken.push((
                         waiting.order,
                         Announcing {
@@ -169,7 +173,11 @@ impl Refs {
                 for (key, waiting) in held.iter_mut() {
                     if waiting.sent && keys.contains(key) {
                         waiting.sent = false;
-                        rows.push(schema_row(Table::Announcement, key_of(block, key), &*waiting));
+                        rows.push(schema_row(
+                            Table::Announcement,
+                            key_of(block, key),
+                            &*waiting,
+                        ));
                     }
                 }
             }

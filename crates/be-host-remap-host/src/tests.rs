@@ -110,11 +110,17 @@ fn hostile_within(handle: &str, limits: Limits) -> Remaps {
         outputs: vec![press("X")],
         ..Reply::default()
     });
-    let at = |address: u64, reply: &[u8]| format!("(i64.const {})", address << 32 | reply.len() as u64);
+    let at =
+        |address: u64, reply: &[u8]| format!("(i64.const {})", address << 32 | reply.len() as u64);
     let handle = handle
         .replace("$EMPTY", &at(64, &empty))
         .replace("$PRESS_X", &at(128, &press_x));
-    let data = |reply: &[u8]| reply.iter().map(|byte| format!("\\{byte:02x}")).collect::<String>();
+    let data = |reply: &[u8]| {
+        reply
+            .iter()
+            .map(|byte| format!("\\{byte:02x}"))
+            .collect::<String>()
+    };
     let (empty, press_x) = (data(&empty), data(&press_x));
     let module = format!(
         r#"

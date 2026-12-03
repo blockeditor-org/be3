@@ -9,20 +9,19 @@ use be_block_client::{ClientError, Clock, Peer};
 use be_block_store::ObjectStore;
 use be_lib_failure_budget::{Failed, FailureBudget};
 
-use be_sdk_type_api::ops::wire::Decode;
 use be_sdk_type_api::ByteRange;
 use be_sdk_type_api::Change;
 use be_sdk_type_api::ClientId;
 use be_sdk_type_api::Description;
 use be_sdk_type_api::Failure;
 use be_sdk_type_api::Loaded;
+use be_sdk_type_api::Outlets;
 use be_sdk_type_api::Plain;
 use be_sdk_type_api::PlainFile;
 use be_sdk_type_api::SessionTag;
 use be_sdk_type_api::TypeInfo;
 use be_sdk_type_api::Written;
 use be_sdk_type_api::WrittenPart;
-use be_sdk_type_api::replicas::embed as replicas;
 use be_sdk_type_api::host::embed::Call;
 use be_sdk_type_api::ops::Backlog;
 use be_sdk_type_api::ops::Connection;
@@ -30,9 +29,10 @@ use be_sdk_type_api::ops::Incoming;
 use be_sdk_type_api::ops::OpError;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
-use be_sdk_type_api::Outlets;
-use be_sdk_type_api::{Reply, Ticket};
 use be_sdk_type_api::ops::Side;
+use be_sdk_type_api::ops::wire::Decode;
+use be_sdk_type_api::replicas::embed as replicas;
+use be_sdk_type_api::{Reply, Ticket};
 use be_wasm_guest_abi::Guest;
 use be_wasm_guest_host::{Channel, InProcess, Wake, Worker};
 use tokio::sync::Notify;
@@ -1013,15 +1013,16 @@ impl Modules {
         calls: Vec<impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>>,
     ) -> Vec<Result<T, OpError>> {
         let generation = self.modules[module].generation;
-        let tickets: Vec<be_sdk_type_api::ops::Ticket<T, E>> = match self.call(module, |connection| {
-            calls
-                .into_iter()
-                .map(|call| call(connection))
-                .collect::<Vec<_>>()
-        }) {
-            Some(tickets) => tickets,
-            None => return Vec::new(),
-        };
+        let tickets: Vec<be_sdk_type_api::ops::Ticket<T, E>> =
+            match self.call(module, |connection| {
+                calls
+                    .into_iter()
+                    .map(|call| call(connection))
+                    .collect::<Vec<_>>()
+            }) {
+                Some(tickets) => tickets,
+                None => return Vec::new(),
+            };
         let mut answers: HashMap<OpId, Outcome> = HashMap::new();
         while answers.len() < tickets.len() {
             let held = &self.modules[module];

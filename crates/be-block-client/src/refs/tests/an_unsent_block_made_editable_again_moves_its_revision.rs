@@ -72,14 +72,16 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
     let editable = refs.counts().unsent_revision;
     assert_ne!(editable, set_aside, "it may be edited again");
 
-    refs.keep_open_edits(block, OpenEdits::default(), Vec::new(), Vec::new(), true).unwrap();
+    refs.keep_open_edits(block, OpenEdits::default(), Vec::new(), Vec::new(), true)
+        .unwrap();
     let kept = refs.counts().unsent_revision;
     assert_ne!(kept, editable, "it keeps edits");
     refs.set_aside(block).unwrap();
     let aside = refs.counts().unsent_revision;
     assert_ne!(aside, kept, "its kept edits went aside");
 
-    refs.keep_open_edits(block, OpenEdits::default(), Vec::new(), Vec::new(), true).unwrap();
+    refs.keep_open_edits(block, OpenEdits::default(), Vec::new(), Vec::new(), true)
+        .unwrap();
     let kept = refs.counts().unsent_revision;
     refs.drop_local_edits(block).unwrap();
     let dropped = refs.counts().unsent_revision;

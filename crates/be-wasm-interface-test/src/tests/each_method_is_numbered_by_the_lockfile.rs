@@ -18,5 +18,8 @@ fn each_method_is_numbered_by_the_lockfile() {
             (4 << 16 | 7, "be3:interface-test/shelf#book.open_lock"),
         ]
     );
-    assert_eq!(shelf::method_name(4 << 16 | 5), Some("be3:interface-test/shelf#book.read"));
+    assert_eq!(
+        shelf::method_name(4 << 16 | 5),
+        Some("be3:interface-test/shelf#book.read")
+    );
 }

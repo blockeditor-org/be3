@@ -51,12 +51,14 @@ fn a_host_calls_what_a_guest_exports() {
     let bright = bulb.brightness(&mut host);
     let mut answers = Vec::new();
     for _ in 0..4 {
-        answers.extend(step(&executor, &mut host, &mut outbound).into_iter().filter_map(
-            |incoming| match incoming {
-                Incoming::Completed { op, outcome } => Some((op, outcome)),
-                _ => None,
-            },
-        ));
+        answers.extend(
+            step(&executor, &mut host, &mut outbound)
+                .into_iter()
+                .filter_map(|incoming| match incoming {
+                    Incoming::Completed { op, outcome } => Some((op, outcome)),
+                    _ => None,
+                }),
+        );
     }
     let mut answer = |op| {
         let at = answers

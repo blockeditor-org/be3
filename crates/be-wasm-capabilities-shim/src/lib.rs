@@ -98,7 +98,10 @@ pub fn stop() {
 #[wasm_bindgen]
 pub fn answers() -> Array {
     to_array(SERVING.with_borrow_mut(|serving| {
-        serving.as_mut().map(Serving::take_answers).unwrap_or_default()
+        serving
+            .as_mut()
+            .map(Serving::take_answers)
+            .unwrap_or_default()
     }))
 }
 
@@ -138,9 +141,9 @@ pub(crate) fn scope() -> web_sys::WorkerGlobalScope {
 
 /// The monotonic clock WASI reads to the guest, in milliseconds.
 fn monotonic() -> f64 {
-    scope()
-        .performance()
-        .map_or(0.0, |performance| performance.time_origin() + performance.now())
+    scope().performance().map_or(0.0, |performance| {
+        performance.time_origin() + performance.now()
+    })
 }
 
 impl Timers for Timeouts {

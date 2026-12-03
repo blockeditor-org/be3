@@ -177,9 +177,7 @@ impl Descriptor {
             | Shape::Tuple(_)
             | Shape::Result(..)
             | Shape::Duration
-            | Shape::Named(_) => {
-                Wire::Message
-            }
+            | Shape::Named(_) => Wire::Message,
         }
     }
 

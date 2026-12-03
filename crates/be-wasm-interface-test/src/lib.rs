@@ -39,7 +39,9 @@ pub mod shelf {
     #[schema(unfrozen)]
     pub enum Missing {
         Unknown,
-        Lent { to: String },
+        Lent {
+            to: String,
+        },
         #[schema(unknown)]
         Other(be_wasm_schema::UnknownVariant),
     }

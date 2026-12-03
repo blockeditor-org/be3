@@ -1,8 +1,8 @@
 use super::*;
 
 use be_sdk_api::{
-    MediaRequest, NotificationReport, NotificationSignal,
-    PlayerCommand, PowerAction, ProgramAction, requested,
+    MediaRequest, NotificationReport, NotificationSignal, PlayerCommand, PowerAction,
+    ProgramAction, requested,
 };
 
 #[test]
@@ -19,12 +19,12 @@ fn host_calls_are_taken_by_kind_in_the_order_they_came() {
     ];
     for request in &media {
         assert!(host_call(
-        &mut instances,
-        be_sdk_api::desktop::media::__args::MEDIA_REQUEST,
-        &be_sdk_api::desktop::media::__args::MediaRequestArgs {
-            request: request.clone(),
-        },
-    ));
+            &mut instances,
+            be_sdk_api::desktop::media::__args::MEDIA_REQUEST,
+            &be_sdk_api::desktop::media::__args::MediaRequestArgs {
+                request: request.clone(),
+            },
+        ));
     }
     assert!(host_call(
         &mut instances,
@@ -83,12 +83,12 @@ fn host_calls_are_taken_by_kind_in_the_order_they_came() {
     let focus = ProgramAction::List { icon_size: 8 };
     assert!(
         host_call(
-        &mut instances,
-        be_sdk_api::desktop::programs::__args::PROGRAMS_REQUEST,
-        &be_sdk_api::desktop::programs::__args::ProgramsRequestArgs {
-            action: focus.clone(),
-        },
-    ),
+            &mut instances,
+            be_sdk_api::desktop::programs::__args::PROGRAMS_REQUEST,
+            &be_sdk_api::desktop::programs::__args::ProgramsRequestArgs {
+                action: focus.clone(),
+            },
+        ),
         "a full queue of one kind of call leaves room for the others"
     );
     assert_eq!(take(&mut instances, requested::program), vec![focus]);

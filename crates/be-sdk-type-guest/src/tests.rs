@@ -15,22 +15,22 @@ use be_sdk_type_api::Description;
 use be_sdk_type_api::EditorId;
 use be_sdk_type_api::Endpoint;
 use be_sdk_type_api::Opening;
+use be_sdk_type_api::Outlets;
 use be_sdk_type_api::PublishOutcome;
 use be_sdk_type_api::Recipients;
+use be_sdk_type_api::Reply;
 use be_sdk_type_api::SessionTag;
 use be_sdk_type_api::Status;
 use be_sdk_type_api::UndoState;
-use be_sdk_type_api::replicas::embed::Replica;
 use be_sdk_type_api::host::embed::Call;
 use be_sdk_type_api::ops::Backlog;
 use be_sdk_type_api::ops::Connection;
 use be_sdk_type_api::ops::Incoming;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
-use be_sdk_type_api::Outlets;
-use be_sdk_type_api::Reply;
 use be_sdk_type_api::ops::Side;
 use be_sdk_type_api::ops::guest::Executor;
+use be_sdk_type_api::replicas::embed::Replica;
 use uuid::Uuid;
 
 use crate::{
@@ -913,9 +913,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             client,
             MembershipChange::Joined(JoinedParticipant { tag, may_edit }),
         );
-        self.to(device, |host| {
-            be_sdk_type_api::replicas::embed::start(host)
-        });
+        self.to(device, |host| be_sdk_type_api::replicas::embed::start(host));
         self.settle();
         let (journal, local, sealed_head) = self.journal_on(local);
         let settles_on = sealed_head.as_ref().map(|sealed| sealed.commit);

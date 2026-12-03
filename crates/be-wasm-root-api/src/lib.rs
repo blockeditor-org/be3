@@ -14,10 +14,10 @@ pub use be_wasm_ops as ops;
 /// (plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
-    use be_wasm_schema::Schema;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::BlockTypeId;
     use be_wasm_ops::ids::Uuid;
+    use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::CoreCommand;
     use be_wasm_stack_api::types::CoreSecret;
     use be_wasm_stack_api::types::CoreView;
@@ -640,7 +640,17 @@ pub mod host {
         /// readers where this account may edit it. Answers the picture, offered to
         /// the root's `placer` instance as `image`, which the preview shows from
         /// then on with no editor open, or why it was not kept.
-        async fn keep_thumbnail(placer: u64, instance: u64, surface: u32, width: u32, height: u32, block: BlockId, app: String, source: Vec<u8>, image: u64) -> Result<KeptThumbnail, String>;
+        async fn keep_thumbnail(
+            placer: u64,
+            instance: u64,
+            surface: u32,
+            width: u32,
+            height: u32,
+            block: BlockId,
+            app: String,
+            source: Vec<u8>,
+            image: u64,
+        ) -> Result<KeptThumbnail, String>;
         /// The blocks quick open offers for `text`, as be-host's own palette
         /// finds them: those the host holds whose names match it, those open in
         /// an editor first, then the search index's hits in content, once the
@@ -986,8 +996,9 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
         if let Some(served) = input::exports::dispatch(&guest, resources, &mut started) {
             return served;
         }
-        paintings::exports::dispatch(&guest, resources, &mut started)
-            .unwrap_or(ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)))
+        paintings::exports::dispatch(&guest, resources, &mut started).unwrap_or(
+            ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)),
+        )
     }))
 }
 

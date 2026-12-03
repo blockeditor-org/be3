@@ -504,7 +504,9 @@ async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard() -> Result<S
         }
     }
     check(copied.as_deref() == Some("pasted"), || {
-        format!("the paste the page handed over reaches the dialog's field, which copied {copied:?}")
+        format!(
+            "the paste the page handed over reaches the dialog's field, which copied {copied:?}"
+        )
     })?;
     Ok("a page pasted into the root's own dialog with the keyboard".to_owned())
 }
@@ -1038,10 +1040,16 @@ async fn an_instance_granted_timers_sleeps_on_its_workers_clock() -> Result<Stri
         })
         .await?;
     check(reports[0] == "slept", || {
-        format!("an instance granted timers answered `sleep 20` with {:?}", reports[0])
+        format!(
+            "an instance granted timers answered `sleep 20` with {:?}",
+            reports[0]
+        )
     })?;
     check(reports[1] == "failed Denied", || {
-        format!("an instance not granted net answered a fetch with {:?}", reports[1])
+        format!(
+            "an instance not granted net answered a fetch with {:?}",
+            reports[1]
+        )
     })?;
     Ok("an instance granted timers slept on its worker's clock and was refused net".to_owned())
 }
@@ -1050,10 +1058,7 @@ async fn an_instance_granted_timers_sleeps_on_its_workers_clock() -> Result<Stri
 /// server from its worker: a request answered whole, one whose answer is longer than its limit,
 /// one whose URL the browser refuses, and a WebSocket that echoes.
 async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<String, JsValue> {
-    let origin = web_sys::window()
-        .ok_or("no window")?
-        .location()
-        .origin()?;
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
     let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
     let commands = [
         format!("fetch {origin}/fetched.txt"),
@@ -1085,10 +1090,22 @@ async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<
         })
         .await?;
     let wanted = [
-        (reports[0] == "fetched 200 hello", "a fetch of a file it serves"),
-        (reports[1] == "failed TooLarge", "a fetch of a file past its limit"),
-        (reports[2].starts_with("failed Invalid("), "a fetch of a URL the browser refuses"),
-        (reports[3].starts_with("failed Invalid("), "a fetch with a header the browser refuses"),
+        (
+            reports[0] == "fetched 200 hello",
+            "a fetch of a file it serves",
+        ),
+        (
+            reports[1] == "failed TooLarge",
+            "a fetch of a file past its limit",
+        ),
+        (
+            reports[2].starts_with("failed Invalid("),
+            "a fetch of a URL the browser refuses",
+        ),
+        (
+            reports[3].starts_with("failed Invalid("),
+            "a fetch with a header the browser refuses",
+        ),
         (reports[4] == "heard hello", "a WebSocket to its echo"),
     ];
     for (index, (met, what)) in wanted.iter().enumerate() {
@@ -1160,11 +1177,15 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
     check(first[0] == "wrote hello", || {
         format!("a file written in /data answered {:?}", first[0])
     })?;
-    check(first[1] == format!("wrote {} bytes", 4 * 256 * 1024 + 7), || {
-        format!("a file larger than the window answered {:?}", first[1])
-    })?;
+    check(
+        first[1] == format!("wrote {} bytes", 4 * 256 * 1024 + 7),
+        || format!("a file larger than the window answered {:?}", first[1]),
+    )?;
     check(second[0] == "read hello", || {
-        format!("a second instance reading the first's file answered {:?}", second[0])
+        format!(
+            "a second instance reading the first's file answered {:?}",
+            second[0]
+        )
     })?;
     // A grant whose directory cannot be opened, since a file the first wrote is where it would
     // be, fails the instance's start rather than leave its first file call waiting.
@@ -1174,21 +1195,18 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
         ..Capabilities::default()
     });
     let started = pump
-        .run(async move {
-            spawn()
-                .started()
-                .await
-                .map_err(|error| error.to_string())
-        })
+        .run(async move { spawn().started().await.map_err(|error| error.to_string()) })
         .await?;
     check(
         matches!(&started, Err(why) if why.contains("could not be opened")),
         || format!("an instance whose files cannot be opened started with {started:?}"),
     )?;
-    Ok("an instance granted files kept them in the origin private file system, larger than \
+    Ok(
+        "an instance granted files kept them in the origin private file system, larger than \
         its window too, where a second found them, and one whose directory could not be opened \
         did not start"
-        .to_owned())
+            .to_owned(),
+    )
 }
 
 /// What only the web refuses, as its sandbox says: a module from bytes granted anything, which
@@ -1261,10 +1279,7 @@ async fn echo_sockets() -> Result<(u64, u64), JsValue> {
 /// the shim held as the guest fails (`stop`), and the sandbox's server, once it hears of the
 /// failure, drops the instance, which ends its worker: this sees the socket close either way.
 async fn a_crashed_instance_lets_go_of_its_sockets() -> Result<String, JsValue> {
-    let origin = web_sys::window()
-        .ok_or("no window")?
-        .location()
-        .origin()?;
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
     let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
     let (_, closed_before) = echo_sockets().await?;
     let mut pump = Pump::new();

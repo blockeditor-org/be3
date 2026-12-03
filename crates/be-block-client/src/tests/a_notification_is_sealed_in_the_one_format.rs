@@ -29,14 +29,12 @@ async fn a_notification_is_sealed_in_the_one_format() {
         sealed.len()
     );
     let opened = owner
-        .open_notification(
-            &PushMessage {
-                organization: Uuid::nil(),
-                block: secret,
-                sender: owner.account(),
-                sealed,
-            },
-        )
+        .open_notification(&PushMessage {
+            organization: Uuid::nil(),
+            block: secret,
+            sender: owner.account(),
+            sealed,
+        })
         .expect("opens");
     assert_eq!(opened.text, "é".repeat(MAX_NOTIFICATION_TEXT / 2));
 

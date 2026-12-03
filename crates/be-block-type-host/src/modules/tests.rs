@@ -144,7 +144,9 @@ impl Sleeper {
         self.answering.connection.start(
             None,
             be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL,
-            be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(&be_sdk_type_api::host::__args::HostSleepUntilArgs { at }),
+            be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
+                &be_sdk_type_api::host::__args::HostSleepUntilArgs { at },
+            ),
         )
     }
 }
@@ -170,9 +172,14 @@ impl Guest for Sleeper {
         }
         while let Some(event) = self.answering.connection.next_event() {
             match event {
-                Incoming::Started(started) if started.method == be_sdk_type_api::replicas::__args::REPLICAS_START => {
+                Incoming::Started(started)
+                    if started.method == be_sdk_type_api::replicas::__args::REPLICAS_START =>
+                {
                     let connection = &mut self.answering.connection;
-                    connection.complete(started.op, Outcome::returned_as::<be_sdk_type_api::Wire, _>(&types(FIRST)));
+                    connection.complete(
+                        started.op,
+                        Outcome::returned_as::<be_sdk_type_api::Wire, _>(&types(FIRST)),
+                    );
                 }
                 Incoming::Completed { op, .. } if Some(op) == self.sleep => {
                     self.sleep = Some(self.sleep_until(u64::MAX));
@@ -225,8 +232,13 @@ impl Guest for Ticked {
         let (mut ticks, mut woke) = (Vec::new(), false);
         while let Some(event) = connection.next_event() {
             match event {
-                Incoming::Started(started) if started.method == be_sdk_type_api::replicas::__args::REPLICAS_START => {
-                    connection.complete(started.op, Outcome::returned_as::<be_sdk_type_api::Wire, _>(&types(FIRST)));
+                Incoming::Started(started)
+                    if started.method == be_sdk_type_api::replicas::__args::REPLICAS_START =>
+                {
+                    connection.complete(
+                        started.op,
+                        Outcome::returned_as::<be_sdk_type_api::Wire, _>(&types(FIRST)),
+                    );
                 }
                 Incoming::Yielded { op, item } if Some(op) == self.clock => {
                     connection.credit(op, 1, item.len() as u64);
@@ -241,8 +253,13 @@ impl Guest for Ticked {
             }
         }
         if self.steps == 1 {
-            self.clock =
-                Some(connection.start(None, be_sdk_type_api::host::__args::HOST_CLOCK, be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(&be_sdk_type_api::host::__args::HostClockArgs {})));
+            self.clock = Some(connection.start(
+                None,
+                be_sdk_type_api::host::__args::HOST_CLOCK,
+                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
+                    &be_sdk_type_api::host::__args::HostClockArgs {},
+                ),
+            ));
             self.waker.wake();
         } else if self.sleep.is_none()
             && let Some(at) = self.told
@@ -250,16 +267,20 @@ impl Guest for Ticked {
             self.sleep = Some(connection.start(
                 None,
                 be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL,
-                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(&be_sdk_type_api::host::__args::HostSleepUntilArgs { at }),
+                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
+                    &be_sdk_type_api::host::__args::HostSleepUntilArgs { at },
+                ),
             ));
         }
         if woke {
             let _ = connection.start(
                 None,
                 be_sdk_type_api::host::__args::HOST_ERROR,
-                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(&be_sdk_type_api::host::__args::HostErrorArgs {
-                    message: format!("{ticks:?}"),
-                }),
+                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
+                    &be_sdk_type_api::host::__args::HostErrorArgs {
+                        message: format!("{ticks:?}"),
+                    },
+                ),
             );
         }
         outbound.extend(connection.take_outbound());

@@ -275,7 +275,10 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
             .map(|directory| directory.to_string_lossy().into_owned()),
     });
     if granted.is_some() && matches!(source, Source::Module { .. }) {
-        return Err(format!("{} is a module from bytes, which is granted nothing", config.name));
+        return Err(format!(
+            "{} is a module from bytes, which is granted nothing",
+            config.name
+        ));
     }
     let waiting = Arc::new(AtomicBool::new(false));
     let guest = match source {

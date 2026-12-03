@@ -13,9 +13,7 @@ mod arguments_named_like_the_generated_codes_own_reach_the_host;
 mod each_method_is_numbered_by_the_lockfile;
 
 /// A guest that runs `task` when the host starts it, and the host's end.
-fn guest_running(
-    task: impl FnOnce() + 'static,
-) -> (guest::Executor, Connection, Vec<Vec<u8>>) {
+fn guest_running(task: impl FnOnce() + 'static) -> (guest::Executor, Connection, Vec<Vec<u8>>) {
     let task = RefCell::new(Some(task));
     let executor = guest::Executor::new(Box::new(move |_, _| {
         if let Some(task) = task.borrow_mut().take() {
@@ -24,12 +22,20 @@ fn guest_running(
         guest::Serve::Done(Outcome::returned_as::<be_wasm_ops::wire::Schema, _>(&()))
     }));
     let mut host = Connection::new(Side::Host);
-    host.start(None, be_wasm_ops::method_id("test#run"), be_wasm_ops::encode(&()));
+    host.start(
+        None,
+        be_wasm_ops::method_id("test#run"),
+        be_wasm_ops::encode(&()),
+    );
     (executor, host, Vec::new())
 }
 
 /// Steps the guest, and hands the host what it sent; what the host heard.
-fn step(executor: &guest::Executor, host: &mut Connection, outbound: &mut Vec<Vec<u8>>) -> Vec<Incoming> {
+fn step(
+    executor: &guest::Executor,
+    host: &mut Connection,
+    outbound: &mut Vec<Vec<u8>>,
+) -> Vec<Incoming> {
     executor.step(host.take_outbound(), outbound).unwrap();
     for frame in outbound.drain(..) {
         host.receive(&frame).unwrap();

@@ -40,8 +40,14 @@ fn typing_seals_and_writes_each_kept_edit_once() {
             most_waiting = most_waiting.max(waiting);
         }
         let written = replicas.edits_kept - kept_before;
-        assert!(most_waiting > 1, "the edits did not pile up: {most_waiting}");
-        assert!(written <= keys, "{written} edits sealed and written for {keys} keys");
+        assert!(
+            most_waiting > 1,
+            "the edits did not pile up: {most_waiting}"
+        );
+        assert!(
+            written <= keys,
+            "{written} edits sealed and written for {keys} keys"
+        );
         let (kept, opened) = peer.open_edits(block).expect("kept");
         let (edits, _) = opened.expect("they open");
         assert_eq!(edits.len(), kept.edits.len());

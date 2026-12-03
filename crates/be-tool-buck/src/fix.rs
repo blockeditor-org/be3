@@ -77,7 +77,11 @@ fn fix(out: &Path, sources: &Path, tree: &Path, fixers: &Fixers) -> Result<(), S
         }
     }
     if let Some(fix_interfaces) = &fixers.fix_interfaces {
-        run_tool(Command::new(fix_interfaces).arg("--interfaces").current_dir(tree))?;
+        run_tool(
+            Command::new(fix_interfaces)
+                .arg("--interfaces")
+                .current_dir(tree),
+        )?;
     }
     if let (Some(starlark_fmt), Some(config)) = (&fixers.starlark_fmt, &fixers.starlark_config) {
         let starlark: Vec<_> = files(tree)?

@@ -16,5 +16,9 @@ fn a_pairing_ends_after_as_many_wrong_answers_as_it_tries() {
     wait_until("heard the new device", |shared| !shared.pairing.is_empty());
     junk_answers(&harness, crate::accounts::PAIRING_ATTEMPTS as usize);
     let error = paired.join().unwrap().expect_err("the pairing ended");
-    assert!(error.message.contains("Try again with a new code"), "{}", error.message);
+    assert!(
+        error.message.contains("Try again with a new code"),
+        "{}",
+        error.message
+    );
 }

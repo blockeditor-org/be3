@@ -68,12 +68,10 @@ async fn a_notification_opens_only_for_the_blocks_members() {
     );
     assert!(
         guest
-            .open_notification(
-                &PushMessage {
-                    organization: Uuid::from_u128(1),
-                    ..pushed(inside)
-                },
-            )
+            .open_notification(&PushMessage {
+                organization: Uuid::from_u128(1),
+                ..pushed(inside)
+            },)
             .is_err(),
         "a notification sealed in one organization does not open as another's"
     );
@@ -83,12 +81,10 @@ async fn a_notification_opens_only_for_the_blocks_members() {
     );
     assert!(
         guest
-            .open_notification(
-                &PushMessage {
-                    sender: guest.account(),
-                    ..pushed(inside)
-                },
-            )
+            .open_notification(&PushMessage {
+                sender: guest.account(),
+                ..pushed(inside)
+            },)
             .is_err(),
         "a notification one member sealed does not open as another's"
     );

@@ -506,7 +506,9 @@ fn authored(block: [u8; 16], bytes: &[u8]) -> Vec<u8> {
 }
 
 /// An account's public keys: the identity key keys are sealed to, and the signing key.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct PublicIdentity {
     pub public: RecoveryPublic,
@@ -957,7 +959,12 @@ impl Pairing {
 
     /// The key agreed with the side that sent `theirs`; another answer may be tried after.
     pub fn finish(&self, theirs: &[u8]) -> Result<PairingKey, KeyError> {
-        let key = Zeroizing::new(self.state().0.finish(theirs).map_err(|_| KeyError::Pairing)?);
+        let key = Zeroizing::new(
+            self.state()
+                .0
+                .finish(theirs)
+                .map_err(|_| KeyError::Pairing)?,
+        );
         Ok(PairingKey(expand(&key, PAIRING_CONTEXT, PAIRING_CONTEXT)))
     }
 }
@@ -984,7 +991,10 @@ impl rand_core06::RngCore for Seeded<'_> {
 
     fn fill_bytes(&mut self, dest: &mut [u8]) {
         Hkdf::<Sha256>::new(Some(PAIRING_CONTEXT), self.seed)
-            .expand(&[&b"spake2 scalar"[..], &self.drawn.to_le_bytes()].concat(), dest)
+            .expand(
+                &[&b"spake2 scalar"[..], &self.drawn.to_le_bytes()].concat(),
+                dest,
+            )
             .expect("a draw is far shorter than HKDF's limit");
         self.drawn += 1;
     }

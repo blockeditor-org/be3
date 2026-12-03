@@ -44,14 +44,14 @@ pub use app::{
 pub use app::{PaintTarget, SurfaceGpu, surface_gpu};
 pub use asked::{Asked, Task};
 pub use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
+/// A representation an editor copies (`EditorHost::copy`).
+pub use be_sdk_api::OfferedClipItem;
 pub use be_sdk_api::SearchLocation;
 pub use be_sdk_api::accesskit;
+pub use be_sdk_api::blocks::{ChannelEvent, HostingHere, JoinedMember, MemberEvent, MemberSaid};
 /// The clipboard's formats and items, which a view names the formats it takes a paste in with
 /// (`WindowRequests::pastes`).
 pub use be_sdk_api::clipboard;
-/// A representation an editor copies (`EditorHost::copy`).
-pub use be_sdk_api::OfferedClipItem;
-pub use be_sdk_api::blocks::{ChannelEvent, HostingHere, JoinedMember, MemberEvent, MemberSaid};
 pub use be_sdk_api::desktop;
 pub use be_sdk_api::{
     AccessGrant, AccessLevel, AccessListing, AccountRole, AccountStorage, ArtifactAction,

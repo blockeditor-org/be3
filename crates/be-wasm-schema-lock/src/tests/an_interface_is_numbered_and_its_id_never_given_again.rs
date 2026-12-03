@@ -50,7 +50,10 @@ fn an_interface_is_numbered_and_its_id_never_given_again() {
             (3, "open_book.read".into(), false)
         ]
     );
-    assert_eq!(ids(&shelf_crate, "ShelfOpenBookReadArgs"), [(1, "at".into(), false)]);
+    assert_eq!(
+        ids(&shelf_crate, "ShelfOpenBookReadArgs"),
+        [(1, "at".into(), false)]
+    );
     assert!(
         !shelf_crate.types.contains_key(INTERFACES),
         "a crate's lockfile numbers no interfaces"
@@ -61,7 +64,10 @@ fn an_interface_is_numbered_and_its_id_never_given_again() {
     let interfaces = update_interfaces(&both, &Lock::default()).unwrap();
     assert_eq!(
         ids(&interfaces, INTERFACES),
-        [(1, "be3:other/desk".into(), false), (2, "be3:test/shelf".into(), false)]
+        [
+            (1, "be3:other/desk".into(), false),
+            (2, "be3:test/shelf".into(), false)
+        ]
     );
     assert_eq!(
         Lock::parse(&interfaces.to_interfaces_text()).unwrap(),
@@ -78,7 +84,10 @@ fn an_interface_is_numbered_and_its_id_never_given_again() {
     // Not numbered yet: a provisional id no numbered interface has, its methods numbered
     // as its crate's lockfile numbers them.
     let provisional = interface_ids(&Lock::default(), &shelf_crate, shelf).unwrap();
-    assert!(provisional.iter().all(|id| id >> 16 >= PROVISIONAL), "{provisional:x?}");
+    assert!(
+        provisional.iter().all(|id| id >> 16 >= PROVISIONAL),
+        "{provisional:x?}"
+    );
     assert_eq!(
         provisional.iter().map(|id| id & 0xffff).collect::<Vec<_>>(),
         [1, 2, 3]
@@ -100,7 +109,10 @@ fn an_interface_is_numbered_and_its_id_never_given_again() {
     assert!(interface_ids(&too_high, &shelf_crate, shelf).is_err());
 
     // The desk removed and a drawer added: the desk's id is retired, never given again.
-    let again = interfaces_of(&[("a/src/lib.rs", SHELF), ("c/src/lib.rs", &SHELF.replace("shelf", "drawer"))]);
+    let again = interfaces_of(&[
+        ("a/src/lib.rs", SHELF),
+        ("c/src/lib.rs", &SHELF.replace("shelf", "drawer")),
+    ]);
     let interfaces = update_interfaces(&again, &interfaces).unwrap();
     assert_eq!(
         ids(&interfaces, INTERFACES),
@@ -111,5 +123,8 @@ fn an_interface_is_numbered_and_its_id_never_given_again() {
         ]
     );
     let twice = interfaces_of(&[("a/src/lib.rs", SHELF), ("c/src/lib.rs", SHELF)]);
-    assert!(update_interfaces(&twice, &interfaces).is_err(), "one name in the repository");
+    assert!(
+        update_interfaces(&twice, &interfaces).is_err(),
+        "one name in the repository"
+    );
 }

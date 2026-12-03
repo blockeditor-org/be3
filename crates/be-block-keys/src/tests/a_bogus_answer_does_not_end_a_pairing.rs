@@ -9,10 +9,18 @@ fn a_bogus_answer_does_not_end_a_pairing() {
     let (new_device, request) = Pairing::start(&code, b"account");
     assert_eq!(new_device.message(), request);
     let (existing, reply) = Pairing::start(&code, b"account");
-    let sent = existing.finish(&request).unwrap().seal(b"the identity secret");
+    let sent = existing
+        .finish(&request)
+        .unwrap()
+        .seal(b"the identity secret");
 
     let (_, bogus) = Pairing::start(&pairing_code(), b"account");
-    assert!(new_device.finish(&bogus).and_then(|key| key.open(&sent)).is_err());
+    assert!(
+        new_device
+            .finish(&bogus)
+            .and_then(|key| key.open(&sent))
+            .is_err()
+    );
     assert!(new_device.finish(b"not a message").is_err());
     let received = new_device.finish(&reply).unwrap().open(&sent).unwrap();
     assert_eq!(received, b"the identity secret");

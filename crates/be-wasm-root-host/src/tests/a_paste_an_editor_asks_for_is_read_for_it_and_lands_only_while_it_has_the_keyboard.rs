@@ -55,9 +55,13 @@ const CTRL: Modifiers = Modifiers {
 fn a_paste_an_editor_asks_for_is_read_for_it_and_lands_only_while_it_has_the_keyboard() {
     let mut root = embedding();
     let mut time = 1;
-    until(&mut root, &mut time, Vec::new(), "the triangle shows", |done| {
-        shown(done).len() >= 3
-    });
+    until(
+        &mut root,
+        &mut time,
+        Vec::new(),
+        "the triangle shows",
+        |done| shown(done).len() >= 3,
+    );
     // A press gives the triangle's screen the keyboard.
     let on_triangle = pos2(ORIGIN.0 + 10.0, ORIGIN.1 + SCREEN_SIZE.1 as f32 / 2.0);
     root.input(None, be_lib_ui_types::input::encode(&click(on_triangle)))
@@ -104,13 +108,10 @@ fn a_paste_an_editor_asks_for_is_read_for_it_and_lands_only_while_it_has_the_key
         root.take_pastes().is_empty(),
         "an editor without the keyboard has nothing read for it"
     );
-    let typed: Vec<_> = [
-        ImeEvent::Enabled,
-        ImeEvent::CommitText("ok".to_owned()),
-    ]
-    .into_iter()
-    .map(|event| Input::Ime(event).into())
-    .collect();
+    let typed: Vec<_> = [ImeEvent::Enabled, ImeEvent::CommitText("ok".to_owned())]
+        .into_iter()
+        .map(|event| Input::Ime(event).into())
+        .collect();
     root.input(None, be_lib_ui_types::input::encode(&typed))
         .expect("the root takes input");
     let mut copy = chord(Key::A, CTRL);

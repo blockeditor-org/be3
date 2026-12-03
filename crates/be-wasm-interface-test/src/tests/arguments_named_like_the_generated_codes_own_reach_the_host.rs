@@ -14,13 +14,23 @@ fn arguments_named_like_the_generated_codes_own_reach_the_host() {
     });
 
     let heard = step(&executor, &mut host, &mut outbound);
-    let [Call::Shelve { op, started, decoded, reply }] =
-        <[Call; 1]>::try_from(calls(&mut host, heard)).unwrap()
+    let [
+        Call::Shelve {
+            op,
+            started,
+            decoded,
+            reply,
+        },
+    ] = <[Call; 1]>::try_from(calls(&mut host, heard)).unwrap()
     else {
         panic!("the host was not asked to shelve");
     };
     assert_eq!((op, started, decoded), (7, 8, 9));
-    assert_ne!(reply.op(), op, "the answer goes to the call's op, not the argument's");
+    assert_ne!(
+        reply.op(),
+        op,
+        "the answer goes to the call's op, not the argument's"
+    );
     reply.send(&mut host, &(op + started + decoded));
     step(&executor, &mut host, &mut outbound);
     assert_eq!(*answers.borrow(), vec![Ok(24)]);

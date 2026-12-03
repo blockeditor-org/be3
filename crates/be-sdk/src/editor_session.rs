@@ -4,8 +4,8 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::WebViewCommand;
 use be_sdk_api::accesskit::{ActionRequest, NodeId, TreeUpdate};
 use be_sdk_api::debug::debug::guest as debug;
-use be_sdk_api::shell::guest as shell;
 use be_sdk_api::ops::guest::{Sender, spawn};
+use be_sdk_api::shell::guest as shell;
 use be_sdk_api::shell_types::{MenuSet, ShellMessage, ViewEnd};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ArtifactDescription, ChildContent, ChildId, ChildPlacement,

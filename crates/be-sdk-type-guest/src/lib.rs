@@ -30,13 +30,13 @@ use be_sdk_type_api::ReplicaId;
 use be_sdk_type_api::SessionState;
 use be_sdk_type_api::TypeInfo;
 use be_sdk_type_api::Written;
-use be_sdk_type_api::replicas::exports as replicas;
 use be_sdk_type_api::host::guest as host;
 use be_sdk_type_api::ops::guest as ops;
 use be_sdk_type_api::ops::guest::Executor;
 use be_sdk_type_api::ops::guest::LocalFuture;
 use be_sdk_type_api::ops::guest::Pending;
 use be_sdk_type_api::ops::guest::Sender;
+use be_sdk_type_api::replicas::exports as replicas;
 use be_sdk_type_api::types::Failure;
 use uuid::Uuid;
 

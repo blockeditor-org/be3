@@ -151,7 +151,10 @@ fn plan_interfaces(root: &Path) -> Result<(Option<String>, Option<String>), Box<
                 errors.join("\n")
             )
         })?;
-    Ok((old, (!lock.types.is_empty()).then(|| lock.to_interfaces_text())))
+    Ok((
+        old,
+        (!lock.types.is_empty()).then(|| lock.to_interfaces_text()),
+    ))
 }
 
 /// `interfaces.lock`, if it is not what the source makes it.

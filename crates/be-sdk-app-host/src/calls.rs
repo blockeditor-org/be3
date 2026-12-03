@@ -1,7 +1,5 @@
 //! What a host and an app say to each other on a `Wire`, in the host's terms: `Outbound` and the
 //! calls it carries, `Heard`, and visiting the block ids that cross the protocol (`BlockIds`).
-use be_sdk_api::app::EditorEvent;
-use be_sdk_api::clipboard::ClipBody;
 use be_sdk_api::AudioStatus;
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::BlockLocation;
@@ -21,6 +19,8 @@ use be_sdk_api::ScreenLayout;
 use be_sdk_api::ScreenRequest;
 use be_sdk_api::WebViewEvent;
 use be_sdk_api::WebViewId;
+use be_sdk_api::app::EditorEvent;
+use be_sdk_api::clipboard::ClipBody;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::ChildCreation;

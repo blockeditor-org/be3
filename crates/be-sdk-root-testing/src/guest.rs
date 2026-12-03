@@ -23,8 +23,8 @@ use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, HostStatistics, LockState, Notice,
-    frames, host::guest as host, input, paintings,
+    FrameDone, FrameRequest, HostStatistics, LockState, Notice, frames, host::guest as host, input,
+    paintings,
 };
 use be_wasm_stack_api::{Account, StartConfig};
 use beui::native::painting::{Frame as PaintFrame, Painting, ScreenPaintings};

@@ -367,7 +367,10 @@ impl Serving {
 
     /// The resources its interfaces hold for the instance.
     pub fn holds(&self) -> usize {
-        self.interfaces.iter().map(|interface| interface.holds()).sum()
+        self.interfaces
+            .iter()
+            .map(|interface| interface.holds())
+            .sum()
     }
 
     /// Takes in what arrived from elsewhere.
@@ -601,4 +604,3 @@ impl Drop for Serving {
         }
     }
 }
-

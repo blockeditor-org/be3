@@ -12,8 +12,8 @@
 //! frozen.rs).
 
 use be_wasm_schema_lock::{
-    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered,
-    schema_default, schema_with,
+    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered, schema_default,
+    schema_with,
 };
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
@@ -316,7 +316,8 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                                 });
                             }
                             None => {
-                                encode_arms.push(quote!(Self::#ident(held) => w.field(#key, held),));
+                                encode_arms
+                                    .push(quote!(Self::#ident(held) => w.field(#key, held),));
                                 decode_arms.push(quote! {
                                     #id => Ok(Self::#ident(
                                         <#inner as #s::Decode<#de>>::decode(value)

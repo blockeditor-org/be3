@@ -11,8 +11,16 @@ fn outlets_hold_back_no_more_bytes_than_their_limit() {
     let item = vec![7u8; STREAM_WINDOW_BYTES as usize];
     let held = encode(&item).len();
     let mut outlets = Outlets::within(3 * held);
-    outlets.insert(Producer::<Vec<u8>, wire::Plain>::new(first), 1, Backlog::Queue(64));
-    outlets.insert(Producer::<Vec<u8>, wire::Plain>::new(second), 2, Backlog::Queue(64));
+    outlets.insert(
+        Producer::<Vec<u8>, wire::Plain>::new(first),
+        1,
+        Backlog::Queue(64),
+    );
+    outlets.insert(
+        Producer::<Vec<u8>, wire::Plain>::new(second),
+        2,
+        Backlog::Queue(64),
+    );
     outlets
         .send(&mut host, &item, |_| true)
         .expect("each outlet's window takes the first item");

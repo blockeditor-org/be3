@@ -826,7 +826,9 @@ impl<'de, T: Decode<'de>, E: Decode<'de>> Decode<'de> for Result<T, E> {
         let (key, value) = crate::variant(value)?;
         match key.id {
             1 => T::decode(value).map(Ok).map_err(|error| error.within("ok")),
-            2 => E::decode(value).map(Err).map_err(|error| error.within("err")),
+            2 => E::decode(value)
+                .map(Err)
+                .map_err(|error| error.within("err")),
             _ => {
                 understood(key)?;
                 Err(Error::new(ErrorKind::UnknownVariant(key.id)))

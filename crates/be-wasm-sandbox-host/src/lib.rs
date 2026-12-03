@@ -27,9 +27,9 @@ mod web;
 #[cfg(target_arch = "wasm32")]
 use web as sandbox;
 #[cfg(target_arch = "wasm32")]
-pub use web::{NO_GRANTS_YET, Staged};
-#[cfg(target_arch = "wasm32")]
 use web::{Compiling, Instance, Module, ModuleId, Source};
+#[cfg(target_arch = "wasm32")]
+pub use web::{NO_GRANTS_YET, Staged};
 
 /// Answers a value once it is known: a reply held until then.
 type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;

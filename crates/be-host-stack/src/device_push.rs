@@ -166,11 +166,7 @@ mod receiving {
     /// its own, since opening reads only the keys and summaries the refs database holds. The
     /// database is the one handle the process shares (`refs_in`), so a stack that starts
     /// meanwhile reads and writes through it too.
-    fn from_refs(
-        state: &AccountStore,
-        data_dir: &Path,
-        message: &PushMessage,
-    ) -> Option<Shown> {
+    fn from_refs(state: &AccountStore, data_dir: &Path, message: &PushMessage) -> Option<Shown> {
         let refs = crate::refs_in(data_dir).ok()?;
         for account in state.accounts().ok()? {
             // An account on the server this device embeds has none to push while it is

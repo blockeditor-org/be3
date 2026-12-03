@@ -5,11 +5,24 @@ use std::fmt;
 /// app protocol (`be3:app`) carries too. The Rust in
 /// `be-sdk-manifest` is generated from this.
 pub mod types {
-    use be_wasm_schema::Schema;
     pub use be_wasm_ops::ids::BlockTypeId;
+    use be_wasm_schema::Schema;
 
     /// How an editor takes input where it is shown.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum InteractionMode {
         #[default]
@@ -19,7 +32,20 @@ pub mod types {
     }
 
     /// Which gestures over a pan-and-zoom editor's content move the host's camera.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum PanMode {
         /// The wheel, a pinch or two-finger drag, and a middle- or space-drag.
@@ -32,7 +58,20 @@ pub mod types {
         OneFinger,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[serde(default)]
     #[schema(unfrozen)]
     pub struct EditorCapabilities {
@@ -45,7 +84,20 @@ pub mod types {
         pub pan: PanMode,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ResizeMode {
         #[default]
@@ -55,7 +107,20 @@ pub mod types {
         Vertical,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[serde(default)]
     #[schema(unfrozen)]
     pub struct ChildOperations {
@@ -67,7 +132,20 @@ pub mod types {
     }
 
     /// What pressing a block in a container does.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Press {
         #[default]
@@ -89,7 +167,20 @@ pub mod types {
 
     /// Where a picker lists a template: among every block, among the ones
     /// offered first, or as a template to start from.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum TemplateCategory {
         #[default]
@@ -98,7 +189,19 @@ pub mod types {
         Template,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Edits {
         Type(BlockTypeId),
@@ -117,7 +220,19 @@ pub mod types {
     /// The views of an instance its placer places: its main view, where it
     /// is edited, its preview and its artifact settings. A manifest lists the
     /// ones its editor draws (`views`), the main view always.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ParentView {
         Main,

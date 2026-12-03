@@ -4,7 +4,10 @@ use be_lib_stable_hash::HashSet;
 /// `value` reads back as it was from its bytes in the protocol's format (be-wasm-schema).
 fn round_trips<T>(value: &T)
 where
-    T: be_wasm_schema::Encode + for<'any> be_wasm_schema::Decode<'any> + PartialEq + std::fmt::Debug,
+    T: be_wasm_schema::Encode
+        + for<'any> be_wasm_schema::Decode<'any>
+        + PartialEq
+        + std::fmt::Debug,
 {
     let bytes = be_wasm_schema::encode(value).expect("a protocol value encodes");
     assert_eq!(be_wasm_schema::decode::<T>(&bytes).as_ref(), Ok(value));

@@ -163,7 +163,11 @@ fn deleted(block: Uuid, place: u64) -> Row {
 /// `old` kept beyond them.
 pub(super) fn rows(block: Uuid, old: Option<&KeptLog>, new: &KeptLog) -> Vec<Row> {
     let from = first(new);
-    let mut rows = vec![schema_row(Table::Logs, block.as_bytes().to_vec(), &own(new))];
+    let mut rows = vec![schema_row(
+        Table::Logs,
+        block.as_bytes().to_vec(),
+        &own(new),
+    )];
     let grew = old.filter(|old| {
         alike(old, new)
             && new.place >= old.place

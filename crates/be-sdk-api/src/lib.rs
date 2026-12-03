@@ -4,9 +4,11 @@ use std::fmt;
 
 /// What the host and an app share.
 pub mod types {
-    use be_wasm_schema::Schema;
-    pub use be_lib_ui_types::types::Fonts;
+    pub use super::accessibility::Color;
+    pub use super::accessibility::DescribedAction;
+    pub use super::accessibility::Description;
     pub use be_lib_ui_preferences::types::Preferences;
+    pub use be_lib_ui_types::types::Fonts;
     pub use be_lib_ui_types::types::Input;
     pub use be_lib_ui_types::types::KeyChord;
     pub use be_lib_ui_types::types::Modifiers;
@@ -20,13 +22,23 @@ pub mod types {
     pub use be_wasm_ops::ids::OrganizationId;
     pub use be_wasm_ops::ids::SurfaceId;
     pub use be_wasm_ops::ids::Uuid;
-    pub use super::accessibility::Color;
-    pub use super::accessibility::DescribedAction;
-    pub use super::accessibility::Description;
+    use be_wasm_schema::Schema;
 
     /// What the host's command palette lists: the actions of the instance
     /// and those around it, or blocks to open.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum PaletteMode {
         Actions,
@@ -34,7 +46,20 @@ pub mod types {
     }
 
     /// Where a command shows outside its menu.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum MenuPin {
         #[default]
@@ -44,7 +69,20 @@ pub mod types {
         Title,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum MenuCheck {
         #[default]
@@ -55,7 +93,9 @@ pub mod types {
 
     /// `glyph` is an icon's name as the icon library names it (Lucide's),
     /// empty for none.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct MenuCommand {
         pub id: String,
@@ -69,7 +109,9 @@ pub mod types {
 
     /// A submenu's own fields, `glyph` named as `menu-command`'s; its entries
     /// follow it.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct MenuHeading {
         pub id: String,
@@ -118,7 +160,19 @@ pub mod types {
     /// (`window-request.open`), or a further display of a host that shows the
     /// main view on its first display, numbered from 1 in the order the host
     /// lists its displays.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum HostView {
         Window,
@@ -131,7 +185,19 @@ pub mod types {
     /// with no `via` names it by its view), the host, or the view itself,
     /// `anchored` against its parent view (`frame-report.anchored`), which
     /// the host never asks for: the instance creates it.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ViewPlacement {
         Parent(ParentView),
@@ -141,7 +207,9 @@ pub mod types {
     }
 
     /// A picture as rows of rgba pixels, `width * height * 4` bytes.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct Picture {
         pub width: u32,
@@ -160,7 +228,19 @@ pub mod types {
         pub at: be_lib_geometry::Pos2,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum SurfaceSupport {
         None,
@@ -170,14 +250,38 @@ pub mod types {
     /// The format a host asks an app's surfaces to be: a canvas format, never sRGB. An app
     /// writes sRGB-encoded values into it (beui's renderers encode themselves), and the host
     /// composites them unchanged.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum SurfaceFormat {
         Rgba8Unorm,
         Bgra8Unorm,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct SurfaceSpec {
         pub format: SurfaceFormat,
@@ -199,7 +303,20 @@ pub mod types {
         pub preferences: Preferences,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum FrameChrome {
         #[default]
@@ -207,7 +324,20 @@ pub mod types {
         Drawn,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum TopBar {
         #[default]
@@ -218,7 +348,9 @@ pub mod types {
     /// How a frame shown as a dialog is laid out. The editor draws the
     /// dialog's whole inside, its title, content and actions, with nothing of
     /// the host's around it but the card or sheet.
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct DialogFrame {
         /// Laid out for a narrow screen or for touch: the footer's buttons
@@ -234,7 +366,9 @@ pub mod types {
         pub modal: bool,
     }
 
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct FrameSpec {
         pub chrome: FrameChrome,
@@ -336,7 +470,19 @@ pub mod types {
         pub bounds: be_lib_geometry::Rect,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct ScreenPlacement {
         pub screen: crate::ScreenId,
@@ -349,7 +495,9 @@ pub mod types {
         pub raster_millis: u32,
     }
 
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct ScreenLayout {
         pub screens: Vec<ScreenPlacement>,
@@ -402,7 +550,19 @@ pub mod types {
     }
 
     /// A panel of the host's own that an editor can show or place.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum HostPanel {
         BlockStack,
@@ -413,7 +573,20 @@ pub mod types {
         Menu,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ChildLayer {
         /// Composited under the placer's surface, with the child's space cut
@@ -425,7 +598,20 @@ pub mod types {
         Above,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ChildMode {
         /// Runs the child but keeps every click for the placer until it is
@@ -459,7 +645,18 @@ pub mod types {
     /// Which exporter of a block's editor to run, and the settings it starts
     /// from (empty for the exporter's own defaults; guides/apps/editor.md,
     /// "Exporting").
-    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct ExportRequest {
         pub exporter: String,
@@ -471,7 +668,19 @@ pub mod types {
     /// to the account's own and where everything made without a place the
     /// person chose goes. A block in Unfiled reads back as `unfiled`, so an
     /// editor never learns Unfiled's id.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum BlockLocation {
         Root,
@@ -483,7 +692,19 @@ pub mod types {
     /// Which blocks a pick offers: of these types (any when empty), never the
     /// excluded ones, with templates to make new ones from or not, and placed
     /// in `place` once chosen.
-    #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct BlockFilter {
         pub name: String,
@@ -496,7 +717,19 @@ pub mod types {
     /// A block chosen in a pick, and whether it was linked or placed. `named`
     /// is set when the block has its name already (linked, or imported from a
     /// file), so the editor that asked does not start renaming it.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct PickedBlock {
         pub block_id: BlockId,
@@ -510,7 +743,18 @@ pub mod types {
     pub type BlockPick = Result<Option<PickedBlock>, Failure>;
 
     /// What a child an editor placed shows.
-    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ChildContent {
         Block {
@@ -631,7 +875,9 @@ pub mod types {
     }
 
     /// How far a rectangle sits inside a view, from each of its edges.
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct Insets {
         pub left: f32,
@@ -641,7 +887,19 @@ pub mod types {
     }
 
     /// An edge of an anchor space's bounds.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ViewEdge {
         Top,
@@ -775,7 +1033,19 @@ pub mod types {
         pub window: WindowRequests,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct SurfaceRect {
         pub x: u32,
@@ -784,7 +1054,19 @@ pub mod types {
         pub height: u32,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct ScreenDamage {
         pub screen: crate::ScreenId,
@@ -810,7 +1092,19 @@ pub mod types {
     }
 
     /// A view of the app: an instance and one of its views.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct ViewRef {
         pub instance: crate::EditorInstanceId,
@@ -852,7 +1146,19 @@ pub mod types {
         pub level: WindowLevel,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum WindowEdge {
         Top,
@@ -865,7 +1171,19 @@ pub mod types {
         BottomRight,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct WindowResizeBegin {
         pub view: crate::ViewId,
@@ -997,7 +1315,19 @@ pub mod types {
 
     /// A form renaming a block another editor placed as a child
     /// (`child-content.rename`).
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct OpenRename {
         pub block_id: BlockId,
@@ -1010,7 +1340,19 @@ pub mod types {
     /// no view and no input, attached to the block's replica as an editor is.
     /// Host services that need a person or a screen (a picker, a dialog, a
     /// web view, the clipboard) refuse it, and it gets no gpu.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct OpenHost {
         pub block_id: BlockId,
@@ -1088,7 +1430,18 @@ pub mod types {
     /// child is numbered by the instance before it (the first by the instance
     /// that names the path), and `tab` by the owner: the id of the view
     /// (`view-id`) that is the tab's body.
-    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct DockTabPath {
         pub via: Vec<crate::ChildId>,
@@ -1096,7 +1449,19 @@ pub mod types {
     }
 
     /// `horizontal` puts the halves side by side, the first on the left.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum DockDirection {
         Horizontal,
@@ -1256,7 +1621,19 @@ pub mod types {
     }
 
     /// An edge of a pane's body.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum DockEdge {
         Top,
@@ -1276,7 +1653,19 @@ pub mod types {
 
     /// Where along its edge a bar sits: at the edge's start (its
     /// left, or its top), its centre or its end.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum DockAlign {
         Start,
@@ -1288,7 +1677,19 @@ pub mod types {
     /// bars at one edge and alignment line up (floating over it they stack
     /// away from the edge, docked beside it they sit along it), and bars at
     /// different alignments sit side by side.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct DockBarEdge {
         pub edge: DockEdge,
@@ -1438,7 +1839,19 @@ pub mod types {
     /// narrow or short dock, which gathers the panes of a tree with a bare
     /// stage beside the stage (`dock-compact`); `stacked` shows one tab or
     /// gathered tree at a time.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum DockMode {
         Tiled,
@@ -1499,7 +1912,19 @@ pub mod types {
         pub placement: Option<DockBarPlacement>,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum DockDragStage {
         Move,
@@ -1557,7 +1982,19 @@ pub mod types {
     }
 
     /// A docked child an instance placed.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct DockChild {
         pub instance: crate::EditorInstanceId,
@@ -1630,9 +2067,9 @@ pub mod types {
 /// What an app describes to assistive technology, and what it is asked to
 /// do there: AccessKit's shapes, as the app and host exchange them.
 pub mod accessibility {
-    use be_wasm_schema::Schema;
     pub use be_lib_ui_types::types::KeyChord;
     pub use be_wasm_ops::ids::Uuid;
+    use be_wasm_schema::Schema;
 
     /// A tree's id, AccessKit's uuid.
     pub type TreeId = Uuid;
@@ -1640,7 +2077,19 @@ pub mod accessibility {
     /// A node of a tree, numbered by the app that describes it.
     pub type NodeId = u64;
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Action {
         Click,
@@ -1667,14 +2116,38 @@ pub mod accessibility {
         ShowContextMenu,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ScrollUnit {
         Item,
         Page,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ScrollHint {
         TopLeft,
@@ -1692,14 +2165,38 @@ pub mod accessibility {
         pub y: f64,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct TextPosition {
         pub node: NodeId,
         pub character_index: u64,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct TextSelection {
         pub anchor: TextPosition,
@@ -1729,7 +2226,19 @@ pub mod accessibility {
         pub data: Option<ActionData>,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Role {
         Unknown,
@@ -1916,7 +2425,19 @@ pub mod accessibility {
         Terminal,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum NodeFlag {
         Hidden,
@@ -1939,7 +2460,19 @@ pub mod accessibility {
         IsSuggestion,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Invalid {
         True,
@@ -1947,7 +2480,19 @@ pub mod accessibility {
         Spelling,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Toggled {
         False,
@@ -1955,7 +2500,19 @@ pub mod accessibility {
         Mixed,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Live {
         Off,
@@ -1963,7 +2520,19 @@ pub mod accessibility {
         Assertive,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum TextDirection {
         LeftToRight,
@@ -1972,14 +2541,38 @@ pub mod accessibility {
         BottomToTop,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Orientation {
         Horizontal,
         Vertical,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum SortDirection {
         Ascending,
@@ -1987,7 +2580,19 @@ pub mod accessibility {
         Other,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum AriaCurrent {
         False,
@@ -1999,7 +2604,19 @@ pub mod accessibility {
         Time,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum AutoComplete {
         Inline,
@@ -2007,7 +2624,19 @@ pub mod accessibility {
         Both,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum HasPopup {
         Menu,
@@ -2017,7 +2646,19 @@ pub mod accessibility {
         Dialog,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ListStyle {
         Circle,
@@ -2028,7 +2669,19 @@ pub mod accessibility {
         Other,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum TextAlign {
         Left,
@@ -2037,14 +2690,38 @@ pub mod accessibility {
         Justify,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum VerticalOffset {
         Subscript,
         Superscript,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum TextDecorationStyle {
         Solid,
@@ -2054,7 +2731,19 @@ pub mod accessibility {
         Wavy,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct Color {
         pub red: u8,
@@ -2063,7 +2752,19 @@ pub mod accessibility {
         pub alpha: u8,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct TextDecoration {
         pub style: TextDecorationStyle,
@@ -2235,7 +2936,13 @@ pub mod accessibility {
 /// What the shell around an editor and the editor share: its menus, the
 /// actions of its bar and the children it places.
 pub mod shell_types {
-    use be_wasm_schema::Schema;
+    pub use super::types::BlockLocation;
+    pub use super::types::BlockPick;
+    pub use super::types::EditorId;
+    pub use super::types::MenuAsk;
+    pub use super::types::MenuItem;
+    pub use super::types::PaletteMode;
+    pub use super::types::Picture;
     pub use be_lib_ui_types::types::ClipBody;
     pub use be_lib_ui_types::types::ClipItem;
     pub use be_sdk_manifest::types::BlockTypeDescriptor;
@@ -2247,13 +2954,7 @@ pub mod shell_types {
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::ImageId;
-    pub use super::types::BlockLocation;
-    pub use super::types::BlockPick;
-    pub use super::types::EditorId;
-    pub use super::types::MenuAsk;
-    pub use super::types::MenuItem;
-    pub use super::types::PaletteMode;
-    pub use super::types::Picture;
+    use be_wasm_schema::Schema;
 
     /// A representation an editor copies: its data and the blocks it names,
     /// or none when it renders it on request.
@@ -2268,7 +2969,19 @@ pub mod shell_types {
     /// dragged and the modifiers held: a block moves by default, Ctrl (or
     /// Option) copies it and Ctrl+Shift adds a reference; files from
     /// outside are always copied in.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum DropAction {
         Move,
@@ -2338,7 +3051,19 @@ pub mod shell_types {
     }
 
     /// A picture of a child the host painted, offered to the app as a texture.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct PreviewImage {
         pub image: ImageId,
@@ -2346,7 +3071,20 @@ pub mod shell_types {
         pub height: u32,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ChildPreview {
         #[default]
@@ -2357,7 +3095,19 @@ pub mod shell_types {
     }
 
     /// How an editor shown as a dialog asks to be closed.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum DialogAnswer {
         /// Without doing anything: Cancel, the close button, or a dismissal.
@@ -2368,7 +3118,20 @@ pub mod shell_types {
     }
 
     /// What a child shown as a dialog says about closing.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct DialogStatus {
         /// Whether the child answers a dismissal itself. Until it says so, the
@@ -2465,7 +3228,9 @@ pub mod shell_types {
     }
 
     /// The block types, templates and editors the host has.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct Catalog {
         pub types: Vec<BlockTypeDescriptor>,
@@ -2488,7 +3253,9 @@ pub mod shell_types {
         Reset,
     }
 
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct AudioStatus {
         pub playing: bool,
@@ -2547,7 +3314,19 @@ pub mod shell_types {
     }
 
     /// The editor starts dragging a block out of itself.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct DragStart {
         pub block_id: BlockId,
@@ -2717,7 +3496,11 @@ pub mod shell {
 /// a block's content, history and version control, and asks to open blocks.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod blocks {
-    use be_wasm_schema::Schema;
+    pub use super::types::BlockLocation;
+    pub use super::types::EditorId;
+    pub use super::types::ExportRequest;
+    pub use super::types::Failure;
+    pub use super::types::HostPanel;
     pub use be_wasm_ops::access::AccessLevel;
     pub use be_wasm_ops::ids::AccountId;
     pub use be_wasm_ops::ids::BlockId;
@@ -2725,13 +3508,21 @@ pub mod blocks {
     pub use be_wasm_ops::ids::CommitId;
     pub use be_wasm_ops::ids::ContentTypeId;
     pub use be_wasm_ops::ids::Uuid;
-    pub use super::types::BlockLocation;
-    pub use super::types::EditorId;
-    pub use super::types::ExportRequest;
-    pub use super::types::Failure;
-    pub use super::types::HostPanel;
+    use be_wasm_schema::Schema;
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum BlockQuery {
         Roots,
@@ -2757,7 +3548,9 @@ pub mod blocks {
     /// Metadata keyed by the uuid of its kind, each value its encoded bytes.
     pub type MetadataEntries = Vec<(Uuid, Vec<u8>)>;
 
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct BlockMetadata {
         pub defined: MetadataEntries,
@@ -2790,14 +3583,28 @@ pub mod blocks {
         pub unread: u32,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ArtifactAction {
         Regenerate,
         Unlink,
     }
 
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct ArtifactState {
         pub block_id: BlockId,
@@ -2892,7 +3699,19 @@ pub mod blocks {
     /// Whether this device hosts an editor's block: runs its host component
     /// (guides/blocks/hosted.md, "Hosting"), and whether it keeps hosting it
     /// once its editors here close (`block-command.keep-hosting`).
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum HostingHere {
         No,
@@ -2931,7 +3750,19 @@ pub mod blocks {
     /// A member admitted to the channel: the number the host calls it by while
     /// it stays, its account, and the level the signed logs give it, as the host
     /// checked them.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct JoinedMember {
         pub member: u64,
@@ -2947,7 +3778,19 @@ pub mod blocks {
         pub payload: Vec<u8>,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ConflictSide {
         Base,
@@ -3009,7 +3852,19 @@ pub mod blocks {
         pub head: CommitId,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum VersionChangeKind {
         Added,
@@ -3039,7 +3894,9 @@ pub mod blocks {
         pub conflicted: bool,
     }
 
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct VersionStatus {
         pub busy: bool,
@@ -3052,7 +3909,20 @@ pub mod blocks {
         pub operations: Vec<VersionOperation>,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct BlockHistory {
         pub head: Option<CommitId>,
@@ -3094,7 +3964,19 @@ pub mod blocks {
     }
 
     /// A block's version history, at a commit when named.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct HistoryRequest {
         pub block_id: BlockId,
@@ -3144,7 +4026,19 @@ pub mod blocks {
     /// history, the content stored at its head, an artifact block's state, or,
     /// of the editor's own block, its version control status (for a block that
     /// has one) or its members.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum BlockSubject {
         Blocks(BlockQuery),
@@ -3182,7 +4076,9 @@ pub mod blocks {
     }
 
     /// A document full-text search found (guides/blocks/host.md, "Search").
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct SearchHit {
         pub block_id: BlockId,
@@ -3196,7 +4092,9 @@ pub mod blocks {
         pub matches: Vec<(u32, u32)>,
     }
 
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct SearchResults {
         /// The best first.
@@ -3235,24 +4133,36 @@ pub mod blocks {
         /// before the host has seen it. With `owner-only`, only this account
         /// reads it, on any of its devices: a settings kind whose type says
         /// `KindVisibility::Owner`, whose key is never escrowed.
-        async fn create_block(block: BlockId, block_type: BlockTypeId, parent: BlockLocation, defined: MetadataEntries, content: Option<Vec<u8>>, owner_only: bool);
+        async fn create_block(
+            block: BlockId,
+            block_type: BlockTypeId,
+            parent: BlockLocation,
+            defined: MetadataEntries,
+            content: Option<Vec<u8>>,
+            owner_only: bool,
+        );
         /// Gives a block content. With `replace`, replaces the content of a block
         /// the editor may edit; without, seeds a block the editor holds, unless it
         /// already has content.
-        async fn write_content(block: BlockId, content_type: ContentTypeId, bytes: Vec<u8>, replace: bool);
+        async fn write_content(
+            block: BlockId,
+            content_type: ContentTypeId,
+            bytes: Vec<u8>,
+            replace: bool,
+        );
     }
 }
 
 /// What an app asks of its host.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod host {
-    pub use be_lib_ui_preferences::types::Preferences;
     pub use super::types::Fonts;
     pub use super::types::Hello;
     pub use super::types::HelloAccepted;
     pub use super::types::InputBatch;
     pub use super::types::LayoutCommit;
     pub use super::types::ScreenLayout;
+    pub use be_lib_ui_preferences::types::Preferences;
 
     /// The user's preferences. `next` answers with the latest once they differ
     /// from what it last answered, so the first answer is the current value.
@@ -3310,9 +4220,6 @@ pub mod host {
 /// What an app offers its host.
 #[be_wasm_ops::interface(package = "be3:app", export)]
 pub mod app {
-    use be_wasm_schema::Schema;
-    pub use be_lib_ui_types::types::ClipBody;
-    pub use be_wasm_ops::ids::BlockId;
     pub use super::accessibility::ActionRequest;
     pub use super::blocks::ChannelEvent;
     pub use super::blocks::HostingHere;
@@ -3325,6 +4232,9 @@ pub mod app {
     pub use super::types::Opening;
     pub use super::types::PresentCommit;
     pub use super::types::ScreenRequest;
+    pub use be_lib_ui_types::types::ClipBody;
+    pub use be_wasm_ops::ids::BlockId;
+    use be_wasm_schema::Schema;
 
     /// The user picked command `id` of the menu of the editor's view `view`
     /// (`shell-message.menu`), wherever the menu was shown. `anchor`, in host
@@ -3456,7 +4366,9 @@ pub mod app {
 /// import or export not yet made) and answers `canceled`.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod host_services {
-    use be_wasm_schema::Schema;
+    pub use super::account::NotifyMode;
+    pub use super::types::BlockLocation;
+    pub use super::types::Failure;
     pub use be_lib_ui_types::types::FileFilter;
     pub use be_lib_ui_types::types::FilePick;
     pub use be_lib_ui_types::types::FileSave;
@@ -3466,13 +4378,23 @@ pub mod host_services {
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::CommitId;
-    pub use super::account::NotifyMode;
-    pub use super::types::BlockLocation;
-    pub use super::types::Failure;
+    use be_wasm_schema::Schema;
 
     /// A saved revision of a block: its commit, when it was saved in
     /// milliseconds since the epoch, and whether it is the block's head.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct Revision {
         pub commit: CommitId,
@@ -3517,7 +4439,19 @@ pub mod host_services {
     }
 
     /// Who a share link admits.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum LinkAdmits {
         /// Members of the block's organization.
@@ -3583,7 +4517,19 @@ pub mod host_services {
     }
 
     /// A block a file was imported into.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct ImportedBlock {
         pub block_id: BlockId,
@@ -3601,7 +4547,19 @@ pub mod host_services {
     }
 
     /// A block a paste of `be3/blocks` placed (`paste-blocks`).
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct PastedBlock {
         pub block_id: BlockId,
@@ -3671,7 +4629,10 @@ pub mod host_services {
         /// one, then by commit): whole, or with `since` the sequence of the last
         /// page this editor took of the block, what changed since. A `since` the
         /// host no longer holds is answered whole.
-        async fn list_revisions(block: BlockId, since: Option<u64>) -> Result<RevisionsPage, Failure>;
+        async fn list_revisions(
+            block: BlockId,
+            since: Option<u64>,
+        ) -> Result<RevisionsPage, Failure>;
         /// Makes `commit`'s content the block's newest revision.
         async fn restore_revision(block: BlockId, commit: CommitId) -> Result<(), Failure>;
         /// Asks the user for a file to open.
@@ -3685,7 +4646,11 @@ pub mod host_services {
         /// `content`, a block of `block-type`'s content, as the plain file its
         /// type writes it as, named `name` (with the type's extension): what
         /// `read-plain-file` reads for a block that holds it, without one.
-        async fn file_of_content(block_type: BlockTypeId, content: Vec<u8>, name: String) -> Result<SavedFile, Failure>;
+        async fn file_of_content(
+            block_type: BlockTypeId,
+            content: Vec<u8>,
+            name: String,
+        ) -> Result<SavedFile, Failure>;
         /// Asks the user for a block file and imports it into `parent`, none when
         /// they cancel.
         async fn import_blocks(parent: BlockLocation) -> Result<Option<ImportedBlock>, Failure>;
@@ -3700,14 +4665,24 @@ pub mod host_services {
         /// blocks the editor may view, which it adds references to; a block cut
         /// from its parent and not yet pasted moves to `parent`. Every paste
         /// uses up the cut, so later ones add references.
-        async fn paste_blocks(blocks: Vec<BlockId>, parent: BlockLocation) -> Result<Vec<PastedBlock>, Failure>;
+        async fn paste_blocks(
+            blocks: Vec<BlockId>,
+            parent: BlockLocation,
+        ) -> Result<Vec<PastedBlock>, Failure>;
         /// Copies `source` and everything inside it into `parent`.
-        async fn copy_blocks(source: BlockId, parent: BlockLocation) -> Result<Option<ImportedBlock>, Failure>;
+        async fn copy_blocks(
+            source: BlockId,
+            parent: BlockLocation,
+        ) -> Result<Option<ImportedBlock>, Failure>;
         /// Everyone who has access to the block or could be given it.
         async fn list_access(block: BlockId) -> Result<AccessListing, Failure>;
         /// Grants `account` `access` to the block. Fails, with the message to show where the person
         /// shared, when the server could not take it (offline, it needs the server).
-        async fn set_access(block: BlockId, account: AccountId, access: AccessLevel) -> Result<(), Failure>;
+        async fn set_access(
+            block: BlockId,
+            account: AccountId,
+            access: AccessLevel,
+        ) -> Result<(), Failure>;
         /// Offers ownership of the block, which the signed-in account owns, to `account`, a contact
         /// with access to it listed, in place of any offer before; offered to the signed-in account
         /// itself, it withdraws the offer. Nothing moves until `account` accepts
@@ -3723,7 +4698,11 @@ pub mod host_services {
         async fn list_share_links(block: BlockId) -> Result<Vec<ShareLink>, Failure>;
         /// Makes a share link granting `access` (view or edit) to the block to
         /// whoever `admits` lets open it, and answers the link to send.
-        async fn make_share_link(block: BlockId, access: AccessLevel, admits: LinkAdmits) -> Result<String, Failure>;
+        async fn make_share_link(
+            block: BlockId,
+            access: AccessLevel,
+            admits: LinkAdmits,
+        ) -> Result<String, Failure>;
         /// Revokes the share link `link` on the block: everyone it granted loses
         /// that access.
         async fn revoke_share_link(block: BlockId, link: String) -> Result<(), Failure>;
@@ -3777,8 +4756,8 @@ pub mod host_services {
 /// editor ends whatever it still has open.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod network {
-    use be_wasm_schema::Schema;
     pub use super::types::Failure;
+    use be_wasm_schema::Schema;
 
     /// One header of a request or response. Names are compared without case.
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
@@ -3840,13 +4819,26 @@ pub mod network {
 /// watched by any editor.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod account {
-    use be_wasm_schema::Schema;
     pub use be_lib_ui_preferences::types::PreferenceLayer;
     pub use be_wasm_ops::ids::BlockId;
+    use be_wasm_schema::Schema;
 
     /// Where the preferences an editor is drawn with come from, below the
     /// user's own: the system's and the developer's.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct HostPreferenceSources {
         pub system: PreferenceLayer,
@@ -3856,7 +4848,20 @@ pub mod account {
     /// What the account is in the organization open: an administrator of a
     /// company, a guest (it reaches only what share links gave it, and keeps
     /// nothing of its own there but its settings), or a member.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum AccountRole {
         #[default]
@@ -3892,7 +4897,19 @@ pub mod account {
     }
 
     /// What the server keeps for the account against its quota, in bytes.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct AccountStorage {
         /// Held by the blocks the account pays for.
@@ -3913,7 +4930,19 @@ pub mod account {
     }
 
     /// Which notifications about a block reach the signed-in account.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum NotifyMode {
         All,
@@ -3923,7 +4952,19 @@ pub mod account {
     }
 
     /// A block the account muted: its notifications set to other than `all`.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct BlockMute {
         pub block: BlockId,
@@ -3931,7 +4972,19 @@ pub mod account {
     }
 
     /// Whether this device shows notifications pushed to it.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum PushDevice {
         Off,
@@ -3965,10 +5018,12 @@ pub mod account {
 /// The account's contacts, watched only by the shell's editor.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod contacts {
-    use be_wasm_schema::Schema;
     pub use be_wasm_ops::ids::AccountId;
+    use be_wasm_schema::Schema;
 
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct HostContact {
         pub account: AccountId,
@@ -3990,11 +5045,11 @@ pub mod contacts {
 /// in its frames, as `dock-message`s.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod dock {
-    use be_wasm_schema::Schema;
     pub use super::types::DockDeclaration;
     pub use super::types::DockHosted;
     pub use super::types::DockRequest;
     pub use super::types::DockTabPath;
+    use be_wasm_schema::Schema;
 
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
@@ -4075,7 +5130,9 @@ pub mod desktop {
         use be_wasm_schema::Schema;
 
         /// An image a program gave the host, as rows of rgba pixels.
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct HostImage {
             pub width: u32,
@@ -4097,7 +5154,9 @@ pub mod desktop {
 
         /// Where a window came from: the program the desktop launched, the command
         /// it ran and the launch it answers.
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct WindowOrigin {
             pub program: Option<String>,
@@ -4106,7 +5165,20 @@ pub mod desktop {
         }
 
         /// What an entry is: a program's window, or one whole display.
-        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Default,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum WindowKind {
             #[default]
@@ -4218,9 +5290,9 @@ pub mod desktop {
     /// The pointing devices and the input remaps of the session.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod input {
-        use be_wasm_schema::Schema;
         pub use be_lib_ui_preferences::types::InputDevice;
         pub use be_lib_ui_preferences::types::PointerSettings;
+        use be_wasm_schema::Schema;
 
         #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
         #[schema(unfrozen)]
@@ -4241,7 +5313,20 @@ pub mod desktop {
         }
 
         /// Whether the session remaps input, and whether the remapping stopped.
-        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Default,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum RemapState {
             #[default]
@@ -4267,7 +5352,19 @@ pub mod desktop {
         }
 
         /// A wheel notch, by the way it turned.
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum WheelTurn {
             Up,
@@ -4276,7 +5373,19 @@ pub mod desktop {
             Right,
         }
 
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum CapturedTrigger {
             /// A key or button, by Linux input code (buttons from 0x100).
@@ -4294,7 +5403,9 @@ pub mod desktop {
         }
 
         /// What an input capture has seen so far.
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct InputCapture {
             /// Keys and buttons held now, in the order pressed, for the editor to show while it waits.
@@ -4325,7 +5436,20 @@ pub mod desktop {
         }
 
         /// Which of the input settings that are not a device's own take effect in the session.
-        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Default,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct InputReach {
             /// The keymap and key repeat: for the keyboards the session reads, and the programs it hosts.
@@ -4344,7 +5468,9 @@ pub mod desktop {
         }
 
         /// One of the layouts the keymap holds.
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct KeyboardLayout {
             /// Its name, as the keymap gives it: "English (US)", "German".
@@ -4354,7 +5480,9 @@ pub mod desktop {
         }
 
         /// The keymap's layouts and the one keys type in.
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct KeyboardLayouts {
             /// In the order the keymap's settings list them.
@@ -4381,9 +5509,9 @@ pub mod desktop {
     /// The displays connected to the session.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod displays {
-        use be_wasm_schema::Schema;
         pub use be_lib_ui_preferences::types::DisplayMode;
         pub use be_lib_ui_preferences::types::Rotation;
+        use be_wasm_schema::Schema;
 
         /// `rect` is where the display shows the desktop, in points, and `scale` its pixels per point;
         /// `default-scale` is the scale it has until one is chosen, which suits its size and resolution.
@@ -4418,7 +5546,19 @@ pub mod desktop {
             async fn next(&self) -> bool;
         }
 
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum ScreenSide {
             Top,
@@ -4430,7 +5570,9 @@ pub mod desktop {
         /// A stretch of `side` of `display`, from `start` to `end` along it, all in desktop points,
         /// that relative pointer motion cannot cross, whether the desktop ends there or another
         /// display begins. Absolute pointers (tablets) and a locked pointer pass it.
-        #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct ScreenWall {
             pub id: u32,
@@ -4443,7 +5585,9 @@ pub mod desktop {
         /// A rect of the desktop, in desktop points, where the shell hears the pointer and fingers.
         /// With `captures-touch`, a finger landing in it is the shell's until it lifts and never
         /// reaches what is under it.
-        #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct ScreenRegion {
             pub id: u32,
@@ -4462,7 +5606,9 @@ pub mod desktop {
         /// `against`: the pointer rests against the wall. `pushed`: how far relative motion that
         /// began with the pointer against it has run on past it, in all, in points; it only grows, so
         /// a reader that misses changes still sees all of it.
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct ScreenWallState {
             pub id: u32,
@@ -4473,7 +5619,9 @@ pub mod desktop {
         /// `pointer`: the pointer is in the region. `touch-downs` counts fingers that landed in it.
         /// `touch` is where the finger it captured is, while one is down; when that finger lifts,
         /// `lifts` counts one more and `lifted` is where it lifted (nothing when it was cancelled).
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct ScreenRegionState {
             pub id: u32,
@@ -4486,7 +5634,9 @@ pub mod desktop {
 
         /// Each wall and region as it stands, and `touch-downs`, every finger that landed on a
         /// display. A wall or region keeps its counts while its `id` stays.
-        #[derive(Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct ScreenInputState {
             pub walls: Vec<ScreenWallState>,
@@ -4513,7 +5663,19 @@ pub mod desktop {
     pub mod power {
         use be_wasm_schema::Schema;
 
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum PowerAction {
             Lock,
@@ -4524,7 +5686,19 @@ pub mod desktop {
         }
 
         /// How the session is ending: be-host's window or the shell closing, or a power action.
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum SessionEnd {
             Close,
@@ -4534,7 +5708,19 @@ pub mod desktop {
         }
 
         /// What the person chose while the session waits for its programs to close.
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum EndingAnswer {
             /// Stop ending: the programs still open stay open.
@@ -4546,7 +5732,20 @@ pub mod desktop {
         /// Which power actions the session may take now, whether the host runs
         /// the login session (without it only locking is possible), and how the
         /// session is ending, if it is.
-        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Default,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct PowerAvailability {
             pub lock: bool,
@@ -4579,21 +5778,27 @@ pub mod desktop {
 
         /// A level from 0 to 1, where 1 is full; an output's volume may be louder
         /// than full, up to 1.5 (`MediaLevel::LOUDEST`).
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct MediaLevel {
             pub level: f32,
             pub muted: bool,
         }
 
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct AudioOutput {
             pub id: String,
             pub name: String,
         }
 
-        #[derive(Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct MediaLevels {
             pub output: Option<MediaLevel>,
@@ -4603,7 +5808,19 @@ pub mod desktop {
             pub default_output: Option<String>,
         }
 
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum PlayerCommand {
             PlayPause,
@@ -4642,7 +5859,20 @@ pub mod desktop {
     pub mod wifi {
         use be_wasm_schema::Schema;
 
-        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Default,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum WifiSecurity {
             #[default]
@@ -4655,7 +5885,9 @@ pub mod desktop {
             Enterprise,
         }
 
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct WifiNetwork {
             pub ssid: String,
@@ -4665,7 +5897,9 @@ pub mod desktop {
             pub saved: bool,
         }
 
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum WifiLink {
             #[default]
@@ -4674,7 +5908,9 @@ pub mod desktop {
             Connected(String),
         }
 
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct WifiStatus {
             pub available: bool,
@@ -4733,8 +5969,8 @@ pub mod desktop {
     /// Notifications programs send, which the desktop shows and answers.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod notifications {
-        use be_wasm_schema::Schema;
         pub use super::types::HostImage;
+        use be_wasm_schema::Schema;
 
         #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
         #[schema(unfrozen)]
@@ -4743,7 +5979,19 @@ pub mod desktop {
             pub label: String,
         }
 
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum NotificationUrgency {
             Low,
@@ -4751,7 +5999,9 @@ pub mod desktop {
             Critical,
         }
 
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct IncomingNotification {
             pub id: u32,
@@ -4777,13 +6027,27 @@ pub mod desktop {
         }
 
         /// The requests the desktop has not reported it received, by serial.
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct NotificationInbox {
             pub requests: Vec<(u64, NotificationRequest)>,
         }
 
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum NotificationCloseReason {
             Expired,
@@ -4806,7 +6070,9 @@ pub mod desktop {
 
         /// The last request the desktop received, what happened to its
         /// notifications and which of them it still shows.
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct NotificationReport {
             pub received: Option<u64>,
@@ -4840,10 +6106,12 @@ pub mod desktop {
     /// The programs installed, and starting them.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod programs {
-        use be_wasm_schema::Schema;
         pub use super::types::HostImage;
+        use be_wasm_schema::Schema;
 
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct HostProgram {
             pub id: String,
@@ -4865,7 +6133,9 @@ pub mod desktop {
         /// line goes after it as one more argument of an `exec`. A host may run an
         /// `exec` that starts with its `shell` its own way (Windows runs the line as
         /// its Run dialog does).
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct ProgramCatalog {
             pub listed: bool,
@@ -4907,10 +6177,22 @@ pub mod desktop {
     /// The status notifier items programs show, and their menus.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod tray {
-        use be_wasm_schema::Schema;
         pub use super::types::HostImage;
+        use be_wasm_schema::Schema;
 
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum TrayStatus {
             Passive,
@@ -4918,7 +6200,20 @@ pub mod desktop {
             NeedsAttention,
         }
 
-        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            Default,
+            Eq,
+            Hash,
+            Ord,
+            PartialEq,
+            PartialOrd,
+            Schema,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+        )]
         #[schema(unfrozen, closed)]
         pub enum TrayToggle {
             #[default]
@@ -4929,7 +6224,9 @@ pub mod desktop {
 
         /// An entry of an item's menu, after its parent: one deeper than the
         /// submenu it is in.
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct TrayMenuItem {
             pub depth: u32,
@@ -4940,7 +6237,9 @@ pub mod desktop {
             pub toggle: TrayToggle,
         }
 
-        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(
+            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+        )]
         #[schema(unfrozen)]
         pub struct HostTrayItem {
             pub id: String,
@@ -5004,22 +6303,16 @@ pub mod debug {
     /// is made under the editor resource it is for.
     #[be_wasm_ops::interface(package = "be3:debug")]
     pub mod debug {
-        use be_wasm_schema::Schema;
         pub use be_wasm_ops::access::AccessLevel;
         pub use be_wasm_ops::ids::BlockId;
         pub use be_wasm_ops::ids::Uuid;
+        use be_wasm_schema::Schema;
 
         #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
         #[schema(unfrozen, closed)]
         pub enum PerformanceMeasurement {
-            Duration {
-                name: String,
-                nanoseconds: u64,
-            },
-            Count {
-                name: String,
-                count: u64,
-            },
+            Duration { name: String, nanoseconds: u64 },
+            Count { name: String, count: u64 },
         }
 
         /// A template of a debugging editor, which a picker lists apart: the
@@ -5178,18 +6471,19 @@ pub mod editor_app {
             if let Some(served) = app::exports::dispatch(&guest, resources, &mut started) {
                 return served;
             }
-            debug::paintings::exports::dispatch(&guest, resources, &mut started)
-                .unwrap_or(ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)))
+            debug::paintings::exports::dispatch(&guest, resources, &mut started).unwrap_or(
+                ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)),
+            )
         }))
     }
 }
-
 
 pub use accessibility::DescribedAction;
 pub use app::ShellDialog;
 /// The fonts a host bundles, which it tells an app and a root (be3:ui's).
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
+pub use be_wasm_ops::access::AccessLevel;
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
     ConflictSide, SearchHit, SearchLocation, SearchResults, StoredHead, VersionBranch,
@@ -5197,14 +6491,13 @@ pub use blocks::{
     VersionStatus,
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
-pub use dock::{DockChildRequest, DockClosedTab, DockDeclaredChild, DockHostedView, DockUpdate};
 pub use dock::guest::DockWatch;
+pub use dock::{DockChildRequest, DockClosedTab, DockDeclaredChild, DockHostedView, DockUpdate};
 pub use host_services::{
     AccessGrant, AccessListing, BlockAgent, ImportedBlock, LinkAdmits, OfferedLevel, PastedBlock,
     Revision, RevisionsPage, ShareLink, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
     TerminalHostSource,
 };
-pub use be_wasm_ops::access::AccessLevel;
 pub use shell_types::ChildStatus;
 pub use shell_types::{
     ArtifactDescription, AudioCommand, AudioSource, AudioStatus, Catalog, ChildPreview,
@@ -5244,9 +6537,31 @@ pub use types::{
 
 pub use account::AccountStorage;
 pub use account::HostPreferenceSources;
+pub use account::guest::{
+    LinkBaseWatch, MutesWatch, PreferenceSourcesWatch, PushDeviceWatch, RoleWatch,
+    StorageUsageWatch,
+};
 pub use account::{AccountRole, BlockMute, NotifyMode, PushDevice};
 pub use be_wasm_ops::Watched;
 pub use contacts::HostContact;
+pub use contacts::guest::ContactsWatch;
+pub use desktop::{
+    displays::guest::{DesktopBarWatch, DisplaysWatch, ScreenInputWatch},
+    epaper::guest::EpaperWatch,
+    input::guest::{
+        InputCaptureWatch, InputDevicesWatch, InputReachWatch, KeyboardLayoutsWatch, RemapsWatch,
+    },
+    media::guest::MediaWatch,
+    notifications::guest::NotificationsWatch,
+    power::guest::PowerWatch,
+    programs::guest::ProgramsWatch,
+    screen_lock::guest::ScreenLockedWatch,
+    tray::guest::TrayWatch,
+    wifi::guest::WifiWatch,
+    windows::guest::{
+        OpenProgramsWatch, PickableWindowsWatch, PicksWindowsWatch, SuperKeptWatch, WindowsWatch,
+    },
+};
 pub use desktop::{
     displays::{
         HostDisplay, ScreenInput, ScreenInputState, ScreenRegion, ScreenRegionState, ScreenSide,
@@ -5269,28 +6584,6 @@ pub use desktop::{
     windows::{HostWindow, OpenProgram, PickableWindow, WindowKind, WindowOrigin},
 };
 pub use desktop_types::TrayMenuEntry;
-pub use account::guest::{
-    LinkBaseWatch, MutesWatch, PreferenceSourcesWatch, PushDeviceWatch, RoleWatch,
-    StorageUsageWatch,
-};
-pub use contacts::guest::ContactsWatch;
-pub use desktop::{
-    displays::guest::{DesktopBarWatch, DisplaysWatch, ScreenInputWatch},
-    epaper::guest::EpaperWatch,
-    input::guest::{
-        InputCaptureWatch, InputDevicesWatch, InputReachWatch, KeyboardLayoutsWatch, RemapsWatch,
-    },
-    media::guest::MediaWatch,
-    notifications::guest::NotificationsWatch,
-    power::guest::PowerWatch,
-    programs::guest::ProgramsWatch,
-    screen_lock::guest::ScreenLockedWatch,
-    tray::guest::TrayWatch,
-    wifi::guest::WifiWatch,
-    windows::guest::{
-        OpenProgramsWatch, PickableWindowsWatch, PicksWindowsWatch, SuperKeptWatch, WindowsWatch,
-    },
-};
 
 mod accesskit_mirror;
 mod block_ids;
@@ -5363,11 +6656,35 @@ impl From<ops::OpError> for Failure {
     }
 }
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Hash,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct EditorInstanceId(pub u64);
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Hash,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct ScreenId(pub u64);
 
@@ -5383,7 +6700,19 @@ impl ScreenId {
     }
 }
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Hash,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct HostWindowId(pub u64);
 
@@ -5529,16 +6858,51 @@ impl ScreenLayout {
     }
 }
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Hash,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct ChildId(pub u64);
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Hash,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct WebViewId(pub u32);
 
 #[derive(
-    Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, be_wasm_schema::Schema,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Hash,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
 pub struct ViewId(pub u64);

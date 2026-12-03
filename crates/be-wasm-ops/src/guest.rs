@@ -375,9 +375,7 @@ impl Inner {
     fn end(&self, op: OpId) {
         let resource = self.resources.borrow_mut().remove(&op);
         self.serving.borrow_mut().remove(&op);
-        self.connection
-            .borrow_mut()
-            .complete(op, Outcome::ended());
+        self.connection.borrow_mut().complete(op, Outcome::ended());
         drop(resource);
     }
 

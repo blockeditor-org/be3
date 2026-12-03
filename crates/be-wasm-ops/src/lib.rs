@@ -489,7 +489,15 @@ pub fn unparented_start(frame: &[u8]) -> Result<Vec<u8>, FrameError> {
     let (FrameHead::Start { op, method, .. }, rest) = FrameHead::split(frame)? else {
         return Err(FrameError::Malformed("not a start".into()));
     };
-    Ok(framed(FrameHead::Start { op, parent: None, method }, &[], rest))
+    Ok(framed(
+        FrameHead::Start {
+            op,
+            parent: None,
+            method,
+        },
+        &[],
+        rest,
+    ))
 }
 
 /// The `Start` frame of `head` with `args`, as `encode_frame` of a `Frame::Start` encodes it, in
@@ -925,7 +933,10 @@ impl<T, S> Reply<T, S> {
 
 impl<T, S: wire::Encode<T>> Reply<T, S> {
     pub fn answer(self, value: &T) -> (OpId, Outcome) {
-        (self.into_op(), Outcome::Ok(wire::encode::<S, T>(value).into()))
+        (
+            self.into_op(),
+            Outcome::Ok(wire::encode::<S, T>(value).into()),
+        )
     }
 
     pub fn send(self, connection: &mut Connection, value: &T) {

@@ -74,7 +74,9 @@ fn OutputPicker(editor: Editor, levels: Memo<MediaLevels>) -> NodeId {
     let selected = create_memo(move || levels.with(|levels| levels.default_output.clone()));
     let choose = move |chosen: Option<String>| {
         if let Some(id) = chosen {
-            editor.act(move || desktop::media::guest::request(MediaRequest::ChooseOutput(id)).detach());
+            editor.act(move || {
+                desktop::media::guest::request(MediaRequest::ChooseOutput(id)).detach()
+            });
         }
     };
     view! {

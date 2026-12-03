@@ -91,11 +91,16 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
             .unwrap();
         owner.set_aside_open_edits(block).unwrap();
     }
-    assert!(owner.read_set_aside().is_empty(), "a later build's edits do not read");
+    assert!(
+        owner.read_set_aside().is_empty(),
+        "a later build's edits do not read"
+    );
     let aside = owner.set_aside_of(block);
     assert_eq!(aside.len(), crate::SetAside::KEPT + 1);
     assert!(
-        aside.iter().any(|entry| entry.id == first && entry.kept.is_some()),
+        aside
+            .iter()
+            .any(|entry| entry.id == first && entry.kept.is_some()),
         "the first set aside was dropped or told read"
     );
 

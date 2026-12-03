@@ -101,7 +101,12 @@ pub fn FrameProfiler(frames: Prop<Frames>, paused: Binding<bool>) -> NodeId {
             frames
                 .iter()
                 .find(|frame| frame.number == number)
-                .map(|frame| format!("Frame {number}: {:.3} ms", milliseconds(frame.timings.total)))
+                .map(|frame| {
+                    format!(
+                        "Frame {number}: {:.3} ms",
+                        milliseconds(frame.timings.total)
+                    )
+                })
                 .unwrap_or_default()
         })
     };
@@ -138,7 +143,6 @@ pub fn FrameProfiler(frames: Prop<Frames>, paused: Binding<bool>) -> NodeId {
         </List>
     }
 }
-
 
 /// The frames a profiler shows, which compare by identity: each new set of frames is a snapshot
 /// of its own (`PerformanceSnapshot::frames`), and the ones kept while paused are the same

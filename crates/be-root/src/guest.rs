@@ -26,8 +26,7 @@ use be_wasm_root_api::{
     MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
     PairingApproval, PowerAction, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand,
     ServerAccount, SetAside, ShareAccess, SharePreview, StatisticRow, SyncState, UnsentEdit,
-    WindowSize,
-    frames, host::guest as host, input, paintings,
+    WindowSize, frames, host::guest as host, input, paintings,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,

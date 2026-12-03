@@ -72,8 +72,9 @@ impl Interface {
 
 /// `name`'s FNV-1a hash.
 fn fnv1a(name: &str) -> u32 {
-    name.bytes()
-        .fold(0x811c_9dc5, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193))
+    name.bytes().fold(0x811c_9dc5, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
 }
 
 /// `CamelCase` as `snake_case`, by heck's rule.
@@ -136,7 +137,8 @@ pub fn interface_of(module: &syn::ItemMod) -> Option<Interface> {
         let syn::Item::Trait(item) = item else {
             continue;
         };
-        let resource = has_attribute(&item.attrs, "resource").then(|| snake(&item.ident.to_string()));
+        let resource =
+            has_attribute(&item.attrs, "resource").then(|| snake(&item.ident.to_string()));
         for member in &item.items {
             let syn::TraitItem::Fn(function) = member else {
                 continue;
@@ -175,7 +177,11 @@ pub fn interface_entries(interface: &Interface) -> Vec<Described> {
         name: interface.name.clone(),
         kind: Kind::Interface,
         frozen: false,
-        members: interface.methods.iter().map(|(local, _)| local.clone()).collect(),
+        members: interface
+            .methods
+            .iter()
+            .map(|(local, _)| local.clone())
+            .collect(),
     }];
     all.extend(interface.methods.iter().map(|(local, params)| Described {
         name: args_name(&interface.name, local),
@@ -201,7 +207,11 @@ pub fn interface_ids(
         ));
     }
     let key = interface.key();
-    let id = match interfaces.types.get(INTERFACES).and_then(|entry| entry.id(&key)) {
+    let id = match interfaces
+        .types
+        .get(INTERFACES)
+        .and_then(|entry| entry.id(&key))
+    {
         Some(id) if id >= PROVISIONAL => {
             return Err(format!(
                 "{key}: {INTERFACES_FILE} numbers it {id}, which is not below {PROVISIONAL}, where provisional ids start"
@@ -880,7 +890,11 @@ pub fn update(sources: &[Source], old: &Lock) -> Result<Lock, Vec<String>> {
         let mut interfaces = Vec::new();
         collect(&file.items, &mut inputs, &mut interfaces);
         for interface in &interfaces {
-            found.extend(interface_entries(interface).into_iter().map(|d| (d, source.path)));
+            found.extend(
+                interface_entries(interface)
+                    .into_iter()
+                    .map(|d| (d, source.path)),
+            );
         }
         for input in inputs {
             match describe(&input) {
@@ -939,7 +953,9 @@ pub fn update_interfaces(interfaces: &[Interface], old: &Lock) -> Result<Lock, V
             errors.push(format!("{}: #[interface] names no package", interface.name));
         }
         if keys.contains(&key) {
-            errors.push(format!("{key} is defined twice: an interface has one name in the repository"));
+            errors.push(format!(
+                "{key} is defined twice: an interface has one name in the repository"
+            ));
         }
         keys.push(key);
     }
@@ -955,7 +971,9 @@ pub fn update_interfaces(interfaces: &[Interface], old: &Lock) -> Result<Lock, V
         &mut errors,
     );
     if entry.next() > MAX_INTERFACES + 1 {
-        errors.push(format!("{INTERFACES_FILE} numbers at most {MAX_INTERFACES} interfaces"));
+        errors.push(format!(
+            "{INTERFACES_FILE} numbers at most {MAX_INTERFACES} interfaces"
+        ));
     }
     if !errors.is_empty() {
         return Err(errors);
@@ -989,11 +1007,7 @@ pub fn interfaces_in(sources: &[Source]) -> Result<Vec<Interface>, Vec<String>> 
     }
 }
 
-fn collect(
-    items: &[syn::Item],
-    out: &mut Vec<syn::DeriveInput>,
-    interfaces: &mut Vec<Interface>,
-) {
+fn collect(items: &[syn::Item], out: &mut Vec<syn::DeriveInput>, interfaces: &mut Vec<Interface>) {
     for item in items {
         match item {
             syn::Item::Struct(item) if derives_schema(&item.attrs) => {

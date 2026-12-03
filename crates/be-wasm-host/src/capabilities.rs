@@ -19,10 +19,10 @@ use std::{
     time::Duration,
 };
 
+use be_wasm_capabilities_host::Serving;
 pub use be_wasm_capabilities_host::{
     Interface, MakeInterface, NOT_GRANTED, Net, Socket, SocketEvent, SocketEvents,
 };
-use be_wasm_capabilities_host::Serving;
 use be_wasm_guest_host::{
     Produced, Wake,
     thread::{HostSteps, Runnable},

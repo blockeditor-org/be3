@@ -13,7 +13,6 @@ use be_block_content::Signer;
 use be_block_graph::BlockParent;
 use be_block_protocol::{ClientId, ErrorCode, Participant, SessionState};
 use be_block_session::Membership;
-use be_sdk_type_api::ops::wire::Decode;
 use be_sdk_type_api::Change;
 use be_sdk_type_api::Description;
 use be_sdk_type_api::EditorId;
@@ -26,13 +25,14 @@ use be_sdk_type_api::Recipients;
 use be_sdk_type_api::ReplicaId;
 use be_sdk_type_api::Resume;
 use be_sdk_type_api::Status;
-use be_sdk_type_api::replicas::embed as replicas;
-use be_sdk_type_api::replicas::embed::Replica;
 use be_sdk_type_api::host::embed::Call;
 use be_sdk_type_api::ops::Connection;
 use be_sdk_type_api::ops::OpError;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
+use be_sdk_type_api::ops::wire::Decode;
+use be_sdk_type_api::replicas::embed as replicas;
+use be_sdk_type_api::replicas::embed::Replica;
 use be_sdk_type_api::{Reply, Ticket};
 use be_sdk_type_guest::editor::FromEditor;
 use be_sdk_type_guest::holds::{Holds, This, Took};
@@ -410,10 +410,7 @@ pub enum Answered {
         Reply<Result<be_sdk_type_api::Loaded, be_sdk_type_api::LoadError>>,
         Result<be_sdk_type_api::Loaded, be_sdk_type_api::LoadError>,
     ),
-    ReadPart(
-        Reply<Result<Vec<u8>, String>>,
-        Result<Vec<u8>, String>,
-    ),
+    ReadPart(Reply<Result<Vec<u8>, String>>, Result<Vec<u8>, String>),
     /// A `part-writer.write`, answered once its bytes are sealed.
     Wrote(Reply<()>),
     /// A `part-writer.finish`.
@@ -1127,7 +1124,6 @@ struct Keeping {
     /// The seqs kept once it is written.
     now: std::collections::BTreeSet<u64>,
 }
-
 
 impl Open {
     /// `replayed`, entering `replay`, with the next seq if it is a message or a change.
@@ -2250,7 +2246,10 @@ impl<H: Host> Replicas<H> {
         &mut self,
         module: usize,
         call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
-    ) -> Option<(be_sdk_type_api::ops::Ticket<T, E>, tokio::sync::oneshot::Receiver<Outcome>)> {
+    ) -> Option<(
+        be_sdk_type_api::ops::Ticket<T, E>,
+        tokio::sync::oneshot::Receiver<Outcome>,
+    )> {
         let ticket = self.modules.call(module, call)?;
         let (answer, answered) = tokio::sync::oneshot::channel();
         self.replies.insert((module, ticket.op()), answer);
@@ -2651,7 +2650,8 @@ impl<H: Host> Replicas<H> {
         let replay: Vec<Replayed> = replay
             .into_iter()
             .map(|mut replayed| {
-                if let Replayed::Message { seq, .. } | Replayed::Change { seq, .. } = &mut replayed {
+                if let Replayed::Message { seq, .. } | Replayed::Change { seq, .. } = &mut replayed
+                {
                     next_seq += 1;
                     *seq = next_seq;
                 }
@@ -7647,10 +7647,9 @@ fn kept_edits(
                     bytes: bytes.clone(),
                 },
             )),
-            Replayed::Change { change, seq, .. } => Some((
-                *seq,
-                be_block_client::KeptEdit::Change(kept_change(change)),
-            )),
+            Replayed::Change { change, seq, .. } => {
+                Some((*seq, be_block_client::KeptEdit::Change(kept_change(change))))
+            }
             _ => None,
         })
         .collect();

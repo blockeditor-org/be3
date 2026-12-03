@@ -176,8 +176,7 @@ pub trait Unread: BlockContent {
 pub const UNREAD_ENTRIES: u32 = 100;
 
 /// A searchable document of a block's content (`BlockContent::search_text`).
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[derive(be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct SearchDocument {
     /// Stable across edits and rekeys, unlike a part's ref: a database row's id, a long text's
@@ -216,8 +215,7 @@ pub fn derived_metadata<C: BlockContent>(content: &C) -> Entries {
     metadata.derived
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[derive(be_wasm_schema::Schema)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum ChildChange {
     Add(Uuid),
@@ -232,8 +230,7 @@ pub enum ChildChange {
 /// block and the same each time the entry is appended again, so it is told once. `several` is
 /// the text when it goes together with others of the block (an outbox drained at once), with
 /// `{count}` for how many (chat: "{count} new messages").
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[derive(be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Announcement {
     pub key: String,

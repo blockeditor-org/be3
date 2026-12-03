@@ -106,7 +106,11 @@ fn an_app_s_calls_are_served_in_the_order_it_made_them() {
         content: None,
         owner_only: false,
     };
-    guest.start(Some(editor), BLOCKS_CREATE_BLOCK, wire::encode::<Schema, _>(&create));
+    guest.start(
+        Some(editor),
+        BLOCKS_CREATE_BLOCK,
+        wire::encode::<Schema, _>(&create),
+    );
     let read = guest.start(
         Some(editor),
         HOST_SERVICES_READ_PLAIN_FILE,

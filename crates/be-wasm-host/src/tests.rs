@@ -97,10 +97,10 @@ const COUNTER_TYPES: &[u8] = include_bytes!(env!("COUNTER_TYPES_WASM"));
 /// Every frame the counter's type module sends from its start until it has described its type's
 /// blank content, which it describes, run on a host seeded with `seed`.
 fn counter_answers(seed: [u8; 32]) -> Vec<Vec<u8>> {
-    use be_sdk_type_api::replicas::embed as replicas;
     use be_sdk_type_api::ops::Connection;
     use be_sdk_type_api::ops::Incoming;
     use be_sdk_type_api::ops::Side;
+    use be_sdk_type_api::replicas::embed as replicas;
     let waiting = std::sync::Arc::default();
     let channel = Host::pure()
         .unwrap()

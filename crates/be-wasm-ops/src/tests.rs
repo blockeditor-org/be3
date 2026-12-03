@@ -10,9 +10,6 @@ mod a_frame_cut_short_is_refused;
 mod a_frame_stepped_into_a_guest_is_zeroed_once_taken_in;
 mod a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries;
 mod a_guest_asks_for_a_step_to_send_what_work_outside_one_started;
-mod a_task_that_wakes_itself_as_it_is_polled_is_polled_once_more;
-mod a_task_woken_by_each_of_what_it_waits_on_is_polled_once_per_wake;
-mod an_export_that_spawns_a_task_as_it_starts_is_still_woken_itself;
 mod a_guest_stream_grants_credit_as_it_takes_items;
 mod a_guest_stream_tells_a_finished_end_from_a_canceled_one;
 mod a_guest_task_awaits_an_import_and_dropping_it_cancels;
@@ -26,7 +23,10 @@ mod a_schema_value_travels_as_its_bytes;
 mod a_secret_answer_is_zeroed_on_both_sides;
 mod a_stream_holds_back_once_a_window_of_bytes_is_in_flight;
 mod a_stream_runs_no_further_ahead_than_its_consumer_grants;
+mod a_task_that_wakes_itself_as_it_is_polled_is_polled_once_more;
+mod a_task_woken_by_each_of_what_it_waits_on_is_polled_once_per_wake;
 mod an_export_ready_at_once_answers_in_the_step_that_read_it;
+mod an_export_that_spawns_a_task_as_it_starts_is_still_woken_itself;
 mod an_op_is_canceled_when_its_parent_ends;
 mod bytes_cross_whole_in_every_position;
 mod closing_a_network_resource_waits_for_its_end;
@@ -161,7 +161,10 @@ unsafe impl std::alloc::GlobalAlloc for Watching {
         if ARMED.load(std::sync::atomic::Ordering::SeqCst) && layout.size() >= SENTINEL.len() {
             // Still the caller's until it is freed below.
             let freed = unsafe { std::slice::from_raw_parts(ptr, layout.size()) };
-            if freed.windows(SENTINEL.len()).any(|window| window == SENTINEL) {
+            if freed
+                .windows(SENTINEL.len())
+                .any(|window| window == SENTINEL)
+            {
                 FREED_UNZEROED.store(true, std::sync::atomic::Ordering::SeqCst);
             }
         }

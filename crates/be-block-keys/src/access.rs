@@ -192,7 +192,9 @@ pub const FORMER_OWNER: Level = Level::Edit;
 
 /// Where a block lies, as a parent record (`Record::Parent`) places it.
 /// Closed, as `Level` is: only a cache holds it in be-wasm-schema's format.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen, closed)]
 pub enum Placement {
     /// At the top of the organization (`BlockParent::Root`).
@@ -216,7 +218,17 @@ pub struct Parent {
 /// Closed in be-wasm-schema's format, which only a device's cache of a checked log holds
 /// (`Checked`): a build that cannot read it reads the log again. Its signed form is postcard.
 #[derive(
-    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Deserialize,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Serialize,
     be_wasm_schema::Schema,
 )]
 #[schema(unfrozen, closed)]
@@ -283,7 +295,16 @@ pub struct Link {
 /// log before the entry checks only at or before that head (`answer`), so a server colluding with
 /// a revoked manager, or with whoever stole a retired key, cannot place one below after it.
 #[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Deserialize,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Serialize,
     be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
@@ -1248,24 +1269,43 @@ fn wide(place: usize) -> u64 {
 }
 
 fn narrow(place: u64) -> Result<usize, be_wasm_schema::Error> {
-    usize::try_from(place).map_err(|_| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
+    usize::try_from(place)
+        .map_err(|_| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
 }
 
-impl be_wasm_schema::Via<Vec<(usize, Option<Placement>)>> for Places<Vec<(u64, Option<Placement>)>> {
+impl be_wasm_schema::Via<Vec<(usize, Option<Placement>)>>
+    for Places<Vec<(u64, Option<Placement>)>>
+{
     fn to(value: &Vec<(usize, Option<Placement>)>) -> Result<Self, be_wasm_schema::Error> {
-        Ok(Places(value.iter().map(|(place, at)| (wide(*place), *at)).collect()))
+        Ok(Places(
+            value
+                .iter()
+                .map(|(place, at)| (wide(*place), *at))
+                .collect(),
+        ))
     }
     fn into_value(self) -> Result<Vec<(usize, Option<Placement>)>, be_wasm_schema::Error> {
-        self.0.into_iter().map(|(place, at)| Ok((narrow(place)?, at))).collect()
+        self.0
+            .into_iter()
+            .map(|(place, at)| Ok((narrow(place)?, at)))
+            .collect()
     }
 }
 
 impl be_wasm_schema::Via<HashMap<EntryHash, usize>> for Places<HashMap<EntryHash, u64>> {
     fn to(value: &HashMap<EntryHash, usize>) -> Result<Self, be_wasm_schema::Error> {
-        Ok(Places(value.iter().map(|(hash, place)| (*hash, wide(*place))).collect()))
+        Ok(Places(
+            value
+                .iter()
+                .map(|(hash, place)| (*hash, wide(*place)))
+                .collect(),
+        ))
     }
     fn into_value(self) -> Result<HashMap<EntryHash, usize>, be_wasm_schema::Error> {
-        self.0.into_iter().map(|(hash, place)| Ok((hash, narrow(place)?))).collect()
+        self.0
+            .into_iter()
+            .map(|(hash, place)| Ok((hash, narrow(place)?)))
+            .collect()
     }
 }
 
@@ -1277,7 +1317,13 @@ impl be_wasm_schema::Via<HashMap<[u8; 16], Vec<(usize, Level)>>>
             value
                 .iter()
                 .map(|(account, levels)| {
-                    (*account, levels.iter().map(|(place, level)| (wide(*place), *level)).collect())
+                    (
+                        *account,
+                        levels
+                            .iter()
+                            .map(|(place, level)| (wide(*place), *level))
+                            .collect(),
+                    )
                 })
                 .collect(),
         ))
@@ -1309,7 +1355,10 @@ impl be_wasm_schema::Via<HashMap<[u8; 16], Vec<usize>>> for Places<HashMap<[u8; 
         self.0
             .into_iter()
             .map(|(account, places)| {
-                Ok((account, places.into_iter().map(narrow).collect::<Result<_, _>>()?))
+                Ok((
+                    account,
+                    places.into_iter().map(narrow).collect::<Result<_, _>>()?,
+                ))
             })
             .collect()
     }
@@ -1317,10 +1366,18 @@ impl be_wasm_schema::Via<HashMap<[u8; 16], Vec<usize>>> for Places<HashMap<[u8; 
 
 impl be_wasm_schema::Via<HashMap<usize, Vec<Below>>> for Places<HashMap<u64, Vec<Below>>> {
     fn to(value: &HashMap<usize, Vec<Below>>) -> Result<Self, be_wasm_schema::Error> {
-        Ok(Places(value.iter().map(|(place, below)| (wide(*place), below.clone())).collect()))
+        Ok(Places(
+            value
+                .iter()
+                .map(|(place, below)| (wide(*place), below.clone()))
+                .collect(),
+        ))
     }
     fn into_value(self) -> Result<HashMap<usize, Vec<Below>>, be_wasm_schema::Error> {
-        self.0.into_iter().map(|(place, below)| Ok((narrow(place)?, below))).collect()
+        self.0
+            .into_iter()
+            .map(|(place, below)| Ok((narrow(place)?, below)))
+            .collect()
     }
 }
 

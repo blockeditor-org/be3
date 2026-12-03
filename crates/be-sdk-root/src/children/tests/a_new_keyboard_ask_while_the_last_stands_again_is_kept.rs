@@ -23,6 +23,9 @@ fn a_new_keyboard_ask_while_the_last_stands_again_is_kept() {
     let into = keyboard(&mut children, None, &[]);
     assert_eq!(
         (out, into),
-        (Some(KeyboardMove::Out), Some(KeyboardMove::Into(LayerId(501))))
+        (
+            Some(KeyboardMove::Out),
+            Some(KeyboardMove::Into(LayerId(501)))
+        )
     );
 }

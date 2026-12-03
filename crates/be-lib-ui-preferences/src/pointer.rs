@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 pub const MIN_POINTER_SPEED: f32 = -1.0;
 pub const MAX_POINTER_SPEED: f32 = 1.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, be_wasm_schema::Schema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct PointerSpeed(f32);
 

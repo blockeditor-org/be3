@@ -80,14 +80,26 @@ fn every_themes_chart_colours_stay_apart_for_every_eye_and_on_their_fill() {
             for other in &colors[at + 1..] {
                 for (eye, deficiency) in [("protan", &PROTAN), ("deutan", &DEUTAN)] {
                     let apart = delta_e(simulated(*one, deficiency), simulated(*other, deficiency));
-                    assert!(apart >= 8.0, "{:?} {eye}: {one:?} and {other:?} are ΔE {apart:.1}", theme.kind);
+                    assert!(
+                        apart >= 8.0,
+                        "{:?} {eye}: {one:?} and {other:?} are ΔE {apart:.1}",
+                        theme.kind
+                    );
                 }
                 let apart = delta_e(linear(*one), linear(*other));
-                assert!(apart >= 15.0, "{:?}: {one:?} and {other:?} are ΔE {apart:.1}", theme.kind);
+                assert!(
+                    apart >= 15.0,
+                    "{:?}: {one:?} and {other:?} are ΔE {apart:.1}",
+                    theme.kind
+                );
             }
             for (name, fill) in [("shade", theme.shade), ("surface", theme.surface)] {
                 let ratio = contrast(*one, fill);
-                assert!(ratio >= 3.0, "{:?}: {one:?} on the {name} is {ratio:.2}:1", theme.kind);
+                assert!(
+                    ratio >= 3.0,
+                    "{:?}: {one:?} on the {name} is {ratio:.2}:1",
+                    theme.kind
+                );
             }
         }
     }
@@ -96,9 +108,15 @@ fn every_themes_chart_colours_stay_apart_for_every_eye_and_on_their_fill() {
     for (at, one) in greys.iter().enumerate() {
         for other in &greys[at + 1..] {
             let apart = delta_e(linear(*one), linear(*other));
-            assert!(apart >= 9.5, "e-paper: {one:?} and {other:?} are ΔE {apart:.1}");
+            assert!(
+                apart >= 9.5,
+                "e-paper: {one:?} and {other:?} are ΔE {apart:.1}"
+            );
         }
         let apart = delta_e(linear(*one), linear(theme.text_muted));
-        assert!(apart >= 9.5, "e-paper: {one:?} is ΔE {apart:.1} from muted text");
+        assert!(
+            apart >= 9.5,
+            "e-paper: {one:?} is ΔE {apart:.1} from muted text"
+        );
     }
 }

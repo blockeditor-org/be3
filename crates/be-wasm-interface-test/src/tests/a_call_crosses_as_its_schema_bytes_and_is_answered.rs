@@ -52,5 +52,7 @@ fn a_call_crosses_as_its_schema_bytes_and_is_answered() {
 
     assert_eq!(*answers.borrow(), vec![Ok(Ok(cover)), Ok(Err(missing))]);
     assert_eq!(*unlocked.borrow(), vec![Ok(())]);
-    assert!(shelf::method_name(shelf::__args::SHELF_COVER) == Some("be3:interface-test/shelf#cover"));
+    assert!(
+        shelf::method_name(shelf::__args::SHELF_COVER) == Some("be3:interface-test/shelf#cover")
+    );
 }

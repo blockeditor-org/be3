@@ -256,7 +256,9 @@ impl<S: ObjectStore> Peer<S> {
     pub(crate) fn keep_sealed_open_edits(&self, block: Uuid, kept: crate::OpenEdits) {
         let edits = kept.edits.clone().into_iter().collect();
         assert_eq!(
-            self.refs.keep_open_edits(block, kept, edits, Vec::new(), true).unwrap(),
+            self.refs
+                .keep_open_edits(block, kept, edits, Vec::new(), true)
+                .unwrap(),
             crate::OpenEditsKept::Kept
         );
     }

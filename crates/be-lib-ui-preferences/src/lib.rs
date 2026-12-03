@@ -6,7 +6,19 @@
 pub mod types {
     use be_wasm_schema::Schema;
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct DisplayMode {
         pub width: u32,
@@ -14,7 +26,20 @@ pub mod types {
         pub refresh_millihertz: u32,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Rotation {
         #[default]
@@ -24,7 +49,18 @@ pub mod types {
         Clockwise270,
     }
 
-    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct InputDevice {
         pub name: String,
@@ -32,7 +68,9 @@ pub mod types {
         pub product: u32,
     }
 
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct PointerSettings {
         pub speed: Option<crate::pointer::PointerSpeed>,
@@ -40,7 +78,20 @@ pub mod types {
         pub natural_scroll: Option<bool>,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum ThemeKind {
         #[default]
@@ -50,7 +101,20 @@ pub mod types {
         EPaper,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum Motion {
         #[default]
@@ -58,7 +122,20 @@ pub mod types {
         Instant,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum CanvasTouch {
         #[default]
@@ -66,7 +143,20 @@ pub mod types {
         Off,
     }
 
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
     pub struct Preferences {
         pub theme: ThemeKind,
@@ -75,7 +165,20 @@ pub mod types {
     }
 
     /// Read with every field defaulted, as a settings block saved it.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        Default,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+        Schema,
+        ::serde::Serialize,
+        ::serde::Deserialize,
+    )]
     #[serde(default)]
     #[schema(unfrozen)]
     pub struct PreferenceLayer {

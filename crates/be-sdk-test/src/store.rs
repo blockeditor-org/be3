@@ -7,10 +7,9 @@ use be_sdk_api::{BlockCommand, EditorInstanceId, StoredHead};
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, SeededContent};
 use be_sdk_type_guest::api::{
-    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, PublishOutcome,
+    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, Outlets, PublishOutcome,
     Recipients, Resume, SessionState, SessionTag,
     host::embed::Call,
-    Outlets,
     ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Side, guest::Executor, wire},
     replicas::embed::{self as replicas, Replica},
 };

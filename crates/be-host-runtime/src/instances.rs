@@ -1,21 +1,21 @@
 use be_lib_stable_hash::{HashMap, HashSet};
+use be_sdk_api::DescribedAction;
+use be_sdk_api::HostView;
+use be_sdk_api::WindowOpen;
+use be_sdk_api::WindowRequests;
 use be_sdk_api::app::{EditorEvent, MenuChoice};
+use be_sdk_api::debug::debug::embed::Call as DebugCall;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::shell_types::ChildMenuChoice;
+use be_sdk_api::shell_types::ShellMessage;
+use be_sdk_api::shell_types::ViewEnd;
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ArtifactDescription, AudioCommand, BlockPick, ChildContent,
     ChildId, ChildMode, ChildPlacement, ChildPlacements, ChildStatus, DialogStatus,
     EditorInstanceId, FrameReport, FrameSpec, Occluder, ScreenId, ScreenLayout, ScreenRequest,
     ScreenWindow, Stopped, View, ViewAnchor, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
 };
-use be_sdk_api::DescribedAction;
-use be_sdk_api::HostView;
-use be_sdk_api::WindowOpen;
-use be_sdk_api::WindowRequests;
-use be_sdk_api::debug::debug::embed::Call as DebugCall;
-use be_sdk_api::shell::embed::Call as ShellCall;
-use be_sdk_api::ops::OpError;
-use be_sdk_api::shell_types::ChildMenuChoice;
-use be_sdk_api::shell_types::ShellMessage;
-use be_sdk_api::shell_types::ViewEnd;
 use be_sdk_app_host::{accessibility::Graft, run::Descriptions};
 use beui::{ImeArea, Pos2, Rect, Vec2, pos2, vec2};
 use std::sync::Arc;
@@ -938,7 +938,10 @@ impl Instances {
     /// For a paste the editor `instance` asked for: its view with the keyboard, and the
     /// formats that view's window takes a paste in (`window-requests.pastes`). None without
     /// the keyboard: nothing is read for an editor without it.
-    pub(super) fn paste_formats(&self, instance: EditorInstanceId) -> Option<(ScreenId, Vec<String>)> {
+    pub(super) fn paste_formats(
+        &self,
+        instance: EditorInstanceId,
+    ) -> Option<(ScreenId, Vec<String>)> {
         let screen = self.keyboard_screen(instance)?;
         Some((screen.request.screen, screen.window.pastes.clone()))
     }

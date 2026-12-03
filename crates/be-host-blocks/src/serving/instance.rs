@@ -6,8 +6,8 @@ use be_lib_geometry::Vec2;
 use be_sdk_api::app::DialogRequest;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
-use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::ops::{OpError, Outcome};
+use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::{
     ArtifactDescription, BlockPick, DialogStatus, EditorInstanceId, PerformanceMeasurement,
     WebViewEvent,

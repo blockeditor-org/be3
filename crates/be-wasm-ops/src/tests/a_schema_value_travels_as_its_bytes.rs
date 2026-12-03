@@ -7,7 +7,10 @@ fn a_schema_value_travels_as_its_bytes() {
     let value: Result<Vec<u32>, String> = Ok(vec![1, 2, 3]);
     let framed = postcard::to_stdvec(&wire::Encoded::<wire::Schema, _>::new(&value)).unwrap();
     let schema = be_wasm_schema::encode(&value).unwrap();
-    assert!(framed.ends_with(&schema), "the frame holds its bytes as they are");
+    assert!(
+        framed.ends_with(&schema),
+        "the frame holds its bytes as they are"
+    );
     let read =
         postcard::from_bytes::<wire::Decoded<wire::Schema, Result<Vec<u32>, String>>>(&framed)
             .unwrap()

@@ -14,7 +14,11 @@ fn a_secret_argument_refused_unread_is_zeroed() {
     let mut started = be_wasm_ops::Started::new(1, None, shelf::__args::SHELF_BOOK_OPEN_LOCK, args);
     assert!(!started.args().is_empty());
     assert!(Call::accept_in_place(&mut host, &mut started).is_none());
-    assert!(started.args().iter().all(|byte| *byte == 0), "{:?}", started.args());
+    assert!(
+        started.args().iter().all(|byte| *byte == 0),
+        "{:?}",
+        started.args()
+    );
 
     let mut unknown = be_wasm_ops::Started::new(2, None, u32::MAX, b"hunter2".to_vec());
     assert!(Call::accept_in_place(&mut host, &mut unknown).is_none());

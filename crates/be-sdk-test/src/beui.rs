@@ -1,5 +1,10 @@
 use be_sdk_api::app::{DialogRequest, EditorEvent, MenuChoice};
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
+use be_sdk_api::host_services::embed::Call;
+use be_sdk_api::ops::OpError;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::Outcome;
+use be_sdk_api::ops::Reply;
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, MenuSet, ShellMessage};
 use be_sdk_api::{
@@ -9,11 +14,6 @@ use be_sdk_api::{
     ViewportMetrics,
 };
 use be_sdk_api::{Opening, OpeningKind};
-use be_sdk_api::host_services::embed::Call;
-use be_sdk_api::ops::OpError;
-use be_sdk_api::ops::OpId;
-use be_sdk_api::ops::Outcome;
-use be_sdk_api::ops::Reply;
 use be_sdk_app_host::{
     calls::{AppCall, EditorCall, Heard},
     wire::{Service, Wire},
@@ -1458,7 +1458,10 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             Heard::Published(_, started) => {
                 // Taken whatever it asks: the test hosts no previews or shell, which are all
                 // be-host denies a published call to.
-                self.wire.answer(started.op, Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()));
+                self.wire.answer(
+                    started.op,
+                    Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()),
+                );
                 self.extension_calls.push(started);
                 return;
             }

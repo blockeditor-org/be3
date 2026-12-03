@@ -360,7 +360,10 @@ fn stopped_served(received: Vec<Vec<u8>>, asked: bool) -> Served {
         app: None,
         received,
         next: asked.then(|| -> (OpId, Answer<Frames>) {
-            (1, Box::new(|_: &Frames| (1, Outcome::Ok(Vec::new().into()))))
+            (
+                1,
+                Box::new(|_: &Frames| (1, Outcome::Ok(Vec::new().into()))),
+            )
         }),
         started: None,
         settling: Vec::new(),

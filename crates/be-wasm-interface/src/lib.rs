@@ -54,11 +54,11 @@ use be_wasm_schema_lock::{Lock, args_name, interface_ids, interface_of, snake};
 use heck::{ToShoutySnakeCase, ToUpperCamelCase};
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote, quote_spanned};
-use syn::spanned::Spanned;
 use syn::ext::IdentExt;
+use syn::spanned::Spanned;
 use syn::{
-    FnArg, GenericArgument, Ident, Item, ItemMod, ItemTrait, Pat, PathArguments,
-    ReturnType, Token, TraitItem, Type, parse_macro_input, punctuated::Punctuated,
+    FnArg, GenericArgument, Ident, Item, ItemMod, ItemTrait, Pat, PathArguments, ReturnType, Token,
+    TraitItem, Type, parse_macro_input, punctuated::Punctuated,
 };
 
 #[proc_macro_attribute]
@@ -157,7 +157,9 @@ struct Method {
 }
 
 fn has_attribute(attributes: &[syn::Attribute], name: &str) -> bool {
-    attributes.iter().any(|attribute| attribute.path().is_ident(name))
+    attributes
+        .iter()
+        .any(|attribute| attribute.path().is_ident(name))
 }
 
 /// `Stream<T>`'s `T`, if `ty` is one.
@@ -258,7 +260,11 @@ fn methods_of(
                 }
             }
         }
-        let answer = match (&signature.output, constructor, signature.asyncness.is_some()) {
+        let answer = match (
+            &signature.output,
+            constructor,
+            signature.asyncness.is_some(),
+        ) {
             (ReturnType::Default, true, false) => Answer::Made,
             (_, true, _) => {
                 return Err(syn::Error::new_spanned(
@@ -311,7 +317,9 @@ fn methods_of(
             args: format_ident!("{}", args_name(&interface.to_string(), &local)),
             local,
             case: match resource {
-                Some(resource) => format_ident!("{resource}{}", ident.to_string().to_upper_camel_case()),
+                Some(resource) => {
+                    format_ident!("{resource}{}", ident.to_string().to_upper_camel_case())
+                }
                 None => format_ident!("{}", ident.to_string().to_upper_camel_case()),
             },
             id: std::cell::Cell::new(0),
@@ -334,7 +342,8 @@ fn read_interfaces() -> syn::Result<Lock> {
         let path = directory.join(be_wasm_schema_lock::INTERFACES_FILE);
         match std::fs::read_to_string(&path) {
             Ok(text) => {
-                return Lock::parse(&text).map_err(|error| syn::Error::new(Span::call_site(), error));
+                return Lock::parse(&text)
+                    .map_err(|error| syn::Error::new(Span::call_site(), error));
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {
@@ -368,9 +377,7 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
     let interface = module.ident.clone();
     // The ids, from the module as the lockfile's update reads it, so both name the same methods.
     let mut as_written = module.clone();
-    as_written
-        .attrs
-        .push(syn::parse_quote!(#[interface]));
+    as_written.attrs.push(syn::parse_quote!(#[interface]));
     // The attribute being expanded is no longer among the module's, so its package is taken
     // from what it was given.
     let mut described = interface_of(&as_written).expect("marked an interface");
@@ -552,7 +559,9 @@ fn watched<'a>(
             let open = of
                 .iter()
                 .find(|method| matches!(method.answer, Answer::Made) && method.params.is_empty())?;
-            let next = of.iter().find(|method| method.ident == "next" && method.params.is_empty())?;
+            let next = of
+                .iter()
+                .find(|method| method.ident == "next" && method.params.is_empty())?;
             let Answer::Call(value) = &next.answer else {
                 return None;
             };
@@ -564,7 +573,10 @@ fn watched<'a>(
 fn arguments(methods: &[Method]) -> TokenStream {
     let each = methods.iter().map(|method| {
         let (constant, args) = (&method.constant, &method.args);
-        let fields = method.params.iter().map(|Param { name, ty, .. }| quote!(pub #name: #ty,));
+        let fields = method
+            .params
+            .iter()
+            .map(|Param { name, ty, .. }| quote!(pub #name: #ty,));
         let id = method.id.get();
         quote! {
             pub const #constant: ::be_wasm_ops::MethodId = #id;
@@ -591,14 +603,22 @@ fn construct(method: &Method) -> TokenStream {
 fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
     let schema = quote!(::be_wasm_ops::wire::Schema);
     let mut free = Vec::new();
-    let mut of_resource: Vec<(Ident, Vec<TokenStream>)> =
-        resources.iter().map(|resource| (resource.clone(), Vec::new())).collect();
+    let mut of_resource: Vec<(Ident, Vec<TokenStream>)> = resources
+        .iter()
+        .map(|resource| (resource.clone(), Vec::new()))
+        .collect();
     for method in methods {
         let (ident, constant) = (&method.ident, &method.constant);
-        let params = method.params.iter().map(|Param { name, ty, .. }| quote!(#name: #ty));
+        let params = method
+            .params
+            .iter()
+            .map(|Param { name, ty, .. }| quote!(#name: #ty));
         let args = construct(method);
         let (answer, call) = match &method.answer {
-            Answer::Made => (quote!(Self), quote!(Self(::be_wasm_ops::guest::open(__args::#constant, &#args)))),
+            Answer::Made => (
+                quote!(Self),
+                quote!(Self(::be_wasm_ops::guest::open(__args::#constant, &#args))),
+            ),
             Answer::Call(ty) => (
                 quote!(::be_wasm_ops::guest::Pending<#ty, #schema>),
                 quote!(::be_wasm_ops::guest::call(__args::#constant, &#args)),
@@ -627,7 +647,8 @@ fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
                         }
                     },
                 };
-                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource) {
+                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource)
+                {
                     items.push(item);
                 }
             }
@@ -668,35 +689,44 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
         let (case, constant, args) = (&method.case, &method.constant, &method.args);
         let names: Vec<&Ident> = method.params.iter().map(|param| &param.name).collect();
         let bound: Vec<&Ident> = method.params.iter().map(|param| &param.bound).collect();
-        let fields = method.params.iter().map(|Param { name, ty, .. }| quote!(#name: #ty));
+        let fields = method
+            .params
+            .iter()
+            .map(|Param { name, ty, .. }| quote!(#name: #ty));
         let this = (method.resource.is_some() && !matches!(method.answer, Answer::Made))
-            .then(|| method.resource.as_ref().map(|resource| (quote!(this: #resource), quote!(this: #resource(__parent)))))
+            .then(|| {
+                method
+                    .resource
+                    .as_ref()
+                    .map(|resource| (quote!(this: #resource), quote!(this: #resource(__parent))))
+            })
             .flatten();
         let (this_field, this_value) = match this {
             Some((field, value)) => (Some(field), Some(value)),
             None => (None, None),
         };
-        let (answer_field, answer_value, op_of, refused_op) = match (&method.answer, &method.resource) {
-            (Answer::Made, Some(resource)) => (
-                quote!(resource: #resource),
-                quote!(resource: #resource(op)),
-                quote!(Call::#case { resource, .. } => resource.op()),
-                quote!(Call::#case { resource, .. } => resource.op()),
-            ),
-            (Answer::Call(ty), _) => (
-                quote!(reply: ::be_wasm_ops::Reply<#ty, #schema>),
-                quote!(reply: ::be_wasm_ops::Reply::new(connection, op)),
-                quote!(Call::#case { reply, .. } => reply.op()),
-                quote!(Call::#case { reply, .. } => reply.into_op()),
-            ),
-            (Answer::Stream(ty), _) => (
-                quote!(stream: ::be_wasm_ops::Producer<#ty, #schema>),
-                quote!(stream: ::be_wasm_ops::Producer::new(op)),
-                quote!(Call::#case { stream, .. } => stream.op()),
-                quote!(Call::#case { stream, .. } => stream.op()),
-            ),
-            (Answer::Made, None) => unreachable!("only a resource has a constructor"),
-        };
+        let (answer_field, answer_value, op_of, refused_op) =
+            match (&method.answer, &method.resource) {
+                (Answer::Made, Some(resource)) => (
+                    quote!(resource: #resource),
+                    quote!(resource: #resource(op)),
+                    quote!(Call::#case { resource, .. } => resource.op()),
+                    quote!(Call::#case { resource, .. } => resource.op()),
+                ),
+                (Answer::Call(ty), _) => (
+                    quote!(reply: ::be_wasm_ops::Reply<#ty, #schema>),
+                    quote!(reply: ::be_wasm_ops::Reply::new(connection, op)),
+                    quote!(Call::#case { reply, .. } => reply.op()),
+                    quote!(Call::#case { reply, .. } => reply.into_op()),
+                ),
+                (Answer::Stream(ty), _) => (
+                    quote!(stream: ::be_wasm_ops::Producer<#ty, #schema>),
+                    quote!(stream: ::be_wasm_ops::Producer::new(op)),
+                    quote!(Call::#case { stream, .. } => stream.op()),
+                    quote!(Call::#case { stream, .. } => stream.op()),
+                ),
+                (Answer::Made, None) => unreachable!("only a resource has a constructor"),
+            };
         let needs_parent = this_value.is_some();
         let this_field = this_field.into_iter();
         let this_value = this_value.into_iter();
@@ -707,15 +737,19 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
         let secret = method.params.iter().any(|param| param.secret);
         let scrub = secret.then(|| quote!(started.scrub_args();));
         // A secret's type zeroes itself when dropped, which the compiler checks.
-        let zeroes = method.params.iter().filter(|param| param.secret).map(|param| {
-            let ty = &param.ty;
-            quote_spanned! {ty.span()=>
-                const _: () = {
-                    fn must<T: ::be_wasm_ops::ZeroesOnDrop>() {}
-                    let _ = must::<#ty>;
-                };
-            }
-        });
+        let zeroes = method
+            .params
+            .iter()
+            .filter(|param| param.secret)
+            .map(|param| {
+                let ty = &param.ty;
+                quote_spanned! {ty.span()=>
+                    const _: () = {
+                        fn must<T: ::be_wasm_ops::ZeroesOnDrop>() {}
+                        let _ = must::<#ty>;
+                    };
+                }
+            });
         // A resource's method started with no resource is no call of it.
         let parent = needs_parent.then(|| {
             quote! {
@@ -900,8 +934,10 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
             quote!(type #resource: #bound;)
         })
         .collect();
-    let mut of_resource: Vec<(Ident, Vec<TokenStream>)> =
-        resources.iter().map(|resource| (resource.clone(), Vec::new())).collect();
+    let mut of_resource: Vec<(Ident, Vec<TokenStream>)> = resources
+        .iter()
+        .map(|resource| (resource.clone(), Vec::new()))
+        .collect();
     let mut arms = Vec::new();
     for method in methods {
         let ident = &method.ident;
@@ -954,7 +990,8 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
                 ));
             }
             (Answer::Call(ty), Some(resource)) => {
-                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource) {
+                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource)
+                {
                     items.push(quote! {
                         fn #ident(&self, #(#params),*) -> ::be_wasm_ops::guest::LocalFuture<#ty>;
                     });
@@ -1013,8 +1050,10 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
 fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
     let schema = quote!(::be_wasm_ops::wire::Schema);
     let mut free = Vec::new();
-    let mut of_resource: Vec<(Ident, Vec<TokenStream>)> =
-        resources.iter().map(|resource| (resource.clone(), Vec::new())).collect();
+    let mut of_resource: Vec<(Ident, Vec<TokenStream>)> = resources
+        .iter()
+        .map(|resource| (resource.clone(), Vec::new()))
+        .collect();
     for method in methods {
         let (ident, constant) = (&method.ident, &method.constant);
         let params: Vec<TokenStream> = method
@@ -1023,9 +1062,7 @@ fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
             .map(|Param { name, ty, .. }| quote!(#name: #ty))
             .collect();
         let args = construct(method);
-        let start = |parent: TokenStream| {
-            quote!(connection.start(#parent, __args::#constant, ::be_wasm_ops::encode(&#args)))
-        };
+        let start = |parent: TokenStream| quote!(connection.start(#parent, __args::#constant, ::be_wasm_ops::encode(&#args)));
         match (&method.answer, &method.resource) {
             (Answer::Call(ty), None) => {
                 let start = start(quote!(::core::option::Option::None));
@@ -1040,7 +1077,8 @@ fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
             }
             (Answer::Made, Some(resource)) => {
                 let start = start(quote!(::core::option::Option::None));
-                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource) {
+                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource)
+                {
                     items.push(quote! {
                         pub fn #ident(connection: &mut ::be_wasm_ops::Connection, #(#params),*) -> Self {
                             Self(#start)
@@ -1050,7 +1088,8 @@ fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
             }
             (Answer::Call(ty), Some(resource)) => {
                 let start = start(quote!(::core::option::Option::Some(self.0)));
-                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource) {
+                if let Some((_, items)) = of_resource.iter_mut().find(|(name, _)| name == resource)
+                {
                     items.push(quote! {
                         pub fn #ident(
                             self,

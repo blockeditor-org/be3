@@ -13,13 +13,17 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
     let executor = guest::Executor::new(Box::new(move |_, _| {
         let heard = Rc::clone(&kept);
         guest::spawn(async move {
-            let answer = guest::call::<Vec<u8>, wire::Plain, _>(method_id("test#secret"), &()).await;
+            let answer =
+                guest::call::<Vec<u8>, wire::Plain, _>(method_id("test#secret"), &()).await;
             // What the guest decoded into, which its own type would zero (a `Password`).
             let mut answer = answer.unwrap();
             heard.borrow_mut().push(answer == SENTINEL);
             scrub(&mut answer);
             // An answer to a call dropped first, as `make-secret`'s with its dialog closed.
-            drop(guest::call::<Vec<u8>, wire::Plain, _>(method_id("test#secret"), &()));
+            drop(guest::call::<Vec<u8>, wire::Plain, _>(
+                method_id("test#secret"),
+                &(),
+            ));
             // An answer never read: its call outlives the executor.
             let unread = guest::call::<Vec<u8>, wire::Plain, _>(method_id("test#secret"), &());
             std::future::pending::<()>().await;

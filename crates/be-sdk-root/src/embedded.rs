@@ -1526,7 +1526,11 @@ impl Embedded {
     /// which hears the key alone.
     pub(crate) fn paste_shortcut(&self, surface: u32, plain: bool) {
         let mut state = self.state.borrow_mut();
-        let Some(screen) = state.surfaces.get(&surface).map(|placement| placement.screen) else {
+        let Some(screen) = state
+            .surfaces
+            .get(&surface)
+            .map(|placement| placement.screen)
+        else {
             return;
         };
         let own_keys = state
@@ -2388,7 +2392,9 @@ impl State {
                 over: None,
             });
         }
-        let send = self.run.send_for_frame(vec![AppCall::Input(batch).into()], Some);
+        let send = self
+            .run
+            .send_for_frame(vec![AppCall::Input(batch).into()], Some);
         self.wire.send(send);
         self.flush();
     }

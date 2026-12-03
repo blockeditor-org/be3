@@ -13,11 +13,11 @@ pub use be_wasm_ops as ops;
 /// here once: `be3:root` passes it on to the root, until the root hears it from the stack itself
 /// (plans/host_as_platform_adapter.md, 5g).
 pub mod types {
-    use be_wasm_schema::Schema;
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::OrganizationId;
     use be_wasm_ops::ids::Uuid;
+    use be_wasm_schema::Schema;
 
     /// How the block stack's sync stands.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -982,10 +982,6 @@ pub mod types {
 /// through the sandbox it was granted.
 #[be_wasm_ops::interface(package = "be3:stack", export)]
 pub mod stack {
-    use be_wasm_schema::Schema;
-    use be_wasm_ops::ids::AccountId;
-    use be_wasm_ops::ids::Hash;
-    use be_wasm_ops::ids::OrganizationId;
     use super::types::CoreCommand;
     use super::types::CoreSecret;
     use super::types::CoreView;
@@ -997,6 +993,10 @@ pub mod stack {
     use super::types::Shown;
     use super::types::ShownChild;
     use super::types::ViewSize;
+    use be_wasm_ops::ids::AccountId;
+    use be_wasm_ops::ids::Hash;
+    use be_wasm_ops::ids::OrganizationId;
+    use be_wasm_schema::Schema;
 
     /// The account whose blocks the stack keeps, in an organization of its.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -1158,9 +1158,9 @@ pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
     let guest = std::rc::Rc::new(guest);
     ops::guest::Executor::new(Box::new(move |resources, started| {
         let mut started = started;
-        stack::exports::dispatch(&guest, resources, &mut started).unwrap_or(ops::guest::Serve::Done(
-            ops::Outcome::Err(ops::OpError::Unsupported),
-        ))
+        stack::exports::dispatch(&guest, resources, &mut started).unwrap_or(
+            ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)),
+        )
     }))
 }
 

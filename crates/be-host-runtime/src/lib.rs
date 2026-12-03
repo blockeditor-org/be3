@@ -62,9 +62,9 @@ pub use runtime::place_screens;
 pub use runtime::{
     PlacedView, ViewPlace, ViewPlacer, ViewSlot, anchored_blits, anchored_drawing, back_view,
     dismiss_anchored_views, drag_over_view, forward_anchored, forward_view, frames, intercept_tap,
-    intercept_view, mount_view, place_view, placed_view, pressed_outside_view, set_view_inert,
-    take_changed, unmount_view, unplace_view, view_damage, view_drawing, view_has_keyboard, paste_formats, paste_into,
-    view_placed, view_published,
+    intercept_view, mount_view, paste_formats, paste_into, place_view, placed_view,
+    pressed_outside_view, set_view_inert, take_changed, unmount_view, unplace_view, view_damage,
+    view_drawing, view_has_keyboard, view_placed, view_published,
 };
 pub use runtime::{
     app_ids, artifact, artifact_draft, artifact_failure, assigned_size, begin_frame, busy, card,

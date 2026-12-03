@@ -290,7 +290,8 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             changed: false,
         };
     }
-    let done = |reply: be_sdk_api::ops::Reply<(), be_sdk_api::ops::wire::Schema>, result: Result<bool, OpError>| match result {
+    let done = |reply: be_sdk_api::ops::Reply<(), be_sdk_api::ops::wire::Schema>,
+                result: Result<bool, OpError>| match result {
         Ok(changed) => {
             let (op, outcome) = reply.answer(&());
             Dispatched {

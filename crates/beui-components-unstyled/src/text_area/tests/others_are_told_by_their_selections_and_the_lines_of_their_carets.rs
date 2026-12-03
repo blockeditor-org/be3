@@ -26,7 +26,12 @@ fn others_are_told_by_their_selections_and_the_lines_of_their_carets() {
         others(
             text.as_bytes(),
             &starts,
-            &[cursor(0..0, 0), cursor(8..11, 11), cursor(12..12, 12), cursor(40..40, 40)],
+            &[
+                cursor(0..0, 0),
+                cursor(8..11, 11),
+                cursor(12..12, 12),
+                cursor(40..40, 40)
+            ],
             false,
         )
         .as_deref(),

@@ -3,12 +3,12 @@
 
 use be_host_base::host;
 use be_host_blocks::serving::{Focus, ServedEvent, ServingHost};
-use be_sdk_api::shell_types::{ChildCreation, ClipOffer};
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::network::embed::Call as NetworkCall;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
+use be_sdk_api::shell_types::{ChildCreation, ClipOffer};
 use be_sdk_app_host::wire::Service;
 use uuid::Uuid;
 

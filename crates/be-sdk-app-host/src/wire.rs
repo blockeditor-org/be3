@@ -25,17 +25,16 @@ use be_sdk_api::Preferences;
 use be_sdk_api::WebViewEvent;
 use be_sdk_api::WebViewId;
 use be_sdk_api::app::EditorEvent;
-use be_sdk_api::editor_app as embed;
-use be_sdk_api::blocks::embed as blocks;
-use be_sdk_api::debug::debug::embed::Call as DebugCall;
-use be_sdk_api::dock::embed::Call as DockCall;
 use be_sdk_api::app::embed as app;
 use be_sdk_api::app::embed::Editor;
+use be_sdk_api::blocks::embed as blocks;
+use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::debug::paintings::embed as paintings;
+use be_sdk_api::dock::embed::Call as DockCall;
+use be_sdk_api::editor_app as embed;
 use be_sdk_api::host::embed::Call;
 use be_sdk_api::host_services::embed as host_services;
 use be_sdk_api::network::embed as network;
-use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::ops::Connection;
 use be_sdk_api::ops::FrameHead;
 use be_sdk_api::ops::Incoming;
@@ -50,6 +49,7 @@ use be_sdk_api::ops::Started;
 use be_sdk_api::ops::Ticket;
 use be_sdk_api::ops::is_relayed;
 use be_sdk_api::ops::wire;
+use be_sdk_api::shell::embed::Call as ShellCall;
 
 /// What the host answers a worker's waiting `receive` with when it stops the app's workers. An
 /// app that stopped has lost its channel by then (`Backend::shutdown`), so only a wire that
@@ -131,7 +131,10 @@ type ShownWebView = (EditorInstanceId, WebViewId, Watch<Vec<WebViewEvent>>);
 enum Answering {
     Created(Ticket<Result<[u8; 16], Failure>, wire::Schema>),
     Regenerated(Ticket<Result<(), Failure>, wire::Schema>),
-    Rendered(u64, Ticket<Option<be_sdk_api::clipboard::ClipBody>, wire::Schema>),
+    Rendered(
+        u64,
+        Ticket<Option<be_sdk_api::clipboard::ClipBody>, wire::Schema>,
+    ),
 }
 
 impl Answering {
@@ -700,8 +703,10 @@ impl Wire {
 
     pub fn accepted(&mut self, send: OpId) {
         if self.held.sends.remove(&send).is_some() {
-            self.connection
-                .complete(send, Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()));
+            self.connection.complete(
+                send,
+                Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()),
+            );
         }
     }
 
@@ -1014,7 +1019,7 @@ impl Wire {
                             be_sdk_api::ops::wire::Schema,
                             _,
                         >(&bytes)
-                            .ok_or("the app answered a draw with a present that did not decode")?;
+                        .ok_or("the app answered a draw with a present that did not decode")?;
                         heard.push(Heard::Presented(commit));
                     }
                     (Some(Awaited::Shutdown), Outcome::Ok(_)) => heard.push(Heard::ShutDown),

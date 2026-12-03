@@ -1284,7 +1284,11 @@ impl Embedding {
         let layer = self.windows.focused(window)?;
         let (instance, surface) = app_surface(layer.surface)?;
         let app = self.apps.iter().find(|app| app.instance() == instance)?;
-        Some(app.window(surface).map(|asked| asked.pastes).unwrap_or_default())
+        Some(
+            app.window(surface)
+                .map(|asked| asked.pastes)
+                .unwrap_or_default(),
+        )
     }
 
     /// What `window` asks of its host for the apps it shows, as `be3:root`'s `frame-done`
@@ -1431,7 +1435,10 @@ fn pastes(delivery: &Delivery) -> Option<bool> {
         return None;
     };
     let modifiers = delivery.modifiers;
-    (stroke.pressed && stroke.key == Some(be_lib_ui_types::Key::V) && modifiers.ctrl && !modifiers.alt)
+    (stroke.pressed
+        && stroke.key == Some(be_lib_ui_types::Key::V)
+        && modifiers.ctrl
+        && !modifiers.alt)
         .then_some(modifiers.shift)
 }
 

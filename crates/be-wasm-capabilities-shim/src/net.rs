@@ -166,7 +166,12 @@ fn happened(id: u32, what: Happened) {
 }
 
 impl Net for Browser {
-    fn connect(&self, url: String, _headers: Vec<Header>, mut events: SocketEvents) -> Box<dyn Socket> {
+    fn connect(
+        &self,
+        url: String,
+        _headers: Vec<Header>,
+        mut events: SocketEvents,
+    ) -> Box<dyn Socket> {
         let socket = match web_sys::WebSocket::new(&url) {
             Ok(socket) => socket,
             Err(error) => {
@@ -183,13 +188,14 @@ impl Net for Browser {
             sockets.next = sockets.next.wrapping_add(1) % u32::MAX;
             id
         });
-        let on_message =
-            Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
+        let on_message = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(
+            move |event: web_sys::MessageEvent| {
                 // Only binary messages are the capability's; a text message is dropped.
                 if let Ok(buffer) = event.data().dyn_into::<ArrayBuffer>() {
                     happened(id, Happened::Message(Uint8Array::new(&buffer).to_vec()));
                 }
-            });
+            },
+        );
         socket.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
         let handler = |what: fn() -> Happened| {
             Closure::<dyn FnMut(web_sys::Event)>::new(move |_: web_sys::Event| happened(id, what()))
