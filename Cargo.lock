@@ -1776,7 +1776,6 @@ dependencies = [
  "be-block-keys",
  "be-block-protocol",
  "be-host-base",
- "be-host-blocks",
  "be-host-stack",
  "be-host-testing",
  "be-sdk-api",

@@ -10,15 +10,15 @@ use be_block::settings::{Settings, SettingsProfile};
 use be_block::{
     DESKTOP_EDITOR, DeviceClass, DisplaySettingsContent, OfflineSettings, OfflineSettingsContent,
     Resolution, ResolutionLayers, SettingsContent, SettingsProfileContent, UNFILED_TYPE,
-    WORKSPACE_EDITOR, WORKSPACE_TYPE, organization_settings,
+    WORKSPACE_TYPE, organization_settings,
 };
 use be_block_content::{BlockContent, BlockMetadata, LiveEdit, NAME, Root, VIEW_EDITOR, VIEW_TYPE};
 use be_block_graph::BlockParent;
 use uuid::Uuid;
 
 pub const SESSION_TYPES: [(Uuid, &str); 2] = [
-    (WORKSPACE_EDITOR, "Workspace UI"),
-    (DESKTOP_EDITOR, "Desktop"),
+    (be_block::SESSION_EDITORS[0], "Workspace UI"),
+    (be_block::SESSION_EDITORS[1], "Desktop"),
 ];
 
 pub fn session_type_name(editor: Uuid) -> &'static str {

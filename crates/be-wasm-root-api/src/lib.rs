@@ -554,9 +554,13 @@ pub mod host {
         async fn published(seen: u64) -> PublishedValues;
         /// The calls the editors of the stack's instance made on published interfaces
         /// (`be3:stack`'s `published-calls`), which the host does as it does its own apps'
-        /// editors' calls: each only if the app it names may make it, as a local editor of that
-        /// app may (its manifest grants the interface's extension, the host offers it, and only
-        /// the session's shell makes the shell's calls). It answers at once.
+        /// editors' calls. Each names the root's instance its editor runs in, from which the
+        /// host works out the app itself (refusing one it runs no app in), and admits the call
+        /// only if that app may make it, as a local editor of it may: its manifest grants the
+        /// interface's extension, the host offers it, and only the session's shell makes the
+        /// shell's calls. Whether the editor is the shell is the stack's word, vouched for by it
+        /// and the root, which the host takes only for an app declaring an editor a session
+        /// opens in. It answers at once.
         async fn call_published(calls: Vec<PublishedCall>);
         /// The published interfaces' watches the editors of the stack's instance keep open
         /// (`be3:stack`'s `published-watching`), in place of those it said before, which the host

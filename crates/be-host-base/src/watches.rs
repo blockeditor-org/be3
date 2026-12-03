@@ -43,8 +43,44 @@ pub fn serve(host: &'static dyn WatchHost) {
     HOST.with(|held| held.set(Some(host)));
 }
 
+/// Publishes `value` on the watch `W`, which must not be one the block stack publishes itself
+/// (`STACK_OWNED`, through `publish_stack`): one that is is refused, so the host's copy of it
+/// never reaches the stack's instance in place of the instance's own.
 pub fn publish<W: Watched>(value: &W::Value) {
+    debug_assert!(
+        !STACK_OWNED.contains(&W::OPEN),
+        "{} is the block stack's to publish, through publish_stack",
+        W::INTERFACE
+    );
+    if STACK_OWNED.contains(&W::OPEN) {
+        return;
+    }
     // As the watch's `next` answers it (`be_sdk_api::Watch`).
+    let bytes = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
+    publish_encoded(W::OPEN, bytes);
+}
+
+/// The watches the block stack publishes itself, from the state of the account and organization
+/// open (be-host-core's): wherever the stack runs, it publishes them there, so a host that relays
+/// its published values to the stack's instance leaves them out (be-host-blocks'
+/// `published::relayed_values`), and its own stack's never reach the instance's editors in place
+/// of the instance's. Published only through `publish_stack`, which `publish` refuses them to.
+pub const STACK_OWNED: [MethodId; 5] = [
+    be_sdk_api::ContactsWatch::OPEN,
+    be_sdk_api::RoleWatch::OPEN,
+    be_sdk_api::LinkBaseWatch::OPEN,
+    be_sdk_api::StorageUsageWatch::OPEN,
+    be_sdk_api::MutesWatch::OPEN,
+];
+
+/// Publishes a watch the block stack publishes itself, which must be one of `STACK_OWNED`: the
+/// one way they are published, and the only one each of them is.
+pub fn publish_stack<W: Watched>(value: &W::Value) {
+    debug_assert!(
+        STACK_OWNED.contains(&W::OPEN),
+        "{} is published by the stack, so it belongs in STACK_OWNED",
+        W::INTERFACE
+    );
     let bytes = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
     publish_encoded(W::OPEN, bytes);
 }
@@ -197,6 +233,12 @@ pub fn relay_watching(
         part.opens.dedup();
         part.openings = openings.into_iter().collect();
     });
+}
+
+/// Lets go of everything relayed from `source`: its watches, openings and calls not taken yet,
+/// as what serves its editors went (a root that stopped, and its stack's instance with it).
+pub fn forget_relayed(source: Relayed) {
+    RELAYED.with(|relayed| relayed.borrow_mut().remove(&source));
 }
 
 /// Calls the editors served from `source` made, admitted there or by its relay, which
