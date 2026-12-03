@@ -15,6 +15,7 @@ pub mod apps;
 pub mod cuts;
 pub mod forwarded;
 pub mod heads;
+pub mod instance_host;
 pub mod members;
 pub mod placing;
 pub mod published;

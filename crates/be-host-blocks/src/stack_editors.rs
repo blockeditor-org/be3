@@ -4,7 +4,7 @@
 //! root's (be-host's `root/serving.rs`), with what the instance reaches of a host
 //! (`InstanceHost`).
 
-use std::{cell::RefCell, sync::Arc};
+use std::{rc::Rc, sync::Arc};
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{EditorInstanceId, shell_types::ShellMessage};
@@ -15,20 +15,8 @@ use be_wasm_stack_api::{
 use uuid::Uuid;
 
 use crate::forwarded::Forwarded;
-use crate::serving::{
-    AppCatalog, EditorBlock, FileSaver, Focus, InstanceRole, ServedEvent, ServingHost,
-};
-
-thread_local! {
-    /// What the editors raised that the stack acts on (`InstanceHost::emit`), until the next
-    /// step does (`StackEditors::act_on_raised`).
-    static RAISED: RefCell<Vec<(EditorInstanceId, ServedEvent)>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Whether the account may edit `block`, as the stack lists it: undo and redo change it.
-fn may_edit(block: Uuid) -> bool {
-    be_host_stack::node(block).is_some_and(|node| node.access.can_edit())
-}
+use crate::instance_host::{InstanceHost, Raised, RaisedTargets};
+use crate::serving::{AppCatalog, EditorBlock, InstanceRole};
 
 /// The editors the stack's instance serves (be-host-stack's `instance::Editors`).
 #[derive(Default)]
@@ -54,6 +42,9 @@ pub struct StackEditors {
     /// What quick open was asked to find since the last step (`find_blocks`) that the search
     /// index has not answered yet, which the step wants searched.
     searching: Vec<String>,
+    /// What its editors raised since the last step, which the `InstanceHost` of each app it
+    /// serves hands it.
+    raised: Raised,
     /// The blocks its editors asked to leave since the instance last took them
     /// (`take_leaving`).
     leaving: Vec<Uuid>,
@@ -126,56 +117,25 @@ impl StackEditors {
         }
     }
 
-    /// Acts on what its editors raised since the last step (`InstanceHost::emit`), as be-host
-    /// acts on what a root's editors raise: a block one opens goes to the editor that handles
-    /// show requests (`show_block`); a share, export or history dialog shows in the session's
-    /// shell; undo and redo go to the stack where the account may edit the block; leaving a
-    /// block is asked of the person (`take_leaving`). The rest waits for the slices that move
-    /// it (plans/host_as_platform_adapter.md, 5g4d to 5g4f): closing an editor, artifacts, the
-    /// transfers of blocks between containers, and keeping a block hosted.
+    /// Acts on what its editors raised since the last step (`instance_host::act`), the
+    /// session's editor being the one showing `showing`.
     fn act_on_raised(&mut self, showing: Option<Uuid>) {
-        use be_sdk_api::BlockCommand;
-        for (editor, event) in RAISED.take() {
+        let raised = std::mem::take(&mut *self.raised.borrow_mut());
+        for (editor, event) in raised {
             // Each editor it opened has an id of its own, whichever of the root's instances.
             let from = self
                 .opened
                 .keys()
                 .find(|(_, opened)| *opened == editor.0)
                 .copied();
-            match event {
-                ServedEvent::OpenBlock(request) => self.show_block(from, request, showing),
-                ServedEvent::Command { block, command } => match command {
-                    BlockCommand::Share => self.show_dialog(block, be_sdk_api::ShellDialog::Share),
-                    BlockCommand::Export(request) => {
-                        self.show_dialog(block, be_sdk_api::ShellDialog::Export(request));
-                    }
-                    BlockCommand::History(commit) => {
-                        if !self
-                            .served
-                            .values_mut()
-                            .any(|forwarded| forwarded.show_history(block, commit))
-                        {
-                            eprintln!("be-host-stack: no shell is open to show {block}'s history");
-                        }
-                    }
-                    BlockCommand::Undo if may_edit(block) => be_host_stack::undo(block),
-                    BlockCommand::Redo if may_edit(block) => be_host_stack::redo(block),
-                    BlockCommand::Leave => self.leaving.push(block),
-                    _ => {}
+            crate::instance_host::act(
+                from,
+                event,
+                &mut Acting {
+                    editors: self,
+                    showing,
                 },
-                _ => {}
-            }
-        }
-    }
-
-    /// Shows `dialog` for `block` in the session's shell, as be-host's own shell shows it.
-    fn show_dialog(&mut self, block: Uuid, dialog: be_sdk_api::ShellDialog) {
-        let shown = self
-            .served
-            .values_mut()
-            .any(|forwarded| forwarded.show_dialog(block, dialog.clone()));
-        if !shown {
-            eprintln!("be-host-stack: no shell is open to show {dialog:?} for block {block}");
+            );
         }
     }
 
@@ -238,10 +198,9 @@ impl be_host_stack::instance::Editors for StackEditors {
             self.accepting.push((instance, opened.0));
         }
         let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
-        let forwarded = self
-            .served
-            .entry(instance)
-            .or_insert_with(|| Forwarded::new(&app));
+        let forwarded = self.served.entry(instance).or_insert_with(|| {
+            Forwarded::with_host(&app, InstanceHost::raising_into(Rc::clone(&self.raised)))
+        });
         // The session's own editor is the shell, as be-host's own UI makes it (`set_shell`):
         // the dialogs editors ask for show in it.
         if Some(block.id) == showing {
@@ -528,81 +487,49 @@ fn editor_of(shown: &ShownBlock) -> Result<(Arc<AppManifest>, Uuid, EditorBlock)
     Ok((app, editor, opened))
 }
 
-/// What the stack's instance reaches of a host for the editors it serves: the focus they set;
-/// nothing it would show the person (a link, a file picker, the clipboard),
-/// which reaches the root only through the root (plans/host_as_platform_adapter.md, 5f).
-#[derive(Default)]
-pub struct InstanceHost {
-    focus: RefCell<Focus>,
+/// The stack's instance's editors and block stack, as acting on what an editor raised reaches
+/// them.
+struct Acting<'a> {
+    editors: &'a mut StackEditors,
+    /// The session's block, whose editor is the shell.
+    showing: Option<Uuid>,
 }
 
-impl ServingHost for InstanceHost {
-    fn emit(&self, _: &str, instance: EditorInstanceId, event: ServedEvent) {
-        RAISED.with_borrow_mut(|raised| raised.push((instance, event)));
+impl RaisedTargets for Acting<'_> {
+    fn show_block(&mut self, from: Option<(u64, u64)>, request: be_sdk_api::blocks::OpenRequest) {
+        self.editors.show_block(from, request, self.showing);
     }
 
-    fn copy(&self, _: &str, _: EditorInstanceId, _: be_sdk_api::shell_types::ClipOffer) {}
-
-    fn paste(&self, _: &str, _: EditorInstanceId) {}
-
-    fn report_failure(&self, message: String) {
-        eprintln!("be-host-stack: {message}");
-    }
-
-    fn pick_file(&self, _: be_sdk_api::FileFilter, deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>) {
-        deliver(Err("the block stack's instance picks no files".to_owned()));
-    }
-
-    fn file_saver(&self) -> FileSaver {
-        Box::new(|_, deliver| {
-            deliver(be_sdk_api::FileSave::Failed(
-                "the block stack's instance saves no files".to_owned(),
-            ))
+    fn show_dialog(
+        &mut self,
+        from: Option<u64>,
+        block: Uuid,
+        dialog: be_sdk_api::ShellDialog,
+    ) -> bool {
+        crate::instance_host::first_that(&mut self.editors.served, from, |forwarded| {
+            forwarded.show_dialog(block, dialog.clone())
         })
     }
 
-    fn open_link(&self, _: &str) -> Result<(), String> {
-        Err("the block stack's instance opens no links".to_owned())
+    fn show_history(&mut self, from: Option<u64>, block: Uuid, commit: Option<[u8; 32]>) -> bool {
+        crate::instance_host::first_that(&mut self.editors.served, from, |forwarded| {
+            forwarded.show_history(block, commit)
+        })
     }
 
-    fn picker(&self, _: EditorInstanceId) -> be_sdk_api::OpenPicker {
-        // Asked only of a picker, which the stack opens none of.
-        be_sdk_api::OpenPicker {
-            filter: Default::default(),
-            parent: be_sdk_api::BlockLocation::Root,
-            sheet: false,
-        }
+    fn may_edit(&self, block: Uuid) -> bool {
+        be_host_stack::node(block).is_some_and(|node| node.access.can_edit())
     }
 
-    fn export_request(&self, _: EditorInstanceId) -> Option<be_sdk_api::ExportRequest> {
-        None
+    fn undo(&mut self, block: Uuid) {
+        be_host_stack::undo(block);
     }
 
-    fn page_origin(&self) -> String {
-        String::new()
+    fn redo(&mut self, block: Uuid) {
+        be_host_stack::redo(block);
     }
 
-    fn host_draws_palette(&self) -> bool {
-        false
-    }
-
-    fn hosting(&self, _: Uuid) -> be_sdk_api::blocks::HostingHere {
-        be_sdk_api::blocks::HostingHere::No
-    }
-
-    fn ask_phone_layout(&self, _: &str, _: EditorInstanceId, _: bool) {}
-
-    fn presence_wanted(&self, _: EditorInstanceId) -> bool {
-        false
-    }
-
-    fn want_presence(&self, _: EditorInstanceId, _: bool) {}
-
-    fn focus(&self) -> Focus {
-        self.focus.borrow().clone()
-    }
-
-    fn set_focus(&self, focus: Focus) {
-        *self.focus.borrow_mut() = focus;
+    fn leave(&mut self, block: Uuid) {
+        self.editors.leaving.push(block);
     }
 }

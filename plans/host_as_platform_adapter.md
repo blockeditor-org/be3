@@ -3683,9 +3683,9 @@ Each step lands on its own.
            `reveals` did; the instance runs the sessions (the exporter's module, through its
            sandbox) and hands the states to `Forwarded::set_artifact_states`, and acts on
            Regenerate and Unlink.
-         - `simulate-access` is be-host's editor layer's state (`with_simulated`), which the
-           instance's `Serving` has no twin of: it stays dropped under `--root` until a slice
-           needs it.
+           With them, `simulate-access`: the access an editor's block is simulated at is
+           be-host's editor layer's state (`with_simulated`), which moves into the shared
+           serving code (be-host-blocks' `Serving`), so be-host and the instance keep it alike.
        - 5g4e. Host components: the instance says which blocks this device hosts (a
          `hosting` watch), the root spawns each host component as an app and the instance
          serves it; Keep hosting and stop hosting go to the instance. One slice, split if it
