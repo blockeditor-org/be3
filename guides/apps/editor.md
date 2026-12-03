@@ -315,7 +315,7 @@ An app's tree cannot crash or hang its host. `Graft::update` checks each update
 against the tree it holds and refuses one AccessKit's consumer would panic on, as
 `InvalidTree` names it: no root, a node defined twice, a child listed twice in
 one update (by one parent or two), the root as a child, a cycle, a focus outside
-the tree, and a text run AccessKit cannot read (children of its own, no value, character lengths that
+the tree, and a text run AccessKit cannot read (children of its own: runs are leaves; no value, character lengths that
 do not add up to it, word starts, positions or widths that do not fit its
 characters), and a tree deeper than `MAX_DEPTH` (256), which AccessKit's adapters
 filter through each node's ancestors: found once the update is taken, it empties the graft.
@@ -331,7 +331,13 @@ tree as it is then (`translate`): a text selection whose ends are not text runs
 strictly under its node is left out, and so is a line link that does not name a run
 onwards in the tree (back, for `previous_on_line`) under the node holding the
 run it links from, so following links always ends in that node's text. The app's
-root is sent as a container, so neither ever names it. It numbers the tree in preorder once each time its shape changes, a node's
+root is sent as a container, so neither ever names it. A run with no text is
+sent as a run only as the one run of every node above it that holds text (a text
+input, label, document, terminal, or a node with a selection), else as a
+container, as AccessKit steps from run to run without a bound and never past an
+empty one. A node with no run under it is sent without `SetTextSelection`, and no
+node offers it for its children. A run moved under another parent is sent as a
+new node, so a range a screen reader kept over it is let go. It numbers the tree in preorder once each time its shape changes, a node's
 role changing included, and resends every node then, so these cost a lookup each.
 
 The graft also repairs, for now, two faults beui itself sends where it splits a
