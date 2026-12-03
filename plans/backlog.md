@@ -357,7 +357,8 @@ as 0.
 
 `Document::changes_to` splices a text (or rich text, or series) from where it and the state
 wanted first differ to where they last differ (`diff.rs`, `splice`), so an edit that
-changes two words far apart in a long text replaces everything between them: undo and a
-concurrent edit in between see one large change. Done: one splice per region that differs
+changes two words far apart in a long text replaces everything between them: undo sees one
+large change, and a concurrent edit that deletes anything in between refuses the whole edit.
+Done: one splice per region that differs
 (the regions a diff of the two gives), with a test that two changes far apart leave the text
 between them untouched.

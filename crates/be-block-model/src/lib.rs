@@ -634,8 +634,11 @@ impl<R: Model> Document<R> {
     }
 
     /// What changed from `base` to `wanted` carried into `ours`, as `merge` does but finer and
-    /// never writing conflicts into the content: texts are merged a character at a time
-    /// rather than a line, and wherever both changed the same thing, `wanted`'s change wins.
+    /// never writing conflicts into the content: wherever both changed the same thing,
+    /// `wanted`'s change wins. Texts merge by line, and the lines both changed a character at
+    /// a time; a rich text's lines both changed are `wanted`'s; a latest map's keys whose
+    /// value `wanted` changed hold its value, whatever the stamps; a series is `wanted`'s
+    /// unless both only appended to it.
     /// For an edit made to a whole state read some time ago (a value changed by hand), applied
     /// to the content as it is now. Refused, with why, where `wanted` changed an object `ours`
     /// removed since.

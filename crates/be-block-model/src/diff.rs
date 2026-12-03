@@ -16,8 +16,11 @@ impl<R: Model> Document<R> {
     /// holds that this one lacks inserted, each one it lacks removed, list items moved into
     /// `new`'s order, and every other field set, added to, put, stamped, painted or spliced to
     /// what `new` holds. Applied to this document they give `new`; applied to one edited since
-    /// (another device's edits rebased under them), they carry over only what differs between
-    /// the two, as the edit a person would have made by hand. A list keeps the longest run of
+    /// (another device's edits rebased under them), they carry over what differs between the
+    /// two, as the edit a person would have made by hand. A text, rich text or series is one
+    /// replacement from where the two first differ to where they last differ, so all between
+    /// counts as changed: an edit made since that deletes within that span refuses the whole
+    /// edit (backlog §51). A list keeps the longest run of
     /// items already in `new`'s order where they are and moves only the rest. A rich text's
     /// marks are matched by what they format (their visible range, key and value), once its text
     /// is spliced: only `new`'s positions count, never ids or positions `new` minted itself (a

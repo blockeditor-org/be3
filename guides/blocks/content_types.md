@@ -157,12 +157,18 @@ How the model works:
   and matches a rich text's marks by what they format. A state read as bytes
   names fresh positions of its own, so an edit made to one (`base` changed into
   `wanted`) is carried into the live document first with
-  `Document::merged_toward(base, live, wanted)`: texts merged by line and, within
-  the lines both changed, a character at a time; `wanted` winning wherever both
-  changed the same thing, and both kept where both only added at one place;
-  refused, with why, where `wanted` changed an object removed meanwhile or both
-  changed a line past `CHARACTER_MERGE_BYTES`. Then `live.changes_to` the merge
-  gives the edit.
+  `Document::merged_toward(base, live, wanted)`, `wanted` winning wherever both
+  changed the same thing. Texts merge by line: lines each side changed of its own
+  all stand, and each cluster of lines both changed merges a character at a time,
+  both kept where both only added at one place. A rich text merges by line the
+  same way but takes `wanted`'s lines where both changed them, and never refuses.
+  A latest map's keys whose value `wanted` changed hold its value, whatever the
+  stamps; a series is `wanted`'s unless both only appended. The merge is refused,
+  with why, where `wanted` changed an object removed meanwhile or a cluster of
+  lines both changed is past `CHARACTER_MERGE_BYTES`. Then `live.changes_to` the
+  merge gives the edit. That is one splice per text, from the first difference
+  to the last, so an edit made since that deletes within it refuses the whole
+  edit (backlog §51).
 
 Examples worth reading for identity: the browser tab (current page is an
 `Option<ObjectId>`, not an index), video (attached clips are objects in the
