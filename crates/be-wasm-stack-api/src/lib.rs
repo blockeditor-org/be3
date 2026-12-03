@@ -893,6 +893,9 @@ pub mod types {
         /// organization's blocks are open: the root shows its editor
         /// (`editor-of`), filling the window under its own UI.
         pub showing: Option<BlockId>,
+        /// The blocks this device keeps hosting with no editor open (Keep hosting), by name,
+        /// which the root offers to stop (`core-command.stop-hosting`).
+        pub hosting: Vec<HostedBlock>,
     }
 
     /// The server a build signs in to unless the person names another.
@@ -907,10 +910,55 @@ pub mod types {
         pub gateway_required: bool,
     }
 
+    /// A block this device keeps hosting with no editor open (Keep hosting).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct HostedBlock {
+        pub block: BlockId,
+        pub name: String,
+        /// Whether it hosts it now: its component runs and the server names
+        /// this device host, rather than standing by while another hosts it.
+        pub now: bool,
+    }
+
+    /// An editor the stack wants run with no view (`headless`): the root spawns its app, opens
+    /// it there (`open-headless`), and lets go of it once it is wanted no more.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct HeadlessEditor {
+        /// What the root names it by to `open-headless`, which the stack names it by too: its
+        /// editor's id once opened.
+        pub key: u64,
+        /// The staged app it runs in, by its manifest's id.
+        pub app: String,
+        pub role: HeadlessRole,
+    }
+
+    /// What a headless editor does.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum HeadlessRole {
+        /// Runs a hosted block's host component, `host` of its app's manifest, on `block`
+        /// (guides/blocks/hosted.md, "Hosting").
+        Host { block: BlockId, host: [u8; 16] },
+    }
+
+    /// The headless editors the stack wants run (`headless`).
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct HeadlessEditors {
+        /// Which change of them this is, which the next `headless` call names as `seen`: never
+        /// 0.
+        pub generation: u64,
+        pub editors: Vec<HeadlessEditor>,
+    }
+
     /// What the person asked of the block stack, a case per area's request.
     #[derive(Debug, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CoreCommand {
+        /// Stop hosting a block kept hosting (`core-view.hosting`).
+        StopHosting(BlockId),
         /// Send a block's unsent changes again.
         RestoreUnsent(BlockId),
         /// Drop a block's unsent changes for good, which the root asks the
@@ -1272,6 +1320,7 @@ pub mod stack {
     use super::types::CoreSecret;
     use super::types::CoreView;
     use super::types::EditorApp;
+    use super::types::HeadlessEditors;
     use super::types::HeldLayers;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
@@ -1453,6 +1502,14 @@ pub mod stack {
         /// app unread. The stack's ops carry be-wasm-ops' `RELAYED_BIT`, so they never meet the
         /// root's.
         async fn open_editor(instance: u64, shown: Shown) -> Result<OpenedEditor, String>;
+        /// The editors the stack wants run with no view, once they differ from the generation
+        /// `seen`: at once for any other generation, such as 0. The root spawns each one's app,
+        /// opens it (`open-headless`), and lets go of it once it is listed no more.
+        async fn headless(seen: u64) -> HeadlessEditors;
+        /// Opens the headless editor `key` (`headless`) in the app the root spawned as
+        /// `instance`, which runs its app, as `open-editor` opens one with a view: the root runs
+        /// it with no screens, forwarding and relaying its frames as an editor's.
+        async fn open_headless(instance: u64, key: u64) -> Result<OpenedEditor, String>;
         /// Hands the stack what the editor `editor`, opened in the root's
         /// `instance`, told the shell that the stack acts on (be-sdk-api's
         /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): for a dialog
@@ -1534,14 +1591,14 @@ pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeldLayers, Invitation, InvitationRow, InvitationState,
-    InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
-    Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
-    OrganizationsListed, PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow,
-    PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
-    SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
-    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification,
-    ShownPreview, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
-    ViewSize,
+    DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers,
+    HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings,
+    Leaving, MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor,
+    OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
+    PairingRequest, PanMode, PreviewPicture, ProfileRow, PushEndpoint, PushService,
+    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
+    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
+    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, SigningIn,
+    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
 };

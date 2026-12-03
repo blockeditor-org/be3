@@ -7,11 +7,22 @@ use std::{cell::RefCell, rc::Rc};
 use be_sdk_api::{BlockCommand, EditorInstanceId};
 use uuid::Uuid;
 
-use crate::serving::{FileSaver, Focus, ServedEvent, ServingHost};
+use std::sync::Arc;
+
+use be_sdk_manifest::AppManifest;
+
+use crate::forwarded::Forwarded;
+use crate::hosting::{HostRunner, Opening};
+use crate::serving::{EditorBlock, FileSaver, Focus, InstanceRole, ServedEvent, ServingHost};
 
 /// What the editors of a `StackEditors` raised (`ServingHost::emit`), by editor, until its next
 /// step acts on it: held by it and the `InstanceHost` of each app it serves.
 pub type Raised = Rc<RefCell<Vec<(EditorInstanceId, ServedEvent)>>>;
+
+/// Which blocks this device hosts and keeps hosting, as its `Hosts` last told
+/// (`HostRunner::set_hosting`), which every editor is told of its own block: held by the
+/// `StackEditors` and the `InstanceHost` of each app it serves.
+pub type Hosting = Rc<RefCell<be_lib_stable_hash::HashMap<Uuid, be_sdk_api::blocks::HostingHere>>>;
 
 /// What acting on what an editor raised reaches (`act`): the stack's instance's editors and
 /// block stack, or a test's.
@@ -35,6 +46,8 @@ pub trait RaisedTargets {
     fn redo(&mut self, block: Uuid);
     /// Asks the person whether to leave `block`.
     fn leave(&mut self, block: Uuid);
+    /// Keeps hosting `block` after its editors close, or no longer (Keep hosting).
+    fn keep_hosting(&mut self, block: Uuid, keep: bool);
     /// The block the editor `editor` (the root's instance and the editor) shows.
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid>;
     /// Has the editor that handles dialogs around `editor`, which asked to close itself and is
@@ -74,6 +87,14 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
             BlockCommand::Undo if targets.may_edit(block) => targets.undo(block),
             BlockCommand::Redo if targets.may_edit(block) => targets.redo(block),
             BlockCommand::Leave => targets.leave(block),
+            // Only an editor of the block keeps hosting it, as be-host's own.
+            BlockCommand::KeepHosting(keep) => {
+                if let Some(editor) = from
+                    && targets.block_of(editor) == Some(block)
+                {
+                    targets.keep_hosting(block, keep);
+                }
+            }
             // An editor closing itself is asked about by what places it; closing the session,
             // or another's editor, waits for the root to hear it (plans/host_as_platform_adapter.md,
             // 5g4d2).
@@ -124,14 +145,17 @@ pub struct InstanceHost {
     focus: RefCell<Focus>,
     /// Where what its editors raise goes, for the stack to act on (`act`).
     raised: Raised,
+    hosting: Hosting,
 }
 
 impl InstanceHost {
-    /// A host whose editors' raises go to `raised`, which its `StackEditors` holds.
-    pub fn raising_into(raised: Raised) -> Self {
+    /// A host whose editors' raises go to `raised`, and which tells them what `hosting` says
+    /// this device hosts, both of which its `StackEditors` holds.
+    pub fn new(raised: Raised, hosting: Hosting) -> Self {
         Self {
             focus: RefCell::default(),
             raised,
+            hosting,
         }
     }
 }
@@ -186,8 +210,12 @@ impl ServingHost for InstanceHost {
         false
     }
 
-    fn hosting(&self, _: Uuid) -> be_sdk_api::blocks::HostingHere {
-        be_sdk_api::blocks::HostingHere::No
+    fn hosting(&self, block: Uuid) -> be_sdk_api::blocks::HostingHere {
+        self.hosting
+            .borrow()
+            .get(&block)
+            .copied()
+            .unwrap_or(be_sdk_api::blocks::HostingHere::No)
     }
 
     fn ask_phone_layout(&self, _: &str, _: EditorInstanceId, _: bool) {}
@@ -204,6 +232,174 @@ impl ServingHost for InstanceHost {
 
     fn set_focus(&self, focus: Focus) {
         *self.focus.borrow_mut() = focus;
+    }
+}
+
+/// The headless editors the stack's instance wants its root to run (`be3:stack`'s `headless`):
+/// the host components its `Hosts` started, by key, each open once the root opened it
+/// (`open`).
+#[derive(Default)]
+pub struct Headless(std::collections::BTreeMap<u64, HeadlessEditor>);
+
+/// A host component the hosts started, run by the root as a headless editor.
+struct HeadlessEditor {
+    app: Arc<AppManifest>,
+    host: Uuid,
+    block: EditorBlock,
+    /// The root's instance it was opened in.
+    opened_in: Option<u64>,
+}
+
+impl Headless {
+    /// The headless editors wanted, as `be3:stack` lists them.
+    pub fn listed(&self) -> Vec<be_wasm_stack_api::HeadlessEditor> {
+        self.0
+            .iter()
+            .map(|(key, headless)| be_wasm_stack_api::HeadlessEditor {
+                key: *key,
+                app: headless.app.identity.id.clone(),
+                role: be_wasm_stack_api::HeadlessRole::Host {
+                    block: headless.block.id.into_bytes(),
+                    host: headless.host.into_bytes(),
+                },
+            })
+            .collect()
+    }
+
+    /// Opens the headless editor `key` in the root's `instance`, for the device `client`, in
+    /// the `Forwarded` of that instance among `served` (`make` one for an instance it serves
+    /// nothing in yet): the frames that open it, for the root to send the app.
+    pub fn open(
+        &mut self,
+        served: &mut be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+        instance: u64,
+        key: u64,
+        client: Uuid,
+        catalog: &Arc<crate::serving::AppCatalog>,
+        make: impl FnOnce(&AppManifest) -> Forwarded<InstanceHost>,
+    ) -> Result<be_wasm_stack_api::OpenedEditor, String> {
+        let Some(headless) = self.0.get_mut(&key) else {
+            return Err("the stack wants no headless editor of that key".to_owned());
+        };
+        if headless.opened_in.is_some() {
+            return Err("the headless editor is open already".to_owned());
+        }
+        let frames = served
+            .entry(instance)
+            .or_insert_with(|| make(&headless.app))
+            .open(
+                EditorInstanceId(key),
+                InstanceRole::Host(headless.host, headless.block),
+                client,
+                catalog,
+            );
+        headless.opened_in = Some(instance);
+        Ok(be_wasm_stack_api::OpenedEditor {
+            editor: key,
+            frames,
+            name: headless.app.identity.name.clone(),
+        })
+    }
+
+    /// Lets go of what was opened in the root's `instance`, which is gone: its components
+    /// ended with it.
+    pub fn let_go(&mut self, instance: u64) {
+        for headless in self.0.values_mut() {
+            if headless.opened_in == Some(instance) {
+                headless.opened_in = None;
+            }
+        }
+    }
+}
+
+/// The root, as what runs the host components of the stack's instance (`HostRunner`): each
+/// one the hosts start is a headless editor the root is asked to run (`Headless`), open once
+/// the root opened it.
+pub struct Runner<'a> {
+    /// The blocks the editors the instance opened show.
+    pub editing: Vec<Uuid>,
+    pub headless: &'a mut Headless,
+    pub served: &'a mut be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+    /// The last editor the instance opened, whose ids the components' count on from.
+    pub last_editor: &'a mut u64,
+    pub hosting: &'a Hosting,
+}
+
+impl HostRunner for Runner<'_> {
+    fn editing_and_hosting(&self) -> (Vec<EditorBlock>, Vec<EditorInstanceId>) {
+        let editing = self
+            .editing
+            .iter()
+            .filter_map(|block| {
+                Some(EditorBlock {
+                    id: *block,
+                    block_type: be_host_stack::node(*block)?.content_type,
+                    view_block: None,
+                })
+            })
+            .collect();
+        let hosting = self
+            .headless
+            .0
+            .iter()
+            .filter(|(key, headless)| {
+                headless.opened_in.is_some_and(|instance| {
+                    self.served
+                        .get(&instance)
+                        .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(**key)))
+                })
+            })
+            .map(|(key, _)| EditorInstanceId(*key))
+            .collect();
+        (editing, hosting)
+    }
+
+    fn next_instance(&mut self) -> EditorInstanceId {
+        *self.last_editor += 1;
+        EditorInstanceId(*self.last_editor)
+    }
+
+    fn open(
+        &mut self,
+        app: &Arc<AppManifest>,
+        host: Uuid,
+        block: EditorBlock,
+        instance: EditorInstanceId,
+    ) -> Opening {
+        let headless = self
+            .headless
+            .0
+            .entry(instance.0)
+            .or_insert_with(|| HeadlessEditor {
+                app: Arc::clone(app),
+                host,
+                block,
+                opened_in: None,
+            });
+        match headless.opened_in {
+            Some(_) => Opening::Ready,
+            None => Opening::Starting,
+        }
+    }
+
+    fn close(&mut self, _: &AppManifest, instance: EditorInstanceId) {
+        let Some(headless) = self.headless.0.remove(&instance.0) else {
+            return;
+        };
+        if let Some(forwarded) = headless
+            .opened_in
+            .and_then(|opened_in| self.served.get_mut(&opened_in))
+        {
+            forwarded.close(instance);
+        }
+    }
+
+    fn set_hosting(&mut self, block: Uuid, hosting: be_sdk_api::blocks::HostingHere) {
+        let mut held = self.hosting.borrow_mut();
+        match hosting {
+            be_sdk_api::blocks::HostingHere::No => held.remove(&block),
+            hosting => held.insert(block, hosting),
+        };
     }
 }
 

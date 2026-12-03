@@ -104,6 +104,7 @@ enum CoreCommand
   42 NewSession
   43 UseProfile
   44 NewProfile
+  45 StopHosting
 
 enum CoreSecret
   1 Link
@@ -138,6 +139,7 @@ struct CoreView
   24 choosing_session
   25 sessions
   26 showing
+  27 hosting
 
 enum CoreWait
   1 Account
@@ -171,9 +173,30 @@ struct FoundApp
   2 version
   3 name
 
+struct HeadlessEditor
+  1 key
+  2 app
+  3 role
+
+struct HeadlessEditors
+  1 generation
+  2 editors
+
+enum HeadlessRole
+  1 Host
+
+struct HeadlessRole#Host
+  1 block
+  2 host
+
 struct HeldLayers
   1 generation
   2 read
+
+struct HostedBlock
+  1 block
+  2 name
+  3 now
 
 struct Invitation
   1 organization
@@ -500,6 +523,9 @@ struct StackForwardArgs
 
 struct StackForwardedArgs
 
+struct StackHeadlessArgs
+  1 seen
+
 struct StackHeldSettingsArgs
   1 kind
   2 seen
@@ -532,6 +558,10 @@ struct StackOpenBlockArgs
 struct StackOpenEditorArgs
   1 instance
   2 shown
+
+struct StackOpenHeadlessArgs
+  1 instance
+  2 key
 
 struct StackOpenPushArgs
   1 message
@@ -664,3 +694,5 @@ interface stack
   32 open_block
   33 thumbnail
   34 keep_thumbnail
+  35 headless
+  36 open_headless

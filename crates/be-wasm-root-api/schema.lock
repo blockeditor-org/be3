@@ -275,11 +275,6 @@ struct HostView
 struct HostWatchStatisticsArgs
   1 watching
 
-struct HostedBlock
-  1 block
-  2 name
-  3 now
-
 struct InputActArgs
   1 window
   2 request
