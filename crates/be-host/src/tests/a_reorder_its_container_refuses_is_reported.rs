@@ -31,7 +31,7 @@ fn a_reorder_its_container_refuses_is_reported() {
     let mut core = core();
     core.block_types.insert(notes, text);
 
-    core.queue_reorder(child, notes, None);
+    core.transfer(|transfers, host| transfers.queue_reorder(host, child, notes, None));
     settle(&mut core);
 
     assert!(refused("Notes can't move Child within it"));

@@ -18,12 +18,12 @@ fn unlinking_into_a_container_that_cannot_replace_a_child_ends_with_a_notice() {
     core.block_types
         .insert(container, be_block::SettingsContent::CONTENT_TYPE);
 
-    core.queue_copy(source, container);
-    assert_eq!(core.pending_copies.len(), 1);
-    core.process_pending_copies();
+    core.transfer(|transfers, host| transfers.queue_copy(host, source, container));
+    assert_eq!(core.transfers.copies(), 1);
+    core.transfer(|transfers, host| transfers.process_pending_copies(host));
 
     assert!(
-        core.pending_copies.is_empty(),
+        core.transfers.copies() == 0,
         "a refused copy is not tried again"
     );
     assert!(

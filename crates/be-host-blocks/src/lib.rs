@@ -28,3 +28,4 @@ pub mod reveals;
 pub mod serving;
 #[cfg(be_guest)]
 pub mod stack_editors;
+pub mod transfers;

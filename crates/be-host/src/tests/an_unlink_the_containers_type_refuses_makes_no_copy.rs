@@ -32,12 +32,12 @@ fn an_unlink_the_containers_type_refuses_makes_no_copy() {
     core.block_types.insert(source, text);
     core.block_types.insert(notes, text);
 
-    core.queue_copy(source, notes);
-    core.process_pending_copies();
-    let copy = match &core.pending_copies[0].stage {
-        CopyStage::Replacing { copy_id, .. } => *copy_id,
-        _ => panic!("the copy is made and sent to the text before its type answers"),
-    };
+    core.transfer(|transfers, host| transfers.queue_copy(host, source, notes));
+    core.transfer(|transfers, host| transfers.process_pending_copies(host));
+    let copy = core
+        .transfers
+        .first_copy()
+        .expect("the copy is made and sent to the text before its type answers");
     settle(&mut core);
 
     assert!(refused("Unlinked notes can't take its own copy"));

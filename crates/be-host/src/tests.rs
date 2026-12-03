@@ -1,4 +1,6 @@
 use super::*;
+#[allow(unused_imports)]
+use be_host_blocks::transfers::{RestoreTo, Restoring, SidebarDragSource, restore_to};
 mod a_crash_report_does_not_leave_a_dev_run_busy;
 mod a_creation_that_failed_tries_again_once_committed_again;
 mod a_host_frame_steps_the_root_again_only_for_answers_within_its_bound_and_deadline;
@@ -85,26 +87,7 @@ fn make(block: Uuid, content_type: Uuid, parent: BlockParent, name: &str, conten
 
 /// What the core sent to containers' types and waits to hear back.
 fn awaited(core: &HostCore) -> Vec<be_host_stack::ChildChanged> {
-    let copies = core
-        .pending_copies
-        .iter()
-        .filter_map(|copy| match &copy.stage {
-            CopyStage::Replacing { answer, .. } => Some(answer.clone()),
-            _ => None,
-        });
-    let transfers =
-        core.pending_transfers
-            .iter()
-            .filter_map(|transfer| match &transfer.stage {
-                TransferStage::DeletingSource(answer)
-                | TransferStage::AddingDestination(answer) => Some(answer.clone()),
-                _ => None,
-            });
-    let reorders = core
-        .pending_reorders
-        .iter()
-        .filter_map(|reorder| reorder.answer.clone());
-    copies.chain(transfers).chain(reorders).collect()
+    core.transfers.awaited()
 }
 
 /// Runs the core's pending copies, transfers and reorders as its frames do until none is left,
@@ -116,13 +99,12 @@ fn settle(core: &mut HostCore) {
     for _ in 0..16 {
         // Taken before the pass, so what readies between it and a wait is not missed.
         let seen = progressed();
-        core.process_pending_copies();
-        core.process_pending_transfers();
-        core.process_pending_reorders();
-        if core.pending_copies.is_empty()
-            && core.pending_transfers.is_empty()
-            && core.pending_reorders.is_empty()
-        {
+        core.transfer(|transfers, host| {
+            transfers.process_pending_copies(host);
+            transfers.process_pending_transfers(host);
+            transfers.process_pending_reorders(host);
+        });
+        if core.transfers.is_empty() {
             return;
         }
         // What a pass queued for the next (a block put back after a refusal) runs then; a pass
@@ -153,38 +135,7 @@ fn settle(core: &mut HostCore) {
 
 /// The stages the core's pending changes are at, for a test that fails waiting on them.
 fn pending(core: &HostCore) -> String {
-    let copies = core.pending_copies.iter().map(|copy| {
-        match copy.stage {
-            CopyStage::Duplicate => "a copy to duplicate",
-            CopyStage::Replacing { .. } => "a copy replacing",
-        }
-        .to_owned()
-    });
-    let transfers = core.pending_transfers.iter().map(|transfer| {
-        let stage = match transfer.stage {
-            TransferStage::DeleteSource => "to delete from its source",
-            TransferStage::DeletingSource(_) => "deleting from its source",
-            TransferStage::AddDestination => "to add to its destination",
-            TransferStage::AddingDestination(_) => "adding to its destination",
-        };
-        let what = match transfer.putting_back {
-            true => "a transfer putting a block back",
-            false => "a transfer",
-        };
-        format!("{what} {stage} {:?}", transfer.destination)
-    });
-    let reorders = core.pending_reorders.iter().map(|reorder| {
-        match reorder.answer {
-            Some(_) => "a reorder sent",
-            None => "a reorder to send",
-        }
-        .to_owned()
-    });
-    copies
-        .chain(transfers)
-        .chain(reorders)
-        .collect::<Vec<_>>()
-        .join(", ")
+    core.transfers.stages()
 }
 
 /// How far the running stack has got (`Shared::progressed`).

@@ -1064,10 +1064,11 @@ container's replica `Change::Child`, and the type's `Root::child_edit` (or
 `be_block_content::ChildChange` into an ordinary edit, or answers that it takes
 none. `change_child` hands back a `ChildChanged` that says so once the replica
 answers (`Replicas::change_answered`, awaited beside the worker's loop), and
-be-host's moves, reorders and copies each wait on it on their frames: a
-refusal puts the block back where it was and says why (`refuse_transfer`,
-`refuse_reorder`, `refuse_copy` in its main.rs). Unlink
-(`BlockCommand::Unlink`, `HostCore::queue_copy`) asks the container's type to
+the moves, reorders and copies an editor asks for (be-host-blocks' `transfers`,
+which whatever runs the editors steps each frame through its `TransferHost`)
+each wait on it: a refusal puts the block back where it was and says why
+(`refuse_transfer`, `refuse_reorder`, `refuse_copy`). Unlink
+(`BlockCommand::Unlink`, `Transfers::queue_copy`) asks the container's type to
 put a new copy in the block's place (`be_host_stack::replace_with_copy`), only
 for a type whose manifest says `children.replace`. The stack's worker makes the
 copy (`duplicate(from, to)`) as soon as the type takes it, before it answers, and
@@ -1076,8 +1077,8 @@ container never names a copy that does not exist; a refusal leaves none behind.
 The host then places the copy in the container and shows it; an editor of the
 container never takes part. An editor asks for a reorder with
 `EditorHost::reorder_block(block, parent, after)` (`BlockCommand::Reorder`);
-be-host queues it behind any move of the same block still under way
-(`queue_reorder` in its main.rs) and sends it only to a type whose manifest
+it is queued behind any move of the same block still under way
+(`Transfers::queue_reorder`) and sent only to a type whose manifest
 says `children.reorder`. `be_host_stack::duplicate`
 copies what the source's replica shows (or its head) into a new id before
 anything opens the copy. `be_host_stack::hold` keeps a block open for the host
