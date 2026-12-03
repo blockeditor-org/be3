@@ -6,7 +6,8 @@ use super::*;
 /// one (`headless-role.exporter`) and opened as an artifact editor of its app; until it says
 /// what it makes the session is starting, what it asks of the exporter (its settings, making it
 /// again) waits to be handed on, the exporter's answer is its outcome, and a failed app fails
-/// it. Once the session goes its exporter is wanted no more.
+/// it. Making it again, asked again before it was handed on, is asked once, after any new
+/// settings. Once the session goes its exporter is wanted no more.
 #[test]
 fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
     let app = Arc::new(be_sdk_manifest::AppManifest {
@@ -95,6 +96,28 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
     session.heard(Ok(()));
     assert!(!session.regenerating());
     assert_eq!(session.take_outcome(), Some(Ok(())));
+
+    session.regenerate(b"tall");
+    session.regenerate(b"narrow");
+    let _ = poll(&mut session, &headless, &served);
+    assert_eq!(
+        session.take_asked(),
+        [Asked::Regenerate(b"narrow".to_vec())],
+        "asked twice before it was handed on, it is made again once; its settings, handed \
+         on already, are not again"
+    );
+    session.regenerate(b"narrow");
+    let _ = session.poll(&ArtifactCx { headless: &headless, served: &served }, b"square");
+    assert_eq!(
+        session.take_asked(),
+        [
+            Asked::Settings(b"square".to_vec()),
+            Asked::Regenerate(b"narrow".to_vec())
+        ],
+        "settings that changed go before making it again"
+    );
+    session.heard(Ok(()));
+    let _ = session.take_outcome();
 
     headless.failed(7);
     assert!(matches!(

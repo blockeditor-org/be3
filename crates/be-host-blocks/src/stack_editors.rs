@@ -734,7 +734,7 @@ impl RaisedTargets for Acting<'_> {
     }
 
     fn may_edit(&self, block: Uuid) -> bool {
-        be_host_stack::node(block).is_some_and(|node| node.access.can_edit())
+        crate::artifacts::editor_access(block).can_edit()
     }
 
     fn undo(&mut self, block: Uuid) {

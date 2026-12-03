@@ -38,7 +38,10 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block-model:be-block-model",
+                "//crates/be-host-testing:be-host-testing",
+            ],
             "test_features": [],
         },
         "linux-arm64": {
@@ -65,7 +68,10 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block-model:be-block-model",
+                "//crates/be-host-testing:be-host-testing",
+            ],
             "test_features": [],
         },
         "linux-x86_64": {
@@ -92,7 +98,10 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block-model:be-block-model",
+                "//crates/be-host-testing:be-host-testing",
+            ],
             "test_features": [],
         },
         "macos-arm64": {
@@ -119,7 +128,10 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block-model:be-block-model",
+                "//crates/be-host-testing:be-host-testing",
+            ],
             "test_features": [],
         },
         "macos-x86_64": {
@@ -146,7 +158,10 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block-model:be-block-model",
+                "//crates/be-host-testing:be-host-testing",
+            ],
             "test_features": [],
         },
         "wasi": {
@@ -227,7 +242,10 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block-model:be-block-model",
+                "//crates/be-host-testing:be-host-testing",
+            ],
             "test_features": [],
         },
         "windows-x86_64": {
@@ -254,7 +272,10 @@ write_package_value("be3.cargo", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//crates/be-block-model:be-block-model",
+                "//crates/be-host-testing:be-host-testing",
+            ],
             "test_features": [],
         },
     },

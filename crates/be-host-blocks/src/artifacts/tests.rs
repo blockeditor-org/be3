@@ -1,4 +1,5 @@
 use super::*;
 
 mod a_watch_said_before_its_editor_closed_is_not_taken;
+mod an_artifact_is_changed_and_watched_only_at_the_access_it_needs;
 mod what_no_editor_watches_any_more_lets_its_session_go;

@@ -199,6 +199,14 @@ impl<S> Artifacts<S> {
         let mut polled = Polled::default();
         let mut states = Vec::new();
         for id in self.watched.clone() {
+            // A block the account may not read is told no editor of its: an editor watching it
+            // learns nothing of what makes it, and starts nothing. Asked each poll, so one it
+            // may read later is told then.
+            if !be_host_stack::access(id).can_view() {
+                self.sessions.remove(&id);
+                self.errors.remove(&id);
+                continue;
+            }
             let Some(descriptor) = artifact_of(id) else {
                 self.sessions.remove(&id);
                 polled.unlinked.push(id);
@@ -251,6 +259,9 @@ impl<S> Artifacts<S> {
     where
         S: ArtifactSession<C>,
     {
+        if !may_change(block) {
+            return;
+        }
         let data = artifact_of(block).map(|artifact| artifact.settings);
         if let (Some(data), Some(session)) = (data, self.sessions.get_mut(&block)) {
             session.regenerate(&data);
@@ -263,7 +274,7 @@ impl<S> Artifacts<S> {
     where
         S: ArtifactSession<C>,
     {
-        let Some(descriptor) = artifact_of(block) else {
+        let Some(descriptor) = artifact_of(block).filter(|_| may_change(block)) else {
             return;
         };
         set_artifact(
@@ -281,6 +292,9 @@ impl<S> Artifacts<S> {
 
     /// Unlinks the artifact `block` from its source: it keeps what was made.
     pub fn unlink(&mut self, block: Uuid) {
+        if !may_change(block) {
+            return;
+        }
         set_artifact(block, None);
         self.errors.remove(&block);
     }
@@ -344,6 +358,24 @@ pub fn artifact_editor(
     match editor.exporter(exporter) {
         Some(_) => Ok((std::sync::Arc::clone(app), Uuid::from_bytes(editor.id))),
         None => Err(format!("these blocks are not exported as \"{exporter}\"")),
+    }
+}
+
+/// Whether the account may make the artifact `block` again, change its settings or unlink it,
+/// which edit the block: at the access the stack lists it at, or simulates (`access`). Its
+/// editors show it read-only all the same, since what it holds is made from its source.
+pub fn may_change(block: Uuid) -> bool {
+    be_host_stack::access(block).can_edit()
+}
+
+/// The access an editor of `block` is told it has (be-host's `editor_access` caps it alike): at
+/// most the account's (`be_host_stack::access`, under any simulated), and at most View for an
+/// artifact, which its exporter makes.
+pub fn editor_access(block: Uuid) -> be_block_graph::Access {
+    let access = be_host_stack::access(block);
+    match artifact_of(block) {
+        Some(_) => access.min(be_block_graph::Access::View),
+        None => access,
     }
 }
 

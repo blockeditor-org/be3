@@ -989,7 +989,12 @@ not taken at its word after), a session of each watched artifact
 (`ArtifactSession`: its exporter, run headless, polled each frame), why making
 one again last failed, and the `ArtifactState`s the watchers are told. Regenerate,
 Unlink and settings a dialog accepted act on the metadata (`regenerate`,
-`unlink`, `store_settings`). be-host runs the sessions in its runtime
+`unlink`, `store_settings`) only where the account may edit the block
+(`artifacts::may_change`, at the stack's `access`, so under any simulated
+access), though its editors show it read-only; a watched block the account may
+not read starts no session and is told no state. In the instance, making it
+again asked twice before the exporter is handed it is asked once, after any new
+settings. be-host runs the sessions in its runtime
 (`AppArtifact`, whose settings dialog is its own UI's); the block stack's
 instance runs each exporter as a headless editor its root opens
 (`InstanceArtifact`, `be3:stack`'s `headless`), as it runs host components.

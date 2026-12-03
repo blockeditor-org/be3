@@ -433,7 +433,12 @@ that reaches the block stack through its instance, the instance runs the same
 `core-view.hosting`. A component whose app failed (its open refused, its module
 not loaded in time, or a crash) the root lets go of and tells the stack
 (`headless-failed`), which marks it failed and stops listing it; the root
-spawns it again only once the stack lists it anew.
+spawns it again only once the stack lists it anew. A headless editor's
+`headless-role` says what it is: `host{block, host}`, a block's host
+component, or `exporter{block}`, the exporter making the dynamic artifact
+`block` while an editor watches it (guides/blocks/host.md, "Artifacts"), which
+the root opens as an artifact editor and the stack lists until no editor
+watches the artifact.
 
 In be-sdk-beui, `Editor::on_member` and
 `Editor::tell_member`.

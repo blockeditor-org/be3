@@ -528,7 +528,12 @@ pub struct InstanceArtifact {
     key: u64,
     app: Arc<AppManifest>,
     exporter: Exporter,
-    asked: Vec<Asked>,
+    /// The settings it was last polled with that its exporter was not handed yet.
+    settings: Option<Vec<u8>>,
+    /// The settings its exporter was last handed, which it is not handed again.
+    told: Option<Vec<u8>>,
+    /// Making it again, with these settings, not handed on yet: only the last asked.
+    remake: Option<Vec<u8>>,
     outcome: Option<Result<(), String>>,
     regenerating: bool,
     /// Why its exporter last said it could not make the artifact again.
@@ -559,7 +564,9 @@ impl InstanceArtifact {
             key,
             app,
             exporter,
-            asked: Vec::new(),
+            settings: None,
+            told: None,
+            remake: None,
             outcome: None,
             regenerating: false,
             failure: None,
@@ -576,9 +583,16 @@ impl InstanceArtifact {
         headless.want_exporter(self.key, Arc::clone(&self.app), self.exporter.clone());
     }
 
-    /// What it asked of its exporter since this was last called, in order.
+    /// What it asked of its exporter since this was last called: the settings it makes it
+    /// with, once they changed, before making it again, which however often asked is asked
+    /// once, with the last settings it was asked with.
     pub fn take_asked(&mut self) -> Vec<Asked> {
-        std::mem::take(&mut self.asked)
+        let settings = self.settings.take().inspect(|data| self.told = Some(data.clone()));
+        settings
+            .map(Asked::Settings)
+            .into_iter()
+            .chain(self.remake.take().map(Asked::Regenerate))
+            .collect()
     }
 
     /// Takes in how making it again went, as its exporter answered (`artifact-outcome`).
@@ -591,8 +605,8 @@ impl InstanceArtifact {
 impl<'a> crate::artifacts::ArtifactSession<ArtifactCx<'a>> for InstanceArtifact {
     fn poll(&mut self, cx: &ArtifactCx<'a>, data: &[u8]) -> crate::artifacts::ArtifactStatus {
         use crate::artifacts::ArtifactStatus;
-        if self.asked.last() != Some(&Asked::Settings(data.to_vec())) {
-            self.asked.push(Asked::Settings(data.to_vec()));
+        if self.told.as_deref() != Some(data) {
+            self.settings = Some(data.to_vec());
         }
         let (opened_in, failed) = cx.headless.state(self.key).unwrap_or((None, false));
         if failed {
@@ -629,7 +643,7 @@ impl<'a> crate::artifacts::ArtifactSession<ArtifactCx<'a>> for InstanceArtifact 
     fn regenerate(&mut self, data: &[u8]) {
         self.outcome = None;
         self.regenerating = true;
-        self.asked.push(Asked::Regenerate(data.to_vec()));
+        self.remake = Some(data.to_vec());
     }
 
     fn take_outcome(&mut self) -> Option<Result<(), String>> {
