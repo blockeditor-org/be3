@@ -566,14 +566,13 @@ interface stack
   16 dock
   17 make_secret
   18 let_go
-  19 retired pages
+  19 sign_in_pages
   20 notices
   21 dismiss_notice
   22 push_key
   23 register_push
   24 unregister_push
   25 open_push
-  26 sign_in_pages
-  27 hold_settings
-  28 held_settings
-  29 write_settings
+  26 hold_settings
+  27 held_settings
+  28 write_settings
