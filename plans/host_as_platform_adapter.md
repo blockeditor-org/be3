@@ -3906,6 +3906,20 @@ Each step lands on its own.
            the host checks against the editors the stack opened; the host takes only the app from
            it. Once a dialog names its app, the root must check it (be-host's
            `root::file_dialogs`).
+     - Where the work stopped (paused after 5g4j, by the user's choice): everything through 5g4j is
+       built. Next, in order:
+       - 5g5, the web, below. The platform's grants refuse on the web (`NO_GRANTS_YET`) and the
+         web offers no `be3:desktop` interface, so 5g4i asks nothing of it yet.
+       - 5g6, the switch, below.
+       - A design note on the editor as a grant
+         (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, "Under study"), before
+         anything is built: grants per editor would restore what 5g4i2 and 5g4i3 record as known
+         regressions (a revision preview's editor making published calls, and every editor of the
+         shell's instance holding the shell's watches and calls), and bring back claiming an
+         app's direct calls (5g4j).
+       Left open from 5g4: the tests 5g4g and 5g4j list as missing end to end under `--root`, an
+       app's workers granted nothing (5g4i2), and the root's check of the instance a service
+       call names (5g4j).
      - 5g5. The web, before the switch: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
      - 5g6. The switch, natively and on the web, with `Reach::Host`'s removal, in one slice:
