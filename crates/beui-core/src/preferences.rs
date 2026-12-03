@@ -4,8 +4,7 @@
 use beui_reactive::{Get, Set};
 use beui_types::color::ColorScheme;
 use beui_types::{
-    CanvasTouch, Color, Color32, ColorDefinitions, Motion, PreferenceLayers, Preferences,
-    ThemeKind,
+    CanvasTouch, Color, Color32, ColorDefinitions, Motion, PreferenceLayers, Preferences, ThemeKind,
 };
 use std::rc::Rc;
 
