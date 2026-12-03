@@ -47,15 +47,17 @@ pub struct Switches {
     /// `settle_finger`, as natively.
     moves: Cell<FingerMoves>,
     /// Whether its finger claim takes a finger held still past `LONG_PRESS_DELAY`
-    /// (`FingerClaim::hold`).
+    /// (`FingerClaim::hold`), and where on the node.
     hold: Cell<bool>,
+    within: RefCell<Area>,
     /// Told when `moves` or `presses` changes, to attach or drop the listeners of a node a hold
     /// lifts or presses.
     changed: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 impl Switches {
-    pub fn set_claim(&self, moves: FingerMoves, hold: bool) {
+    pub fn set_claim(&self, moves: FingerMoves, hold: bool, within: Area) {
+        *self.within.borrow_mut() = within;
         let moved = self.moves.replace(moves) != moves;
         let held = self.hold.replace(hold) != hold;
         if moved || held {
@@ -367,9 +369,21 @@ mod web {
                 .call(owned_input(element, event, button, stage, inside))
         }
 
-        /// Whether a finger held still on this node lifts it.
+        /// Whether a finger held still on this node is kept by it: its claim holds, and it
+        /// owns the presses it hears.
         fn keeps_hold(&self) -> bool {
             self.switches.hold.get()
+                && self.switches.presses.get().primary
+                && !self.handlers.on_pointer.is_empty()
+        }
+
+        /// Whether this node keeps the finger it is timing a hold of: one that landed where
+        /// its claim holds.
+        fn keeps_held(&self) -> bool {
+            self.keeps_hold()
+                && self.holding.borrow().as_ref().is_some_and(|(_, _, press)| {
+                    super::covers(&self.switches.within.borrow(), press.local)
+                })
         }
 
         /// Whether a finger held still on this node is a secondary press it takes: timed here,
@@ -427,21 +441,10 @@ mod web {
         /// A finger held still on a node that takes it after a hold: from now on the browser
         /// may not pan with it, and the hold lifts.
         fn hold_passes(&self) {
-            let Some((_, _, press)) = self.holding.borrow().clone() else {
+            let Some((pointer, _, _)) = self.holding.borrow().clone() else {
                 return;
             };
-            if self.keeps_hold() {
-                // The finger is this node's from now on: the browser may no longer pan with it.
-                self.hold_passed.set(true);
-                self.tell_held(press, PointerButton::Primary);
-            } else if self.times_secondary() {
-                // The hold was a secondary press: the press it began ends there, and no click
-                // follows it.
-                self.holding.borrow_mut().take();
-                self.swallows_click.set(true);
-                self.end_owned();
-                self.tell_held(press, PointerButton::Secondary);
-            }
+            settle_hold(pointer);
             beui_reactive::flush();
         }
 
@@ -608,6 +611,9 @@ mod web {
                 }
                 self.swallows_click.set(false);
                 let presses = self.switches.presses.get();
+                if !presses.is_none() && !self.handlers.on_pointer.is_empty() {
+                    own_press(self, event);
+                }
                 if presses.primary && !self.handlers.on_pointer.is_empty() {
                     self.end_owned();
                     self.owning.set(Some(event.pointer_id()));
@@ -765,12 +771,21 @@ mod web {
                 return;
             }
             self.pressed.set(None);
+            OWNERS.with(|owners| owners.borrow_mut().remove(&pointer));
             // A press its owner took the pointer of ends with its release, wherever that is,
-            // and the browser's click after it is not another press.
+            // and the browser's click after it is not another press; so does a finger held
+            // past the long-press delay that no owner took the hold of, since a phone's browser
+            // sends no click after a long press.
+            let held_long = self.last_press.borrow().as_ref().is_some_and(|press| {
+                press.touch
+                    && crate::frame::now().saturating_duration_since(press.time)
+                        >= beui_types::input::LONG_PRESS_DELAY
+            });
             if let (PointerStage::Up, Some(event), Some(element)) = (stage, event, self.element())
-                && self.taken.get()
-                && self.owning.take() == Some(pointer)
+                && (self.taken.get() || (over && held_long))
+                && self.owning.get() == Some(pointer)
             {
+                self.owning.set(None);
                 self.handlers.on_pointer.call(owned_input(
                     &element,
                     event,
@@ -917,13 +932,88 @@ mod web {
         )
     }
 
-    const HELD: &str = "beuiHeld";
+    /// The owners of each pressing pointer, innermost first, which its hold is settled among
+    /// once, as natively.
+    #[derive(Default)]
+    struct Owners {
+        owners: Vec<std::rc::Weak<State>>,
+        settled: bool,
+    }
 
-    /// Whether a node inside this one already times this press's hold, and marks it timed.
-    fn held_by_inner(event: &web_sys::PointerEvent) -> bool {
-        let inner = js_sys::Reflect::get(event, &HELD.into()).is_ok_and(|held| held.is_truthy());
-        let _ = js_sys::Reflect::set(event, &HELD.into(), &true.into());
-        inner
+    thread_local! {
+        static OWNERS: RefCell<std::collections::HashMap<i32, Owners>> = RefCell::default();
+    }
+
+    /// Set on a press by the first, innermost, owner that hears it go down, which starts its
+    /// pointer's owners afresh.
+    const OWNED: &str = "beuiOwned";
+
+    /// Notes `state` an owner of `event`'s press, after those inside it.
+    fn own_press(state: &Rc<State>, event: &web_sys::PointerEvent) {
+        let pointer = event.pointer_id();
+        let first = !js_sys::Reflect::get(event, &OWNED.into()).is_ok_and(|held| held.is_truthy());
+        let _ = js_sys::Reflect::set(event, &OWNED.into(), &true.into());
+        OWNERS.with(|owners| {
+            let mut owners = owners.borrow_mut();
+            let held = owners.entry(pointer).or_default();
+            if first {
+                *held = Owners::default();
+            }
+            held.owners.push(Rc::downgrade(state));
+        });
+    }
+
+    /// Settles a finger held still past the long-press delay, once for its pointer
+    /// (decisions/beui_drags_are_recognised_in_unstyled.md): the innermost owner that keeps a
+    /// held finger takes it, hears `Held` with the primary button, and the others lose the
+    /// press; with none, every owner loses the press and every one that takes secondary presses
+    /// hears `Held` with the secondary button, innermost last; with neither, the hold does
+    /// nothing, and lifting clicks.
+    fn settle_hold(pointer: i32) {
+        let owners: Vec<Rc<State>> = OWNERS.with(|owners| {
+            let mut owners = owners.borrow_mut();
+            match owners.get_mut(&pointer) {
+                Some(held) if !held.settled => {
+                    held.settled = true;
+                    held.owners
+                        .iter()
+                        .filter_map(std::rc::Weak::upgrade)
+                        .collect()
+                }
+                _ => Vec::new(),
+            }
+        });
+        let held = |state: &Rc<State>| state.holding.borrow().as_ref().map(|(_, _, press)| *press);
+        if let Some(keeper) = owners.iter().find(|owner| owner.keeps_held()) {
+            for owner in owners.iter().filter(|owner| !Rc::ptr_eq(owner, keeper)) {
+                owner.let_go_of_hold();
+                owner.end_owned();
+            }
+            // The finger is the keeper's from now on: the browser may no longer pan with it.
+            keeper.hold_passed.set(true);
+            if let Some(press) = held(keeper) {
+                keeper.tell_held(press, PointerButton::Primary);
+            }
+            return;
+        }
+        let takers: Vec<(Rc<State>, PointerPress)> = owners
+            .iter()
+            .filter(|owner| owner.times_secondary())
+            .filter_map(|owner| Some((Rc::clone(owner), held(owner)?)))
+            .collect();
+        if takers.is_empty() {
+            return;
+        }
+        // The hold is a secondary press: the press it began ends for every owner, and no click
+        // follows it.
+        for owner in &owners {
+            owner.let_go_of_hold();
+            owner.swallows_click.set(true);
+            owner.end_owned();
+        }
+        for (taker, press) in takers.into_iter().rev() {
+            taker.tell_held(press, PointerButton::Secondary);
+        }
     }
 
     /// The listeners of a node a held finger lifts (`State::times_hold`) or presses
@@ -951,21 +1041,10 @@ mod web {
                 if event.pointer_type() != "touch" {
                     return;
                 }
-                // The innermost node that lifts on a hold times it; those around it do not. A
-                // node that takes a held finger as a secondary press times it as well.
-                // The innermost node that keeps a held finger times it, and those around it do
-                // not; every node that takes the hold as a secondary press times it, as each
-                // hears a secondary button, unless a node inside it keeps it.
+                // Every node that keeps a held finger or takes it as a secondary press times it;
+                // the first to see it pass settles it for every owner of the press
+                // (`settle_hold`).
                 if !held.times_hold() {
-                    return;
-                }
-                let kept_inside = match held.keeps_hold() {
-                    true => held_by_inner(event),
-                    false => {
-                        js_sys::Reflect::get(event, &HELD.into()).is_ok_and(|held| held.is_truthy())
-                    }
-                };
-                if kept_inside {
                     return;
                 }
                 let at = press(&element, event);

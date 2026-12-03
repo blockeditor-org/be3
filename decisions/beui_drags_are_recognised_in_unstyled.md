@@ -14,7 +14,11 @@ primary button, after which every movement of the finger is its and the HTML cor
 browser from panning. Only that one node keeps a held finger, as only one can follow it. With no
 such owner the hold is a secondary press, as a secondary button's is: every owner loses the
 press, and every node under the finger that takes secondary presses hears `Held` with the
-secondary button, innermost last (a canvas notes where, the context menu around it opens).
+secondary button, innermost last (a canvas notes where, the context menu around it opens). With
+neither, a hold does nothing: the press goes on, and lifting the finger clicks, as a phone's
+button does; the HTML core ends such a press with an owned `Up` at its release, since a phone's
+browser sends no click after a long press. Both cores settle a hold once for its finger, among
+every owner of its press, the HTML core from whichever owner's timer fires first.
 
 **An owner hears every move of its press on both cores.** Natively the core always handed
 owners each move. The HTML core hands an owner each `pointermove` of its pointer from a window

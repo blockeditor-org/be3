@@ -68,6 +68,9 @@ pub(crate) fn PressingPage() -> NodeId {
             <Sample title="Pressable" code={vec![PressCounter::SOURCE]}>
                 <PressCounter />
             </Sample>
+            <Sample title="Drag" code={vec![DragMeter::SOURCE]}>
+                <DragMeter />
+            </Sample>
             <Sample title="Button" code={vec![PillButton::SOURCE, PillFace::SOURCE]}>
                 <PillButton />
             </Sample>
@@ -109,6 +112,39 @@ fn PressCounter() -> NodeId {
                     </Frame>
                 }
             }</unstyled::Button>
+        </List>
+    }
+}
+
+/// `Press` and `Drag` on a plain `Interactive`: a press past the drag threshold drags, and its
+/// end says how fast it was let go (a fling).
+#[sample]
+#[component]
+fn DragMeter() -> NodeId {
+    let from = create_signal(Pos2::ZERO);
+    let said = create_signal("Drag the box".to_owned());
+    let drag = beui::styled::Drag::new()
+        .on_drag(move |press: PointerPress| {
+            let moved = press.pos - from.get_untracked();
+            said.set(format!("Dragged {:.0}, {:.0}", moved.x, moved.y));
+        })
+        .on_drag_end(move |end: beui::styled::DragEnd| {
+            said.set(match end.cancelled {
+                true => "Called off".to_owned(),
+                false => format!("Let go at {:.0} points a second", end.velocity.length()),
+            });
+        })
+        .press(beui::styled::Press::new().on_press(move |press: PointerPress| from.set(press.pos)));
+    view! {
+        <List direction=Direction::Horizontal spacing=SECTION_SPACING>
+            <Interactive
+                presses={drag.presses()}
+                on_pointer={drag.on_pointer()}
+                cursor=beui::CursorIcon::Grab
+            >
+                <Frame fill=ColorRole::Control radius=Radius::Md width=Size::Lg height=Size::Lg />
+            </Interactive>
+            <Text color=TextColor::Muted>{said}</Text>
         </List>
     }
 }

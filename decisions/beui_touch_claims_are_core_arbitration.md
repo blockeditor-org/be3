@@ -18,8 +18,9 @@ unstyled recognises gestures in what it is given.
   landing beside it goes to whatever scrolls there (beui-host's
   `a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_around_it`).
 - **On the HTML core** the browser's own scroller is a contender, and it decides when a touch
-  starts, from CSS alone. The core maps the claim to `touch-action`. On a node a held finger lifts
-  (`FingerMoves::lifts_on_hold`, which both cores ask) it times the hold, blocks the browser's
+  starts, from CSS alone. The core maps the claim to `touch-action`. On a node whose claim holds a
+  finger held still (`FingerClaim::hold`, decisions/beui_drags_are_recognised_in_unstyled.md) it
+  times the hold, blocks the browser's
   pan with a non-passive `touchmove` once the hold has happened, and turns off the browser's own
   long-press callout, menu and text selection; those listeners are attached only while the
   node lifts on a hold, as a non-passive `touchmove` makes the browser wait on the page before

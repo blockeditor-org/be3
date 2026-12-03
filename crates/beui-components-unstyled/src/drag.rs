@@ -13,7 +13,8 @@ use beui_view::types::{
 
 use crate::Press;
 
-/// How often a repeating drag held still hears its place again: a frame's time.
+/// How often a repeating drag held still hears its place again: every 16 ms of the frame clock,
+/// about a frame at 60 Hz.
 const REPEAT: Duration = Duration::from_millis(16);
 
 /// How a drag ended: where, how fast the pointer was moving (points a second, a fling), and
@@ -218,6 +219,9 @@ impl Drag {
                         .as_mut()
                         .filter(|track| track.pointer == input.pointer)
                     {
+                        // A hold taken as a secondary press ends the press with a cancel before
+                        // it comes, on both cores; `stopped` keeps a core that does not from
+                        // dragging on after it.
                         match kept {
                             true => track.dragging = true,
                             false => track.stopped = true,

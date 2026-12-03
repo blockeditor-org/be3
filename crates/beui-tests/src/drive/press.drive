@@ -47,3 +47,8 @@ wait 'value="Rows clicked 1, list at the middle"'
 # A drag source built on a Press hears its press go down before it lifts, and its click.
 click '#press.source'
 wait 'value="Source pressed 1, clicked 1"'
+# A finger held on a plain button, which nothing takes the hold of, clicks when it lifts.
+touch down '#press.plain'
+pause 600
+touch up
+wait 'value="Plain clicks 1"'

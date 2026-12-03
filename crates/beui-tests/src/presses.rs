@@ -84,6 +84,12 @@ pub fn PressFixture() -> NodeId {
         outer_middle.update(|count| *count += 1);
     });
     let row = beui::styled::Press::new().on_click(move || rows.update(|rows| *rows += 1));
+    // A plain button: a finger held on it, which nothing takes the hold of, clicks when it
+    // lifts.
+    let plain_clicks = create_signal(0_u32);
+    let plain_report = create_memo(move || format!("Plain clicks {}", plain_clicks.get()));
+    let plain =
+        beui::styled::Press::new().on_click(move || plain_clicks.update(|count| *count += 1));
     // A drag source that declines every carry, built on a Press as a draggable control is.
     let carried = beui::styled::Press::new()
         .on_press(move |_: PointerPress| source.update(|(pressed, _)| *pressed += 1))
@@ -119,6 +125,10 @@ pub fn PressFixture() -> NodeId {
                     <Frame width=Size::Custom(80.0) height=Size::Custom(80.0) />
                 </beui::styled::CarryFace></Interactive>
             </List>
+            <Interactive @test_id="press.plain" presses={plain.presses()} on_pointer={plain.on_pointer()}>
+                <Frame width=Size::Custom(80.0) height=Size::Custom(40.0) />
+            </Interactive>
+            <Text>{plain_report}</Text>
             <Text>{report}</Text>
             <Text>{last}</Text>
             <Text>{heard}</Text>
@@ -196,6 +206,41 @@ pub fn DragsFixture() -> NodeId {
     let repeat = beui::styled::Drag::new()
         .repeat(true)
         .on_drag(move |_: PointerPress| repeats.update(|count| *count += 1));
+    // A hold settles once for its finger: a keeper with a secondary taker inside it, and one
+    // with a dragging owner around it, each takes the hold, and the others lose the press.
+    let (kept, inner_menus, inner_cancels) = (
+        create_signal(0_u32),
+        create_signal(0_u32),
+        create_signal(0_u32),
+    );
+    let (kept_too, outer_drags, outer_cancels) = (
+        create_signal(0_u32),
+        create_signal(0_u32),
+        create_signal(0_u32),
+    );
+    let holds = create_memo(move || {
+        format!(
+            "Kept {}, inner menus {}, inner cancelled {}; kept {}, outer dragged {}, outer cancelled {}",
+            kept.get(),
+            inner_menus.get(),
+            inner_cancels.get(),
+            kept_too.get(),
+            outer_drags.get(),
+            outer_cancels.get()
+        )
+    });
+    let keeper =
+        beui::styled::Drag::new().on_held(move |_: PointerPress| kept.update(|count| *count += 1));
+    let inner = beui::styled::Press::new()
+        .on_secondary_press(move |_: PointerPress| inner_menus.update(|count| *count += 1))
+        .on_cancel(move || inner_cancels.update(|count| *count += 1));
+    let keeper_too = beui::styled::Drag::new()
+        .on_held(move |_: PointerPress| kept_too.update(|count| *count += 1));
+    let outer = beui::styled::Drag::new()
+        .on_drag(move |_: PointerPress| outer_drags.update(|count| *count += 1))
+        .press(
+            beui::styled::Press::new().on_cancel(move || outer_cancels.update(|count| *count += 1)),
+        );
     view! {
         <List spacing=Space::Md>
             <List direction=beui::Direction::Horizontal spacing=Space::Md>
@@ -226,8 +271,43 @@ pub fn DragsFixture() -> NodeId {
                     <Frame width=Size::Custom(80.0) height=Size::Custom(80.0) />
                 </Interactive>
             </List>
+            <List direction=beui::Direction::Horizontal spacing=Space::Md>
+                <Interactive
+                    @test_id="drags.keeper"
+                    takes={beui::FingerClaim::after_hold()}
+                    presses={keeper.presses()}
+                    on_pointer={keeper.on_pointer()}
+                >
+                    <Frame padding=Space::Md>
+                        <Interactive
+                            @test_id="drags.inner"
+                            presses={inner.presses()}
+                            on_pointer={inner.on_pointer()}
+                        >
+                            <Frame width=Size::Custom(60.0) height=Size::Custom(60.0) />
+                        </Interactive>
+                    </Frame>
+                </Interactive>
+                <Interactive
+                    @test_id="drags.outer"
+                    presses={outer.presses()}
+                    on_pointer={outer.on_pointer()}
+                >
+                    <Frame padding=Space::Md>
+                        <Interactive
+                            @test_id="drags.kept"
+                            takes={beui::FingerClaim::after_hold()}
+                            presses={keeper_too.presses()}
+                            on_pointer={keeper_too.on_pointer()}
+                        >
+                            <Frame width=Size::Custom(60.0) height=Size::Custom(60.0) />
+                        </Interactive>
+                    </Frame>
+                </Interactive>
+            </List>
             <Text>{report}</Text>
             <Text>{others}</Text>
+            <Text>{holds}</Text>
         </List>
     }
 }

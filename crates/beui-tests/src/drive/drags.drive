@@ -28,3 +28,15 @@ move '#drags.repeat+30,10'
 pause 200
 up
 wait 'value="Sampled 1, held 1, handle dragged 1, repeated"'
+# A hold settles once for its finger. A keeper with a node inside it that takes secondary
+# presses keeps it, and the inner node loses the press and opens no menu; a keeper inside a
+# node that drags keeps it, and the outer node loses the press and drags nothing.
+touch down '#drags.inner'
+pause 600
+touch up
+wait 'value="Kept 1, inner menus 0, inner cancelled 1; kept 0, outer dragged 0, outer cancelled 0"'
+touch down '#drags.kept'
+pause 600
+touch move '#drags.kept+50,50'
+touch up
+wait 'value="Kept 1, inner menus 0, inner cancelled 1; kept 1, outer dragged 0, outer cancelled 1"'

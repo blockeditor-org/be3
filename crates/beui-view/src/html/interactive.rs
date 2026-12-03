@@ -135,7 +135,7 @@ pub(crate) fn interactive(
             "touch-action",
             touch_action(&claim).map(str::to_owned),
         );
-        held_switches.set_claim(claim.moves, claim.hold);
+        held_switches.set_claim(claim.moves, claim.hold, claim.within.clone());
         let held_lifts = claim.hold;
         for name in [
             "-webkit-touch-callout",
