@@ -3641,8 +3641,18 @@ Each step lands on its own.
          device's class, which a profile the instance makes for it takes. Switching
          organization and its discard stay the host's until 5g6, as Close's discard is.
          be-sdk-root-testing's root waits for the instance to show a session it made.
-       - 5g4c. The block reads into `be3:stack`: `block-types`, `find-blocks`, `block-names`,
-         the thumbnails and `open-block`.
+       - 5g4c. The block reads into `be3:stack`, a commit each:
+         - Built: `block-names`, answered from the graph's metadata.
+         - Built: `block-types`. The catalog is the stack's and the host's: `be3:stack`'s
+           `block-types` watch carries the apps staged (`found-app`), their block types,
+           templates and editors (be-host-blocks' `AppCatalog`, through `Editors::block_types`)
+           and the debug templates; `be3:root`'s `host.program-editors` watch carries the
+           editors of the programs the host lists, which the root adds to it before telling
+           its apps. `host.block-types` carries be-host's own stack's catalog, without the
+           program editors, for `Reach::Host` until 5g6 removes it.
+         - `find-blocks` and `open-block`: quick open's search moves to be-host-blocks, and an
+           opened block goes to the instance's opened editors.
+         - The thumbnails (`thumbnail`, `keep-thumbnail`, `forget-thumbnail`).
        - 5g4d. What editors raise (`open-block`, shell dialogs, artifact watches), which the
          instance's `Forwarded` hears, as `be3:stack` watches in place of the host's.
        - 5g4e. Host components: the instance says which blocks this device hosts (a

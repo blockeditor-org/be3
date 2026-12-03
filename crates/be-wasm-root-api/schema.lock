@@ -6,12 +6,6 @@ struct AboutHost
   1 version
   2 build
 
-struct BlockCatalog
-  1 generation
-  2 catalog
-  3 debug_templates
-  4 apps
-
 struct CoreFailure
   1 message
   2 unsaved
@@ -199,6 +193,9 @@ struct HostPasteArgs
 
 struct HostPasteShortcutArgs
 
+struct HostProgramEditorsArgs
+  1 seen
+
 struct HostSavingArgs
   1 seen
 
@@ -330,10 +327,9 @@ enum PowerAction
   3 PowerOff
   4 LogOut
 
-struct StagedApp
-  1 id
-  2 version
-  3 name
+struct ProgramEditors
+  1 generation
+  2 editors
 
 struct StatisticRow
   1 heading
@@ -406,6 +402,7 @@ interface host
   42 settings_blocks
   43 apply_settings
   44 settings_writes
+  45 program_editors
 
 interface input
   1 deliver

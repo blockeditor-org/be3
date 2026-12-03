@@ -17,6 +17,7 @@ pub mod host {
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::BlockTypeId;
     use be_wasm_schema::Schema;
+    use be_wasm_stack_api::types::BlockCatalog;
     use be_wasm_stack_api::types::CoreCommand;
     use be_wasm_stack_api::types::CoreSecret;
     use be_wasm_stack_api::types::CoreView;
@@ -283,33 +284,18 @@ pub mod host {
         pub asking: Option<DisplayQuestion>,
     }
 
-    /// The block types, templates and editors the host has, as an app is
-    /// told them (the app protocol's `catalog`, and the debug templates it
-    /// offers), each in be-wasm-ops' encoding, as `fonts` is, and the apps
-    /// it found staged.
+    /// The editors of the programs the host lists, as the app protocol's
+    /// `catalog` names editors (`editor-descriptor`), in be-wasm-ops'
+    /// encoding, which the root adds to the stack's catalog (`be3:stack`'s
+    /// `block-types`) it tells its apps.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct BlockCatalog {
-        /// Which change of it this is, which the next `block-types` call
-        /// names as `seen`: never 0.
+    pub struct ProgramEditors {
+        /// Which change of them this is, which the next `program-editors`
+        /// call names as `seen`: never 0.
         pub generation: u64,
-        /// be-sdk-api's `Catalog`, with the editors of the programs the
-        /// host lists.
-        pub catalog: Vec<u8>,
-        /// be-sdk-api's `list<debug-template>`.
-        pub debug_templates: Vec<u8>,
-        /// The apps the host found staged, in the order it found them,
-        /// which the root's Running Apps panel lists beside those it runs.
-        pub apps: Vec<StagedApp>,
-    }
-
-    /// An app the host found staged, as its manifest names it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct StagedApp {
-        pub id: String,
-        pub version: String,
-        pub name: String,
+        /// be-sdk-api's `list<editor-descriptor>`.
+        pub editors: Vec<u8>,
     }
 
     /// A block's kept thumbnail, which the host offered a placer
@@ -558,11 +544,17 @@ pub mod host {
         /// reaches the stack through its instance sends on (`be3:stack`'s
         /// `write-settings`).
         async fn settings_writes() -> Vec<KindWrites>;
-        /// The host's catalog, once it differs from the generation `seen`, as
-        /// `notices` answers: at once for any other generation, such as 0. The
-        /// root tells every app it embeds, which reads its block types' names
-        /// and icons from it.
+        /// The catalog of the host's own block stack, once it differs from the
+        /// generation `seen`, as `notices` answers: at once for any other
+        /// generation, such as 0. A root that reaches the stack through its
+        /// instance asks it instead (`be3:stack`'s `block-types`), until the
+        /// root always does (plans/host_as_platform_adapter.md, 5g6).
         async fn block_types(seen: u64) -> BlockCatalog;
+        /// The editors of the programs the host lists, once they differ from
+        /// the generation `seen`, as `notices` answers: the root adds them to
+        /// the stack's catalog it tells every app it embeds, which reads its
+        /// block types' names and icons from it.
+        async fn program_editors(seen: u64) -> ProgramEditors;
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it.
         async fn editor_of(shown: Shown) -> Result<EditorApp, String>;
@@ -944,9 +936,9 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 
 /// Defined by the stack's instance, which says them (`be3:stack`).
 pub use be_wasm_stack_api::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, HeldLayers, Invitation, InvitationRow, InvitationState,
+    DefaultServer, EditorApp, FoundApp, HeldLayers, Invitation, InvitationRow, InvitationState,
     InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
     Notice, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
@@ -958,8 +950,8 @@ pub use be_wasm_stack_api::{
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
-    AboutHost, BlockCatalog, CoreFailure, DiscardReason, DisplayQuestion, DisplayState,
-    HostCommand, HostSettingsBlocks, HostStatistics, HostView, HostedBlock, KeptThumbnail,
-    KindWrites, LockState, MemoryMinutes, MemoryPoint, OpenableBlock, PowerAction, StagedApp,
+    AboutHost, CoreFailure, DiscardReason, DisplayQuestion, DisplayState, HostCommand,
+    HostSettingsBlocks, HostStatistics, HostView, HostedBlock, KeptThumbnail, KindWrites,
+    LockState, MemoryMinutes, MemoryPoint, OpenableBlock, PowerAction, ProgramEditors,
     StatisticRow, ThumbnailAnswer, ViewRect,
 };

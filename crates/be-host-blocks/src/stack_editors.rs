@@ -33,6 +33,12 @@ pub struct StackEditors {
     last_editor: u64,
     /// What the editors answered the frames the root forwarded, for the next step to hand on.
     relayed: Vec<RelayedFrames>,
+    /// The catalog of the apps staged as last read, with the apps it was read from: read again
+    /// only once they are others (`block_types`).
+    catalog: Option<(
+        Arc<be_host_stack::discovery::Apps>,
+        be_wasm_stack_api::BlockCatalog,
+    )>,
 }
 
 impl StackEditors {
@@ -186,6 +192,32 @@ impl be_host_stack::instance::Editors for StackEditors {
         if let Some(updates) = be_sdk_api::ops::decode::<Vec<be_sdk_api::DockUpdate>>(&updates) {
             forwarded.dock(EditorInstanceId(editor), updates);
         }
+    }
+
+    fn block_types(&mut self) -> be_wasm_stack_api::BlockCatalog {
+        let apps = be_host_stack::discovery::apps();
+        if let Some((read, catalog)) = &self.catalog
+            && Arc::ptr_eq(read, &apps)
+        {
+            return catalog.clone();
+        }
+        let manifests = apps.manifests();
+        let types = crate::serving::AppCatalog::of(&manifests);
+        let catalog = be_wasm_stack_api::BlockCatalog {
+            generation: 0,
+            catalog: be_sdk_api::ops::encode(&types.catalog),
+            debug_templates: be_sdk_api::ops::encode(&types.debug_templates),
+            apps: manifests
+                .iter()
+                .map(|manifest| be_wasm_stack_api::FoundApp {
+                    id: manifest.identity.id.clone(),
+                    version: manifest.identity.version.clone(),
+                    name: manifest.identity.name.clone(),
+                })
+                .collect(),
+        };
+        self.catalog = Some((apps, catalog.clone()));
+        catalog
     }
 
     fn step(&mut self) -> Vec<RelayedFrames> {

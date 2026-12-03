@@ -676,6 +676,35 @@ pub mod types {
         pub wanted: Vec<u8>,
     }
 
+    /// The block types, templates and editors of the apps staged on this
+    /// device, as an app is told them (the app protocol's `catalog`, and the
+    /// debug templates it offers), each in be-wasm-ops' encoding, and the
+    /// apps found staged.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct BlockCatalog {
+        /// Which change of it this is, which the next `block-types` call
+        /// names as `seen`: never 0.
+        pub generation: u64,
+        /// be-sdk-api's `Catalog`: a root adds the editors of the programs
+        /// its host lists (`be3:root`'s `program-editors`).
+        pub catalog: Vec<u8>,
+        /// be-sdk-api's `list<debug-template>`.
+        pub debug_templates: Vec<u8>,
+        /// The apps the host found staged, in the order it found them,
+        /// which the root's Running Apps panel lists beside those it runs.
+        pub apps: Vec<FoundApp>,
+    }
+
+    /// An app found staged, as its manifest names it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct FoundApp {
+        pub id: String,
+        pub version: String,
+        pub name: String,
+    }
+
     /// A secret the host hands the person once, as the answer to the command
     /// that made it, never in `core-view`: the root holds it only while it
     /// shows it.
@@ -1190,6 +1219,7 @@ pub mod types {
 /// through the sandbox it was granted.
 #[be_wasm_ops::interface(package = "be3:stack", export)]
 pub mod stack {
+    use super::types::BlockCatalog;
     use super::types::CoreCommand;
     use super::types::CoreSecret;
     use super::types::CoreView;
@@ -1316,6 +1346,9 @@ pub mod stack {
         /// The names of `blocks`, in their order, as the graph holds them: none for one it does
         /// not list or that has no name.
         async fn block_names(blocks: Vec<BlockId>) -> Vec<Option<String>>;
+        /// The catalog of the apps staged on this device, once it differs from the generation
+        /// `seen`: at once for any other generation, such as 0.
+        async fn block_types(seen: u64) -> BlockCatalog;
         /// Holds the blocks of each layer of `kind`, which the host names until the stack keeps
         /// the sessions and profiles that name them (plans/host_as_platform_adapter.md, 5g): read
         /// as they change, and the writes on their way to a layer whose block changed let go of.
@@ -1425,9 +1458,9 @@ pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
 
 pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, HeldLayers, Invitation, InvitationRow, InvitationState,
+    DefaultServer, EditorApp, FoundApp, HeldLayers, Invitation, InvitationRow, InvitationState,
     InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
     Notice, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, PushEndpoint,

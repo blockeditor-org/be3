@@ -16,31 +16,30 @@ pub(super) struct HandedTypes {
 }
 
 /// Hands the root the host's catalog once it changed since it was `handed` (`host.block-types`):
-/// the registry's block types, templates and editors with the editors of the programs listed,
-/// as be-host-runtime tells its own apps, which name and draw block types from it, and the apps
-/// it found staged, which the root's Running Apps lists.
+/// the registry's block types, templates and editors, as be-host-runtime tells its own apps,
+/// which name and draw block types from it, and the apps it found staged, which the root's
+/// Running Apps lists; and the editors of the programs listed (`host.program-editors`), which
+/// the root adds to them.
 pub(super) fn show_block_types(core: &crate::HostCore, root: &mut Root, handed: &mut HandedTypes) {
+    if let Some(programs) = handed.programs.take() {
+        root.show_program_editors(be_sdk_api::ops::encode(&programs));
+    }
     let types = core.registry.app_block_types();
-    let programs = handed.programs.take();
     let same = (handed.types.as_ref()).is_some_and(|handed| std::sync::Arc::ptr_eq(handed, types));
-    if same && programs.is_none() {
+    if same {
         return;
     }
-    let mut catalog = types.catalog.clone();
-    catalog
-        .editors
-        .extend(programs.unwrap_or_else(be_host_base::program_editors::listed));
     let apps = be_host_stack::discovery::apps()
         .manifests()
         .iter()
-        .map(|manifest| be_wasm_root_api::StagedApp {
+        .map(|manifest| be_wasm_root_api::FoundApp {
             id: manifest.identity.id.clone(),
             version: manifest.identity.version.clone(),
             name: manifest.identity.name.clone(),
         })
         .collect();
     root.show_block_types(
-        be_sdk_api::ops::encode(&catalog),
+        be_sdk_api::ops::encode(&types.catalog),
         be_sdk_api::ops::encode(&types.debug_templates),
         apps,
     );
