@@ -162,7 +162,7 @@ impl Transfers {
     }
 
     pub fn queue_placement(&mut self, host: &mut impl TransferHost, child: Uuid, block_type: Uuid, parent: Uuid, linked: bool) {
-        if refused_offline(parent) {
+        if refused_offline(parent) || refused_editing(parent, child, true) {
             return;
         }
         if child == parent
@@ -212,6 +212,11 @@ impl Transfers {
         {
             return;
         }
+        if matches!(source, SidebarDragSource::Block(source) if refused_editing(source, child, false))
+            || refused_editing(destination, child, true)
+        {
+            return;
+        }
         if self
             .transfers
             .iter()
@@ -249,6 +254,10 @@ impl Transfers {
 
     pub fn queue_reorder(&mut self, host: &mut impl TransferHost, child: Uuid, parent: Uuid, after: Option<Uuid>) {
         if child == parent || after == Some(child) || refused_offline(parent) {
+            return;
+        }
+        if !may_edit(parent) {
+            refuse_reorder(parent, child);
             return;
         }
         let queued = self.reorders.iter().any(|reorder| {
@@ -291,6 +300,16 @@ impl Transfers {
         let Some(root) = be_host_stack::with_graph(|graph| graph.deleted_root(id)).flatten() else {
             return;
         };
+        self.restore_root(host, root);
+    }
+
+    /// Restores `root`, the deleted block at the top of what Restore put back, where
+    /// `restore_to` says: refused when the account may not edit it.
+    fn restore_root(&mut self, host: &mut impl TransferHost, root: Uuid) {
+        if !may_edit(root) {
+            refuse_restore(root);
+            return;
+        }
         let Some(node) = be_host_stack::node(root) else {
             return;
         };
@@ -344,7 +363,7 @@ impl Transfers {
 
     pub fn queue_delete(&mut self, host: &mut impl TransferHost, child: Uuid, block_type: Uuid, source: SidebarDragSource) {
         if let SidebarDragSource::Block(source) = source
-            && refused_offline(source)
+            && (refused_offline(source) || refused_editing(source, child, false))
         {
             return;
         }
@@ -512,6 +531,10 @@ impl Transfers {
         if refused_offline(container) {
             return;
         }
+        if !may_edit(container) {
+            refuse_copy(container);
+            return;
+        }
         if self
             .copies
             .iter()
@@ -582,6 +605,29 @@ impl Transfers {
             host.show_copy(copy.container, copy_id, block_type);
         }
     }
+}
+
+/// Whether the account may change `block`, as moving a block into, out of or along it, or
+/// restoring it, does: at the access the stack gives it, under any simulated
+/// (`be_host_stack::access`). The account's Unfiled, which lists nothing, is its own.
+fn may_edit(block: Uuid) -> bool {
+    is_unfiled(block) || be_host_stack::access(block).can_edit()
+}
+
+/// Refuses moving `child` into `container` (`into`) or out of it when the account may not edit
+/// the container, saying so as its type's refusal does (`refuse_transfer`).
+fn refused_editing(container: Uuid, child: Uuid, into: bool) -> bool {
+    if may_edit(container) {
+        return false;
+    }
+    refuse_transfer(container, &name_of(child, "that block"), into);
+    true
+}
+
+/// A deleted block the account may not edit cannot be restored.
+fn refuse_restore(block: Uuid) {
+    let name = name_of(block, "That block");
+    be_host_base::notices::refuse(format!("{name} can't be restored: you can't edit it."));
 }
 
 /// Whether `block`'s type keeps an order of its children (its manifest's
@@ -790,3 +836,6 @@ pub fn drag_source(location: be_sdk_api::BlockLocation) -> SidebarDragSource {
 }
 
 
+
+#[cfg(test)]
+mod tests;

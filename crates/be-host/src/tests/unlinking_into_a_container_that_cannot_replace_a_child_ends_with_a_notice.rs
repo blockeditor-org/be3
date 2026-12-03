@@ -6,13 +6,22 @@ use super::*;
 /// is dropped with a notice instead of waiting forever, and nothing is duplicated.
 #[test]
 fn unlinking_into_a_container_that_cannot_replace_a_child_ends_with_a_notice() {
-    let state = HostStateStore::open(":memory:").expect("the host state opens");
-    let mut core = HostCore::with_state(
-        state,
-        AccountStore::open(":memory:").expect("the accounts open"),
-    )
-    .expect("the app starts");
+    let harness = be_host_testing::Harness::start();
+    harness.connect();
     let (source, container) = (Uuid::new_v4(), Uuid::new_v4());
+    // The account may edit the container, so the copy is asked of its type.
+    be_host_stack::create(
+        container,
+        be_block::SettingsContent::CONTENT_TYPE,
+        BlockParent::Root,
+        be_block_content::BlockMetadata::named("Settings"),
+        None,
+        false,
+    );
+    be_host_stack::wait_until("the container is listed, editable", |_| {
+        be_host_stack::access(container).can_edit().then_some(())
+    });
+    let mut core = core();
     core.block_types
         .insert(source, be_block::TagsContent::CONTENT_TYPE);
     core.block_types
