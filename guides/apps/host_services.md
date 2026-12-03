@@ -220,6 +220,13 @@ against the account's access, and hands to its peer. Because the peer is the
 host's, a block an instance just created still reaches the server after the
 instance closes.
 
+`move_block`, `place_block`, `reorder_block`, `delete_block`, `unlink_block`
+and `restore_block` are refused up front, with a notice, unless the account may
+edit the blocks they change (the source and destination of a move, the deleted
+block a restore puts back). They are not limited to the blocks the asking
+editor shows or places: any editor may move or delete any block the account
+may edit.
+
 ## Copying and cutting blocks
 
 A copy of blocks is a reference: `editor.copy_blocks` writes `be3/blocks` and,
