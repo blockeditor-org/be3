@@ -188,6 +188,15 @@ pub fn Interactive(
                 children,
             ),
         };
+    // Taking presses hands them to `on_pointer`, so a node that takes some hears them there.
+    let presses = presses.map(move |presses| {
+        debug_assert!(
+            presses.is_none() || !on_pointer.is_empty(),
+            "an Interactive that takes presses hears them through on_pointer: build both from \
+             unstyled::Press"
+        );
+        presses
+    });
     let node = crate::core::interactive(
         focusable,
         tab_stop,
