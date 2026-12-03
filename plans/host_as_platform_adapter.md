@@ -3776,9 +3776,11 @@ Each step lands on its own.
          refusal gives, unless the account may edit what it changes (`be_host_stack::access`,
          under any simulated): a move's source and destination, a Restore's deleted root. The
          instance queues them from `act` (`RaisedTargets::transfer`).
-         - Open: a command is not scoped to the blocks its editor shows or places, so any
-           editor may move or delete any block the account may edit
-           (guides/apps/host_services.md).
+         - A command is not scoped to the blocks its editor shows or places: apps are
+           trusted today, so any editor may move or delete any block the account may edit
+           (guides/apps/host_services.md). Scoping them comes with untrusted apps.
+         - Not tested: a transfer an editor asks for under `--root`, run by the instance end
+           to end; no host test moves a block in the files pane under `--root` yet.
        - 5g4h. The platform's watches and services for the instance's editors. be-host
          publishes what its platform parts know (displays, input devices and keyboard
          layouts, the desktop's windows and programs, Wi-Fi, media, the tray, notifications,

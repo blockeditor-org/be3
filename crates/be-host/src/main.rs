@@ -1494,7 +1494,8 @@ impl HostCore {
         })
     }
 
-    /// Does `act` with its transfers, itself the host that runs them.
+    /// Does `act` with its transfers, itself the host that runs them. They are taken out while
+    /// `act` runs, so nothing it reaches (a `TransferHost` method) may read them, as `busy` does.
     fn transfer<R>(
         &mut self,
         act: impl FnOnce(&mut be_host_blocks::transfers::Transfers, &mut Self) -> R,
