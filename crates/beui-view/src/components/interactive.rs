@@ -142,13 +142,18 @@ pub fn Interactive(
         }),
         false => takes,
     };
-    let (on_press, on_drag, on_long_press_drag, on_active_change, on_cancel, on_key, children) =
+    // A source owns its presses: the carry hears each one go down.
+    let presses = match drag {
+        Some(_) => presses.map(|presses| presses.and(Presses::PRIMARY)),
+        None => presses,
+    };
+    let (on_pointer, on_drag, on_long_press_drag, on_active_change, on_cancel, on_key, children) =
         match drag {
             Some(drag) => {
                 let carry = carrying(
                     drag,
                     (focusable, keeps_space, source),
-                    on_press,
+                    on_pointer,
                     on_drag,
                     on_long_press_drag,
                     (on_active_change, on_cancel),
@@ -169,7 +174,7 @@ pub fn Interactive(
                 };
                 let on_key = (carry.finish)(face, on_key);
                 (
-                    carry.pressed,
+                    carry.pointer,
                     carry.dragged,
                     carry.long_pressed,
                     carry.active,
@@ -179,7 +184,7 @@ pub fn Interactive(
                 )
             }
             None => (
-                on_press,
+                on_pointer,
                 on_drag,
                 on_long_press_drag,
                 on_active_change,
@@ -263,7 +268,7 @@ struct Face {
 /// A source's carrying, before its face is built: the press callbacks, what the face draws
 /// from, and, once the face is built, the key callback (which measures and lifts the face).
 struct Carrying {
-    pressed: Callback<PointerPress>,
+    pointer: Callback<PointerInput, bool>,
     dragged: Callback<PointerPress>,
     long_pressed: Callback<PointerPress>,
     active: Callback<bool>,
@@ -288,7 +293,7 @@ struct Carrying {
 fn carrying(
     drag: Func<PointerPress, Option<crate::drag::Carry>>,
     (focusable, activates, source): (bool, bool, crate::reactive::NodeRef),
-    on_press: Callback<PointerPress>,
+    on_pointer: Callback<PointerInput, bool>,
     on_drag: Callback<PointerPress>,
     on_long_press_drag: Callback<PointerPress>,
     (on_active_change, on_cancel): (Callback<bool>, Callback<()>),
@@ -389,26 +394,32 @@ fn carrying(
             }
         })
     };
-    // A press begins afresh; with `lifts_on_press`, a mouse's or pen's lifts the carry at
-    // once, after the source hears the press.
-    let pressed = {
+    // A press the source owns begins afresh as it goes down; with `lifts_on_press`, a mouse's
+    // or pen's lifts the carry at once, after the source hears the press.
+    let pointer = {
         let (asked, lifted, origin, lift) = (
             Rc::clone(&asked),
             Rc::clone(&lifted),
             Rc::clone(&origin),
             Rc::clone(&lift),
         );
-        Callback::new(move |press: PointerPress| {
+        Callback::new(move |input: PointerInput| {
+            let down = input.stage == crate::types::PointerStage::Down
+                && input.button == Some(crate::types::PointerButton::Primary);
+            let Some(press) = input.press.filter(|_| down) else {
+                return on_pointer.call(input);
+            };
             asked.set(false);
             lifted.set(false);
             origin.set(Some(press));
-            on_press.call(press);
+            let heard = on_pointer.call(input);
             if lifts_on_press && !press.touch {
                 asked.set(true);
                 if let Some(carry) = ask(press) {
                     lift(carry, press);
                 }
             }
+            heard
         })
     };
     // A press's first drag (the core drags a press once it has moved the drag threshold) asks
@@ -588,7 +599,7 @@ fn carrying(
         }
     });
     Carrying {
-        pressed,
+        pointer,
         dragged,
         long_pressed,
         active,
