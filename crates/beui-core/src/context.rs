@@ -36,7 +36,6 @@ use beui_types::{Pos2, Rect, pos2};
 use beui_types::{PreferenceLayer, Preferences};
 use beui_types::{PreferenceLayers, PreferenceSource};
 
-type CopyWatcher = Rc<dyn Fn(&Clip)>;
 
 #[derive(Default)]
 struct Kept {
@@ -78,18 +77,6 @@ struct Inner {
     verifying: Cell<bool>,
     damage: RefCell<Vec<Rect>>,
     moves: RefCell<Vec<ReportedMove>>,
-    copied: RefCell<Option<Clip>>,
-    shared: RefCell<Option<Clip>>,
-    share_sheet: Cell<bool>,
-    paste: Cell<Option<PasteRequest>>,
-    clipboard_reads: RefCell<Vec<ClipboardRead>>,
-    copy_watchers: RefCell<Vec<CopyWatcher>>,
-    file_pick_requests: RefCell<Vec<FilePickRequest>>,
-    file_picks: RefCell<Vec<(FilePickId, FilePick)>>,
-    next_file_pick: Cell<u64>,
-    file_save_requests: RefCell<Vec<FileSaveRequest>>,
-    file_saves: RefCell<Vec<(FileSaveId, FileSave)>>,
-    next_file_save: Cell<u64>,
     window: RefCell<WindowState>,
     window_requests: RefCell<Vec<WindowRequest>>,
     windows: RefCell<be_lib_stable_hash::HashMap<WindowId, KnownWindow>>,
@@ -154,6 +141,7 @@ struct Inner {
     clock: Cell<Option<Instant>>,
     now: Cell<Instant>,
     simulation: crate::simulation::Simulation,
+    services: crate::platform_services::PlatformServices,
 }
 
 pub use crate::simulation::InputSimulation;
@@ -368,18 +356,6 @@ impl Context {
                 verifying: Cell::new(false),
                 damage: RefCell::new(Vec::new()),
                 moves: RefCell::new(Vec::new()),
-                copied: RefCell::new(None),
-                shared: RefCell::new(None),
-                share_sheet: Cell::new(false),
-                paste: Cell::new(None),
-                clipboard_reads: RefCell::new(Vec::new()),
-                copy_watchers: RefCell::new(Vec::new()),
-                file_pick_requests: RefCell::new(Vec::new()),
-                file_picks: RefCell::new(Vec::new()),
-                next_file_pick: Cell::new(0),
-                file_save_requests: RefCell::new(Vec::new()),
-                file_saves: RefCell::new(Vec::new()),
-                next_file_save: Cell::new(0),
                 window: RefCell::new(WindowState::default()),
                 window_requests: RefCell::new(Vec::new()),
                 windows: RefCell::new(be_lib_stable_hash::HashMap::default()),
@@ -444,6 +420,7 @@ impl Context {
                 clock: Cell::new(None),
                 now: Cell::new(crate::timer::frame_clock()),
                 simulation: crate::simulation::Simulation::new(),
+                services: crate::platform_services::PlatformServices::new(),
             }),
         }
     }
@@ -770,9 +747,9 @@ impl Context {
         self.inner.paint_stack.borrow_mut().clear();
         self.inner.damage.borrow_mut().clear();
         self.inner.moves.borrow_mut().clear();
-        self.inner.copied.borrow_mut().take();
-        self.inner.shared.borrow_mut().take();
-        self.inner.paste.set(None);
+        self.inner.services.copied.borrow_mut().take();
+        self.inner.services.shared.borrow_mut().take();
+        self.inner.services.paste.set(None);
         self.inner.fullscreen.set(None);
         self.inner.window_requests.borrow_mut().clear();
         self.inner.shown_windows.borrow_mut().clear();
@@ -859,9 +836,9 @@ impl Context {
             .iter()
             .fold(Region::NOTHING, |region, rect| region.union((*rect).into()));
         let changed = main_rescaled || !damage.is_empty() || moved.is_some();
-        let copied = self.inner.copied.borrow_mut().take();
+        let copied = self.inner.services.copied.borrow_mut().take();
         if let Some(clip) = &copied {
-            let watchers = self.inner.copy_watchers.borrow().clone();
+            let watchers = self.inner.services.copy_watchers.borrow().clone();
             for watcher in watchers {
                 watcher(clip);
             }
@@ -930,11 +907,11 @@ impl Context {
             window_requests: std::mem::take(&mut *self.inner.window_requests.borrow_mut()),
             dump,
             copied,
-            shared: self.inner.shared.borrow_mut().take(),
-            paste: self.inner.paste.take(),
-            clipboard_reads: std::mem::take(&mut *self.inner.clipboard_reads.borrow_mut()),
-            file_picks: std::mem::take(&mut *self.inner.file_pick_requests.borrow_mut()),
-            file_saves: std::mem::take(&mut *self.inner.file_save_requests.borrow_mut()),
+            shared: self.inner.services.shared.borrow_mut().take(),
+            paste: self.inner.services.paste.take(),
+            clipboard_reads: std::mem::take(&mut *self.inner.services.clipboard_reads.borrow_mut()),
+            file_picks: std::mem::take(&mut *self.inner.services.file_pick_requests.borrow_mut()),
+            file_saves: std::mem::take(&mut *self.inner.services.file_save_requests.borrow_mut()),
             repaint_after: self.inner.repaint_after.get(),
             animating: self.inner.animating.get(),
             fullscreen: self.inner.fullscreen.get(),
@@ -1056,37 +1033,37 @@ impl Context {
 
     /// Puts `clip` on the clipboard at the end of the frame.
     pub fn copy(&self, clip: Clip) {
-        *self.inner.copied.borrow_mut() = Some(clip);
+        *self.inner.services.copied.borrow_mut() = Some(clip);
     }
 
     /// Hands `clip` to the platform's share sheet at the end of the frame, where
     /// `has_share_sheet` says it has one.
     pub fn share(&self, clip: Clip) {
-        *self.inner.shared.borrow_mut() = Some(clip);
+        *self.inner.services.shared.borrow_mut() = Some(clip);
     }
 
     /// Whether the platform has a share sheet, as its runner last said.
     pub fn has_share_sheet(&self) -> bool {
-        self.inner.share_sheet.get()
+        self.inner.services.share_sheet.get()
     }
 
     pub fn set_share_sheet(&self, sheet: bool) {
-        self.inner.share_sheet.set(sheet);
+        self.inner.services.share_sheet.set(sheet);
     }
 
     pub fn request_paste(&self) {
-        if self.inner.paste.get().is_none() {
-            self.inner.paste.set(Some(PasteRequest::Asked));
+        if self.inner.services.paste.get().is_none() {
+            self.inner.services.paste.set(Some(PasteRequest::Asked));
         }
     }
 
     pub fn request_typed_paste(&self) {
-        self.inner.paste.set(Some(PasteRequest::Typed));
+        self.inner.services.paste.set(Some(PasteRequest::Typed));
     }
 
     /// Ctrl+V, or Ctrl+Shift+V (`plain`), which pastes plain text only.
     pub fn paste_shortcut(&self, plain: bool) {
-        self.inner.paste.set(Some(PasteRequest::Shortcut { plain }));
+        self.inner.services.paste.set(Some(PasteRequest::Shortcut { plain }));
     }
 
     pub fn accept_pastes(&self, formats: &[String]) {
@@ -1106,6 +1083,7 @@ impl Context {
         answer: impl FnOnce(Option<ClipItem>) + 'static,
     ) {
         self.inner
+            .services
             .clipboard_reads
             .borrow_mut()
             .push(ClipboardRead::new(formats, answer));
@@ -1113,13 +1091,14 @@ impl Context {
 
     /// Calls `watcher` with each clip the program copies.
     pub fn watch_copies(&self, watcher: impl Fn(&Clip) + 'static) {
-        self.inner.copy_watchers.borrow_mut().push(Rc::new(watcher));
+        self.inner.services.copy_watchers.borrow_mut().push(Rc::new(watcher));
     }
 
     pub fn pick_file(&self, filter: FileFilter) -> FilePickId {
-        let id = FilePickId(self.inner.next_file_pick.get() + 1);
-        self.inner.next_file_pick.set(id.0);
+        let id = FilePickId(self.inner.services.next_file_pick.get() + 1);
+        self.inner.services.next_file_pick.set(id.0);
         self.inner
+            .services
             .file_pick_requests
             .borrow_mut()
             .push(FilePickRequest { id, filter });
@@ -1127,19 +1106,20 @@ impl Context {
     }
 
     pub fn file_picked(&self, id: FilePickId, pick: FilePick) {
-        self.inner.file_picks.borrow_mut().push((id, pick));
+        self.inner.services.file_picks.borrow_mut().push((id, pick));
     }
 
     pub fn take_file_pick(&self, id: FilePickId) -> Option<FilePick> {
-        let mut picks = self.inner.file_picks.borrow_mut();
+        let mut picks = self.inner.services.file_picks.borrow_mut();
         let index = picks.iter().position(|(picked, _)| *picked == id)?;
         Some(picks.remove(index).1)
     }
 
     pub fn save_file(&self, file: SavedFile) -> FileSaveId {
-        let id = FileSaveId(self.inner.next_file_save.get() + 1);
-        self.inner.next_file_save.set(id.0);
+        let id = FileSaveId(self.inner.services.next_file_save.get() + 1);
+        self.inner.services.next_file_save.set(id.0);
         self.inner
+            .services
             .file_save_requests
             .borrow_mut()
             .push(FileSaveRequest { id, file });
@@ -1147,11 +1127,11 @@ impl Context {
     }
 
     pub fn file_saved(&self, id: FileSaveId, save: FileSave) {
-        self.inner.file_saves.borrow_mut().push((id, save));
+        self.inner.services.file_saves.borrow_mut().push((id, save));
     }
 
     pub fn take_file_save(&self, id: FileSaveId) -> Option<FileSave> {
-        let mut saves = self.inner.file_saves.borrow_mut();
+        let mut saves = self.inner.services.file_saves.borrow_mut();
         let index = saves.iter().position(|(saved, _)| *saved == id)?;
         Some(saves.remove(index).1)
     }

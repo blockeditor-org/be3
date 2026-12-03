@@ -371,8 +371,10 @@ its struct, not on `Document`.
 
 `Context` is split the same way: what it simulates for development and tests
 (touch with the mouse, the inspector's input simulation, another screen's size
-and density) is `simulation.rs`'s `Simulation`, a crate-private field of its
-inner state behind `Context`'s methods.
+and density) is `simulation.rs`'s `Simulation`, and what it does for its
+documents through the platform (the clipboard, the share sheet, pastes, file
+dialogs) is `platform_services.rs`'s `PlatformServices`, each a crate-private
+field of its inner state behind `Context`'s methods.
 
 The `Element` methods and arena accessors document their contracts. What spans
 them:

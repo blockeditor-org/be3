@@ -43,3 +43,5 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 6. Done: the component records and states left on its nodes are `NodeComponents`
    (`component_records.rs`).
 7. Done: `Context`'s input and screen simulation are `Simulation` (`simulation.rs`).
+8. Done: `Context`'s clipboard, share sheet, paste and file dialog services are
+   `PlatformServices` (`platform_services.rs`).
