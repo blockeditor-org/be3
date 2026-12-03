@@ -140,10 +140,6 @@ pub enum EditorAction {
         id: Uuid,
         command: be_sdk_api::BlockCommand,
     },
-    SimulateAccess {
-        id: Uuid,
-        access: be_sdk_api::AccessLevel,
-    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -224,11 +224,6 @@ pub enum ServedEvent {
     Created(Result<Uuid, String>),
     /// How regenerating its artifact went.
     ArtifactOutcome(Result<(), String>),
-    /// It asked to see a block as if it had `access` (`debug.simulate-access`).
-    SimulateAccess {
-        block: Uuid,
-        access: be_sdk_api::AccessLevel,
-    },
     /// It closed.
     Closed,
     /// Its run at the app ended, and an ask it made for the keyboard stands no more.

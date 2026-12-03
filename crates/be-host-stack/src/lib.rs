@@ -2464,9 +2464,54 @@ pub fn may_load(block: Uuid) -> bool {
 /// (`Seen::marked`). Editors are attached, and told whether they may edit, by this.
 pub fn access(block: Uuid) -> be_block_graph::Access {
     let access = node(block).map_or(be_block_graph::Access::None, |node| node.access);
+    let access = simulated_access(block).map_or(access, |simulated| access.min(simulated));
     match with_seen(|seen| seen.marked.contains(&block)).unwrap_or_default() {
         true => access.min(be_block_graph::Access::View),
         false => access,
+    }
+}
+
+/// The access each block is simulated at (`debug.simulate-access`), which `access` answers at
+/// most, so its editors open and are told whether they may edit as though the account had it:
+/// set by whoever serves the editor that asked, be-host or the stack's instance.
+static SIMULATED: std::sync::Mutex<std::collections::BTreeMap<Uuid, be_block_graph::Access>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Simulates `block` at `access` (`debug.simulate-access`), or no longer for none, telling every
+/// watcher of the graph, which an editor's access is read from.
+pub fn simulate_access(block: Uuid, access: Option<be_block_graph::Access>) {
+    let mut simulated = SIMULATED.lock().unwrap_or_else(PoisonError::into_inner);
+    let before = match access {
+        Some(access) => simulated.insert(block, access),
+        None => simulated.remove(&block),
+    };
+    drop(simulated);
+    if before != access {
+        changes::deliver(changes::Changes {
+            graph: true,
+            ..changes::Changes::default()
+        });
+    }
+}
+
+/// The access `block` is simulated at, if any (`simulate_access`).
+pub fn simulated_access(block: Uuid) -> Option<be_block_graph::Access> {
+    SIMULATED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&block)
+        .copied()
+}
+
+/// Simulates no block's access any more (`simulate_access`): the session it was asked in ended.
+pub fn forget_simulated_access() {
+    let forgotten =
+        !std::mem::take(&mut *SIMULATED.lock().unwrap_or_else(PoisonError::into_inner)).is_empty();
+    if forgotten {
+        changes::deliver(changes::Changes {
+            graph: true,
+            ..changes::Changes::default()
+        });
     }
 }
 

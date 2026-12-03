@@ -39,7 +39,6 @@ pub(crate) struct State {
     client_id: Cell<Uuid>,
     open: RefCell<HashMap<Uuid, AppEditor>>,
     parents: RefCell<HashMap<Uuid, Uuid>>,
-    simulated: RefCell<HashMap<Uuid, Access>>,
     creations: RefCell<HashMap<CreationKey, CreationChild>>,
     pickers: RefCell<HashMap<CreationKey, AppPicker>>,
     commits: RefCell<HashMap<(Uuid, ChildId), ChildCommit>>,
@@ -124,7 +123,6 @@ impl OwnedEditors {
             client_id: Cell::new(client_id),
             open: RefCell::new(HashMap::new()),
             parents: RefCell::new(HashMap::new()),
-            simulated: RefCell::new(HashMap::new()),
             creations: RefCell::new(HashMap::new()),
             pickers: RefCell::new(HashMap::new()),
             commits: RefCell::new(HashMap::new()),
@@ -155,7 +153,7 @@ impl Editors {
         state.commits.borrow_mut().clear();
         state.settings_children.borrow_mut().clear();
         state.settings_shown.borrow_mut().clear();
-        state.simulated.borrow_mut().clear();
+        be_host_stack::forget_simulated_access();
         *state.shown.borrow_mut() = Shown::default();
         be_host_base::host::changed();
     }
@@ -170,11 +168,6 @@ impl Editors {
     pub(crate) fn block(&self, key: Uuid) -> Uuid {
         let state = self.0.value();
         state.shown.borrow().twins.get(&key).copied().unwrap_or(key)
-    }
-
-    pub(crate) fn simulated(&self, id: Uuid) -> Option<Access> {
-        let state = self.0.value();
-        state.simulated.borrow().get(&id).copied()
     }
 
     pub(crate) fn registry(&self) -> Rc<EditorRegistry> {
@@ -192,21 +185,8 @@ impl Editors {
         act(&mut state.open.borrow_mut())
     }
 
-    pub(crate) fn with_simulated<R>(&self, act: impl FnOnce(&mut HashMap<Uuid, Access>) -> R) -> R {
-        let state = self.0.value();
-        let result = act(&mut state.simulated.borrow_mut());
-        be_host_base::host::changed();
-        result
-    }
-
     fn access(&self, id: Uuid, above: Access) -> Access {
-        let state = self.0.value();
-        let simulated = state
-            .simulated
-            .borrow()
-            .get(&id)
-            .copied()
-            .unwrap_or(Access::Manage);
+        let simulated = be_host_stack::simulated_access(id).unwrap_or(Access::Manage);
         above.min(editor_access_ceiling(id)).min(simulated)
     }
 
