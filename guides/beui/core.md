@@ -364,6 +364,13 @@ each a crate-private field of `Document`:
   what the keyboard and the input method hold, and where the pointer last was.
 - `NodeComponents` (`component_records.rs`): the records of the components
   that built each node, and the state they leave on it (`api`).
+- `Measurements` (`measurements.rs`): what layout measured of each node
+  (sizes by offer, baselines, min widths, least lengths), kept to answer the
+  same ask again; `Document` decides when an answer is current.
+- `Placements` (`placements.rs`): what each node was placed with, the
+  children it placed, and the nodes placed so far in a pass.
+- `Culling` (`culling.rs`): the lines of the open overlays and the focused
+  node, walked once a layout pass, which layout never culls.
 
 `Document`'s public methods (`copy`, `pick_file`, `find_test_id`,
 `focused_node`, ...) stay the one way in; put new state of such a concern in

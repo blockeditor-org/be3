@@ -34,8 +34,8 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
   and find rows with `beui_types::rows`. The walk stays each core's: natively rows are measured
   as they are laid out (`beui-core/src/base/virtual_list.rs`), while on HTML a range is built
   and the browser measures it (`beui-view/src/html/virtual_list.rs`).
-- `rich.rs` (line breaking over shaped runs) is its own crate, independent of `Document`; the
-  canonical rich layout API it gives settles the deferred item in `plans/deferred/html_core.md`.
+- `rich.rs` (line breaking over shaped runs) is its own crate, `beui-text-layout`, independent
+  of `Document` (step 20).
 - `guides/beui/core.md` describes the split.
 
 ## Steps
@@ -76,3 +76,18 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 15. An `ActionsHost` trait in the `Backend` contract (beui-view's `contract.rs`) gives the action
     registry what it asks of a document; then `actions.rs` moves to unstyled, with every
     caller reaching it as `beui::unstyled::…`.
+16. Done: the document's measurement cache is `Measurements` (`measurements.rs`), its
+    placements `Placements` (`placements.rs`), and what layout never culls `Culling`
+    (`culling.rs`).
+17. Subtree removal moves to `document/arena.rs` (a child module, the same `impl Document`), with
+    the core's half of the paint check (`verify_paint`, `verify_window`, `node_chain`).
+18. `show_content` splits into its phases in `document/frame.rs`, and the layout loop
+    (`lay_out_until_settled`, `lay_out_tree`, `lay_out_boundaries`, `report_laid_out`) moves
+    to `document/layout.rs`.
+19. `Context`'s paint recording is `PaintRecorder`; its output types (`FrameOutput`,
+    `WindowOutput`, `Moved`, `EscapedOutput`) a module of their own, one path and no alias; its
+    scale (pixels per point, simulated and screen scale, zoom) `Scale`; its pacing and drive
+    flags `Pacing`. With step 15, its action registry goes with `actions.rs`.
+20. `rich.rs` and the shaped text it lays out (`Galley`, `GalleyLine`, `Glyph`, `Wraps`) are the
+    `beui-text-layout` crate; the core shapes (`FontBackend`) and paints them
+    (`Painter::rich_runs`).
