@@ -13,6 +13,7 @@ mod a_display_mode_is_saved_only_once_it_is_kept;
 mod a_mode_reverted_with_nothing_read_leaves_no_entry;
 mod a_reverted_display_mode_is_never_saved;
 mod a_theme_cycled_back_with_nothing_read_is_unset_again;
+mod a_write_made_before_a_layers_block_is_named_reaches_it;
 mod the_hosts_writes_reach_the_layers_blocks;
 
 const MONITOR: &str = "DEL|U2723QE|1234";
