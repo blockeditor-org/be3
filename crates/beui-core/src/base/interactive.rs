@@ -39,16 +39,11 @@ pub struct InteractiveNode {
     pub hover_pos: Option<Pos2>,
     pub pointed: bool,
     pub active: bool,
-    pub on_click: Callback<()>,
-    pub on_click_at: Callback<PointerPress>,
     pub on_hover_change: Callback<bool>,
     pub on_hover_move: Callback<PointerPress>,
     pub on_pointed_change: Callback<bool>,
     pub on_active_change: Callback<bool>,
     pub on_cancel: Callback<()>,
-    pub on_middle_click: Callback<()>,
-    pub on_press: Callback<PointerPress>,
-    pub on_secondary_press: Callback<PointerPress>,
     pub on_long_press_drag: Callback<PointerPress>,
     pub on_drag: Callback<PointerPress>,
     pub on_pointer: Callback<PointerInput, bool>,
@@ -90,16 +85,11 @@ impl InteractiveNode {
             hover_pos: None,
             pointed: false,
             active: false,
-            on_click: Callback::empty(),
-            on_click_at: Callback::empty(),
             on_hover_change: Callback::empty(),
             on_hover_move: Callback::empty(),
             on_pointed_change: Callback::empty(),
             on_active_change: Callback::empty(),
             on_cancel: Callback::empty(),
-            on_middle_click: Callback::empty(),
-            on_press: Callback::empty(),
-            on_secondary_press: Callback::empty(),
             on_long_press_drag: Callback::empty(),
             on_drag: Callback::empty(),
             on_pointer: Callback::empty(),
@@ -123,13 +113,7 @@ impl InteractiveNode {
     }
 
     pub fn takes_presses(&self) -> bool {
-        self.captures == Area::Whole
-            || self.presses.primary
-            || self.presses.secondary
-            || !self.on_click.is_empty()
-            || !self.on_click_at.is_empty()
-            || !self.on_press.is_empty()
-            || !self.on_secondary_press.is_empty()
+        self.captures == Area::Whole || self.presses.primary || self.presses.secondary
     }
 
     pub fn holds_presses(&self) -> bool {
@@ -143,12 +127,12 @@ impl InteractiveNode {
     }
 
     pub fn takes_secondary(&self) -> bool {
-        self.presses.secondary || !self.on_secondary_press.is_empty()
+        self.presses.secondary
     }
 
     /// Whether it takes middle presses, and so owns one under it.
     pub fn takes_middle(&self) -> bool {
-        self.presses.middle || !self.on_middle_click.is_empty()
+        self.presses.middle
     }
 
     /// Whether it hears the stream of a primary press it owns through `on_pointer`.
@@ -321,11 +305,9 @@ impl Element for InteractiveNode {
 
     fn properties(&self) -> Vec<(&'static str, String)> {
         let handlers: Vec<&str> = [
-            (self.on_click.is_empty(), "click"),
-            (self.on_click_at.is_empty(), "click at"),
-            (self.on_press.is_empty(), "press"),
-            (self.on_secondary_press.is_empty(), "secondary press"),
-            (self.on_middle_click.is_empty(), "middle click"),
+            (!self.presses.primary, "press"),
+            (!self.presses.secondary, "secondary press"),
+            (!self.presses.middle, "middle click"),
             (self.on_cancel.is_empty(), "cancel"),
             (self.on_hover_change.is_empty(), "hover"),
             (self.on_hover_move.is_empty(), "hover move"),

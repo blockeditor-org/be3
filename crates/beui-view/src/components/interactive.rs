@@ -68,18 +68,13 @@ pub fn Interactive(
     #[prop(default = false)]
     every_sample: Prop<bool>,
     #[prop(default = false)] grabs_pointer: Prop<bool>,
-    on_click: Callback<()>,
-    on_click_at: Callback<PointerPress>,
     on_hover_change: Callback<bool>,
     on_hover_move: Callback<PointerPress>,
     on_pointed_change: Callback<bool>,
-    /// `true` when a press arms it, before that press's `on_press` on both cores; `false` as
-    /// the press ends.
+    /// `true` when a press arms it, before its owner hears the press go down on both cores;
+    /// `false` as the press ends.
     on_active_change: Callback<bool>,
     on_cancel: Callback<()>,
-    on_middle_click: Callback<()>,
-    on_press: Callback<PointerPress>,
-    on_secondary_press: Callback<PointerPress>,
     on_long_press_drag: Callback<PointerPress>,
     on_drag: Callback<PointerPress>,
     drag: Option<Func<PointerPress, Option<crate::drag::Carry>>>,
@@ -222,16 +217,11 @@ pub fn Interactive(
         touch_target,
         every_sample,
         grabs_pointer,
-        on_click,
-        on_click_at,
         on_hover_change,
         on_hover_move,
         on_pointed_change,
         on_active_change,
         on_cancel,
-        on_middle_click,
-        on_press,
-        on_secondary_press,
         on_long_press_drag,
         on_drag,
         on_pointer,

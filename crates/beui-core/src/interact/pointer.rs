@@ -828,15 +828,11 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
     let focused = doc.focused_node();
     doc.set_focus_visible(false);
     for owner in session.owners.clone().into_iter().rev() {
-        // Armed before `on_press`, as on the HTML core, so `on_press` reads it active.
+        // Armed before it hears the press, as on the HTML core, so it reads it active then.
         if let Some((on_active_change, active)) =
             node_mut(doc, owner).and_then(|node| node.arm(true))
         {
             on_active_change.call(active);
-        }
-        let pressed = rect_of(doc, frame.rects, owner).zip(interactive(doc, owner));
-        if let Some((rect, node)) = pressed {
-            node.on_press.clone().call(session.press(rect, pos));
         }
         own(doc, frame.rects, session, owner, PointerStage::Down, pos);
     }
@@ -882,14 +878,6 @@ fn secondary(doc: &mut Document, frame: &Frame, session: &mut Session, claimant:
             .collect(),
     };
     for owner in session.owners.clone().into_iter().rev() {
-        let Some(rect) = rect_of(doc, frame.rects, owner) else {
-            continue;
-        };
-        if let Some(node) = interactive(doc, owner) {
-            node.on_secondary_press
-                .clone()
-                .call(session.press(rect, pos));
-        }
         own(doc, frame.rects, session, owner, PointerStage::Down, pos);
     }
 }
@@ -1185,25 +1173,6 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             if !cancelled {
                 for owner in owners.iter().rev() {
                     own(doc, frame.rects, &session, *owner, PointerStage::Up, pos);
-                    let Some(rect) = rect_of(doc, frame.rects, *owner) else {
-                        continue;
-                    };
-                    let clicked = match session.kind.settles {
-                        true => !session.dragged,
-                        false => {
-                            session.window == session.origin_window
-                                && over(frame.rects, *owner, pos)
-                        }
-                    };
-                    if !clicked {
-                        continue;
-                    }
-                    let Some(node) = interactive(doc, *owner) else {
-                        continue;
-                    };
-                    let (on_click, on_click_at) = (node.on_click, node.on_click_at);
-                    on_click.call(());
-                    on_click_at.call(session.press(rect, pos));
                 }
             }
             for owner in owners.iter().rev() {
@@ -1244,12 +1213,6 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             if !cancelled {
                 for owner in session.owners.iter().rev() {
                     own(doc, frame.rects, &session, *owner, PointerStage::Up, pos);
-                    if session.window != session.origin_window || !over(frame.rects, *owner, pos) {
-                        continue;
-                    }
-                    if let Some(node) = interactive(doc, *owner) {
-                        node.on_middle_click.clone().call(());
-                    }
                 }
             }
         }
@@ -1400,7 +1363,6 @@ pub(crate) fn long_pressed(doc: &mut Document, frame: &Frame, pressed: Vec<LongP
                 pointer,
                 ..press_at(rect, scale, pos, clicks, modifiers, true, frame.now)
             };
-            node.on_secondary_press.clone().call(press);
             // A finger held still is a secondary press for what takes one under it.
             if node.presses.secondary && node.hears_pointers() {
                 let input = input_at(

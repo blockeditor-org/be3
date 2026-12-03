@@ -55,16 +55,11 @@ pub(crate) fn interactive(
     touch_target: Prop<bool>,
     every_sample: Prop<bool>,
     grabs_pointer: Prop<bool>,
-    on_click: Callback<()>,
-    on_click_at: Callback<PointerPress>,
     on_hover_change: Callback<bool>,
     on_hover_move: Callback<PointerPress>,
     on_pointed_change: Callback<bool>,
     on_active_change: Callback<bool>,
     on_cancel: Callback<()>,
-    on_middle_click: Callback<()>,
-    on_press: Callback<PointerPress>,
-    on_secondary_press: Callback<PointerPress>,
     on_long_press_drag: Callback<PointerPress>,
     on_drag: Callback<PointerPress>,
     on_pointer: Callback<PointerInput, bool>,
@@ -121,16 +116,11 @@ pub(crate) fn interactive(
             focus.on_key = on_key;
             focus.on_motion = on_motion;
         }
-        node.on_click = on_click;
-        node.on_click_at = on_click_at;
         node.on_hover_change = on_hover_change;
         node.on_hover_move = on_hover_move;
         node.on_pointed_change = on_pointed_change;
         node.on_active_change = on_active_change;
         node.on_cancel = on_cancel;
-        node.on_middle_click = on_middle_click;
-        node.on_press = on_press;
-        node.on_secondary_press = on_secondary_press;
         node.on_long_press_drag = on_long_press_drag;
         node.on_drag = on_drag;
         node.on_pointer = on_pointer;
