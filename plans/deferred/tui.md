@@ -1,6 +1,6 @@
 # A terminal beui
 
-Depends on: plans/beui_input_in_unstyled.md (recognisers in unstyled), plans/beui_unstyled_parts.md
+Depends on: plans/beui_unstyled_parts.md
 (unstyled takes no look), and plans/beui_core_split.md's single rich layout API (TextArea lays
 text out through the core).
 

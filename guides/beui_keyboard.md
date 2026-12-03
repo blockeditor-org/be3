@@ -63,7 +63,7 @@ control's exact keys are in its code and tests. The patterns that span them:
   focus; the source hears these before the node within it that has the focus.
   A dock tab steps between its bar's places and the dock's ("right of Files",
   "with Files"). A control's thumb (a slider's, a scrollbar's) lifts by no keys
-  (`lifts_by_keys=false`): its own keys step it.
+  (`DragSource::lifts_by_keys(false)`): its own keys step it.
 - The context menu opens on Shift+F10 or the Menu key with the focus in its
   `ContextMenu` or on the control it is part of; Escape closes one level.
 - Typing letters in a tree, a tile grid or a menu (each submenu on its own)
@@ -387,8 +387,24 @@ cancels a pending tap. A second finger landing while the first is still held is
 a secondary drag (`unstyled::gestures::secondary_drag`, as a right-button drag)
 until the held finger moves, which makes it a pinch.
 
-A tap may drift 8 points; beyond that the gesture locks to its axis, and a
-vertical one drags the deepest scroll under it and clicks nothing. Touch never
-hovers, and focus moves only once a gesture resolves as a tap. The inspector's "Emulate touch with mouse" (Ctrl+Shift+I) turns the mouse
-into a finger; tests use `be_sdk_test::BeuiTest`'s `tap`, `fingers` and
-`secondary_drag`, as beui's `testing::Harness` does.
+The core decides who owns a finger; unstyled recognises what it does
+(decisions/beui_touch_claims_are_core_arbitration.md,
+decisions/beui_drags_are_recognised_in_unstyled.md). A finger may drift
+`TOUCH_DRAG_THRESHOLD` and still tap (`unstyled::Press`). Past it, both cores
+settle it with `settle_finger` on the axis it moved along most: the innermost
+`Interactive` whose `takes` (a `FingerClaim`) holds that axis where it landed
+owns it, so a horizontal swipe row inside a vertical scroll takes sideways
+fingers and leaves the rest to the scroll, and every other owner of the press
+hears `Press::on_cancel`. An owner drags it with `unstyled::Drag`. A finger held
+still for `LONG_PRESS_DELAY` is settled once among the owners of its press: the
+innermost whose claim holds (`after_hold()`, `.held()`) keeps it
+(`Drag::on_held`, a reorder handle's lift); with none, it is a secondary press
+for every node under it that takes one (`Press::on_secondary_press`, a context
+menu); with neither, nothing happens and lifting it clicks. On the web a claim
+is also the node's `touch-action`, and a kept hold stops the browser panning.
+Touch never hovers, and focus moves only once a gesture resolves as a tap. The
+inspector's "Emulate touch with mouse" (Ctrl+Shift+I) turns the mouse into a
+finger; tests use `be_sdk_test::BeuiTest`'s `tap`, `fingers` and
+`secondary_drag`, as beui's `testing::Harness` does, and the shared drive
+scripts in beui-tests (`drags`, `press`, `swipe_row`, `held_reorder`) run on
+both cores.
