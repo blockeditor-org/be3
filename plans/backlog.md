@@ -345,14 +345,6 @@ never written. Done: the bootstrap passes `-M none` to `build` unless the comman
 `--materializations`, `--out` or `--show-output`, and the BXL calls (verify, buckify, `test
 --update`) still download what they ensure; it reaches the scripts with the next bootstrap pin.
 
-## 50. The web root's page test is near its timeout under load
-
-`be-wasm-root-web-testing:web-test` takes about 26 s alone (30 s of CPU, 1.2 GB resident) and
-timed out once at 63 s in a full verify, the first run after serialization convert landed; its
-deliberate 1 GiB allocation fails the same way in a passing run. Done: the page's cases split or
-cheapened so a loaded verify finishes it well inside its timeout, or its rate under load measured
-as 0.
-
 ## 51. A view's accessibility tree that is not a tree on its own
 
 An app describes each of its views as a tree of its own (`Frame::description`), cut out of one

@@ -50,15 +50,26 @@ program(
 # The root (be-wasm-root-testing) and the pure echo guest are both named
 # module.wasm, so they lie beside the bundle under names of their own, with
 # the pure guests be-wasm-host's tests run natively (src/tests/pure_wasi.wat).
+# The page's checks are split in two page tests (`run` in src/lib.rs), so each
+# stays well inside page-test.mjs's timeout on a loaded worker: `linked` links
+# the root built on be-sdk-root against the base and beui libraries four times,
+# most of the page's time; `rest` is everything else.
+PAGE = {
+    "bundle": ":web",
+    "echo-pure.wasm": "//crates/be-wasm-guest-echo:module",
+    "fetched.txt": "web/fetched.txt",
+    "index.html": "web/index.html",
+    "pure-wasi.wasm": "//crates/be-wasm-host:pure_wasi.wasm",
+    "reads-a-file.wasm": "//crates/be-wasm-host:reads_a_file.wasm",
+    "root.wasm": "//crates/be-wasm-root-testing:module",
+}
+
 page_test(
     name = "web-test",
-    files = {
-        "bundle": ":web",
-        "echo-pure.wasm": "//crates/be-wasm-guest-echo:module",
-        "fetched.txt": "web/fetched.txt",
-        "index.html": "web/index.html",
-        "pure-wasi.wasm": "//crates/be-wasm-host:pure_wasi.wasm",
-        "reads-a-file.wasm": "//crates/be-wasm-host:reads_a_file.wasm",
-        "root.wasm": "//crates/be-wasm-root-testing:module",
-    },
+    files = PAGE | {"group.txt": "web/rest.txt"},
+)
+
+page_test(
+    name = "web-test-linked",
+    files = PAGE | {"group.txt": "web/linked.txt"},
 )
