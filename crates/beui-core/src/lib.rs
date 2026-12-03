@@ -48,7 +48,7 @@ pub mod performance;
 pub mod pixels;
 mod placements;
 mod platform_requests;
-mod preferences;
+pub mod preferences;
 pub mod program;
 
 mod requests;

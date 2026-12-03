@@ -8,7 +8,7 @@ pub(crate) fn apply(definitions: Memo<ColorDefinitions>, scheme: Signal<ColorSch
         with_document(|document| document.set_color_definitions(definitions));
     });
     create_effect(move || {
-        let theme = with_document(|document| document.watch_theme());
+        let theme = with_document(|document| document.preference_state().watch_theme());
         scheme.set(theme.get().into());
     });
 }
