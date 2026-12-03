@@ -1930,10 +1930,7 @@ fn DockFullscreenView(dock: State) -> NodeId {
         }
     });
     let face = view! {
-        <Interactive
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-        >
+        <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
             <Frame @test_id="dock.fullscreen" width=width height=height>{body}</Frame>
         </Interactive>
     };
@@ -3348,10 +3345,7 @@ fn TabMenu(
                 </Show>
             }}
         >
-            <Interactive
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-            >
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                 {children}
             </Interactive>
         </ContextMenu>

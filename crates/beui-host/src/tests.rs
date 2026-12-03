@@ -2470,10 +2470,7 @@ fn CountingPanel(id: u64, presses: Signal<u32>) -> NodeId {
         .on_press(move |_: beui::PointerPress| presses.update(|presses| *presses += 1))
         .on_secondary_press(move |_: beui::PointerPress| presses.update(|presses| *presses += 1));
     view! {
-        <Interactive
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-        >
+        <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
             <Frame @test_id={format!("content.{id}")} />
         </Interactive>
     }

@@ -193,7 +193,11 @@ pub fn Tooltip(
 
     let press = crate::Press::new().on_press(press);
     view! {
-        <Interactive on_hover_change={hover} presses={press.presses()} on_pointer={press.on_pointer()}>
+        <Interactive
+            on_hover_change={hover}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
+        >
             <List @node_ref=&anchor spacing=0.0>
                 {children}
                 <Anchored

@@ -17,10 +17,7 @@ fn SharedTools(id: u64, tools: usize, pressed: Signal<Vec<u64>>) -> NodeId {
                     <dock::styled::DockBarGrip />
                 </Frame>
                 <ForEach value={(0..tools).collect::<Vec<_>>()}>|tool: usize|
-                    <Interactive
-                        presses={press.presses()}
-                        on_pointer={press.on_pointer()}
-                    >
+                    <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                         <Frame @test_id={format!("tool.{id}.{tool}")} width=24.0 height=24.0 />
                     </Interactive>
                 </ForEach>

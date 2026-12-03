@@ -346,7 +346,11 @@ fn Cell(
             fill={fill}
             border={move || Some(Border::new(outline()))}
         >
-            <Interactive @test_id={element_test_id} presses={press.presses()} on_pointer={press.on_pointer()}>
+            <Interactive
+                @test_id={element_test_id}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
+            >
                 <Frame padding={Padding::horizontal(CELL_PADDING)}>
                     <List direction=Direction::Horizontal align=Align::Center spacing=CELL_PADDING>
                         <Show value={boolean}>

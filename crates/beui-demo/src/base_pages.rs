@@ -1086,10 +1086,7 @@ fn TiltedLabel() -> NodeId {
     });
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=16.0>
-            <Interactive
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-            >
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                 <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
                     <Text color={ink}>"Tilt"</Text>
                 </Frame>
@@ -1154,10 +1151,7 @@ fn TurnedLabel() -> NodeId {
         .on_click(move || quarters.update(|quarters| *quarters = (*quarters + 1) % 4));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=16.0>
-            <Interactive
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-            >
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                 <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
                     <Text color={ink}>"Turn"</Text>
                 </Frame>
@@ -1278,7 +1272,11 @@ fn DimmedOverlay() -> NodeId {
     let press = beui::styled::Press::new().on_click(move || open.set(true));
     view! {
         <List direction=Direction::Horizontal spacing=0.0>
-            <Interactive @test_id="demo.backdrop.trigger" presses={press.presses()} on_pointer={press.on_pointer()}>
+            <Interactive
+                @test_id="demo.backdrop.trigger"
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
+            >
                 <Frame
                     fill={theme.control}
                     radius={Radius::Md.px()}

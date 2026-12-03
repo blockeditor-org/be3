@@ -18,7 +18,11 @@ fn a_press_outside_an_interactive_is_reported_to_it() {
                 >
                     <Frame height=100.0 />
                 </Interactive>
-                <Interactive @node_ref={&elsewhere} presses={press.presses()} on_pointer={press.on_pointer()}>
+                <Interactive
+                    @node_ref={&elsewhere}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
+                >
                     <Frame height=100.0 />
                 </Interactive>
             </List>

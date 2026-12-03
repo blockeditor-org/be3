@@ -235,7 +235,11 @@ fn CardView(index: usize, scale: ReadSignal<f32>, selected: Signal<Option<usize>
             height={card.height}
             @test_id={format!("pan_zoom.card.{index}")}
         >
-            <Interactive cursor=CursorIcon::PointingHand presses={press.presses()} on_pointer={press.on_pointer()}>
+            <Interactive
+                cursor=CursorIcon::PointingHand
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
+            >
                 <Frame
                     fill=ColorRole::Control
                     border={move || Some(Border::new(outline.get()).width(Stroke::Custom(outline_width.get())))}

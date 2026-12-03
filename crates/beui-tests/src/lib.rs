@@ -299,7 +299,12 @@ pub fn Fixture(name: String) -> Root {
 fn Button(id: &'static str, label: &'static str, on_click: Callback<()>) -> NodeId {
     let press = beui::styled::Press::new().on_click(on_click);
     view! {
-        <Interactive @test_id={id} focusable=true presses={press.presses()} on_pointer={press.on_pointer()}>
+        <Interactive
+            @test_id={id}
+            focusable=true
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
+        >
             <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)} radius={Corners::all(4.0)}>
                 <Text color={INK}>{label}</Text>
             </Frame>
@@ -611,7 +616,11 @@ fn FocusFixture() -> NodeId {
                 >
                     <Frame width=80.0 height=40.0 fill={Color32::from_rgb(200, 80, 80)} />
                 </Interactive>
-                <Interactive @test_id="focus.ask" presses={press.presses()} on_pointer={press.on_pointer()}>
+                <Interactive
+                    @test_id="focus.ask"
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
+                >
                     <Frame width=80.0 height=40.0 fill={INK} />
                 </Interactive>
             </List>
@@ -1657,7 +1666,11 @@ fn LayerReportsFixture() -> NodeId {
                         >
                             <Text color={INK}>"Facts"</Text>
                         </Interactive>
-                        <Interactive @test_id="reports.close" presses={press_3.presses()} on_pointer={press_3.on_pointer()}>
+                        <Interactive
+                            @test_id="reports.close"
+                            presses={press_3.presses()}
+                            on_pointer={press_3.on_pointer()}
+                        >
                             <Text color={INK}>"Close"</Text>
                         </Interactive>
                     </List>
@@ -1754,7 +1767,11 @@ fn StackTiesFixture() -> NodeId {
                 contains_focus=false
                 open={passing}
             >
-                <Interactive @test_id="ties.passing" presses={press_3.presses()} on_pointer={press_3.on_pointer()}>
+                <Interactive
+                    @test_id="ties.passing"
+                    presses={press_3.presses()}
+                    on_pointer={press_3.on_pointer()}
+                >
                     <Frame width=200.0 height=120.0 fill={PAPER} />
                 </Interactive>
             </Overlay>

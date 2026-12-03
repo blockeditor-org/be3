@@ -102,11 +102,7 @@ pub fn PressFixture() -> NodeId {
                         </Interactive>
                     </Frame>
                 </Interactive>
-                <Frame
-                    @test_id="press.away"
-                    width=Size::Custom(80.0)
-                    height=Size::Custom(80.0)
-                />
+                <Frame @test_id="press.away" width=Size::Custom(80.0) height=Size::Custom(80.0) />
                 <Interactive
                     @test_id="press.source"
                     lifts_on_press=true

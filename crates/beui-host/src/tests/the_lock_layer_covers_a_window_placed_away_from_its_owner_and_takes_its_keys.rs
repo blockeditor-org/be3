@@ -31,10 +31,7 @@ fn the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys(
                     on_dismiss={move |_: Dismiss| dismissed.update(|n| *n += 1)}
                 >|_: WindowHandle|
                     <List spacing=0.0>
-                        <Interactive
-                            presses={press.presses()}
-                            on_pointer={press.on_pointer()}
-                        >
+                        <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                             <Frame width=200.0 height=60.0 />
                         </Interactive>
                         <Button @node_ref=&inside label="Inside" focus_request=true />
@@ -42,10 +39,7 @@ fn the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys(
                 </Window>
                 <Modal open={locked} scrim=Scrim::Opaque level=LayerLevel::Lock>||
                     <List spacing=0.0>
-                        <Interactive
-                            presses={press_2.presses()}
-                            on_pointer={press_2.on_pointer()}
-                        >
+                        <Interactive presses={press_2.presses()} on_pointer={press_2.on_pointer()}>
                             <Frame height=400.0 />
                         </Interactive>
                         <Button @node_ref=&unlock label="Unlock" />

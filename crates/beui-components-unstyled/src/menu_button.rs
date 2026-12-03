@@ -63,10 +63,7 @@ pub fn MenuButton(
             }
         });
         trigger_node = view! {
-            <Interactive
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-            >
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                 {trigger_node}
             </Interactive>
         };
@@ -78,10 +75,7 @@ pub fn MenuButton(
             }
         });
         trigger_node = view! {
-            <Interactive
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-            >
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                 {trigger_node}
             </Interactive>
         };

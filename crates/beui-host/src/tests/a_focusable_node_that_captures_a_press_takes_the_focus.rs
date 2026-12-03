@@ -23,7 +23,12 @@ fn a_focusable_node_that_captures_a_press_takes_the_focus() {
                         <Text>"capturing"</Text>
                     }}
                 />
-                <Interactive @node_ref=&surface capture_presses=true presses={press.presses()} on_pointer={press.on_pointer()}>
+                <Interactive
+                    @node_ref=&surface
+                    capture_presses=true
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
+                >
                     <Text>"a surface that takes no focus"</Text>
                 </Interactive>
             </List>

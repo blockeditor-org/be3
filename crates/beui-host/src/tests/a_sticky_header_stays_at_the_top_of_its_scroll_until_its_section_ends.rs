@@ -20,10 +20,7 @@ fn a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends() {
             view! {
                 <List spacing=0.0>
                     <ListItem sticky=true>
-                        <Interactive
-                            presses={press.presses()}
-                            on_pointer={press.on_pointer()}
-                        >
+                        <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                             <Frame @node_ref=&header height=40.0 />
                         </Interactive>
                     </ListItem>
@@ -31,10 +28,7 @@ fn a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends() {
                         <Frame @node_ref=&row height=40.0 />
                     })}
                     <ForEach value={indices(if row.is_some() { 4 } else { 5 })}>|_: usize|
-                        <Interactive
-                            presses={press_2.presses()}
-                            on_pointer={press_2.on_pointer()}
-                        >
+                        <Interactive presses={press_2.presses()} on_pointer={press_2.on_pointer()}>
                             <Frame height=40.0 />
                         </Interactive>
                     </ForEach>

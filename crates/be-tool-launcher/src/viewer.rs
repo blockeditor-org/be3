@@ -186,7 +186,11 @@ fn ImageStage(picture: Memo<Option<Image>>) -> NodeId {
                 <ListItem grow=1.0>
                     <Scroll>
                         <Scroll direction=Direction::Horizontal>
-                            <Interactive cursor=CursorIcon::PointingHand presses={press.presses()} on_pointer={press.on_pointer()}>
+                            <Interactive
+                                cursor=CursorIcon::PointingHand
+                                presses={press.presses()}
+                                on_pointer={press.on_pointer()}
+                            >
                                 <Frame width=width height=height>
                                     <Picture image={picture} fit=ImageFit::Fill smooth=false />
                                 </Frame>

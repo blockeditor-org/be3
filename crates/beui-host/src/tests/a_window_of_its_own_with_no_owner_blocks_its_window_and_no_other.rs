@@ -17,10 +17,7 @@ fn a_window_of_its_own_with_no_owner_blocks_its_window_and_no_other() {
                     <Frame width=600.0 height=400.0 />
                 </Interactive>
                 <Window id={other} size={vec2(200.0, 120.0)}>|_: WindowHandle|
-                    <Interactive
-                        presses={press_2.presses()}
-                        on_pointer={press_2.on_pointer()}
-                    >
+                    <Interactive presses={press_2.presses()} on_pointer={press_2.on_pointer()}>
                         <Frame />
                     </Interactive>
                 </Window>
