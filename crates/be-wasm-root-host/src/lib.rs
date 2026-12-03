@@ -1267,6 +1267,10 @@ impl<G: Inline> Core<G> {
     fn finish(&mut self, drawn: Result<FrameDone, String>) -> Progress {
         self.drawing = None;
         self.drawn = None;
+        // These owe the root no step, unlike a call's answer (`serve`): a deadline is the frame's,
+        // which is drawn, so what still awaits one hears it with the next frame, which is what
+        // the deadline means; stepping the root for them would step it again after every frame
+        // that raced its apps against one.
         for reply in std::mem::take(&mut self.deadlines) {
             reply.send(&mut self.connection, &());
         }
@@ -1277,7 +1281,8 @@ impl<G: Inline> Core<G> {
     }
 
     /// The frame's deadline passed: the root hears it, and every later `deadline` call of the
-    /// frame answers at once.
+    /// frame answers at once. The frame steps the root with it unless it is drawn already, when
+    /// it owes the root no step, as `finish`'s answers do not.
     fn pass_deadline(&mut self) {
         if let Some(drawing) = &mut self.drawing {
             drawing.passed = true;
