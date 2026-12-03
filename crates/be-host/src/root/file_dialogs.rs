@@ -3,6 +3,10 @@
 //! the root"): each for the app the host runs in the root's instance it names, refused for one
 //! it runs none in, opened as be-host's own editors' are, and answered to the root it was asked
 //! for alone, since another root counts its asks anew.
+//!
+//! TODO: the instance a dialog is for is the stack's instance's word, which the root passes on
+//! unchecked. Once a dialog names the app it is for, the root must check that `instance` is one
+//! its stack's instance opened an editor in before it asks.
 
 use std::sync::{Arc, Mutex, PoisonError};
 

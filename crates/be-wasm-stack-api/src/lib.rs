@@ -1630,7 +1630,9 @@ pub const MAX_SERVICE_REQUESTS: usize = 64;
 /// serves it on the instance's own channel, doing each with its own host, as an interface a
 /// spawner hands its child (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md),
 /// each call answered when done. Every call names the root's instance the asking editor runs in,
-/// from which the host knows its app; what each carries is the app protocol's own encoding,
+/// the instance's word: neither the root nor the host checks it against the editors the stack
+/// opened, and the host takes only the app it runs from it (a dialog's, which names it where the
+/// platform can); what each carries is the app protocol's own encoding,
 /// which this interface does not read. At most one pick or save of an editor waits (the
 /// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
 #[be_wasm_ops::interface(package = "be3:stack")]
