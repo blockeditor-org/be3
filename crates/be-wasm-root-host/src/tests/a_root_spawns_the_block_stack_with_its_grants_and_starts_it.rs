@@ -146,9 +146,24 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
             .iter()
             .any(|(page, _): &(String, bool)| page == marker)
     }) {
+        // What woke the host before this frame, the frame takes in.
+        while woken.try_recv().is_ok() {}
         time += 1;
         step(&mut root, time);
-        pages.extend(root.take_pages());
+        let opened = root.take_pages();
+        // The root opens the page as it draws the frame, and goes on to dismiss the notice
+        // once it hears the answer: the host is woken for that answer, else the root waits on
+        // it until whatever wakes the host next.
+        let shown = opened.iter().any(|(page, _)| page == NOTICE_SHOWN);
+        pages.extend(opened);
+        if shown {
+            assert!(
+                woken.try_recv().is_ok(),
+                "the host is woken for the answer to the page the root opened as it drew its frame"
+            );
+            // Woken: the next frame steps the root with it.
+            continue;
+        }
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         assert!(
             !left.is_zero(),
