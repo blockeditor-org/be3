@@ -70,7 +70,16 @@ impl Accessibility {
     }
 
     pub(crate) fn update_if_active(&mut self, tree: impl FnOnce() -> TreeUpdate) {
-        self.platform.update_if_active(tree);
+        self.platform.update_if_active(|| {
+            let update = tree();
+            // accesskit panics on a duplicate child without saying whose: name both parents.
+            debug_assert!(
+                beui_core::accessibility::duplicate_child(&update).is_none(),
+                "the tree update lists a child twice (child, first parent, second parent): {:?}",
+                beui_core::accessibility::duplicate_child(&update)
+            );
+            update
+        });
     }
 }
 

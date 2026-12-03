@@ -203,6 +203,11 @@ impl AccessibilityDump {
 
 impl Nodes {
     fn check_attached(&self, update: &TreeUpdate) {
+        if let Some((child, first, second)) = crate::accessibility::duplicate_child(update) {
+            panic!(
+                "the update lists {child:?} as a child of both {first:?} and {second:?}, which accesskit rejects as a duplicate child"
+            );
+        }
         let claimed: HashSet<NodeId> = update
             .nodes
             .iter()
