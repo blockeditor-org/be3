@@ -132,7 +132,7 @@ pub fn VirtualAnchorFixture() -> NodeId {
     }
 }
 
-fn reach(at: ScrollPosition) -> &'static str {
+pub(crate) fn reach(at: ScrollPosition) -> &'static str {
     match at.offset >= at.max_offset() - 0.5 {
         true => "end",
         false if at.offset <= 0.5 => "start",

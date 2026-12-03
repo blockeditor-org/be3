@@ -17,6 +17,8 @@
 // state is the page's own back entry (`history.length` never shrinks on back, so only the state
 // shows an entry taken back), and `reload` reloads the page; a shared script gives them as
 // `#web` lines. `loads COUNT` fails unless the page has loaded exactly COUNT times.
+// `activate TARGET` (browser only) clicks what lies at TARGET with no pointer events before the
+// click, as the keyboard or a screen reader activates an element.
 // `selection none` and `selection some` (browser only) fail unless the page's
 // text selection is empty, or holds some text.
 // `elements CSS COUNT` (browser only) waits until exactly COUNT elements match CSS.
@@ -171,6 +173,13 @@ async function step(page, words) {
             await page.mouse.move(x, y);
             await settle();
             await page.mouse.click(x, y, { button, clickCount });
+            return settle();
+        }
+        case "activate": {
+            // activate TARGET (browser only): a click with no pointer events before it, on what
+            // lies at TARGET, as the keyboard or a screen reader activates an element.
+            const { x, y } = await center(page, args[0], timeout);
+            await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.click(), [x, y]);
             return settle();
         }
         case "move": {

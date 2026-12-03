@@ -1,0 +1,40 @@
+# unstyled::Press on both cores. A click inside clicks; a press released elsewhere does not, and
+# still ends (open 0). A secondary and a middle press reach the pad, and the middle press stops
+# there. A finger's tap clicks; one dragged past the slop, or held still (a secondary press),
+# does not. The pad's listener hears only what it does not own.
+clock stop
+wait 'value="Clicks 0, secondary 0, middle 0, outer middle 0, open 0, listened no"'
+click '#press.pad'
+wait 'value="Clicks 1, secondary 0, middle 0, outer middle 0, open 0, listened yes"'
+down '#press.pad'
+up '#press.away'
+wait 'value="Clicks 1, secondary 0, middle 0, outer middle 0, open 0, listened yes"'
+click '#press.pad' right
+wait 'value="Clicks 1, secondary 1, middle 0, outer middle 0, open 0, listened yes"'
+click '#press.pad' middle
+wait 'value="Clicks 1, secondary 1, middle 1, outer middle 0, open 0, listened yes"'
+touch down '#press.pad'
+touch up
+wait 'value="Clicks 2, secondary 1, middle 1, outer middle 0, open 0, listened yes"'
+touch down '#press.pad+20,40'
+touch move '#press.pad+180,40'
+touch up
+wait 'value="Clicks 2, secondary 1, middle 1, outer middle 0, open 0, listened yes"'
+touch down '#press.pad'
+pause 600
+touch up
+wait 'value="Clicks 2, secondary 2, middle 1, outer middle 0, open 0, listened yes"'
+# The browser's click with no press before it (the keyboard's, a screen reader's) clicks once,
+# as one click.
+#web activate '#press.pad'
+#web wait 'value="Clicks 3, secondary 2, middle 1, outer middle 0, open 0, listened yes"'
+#web wait 'value="Last click count 1"'
+# A tap on a row clicks it; a finger the list scrolls with clicks nothing.
+touch down '#press.row5'
+touch up
+wait 'value="Rows clicked 1, list at the start"'
+touch down '#press.row4'
+touch move '#press.row3'
+touch move '#press.row2'
+touch up
+wait 'value="Rows clicked 1, list at the middle"'

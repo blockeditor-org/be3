@@ -527,7 +527,7 @@ it `measure`s in a `Text` (`wait 'Inner 50x20 at 140,50'`). To cross a timeout, 
   skipping when the browser is missing. To run it by hand, set `BE3_CHROME` to a Chrome or
   Chromium and put Node's `playwright` package on `NODE_PATH`.
 - A script both cores run marks a step only the browser can make with `#web COMMAND` (a comment
-  natively): the browser-only commands are `attribute`, `history`, `history-state` (the current
+  natively): the browser-only commands are `activate` (clicks with no pointer events before it, as the keyboard or a screen reader does), `attribute`, `history`, `history-state` (the current
   history entry holds the page's own back entry or not), `loads` (how many times the page has
   loaded), `reload`, `selection`, `elements` (how many elements match a selector; a text's
   marks are `.beui-mark` boxes), `role`, `roles`, `css` (adds a stylesheet, to stand in for a
