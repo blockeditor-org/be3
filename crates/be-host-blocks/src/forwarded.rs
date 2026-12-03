@@ -435,7 +435,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
             Heard::Debug(instance, call) => {
                 let mut asked = (instance, call);
                 serving.translate(&mut asked, true);
-                serving.debug_call(outside, asked.0, asked.1);
+                serving.debug_call(asked.0, asked.1);
             }
             Heard::Ended(op) => serving.ended(outside, op),
             Heard::Service(service) => serving.serve(outside, service),

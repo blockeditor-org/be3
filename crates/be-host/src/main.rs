@@ -51,9 +51,7 @@ use be_host_runtime::{BlockOpen, EditorAction};
 #[cfg(target_os = "linux")]
 use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
 use be_host_stack::{accounts, offline_choice};
-use be_sdk_api::{
-    AccessLevel, ArtifactAction, BlockCommand, BlockLocation, HostPanel, ShellDialog,
-};
+use be_sdk_api::{ArtifactAction, BlockCommand, BlockLocation, HostPanel, ShellDialog};
 use be_sdk_manifest::ShellRequest;
 use beui::native::Document;
 use editors::{
@@ -2037,9 +2035,7 @@ impl HostCore {
 
     fn editor_access(&self, id: Uuid) -> Access {
         let ceiling = self.editor_access_ceiling(id);
-        self.editors
-            .simulated(id)
-            .map_or(ceiling, |chosen| chosen.min(ceiling))
+        be_host_stack::simulated_access(id).map_or(ceiling, |chosen| chosen.min(ceiling))
     }
 
     fn forget_dynamic_artifact_dialogs(&mut self, id: Uuid) {
@@ -2313,8 +2309,7 @@ impl HostCore {
         if let Some(source) = source {
             self.forget_artifact_watch(source.app_id, source.instance);
         }
-        self.editors
-            .with_simulated(|simulated| simulated.remove(&id));
+        be_host_stack::simulate_access(id, None);
         self.dynamic_artifact_sessions.remove(&id);
         self.dynamic_artifact_errors.remove(&id);
         self.forget_dynamic_artifact_dialogs(id);
@@ -2754,7 +2749,6 @@ impl HostCore {
         match action {
             EditorAction::OpenBlock(open) => self.show_block(from, open),
             EditorAction::Command { id, command } => self.handle_block_command(from, id, command),
-            EditorAction::SimulateAccess { id, access } => self.simulate_access(id, access),
         }
     }
 
@@ -2779,25 +2773,6 @@ impl HostCore {
             return;
         }
         ui::send(ui::UiCommand::CloseApp);
-    }
-
-    fn simulate_access(&mut self, id: Uuid, access: AccessLevel) {
-        let access = match access {
-            AccessLevel::None => Access::None,
-            AccessLevel::KnowExists => Access::KnowExists,
-            AccessLevel::Join => Access::Join,
-            AccessLevel::View => Access::View,
-            AccessLevel::Edit => Access::Edit,
-            AccessLevel::Manage => Access::Manage,
-        };
-        match access == Access::Manage {
-            true => self
-                .editors
-                .with_simulated(|simulated| simulated.remove(&id)),
-            false => self
-                .editors
-                .with_simulated(|simulated| simulated.insert(id, access)),
-        };
     }
 
     fn handle_block_command(&mut self, from: Option<Uuid>, id: Uuid, command: BlockCommand) {

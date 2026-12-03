@@ -324,12 +324,7 @@ impl Serving {
 
     /// One `be3:debug` call: performance measurements, a simulated access level, or what
     /// the host does not support. Whether it changed what the host shows.
-    pub fn debug_call(
-        &mut self,
-        host: &impl ServingHost,
-        instance: EditorInstanceId,
-        call: DebugCall,
-    ) -> bool {
+    pub fn debug_call(&mut self, instance: EditorInstanceId, call: DebugCall) -> bool {
         match call {
             DebugCall::Performance {
                 reply,
@@ -365,12 +360,19 @@ impl Serving {
                     return false;
                 };
                 self.services.answers.push(reply.answer(&()));
-                let id = Uuid::from_bytes(block);
-                host.emit(
-                    &self.app_id,
-                    instance,
-                    ServedEvent::SimulateAccess { block: id, access },
-                );
+                // Whoever serves the editor, be-host or the stack's instance, simulates it in
+                // the stack, which every editor's access is read from: full access is none.
+                use be_block_graph::Access;
+                use be_sdk_api::AccessLevel;
+                let access = match access {
+                    AccessLevel::None => Some(Access::None),
+                    AccessLevel::KnowExists => Some(Access::KnowExists),
+                    AccessLevel::Join => Some(Access::Join),
+                    AccessLevel::View => Some(Access::View),
+                    AccessLevel::Edit => Some(Access::Edit),
+                    AccessLevel::Manage => None,
+                };
+                be_host_stack::simulate_access(Uuid::from_bytes(block), access);
                 true
             }
             call @ (DebugCall::DebugTemplatesWatchNew { .. }

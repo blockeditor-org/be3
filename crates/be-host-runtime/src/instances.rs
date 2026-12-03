@@ -3005,7 +3005,7 @@ impl Instances {
     }
 
     pub(super) fn debug_call(&mut self, instance: EditorInstanceId, call: DebugCall) -> bool {
-        self.serving.debug_call(&self.outside, instance, call)
+        self.serving.debug_call(instance, call)
     }
 
     pub(super) fn show_dialog(
