@@ -303,10 +303,13 @@ impl Pump {
         }
     }
 
-    /// Passes frames both ways until `done` holds of the pump.
+    /// Passes frames both ways until `done` holds of the pump. A turn can settle what `done`
+    /// reads without moving frames (it takes in a step's end the wake for which came before),
+    /// so `done` is read again after each turn, before waiting for the next wake.
     fn until(&mut self, done: impl Fn(&Self) -> bool) {
         while !done(self) {
-            if !self.turn() {
+            let moved = self.turn();
+            if !moved && !done(self) {
                 self.wait();
             }
         }
