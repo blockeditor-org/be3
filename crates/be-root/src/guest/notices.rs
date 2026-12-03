@@ -1,4 +1,4 @@
-//! Its host's notices as toasts, and the slow save's toast.
+//! Its host's notices and the stack's instance's as toasts, and the slow save's toast.
 
 use super::*;
 
@@ -22,16 +22,31 @@ pub(super) fn toast(notice: &Notice) -> Toast {
     }
 }
 
+/// The notices as their host and the stack's instance last showed them, which the toasts are
+/// made of again whenever either changes.
+#[derive(Clone)]
+pub(super) struct Cached {
+    pub(super) host: Rc<RefCell<Vec<Notice>>>,
+    pub(super) stack: Rc<RefCell<Vec<Notice>>>,
+}
+
 /// Tells whoever showed the notice `id` (its host, or the stack's instance for one numbered from
-/// `STACK_NOTICES`) the person dismissed it, or did what it offered.
-pub(super) fn dismiss(id: u64) {
+/// `STACK_NOTICES`) the person dismissed it, or did what it offered, and lets go of it in
+/// `cached`, so a change of the other's notices before its own answer does not show it again.
+pub(super) fn dismiss(id: u64, cached: &Cached) {
     let dismissed = match id.checked_sub(STACK_NOTICES) {
-        Some(id) => be_sdk_root::stack::reach().dismiss_notice(id),
-        None => Box::pin(async move {
-            host::dismiss_notice(id)
-                .await
-                .map_err(|error| format!("{error:?}"))
-        }),
+        Some(id) => {
+            cached.stack.borrow_mut().retain(|notice| notice.id != id);
+            be_sdk_root::stack::reach().dismiss_notice(id)
+        }
+        None => {
+            cached.host.borrow_mut().retain(|notice| notice.id != id);
+            Box::pin(async move {
+                host::dismiss_notice(id)
+                    .await
+                    .map_err(|error| format!("{error:?}"))
+            })
+        }
     };
     be_wasm_ops::guest::spawn(async move {
         // One that cannot hear it has stopped, which the root hears otherwise.
@@ -94,12 +109,14 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
     }
 }
 
-/// Its host's notices as toasts at the top right of `area`, its whole surface, each gone at once from here
-/// when dismissed, as its host lets go of it; and its `own`, which say an app it runs stopped,
+/// The notices of its host and of the stack's instance (`notices`, made of `cached`) as toasts
+/// at the top right of `area`, its whole surface, each gone at once from here when dismissed,
+/// as whoever showed it lets go of it; and its `own`, which say something of its own failed,
 /// gone when dismissed.
 #[component]
 pub(super) fn Notices(
     notices: Signal<Vec<Notice>>,
+    cached: Cached,
     own: Signal<Vec<OwnToast>>,
     saving: Signal<SavingState>,
     area: Signal<Rect>,
@@ -124,6 +141,7 @@ pub(super) fn Notices(
         }
         shown
     });
+    let dismissing = cached.clone();
     view! {
         <Toasts
             anchor={move || OverlayAnchor::Rect(area.get())}
@@ -139,7 +157,7 @@ pub(super) fn Notices(
                     return;
                 }
                 notices.update(|notices| notices.retain(|notice| notice.id != id));
-                dismiss(id);
+                dismiss(id, &dismissing);
             }}
             on_action={move |(id, key): (u64, String)| {
                 if id < OWN_TOASTS {
@@ -155,7 +173,7 @@ pub(super) fn Notices(
                         _ => return,
                     }
                     notices.update(|notices| notices.retain(|notice| notice.id != id));
-                    dismiss(id);
+                    dismiss(id, &cached);
                     return;
                 }
                 let report = own.with_untracked(|own| {

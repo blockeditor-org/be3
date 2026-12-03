@@ -568,6 +568,10 @@ impl Root {
         let saved = Rc::clone(&self.saving);
         let toast_area = Rc::clone(&self.toast_area);
         let own_toasts = Rc::clone(&self.own_toasts);
+        let cached = notices::Cached {
+            host: Rc::clone(&self.host_notices),
+            stack: Rc::clone(&self.stack_notices),
+        };
         let toasts = BeuiSurface::new(
             &beui,
             OwnSurface::new(TOAST_SURFACE, window.whole()),
@@ -590,7 +594,13 @@ impl Root {
                 saved.set(Some(saving));
                 view! {
                     <Root clear_color=ColorRole::None>
-                        <Notices notices={toasts} own={own} saving={saving} area={area} />
+                        <Notices
+                            notices={toasts}
+                            cached={cached.clone()}
+                            own={own}
+                            saving={saving}
+                            area={area}
+                        />
                     </Root>
                 }
             },
@@ -634,18 +644,35 @@ impl Root {
         *self.beui.borrow_mut() = Some(beui);
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
-        be_wasm_ops::guest::spawn(self.clone().hear_stack_notices());
-        be_wasm_ops::guest::spawn(hear_sign_in_pages());
-        let guest = self.clone();
-        be_sdk_root::stack::relay_settings(move |why| {
-            guest.toast_failure("Settings were not saved", &why)
-        });
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
         be_wasm_ops::guest::spawn(self.clone().hear_saving());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
         be_wasm_ops::guest::spawn(self.clone().hear_core());
-        be_wasm_ops::guest::spawn(self.clone().hear_stack_core());
         Ok(())
+    }
+
+    /// Reaches the block stack through its instance `stack` from now on
+    /// (`be_sdk_root::stack::reach_through`), and watches what the instance shows and asks,
+    /// each from its generation 0, as the instance counts its own: its view and notices, shown
+    /// in place of those the host carries, its sign-in pages, and the settings the host applies
+    /// itself, relayed between them. A stack spawned again in place of one that stopped is
+    /// reached the same way, the watches of the one before ending.
+    #[expect(
+        dead_code,
+        reason = "the root spawns the stack and reaches it so from plans/host_as_platform_adapter.md, 5g4"
+    )]
+    fn reach_instance(&self, stack: be_sdk_root::stack::Stack) {
+        be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
+        *self.stack_core.borrow_mut() = None;
+        self.stack_notices.borrow_mut().clear();
+        self.show_notices();
+        be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
+        be_wasm_ops::guest::spawn(self.clone().hear_stack_core(stack.clone()));
+        be_wasm_ops::guest::spawn(hear_sign_in_pages(stack.clone()));
+        let guest = self.clone();
+        be_sdk_root::stack::relay_settings(&stack, move |why| {
+            guest.toast_failure("Settings were not saved", &why)
+        });
     }
 
     /// Shows its host's notices as toasts as each change of them comes, until the host stops
@@ -659,11 +686,15 @@ impl Root {
         }
     }
 
-    /// Shows the stack's instance's notices beside its host's as each change of them comes,
-    /// while the root reaches the stack through it: through the host, it never answers.
-    async fn hear_stack_notices(self) {
+    /// Shows the notices of the stack's instance `stack` beside its host's as each change of
+    /// them comes, while the root reaches the stack through it.
+    async fn hear_stack_notices(self, stack: be_sdk_root::stack::Stack) {
+        let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
         let mut seen = 0;
-        while let Ok(notices) = be_sdk_root::stack::reach().notices(seen).await {
+        while let Ok(notices) = instance.notices(seen).await {
+            if !be_sdk_root::stack::reaches(&stack) {
+                return;
+            }
             seen = notices.generation;
             *self.stack_notices.borrow_mut() = notices.shown;
             self.show_notices();
@@ -722,16 +753,19 @@ impl Root {
         }
     }
 
-    /// Keeps what the stack's instance shows the person as each change of it comes, while the
-    /// root reaches the stack through it, in place of its host's `host-view.stack`: through the
-    /// host, it never answers.
-    async fn hear_stack_core(self) {
+    /// Keeps what the stack's instance `stack` shows the person as each change of it comes,
+    /// while the root reaches the stack through it, in place of its host's `host-view.stack`.
+    async fn hear_stack_core(self, stack: be_sdk_root::stack::Stack) {
+        let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
         let mut seen = 0;
-        while let Ok(stack) = be_sdk_root::stack::reach().core(seen).await {
-            seen = stack.generation;
-            *self.stack_core.borrow_mut() = Some(stack.clone());
+        while let Ok(shown) = instance.core(seen).await {
+            if !be_sdk_root::stack::reaches(&stack) {
+                return;
+            }
+            seen = shown.generation;
+            *self.stack_core.borrow_mut() = Some(shown.clone());
             let view = HostView {
-                stack,
+                stack: shown,
                 ..self.core.borrow().clone()
             };
             self.show_core(view);
@@ -1714,12 +1748,16 @@ fn ask_core(command: CoreCommand) {
     });
 }
 
-/// Opens the browser sign-in pages the stack's instance asks to open, through its host as
-/// sign-in pages, while the root reaches the stack through it: through the host, which opens
-/// them itself, it never answers. On the web the root reaches no instance yet
-/// (plans/host_as_platform_adapter.md, 5g5), where a page opens only within a press.
-async fn hear_sign_in_pages() {
-    while let Ok(pages) = be_sdk_root::stack::reach().sign_in_pages().await {
+/// Opens the browser sign-in pages the stack's instance `stack` asks to open, through its host
+/// as sign-in pages, while the root reaches the stack through it. On the web the root reaches
+/// no instance yet (plans/host_as_platform_adapter.md, 5g5), where a page opens only within a
+/// press.
+async fn hear_sign_in_pages(stack: be_sdk_root::stack::Stack) {
+    let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+    while let Ok(pages) = instance.sign_in_pages().await {
+        if !be_sdk_root::stack::reaches(&stack) {
+            return;
+        }
         for page in pages {
             open_page(page, true);
         }

@@ -295,7 +295,14 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   restarting, closing, the inspector; `Root::take_host_commands`). `host.open-page` opens a
   page in the person's browser with the host's own capability (the browser sign-in's;
   `Root::take_pages`), and none in a login session, whose own sign-in shows it; the stack's
-  instance hands the pages it asks to open over through `be3:stack`'s `pages`.
+  instance hands the pages it asks to open over through `be3:stack`'s `sign-in-pages`, which
+  a root reaching the stack through it opens with `host.open-page` as sign-in pages. The
+  settings the host applies itself (guides/blocks/workspaces.md) go between the host and a
+  stack's instance through the root: `host.settings-blocks` watches the layer blocks the host
+  names (`Root::show_settings_blocks`), `host.apply-settings` hands the host each layer's
+  settings as the instance holds them, to layer, apply and keep (`Root::take_applied_settings`),
+  and `host.settings-writes` hands the root the host's writes to them, once there are some
+  (`Root::write_settings`).
   A secret the host hands the person (an
   invitation's link, a new agent's credentials, the recovery phrase, a
   pairing code) comes from a call of its own,

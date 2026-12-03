@@ -33,7 +33,7 @@ use beui::styled::*;
 use beui::{Align2, Direction, KeyPhase, NodeId, Pos2, Rect, vec2};
 
 use crate::{
-    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATER, LATER_TEXT, LATE_LAYER, LOCKS_SESSION, LOCK_LAYER, LOCK_SURFACE, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG, OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATER, LATER_TEXT, LATE_LAYER, LOCKS_SESSION, LOCK_LAYER, LOCK_SURFACE, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG, OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -178,13 +178,9 @@ impl Root {
                 .expect("the stack starts");
             // The root reaches the stack through the instance from now on: the account it adds
             // is kept in the instance's directory, not its host's.
-            be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack));
+            be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
             // The settings the host applies itself go between it and the instance.
-            be_sdk_root::stack::relay_settings(|why| {
-                be_wasm_ops::guest::spawn(async move {
-                    let _ = host::open_page(format!("{SETTINGS_REFUSED}{why}"), false).await;
-                })
-            });
+            be_sdk_root::stack::relay_settings(&stack, settings_refused);
             let added = be_sdk_root::stack::reach().ask_core(CoreCommand::AddAccount(
                 NewAccount::Local(STACK_ACCOUNT.to_owned()),
             ));
@@ -439,6 +435,15 @@ impl Root {
                         self.start_stack();
                         None
                     }
+                    Some(key) if key == LOSES_STACK => {
+                        let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, "not-staged");
+                        *self.stack.borrow_mut() = Some(stack.clone());
+                        be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(
+                            stack.clone(),
+                        ));
+                        be_sdk_root::stack::relay_settings(&stack, settings_refused);
+                        None
+                    }
                     Some(key) if key == LOCKS_SESSION => {
                         be_wasm_ops::guest::spawn(async {
                             // A host that cannot hear it has stopped, which the root hears from
@@ -622,11 +627,13 @@ impl Root {
     }
 }
 
-/// The chords the root takes ahead of the focus, while the session is not locked: F2, which
-/// opens the dialog, F3, which opens and closes the statistics panel, F4, which locks the
-/// session, F6, which starts the block stack, and Escape while
-/// the dialog is open but the focus is outside it. With the focus in the dialog, Escape is its
-/// document's, which closes it once nothing in it (a popup) took the key first.
+/// Says through its host why the host's writes to its settings were not written.
+fn settings_refused(why: String) {
+    be_wasm_ops::guest::spawn(async move {
+        let _ = host::open_page(format!("{SETTINGS_REFUSED}{why}"), false).await;
+    });
+}
+
 /// A window whose node lists its one child twice, encoded as `frame-done.accessibility` is.
 fn invalid_tree() -> Vec<u8> {
     use be_sdk_api::accesskit::{Node, NodeId, Role, Tree, TreeId, TreeUpdate};
@@ -641,6 +648,12 @@ fn invalid_tree() -> Vec<u8> {
     be_wasm_ops::encode(&tree)
 }
 
+/// The chords the root takes ahead of the focus, while the session is not locked: F2, which
+/// opens the dialog, F3, which opens and closes the statistics panel, F4, which locks the
+/// session, F6, which starts the block stack, F7, which describes an invalid tree, F8, which
+/// loses the stack, and Escape while the dialog is open but the focus is outside it. With the
+/// focus in the dialog, Escape is its document's, which closes it once nothing in it (a popup)
+/// took the key first.
 fn chords(escape: bool) -> Vec<KeyChord> {
     let mut chords = vec![
         KeyChord::new(OPENS_DIALOG, Modifiers::NONE),
@@ -649,6 +662,7 @@ fn chords(escape: bool) -> Vec<KeyChord> {
         KeyChord::new(UNLOCKS_TWICE, Modifiers::NONE),
         KeyChord::new(STARTS_STACK, Modifiers::NONE),
         KeyChord::new(DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
+        KeyChord::new(LOSES_STACK, Modifiers::NONE),
     ];
     if escape {
         chords.push(KeyChord::new(Key::Escape, Modifiers::NONE));

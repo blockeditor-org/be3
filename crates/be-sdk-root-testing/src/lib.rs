@@ -218,6 +218,11 @@ pub const STARTS_STACK: Key = Key::F6;
 /// for it. Intercepted wherever the focus is.
 pub const DESCRIBES_AN_INVALID_TREE: Key = Key::F7;
 
+/// The key that makes the root reach the stack through an instance spawned in place of the one
+/// it started, of a module that is not staged, so it is gone at once: the host's writes to its
+/// settings are refused from then on, not lost (`SETTINGS_REFUSED`).
+pub const LOSES_STACK: Key = Key::F8;
+
 /// The block stack's instance as a staged app (crates/be-host-stack-instance).
 pub const STACK_APP: &str = "be3.stack";
 

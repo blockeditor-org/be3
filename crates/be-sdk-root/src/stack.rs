@@ -278,14 +278,18 @@ pub fn reach() -> Reach {
     REACH.with_borrow(Clone::clone)
 }
 
-/// Reaches the block stack through `reach` from now on: set once, before anything asks the
-/// stack, since what was asked already stays with the way it went.
+/// Reaches the block stack through `reach` from now on: set before anything asks the stack,
+/// since what was asked already stays with the way it went, and set again for an instance
+/// spawned in place of one that stopped, whose watches the root then starts afresh
+/// (`relay_settings`), those of the one before ending (`reaches`).
 pub fn reach_through(reach: Reach) {
-    debug_assert!(
-        matches!(REACH.with_borrow(Clone::clone), Reach::Host),
-        "the root reaches the stack one way, set once"
-    );
     REACH.set(reach);
+}
+
+/// Whether the root reaches the stack through the instance `stack` still, not another spawned
+/// in its place: a watch of an instance ends once it does not.
+pub fn reaches(stack: &Stack) -> bool {
+    matches!(reach(), Reach::Instance(now) if Rc::ptr_eq(&now.0, &stack.0))
 }
 
 /// A watch the host answers in its own calls instead (what the stack shows the person, in its
@@ -521,34 +525,44 @@ impl Reach {
     }
 }
 
-/// Relays the settings the host applies itself between it and the stack's instance, while the
-/// root reaches the stack through it (guides/blocks/workspaces.md, "Settings the host applies
-/// itself"): the layer blocks the host names (`host.settings-blocks`) the stack holds
-/// (`hold-settings`); what it holds of each kind (`held-settings`) the host applies
-/// (`host.apply-settings`); and the host's writes (`host.settings-writes`) the stack writes
-/// (`write-settings`), `refused` saying why it refused any. Called once the root set how it
-/// reaches the stack (`reach_through`): through the host, which holds its settings itself, it
-/// relays nothing. Each watch starts from generation 0, so it hears the instance's state first.
-pub fn relay_settings(refused: impl Fn(String) + 'static) {
-    if let Reach::Host = reach() {
-        return;
-    }
-    be_wasm_ops::guest::spawn(async {
-        let mut seen = 0;
-        while let Ok(blocks) = host::settings_blocks(seen).await {
-            seen = blocks.generation;
-            let reach = reach();
-            let display = reach.hold_settings(SettingsKind::Display, blocks.display);
-            let input = reach.hold_settings(SettingsKind::Input, blocks.input);
-            if display.await.is_err() || input.await.is_err() {
-                return;
+/// Relays the settings the host applies itself between it and the stack's instance `stack`
+/// (guides/blocks/workspaces.md, "Settings the host applies itself"): the layer blocks the host
+/// names (`host.settings-blocks`) it holds (`hold-settings`), and what it holds of each kind
+/// (`held-settings`) the host applies (`host.apply-settings`), each watched from generation 0,
+/// as the instance counts its own, until the root reaches the stack through another
+/// (`reaches`). Called for each instance the root reaches the stack through, right after
+/// `reach_through`. The host's writes (`host.settings-writes`) one task relays for the root's
+/// life, started by the first call, to the instance the root reaches then (`write-settings`):
+/// `refused` says why a write was not written, the instance having refused it or gone.
+pub fn relay_settings(stack: &Stack, refused: impl Fn(String) + 'static) {
+    let instance = Reach::Instance(stack.clone());
+    be_wasm_ops::guest::spawn({
+        let instance = instance.clone();
+        let stack = stack.clone();
+        async move {
+            let mut seen = 0;
+            while let Ok(blocks) = host::settings_blocks(seen).await {
+                if !reaches(&stack) {
+                    return;
+                }
+                seen = blocks.generation;
+                let display = instance.hold_settings(SettingsKind::Display, blocks.display);
+                let input = instance.hold_settings(SettingsKind::Input, blocks.input);
+                if display.await.is_err() || input.await.is_err() {
+                    return;
+                }
             }
         }
     });
     for kind in [SettingsKind::Display, SettingsKind::Input] {
+        let instance = instance.clone();
+        let stack = stack.clone();
         be_wasm_ops::guest::spawn(async move {
             let mut seen = 0;
-            while let Ok(held) = reach().held_settings(kind, seen).await {
+            while let Ok(held) = instance.held_settings(kind, seen).await {
+                if !reaches(&stack) {
+                    return;
+                }
                 seen = held.generation;
                 if let Some(read) = held.read
                     && host::apply_settings(kind, read).await.is_err()
@@ -558,13 +572,18 @@ pub fn relay_settings(refused: impl Fn(String) + 'static) {
             }
         });
     }
+    thread_local! {
+        static WRITES_RELAYED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if WRITES_RELAYED.replace(true) {
+        return;
+    }
     be_wasm_ops::guest::spawn(async move {
         while let Ok(writes) = host::settings_writes().await {
             for kind in writes {
                 match reach().write_settings(kind.kind, kind.writes).await {
                     Ok(Ok(())) => {}
-                    Ok(Err(why)) => refused(why),
-                    Err(_) => return,
+                    Ok(Err(why)) | Err(why) => refused(why),
                 }
             }
         }

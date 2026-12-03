@@ -5,7 +5,8 @@ use be_block_content::BlockContent;
 use be_block_content::be_block_model::Document;
 use be_lib_ui_types::Modifiers;
 use be_sdk_root_testing::{
-    CORE_SHOWS, NOTICE_GONE, NOTICE_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STARTS_STACK,
+    CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT,
+    STARTS_STACK,
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 use be_wasm_root_api::{LayerSettings, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite};
@@ -61,7 +62,8 @@ impl Socket for Closed {
 /// with `ask-core` the instance keeps in that directory too, not the host. The root relays the
 /// settings the host applies itself: the instance holds the blocks the host names, the host
 /// applies what it holds of them, and the host's writes reach them, a write that does not
-/// decode refused with a failure the root says.
+/// decode refused with a failure the root says, and so is one made once the instance it
+/// reaches is gone.
 #[test]
 fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let files = std::env::temp_dir().join(format!("be-root-stack-{}", std::process::id()));
@@ -224,6 +226,31 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         &mut root,
         "the host applies the theme it wrote once the instance holds it",
         &mut applied(ThemeKind::Light),
+    );
+
+    // An instance spawned in its place that is gone at once: the host's writes are refused,
+    // not lost.
+    root.input(
+        None,
+        be_lib_ui_types::input::encode(&chord(LOSES_STACK, Modifiers::NONE)),
+    )
+    .expect("the root takes input");
+    root.write_settings(
+        SettingsKind::Display,
+        vec![SettingsWrite {
+            layer: SettingsLayer::ThisDevice,
+            base: Document::new(&base).encode(),
+            wanted: Document::new(&base).encode(),
+        }],
+    );
+    until(
+        &mut root,
+        "the root says a write reached no instance",
+        &mut |root: &mut Root| {
+            root.take_pages()
+                .iter()
+                .any(|(page, _)| page.starts_with(SETTINGS_REFUSED))
+        },
     );
     let _ = std::fs::remove_dir_all(&files);
 }

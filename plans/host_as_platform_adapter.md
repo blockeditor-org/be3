@@ -3593,27 +3593,34 @@ Each step lands on its own.
        and the host's notices include the stack's), so they are 5g2's.
      - 5g2. Built: what the root does with the stack beyond relaying, on `Reach::Instance`,
        whose watches through the host never answer (the host carries them in its own calls).
-       be-root shows the stack's `core-view` in place of `host-view.stack`, and the stack's
-       notices beside the host's, numbered from `STACK_NOTICES` (1 << 62) so `dismiss-notice`
-       goes to whichever showed one; it opens `sign-in-pages` through `open-page` as sign-in
-       pages (the web reaches no instance until 5g5). be-sdk-root's `stack::relay_settings`
-       relays the host-applied settings: `be3:root`'s `settings-blocks` (the layer blocks the
-       host names) to `hold-settings`, each kind's `held-settings` to `apply-settings`, and
-       `settings-writes` to `write-settings`, a refusal shown as a failure toast of the root's
-       own. be-host serves `settings-blocks` from its `SettingsSync`s' blocks and applies
-       `apply-settings` as it applies what its own stack holds; it hands no writes until 5g4,
-       holding the settings itself, which makes it relay them. be-sdk-root-testing's root runs
-       all but the sign-in pages through the instance in be-wasm-root-host's
-       `a_root_spawns_the_block_stack_with_its_grants_and_starts_it`. Each watch starts from
-       `seen = 0`; a root reaches one instance, so a stack spawned again starts afresh with
-       it.
+       be-root's `reach_instance(stack)` sets `reach_through` and starts, per instance and
+       each from `seen = 0`, the watches of it: its `core-view`, shown in place of
+       `host-view.stack`; its notices, beside the host's, numbered from `STACK_NOTICES`
+       (1 << 62) so `dismiss-notice` goes to whichever showed one; its `sign-in-pages`, opened
+       through `open-page` as sign-in pages (the web reaches no instance until 5g5); and
+       be-sdk-root's `stack::relay_settings(stack, refused)` for the host-applied settings:
+       `be3:root`'s `settings-blocks` (the layer blocks the host names) to `hold-settings`,
+       each kind's `held-settings` to `apply-settings`. A watch ends once the root reaches
+       another instance (`stack::reaches`), so a stack spawned again is reached by calling
+       `reach_instance` again. One task for the root's life relays `settings-writes` to the
+       instance reached when they come (`write-settings`); a write it refused or that reached
+       none (the instance gone) is said through `refused`, a failure toast of the root's own,
+       not dropped. be-host serves `settings-blocks` from its `SettingsSync`s' blocks and
+       applies `apply-settings` as it applies what its own stack holds
+       (`SettingsSync::apply_held`); it hands no writes until 5g4. be-sdk-root-testing's root
+       runs all but the sign-in pages through the instance in be-wasm-root-host's
+       `a_root_spawns_the_block_stack_with_its_grants_and_starts_it`, and a write once its
+       instance is gone (`LOSES_STACK`).
      - 5g3. The accounts' hand-over as a be-host-base function, tested but not called yet:
        below.
      - 5g4. The switch, natively: be-host under `--root` opens no `AccountStore` and runs no
        block stack, `HostCore` core or `Forwarded`, and hands the accounts over before the root
        spawns the instance at start and reaches the stack only through it. `be3:root` loses
        the calls `be3:stack` took. `Reach::Host` goes, and with it `Reach` and any trait or
-       enum left with one way, so one way remains. drive's `synced` and `offline`, the
+       enum left with one way, so one way remains. be-root reaches the instance it spawned through
+       `reach_instance`, which starts its watches (5g2), and calls it again for one spawned
+       in place of one that stopped; its `saving` watch, still started at start through
+       `reach()`, moves there too. drive's `synced` and `offline`, the
        decision rewritten, and the host tests passing unchanged are this slice's.
      - 5g5. The web: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
