@@ -123,8 +123,10 @@ guarantees:
   root that reaches the block stack through its instance, the instance runs the
   same `Hosts` and asks the root to run each component as a headless editor
   (`be3:stack`'s `headless` and `open-headless`, be-sdk-root's `headless`),
-  listing the blocks kept in `core-view.hosting`; closing the last editor of
-  the block
+  listing the blocks kept in `core-view.hosting`. A component whose app failed
+  the root tells the stack of (`headless-failed`), which stops wanting it until
+  its block stops being one this device hosts and becomes one again; the root
+  spawns it again only once listed anew. Closing the last editor of the block
   stops it and gives the lease up, so a world left closed uses nothing.
   Hosting on after the editor closes is explicit: Keep hosting in the frame
   menu (`editor-event.hosting`, `block-command.keep-hosting`), after which the
