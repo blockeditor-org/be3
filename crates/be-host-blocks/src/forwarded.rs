@@ -540,7 +540,9 @@ impl ServedWatching {
     ) {
         let part = self
             .part
-            .get_or_insert_with(be_host_base::watches::granted_part);
+            .get_or_insert_with(|| {
+                be_host_base::watches::granted_part(be_host_base::watches::publishing_scope())
+            });
         let mut served: Vec<_> = served.into_iter().collect();
         served.sort_unstable_by_key(|(instance, _)| **instance);
         let mut opens = Vec::new();
