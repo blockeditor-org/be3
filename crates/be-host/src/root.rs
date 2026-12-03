@@ -202,6 +202,9 @@ struct RootShell {
     instance_relay: be_host_blocks::published::InstanceRelay,
     /// How many roots it started, which names the one it runs now.
     roots_started: u64,
+    /// The file dialogs asked for the root that the person closed, by the id the root waits on
+    /// each by, with their answer, which the next frame hands it (`relay_file_dialogs`).
+    file_answers: std::sync::Arc<std::sync::Mutex<Vec<(u64, Vec<u8>)>>>,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
@@ -352,6 +355,7 @@ impl RootShell {
             painting: false,
             instance_relay: Default::default(),
             roots_started: 0,
+            file_answers: Default::default(),
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
@@ -405,6 +409,58 @@ impl RootShell {
         }
         if let Some((offer, values)) = self.instance_relay.changed_values() {
             root.show_published(offer, values);
+        }
+    }
+
+    /// Asks the person for each file the root asked for an editor (`host.pick-file`,
+    /// `host.save-file`), as be-host's own editors' are asked (`host::pick_file`,
+    /// `host::save_file`), and answers the root those the person answered. Each is for the app
+    /// the host runs in the root's instance it names (`FileAsk::app`), which the platforms'
+    /// dialogs here take no title from yet; one for an instance the host runs no app in, or
+    /// whose request does not decode, is refused.
+    fn relay_file_dialogs(&mut self) {
+        use be_sdk_api::{FilePick, FileSave};
+        use be_wasm_root_host::FileAskKind;
+        let Some(root) = self.root.as_mut() else {
+            return;
+        };
+        let answered = std::mem::take(
+            &mut *self
+                .file_answers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        for (id, answer) in answered {
+            root.answer_file(id, answer);
+        }
+        for ask in root.take_file_asks() {
+            let answers = std::sync::Arc::clone(&self.file_answers);
+            let answer = move |answer: Vec<u8>| {
+                answers
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push((ask.id, answer));
+                be_host_base::host::wake();
+            };
+            let why = "no app the host runs asked for it";
+            match ask.kind {
+                FileAskKind::Pick(filter) => {
+                    match ask.app.and(be_sdk_api::ops::decode::<be_sdk_api::FileFilter>(&filter)) {
+                        Some(filter) => be_host_base::host::pick_file(filter, move |picked| {
+                            answer(be_sdk_api::ops::encode(&picked));
+                        }),
+                        None => answer(be_sdk_api::ops::encode::<FilePick>(&Err(why.to_owned()))),
+                    }
+                }
+                FileAskKind::Save(file) => {
+                    match ask.app.and(be_sdk_api::ops::decode::<be_sdk_api::SavedFile>(&file)) {
+                        Some(file) => be_host_base::host::save_file(file, move |saved| {
+                            answer(be_sdk_api::ops::encode(&saved));
+                        }),
+                        None => answer(be_sdk_api::ops::encode(&FileSave::Failed(why.to_owned()))),
+                    }
+                }
+            }
         }
     }
 
@@ -824,6 +880,7 @@ impl beui::native::Program for RootShell {
         // What the root's editors called and watch on the published interfaces, before the
         // platform's parts take it in the core's frame.
         self.relay_published();
+        self.relay_file_dialogs();
         self.core.frame();
         // The display settings' preferences (the theme among them) over the system's, as
         // be-host's own UI applies them (`Shell::update`): the root is told them as resolved.
@@ -883,6 +940,8 @@ impl beui::native::Program for RootShell {
         if let Some(copied) = output.copied {
             context.copy(crate::frame::app_clip(copied));
         }
+        // The file dialogs its editors and the root asked for, as be-host's own frame opens them.
+        crate::frame::open_file_dialogs(context, output.file_picks);
         if self.stopped.borrow().is_some() || output.close {
             context.close_window();
             return;

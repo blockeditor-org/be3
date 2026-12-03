@@ -883,6 +883,62 @@ pub fn relay_published(stack: &Stack) {
     });
 }
 
+/// Does what the editors of the stack's instance `stack` ask of the platform
+/// (`service-requests`) with the root's own host, each for the root's instance its editor runs
+/// in, whose app the host knows: a file picked or saved (`host.pick-file`, `host.save-file`),
+/// answered to the instance (`answer-service`); a link opened as an app's (`host.open-page`);
+/// what it copied put on the clipboard (`host.copy`), which the root does for an editor of its
+/// own as it does for one that tells its shell. Called for each instance the root reaches the
+/// stack through, beside `relay_published`; it ends once the instance is let go of.
+pub fn relay_services(stack: &Stack) {
+    let asking = stack.clone();
+    be_wasm_ops::guest::spawn(async move {
+        while let Ok(requests) = asking
+            .ask(|connection| stack::service_requests(connection))
+            .await
+        {
+            for request in requests {
+                let id = request.id;
+                let answered = match request.ask {
+                    be_wasm_stack_api::ServiceAsk::PickFile(filter) => {
+                        Some(host::pick_file(request.instance, filter))
+                    }
+                    be_wasm_stack_api::ServiceAsk::SaveFile(file) => {
+                        Some(host::save_file(request.instance, file))
+                    }
+                    be_wasm_stack_api::ServiceAsk::OpenLink(url) => {
+                        be_wasm_ops::guest::spawn(async move {
+                            let _ = host::open_page(url, false).await;
+                        });
+                        None
+                    }
+                    be_wasm_stack_api::ServiceAsk::Copy(items) => {
+                        be_wasm_ops::guest::spawn(async move {
+                            let _ = host::copy(items).await;
+                        });
+                        None
+                    }
+                };
+                let Some(answered) = answered else {
+                    continue;
+                };
+                let weak = asking.downgrade();
+                // A dialog waits for the person, so each is answered as it closes.
+                be_wasm_ops::guest::spawn(async move {
+                    let Some(Ok(answer)) = weak.unless_gone(answered).await else {
+                        return;
+                    };
+                    if let Some(stack) = weak.upgrade() {
+                        let _ = stack
+                            .ask(|connection| stack::answer_service(connection, id, answer))
+                            .await;
+                    }
+                });
+            }
+        }
+    });
+}
+
 /// Relays the host's writes to the settings it applies itself (`host.settings-writes`) for the
 /// root's life, each to the instance the root reaches when it comes (`write-settings`):
 /// `refused` says why one was not written, the instance having refused it or being gone. One

@@ -91,17 +91,18 @@ impl ServingHost for Outside {
 
     fn pick_file(
         &self,
+        _: EditorInstanceId,
         filter: be_sdk_api::FileFilter,
         deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
     ) {
         host::pick_file(filter, deliver);
     }
 
-    fn file_saver(&self) -> be_host_blocks::serving::FileSaver {
+    fn file_saver(&self, _: EditorInstanceId) -> be_host_blocks::serving::FileSaver {
         Box::new(|file, deliver| host::save_file(file, deliver))
     }
 
-    fn open_link(&self, url: &str) -> Result<(), String> {
+    fn open_link(&self, _: EditorInstanceId, url: &str) -> Result<(), String> {
         be_host_base::platform::open_link(url)
     }
 

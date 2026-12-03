@@ -47,6 +47,27 @@ pub use web::Root;
 /// How many calls the stack's instance's editors made the host has yet to take, at most.
 const MAX_PUBLISHED_CALLS: usize = 256;
 
+/// A file dialog the root asked of the host for an editor (`host.pick-file`, `host.save-file`),
+/// which the host answers (`Root::answer_file`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileAsk {
+    /// What `answer_file` names it by.
+    pub id: u64,
+    /// The app the host runs in the root's instance the editor runs in, as the host knows it,
+    /// which the dialog is for: none for an instance it runs no app in, which it refuses.
+    pub app: Option<String>,
+    pub kind: FileAskKind,
+}
+
+/// What a `FileAsk` asks, in the app protocol's encoding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileAskKind {
+    /// Pick a file, filtered by be-sdk-api's `FileFilter`; answered with its `FilePick`.
+    Pick(Vec<u8>),
+    /// Save be-sdk-api's `SavedFile`; answered with its `FileSave`.
+    Save(Vec<u8>),
+}
+
 /// The root guest as its host steps it, inline on the host's thread.
 trait Inline {
     /// Queues `frames` for the root's next step.
@@ -209,6 +230,12 @@ struct Core<G> {
     /// The published interfaces' watches the stack's instance's editors keep open, as the root
     /// last said (`host.published-watching`), until the host takes it.
     published_watching: Option<be_wasm_root_api::PublishedWatching>,
+    /// The file dialogs the root asked for that the host has not taken yet.
+    file_asks: Vec<FileAsk>,
+    /// The root's file dialog calls the host has yet to answer, by the id it answers them by.
+    file_replies: std::collections::BTreeMap<u64, Reply<Vec<u8>, be_wasm_ops::wire::Schema>>,
+    /// The id the next file dialog is asked by.
+    next_file: u64,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
     lifecycle: Vec<be_wasm_root_api::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
@@ -536,6 +563,9 @@ impl<G: Inline> Core<G> {
                 ..Default::default()
             },
             published_watchers: Vec::new(),
+            file_asks: Vec::new(),
+            file_replies: std::collections::BTreeMap::new(),
+            next_file: 0,
             published_calls: Vec::new(),
             published_watching: None,
             lifecycle: Vec::new(),
@@ -978,6 +1008,36 @@ impl<G: Inline> Core<G> {
             reply.send(&mut self.connection, &self.published);
         }
         answered
+    }
+
+    /// Keeps a file dialog the root asked for, for the host to take (`take_file_asks`): the app
+    /// it is for is the one the host runs in `instance`.
+    fn ask_file(
+        &mut self,
+        instance: u64,
+        kind: FileAskKind,
+        reply: Reply<Vec<u8>, be_wasm_ops::wire::Schema>,
+    ) {
+        self.next_file += 1;
+        let id = self.next_file;
+        let app = self.app_of(instance);
+        self.file_asks.push(FileAsk { id, app, kind });
+        self.file_replies.insert(id, reply);
+    }
+
+    /// The file dialogs the root asked for since the last call, oldest first.
+    fn take_file_asks(&mut self) -> Vec<FileAsk> {
+        std::mem::take(&mut self.file_asks)
+    }
+
+    /// Answers the file dialog `id` with `answer`, its `FilePick` or `FileSave` encoded.
+    /// Whether the root still waited for it.
+    fn answer_file(&mut self, id: u64, answer: Vec<u8>) -> bool {
+        let Some(reply) = self.file_replies.remove(&id) else {
+            return false;
+        };
+        reply.send(&mut self.connection, &answer);
+        true
     }
 
     /// The calls the stack's instance's editors made that the root handed over since the last
@@ -1742,6 +1802,16 @@ impl<G: Inline> Core<G> {
                 self.published_calls.drain(..excess);
                 reply.send(&mut self.connection, &());
             }
+            host::embed::Call::PickFile {
+                instance,
+                filter,
+                reply,
+            } => self.ask_file(instance, FileAskKind::Pick(filter), reply),
+            host::embed::Call::SaveFile {
+                instance,
+                file,
+                reply,
+            } => self.ask_file(instance, FileAskKind::Save(file), reply),
             host::embed::Call::PublishedWatching { watching, reply } => {
                 self.published_watching = Some(watching);
                 reply.send(&mut self.connection, &());

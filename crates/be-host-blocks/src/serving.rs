@@ -255,16 +255,18 @@ pub trait ServingHost {
     fn paste(&self, app_id: &str, instance: EditorInstanceId);
     /// It reported a failure for the person to see.
     fn report_failure(&self, message: String);
-    /// Asks the person to pick a file.
+    /// Asks the person to pick a file, for the editor `instance`.
     fn pick_file(
         &self,
+        instance: EditorInstanceId,
         filter: be_sdk_api::FileFilter,
         deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
     );
-    /// A saver that can be called later, from any thread (an export saves once it finishes).
-    fn file_saver(&self) -> FileSaver;
-    /// Opens a link in the person's browser.
-    fn open_link(&self, url: &str) -> Result<(), String>;
+    /// A saver for the editor `instance` that can be called later, from any thread (an export
+    /// saves once it finishes).
+    fn file_saver(&self, instance: EditorInstanceId) -> FileSaver;
+    /// Opens a link in the person's browser, for the editor `instance`.
+    fn open_link(&self, instance: EditorInstanceId, url: &str) -> Result<(), String>;
     /// What the picker `instance` opens as picks from (`opening-kind.picker`).
     fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker;
     /// What the Export dialog `instance` runs, once asked (`opening-kind.export`).

@@ -70,7 +70,7 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
         .open(&mut served, 9, 7, Uuid::nil(), &catalog, |app| {
             Forwarded::with_host(
                 app,
-                InstanceHost::new(Raised::default(), Hosting::default()),
+                InstanceHost::new(Raised::default(), Hosting::default(), Default::default()),
             )
         })
         .expect("the root opens it");

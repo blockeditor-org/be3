@@ -36,7 +36,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     let make = |app: &AppManifest| {
         Forwarded::with_host(
             app,
-            InstanceHost::new(Raised::default(), Hosting::default()),
+            InstanceHost::new(Raised::default(), Hosting::default(), Default::default()),
         )
     };
     let catalog = Arc::new(crate::serving::AppCatalog::of(&[]));
