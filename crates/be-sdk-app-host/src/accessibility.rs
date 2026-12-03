@@ -16,6 +16,11 @@ pub const DOCUMENT_SHIFT: u32 = 40;
 
 const PANE: u64 = 0;
 
+/// How deep an app's tree may go, its root at depth 0. AccessKit's adapters filter a node by
+/// recursing through its ancestors, for each node they hand a screen reader: a deeper tree
+/// would cost the square of its depth, and overflow the host's stack.
+pub const MAX_DEPTH: usize = 512;
+
 /// What a graft sends the host's tree this frame (`Graft::grafted`), in the host's ids.
 pub struct Grafted {
     /// The nodes that changed, the pane among them when it did.
@@ -110,7 +115,9 @@ impl Graft {
     /// costs the update's size plus, for each child it gives a new parent, the walk up from that
     /// parent, which stops at a node already walked this update. What an update cuts off from
     /// the root is let go, as AccessKit lets it go. A selection and line links, which depend on
-    /// other nodes, are decided as a node is sent (`translate`).
+    /// other nodes, are decided as a node is sent (`translate`). A tree deeper than `MAX_DEPTH`
+    /// is found once an update that changed its shape is taken, so the graft lets go of all of
+    /// it (`InvalidTree::TooDeep`).
     ///
     /// Two faults it repairs rather than refuses, for now: a child neither the update nor the
     /// tree defines is left out, and so is a node the update defines that is neither in the tree
@@ -169,12 +176,40 @@ impl Graft {
         self.let_go_of_detached();
         if self.restructured {
             self.order = None;
+            // Known only once taken: a graft that went too deep lets go of the whole tree, an
+            // empty pane, as the app is stopped for it.
+            if self.deeper_than(MAX_DEPTH) {
+                self.restarted();
+                return Err(InvalidTree::TooDeep { limit: MAX_DEPTH });
+            }
         }
         debug_assert!(
             self.holds_only_its_tree(),
             "a graft holds the nodes its root reaches, and those only"
         );
         Ok(())
+    }
+
+    /// Whether a node it holds is more than `limit` below its root: one walk, ending at the
+    /// first such node.
+    fn deeper_than(&self, limit: usize) -> bool {
+        let Some(root) = self.root.filter(|root| self.nodes.contains_key(root)) else {
+            return false;
+        };
+        let mut pending = vec![(root, 0usize)];
+        while let Some((id, depth)) = pending.pop() {
+            if depth > limit {
+                return true;
+            }
+            pending.extend(
+                self.nodes[&id]
+                    .children()
+                    .iter()
+                    .filter(|child| self.parents.get(child) == Some(&id))
+                    .map(|child| (*child, depth + 1)),
+            );
+        }
+        false
     }
 
     /// Whether the nodes it holds are those its root reaches through `parents`, once each.
@@ -201,7 +236,8 @@ impl Graft {
     /// Each node's place in the tree as sent (`order`), worked out once a shape: one walk.
     fn order(&mut self) -> &HashMap<NodeId, (u32, u32)> {
         if self.order.is_none() {
-            let mut order = HashMap::with_capacity_and_hasher(self.nodes.len(), Default::default());
+            let mut order =
+                HashMap::with_capacity_and_hasher(self.nodes.len(), Default::default());
             if let Some(root) = self.root.filter(|root| self.nodes.contains_key(root)) {
                 let mut next = 0u32;
                 // A node and how many of its children were walked.
@@ -264,9 +300,9 @@ impl Graft {
                         parents: [other, *id],
                     });
                 }
-                // A child never defined is left out (`update`). A parent the update leaves as it is may still list it: as AccessKit does, the
-                // update's parent is its parent from now on, and the other's list leaves it out
-                // (`translate`).
+                // A child never defined is left out (`update`). A parent the update leaves as
+                // it is may still list it: as AccessKit does, the update's parent is its parent
+                // from now on, and the other's list leaves it out (`translate`).
             }
         }
         let after = After {
@@ -467,18 +503,25 @@ impl Graft {
             member_of set_member_of clear_member_of,
             popup_for set_popup_for clear_popup_for
         );
-        // A line link names a text run onwards in the tree (back, for the one before), so
-        // following links ends: AccessKit walks them to a line's ends without a bound.
+        // A line link names a text run onwards in the tree (back, for the one before), under
+        // the node that holds the run it links from: following links ends, as AccessKit walks
+        // them to a line's ends without a bound, and stays in that node's text, as it expects.
+        // The root is sent as a container, so it is never a run here.
         let runs_on = |graft: &mut Self, to: Option<NodeId>, forward: bool| {
             let to = to.filter(|to| {
-                graft
-                    .nodes
-                    .get(to)
-                    .is_some_and(|run| run.role() == Role::TextRun)
+                Some(*to) != graft.root
+                    && Some(id) != graft.root
+                    && graft
+                        .nodes
+                        .get(to)
+                        .is_some_and(|run| run.role() == Role::TextRun)
             })?;
+            let holder = *graft.parents.get(&id)?;
             let order = graft.order();
             let (from, to_at) = (order.get(&id)?.0, order.get(&to)?.0);
-            (if forward { to_at > from } else { to_at < from }).then_some(to)
+            let &(first, last) = order.get(&holder)?;
+            let onwards = if forward { to_at > from } else { to_at < from };
+            (onwards && first < to_at && to_at <= last).then_some(to)
         };
         match runs_on(self, node.next_on_line(), true) {
             Some(next) => {
@@ -498,10 +541,12 @@ impl Graft {
         // reading it; one that is not is left out.
         if let Some(mut selection) = node.text_selection().copied() {
             let own = |graft: &mut Self, end: NodeId| {
-                if graft
-                    .nodes
-                    .get(&end)
-                    .is_none_or(|run| run.role() != Role::TextRun)
+                // The root is sent as a container, so it is never a run here.
+                if Some(end) == graft.root
+                    || graft
+                        .nodes
+                        .get(&end)
+                        .is_none_or(|run| run.role() != Role::TextRun)
                 {
                     return false;
                 }
@@ -569,6 +614,9 @@ pub enum InvalidTree {
     Cycle(NodeId),
     /// A focus that is not a node of the tree.
     Focus(NodeId),
+    /// A tree deeper than `MAX_DEPTH`. Found only once the update is taken, so the graft lets go
+    /// of the whole tree.
+    TooDeep { limit: usize },
     /// A node whose text AccessKit cannot read.
     Text { node: NodeId, problem: &'static str },
 }
@@ -594,6 +642,9 @@ impl std::fmt::Display for InvalidTree {
             Self::Cycle(id) => write!(f, "node {} is its own ancestor", id.0),
             Self::Focus(id) => write!(f, "it focuses node {}, which is not in its tree", id.0),
             Self::Text { node, problem } => write!(f, "node {} {problem}", node.0),
+            Self::TooDeep { limit } => {
+                write!(f, "it nests nodes more than {limit} deep")
+            }
         }
     }
 }
@@ -682,7 +733,6 @@ impl After<'_> {
         }
         self.climb(id, None, climbed)
     }
-
 }
 
 /// Checks what AccessKit's consumer reads of a node's text without checking it: a text run's
