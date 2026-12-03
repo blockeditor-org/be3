@@ -45,6 +45,7 @@ pub struct Context {
 struct Inner {
     fonts: RefCell<Fonts>,
     paint: crate::paint_recorder::PaintRecorder,
+    pacing: crate::pacing::Pacing,
     input: RefCell<InputState>,
     touchscreen: Cell<bool>,
     preferences: Cell<PreferenceLayers>,
@@ -53,17 +54,10 @@ struct Inner {
     repaint: Cell<bool>,
     repaint_after: Cell<Duration>,
     animating: Cell<bool>,
-    unhurried: Cell<bool>,
-    presents_late: Cell<bool>,
-    held: RefCell<Option<String>>,
     waker: RefCell<Option<Waker>>,
     in_frame: Cell<bool>,
     woken: Cell<bool>,
     zones_woken_in_frame: RefCell<Vec<u64>>,
-    seen: Cell<bool>,
-    refresh_interval: Cell<Option<Duration>>,
-    next_present: Cell<Option<Instant>>,
-    prepared: Cell<Option<Instant>>,
     renderer_info: RefCell<Option<RendererInfo>>,
     clock: Cell<Option<Instant>>,
     now: Cell<Instant>,
@@ -103,6 +97,7 @@ impl Context {
             inner: Rc::new(Inner {
                 fonts: RefCell::new(Fonts::boxed(fonts)),
                 paint: Default::default(),
+                pacing: Default::default(),
                 input: RefCell::new(InputState::default()),
                 touchscreen: Cell::new(false),
                 preferences: Cell::new(PreferenceLayers::default()),
@@ -111,17 +106,10 @@ impl Context {
                 repaint: Cell::new(false),
                 repaint_after: Cell::new(Duration::MAX),
                 animating: Cell::new(false),
-                unhurried: Cell::new(false),
-                presents_late: Cell::new(false),
-                held: RefCell::new(None),
                 waker: RefCell::new(None),
                 in_frame: Cell::new(false),
                 woken: Cell::new(false),
                 zones_woken_in_frame: RefCell::new(Vec::new()),
-                seen: Cell::new(true),
-                refresh_interval: Cell::new(None),
-                next_present: Cell::new(None),
-                prepared: Cell::new(None),
                 renderer_info: RefCell::new(None),
                 clock: Cell::new(None),
                 now: Cell::new(crate::timer::frame_clock()),
@@ -193,68 +181,68 @@ impl Context {
     }
 
     pub fn set_hurried(&self, hurried: bool) {
-        self.inner.unhurried.set(!hurried);
+        self.inner.pacing.unhurried.set(!hurried);
     }
 
     pub fn hurried(&self) -> bool {
-        self.automated() && !self.inner.unhurried.get()
+        self.automated() && !self.inner.pacing.unhurried.get()
     }
 
     /// Has a driven program take in what it hears from programs of its own (be-host's apps)
     /// only at the start of the next frame, so a frame is drawn between an app's layout and
     /// its present (`drive present late`).
     pub fn set_presents_late(&self, late: bool) {
-        self.inner.presents_late.set(late);
+        self.inner.pacing.presents_late.set(late);
     }
 
     pub fn presents_late(&self) -> bool {
-        self.automated() && self.inner.presents_late.get()
+        self.automated() && self.inner.pacing.presents_late.get()
     }
 
     /// Has a driven program hold back everything one of its own programs sends it (a be-host
     /// app, by its id) until this is cleared, as though that program were slow to answer
     /// (`drive hold`): a test's way to make what it sends arrive late.
     pub fn set_held(&self, held: Option<String>) {
-        *self.inner.held.borrow_mut() = held;
+        *self.inner.pacing.held.borrow_mut() = held;
     }
 
     pub fn held(&self) -> Option<String> {
         match self.automated() {
-            true => self.inner.held.borrow().clone(),
+            true => self.inner.pacing.held.borrow().clone(),
             false => None,
         }
     }
 
     pub fn set_seen(&self, seen: bool) {
-        self.inner.seen.set(seen);
+        self.inner.pacing.seen.set(seen);
     }
 
     pub fn seen(&self) -> bool {
-        self.inner.seen.get()
+        self.inner.pacing.seen.get()
     }
 
     pub fn set_refresh_interval(&self, interval: Option<Duration>) {
-        self.inner.refresh_interval.set(interval);
+        self.inner.pacing.refresh_interval.set(interval);
     }
 
     pub fn refresh_interval(&self) -> Option<Duration> {
-        self.inner.refresh_interval.get()
+        self.inner.pacing.refresh_interval.get()
     }
 
     pub fn set_next_present(&self, at: Option<Instant>) {
-        self.inner.next_present.set(at);
+        self.inner.pacing.next_present.set(at);
     }
 
     pub fn next_present(&self) -> Option<Instant> {
-        self.inner.next_present.get()
+        self.inner.pacing.next_present.get()
     }
 
     pub fn note_prepared(&self, at: Instant) {
-        self.inner.prepared.set(Some(at));
+        self.inner.pacing.prepared.set(Some(at));
     }
 
     pub fn last_prepared(&self) -> Option<Instant> {
-        self.inner.prepared.get()
+        self.inner.pacing.prepared.get()
     }
 
     pub fn publish_actions(&self, group: ActionGroup) {
