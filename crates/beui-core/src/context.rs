@@ -140,7 +140,7 @@ struct Inner {
     clock: Cell<Option<Instant>>,
     now: Cell<Instant>,
     simulation: crate::simulation::Simulation,
-    services: crate::platform_services::PlatformServices,
+    services: crate::platform_requests::ContextRequests,
 }
 
 pub use crate::simulation::InputSimulation;
@@ -419,7 +419,7 @@ impl Context {
                 clock: Cell::new(None),
                 now: Cell::new(crate::timer::frame_clock()),
                 simulation: crate::simulation::Simulation::new(),
-                services: crate::platform_services::PlatformServices::new(),
+                services: crate::platform_requests::ContextRequests::new(),
             }),
         }
     }

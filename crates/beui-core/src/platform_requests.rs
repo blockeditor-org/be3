@@ -12,7 +12,7 @@ use crate::file_saver::{FileSaveId, FileSaveRequest};
 
 pub(crate) type CopyWatcher = Rc<dyn Fn(&Clip)>;
 
-pub(crate) struct PlatformServices {
+pub(crate) struct ContextRequests {
     pub(crate) copied: RefCell<Option<Clip>>,
     pub(crate) shared: RefCell<Option<Clip>>,
     pub(crate) share_sheet: Cell<bool>,
@@ -27,7 +27,7 @@ pub(crate) struct PlatformServices {
     pub(crate) next_file_save: Cell<u64>,
 }
 
-impl PlatformServices {
+impl ContextRequests {
     pub(crate) fn new() -> Self {
         Self {
             copied: RefCell::new(None),

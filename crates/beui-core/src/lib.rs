@@ -38,7 +38,7 @@ pub mod paste;
 pub mod path;
 pub mod performance;
 pub mod pixels;
-mod platform_services;
+mod platform_requests;
 mod preferences;
 pub mod program;
 
