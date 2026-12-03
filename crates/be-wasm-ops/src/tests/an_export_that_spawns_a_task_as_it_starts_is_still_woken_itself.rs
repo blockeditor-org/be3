@@ -18,7 +18,7 @@ fn an_export_that_spawns_a_task_as_it_starts_is_still_woken_itself() {
             // keeps the waker it was first polled with.
             let kept = Cell::new(false);
             std::future::poll_fn(move |context| match answers.get() {
-                true => Poll::Ready(Outcome::returned(&7u32)),
+                true => Poll::Ready(Outcome::returned_as::<wire::Plain, _>(&7u32)),
                 false => {
                     if !kept.replace(true) {
                         waits.keep(context.waker());
@@ -48,7 +48,7 @@ fn an_export_that_spawns_a_task_as_it_starts_is_still_woken_itself() {
         events(&mut host),
         vec![Incoming::Completed {
             op: asked,
-            outcome: Outcome::returned(&7u32),
+            outcome: Outcome::returned_as::<wire::Plain, _>(&7u32),
         }]
     );
 }
