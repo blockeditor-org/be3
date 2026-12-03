@@ -23,7 +23,9 @@ Input policy moved out of the cores in steps
 (decisions/beui_presses_are_declared_and_press_recognises_them.md,
 decisions/beui_drags_are_recognised_in_unstyled.md,
 decisions/beui_wheel_latch_is_unstyled_scrolls.md); the layer policy (dismissal, presence,
-scrims, windows, selection) lives in unstyled too.
+scrims, windows, selection) lives in unstyled too. That left `Interactive` with 40 props, not the 25 once
+estimated: no recogniser is among them, and the rest are the focus, keys, text, input method,
+hit areas, cursor and forwarding to embedded editors it was always to keep.
 
 ## Why
 
