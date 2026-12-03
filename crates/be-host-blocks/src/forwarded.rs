@@ -109,6 +109,32 @@ impl<H: ServingHost + Default> Forwarded<H> {
         self.step()
     }
 
+    /// What the artifact editor `instance` last said it makes.
+    pub fn artifact_description(
+        &self,
+        instance: EditorInstanceId,
+    ) -> Option<be_sdk_api::ArtifactDescription> {
+        self.serving.artifact_description(instance)
+    }
+
+    /// Why the artifact editor `instance` last said it could not make the artifact again.
+    pub fn artifact_failure(&self, instance: EditorInstanceId) -> Option<String> {
+        self.serving.artifact_failure(instance)
+    }
+
+    /// Hands the artifact editor `instance` the settings `data` it makes the artifact with, once
+    /// they changed (`Serving::artifact_settings`).
+    pub fn artifact_settings(&mut self, instance: EditorInstanceId, data: &[u8]) {
+        let messages = self.serving.artifact_settings(instance, data, false);
+        self.wire.send(messages);
+    }
+
+    /// Asks the artifact editor `instance` to make the artifact again with the settings `data`.
+    pub fn regenerate_artifact(&mut self, instance: EditorInstanceId, data: &[u8]) {
+        let messages = self.serving.regenerate_artifact(instance, data);
+        self.wire.send(messages);
+    }
+
     /// The settings the person changed in the artifact editor `instance`'s settings view, not
     /// applied yet.
     pub fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {

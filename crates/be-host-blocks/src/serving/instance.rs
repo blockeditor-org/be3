@@ -61,6 +61,43 @@ impl Serving {
         }
     }
 
+    /// Hands the artifact `instance` the settings `data` it is made with, once they changed or
+    /// with `resync` (an exporter that may have missed them): told once it opened, else seeded
+    /// for its opening.
+    pub fn artifact_settings(
+        &mut self,
+        instance: EditorInstanceId,
+        data: &[u8],
+        resync: bool,
+    ) -> Vec<Outbound> {
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return Vec::new();
+        };
+        if entry.state.artifact.data == data && !resync {
+            return Vec::new();
+        }
+        entry.state.artifact.data = data.to_vec();
+        entry.state.artifact.draft = None;
+        if !entry.state.opened {
+            return Vec::new();
+        }
+        vec![Outbound::Event(
+            instance,
+            EditorEvent::ArtifactSettings(data.to_vec()),
+        )]
+    }
+
+    /// Asks the artifact `instance` to make it again with the settings `data`.
+    pub fn regenerate_artifact(&self, instance: EditorInstanceId, data: &[u8]) -> Vec<Outbound> {
+        if !self.blocks.contains_key(&instance) {
+            return Vec::new();
+        }
+        vec![Outbound::Editor(
+            instance,
+            EditorCall::RegenerateArtifact(data.to_vec()),
+        )]
+    }
+
     /// What the artifact `instance` last said it makes.
     pub fn artifact_description(&self, instance: EditorInstanceId) -> Option<ArtifactDescription> {
         self.blocks

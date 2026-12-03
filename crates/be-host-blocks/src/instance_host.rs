@@ -48,6 +48,13 @@ pub trait RaisedTargets {
     fn leave(&mut self, block: Uuid);
     /// Keeps hosting `block` after its editors close, or no longer (Keep hosting).
     fn keep_hosting(&mut self, block: Uuid, keep: bool);
+    /// The artifacts the editor `from` (the root's instance and the editor) watches now
+    /// (`artifact-watch`).
+    fn watch_artifacts(&mut self, from: (u64, u64), blocks: Vec<Uuid>);
+    /// How making an artifact again went, as the exporter `from` answered.
+    fn artifact_outcome(&mut self, from: (u64, u64), outcome: Result<(), String>);
+    /// Makes the artifact `block` again, or unlinks it from its source.
+    fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction);
     /// The block the editor `editor` (the root's instance and the editor) shows.
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid>;
     /// Has the editor that handles dialogs around `editor`, which asked to close itself and is
@@ -68,6 +75,16 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
     let app = from.map(|(instance, _)| instance);
     match event {
         ServedEvent::OpenBlock(request) => targets.show_block(from, request),
+        ServedEvent::ArtifactWatch(blocks) => {
+            if let Some(from) = from {
+                targets.watch_artifacts(from, blocks);
+            }
+        }
+        ServedEvent::ArtifactOutcome(outcome) => {
+            if let Some(from) = from {
+                targets.artifact_outcome(from, outcome);
+            }
+        }
         ServedEvent::Command { block, command } => match command {
             BlockCommand::Share => {
                 if !targets.show_dialog(app, block, be_sdk_api::ShellDialog::Share) {
@@ -87,6 +104,7 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
             BlockCommand::Undo if targets.may_edit(block) => targets.undo(block),
             BlockCommand::Redo if targets.may_edit(block) => targets.redo(block),
             BlockCommand::Leave => targets.leave(block),
+            BlockCommand::Artifact { action } => targets.artifact(block, action),
             // Only an editor of the block keeps hosting it, as be-host's own.
             BlockCommand::KeepHosting(keep) => {
                 if let Some(editor) = from
@@ -241,18 +259,81 @@ impl ServingHost for InstanceHost {
 #[derive(Default)]
 pub struct Headless(std::collections::BTreeMap<u64, HeadlessEditor>);
 
-/// A host component the hosts started, run by the root as a headless editor.
+/// A headless editor the instance wants the root to run: a host component the hosts started,
+/// or the exporter of an artifact an editor watches.
 struct HeadlessEditor {
     app: Arc<AppManifest>,
-    host: Uuid,
-    block: EditorBlock,
+    kind: Kind,
     /// The root's instance it was opened in.
     opened_in: Option<u64>,
     /// Whether the root said its app failed (`failed`).
     failed: bool,
 }
 
+/// What a headless editor does.
+enum Kind {
+    /// The host component `host` of its app, on `block`.
+    Host {
+        host: Uuid,
+        block: EditorBlock,
+    },
+    Exporter(Exporter),
+}
+
+/// What makes a dynamic artifact: the editor of its app that exports `source` (its type's
+/// default) with `exporter`, into `block`, from the settings `data` it opens with.
+#[derive(Clone)]
+pub struct Exporter {
+    pub editor: Uuid,
+    pub block: EditorBlock,
+    pub source: Uuid,
+    pub exporter: String,
+    pub data: Vec<u8>,
+}
+
 impl Headless {
+    /// Wants the exporter `exporter` of `app` run as the headless editor `key`, once.
+    pub fn want_exporter(&mut self, key: u64, app: Arc<AppManifest>, exporter: Exporter) {
+        self.0.entry(key).or_insert(HeadlessEditor {
+            app,
+            kind: Kind::Exporter(exporter),
+            opened_in: None,
+            failed: false,
+        });
+    }
+
+    /// Wants the exporters `keep` keeps and no others, closing those that were open.
+    pub fn retain_exporters(
+        &mut self,
+        served: &mut be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+        keep: impl Fn(u64) -> bool,
+    ) {
+        self.0.retain(|key, headless| {
+            if !matches!(headless.kind, Kind::Exporter(_)) || keep(*key) {
+                return true;
+            }
+            if let Some(forwarded) = headless
+                .opened_in
+                .and_then(|instance| served.get_mut(&instance))
+            {
+                forwarded.close(EditorInstanceId(*key));
+            }
+            false
+        });
+    }
+
+    /// Whether the headless editor `key` is wanted.
+    pub fn wants(&self, key: u64) -> bool {
+        self.0.contains_key(&key)
+    }
+
+    /// The root's instance the headless editor `key` was opened in, and whether its app failed.
+    pub fn state(&self, key: u64) -> Option<(Option<u64>, bool)> {
+        self.0
+            .get(&key)
+            .map(|headless| (headless.opened_in, headless.failed))
+    }
+
     /// The headless editors wanted, as `be3:stack` lists them.
     pub fn listed(&self) -> Vec<be_wasm_stack_api::HeadlessEditor> {
         self.0
@@ -261,9 +342,14 @@ impl Headless {
                 key: *key,
                 app: headless.app.identity.id.clone(),
                 module: headless.app.entry_point.clone(),
-                role: be_wasm_stack_api::HeadlessRole::Host {
-                    block: headless.block.id.into_bytes(),
-                    host: headless.host.into_bytes(),
+                role: match &headless.kind {
+                    Kind::Host { host, block } => be_wasm_stack_api::HeadlessRole::Host {
+                        block: block.id.into_bytes(),
+                        host: host.into_bytes(),
+                    },
+                    Kind::Exporter(exporter) => be_wasm_stack_api::HeadlessRole::Exporter {
+                        block: exporter.block.id.into_bytes(),
+                    },
                 },
             })
             .collect()
@@ -298,12 +384,22 @@ impl Headless {
                 headless.app.identity.id
             ));
         }
-        let frames = forwarded.open(
-            EditorInstanceId(key),
-            InstanceRole::Host(headless.host, headless.block),
-            client,
-            catalog,
-        );
+        let frames = match &headless.kind {
+            Kind::Host { host, block } => forwarded.open(
+                EditorInstanceId(key),
+                InstanceRole::Host(*host, *block),
+                client,
+                catalog,
+            ),
+            Kind::Exporter(exporter) => forwarded.open_artifact(
+                EditorInstanceId(key),
+                InstanceRole::Artifact(exporter.editor, exporter.block, exporter.source),
+                &exporter.exporter,
+                &exporter.data,
+                client,
+                catalog,
+            ),
+        };
         headless.opened_in = Some(instance);
         Ok(be_wasm_stack_api::OpenedEditor {
             editor: key,
@@ -362,11 +458,12 @@ impl HostRunner for Runner<'_> {
             .0
             .iter()
             .filter(|(key, headless)| {
-                headless.opened_in.is_some_and(|instance| {
-                    self.served
-                        .get(&instance)
-                        .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(**key)))
-                })
+                matches!(headless.kind, Kind::Host { .. })
+                    && headless.opened_in.is_some_and(|instance| {
+                        self.served
+                            .get(&instance)
+                            .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(**key)))
+                    })
             })
             .map(|(key, _)| EditorInstanceId(*key))
             .collect();
@@ -391,8 +488,7 @@ impl HostRunner for Runner<'_> {
             .entry(instance.0)
             .or_insert_with(|| HeadlessEditor {
                 app: Arc::clone(app),
-                host,
-                block,
+                kind: Kind::Host { host, block },
                 opened_in: None,
                 failed: false,
             });
@@ -421,6 +517,127 @@ impl HostRunner for Runner<'_> {
             be_sdk_api::blocks::HostingHere::No => held.remove(&block),
             hosting => held.insert(block, hosting),
         };
+    }
+}
+
+/// An artifact's session in the stack's instance (be-host-blocks' `ArtifactSession`): its
+/// exporter runs as the headless editor `key` the root opens (`Headless`), which this asks for
+/// once it is started, and polls through `ArtifactCx`. What it asks of the exporter (new
+/// settings, making it again) waits for the instance to hand on (`take_asked`).
+pub struct InstanceArtifact {
+    key: u64,
+    app: Arc<AppManifest>,
+    exporter: Exporter,
+    asked: Vec<Asked>,
+    outcome: Option<Result<(), String>>,
+    regenerating: bool,
+    /// Why its exporter last said it could not make the artifact again.
+    failure: Option<String>,
+}
+
+/// What an artifact's session asks of its exporter, handed on by the instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// Make it with these settings, once they changed.
+    Settings(Vec<u8>),
+    /// Make it again with these settings.
+    Regenerate(Vec<u8>),
+}
+
+/// What an artifact's session in the instance reads its exporter through: the headless
+/// editors and the apps the root runs them in.
+pub struct ArtifactCx<'a> {
+    pub headless: &'a Headless,
+    pub served: &'a be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+}
+
+impl InstanceArtifact {
+    /// The session of an artifact whose exporter `exporter` of `app` runs as the headless
+    /// editor `key`.
+    pub fn new(key: u64, app: Arc<AppManifest>, exporter: Exporter) -> Self {
+        Self {
+            key,
+            app,
+            exporter,
+            asked: Vec::new(),
+            outcome: None,
+            regenerating: false,
+            failure: None,
+        }
+    }
+
+    /// The headless editor its exporter runs as.
+    pub fn key(&self) -> u64 {
+        self.key
+    }
+
+    /// Wants its exporter run among `headless`, once.
+    pub fn want(&self, headless: &mut Headless) {
+        headless.want_exporter(self.key, Arc::clone(&self.app), self.exporter.clone());
+    }
+
+    /// What it asked of its exporter since this was last called, in order.
+    pub fn take_asked(&mut self) -> Vec<Asked> {
+        std::mem::take(&mut self.asked)
+    }
+
+    /// Takes in how making it again went, as its exporter answered (`artifact-outcome`).
+    pub fn heard(&mut self, outcome: Result<(), String>) {
+        self.regenerating = false;
+        self.outcome = Some(outcome);
+    }
+}
+
+impl<'a> crate::artifacts::ArtifactSession<ArtifactCx<'a>> for InstanceArtifact {
+    fn poll(&mut self, cx: &ArtifactCx<'a>, data: &[u8]) -> crate::artifacts::ArtifactStatus {
+        use crate::artifacts::ArtifactStatus;
+        if self.asked.last() != Some(&Asked::Settings(data.to_vec())) {
+            self.asked.push(Asked::Settings(data.to_vec()));
+        }
+        let (opened_in, failed) = cx.headless.state(self.key).unwrap_or((None, false));
+        if failed {
+            self.regenerating = false;
+            return ArtifactStatus::Failed("its exporter's app failed".to_owned());
+        }
+        let Some(forwarded) = opened_in.and_then(|instance| cx.served.get(&instance)) else {
+            return ArtifactStatus::Starting;
+        };
+        let editor = EditorInstanceId(self.key);
+        // A remake that failed as the source changed, which no one asked for, or the next
+        // that worked, reads as an outcome too, as be-host's own sessions read it.
+        let failure = forwarded.artifact_failure(editor);
+        if failure != self.failure {
+            self.failure.clone_from(&failure);
+            self.regenerating = false;
+            self.outcome = Some(failure.map_or(Ok(()), Err));
+        }
+        match forwarded.artifact_description(editor) {
+            Some(be_sdk_api::ArtifactDescription::Described(summary)) => {
+                ArtifactStatus::Described(summary)
+            }
+            Some(be_sdk_api::ArtifactDescription::Unreadable(error)) => {
+                self.regenerating = false;
+                ArtifactStatus::Failed(error)
+            }
+            None => {
+                self.regenerating = false;
+                ArtifactStatus::Starting
+            }
+        }
+    }
+
+    fn regenerate(&mut self, data: &[u8]) {
+        self.outcome = None;
+        self.regenerating = true;
+        self.asked.push(Asked::Regenerate(data.to_vec()));
+    }
+
+    fn take_outcome(&mut self) -> Option<Result<(), String>> {
+        self.outcome.take()
+    }
+
+    fn regenerating(&self) -> bool {
+        self.regenerating
     }
 }
 

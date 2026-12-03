@@ -433,7 +433,9 @@ that reaches the block stack through its instance, the instance runs the same
 `core-view.hosting`. A component whose app failed (its open refused, its module
 not loaded in time, or a crash) the root lets go of and tells the stack
 (`headless-failed`), which marks it failed and stops listing it; the root
-spawns it again only once the stack lists it anew. In be-sdk-beui, `Editor::on_member` and
+spawns it again only once the stack lists it anew.
+
+In be-sdk-beui, `Editor::on_member` and
 `Editor::tell_member`.
 
 An editor hears whether this device hosts its block as `editor-event.hosting`

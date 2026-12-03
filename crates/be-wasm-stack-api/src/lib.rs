@@ -943,6 +943,9 @@ pub mod types {
         /// Runs a hosted block's host component, `host` of its app's manifest, on `block`
         /// (guides/blocks/hosted.md, "Hosting").
         Host { block: BlockId, host: [u8; 16] },
+        /// Makes the dynamic artifact `block` from its source, with the exporter its metadata
+        /// names (guides/blocks/host.md, "Artifacts").
+        Exporter { block: BlockId },
     }
 
     /// The headless editors the stack wants run (`headless`).
