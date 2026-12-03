@@ -2437,7 +2437,11 @@ impl Document {
     fn holds_open_overlay(&mut self, id: NodeId) -> bool {
         let pass = self.layout_pass;
         if !self.culling.walked_overlays(pass) {
-            let overlays = self.open_overlays().iter().map(|overlay| overlay.id()).collect();
+            let overlays = self
+                .open_overlays()
+                .iter()
+                .map(|overlay| overlay.id())
+                .collect();
             self.culling.walk_overlays(&self.arena, pass, overlays);
         }
         self.culling.holds_open_overlay(pass, id)
@@ -2769,9 +2773,10 @@ impl Document {
             {
                 continue;
             }
-            let (Some(placed), Some(held)) =
-                (rects.placed(&boundary), self.placements.get(boundary).copied())
-            else {
+            let (Some(placed), Some(held)) = (
+                rects.placed(&boundary),
+                self.placements.get(boundary).copied(),
+            ) else {
                 continue;
             };
             let transform = rects.transform(held.given.space);
