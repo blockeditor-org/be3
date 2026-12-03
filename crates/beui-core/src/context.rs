@@ -8,6 +8,7 @@ use accesskit::{ActionRequest, TreeUpdate};
 
 use crate::accessibility::{self, Fragment};
 use crate::clipboard::{Clip, ClipboardRead, PasteRequest};
+use crate::context_accessibility::Kept;
 use crate::context_windows::ShownWindow;
 use crate::damage;
 use crate::display::{Display, Group, Layer, Part};
@@ -37,12 +38,6 @@ use beui_types::{Pos2, Rect, pos2};
 use beui_types::{PreferenceLayer, Preferences};
 use beui_types::{PreferenceLayers, PreferenceSource};
 
-#[derive(Default)]
-struct Kept {
-    dump: AccessibilityDump,
-    viewport: Option<Vec2>,
-}
-
 #[derive(Clone)]
 pub struct Context {
     inner: Rc<Inner>,
@@ -69,12 +64,6 @@ struct Inner {
     repaint_after: Cell<Duration>,
     animating: Cell<bool>,
     previous: RefCell<Option<Previous>>,
-    accessibility: RefCell<Vec<Fragment>>,
-    accessibility_actions: RefCell<Vec<ActionRequest>>,
-    accessibility_active: Cell<bool>,
-    accessibility_requested: Cell<bool>,
-    automated: Cell<bool>,
-    overflows_wanted: Cell<bool>,
     unhurried: Cell<bool>,
     presents_late: Cell<bool>,
     held: RefCell<Option<String>>,
@@ -86,24 +75,14 @@ struct Inner {
     refresh_interval: Cell<Option<Duration>>,
     next_present: Cell<Option<Instant>>,
     prepared: Cell<Option<Instant>>,
-    actions: RefCell<Vec<ActionGroup>>,
-    document_actions: RefCell<Vec<(u32, Vec<ActionGroup>)>>,
-    actions_version: Cell<u64>,
-    action_requests: RefCell<Vec<(Option<WindowId>, String)>>,
-    hit_query: Cell<Option<Pos2>>,
-    hit_answers: RefCell<Vec<String>>,
-    comps_query: Cell<Option<bool>>,
-    comps_answers: RefCell<Vec<String>>,
-    overflows: RefCell<Vec<(WindowId, String)>>,
-    accessibility_known: RefCell<HashSet<u32>>,
-    accessibility_published: RefCell<HashSet<u32>>,
-    kept: RefCell<Option<Kept>>,
     renderer_info: RefCell<Option<RendererInfo>>,
     clock: Cell<Option<Instant>>,
     now: Cell<Instant>,
     simulation: crate::simulation::Simulation,
     services: crate::platform_requests::ContextRequests,
     windows: crate::context_windows::ContextWindows,
+    drive: crate::context_drive::DriveQueries,
+    accessibility: crate::context_accessibility::ContextAccessibility,
 }
 
 pub use crate::simulation::InputSimulation;
@@ -329,12 +308,6 @@ impl Context {
                 repaint_after: Cell::new(Duration::MAX),
                 animating: Cell::new(false),
                 previous: RefCell::new(None),
-                accessibility: RefCell::new(Vec::new()),
-                accessibility_actions: RefCell::new(Vec::new()),
-                accessibility_active: Cell::new(true),
-                accessibility_requested: Cell::new(false),
-                automated: Cell::new(false),
-                overflows_wanted: Cell::new(false),
                 unhurried: Cell::new(false),
                 presents_late: Cell::new(false),
                 held: RefCell::new(None),
@@ -346,24 +319,14 @@ impl Context {
                 refresh_interval: Cell::new(None),
                 next_present: Cell::new(None),
                 prepared: Cell::new(None),
-                actions: RefCell::new(Vec::new()),
-                document_actions: RefCell::new(Vec::new()),
-                actions_version: Cell::new(0),
-                action_requests: RefCell::new(Vec::new()),
-                hit_query: Cell::new(None),
-                hit_answers: RefCell::new(Vec::new()),
-                comps_query: Cell::new(None),
-                comps_answers: RefCell::new(Vec::new()),
-                overflows: RefCell::new(Vec::new()),
-                accessibility_known: RefCell::new(HashSet::default()),
-                accessibility_published: RefCell::new(HashSet::default()),
-                kept: RefCell::new(Some(Kept::default())),
                 renderer_info: RefCell::new(None),
                 clock: Cell::new(None),
                 now: Cell::new(crate::timer::frame_clock()),
                 simulation: crate::simulation::Simulation::new(),
                 services: crate::platform_requests::ContextRequests::new(),
                 windows: crate::context_windows::ContextWindows::new(),
+                accessibility: crate::context_accessibility::ContextAccessibility::new(),
+                drive: crate::context_drive::DriveQueries::new(),
             }),
         }
     }
@@ -381,49 +344,49 @@ impl Context {
     }
 
     pub fn set_accessibility_active(&self, active: bool) {
-        self.inner.accessibility_active.set(active);
+        self.inner.accessibility.active.set(active);
         if !active {
             self.reset_accessibility();
         }
     }
 
     pub fn reset_accessibility(&self) {
-        self.inner.accessibility_known.borrow_mut().clear();
-        self.inner.accessibility_published.borrow_mut().clear();
+        self.inner.accessibility.known.borrow_mut().clear();
+        self.inner.accessibility.published.borrow_mut().clear();
     }
 
     pub fn accessibility_known(&self, document: u32) -> bool {
-        self.inner.accessibility_known.borrow().contains(&document)
+        self.inner.accessibility.known.borrow().contains(&document)
     }
 
     pub fn accessibility_active(&self) -> bool {
-        self.inner.accessibility_active.get()
+        self.inner.accessibility.active.get()
     }
 
     pub fn set_accessibility_requested(&self, requested: bool) {
-        if self.inner.accessibility_requested.replace(requested) != requested {
+        if self.inner.accessibility.requested.replace(requested) != requested {
             self.request_repaint();
         }
     }
 
     pub fn accessibility_requested(&self) -> bool {
-        self.inner.accessibility_requested.get()
+        self.inner.accessibility.requested.get()
     }
 
     pub fn set_automated(&self, automated: bool) {
-        self.inner.automated.set(automated);
+        self.inner.drive.automated.set(automated);
     }
 
     pub fn automated(&self) -> bool {
-        self.inner.automated.get()
+        self.inner.drive.automated.get()
     }
 
     pub fn want_overflows(&self, wanted: bool) {
-        self.inner.overflows_wanted.set(wanted);
+        self.inner.drive.overflows_wanted.set(wanted);
     }
 
     pub fn wants_overflows(&self) -> bool {
-        self.inner.overflows_wanted.get()
+        self.inner.drive.overflows_wanted.get()
     }
 
     pub fn set_hurried(&self, hurried: bool) {
@@ -492,30 +455,32 @@ impl Context {
     }
 
     pub fn publish_actions(&self, group: ActionGroup) {
-        self.inner.actions.borrow_mut().push(group);
+        self.inner.drive.actions.borrow_mut().push(group);
     }
 
     /// A document's actions (`Document::published_actions`) when they changed, kept from frame
     /// to frame.
     pub fn document_actions(&self, document: u32, groups: &[ActionGroup]) {
-        let mut held = self.inner.document_actions.borrow_mut();
+        let mut held = self.inner.drive.document_actions.borrow_mut();
         match held.iter_mut().find(|(id, _)| *id == document) {
             Some((_, kept)) => groups.clone_into(kept),
             None => held.push((document, groups.to_vec())),
         }
         self.inner
+            .drive
             .actions_version
-            .set(self.inner.actions_version.get() + 1);
+            .set(self.inner.drive.actions_version.get() + 1);
     }
 
     pub fn forget_document_actions(&self, document: u32) {
-        let mut held = self.inner.document_actions.borrow_mut();
+        let mut held = self.inner.drive.document_actions.borrow_mut();
         let before = held.len();
         held.retain(|(id, _)| *id != document);
         if held.len() != before {
             self.inner
+                .drive
                 .actions_version
-                .set(self.inner.actions_version.get() + 1);
+                .set(self.inner.drive.actions_version.get() + 1);
             self.request_repaint();
         }
     }
@@ -523,12 +488,13 @@ impl Context {
     /// How often any document's actions changed: a host of the context reads
     /// `every_document_action` again when this moves.
     pub fn actions_version(&self) -> u64 {
-        self.inner.actions_version.get()
+        self.inner.drive.actions_version.get()
     }
 
     /// Every document's actions, as each last published them.
     pub fn every_document_action(&self) -> Vec<ActionGroup> {
         self.inner
+            .drive
             .document_actions
             .borrow()
             .iter()
@@ -537,12 +503,13 @@ impl Context {
     }
 
     pub fn request_action(&self, id: String) {
-        self.inner.action_requests.borrow_mut().push((None, id));
+        self.inner.drive.action_requests.borrow_mut().push((None, id));
         self.request_repaint();
     }
 
     pub fn request_action_in(&self, window: WindowId, id: String) {
         self.inner
+            .drive
             .action_requests
             .borrow_mut()
             .push((Some(window), id));
@@ -550,50 +517,51 @@ impl Context {
     }
 
     pub fn action_requests(&self) -> Vec<(Option<WindowId>, String)> {
-        self.inner.action_requests.borrow().clone()
+        self.inner.drive.action_requests.borrow().clone()
     }
 
     pub fn request_comps(&self, internals: bool) {
-        self.inner.comps_query.set(Some(internals));
-        self.inner.comps_answers.borrow_mut().clear();
+        self.inner.drive.comps_query.set(Some(internals));
+        self.inner.drive.comps_answers.borrow_mut().clear();
         self.request_repaint();
     }
 
     pub fn comps_query(&self) -> Option<bool> {
-        self.inner.comps_query.get()
+        self.inner.drive.comps_query.get()
     }
 
     pub fn answer_comps(&self, answer: String) {
-        self.inner.comps_answers.borrow_mut().push(answer);
+        self.inner.drive.comps_answers.borrow_mut().push(answer);
     }
 
     pub fn report_overflows(&self, found: &[(WindowId, String)]) {
-        self.inner.overflows.borrow_mut().extend_from_slice(found);
+        self.inner.drive.overflows.borrow_mut().extend_from_slice(found);
     }
 
     pub fn request_hit(&self, pos: Pos2) {
-        self.inner.hit_query.set(Some(pos));
-        self.inner.hit_answers.borrow_mut().clear();
+        self.inner.drive.hit_query.set(Some(pos));
+        self.inner.drive.hit_answers.borrow_mut().clear();
         self.request_repaint();
     }
 
     pub fn hit_query(&self) -> Option<Pos2> {
-        self.inner.hit_query.get()
+        self.inner.drive.hit_query.get()
     }
 
     pub fn answer_hit(&self, answer: String) {
-        self.inner.hit_answers.borrow_mut().push(answer);
+        self.inner.drive.hit_answers.borrow_mut().push(answer);
     }
 
     pub fn action_ran(&self, id: &str) {
         self.inner
+            .drive
             .action_requests
             .borrow_mut()
             .retain(|(_, requested)| requested != id);
     }
 
     pub fn keep_accessibility(&self, keep: bool) {
-        let mut kept = self.inner.kept.borrow_mut();
+        let mut kept = self.inner.accessibility.kept.borrow_mut();
         if keep != kept.is_some() {
             *kept = keep.then(Kept::default);
             drop(kept);
@@ -602,13 +570,13 @@ impl Context {
     }
 
     pub fn set_accessibility_viewport(&self, viewport: Vec2) {
-        if let Some(kept) = &mut *self.inner.kept.borrow_mut() {
+        if let Some(kept) = &mut *self.inner.accessibility.kept.borrow_mut() {
             kept.viewport = Some(viewport);
         }
     }
 
     pub fn kept_accessibility(&self) -> Option<Ref<'_, AccessibilityDump>> {
-        Ref::filter_map(self.inner.kept.borrow(), |kept| {
+        Ref::filter_map(self.inner.accessibility.kept.borrow(), |kept| {
             kept.as_ref().map(|kept| &kept.dump)
         })
         .ok()
@@ -700,11 +668,11 @@ impl Context {
         self.inner.windows.keyboard_window.set(WindowId::MAIN);
         self.inner.windows.close_requested.set(false);
         self.inner.windows.raise_requested.set(false);
-        self.inner.accessibility.borrow_mut().clear();
-        self.inner.actions.borrow_mut().clear();
-        self.inner.overflows.borrow_mut().clear();
-        let published = std::mem::take(&mut *self.inner.accessibility_published.borrow_mut());
-        *self.inner.accessibility_known.borrow_mut() = published;
+        self.inner.accessibility.fragments.borrow_mut().clear();
+        self.inner.drive.actions.borrow_mut().clear();
+        self.inner.drive.overflows.borrow_mut().clear();
+        let published = std::mem::take(&mut *self.inner.accessibility.published.borrow_mut());
+        *self.inner.accessibility.known.borrow_mut() = published;
         ::beui_reactive::flush();
     }
 
@@ -787,8 +755,8 @@ impl Context {
                 watcher(clip);
             }
         }
-        let accessibility = std::mem::take(&mut *self.inner.accessibility.borrow_mut());
-        let dump = match &mut *self.inner.kept.borrow_mut() {
+        let accessibility = std::mem::take(&mut *self.inner.accessibility.fragments.borrow_mut());
+        let dump = match &mut *self.inner.accessibility.kept.borrow_mut() {
             Some(kept) => {
                 let window = self.inner.windows.window.borrow();
                 kept.dump.update(accessibility::tree_update(
@@ -844,7 +812,7 @@ impl Context {
                 pixels_per_point: window_scale,
             });
         }
-        let window_overflows = std::mem::take(&mut *self.inner.overflows.borrow_mut());
+        let window_overflows = std::mem::take(&mut *self.inner.drive.overflows.borrow_mut());
         FrameOutput {
             windows,
             escaped: std::mem::take(&mut *self.inner.windows.escaped.borrow_mut()),
@@ -864,7 +832,7 @@ impl Context {
             repaint: self.inner.repaint.get(),
             accessibility,
             actions: {
-                let published = std::mem::take(&mut *self.inner.actions.borrow_mut());
+                let published = std::mem::take(&mut *self.inner.drive.actions.borrow_mut());
                 match self.automated() {
                     true => self
                         .every_document_action()
@@ -874,20 +842,22 @@ impl Context {
                     false => published,
                 }
             },
-            unran_actions: std::mem::take(&mut *self.inner.action_requests.borrow_mut())
+            unran_actions: std::mem::take(&mut *self.inner.drive.action_requests.borrow_mut())
                 .into_iter()
                 .map(|(_, id)| id)
                 .collect(),
             hits: self
                 .inner
+                .drive
                 .hit_query
                 .take()
-                .map(|_| std::mem::take(&mut *self.inner.hit_answers.borrow_mut())),
+                .map(|_| std::mem::take(&mut *self.inner.drive.hit_answers.borrow_mut())),
             comps: self
                 .inner
+                .drive
                 .comps_query
                 .take()
-                .map(|_| std::mem::take(&mut *self.inner.comps_answers.borrow_mut())),
+                .map(|_| std::mem::take(&mut *self.inner.drive.comps_answers.borrow_mut())),
             overflows: window_overflows
                 .iter()
                 .map(|(_, found)| found.clone())
@@ -1871,23 +1841,24 @@ impl Context {
     pub fn publish_accessibility(&self, document: u32, fragment: Fragment) {
         let first = self
             .inner
-            .accessibility_published
+            .accessibility
+            .published
             .borrow_mut()
             .insert(document);
         debug_assert!(
             first,
             "document {document} is published twice in one frame: a document is one fragment of the window's tree"
         );
-        self.inner.accessibility.borrow_mut().push(fragment);
+        self.inner.accessibility.fragments.borrow_mut().push(fragment);
     }
 
     pub fn accessibility_action(&self, request: ActionRequest) {
-        self.inner.accessibility_actions.borrow_mut().push(request);
+        self.inner.accessibility.actions.borrow_mut().push(request);
         self.request_repaint();
     }
 
     pub fn take_accessibility_actions(&self, document_id: u32) -> Vec<ActionRequest> {
-        let mut actions = self.inner.accessibility_actions.borrow_mut();
+        let mut actions = self.inner.accessibility.actions.borrow_mut();
         let all = std::mem::take(&mut *actions);
         let (matched, remaining) = all.into_iter().partition(|request| {
             crate::accessibility::document_of(request.target_node) == document_id as u64
@@ -2003,7 +1974,7 @@ impl Context {
         let layers = self.inner.layers.borrow().len();
         let damage = self.inner.damage.borrow().len();
         let moves = self.inner.moves.borrow().len();
-        let fragments = self.inner.accessibility.borrow().len();
+        let fragments = self.inner.accessibility.fragments.borrow().len();
         let ime = self.inner.windows.window.borrow_mut().requests.ime.take();
         let result = self.grouping(layers, content);
         self.unmove(moves);
@@ -2033,6 +2004,7 @@ impl Context {
         for fragment in self
             .inner
             .accessibility
+            .fragments
             .borrow_mut()
             .iter_mut()
             .skip(fragments)
