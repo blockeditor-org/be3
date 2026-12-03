@@ -17,16 +17,11 @@ pub struct Handlers {
     pub on_key: Callback<KeyPress, bool>,
     pub on_text: Callback<String>,
     pub on_ime: Callback<ImeEvent>,
-    pub on_click: Callback<()>,
-    pub on_click_at: Callback<PointerPress>,
     pub on_hover_change: Callback<bool>,
     pub on_hover_move: Callback<PointerPress>,
     pub on_pointed_change: Callback<bool>,
     pub on_active_change: Callback<bool>,
     pub on_cancel: Callback<()>,
-    pub on_middle_click: Callback<()>,
-    pub on_press: Callback<PointerPress>,
-    pub on_secondary_press: Callback<PointerPress>,
     pub on_long_press_drag: Callback<PointerPress>,
     pub on_drag: Callback<PointerPress>,
     pub on_pointer: Callback<PointerInput, bool>,
@@ -575,10 +570,6 @@ mod web {
                     }
                     let _ = js_sys::Reflect::set(event, &CAPTURED.into(), &true.into());
                 }
-                if !self.handlers.on_click.is_empty() || !self.handlers.on_click_at.is_empty() {
-                    let _ = js_sys::Reflect::set(event, &CLICKED.into(), &true.into());
-                }
-
                 self.watch_release(element, event.pointer_id());
                 if self.uncaptured.get().is_some() {
                     self.watch_uncaptured(element);
@@ -603,7 +594,6 @@ mod web {
                 ) {
                     let _ = js_sys::Reflect::set(event, &CLICKED.into(), &true.into());
                 }
-                self.handlers.on_press.call(at.clone());
                 if self.switches.repeat_drag.get()
                     && let Some(timer) = self.repeating.get()
                 {
@@ -1258,12 +1248,6 @@ mod web {
                 if !held.hits(&element, event) {
                     return;
                 }
-                let clicks =
-                    !held.handlers.on_click.is_empty() || !held.handlers.on_click_at.is_empty();
-                held.handlers.on_click.call(());
-                if !held.handlers.on_click_at.is_empty() {
-                    held.handlers.on_click_at.call(press(&element, event));
-                }
                 // The browser's click is the release its owner hears: one it makes for a
                 // screen reader comes with no press before it, and is over the node.
                 let owned = held.own(
@@ -1273,7 +1257,7 @@ mod web {
                     PointerStage::Up,
                     Some(true),
                 );
-                if clicks || owned {
+                if owned {
                     event.stop_propagation();
                 }
                 beui_reactive::flush();
@@ -1288,10 +1272,6 @@ mod web {
                 else {
                     return;
                 };
-                if event.button() == 1 && !held.handlers.on_middle_click.is_empty() {
-                    held.handlers.on_middle_click.call(());
-                    handled(event, true);
-                }
                 if event.button() == 1 && held.switches.presses.get().middle {
                     held.own(
                         &element,
@@ -1323,13 +1303,10 @@ mod web {
                     return;
                 }
                 let secondary = held.switches.presses.get().secondary;
-                if held.handlers.on_secondary_press.is_empty() && !secondary {
+                if !secondary {
                     return;
                 }
                 if !crate::keys::from_menu_key(event) {
-                    held.handlers
-                        .on_secondary_press
-                        .call(press(&element, event));
                     held.own(
                         &element,
                         event,

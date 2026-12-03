@@ -511,13 +511,7 @@ fn described(doc: &Document, rects: &Rects, id: NodeId, scale: f32) -> String {
 
 fn handlers(node: &InteractiveNode) -> Vec<&'static str> {
     [
-        (
-            "press",
-            node.presses.primary
-                || !node.on_click.is_empty()
-                || !node.on_click_at.is_empty()
-                || !node.on_press.is_empty(),
-        ),
+        ("press", node.presses.primary),
         ("secondary press", node.takes_secondary()),
         ("middle click", node.takes_middle()),
         ("drag", !node.on_drag.is_empty()),
