@@ -503,7 +503,11 @@ impl Context {
     }
 
     pub fn request_action(&self, id: String) {
-        self.inner.drive.action_requests.borrow_mut().push((None, id));
+        self.inner
+            .drive
+            .action_requests
+            .borrow_mut()
+            .push((None, id));
         self.request_repaint();
     }
 
@@ -535,7 +539,11 @@ impl Context {
     }
 
     pub fn report_overflows(&self, found: &[(WindowId, String)]) {
-        self.inner.drive.overflows.borrow_mut().extend_from_slice(found);
+        self.inner
+            .drive
+            .overflows
+            .borrow_mut()
+            .extend_from_slice(found);
     }
 
     pub fn request_hit(&self, pos: Pos2) {
@@ -1849,7 +1857,11 @@ impl Context {
             first,
             "document {document} is published twice in one frame: a document is one fragment of the window's tree"
         );
-        self.inner.accessibility.fragments.borrow_mut().push(fragment);
+        self.inner
+            .accessibility
+            .fragments
+            .borrow_mut()
+            .push(fragment);
     }
 
     pub fn accessibility_action(&self, request: ActionRequest) {
