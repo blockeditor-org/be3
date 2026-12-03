@@ -757,9 +757,10 @@ impl beui::native::Program for RootShell {
         }
         let was_hurried = std::mem::replace(&mut self.hurried, context.hurried());
         if self.hurried {
-            be_host_stack::seal_owed();
-            // Told as a hurried stretch begins, not each frame of it, which would leave the root
-            // something to hear every frame.
+            be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Hurried);
+            // The host's own stack seals in every hurried frame; the root, and through it the
+            // stack's instance, is told once as a hurried stretch begins, since telling it each
+            // frame would leave it something to hear every frame, so it never settles.
             if !was_hurried {
                 self.tell_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
             }
@@ -953,13 +954,13 @@ impl beui::native::Program for RootShell {
         use be_wasm_root_api::Lifecycle;
         match change {
             beui::native::Lifecycle::Background => {
-                be_host_stack::backgrounded();
+                be_host_stack::lifecycle(Lifecycle::Background);
                 self.tell_lifecycle(Lifecycle::Background);
             }
             beui::native::Lifecycle::Foreground
             | beui::native::Lifecycle::Focused
             | beui::native::Lifecycle::NetworkChanged => {
-                be_host_stack::retry_now();
+                be_host_stack::lifecycle(Lifecycle::Foreground);
                 self.tell_lifecycle(Lifecycle::Foreground);
             }
         }

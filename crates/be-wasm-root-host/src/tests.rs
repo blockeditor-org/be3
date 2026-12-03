@@ -30,6 +30,7 @@ mod an_app_its_host_stops_stops_toward_the_root_which_draws_on;
 mod escape_closes_a_dialog_that_has_the_focus;
 mod input_reaches_the_child_under_it_by_the_layers_drawn_last;
 mod input_reaches_the_root_with_the_time_it_was_sampled;
+mod the_apps_lifecycle_is_queued_once_a_change_and_bounded;
 mod typing_through_the_input_method_reaches_a_dialogs_field_and_the_clipboard_is_the_hosts;
 
 const ROOT: &[u8] = include_bytes!(env!("ROOT_GUEST_WASM"));

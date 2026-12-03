@@ -94,17 +94,18 @@ impl InstanceCore {
             return;
         }
         state.load_organizations_if_needed();
-        if let Some(config) = state.stack_config(DATA.into()) {
-            state.publish_open();
-            be_host_stack::start(config);
-        }
         let changes = self.changes.take();
         state.root_settings.heard(&changes);
-        // What its editors watch of the account, polled and published as be-host's frame does.
+        // What its editors watch of the account, polled and published as be-host's frame does,
+        // before the stack starts, which reads what its settings keep offline.
         state.serve_open(&changes);
         // An organization a share link opened: what the one before held goes first.
         if !state.events.is_empty() {
             return;
+        }
+        if let Some(config) = state.stack_config(DATA.into()) {
+            state.publish_open();
+            be_host_stack::start(config);
         }
         // The session it shows, once the stack lists its block; none while the person chooses
         // another.
@@ -135,10 +136,9 @@ impl InstanceCore {
                 }
                 // The root opens it, through its host's `open-page`.
                 StackEvent::SignInPage(page) => self.pages.push(page),
-                // The block stack of the organization open before stops: `run` starts the next
-                // one's.
-                // What the one before published for its editors goes with it, as be-host's own
-                // frame forgets it.
+                // The block stack of the organization open before stops, and what it published
+                // for its editors goes with it, as be-host's own frame forgets it: `run` starts
+                // the next one's.
                 StackEvent::OrganizationOpened | StackEvent::AccountSwitched => {
                     if self.running {
                         be_host_stack::stop();

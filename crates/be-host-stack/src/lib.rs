@@ -1966,6 +1966,39 @@ pub fn seal_owed() {
     }
 }
 
+/// What happened to the app the stack runs in, as its platform said (be-host's frame, or the
+/// stack's instance as its root relays it): gone to the background flushes (`backgrounded`), back
+/// in the foreground or on a changed network reconnects now (`retry_now`), and a hurried frame
+/// seals what is owed (`seal_owed`). Each is counted (`lifecycle_heard`).
+pub fn lifecycle(change: be_wasm_stack_api::Lifecycle) {
+    use be_wasm_stack_api::Lifecycle;
+    let slot = match change {
+        Lifecycle::Background => {
+            backgrounded();
+            0
+        }
+        Lifecycle::Foreground => {
+            retry_now();
+            1
+        }
+        Lifecycle::Hurried => {
+            seal_owed();
+            2
+        }
+    };
+    LIFECYCLE_HEARD[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How often the stack heard each change of the app's (`lifecycle`): gone to the background,
+/// back in the foreground, a hurried frame.
+pub fn lifecycle_heard() -> [u64; 3] {
+    LIFECYCLE_HEARD.each_ref().map(|heard| heard.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+static LIFECYCLE_HEARD: [std::sync::atomic::AtomicU64; 3] = [const {
+    std::sync::atomic::AtomicU64::new(0)
+}; 3];
+
 /// Flushes without waiting, and deliberately keeps the flush's late settle (unlike
 /// `seal_owed`): edits made before the app is really suspended are sealed with it too.
 pub fn backgrounded() {

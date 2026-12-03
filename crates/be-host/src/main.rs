@@ -453,7 +453,7 @@ impl beui::native::Program for Shell {
         frame::begin(context);
         self.hurried = context.hurried();
         if self.hurried {
-            be_host_stack::seal_owed();
+            be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Hurried);
         }
         if context.input(|input| {
             input
@@ -461,7 +461,7 @@ impl beui::native::Program for Shell {
                 .iter()
                 .any(|event| matches!(event, beui::Event::Focus(true)))
         }) {
-            be_host_stack::retry_now();
+            be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Foreground);
             self.core.stack.retry_organizations();
         }
         Host::before(context, rect, &mut self.document);
@@ -578,12 +578,12 @@ impl beui::native::Program for Shell {
     }
 
     fn lifecycle(&mut self, change: beui::native::Lifecycle) {
-        match change {
-            beui::native::Lifecycle::Background => be_host_stack::backgrounded(),
+        be_host_stack::lifecycle(match change {
+            beui::native::Lifecycle::Background => be_wasm_root_api::Lifecycle::Background,
             beui::native::Lifecycle::Foreground
             | beui::native::Lifecycle::Focused
-            | beui::native::Lifecycle::NetworkChanged => be_host_stack::retry_now(),
-        }
+            | beui::native::Lifecycle::NetworkChanged => be_wasm_root_api::Lifecycle::Foreground,
+        });
     }
 
     fn exiting(&mut self) {
@@ -2921,11 +2921,12 @@ impl HostCore {
         self.input.heard(&changes);
         self.display.heard(&changes);
         self.sync_local_settings();
-        self.programs.frame();
-        self.sync_be_stack();
+        // Before the stack starts, which reads what the settings keep offline it publishes.
         self.stack.serve_open(&changes);
         // What it asked of the host in that (an organization a share link opened).
         self.hear_stack();
+        self.programs.frame();
+        self.sync_be_stack();
         #[cfg(any(target_arch = "wasm32", target_os = "android"))]
         {
             self.open_pressed_notifications(&changes);

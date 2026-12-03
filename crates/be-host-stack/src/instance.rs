@@ -870,11 +870,7 @@ impl stack::Guest for Stack {
     }
 
     fn lifecycle(&self, change: Lifecycle) -> LocalFuture<()> {
-        match change {
-            Lifecycle::Background => crate::backgrounded(),
-            Lifecycle::Foreground => crate::retry_now(),
-            Lifecycle::Hurried => crate::seal_owed(),
-        }
+        crate::lifecycle(change);
         Box::pin(async {})
     }
 
