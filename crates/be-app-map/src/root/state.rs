@@ -54,7 +54,6 @@ struct MapInner {
     uses: Cell<u64>,
     waker: RefCell<Waker>,
     dragged: Cell<Option<(Uuid, Vec2)>>,
-    pending_file_drop: Cell<Option<MapCoordinate>>,
     view_center: Cell<MapCoordinate>,
 }
 
@@ -121,7 +120,6 @@ impl MapState {
                 uses: Cell::new(0),
                 waker: RefCell::new(Waker::default()),
                 dragged: Cell::new(None),
-                pending_file_drop: Cell::new(None),
                 view_center: Cell::new(MapRegion::WORLD.center()),
             }),
         }
@@ -481,21 +479,12 @@ impl MapState {
     }
 
     fn take_files(&self, drop: Option<FileDrop>) {
-        let inner = self.inner.value();
-        let Some(drop) = drop else {
-            inner.pending_file_drop.set(None);
+        // Files land where they are dropped, which the drop says itself: where they were last
+        // dragged over may be elsewhere, as a drag can end without moving over the map.
+        let Some(drop) = drop.filter(|drop| drop.dropped) else {
             return;
         };
-        let view = self.view();
-        let at = |position: Pos2| view.coordinate(self.unscreen(position));
-        if !drop.dropped {
-            inner.pending_file_drop.set(Some(at(drop.position)));
-            return;
-        }
-        let base = inner
-            .pending_file_drop
-            .take()
-            .unwrap_or_else(|| at(drop.position));
+        let base = self.view().coordinate(self.unscreen(drop.position));
         let visible = self.visible_region.get_untracked();
         let step = (visible.east - visible.west) * 0.03;
         for (index, file) in drop.files.into_iter().enumerate() {

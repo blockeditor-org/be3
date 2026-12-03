@@ -918,6 +918,28 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.tell(vec![EditorEvent::Drag(Some(drag))]);
     }
 
+    /// Drags `files`, each a name and its bytes, over the editor as the host does with files
+    /// dragged in from outside its window.
+    pub fn drag_files(&mut self, position: Pos2, files: &[(&str, &[u8])], dropped: bool) {
+        let files = be_sdk_api::clipboard::Files {
+            files: files
+                .iter()
+                .map(|(name, data)| be_sdk_api::clipboard::ClipFile {
+                    name: (*name).to_owned(),
+                    data: data.to_vec(),
+                })
+                .collect(),
+        };
+        let drag = be_sdk_api::shell_types::DragOver {
+            view: self.view().id,
+            pos: position,
+            items: vec![be_sdk_api::clipboard::ClipFormat::encode(&files)],
+            action: be_sdk_api::DropAction::Copy,
+            dropped,
+        };
+        self.tell(vec![EditorEvent::Drag(Some(drag))]);
+    }
+
     /// Lays the view out as if its points sat at `origin` in the host, unscaled, so what it
     /// anchors reaches the host there.
     pub fn at_host_origin(mut self, origin: Pos2) -> Self {

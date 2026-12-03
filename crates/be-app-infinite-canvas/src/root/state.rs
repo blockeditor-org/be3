@@ -527,7 +527,6 @@ struct CanvasCells {
     rendering: RefCell<Vec<(std::rc::Rc<Cell<bool>>, beui::reactive::Scope)>>,
     pasting: Signal<Option<Pasting>>,
     pending_image_center: Cell<Option<CanvasPoint>>,
-    pending_file_drop: Cell<Option<CanvasPoint>>,
     context_position: Cell<Option<CanvasPoint>>,
     pointer_down: Cell<bool>,
     touch: Cell<bool>,
@@ -704,7 +703,6 @@ impl CanvasState {
             rendering: RefCell::new(Vec::new()),
             pasting: create_signal(None),
             pending_image_center: Cell::new(None),
-            pending_file_drop: Cell::new(None),
             context_position: Cell::new(None),
             pointer_down: Cell::new(false),
             touch: Cell::new(false),
@@ -3517,18 +3515,14 @@ impl CanvasState {
         if self.focused_editor.get_untracked().is_some() {
             return;
         }
-        let Some(drop) = drop else {
-            self.cells.value().pending_file_drop.set(None);
+        // Files land where they are dropped, which the drop says itself: where they were last
+        // dragged over may be elsewhere, as a drag can end without moving over the canvas.
+        let Some(drop) = drop.filter(|drop| drop.dropped) else {
             return;
         };
-        let Some(at) = self.world_at(drop.position) else {
+        let Some(base) = self.world_at(drop.position) else {
             return;
         };
-        if !drop.dropped {
-            self.cells.value().pending_file_drop.set(Some(at));
-            return;
-        }
-        let base = self.cells.value().pending_file_drop.take().unwrap_or(at);
         self.add_imported_images(
             drop.files
                 .into_iter()
