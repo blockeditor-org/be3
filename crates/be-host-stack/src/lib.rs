@@ -2201,8 +2201,9 @@ pub fn finish_commands(limit: std::time::Duration) -> bool {
 /// only as updates are taken, and a served command's answer makes none of the progress
 /// `wait_until` waits on. What this take took may need the caller's own pass to act on (a graph
 /// change wakes the host, and posts no letter), so it returns for that pass rather than waiting
-/// for an update past one it holds already, which may never come. Panics after `WAIT_LIMIT`
-/// without an update, naming `what`.
+/// for an update past one it holds already, which may never come. What another take on another
+/// thread took first (a frame's, `take_updates_in_frame`) it does not hear of: then it still
+/// waits for a later update. Panics after `WAIT_LIMIT` without an update, naming `what`.
 #[cfg(not(target_arch = "wasm32"))]
 #[track_caller]
 pub fn take_updates_or_wait(what: &str, done: impl Fn() -> bool) {
