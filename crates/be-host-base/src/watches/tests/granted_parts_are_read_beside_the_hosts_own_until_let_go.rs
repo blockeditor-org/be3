@@ -18,7 +18,8 @@ fn power(action: PowerAction) -> Started {
 /// What an instance granted the platform's interfaces watches and calls (a `GrantedPart`) is
 /// read beside the host's own: its open watches, how often it opened each, its calls (at most
 /// `MAX_GRANTED_CALLS` of a method), and a change published wakes it while it holds that watch
-/// open. Once its interface lets it go, it is forgotten.
+/// open. Once its interface lets it go, it is forgotten. What it reads is what the thread that
+/// made it publishes, so tests on other threads neither see it nor reach it.
 #[test]
 fn granted_parts_are_read_beside_the_hosts_own_until_let_go() {
     let part = granted_part();
@@ -41,7 +42,7 @@ fn granted_parts_are_read_beside_the_hosts_own_until_let_go() {
     publish_encoded(be_sdk_api::PowerWatch::OPEN, vec![1, 2, 3]);
     assert_eq!(woken.load(Ordering::Relaxed), 1, "the change asks it for a step");
     assert_eq!(
-        value(be_sdk_api::PowerWatch::OPEN).as_deref(),
+        part.lock().unwrap().value(be_sdk_api::PowerWatch::OPEN).as_deref(),
         Some(&vec![1, 2, 3]),
         "readable from its thread"
     );
@@ -49,9 +50,9 @@ fn granted_parts_are_read_beside_the_hosts_own_until_let_go() {
     assert_eq!(woken.load(Ordering::Relaxed), 1, "the same value again changes nothing");
 
     for _ in 0..MAX_GRANTED_CALLS {
-        assert!(part.lock().unwrap().call(power(PowerAction::Lock)));
+        assert!(call_granted(&part, power(PowerAction::Lock)));
     }
-    assert!(!part.lock().unwrap().call(power(PowerAction::Lock)), "bounded by method");
+    assert!(!call_granted(&part, power(PowerAction::Lock)), "bounded by method");
     assert_eq!(take_calls(requested::power).len(), MAX_GRANTED_CALLS);
     assert!(take_calls(requested::power).is_empty(), "taken once");
 

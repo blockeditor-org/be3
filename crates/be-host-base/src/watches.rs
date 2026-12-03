@@ -2,6 +2,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError, Weak},
+    thread::ThreadId,
 };
 
 use be_sdk_api::{
@@ -22,26 +23,31 @@ thread_local! {
     static FORWARDED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// What is published, by watch, and how many changes were (`revision`): read from any thread,
-/// as an instance granted the platform's interfaces answers its watches on its own (`Granted`).
+/// What is published, by watch, and how many changes were (`revision`), of the thread that
+/// publishes it (the host's): readable from any thread, as an instance granted the platform's
+/// interfaces answers its watches on its own (`GrantedPart::value`). Kept by publishing thread,
+/// so tests that each publish on their own thread never see each other's.
 #[derive(Default)]
 struct Store {
     values: HashMap<MethodId, Arc<Vec<u8>>>,
     revision: u64,
 }
 
-static STORE: Mutex<Option<Store>> = Mutex::new(None);
+static STORES: Mutex<Option<HashMap<ThreadId, Store>>> = Mutex::new(None);
 
-fn with_store<R>(act: impl FnOnce(&mut Store) -> R) -> R {
-    act(STORE
+/// `act` on the store of `scope`, the thread that publishes it.
+fn with_store_of<R>(scope: ThreadId, act: impl FnOnce(&mut Store) -> R) -> R {
+    act(STORES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .get_or_insert_with(Store::default))
+        .get_or_insert_with(HashMap::new)
+        .entry(scope)
+        .or_default())
 }
 
-/// The value published on the watch `open`, if any, from any thread.
-pub fn value(open: MethodId) -> Option<Arc<Vec<u8>>> {
-    with_store(|store| store.values.get(&open).cloned())
+/// `act` on this thread's store.
+fn with_store<R>(act: impl FnOnce(&mut Store) -> R) -> R {
+    with_store_of(std::thread::current().id(), act)
 }
 
 /// How many changes were published so far: what an editor served outside the host's runtimes
@@ -291,8 +297,9 @@ pub const MAX_GRANTED_CALLS: usize = 64;
 /// thread (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): `watched`,
 /// `openings` and `take_calls` read it beside the `WatchHost`'s, and a change published asks
 /// it for a step (`wake`) while it holds that watch open.
-#[derive(Default)]
 pub struct GrantedPart {
+    /// The thread that publishes what it watches, which made it (`granted_part`).
+    scope: ThreadId,
     /// The watches it holds open, each with how many of its watches hold it.
     opens: HashMap<MethodId, usize>,
     openings: HashMap<MethodId, u64>,
@@ -301,6 +308,12 @@ pub struct GrantedPart {
 }
 
 impl GrantedPart {
+    /// The value published on the watch `open`, if any, by the thread that made the part: read
+    /// from the instance's own thread.
+    pub fn value(&self, open: MethodId) -> Option<Arc<Vec<u8>>> {
+        with_store_of(self.scope, |store| store.values.get(&open).cloned())
+    }
+
     /// Asks for a step of its instance (`wake`) whenever a watch it holds open changes.
     pub fn wake_with(&mut self, wake: Arc<dyn Fn() + Send + Sync>) {
         self.wake = Some(wake);
@@ -323,14 +336,14 @@ impl GrantedPart {
     }
 
     /// Closes every watch of `open`, as one it may no longer hold (a shell-only watch once it is
-    /// not the shell's).
+    /// not the shell's). Its `openings` stay counted: they were opened.
     pub fn close_all(&mut self, open: MethodId) {
         self.opens.remove(&open);
     }
 
-    /// Queues `started` for the platform to take (`take_calls`), and wakes the host for it.
-    /// False, and not queued, once `MAX_GRANTED_CALLS` of its method wait.
-    pub fn call(&mut self, started: Started) -> bool {
+    /// Queues `started` for the platform to take (`take_calls`). False, and not queued, once
+    /// `MAX_GRANTED_CALLS` of its method wait. `call_granted` queues and wakes the host.
+    fn call(&mut self, started: Started) -> bool {
         let waiting = self
             .calls
             .iter()
@@ -340,7 +353,6 @@ impl GrantedPart {
             return false;
         }
         self.calls.push(started);
-        crate::host::wake();
         true
     }
 
@@ -357,7 +369,13 @@ static GRANTED: Mutex<Vec<Weak<Mutex<GrantedPart>>>> = Mutex::new(Vec::new());
 /// A granted part of its own for an instance's interface, which the host reads until the
 /// interface lets it go.
 pub fn granted_part() -> Arc<Mutex<GrantedPart>> {
-    let part = Arc::new(Mutex::new(GrantedPart::default()));
+    let part = Arc::new(Mutex::new(GrantedPart {
+        scope: std::thread::current().id(),
+        opens: HashMap::new(),
+        openings: HashMap::new(),
+        calls: Vec::new(),
+        wake: None,
+    }));
     GRANTED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -365,8 +383,24 @@ pub fn granted_part() -> Arc<Mutex<GrantedPart>> {
     part
 }
 
-/// `read` of each granted part still held, forgetting those let go.
+/// Queues `started` on `part` for the platform to take (`take_calls`), then wakes the host for
+/// it, once the part's lock is let go (a waker may take the calls). False, and not queued, once
+/// `MAX_GRANTED_CALLS` of its method wait.
+pub fn call_granted(part: &Mutex<GrantedPart>, started: Started) -> bool {
+    let queued = part
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .call(started);
+    if queued {
+        crate::host::wake();
+    }
+    queued
+}
+
+/// `read` of each granted part still held that this thread made (whose published values it
+/// watches), forgetting those let go.
 fn with_granted<R>(mut read: impl FnMut(&mut GrantedPart) -> R) -> Vec<R> {
+    let scope = std::thread::current().id();
     let parts: Vec<Arc<Mutex<GrantedPart>>> = {
         let mut granted = GRANTED.lock().unwrap_or_else(PoisonError::into_inner);
         granted.retain(|part| part.strong_count() > 0);
@@ -374,7 +408,10 @@ fn with_granted<R>(mut read: impl FnMut(&mut GrantedPart) -> R) -> Vec<R> {
     };
     parts
         .iter()
-        .map(|part| read(&mut part.lock().unwrap_or_else(PoisonError::into_inner)))
+        .filter_map(|part| {
+            let mut part = part.lock().unwrap_or_else(PoisonError::into_inner);
+            (part.scope == scope).then(|| read(&mut part))
+        })
         .collect()
 }
 
