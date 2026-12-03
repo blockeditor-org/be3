@@ -18,8 +18,8 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
   file is over about 1000 lines.
 - Development tools leave the core for the `beui-devtools` crate, which the core reaches only
   through hooks: the paint verifier (`paint/verify.rs`) and the inspector's change and damage
-  flashes (`flash.rs`), and later the accessibility dump (`program/accessibility_dump.rs`),
-  whose types `FrameOutput` carries today. What stays: `drawn_cursor.rs` and
+  flashes (`flash.rs`). The accessibility dump (`program/accessibility_dump.rs`) stays (step
+  13). What stays besides: `drawn_cursor.rs` and
   `touch_cursor.rs` draw the cursor icons the DRM and web platforms show; `fade.rs` is
   ordinary drawing; `ScreenSimulation` is state `Context` holds, set by the inspector; the
   software keyboard host is already a trait.
@@ -65,8 +65,12 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 12. Done: the paint verifier and the change and damage flashes are `beui-devtools`'
     `PaintVerifier` and `Flashes`, reached through `beui_core::paint_tools`' hooks
     (`install_paint_tools`, `Document::set_paint_flashes`).
-13. The accessibility dump leaves for `beui-devtools`: `FrameOutput` stops carrying `Rendered` and
-    `TestIds`.
+13. Declined for now: the accessibility dump stays in the core and in `FrameOutput`. It is not
+    a test tool: drive (beui-layer-drive) and the headless platform find and click test ids
+    through it, so product builds compute it anyway, and carrying it in `FrameOutput` keeps it
+    consistent with the frame that painted it; a separate query could read a tree a frame
+    older or newer. Moving it would edit about 158 call sites in 10 to 15 crates for a
+    thinner `FrameOutput`.
 14. Done: `KeepAlive` was beui-tree's already, and the virtual lists' maths is shared in
     `beui_types::rows`; each core keeps its own walk.
 15. An `ActionsHost` trait in the `Backend` contract (beui-view's `contract.rs`) gives the action
