@@ -116,6 +116,8 @@ impl Apps for Embedding {
         let app = Embedded::spawn_app(
             editor.app.clone(),
             editor.module.clone(),
+            // A headless editor (a host component, an artifact's exporter) reaches no platform.
+            Vec::new(),
             // It draws nothing.
             SurfaceSpec {
                 format: SurfaceFormat::Rgba8Unorm,

@@ -69,6 +69,28 @@ write_package_value("be3.cargo", {
             "test_deps": [],
             "test_features": [],
         },
+        "wasi": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
+                "//crates/be-wasm-ops:be-wasm-ops",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
+        "wasi-guest": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
+                "//crates/be-wasm-ops:be-wasm-ops",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "wasm32-bindgen": {
             "binaries": {},
             "deps": [

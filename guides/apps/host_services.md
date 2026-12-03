@@ -322,44 +322,30 @@ preview's editor makes none; and each editor queues at most `MAX_CALLS` of a
 method. Nothing gates by which app may call power, Wi-Fi or the rest beyond its
 manifest's extensions.
 
-Editors a host serves outside its runtimes reach the same calls and watches
-through be-host-base's relayed part (`watches::relay_calls`, `relay_watching`,
-by `Relayed` source), which `watched`, `openings` and `take_calls` read beside
-the runtimes': be-host relays what the editors it serves for a root
-(`Forwarded`) call and watch, each frame (`forwarded::gather_published`). The
-block stack's instance serves its editors in another process, so its root
-carries the published interfaces across (be-sdk-root's
-`stack::relay_published`): the host's offer and values (`be3:root`'s
-`published`) to the instance (`be3:stack`'s `publish`, which offers its editors
-what the host offers, `published::serve_offer`), and its editors' calls and
-open watches (`published-calls`, `published-watching`) back to the host
-(`call-published`, `published-watching`). A relayed call names the root's
-instance its editor runs in and whether its editor is the shell. The host works
-out the app itself, from the instance it spawned (`Root::app_of`), refusing one
-it runs no app in, and admits the call as it would that app's own editor's
-(`published::admit_relayed`, `admits`: the extension granted, the interface
-offered, the shell's calls the shell's) before the platform takes it. Which
-root instance a call comes from and whether its editor is the shell are the
-stack's word, which the root relays: the instance is checked against those of
-the root the host runs now, and which editor is the shell only the stack knows,
-so that it vouches for, trusted as
-the root is (both are the host's own: the root holds the clipboard and the lock
-screen's password), and bounded by what the host can check itself: it takes
-the stack's word only for an app declaring an editor a session opens in
-(`published::can_be_shell`, `be_block::SESSION_EDITORS`), refusing a shell's
-call from any other. The same rule holds for every request an editor of the
-instance makes of the host through the root: the root's instance names the
-app, never the stack or the root. What the instance relayed is its root's
-(`published::InstanceRelay`): the calls come only from the root the host runs
-now, whose instances alone `app_of` knows, and a root that stops or is replaced
-takes its instance's calls, watches and openings with it, the next shown what is
-published afresh. Each side bounds the calls waiting (`MAX_RELAYED_CALLS`,
-beside each editor's `MAX_CALLS`). The
-watches the stack publishes itself (be-host-base's `watches::STACK_OWNED`:
-contacts, role, link base, storage, mutes) are not relayed: the instance
-publishes its own. They are published only through `watches::publish_stack`,
-and `publish` refuses them. The device's push state (`PushDeviceWatch`) is the
-host's, which only it publishes.
+An app the root spawns reaches the extension's watches and calls through a
+grant (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): the
+root asks `be3:sandbox` for `grant.extension` for each extension its manifest
+names (`editor-of`'s `EditorApp::extensions`), and the host checks the manifest
+itself and that it offers something of it (be-host-blocks'
+`platform_grant::grant`) before the instance starts, refusing the spawn
+otherwise. Its `PlatformInterface` then answers the instance's published calls
+and watch opens at the instance's end of its channel, on its thread: it sets
+each open watch from what the host publishes (be-host-base's `watches`, kept
+by the thread that publishes it and read through the instance's
+`GrantedPart`), and queues each call for the platform's parts
+(`watches::call_granted`, at most `MAX_GRANTED_CALLS` of a method), which
+`watched`, `openings` and `take_calls` read beside the runtimes'. Neither the
+root nor the block stack's instance, whichever serves the editor, sees these
+frames. The grant is the instance's, not an editor's: a preview's editor in an
+instance granted the extension makes its calls too. The shell's watches and
+calls are refused to every instance but the shell's.
+
+The watches the stack publishes itself (be-host-base's `watches::STACK_OWNED`:
+contacts, role, link base, storage, mutes) are no grant's: whichever process
+serves the editor answers them, and reads what the editors it serves for a root
+watch and call of them (`forwarded::ServedWatching`). They are published only
+through `watches::publish_stack`, and `publish` refuses them. The device's push
+state (`PushDeviceWatch`) is the host's, which only it publishes.
 
 ## Platform services through the root
 

@@ -5,6 +5,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, HashSet},
     rc::Rc,
+    sync::Arc,
 };
 
 use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPicture};
@@ -237,10 +238,28 @@ pub(super) fn start(app: &str, setup: &beui::native::Setup) -> Result<Root, Stri
         gpu.device.clone(),
         gpu.queue.clone(),
     )?
-    .with_fonts(fonts());
+    .with_fonts(fonts())
+    .with_capabilities(be_wasm_root_host::Capabilities {
+        platform: Some(platform()),
+        ..Default::default()
+    });
     let waker = setup.waker.clone();
     root.on_wake(move || waker.wake());
     Ok(root)
+}
+
+/// The platform's published interfaces, which the root grants an app whose manifest names their
+/// extension as it spawns it, checked against that manifest here
+/// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
+fn platform() -> be_wasm_root_host::Platform {
+    Arc::new(|app: &str, extension: &str| {
+        let manifests = be_host_stack::discovery::manifests();
+        let manifest = manifests
+            .iter()
+            .find(|manifest| manifest.identity.id == app)
+            .ok_or_else(|| format!("no staged app is {app}"))?;
+        be_host_blocks::platform_grant::grant(manifest, extension)
+    })
 }
 
 /// What a layer of the root's frame shows: what the root or an app presented, or a program
