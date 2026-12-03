@@ -79,11 +79,12 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 16. Done: the document's measurement cache is `Measurements` (`measurements.rs`), its
     placements `Placements` (`placements.rs`), and what layout never culls `Culling`
     (`culling.rs`).
-17. Subtree removal moves to `document/arena.rs` (a child module, the same `impl Document`), with
-    the core's half of the paint check (`verify_paint`, `verify_window`, `node_chain`).
-18. `show_content` splits into its phases in `document/frame.rs`, and the layout loop
-    (`lay_out_until_settled`, `lay_out_tree`, `lay_out_boundaries`, `report_laid_out`) moves
-    to `document/layout.rs`.
+17. Done: subtree removal is `document/arena.rs` and the core's half of the paint check
+    `document/paint_check.rs`, child modules of `document` holding the same `impl Document`.
+18. Done: `show_content` is its phases in `document/frame.rs` (following the viewport, taking
+    input, laying out, placing what layout hands on, painting, publishing), with `paint` and
+    `settle_moves`; the layout loop is `document/layout_loop.rs`. `document.rs` is about 1800
+    lines, most of them the one-line methods through which the structs above are reached.
 19. `Context`'s paint recording is `PaintRecorder`; its output types (`FrameOutput`,
     `WindowOutput`, `Moved`, `EscapedOutput`) a module of their own, one path and no alias; its
     scale (pixels per point, simulated and screen scale, zoom) `Scale`; its pacing and drive
