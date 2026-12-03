@@ -2466,12 +2466,13 @@ fn CountingTab(id: u64, presses: Signal<u32>) -> dock::DockEntry {
 
 #[component]
 fn CountingPanel(id: u64, presses: Signal<u32>) -> NodeId {
+    let press = beui::styled::Press::new()
+        .on_press(move |_: beui::PointerPress| presses.update(|presses| *presses += 1))
+        .on_secondary_press(move |_: beui::PointerPress| presses.update(|presses| *presses += 1));
     view! {
         <Interactive
-            on_press={move |_: beui::PointerPress| presses.update(|presses| *presses += 1)}
-            on_secondary_press={move |_: beui::PointerPress| {
-                presses.update(|presses| *presses += 1)
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
         >
             <Frame @test_id={format!("content.{id}")} />
         </Interactive>
@@ -2939,11 +2940,14 @@ fn FocusPanel(
     }
     let width = size.map(|size| size.x);
     let height = size.map(|size| size.y);
+    let press = beui::styled::Press::new()
+        .on_press(move |_: beui::PointerPress| pressed.update(|pressed| pressed.push(owner)));
     view! {
         <Interactive
             focusable=true
             @test_id={name}
-            on_press={move |_: beui::PointerPress| pressed.update(|pressed| pressed.push(owner))}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_key={move |press: beui::KeyPress| {
                 if press.pressed {
                     keyed.update(|keyed| keyed.push(owner));
@@ -3525,6 +3529,8 @@ fn hosted_dock(size: Vec2) -> Dock {
             true => vec![2u64],
             false => Vec::new(),
         });
+        let press =
+            beui::styled::Press::new().on_press(move |_: PointerPress| pressed.update(|n| *n += 1));
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
@@ -3537,7 +3543,8 @@ fn hosted_dock(size: Vec2) -> Dock {
                                         <ListItem grow=1.0>
                                             <Interactive
                                                 @test_id="page"
-                                                on_press={move |_: PointerPress| pressed.update(|n| *n += 1)}
+                                                presses={press.presses()}
+                                                on_pointer={press.on_pointer()}
                                             >
                                                 <Frame />
                                             </Interactive>

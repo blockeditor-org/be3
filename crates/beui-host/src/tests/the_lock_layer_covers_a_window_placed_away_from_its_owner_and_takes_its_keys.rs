@@ -14,6 +14,10 @@ fn the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys(
     let owned = create_signal(None::<NodeId>);
     let document = build_node(move || {
         let held = NodeRef::new();
+        let press = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| window_pressed.update(|n| *n += 1));
+        let press_2 = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| lock_pressed.update(|n| *n += 1));
         view! {
             <List spacing=0.0>
                 <Frame @node_ref=&owner width=100.0 height=60.0 />
@@ -28,7 +32,8 @@ fn the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys(
                 >|_: WindowHandle|
                     <List spacing=0.0>
                         <Interactive
-                            on_press={move |_: PointerPress| window_pressed.update(|n| *n += 1)}
+                            presses={press.presses()}
+                            on_pointer={press.on_pointer()}
                         >
                             <Frame width=200.0 height=60.0 />
                         </Interactive>
@@ -38,7 +43,8 @@ fn the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys(
                 <Modal open={locked} scrim=Scrim::Opaque level=LayerLevel::Lock>||
                     <List spacing=0.0>
                         <Interactive
-                            on_press={move |_: PointerPress| lock_pressed.update(|n| *n += 1)}
+                            presses={press_2.presses()}
+                            on_pointer={press_2.on_pointer()}
                         >
                             <Frame height=400.0 />
                         </Interactive>

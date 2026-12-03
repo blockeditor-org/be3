@@ -11,6 +11,8 @@ fn a_hosted_window_asks_to_open_where_it_is_placed_and_paints_on_its_own() {
     let clicks = create_signal(0);
     let content = NodeRef::new();
     let document = build_node(move || {
+        let press =
+            beui::styled::Press::new().on_click(move || clicks.update(|clicks| *clicks += 1));
         view! {
             <Window
                 id={window}
@@ -18,7 +20,7 @@ fn a_hosted_window_asks_to_open_where_it_is_placed_and_paints_on_its_own() {
                 at={pos2(50.0, 40.0)}
                 placement={WindowPlacement::Host(HostPlacement("on the left wall".to_owned()))}
             >|_: WindowHandle|
-                <Interactive on_click={move || clicks.update(|clicks| *clicks += 1)}>
+                <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                     <Frame @node_ref=&content fill={Color32::WHITE} />
                 </Interactive>
             </Window>

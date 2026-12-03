@@ -8,10 +8,12 @@ fn a_second_finger_cancels_the_press_the_first_began() {
     let cancelled = create_signal(0);
     let clicked = create_signal(false);
     let document = build_node(move || {
+        let press = beui::styled::Press::new().on_click(move || clicked.set(true));
         view! {
             <Interactive
                 on_cancel={move || cancelled.update(|cancelled| *cancelled += 1)}
-                on_click={move || clicked.set(true)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame width=300.0 height=300.0 />
             </Interactive>

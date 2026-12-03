@@ -11,15 +11,20 @@ fn a_press_beside_the_owner_of_a_window_that_blocks_it_reaches_what_is_there() {
     let beside_pressed = create_signal(0_u32);
     let dismissed = create_signal(0_u32);
     let document = build_node(move || {
+        let press = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| owner_pressed.update(|n| *n += 1));
+        let press_2 = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| beside_pressed.update(|n| *n += 1));
         view! {
             <List spacing=0.0>
                 <Interactive
                     @node_ref=&owner
-                    on_press={move |_: PointerPress| owner_pressed.update(|n| *n += 1)}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                 >
                     <Frame width=200.0 height=100.0 />
                 </Interactive>
-                <Interactive on_press={move |_: PointerPress| beside_pressed.update(|n| *n += 1)}>
+                <Interactive presses={press_2.presses()} on_pointer={press_2.on_pointer()}>
                     <Frame width=200.0 height=100.0 />
                 </Interactive>
                 <Window

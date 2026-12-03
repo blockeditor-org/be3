@@ -8,6 +8,7 @@ fn pointer_motion_only_reaches_what_lies_under_the_pointer() {
     let hovers = create_signal::<Vec<bool>>(Vec::new());
     let (top, bottom) = (NodeRef::new(), NodeRef::new());
     let mut document = build_node(move || {
+        let press = beui::styled::Press::new().on_click(|| {});
         view! {
             <List spacing=0.0>
                 <Interactive
@@ -16,7 +17,7 @@ fn pointer_motion_only_reaches_what_lies_under_the_pointer() {
                 >
                     <Frame height=100.0 />
                 </Interactive>
-                <Interactive @node_ref=&bottom on_click={|| {}}>
+                <Interactive @node_ref=&bottom presses={press.presses()} on_pointer={press.on_pointer()}>
                     <Frame height=100.0 />
                 </Interactive>
             </List>

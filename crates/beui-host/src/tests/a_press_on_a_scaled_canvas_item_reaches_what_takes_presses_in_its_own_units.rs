@@ -13,10 +13,15 @@ fn a_press_on_a_scaled_canvas_item_reaches_what_takes_presses_in_its_own_units()
     let drawing = NodeRef::new();
     let passing = NodeRef::new();
     let document = build_node(move || {
+        let press = beui::styled::Press::new().on_click(move || under.update(|count| *count += 1));
+        let press_2 = beui::styled::Press::new()
+            .on_click_at(move |press: PointerPress| heard.update(|heard| heard.push(press)));
+        let press_3 =
+            beui::styled::Press::new().on_click(move || heard.update(|heard| heard.clear()));
         view! {
             <Canvas view={Some(CanvasView::new(pos2(20.0, 10.0), 2.0))}>
                 <CanvasItem x=0.0 y=0.0 width=300.0 height=200.0>
-                    <Interactive on_click={move || under.update(|count| *count += 1)}>
+                    <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                         <Frame width=300.0 height=200.0 />
                     </Interactive>
                 </CanvasItem>
@@ -24,7 +29,8 @@ fn a_press_on_a_scaled_canvas_item_reaches_what_takes_presses_in_its_own_units()
                     <Interactive
                         @node_ref=&button
                         hit_area={HitRegion::rect(Rect::from_min_max(pos2(0.0, 0.0), pos2(30.0, 20.0)))}
-                        on_click_at={move |press: PointerPress| heard.update(|heard| heard.push(press))}
+                        presses={press_2.presses()}
+                        on_pointer={press_2.on_pointer()}
                     >
                         <Frame width=40.0 height=20.0 />
                     </Interactive>
@@ -40,7 +46,8 @@ fn a_press_on_a_scaled_canvas_item_reaches_what_takes_presses_in_its_own_units()
                 <CanvasItem x=10.0 y=90.0 width=40.0 height=20.0 scales=true pointer=false>
                     <Interactive
                         @node_ref=&passing
-                        on_click={move || heard.update(|heard| heard.clear())}
+                        presses={press_3.presses()}
+                        on_pointer={press_3.on_pointer()}
                     >
                         <Frame width=40.0 height=20.0 />
                     </Interactive>

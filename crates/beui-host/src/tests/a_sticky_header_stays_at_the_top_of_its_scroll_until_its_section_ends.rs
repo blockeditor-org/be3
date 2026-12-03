@@ -13,11 +13,16 @@ fn a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends() {
     let pressed = create_signal(Vec::<&'static str>::new());
     let document = build_node(move || {
         let section = move |header: NodeRef, row: Option<NodeRef>| {
+            let press = beui::styled::Press::new()
+                .on_press(move |_: PointerPress| pressed.update(|pressed| pressed.push("header")));
+            let press_2 = beui::styled::Press::new()
+                .on_press(move |_: PointerPress| pressed.update(|pressed| pressed.push("row")));
             view! {
                 <List spacing=0.0>
                     <ListItem sticky=true>
                         <Interactive
-                            on_press={move |_: PointerPress| pressed.update(|pressed| pressed.push("header"))}
+                            presses={press.presses()}
+                            on_pointer={press.on_pointer()}
                         >
                             <Frame @node_ref=&header height=40.0 />
                         </Interactive>
@@ -27,7 +32,8 @@ fn a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends() {
                     })}
                     <ForEach value={indices(if row.is_some() { 4 } else { 5 })}>|_: usize|
                         <Interactive
-                            on_press={move |_: PointerPress| pressed.update(|pressed| pressed.push("row"))}
+                            presses={press_2.presses()}
+                            on_pointer={press_2.on_pointer()}
                         >
                             <Frame height=40.0 />
                         </Interactive>

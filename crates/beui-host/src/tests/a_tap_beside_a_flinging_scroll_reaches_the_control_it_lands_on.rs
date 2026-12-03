@@ -9,6 +9,8 @@ fn a_tap_beside_a_flinging_scroll_reaches_the_control_it_lands_on() {
     let clicks = create_signal(0);
     let (scroll, beside) = (NodeRef::new(), NodeRef::new());
     let document = build_node(move || {
+        let press =
+            beui::styled::Press::new().on_click(move || clicks.update(|clicks| *clicks += 1));
         view! {
             <List direction=Direction::Horizontal spacing=0.0>
                 <ListItem grow=0.5>
@@ -21,7 +23,8 @@ fn a_tap_beside_a_flinging_scroll_reaches_the_control_it_lands_on() {
                 <ListItem grow=0.5>
                     <Interactive
                         @node_ref=&beside
-                        on_click={move || clicks.update(|clicks| *clicks += 1)}
+                        presses={press.presses()}
+                        on_pointer={press.on_pointer()}
                     >
                         <Frame />
                     </Interactive>

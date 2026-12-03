@@ -7,14 +7,19 @@ fn a_window_of_its_own_with_no_owner_blocks_its_window_and_no_other() {
     let other_pressed = create_signal(0_u32);
     let (blocking, other) = (WindowId::next(), WindowId::next());
     let document = build_node(move || {
+        let press = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| main_pressed.update(|n| *n += 1));
+        let press_2 = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| other_pressed.update(|n| *n += 1));
         view! {
             <List spacing=0.0>
-                <Interactive on_press={move |_: PointerPress| main_pressed.update(|n| *n += 1)}>
+                <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                     <Frame width=600.0 height=400.0 />
                 </Interactive>
                 <Window id={other} size={vec2(200.0, 120.0)}>|_: WindowHandle|
                     <Interactive
-                        on_press={move |_: PointerPress| other_pressed.update(|n| *n += 1)}
+                        presses={press_2.presses()}
+                        on_pointer={press_2.on_pointer()}
                     >
                         <Frame />
                     </Interactive>

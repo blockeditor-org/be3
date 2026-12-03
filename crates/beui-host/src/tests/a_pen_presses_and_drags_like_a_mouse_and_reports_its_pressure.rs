@@ -10,10 +10,13 @@ fn a_pen_presses_and_drags_like_a_mouse_and_reports_its_pressure() {
     let presses = create_signal::<Vec<PointerPress>>(Vec::new());
     let hovered = create_signal(false);
     let document = build_node(move || {
+        let press = beui::styled::Press::new()
+            .on_press(move |press: PointerPress| presses.update(|presses| presses.push(press)));
         view! {
             <Interactive
                 on_hover_change={hovered}
-                on_press={move |press: PointerPress| presses.update(|presses| presses.push(press))}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 on_drag={move |press: PointerPress| presses.update(|presses| presses.push(press))}
             >
                 <Frame width=300.0 height=300.0 />

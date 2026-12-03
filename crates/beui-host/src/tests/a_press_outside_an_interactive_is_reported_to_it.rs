@@ -9,6 +9,7 @@ fn a_press_outside_an_interactive_is_reported_to_it() {
     let watcher = NodeRef::new();
     let elsewhere = NodeRef::new();
     let document = build_node(move || {
+        let press = beui::styled::Press::new().on_click(|| {});
         view! {
             <List spacing=0.0>
                 <Interactive
@@ -17,7 +18,7 @@ fn a_press_outside_an_interactive_is_reported_to_it() {
                 >
                     <Frame height=100.0 />
                 </Interactive>
-                <Interactive @node_ref={&elsewhere} on_click={|| {}}>
+                <Interactive @node_ref={&elsewhere} presses={press.presses()} on_pointer={press.on_pointer()}>
                     <Frame height=100.0 />
                 </Interactive>
             </List>

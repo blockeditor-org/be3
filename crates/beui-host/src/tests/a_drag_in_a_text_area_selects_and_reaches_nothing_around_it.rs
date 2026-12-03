@@ -16,9 +16,12 @@ fn a_drag_in_a_text_area_selects_and_reaches_nothing_around_it() {
         let document =
             Arc::new(TextBuffer::new(b"Hello world")) as Arc<dyn beui_text_editor_core::Document>;
         let state = TextAreaState::new(document);
+        let press = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| around.update(|count| *count += 1));
         view! {
             <Interactive
-                on_press={move |_: PointerPress| around.update(|count| *count += 1)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 on_drag={move |_: PointerPress| around.update(|count| *count += 1)}
             >
                 <TextArea

@@ -20,6 +20,8 @@ fn a_capturing_catcher_over_a_forwarding_one_keeps_the_press_from_it() {
     let forwarded = create_signal(Vec::<ForwardedInput>::new());
     let pressed = create_signal(0);
     let document = build_node(move || {
+        let press = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| pressed.update(|pressed| *pressed += 1));
         view! {
             <Canvas>
                 <CanvasItem x=0.0 y=0.0 width=200.0 height=200.0>
@@ -32,7 +34,8 @@ fn a_capturing_catcher_over_a_forwarding_one_keeps_the_press_from_it() {
                 <CanvasItem x=50.0 y=0.0 width=10.0 height=200.0>
                     <Interactive
                         capture_presses=true
-                        on_press={move |_: PointerPress| pressed.update(|pressed| *pressed += 1)}
+                        presses={press.presses()}
+                        on_pointer={press.on_pointer()}
                     >
                         <Frame />
                     </Interactive>

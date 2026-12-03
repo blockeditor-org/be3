@@ -23,6 +23,8 @@ fn holding_a_finger_down_opens_a_context_menu() {
     let clicked = create_signal(0);
     let cancelled = create_signal(0);
     let document = build_node(move || {
+        let press =
+            beui::styled::Press::new().on_click(move || clicked.update(|clicked| *clicked += 1));
         view! {
             <ContextMenu
                 @node_ref=&menu
@@ -31,7 +33,8 @@ fn holding_a_finger_down_opens_a_context_menu() {
                 }}
             >
                 <Interactive
-                    on_click={move || clicked.update(|clicked| *clicked += 1)}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                     on_cancel={move || cancelled.update(|cancelled| *cancelled += 1)}
                 >
                     <Frame width=300.0 height=300.0 />
