@@ -1593,6 +1593,15 @@ impl EditorHost {
             | ToEditor::LogRead { .. }
             | ToEditor::Lacking { .. }
             | ToEditor::Failed(_)) => {
+                // Its own content will not open: the edits toward a state edited by hand it
+                // sent and has no answer to are refused (a replica that opens later and takes
+                // one answers it again, which stands).
+                if let ToEditor::Failed(reason) = &content
+                    && block.is_none()
+                    && self.edits_toward.borrow_mut().failed(reason)
+                {
+                    self.changed();
+                }
                 if self.followed.borrow().contains_key(&block) {
                     self.update_content(block, content);
                 }
@@ -3089,19 +3098,42 @@ const EDITS_TOWARD_KEPT: usize = 16;
 #[derive(Default)]
 struct EditsToward {
     sent: u64,
+    /// Those sent that have no answer yet, the latest only.
+    waiting: std::collections::BTreeSet<u64>,
     answers: std::collections::BTreeMap<u64, Result<(), String>>,
 }
 
 impl EditsToward {
     fn next(&mut self) -> u64 {
         self.sent += 1;
+        self.waiting.insert(self.sent);
+        while self.waiting.len() > EDITS_TOWARD_KEPT {
+            self.waiting.pop_first();
+        }
         self.sent
     }
 
+    /// The replica's answer to `id`, which replaces any it was given before: one that took it
+    /// after another could not read the content says it was made.
     fn answered(&mut self, id: u64, result: Result<(), String>) {
+        self.waiting.remove(&id);
         self.answers.insert(id, result);
         while self.answers.len() > EDITS_TOWARD_KEPT {
             self.answers.pop_first();
         }
+    }
+
+    /// The content will not open (`ToEditor::Failed`): each edit waiting for an answer is
+    /// refused with why. Whether any was.
+    fn failed(&mut self, reason: &str) -> bool {
+        let waiting = std::mem::take(&mut self.waiting);
+        for id in &waiting {
+            let why = format!("the content cannot be read: {reason}");
+            self.answers.insert(*id, Err(why));
+        }
+        while self.answers.len() > EDITS_TOWARD_KEPT {
+            self.answers.pop_first();
+        }
+        !waiting.is_empty()
     }
 }
