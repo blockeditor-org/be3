@@ -1,0 +1,9 @@
+[package]
+name = "be-lib-rank"
+description = "Ranking what a person typed against names: fuzzy and substring scores"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

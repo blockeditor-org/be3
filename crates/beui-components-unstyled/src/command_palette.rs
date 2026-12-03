@@ -9,9 +9,10 @@ use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
 
 use crate::scroll::ScrollStyle;
-use crate::search_list::{SearchList, SearchListApi, SearchRowHandle, fuzzy_score, rank};
+use crate::search_list::{SearchList, SearchListApi, SearchRowHandle};
 use crate::text_input::{TextInputHandle, TextInputStyle};
 use crate::window::{Window, WindowAnchor};
+use be_lib_rank::{fuzzy_score, rank};
 use beui_view::types::{Dismiss, Vec2};
 use beui_view::window::WindowHandle;
 
@@ -34,7 +35,7 @@ pub struct PaletteItem {
 
 impl PaletteItem {
     pub fn substring_score(&self, query: &str) -> Option<u32> {
-        crate::search_list::substring_score(&self.title, query)
+        be_lib_rank::substring_score(&self.title, query)
     }
 
     pub fn fuzzy_score(&self, query: &str) -> Option<u32> {

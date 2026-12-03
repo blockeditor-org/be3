@@ -90,6 +90,7 @@ members = [
     "crates/be-lib-prompt",
     "crates/be-lib-qr",
     "crates/be-lib-quoted-name",
+    "crates/be-lib-rank",
     "crates/be-lib-remap",
     "crates/be-lib-remap-module",
     "crates/be-lib-search",
