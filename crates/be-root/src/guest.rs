@@ -644,6 +644,12 @@ impl Root {
         *self.beui.borrow_mut() = Some(beui);
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
+        // The host's writes to its settings go to whichever instance the root reaches then:
+        // through the host, which writes them itself, it hands none.
+        let guest = self.clone();
+        be_sdk_root::stack::relay_settings_writes(move |why| {
+            guest.toast_failure("Settings were not saved", &why)
+        });
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
         be_wasm_ops::guest::spawn(self.clone().hear_saving());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
@@ -669,10 +675,7 @@ impl Root {
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
         be_wasm_ops::guest::spawn(self.clone().hear_stack_core(stack.clone()));
         be_wasm_ops::guest::spawn(hear_sign_in_pages(stack.clone()));
-        let guest = self.clone();
-        be_sdk_root::stack::relay_settings(&stack, move |why| {
-            guest.toast_failure("Settings were not saved", &why)
-        });
+        be_sdk_root::stack::relay_settings(&stack);
     }
 
     /// Shows its host's notices as toasts as each change of them comes, until the host stops

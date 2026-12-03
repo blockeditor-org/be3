@@ -5,8 +5,8 @@ use be_block_content::BlockContent;
 use be_block_content::be_block_model::Document;
 use be_lib_ui_types::Modifiers;
 use be_sdk_root_testing::{
-    CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT,
-    STARTS_STACK,
+    CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, RESPAWNS_STACK, SETTINGS_REFUSED,
+    STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK,
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 use be_wasm_root_api::{LayerSettings, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite};
@@ -228,13 +228,39 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         &mut applied(ThemeKind::Light),
     );
 
+    // A live instance spawned in its place: the one before is let go of and dropped, and the
+    // new one's settings reach the host.
+    root.input(
+        None,
+        be_lib_ui_types::input::encode(&chord(RESPAWNS_STACK, Modifiers::NONE)),
+    )
+    .expect("the root takes input");
+    let (mut dropped, mut reapplied) = (false, false);
+    until(
+        &mut root,
+        "the instance before is dropped and the new one's settings are applied",
+        &mut |root: &mut Root| {
+            dropped |= root
+                .take_pages()
+                .iter()
+                .any(|(page, _)| page == STACK_LET_GO);
+            reapplied |= root
+                .take_applied_settings()
+                .iter()
+                .any(|(kind, _)| *kind == SettingsKind::Display);
+            dropped && reapplied
+        },
+    );
+
     // An instance spawned in its place that is gone at once: the host's writes are refused,
-    // not lost.
+    // not lost, and the live one before is dropped too.
     root.input(
         None,
         be_lib_ui_types::input::encode(&chord(LOSES_STACK, Modifiers::NONE)),
     )
     .expect("the root takes input");
+    let mut refused = false;
+    dropped = false;
     root.write_settings(
         SettingsKind::Display,
         vec![SettingsWrite {
@@ -245,11 +271,14 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     );
     until(
         &mut root,
-        "the root says a write reached no instance",
+        "the root says a write reached no instance, and drops the instance before",
         &mut |root: &mut Root| {
-            root.take_pages()
+            let pages = root.take_pages();
+            dropped |= pages.iter().any(|(page, _)| page == STACK_LET_GO);
+            refused |= pages
                 .iter()
-                .any(|(page, _)| page.starts_with(SETTINGS_REFUSED))
+                .any(|(page, _)| page.starts_with(SETTINGS_REFUSED));
+            dropped && refused
         },
     );
     let _ = std::fs::remove_dir_all(&files);

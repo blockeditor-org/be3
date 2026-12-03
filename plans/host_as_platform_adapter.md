@@ -3598,19 +3598,23 @@ Each step lands on its own.
        `host-view.stack`; its notices, beside the host's, numbered from `STACK_NOTICES`
        (1 << 62) so `dismiss-notice` goes to whichever showed one; its `sign-in-pages`, opened
        through `open-page` as sign-in pages (the web reaches no instance until 5g5); and
-       be-sdk-root's `stack::relay_settings(stack, refused)` for the host-applied settings:
+       be-sdk-root's `stack::relay_settings(stack)` for the host-applied settings:
        `be3:root`'s `settings-blocks` (the layer blocks the host names) to `hold-settings`,
-       each kind's `held-settings` to `apply-settings`. A watch ends once the root reaches
-       another instance (`stack::reaches`), so a stack spawned again is reached by calling
-       `reach_instance` again. One task for the root's life relays `settings-writes` to the
-       instance reached when they come (`write-settings`); a write it refused or that reached
-       none (the instance gone) is said through `refused`, a failure toast of the root's own,
-       not dropped. be-host serves `settings-blocks` from its `SettingsSync`s' blocks and
+       each kind's `held-settings` to `apply-settings`. `reach_through` lets go of the
+       instance reached before: its calls fail as though it stopped, so its watches end, and a
+       watch waiting on the host holds it only weakly (`WeakStack::unless_gone`), so it is
+       dropped once the root lets go of its own handles. A stack spawned again is reached by
+       calling `reach_instance` again. `relay_settings_writes(refused)`, started once at
+       start, relays `settings-writes` to the instance reached when they come
+       (`write-settings`); a write it refused or that reached none (the instance gone, or the
+       host, which writes its own) is said through `refused`, a failure toast of the root's
+       own, not dropped. be-host serves `settings-blocks` from its `SettingsSync`s' blocks and
        applies `apply-settings` as it applies what its own stack holds
        (`SettingsSync::apply_held`); it hands no writes until 5g4. be-sdk-root-testing's root
        runs all but the sign-in pages through the instance in be-wasm-root-host's
-       `a_root_spawns_the_block_stack_with_its_grants_and_starts_it`, and a write once its
-       instance is gone (`LOSES_STACK`).
+       `a_root_spawns_the_block_stack_with_its_grants_and_starts_it`, with a live instance
+       spawned again (`RESPAWNS_STACK`: the one before dropped, the new one's settings
+       applied) and a write once its instance is gone (`LOSES_STACK`).
      - 5g3. The accounts' hand-over as a be-host-base function, tested but not called yet:
        below.
      - 5g4. The switch, natively: be-host under `--root` opens no `AccountStore` and runs no

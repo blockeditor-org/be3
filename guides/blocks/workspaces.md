@@ -139,8 +139,9 @@ the settings may be saved now. The stack's instance serves the same through
 through its instance relays them (be-sdk-root's `stack::relay_settings`): the
 blocks the host names (`be3:root`'s `settings-blocks`) to `hold-settings`, what
 the stack holds to the host's `apply-settings`, which layers and applies it
-(`SettingsSync::apply_held`), and the host's writes (`settings-writes`) to
-`write-settings`. be-host hands no writes until it stops holding the settings
+(`SettingsSync::apply_held`), for each instance it reaches; and the host's
+writes (`settings-writes`) to `write-settings` of whichever instance it reaches
+then (`stack::relay_settings_writes`). be-host hands no writes until it stops holding the settings
 itself (plans/host_as_platform_adapter.md, 5g4).
 
 - `sync_local_settings` hands the input settings to the login session's seat

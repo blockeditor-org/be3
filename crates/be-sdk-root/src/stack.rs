@@ -9,7 +9,7 @@ use std::{
     collections::HashMap,
     future::{Future, poll_fn},
     pin::Pin,
-    rc::Rc,
+    rc::{Rc, Weak},
     task::{Poll, Waker},
 };
 
@@ -44,6 +44,53 @@ struct Spoken {
     calls: RefCell<HashMap<OpId, Answering>>,
     /// Why it stopped, once it did, which every call then fails with.
     failure: RefCell<Option<String>>,
+    /// The tasks waiting for it to stop (`WeakStack::stopped`), woken once it does.
+    stopping: RefCell<Vec<Waker>>,
+}
+
+/// An instance held without keeping it alive: what a task that waits on something else (its
+/// host) holds of it, so an instance the root lets go of is dropped.
+#[derive(Clone)]
+pub struct WeakStack(Weak<Spoken>);
+
+impl WeakStack {
+    /// The instance, while something holds it and it has not stopped.
+    pub fn upgrade(&self) -> Option<Stack> {
+        self.0
+            .upgrade()
+            .map(Stack)
+            .filter(|stack| stack.failure().is_none())
+    }
+
+    /// Whether nothing holds the instance any more, so it was dropped, which stops it.
+    pub fn dropped(&self) -> bool {
+        self.0.strong_count() == 0
+    }
+
+    /// Whether the instance is gone: dropped, or stopped (`Stack::failure`).
+    pub fn gone(&self) -> bool {
+        self.upgrade().is_none()
+    }
+
+    /// `future`'s output, or none once the instance is gone first: what a task waiting on its
+    /// host for the instance races, holding nothing that keeps it alive.
+    pub async fn unless_gone<T>(&self, future: impl Future<Output = T>) -> Option<T> {
+        let mut future = std::pin::pin!(future);
+        poll_fn(|context| {
+            if let Poll::Ready(output) = future.as_mut().poll(context) {
+                return Poll::Ready(Some(output));
+            }
+            match self.0.upgrade() {
+                Some(spoken) if spoken.failure.borrow().is_none() => {
+                    spoken.stopping.borrow_mut().push(context.waker().clone());
+                    Poll::Pending
+                }
+                // Dropped, or stopped.
+                Some(_) | None => Poll::Ready(None),
+            }
+        })
+        .await
+    }
 }
 
 /// A call started, until its answer is taken: one let go of unanswered is cancelled, as
@@ -125,6 +172,7 @@ impl Stack {
             connection: RefCell::new(Connection::new(Side::Host)),
             calls: RefCell::default(),
             failure: RefCell::default(),
+            stopping: RefCell::default(),
         }));
         stack.listen();
         stack
@@ -144,6 +192,11 @@ impl Stack {
     /// Why it stopped, if it did.
     pub fn failure(&self) -> Option<String> {
         self.0.failure.borrow().clone()
+    }
+
+    /// It, held without keeping it alive.
+    pub fn downgrade(&self) -> WeakStack {
+        WeakStack(Rc::downgrade(&self.0))
     }
 
     /// Starts the call `make` makes of it now, sent at once, so calls go out in the order they
@@ -246,6 +299,9 @@ impl Stack {
     /// It stopped for `why`: every call waiting fails with it, and every call after.
     fn fail(&self, why: String) {
         self.0.failure.borrow_mut().get_or_insert(why);
+        for waker in self.0.stopping.take() {
+            waker.wake();
+        }
         for answering in self.0.calls.borrow_mut().values_mut() {
             if let Some(waker) = answering.waker.take() {
                 waker.wake();
@@ -280,10 +336,17 @@ pub fn reach() -> Reach {
 
 /// Reaches the block stack through `reach` from now on: set before anything asks the stack,
 /// since what was asked already stays with the way it went, and set again for an instance
-/// spawned in place of one that stopped, whose watches the root then starts afresh
-/// (`relay_settings`), those of the one before ending (`reaches`).
+/// spawned in place of one, whose watches the root then starts afresh (`relay_settings`). The
+/// instance reached before is let go of: every call of it waiting, and every call after, fails
+/// as though it stopped, so the watches of it end and let go of it, and it is dropped once the
+/// root lets go of its own handles.
 pub fn reach_through(reach: Reach) {
-    REACH.set(reach);
+    let before = REACH.replace(reach);
+    if let Reach::Instance(before) = before
+        && !reaches(&before)
+    {
+        before.fail("the root reaches the stack through another instance".to_owned());
+    }
 }
 
 /// Whether the root reaches the stack through the instance `stack` still, not another spawned
@@ -376,14 +439,16 @@ impl Reach {
     }
 
     /// Writes the host's `writes` to `kind`'s layers, or says why the stack refused them.
-    /// Through the host there is nothing to write: it writes its settings itself.
+    /// Through the host there is nothing to write: it writes its settings itself, so none is
+    /// handed to the root, and one that were would be refused.
     pub fn write_settings(
         &self,
         kind: SettingsKind,
         writes: Vec<SettingsWrite>,
     ) -> Answer<Result<(), String>> {
         match self {
-            Self::Host => Box::pin(async { Ok(Ok(())) }),
+            // The host writes its settings itself, and hands none to write.
+            Self::Host => Box::pin(async { Err("the host writes its settings itself".to_owned()) }),
             Self::Instance(stack) => {
                 stack.ask(|connection| stack::write_settings(connection, kind, writes))
             }
@@ -529,40 +594,34 @@ impl Reach {
 /// (guides/blocks/workspaces.md, "Settings the host applies itself"): the layer blocks the host
 /// names (`host.settings-blocks`) it holds (`hold-settings`), and what it holds of each kind
 /// (`held-settings`) the host applies (`host.apply-settings`), each watched from generation 0,
-/// as the instance counts its own, until the root reaches the stack through another
-/// (`reaches`). Called for each instance the root reaches the stack through, right after
-/// `reach_through`. The host's writes (`host.settings-writes`) one task relays for the root's
-/// life, started by the first call, to the instance the root reaches then (`write-settings`):
-/// `refused` says why a write was not written, the instance having refused it or gone.
-pub fn relay_settings(stack: &Stack, refused: impl Fn(String) + 'static) {
-    let instance = Reach::Instance(stack.clone());
-    be_wasm_ops::guest::spawn({
-        let instance = instance.clone();
-        let stack = stack.clone();
-        async move {
-            let mut seen = 0;
-            while let Ok(blocks) = host::settings_blocks(seen).await {
-                if !reaches(&stack) {
-                    return;
-                }
-                seen = blocks.generation;
-                let display = instance.hold_settings(SettingsKind::Display, blocks.display);
-                let input = instance.hold_settings(SettingsKind::Input, blocks.input);
-                if display.await.is_err() || input.await.is_err() {
-                    return;
-                }
+/// as the instance counts its own. Called for each instance the root reaches the stack through,
+/// right after `reach_through`; the watches end once it is let go of, holding nothing that
+/// keeps it alive while they wait on the host. The host's writes are relayed apart
+/// (`relay_settings_writes`).
+pub fn relay_settings(stack: &Stack) {
+    let weak = stack.downgrade();
+    be_wasm_ops::guest::spawn(async move {
+        let mut seen = 0;
+        while let Some(Ok(blocks)) = weak.unless_gone(host::settings_blocks(seen)).await {
+            let Some(stack) = weak.upgrade() else {
+                return;
+            };
+            seen = blocks.generation;
+            let instance = Reach::Instance(stack);
+            let display = instance.hold_settings(SettingsKind::Display, blocks.display);
+            let input = instance.hold_settings(SettingsKind::Input, blocks.input);
+            drop(instance);
+            if display.await.is_err() || input.await.is_err() {
+                return;
             }
         }
     });
     for kind in [SettingsKind::Display, SettingsKind::Input] {
-        let instance = instance.clone();
-        let stack = stack.clone();
+        // Its calls of the instance fail once it is let go of, which ends it.
+        let instance = Reach::Instance(stack.clone());
         be_wasm_ops::guest::spawn(async move {
             let mut seen = 0;
             while let Ok(held) = instance.held_settings(kind, seen).await {
-                if !reaches(&stack) {
-                    return;
-                }
                 seen = held.generation;
                 if let Some(read) = held.read
                     && host::apply_settings(kind, read).await.is_err()
@@ -572,12 +631,14 @@ pub fn relay_settings(stack: &Stack, refused: impl Fn(String) + 'static) {
             }
         });
     }
-    thread_local! {
-        static WRITES_RELAYED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-    if WRITES_RELAYED.replace(true) {
-        return;
-    }
+}
+
+/// Relays the host's writes to the settings it applies itself (`host.settings-writes`) for the
+/// root's life, each to the instance the root reaches when it comes (`write-settings`):
+/// `refused` says why one was not written, the instance having refused it or being gone. One
+/// an instance took before the root let go of it reaches its blocks only if that instance wrote
+/// it before it was dropped; it is not sent to the next. Called once, at start.
+pub fn relay_settings_writes(refused: impl Fn(String) + 'static) {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(writes) = host::settings_writes().await {
             for kind in writes {

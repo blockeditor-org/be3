@@ -223,6 +223,14 @@ pub const DESCRIBES_AN_INVALID_TREE: Key = Key::F7;
 /// settings are refused from then on, not lost (`SETTINGS_REFUSED`).
 pub const LOSES_STACK: Key = Key::F8;
 
+/// The key that makes the root reach the stack through a live instance spawned in place of the
+/// one it reaches, started as `STARTS_STACK` starts it: the one before is let go of, and the
+/// root opens `STACK_LET_GO` through its host once nothing keeps it alive.
+pub const RESPAWNS_STACK: Key = Key::F9;
+
+/// The page the root opens through its host once an instance it reached before is dropped.
+pub const STACK_LET_GO: &str = "stack-let-go";
+
 /// The block stack's instance as a staged app (crates/be-host-stack-instance).
 pub const STACK_APP: &str = "be3.stack";
 

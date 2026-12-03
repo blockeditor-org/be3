@@ -33,7 +33,15 @@ use beui::styled::*;
 use beui::{Align2, Direction, KeyPhase, NodeId, Pos2, Rect, vec2};
 
 use crate::{
-    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATER, LATER_TEXT, LATE_LAYER, LOCKS_SESSION, LOCK_LAYER, LOCK_SURFACE, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG, OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN,
+    DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT, LOCK_LAYER,
+    LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
+    OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER,
+    ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SETTINGS_REFUSED,
+    SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_LET_GO, STACK_ORGANIZATION, STARTS_STACK,
+    STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE,
+    STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER,
+    TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -88,6 +96,9 @@ struct Root {
     lock: Rc<RefCell<Option<Locked>>>,
     /// The block stack's instance, once `STARTS_STACK` spawned it.
     stack: Rc<RefCell<Option<be_sdk_root::stack::Stack>>>,
+    /// The instance the root reached before the one it reaches now, until it is dropped
+    /// (`STACK_LET_GO`).
+    let_go: Rc<RefCell<Option<be_sdk_root::stack::WeakStack>>>,
     /// Wakes the root, and so its host, for a frame its beui document wants.
     waker: Waker,
 }
@@ -145,6 +156,7 @@ impl Root {
             lock_state: Rc::default(),
             lock: Rc::default(),
             stack: Rc::default(),
+            let_go: Rc::default(),
             waker,
         }
     }
@@ -157,30 +169,15 @@ impl Root {
         }
         let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, STACK_ENTRY);
         *self.stack.borrow_mut() = Some(stack.clone());
+        // The host's writes go to whichever instance the root reaches, for its life.
+        be_sdk_root::stack::relay_settings_writes(settings_refused);
         be_wasm_ops::guest::spawn(async move {
-            stack
-                .start(StartConfig {
-                    account: Account {
-                        local: true,
-                        server_url: String::new(),
-                        token: String::new(),
-                        account: [1; 16],
-                        organization: STACK_ORGANIZATION,
-                        identity: [7; 32],
-                        display_name: "Root".to_owned(),
-                        email: "root@example.com".to_owned(),
-                    },
-                    apps: Vec::new(),
-                    build: None,
-                    utc_offset: 0,
-                })
-                .await
-                .expect("the stack starts");
+            stack.start(stack_config()).await.expect("the stack starts");
             // The root reaches the stack through the instance from now on: the account it adds
             // is kept in the instance's directory, not its host's.
             be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
             // The settings the host applies itself go between it and the instance.
-            be_sdk_root::stack::relay_settings(&stack, settings_refused);
+            be_sdk_root::stack::relay_settings(&stack);
             let added = be_sdk_root::stack::reach().ask_core(CoreCommand::AddAccount(
                 NewAccount::Local(STACK_ACCOUNT.to_owned()),
             ));
@@ -232,6 +229,17 @@ impl Root {
             }
             let _ = host::open_page(NOTICE_GONE.to_owned(), false).await;
         });
+    }
+
+    /// Reaches the stack through an instance of `module` spawned in place of the one it
+    /// reaches, which it lets go of, relaying the settings through the new one.
+    fn respawn_stack(&self, module: &str) -> be_sdk_root::stack::Stack {
+        let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, module);
+        let before = self.stack.borrow_mut().replace(stack.clone());
+        *self.let_go.borrow_mut() = before.map(|before| before.downgrade());
+        be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
+        be_sdk_root::stack::relay_settings(&stack);
+        stack
     }
 
     /// Hands beui the host's clocks for the frame, and makes its surfaces the first time: its
@@ -436,12 +444,17 @@ impl Root {
                         None
                     }
                     Some(key) if key == LOSES_STACK => {
-                        let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, "not-staged");
-                        *self.stack.borrow_mut() = Some(stack.clone());
-                        be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(
-                            stack.clone(),
-                        ));
-                        be_sdk_root::stack::relay_settings(&stack, settings_refused);
+                        self.respawn_stack("not-staged");
+                        None
+                    }
+                    Some(key) if key == RESPAWNS_STACK => {
+                        let stack = self.respawn_stack(STACK_ENTRY);
+                        be_wasm_ops::guest::spawn(async move {
+                            stack
+                                .start(stack_config())
+                                .await
+                                .expect("the stack spawned again starts");
+                        });
                         None
                     }
                     Some(key) if key == LOCKS_SESSION => {
@@ -627,6 +640,25 @@ impl Root {
     }
 }
 
+/// What the stack the root starts starts with: a local account and no apps.
+fn stack_config() -> StartConfig {
+    StartConfig {
+        account: Account {
+            local: true,
+            server_url: String::new(),
+            token: String::new(),
+            account: [1; 16],
+            organization: STACK_ORGANIZATION,
+            identity: [7; 32],
+            display_name: "Root".to_owned(),
+            email: "root@example.com".to_owned(),
+        },
+        apps: Vec::new(),
+        build: None,
+        utc_offset: 0,
+    }
+}
+
 /// Says through its host why the host's writes to its settings were not written.
 fn settings_refused(why: String) {
     be_wasm_ops::guest::spawn(async move {
@@ -651,9 +683,9 @@ fn invalid_tree() -> Vec<u8> {
 /// The chords the root takes ahead of the focus, while the session is not locked: F2, which
 /// opens the dialog, F3, which opens and closes the statistics panel, F4, which locks the
 /// session, F6, which starts the block stack, F7, which describes an invalid tree, F8, which
-/// loses the stack, and Escape while the dialog is open but the focus is outside it. With the
-/// focus in the dialog, Escape is its document's, which closes it once nothing in it (a popup)
-/// took the key first.
+/// loses the stack, F9, which spawns it again, and Escape while the dialog is open but the focus
+/// is outside it. With the focus in the dialog, Escape is its document's, which closes it once
+/// nothing in it (a popup) took the key first.
 fn chords(escape: bool) -> Vec<KeyChord> {
     let mut chords = vec![
         KeyChord::new(OPENS_DIALOG, Modifiers::NONE),
@@ -663,6 +695,7 @@ fn chords(escape: bool) -> Vec<KeyChord> {
         KeyChord::new(STARTS_STACK, Modifiers::NONE),
         KeyChord::new(DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
         KeyChord::new(LOSES_STACK, Modifiers::NONE),
+        KeyChord::new(RESPAWNS_STACK, Modifiers::NONE),
     ];
     if escape {
         chords.push(KeyChord::new(Key::Escape, Modifiers::NONE));
@@ -924,6 +957,12 @@ impl frames::exports::Guest for Root {
                 .expect("the root draws its dialog with beui");
             root.settle_lock()
                 .expect("the root draws its lock screen with beui");
+            let dropped = root.let_go.borrow_mut().take_if(|before| before.dropped());
+            if dropped.is_some() {
+                be_wasm_ops::guest::spawn(async {
+                    let _ = host::open_page(STACK_LET_GO.to_owned(), false).await;
+                });
+            }
             if request.time == RESIZES {
                 if let Some(own) = &mut *root.own.borrow_mut() {
                     own.resize(RESIZED);
