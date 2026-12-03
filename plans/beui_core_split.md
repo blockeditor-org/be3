@@ -36,6 +36,12 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
   and the browser measures it (`beui-view/src/html/virtual_list.rs`).
 - `rich.rs` (line breaking over shaped runs) is its own crate, `beui-text-layout`, independent
   of `Document` (step 20).
+- `Document`'s and `Context`'s public surface is judged on API quality alone, ignoring churn,
+  since nothing outside the repository uses beui yet: a one-line forward goes where callers are
+  better off reaching the concern itself (a public accessor, such as `document.input()`,
+  returning the concern's struct with a small, well-named API), and stays where it is the best
+  name for a common operation; a concern is reachable one way, never both; what only beui-core
+  calls is crate-private.
 - `guides/beui/core.md` describes the split.
 
 ## Steps
