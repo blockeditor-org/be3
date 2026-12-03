@@ -780,6 +780,7 @@ where
     };
     let drag = Func::new(move |_: PointerPress| lift(state, key.get_untracked()));
     let lifts_on_long_press = state.with(|state| state.lifts_on_long_press);
+    let press = crate::Press::new().on_click_at(clicked);
     let shown = view! {
         <Frame
             opacity={move || match hidden.get() {
@@ -800,7 +801,8 @@ where
                 }}
                 drag={Some(drag)}
                 lifts_on_long_press
-                on_click_at={clicked}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 {face}
             </Interactive>

@@ -112,6 +112,7 @@ pub fn Toggle(
 
     api.fill(ToggleApi(checked));
 
+    let press = crate::Press::new().on_click(toggle_checked);
     let toggle = view! {
         <Interactive
             focusable=true
@@ -126,7 +127,8 @@ pub fn Toggle(
                 false => CursorIcon::PointingHand,
             }}
             key_active
-            on_click={toggle_checked}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_hover_change={hovered}
             on_pointed_change={pointed}
             on_active_change={active}

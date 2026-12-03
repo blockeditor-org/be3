@@ -1887,6 +1887,10 @@ fn Editing(field: Field) -> NodeId {
     let single_line = cx.single_line;
     let disabled = cx.disabled;
     let locked = cx.locked;
+    let press = crate::Press::new()
+        .on_press(move |event: PointerPress| press(&cx, event))
+        .on_click_at(move |event: PointerPress| tap(&cx, event))
+        .on_secondary_press(move |event: PointerPress| hold(&cx, event));
     view! {
         <Interactive
             @node_ref=&field_node
@@ -1922,9 +1926,8 @@ fn Editing(field: Field) -> NodeId {
                 true => Vec::new(),
                 false => vec![Claim::always(Area::CaretHandles)],
             }}
-            on_press={move |event: PointerPress| press(&cx, event)}
-            on_click_at={move |event: PointerPress| tap(&cx, event)}
-            on_secondary_press={move |event: PointerPress| hold(&cx, event)}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={move |event: PointerPress| extend(&cx, event)}
             on_active_change={move |active: bool| release(&cx, active)}
             on_hover_change={on_hover_change}

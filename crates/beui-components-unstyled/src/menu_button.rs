@@ -53,30 +53,34 @@ pub fn MenuButton(
         />
     };
     if !on_secondary_click.is_empty() || !matches!(secondary_opens, Prop::Static(false)) {
+        let press = crate::Press::new().on_secondary_press(move |_: PointerPress| {
+            if disabled.get_untracked() {
+                return;
+            }
+            match secondary_opens.get_untracked() {
+                true => open.set(true),
+                false => on_secondary_click.call(()),
+            }
+        });
         trigger_node = view! {
             <Interactive
-                on_secondary_press={move |_: PointerPress| {
-                    if disabled.get_untracked() {
-                        return;
-                    }
-                    match secondary_opens.get_untracked() {
-                        true => open.set(true),
-                        false => on_secondary_click.call(()),
-                    }
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 {trigger_node}
             </Interactive>
         };
     }
     if !on_middle_click.is_empty() {
+        let press = crate::Press::new().on_middle_click(move || {
+            if !disabled.get_untracked() {
+                on_middle_click.call(());
+            }
+        });
         trigger_node = view! {
             <Interactive
-                on_middle_click={move || {
-                    if !disabled.get_untracked() {
-                        on_middle_click.call(());
-                    }
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 {trigger_node}
             </Interactive>

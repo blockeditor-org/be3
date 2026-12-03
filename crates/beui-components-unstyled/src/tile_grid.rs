@@ -402,8 +402,9 @@ where
         true => Callback::empty(),
         false => Callback::new(carried),
     };
+    let press = crate::Press::new().on_press(move |_: PointerPress| dragged.set(false));
     view! {
-        <Interactive on_press={move |_: PointerPress| dragged.set(false)} on_drag={drags}>
+        <Interactive presses={press.presses()} on_pointer={press.on_pointer()} on_drag={drags}>
             <CompositeItem
                 @test_id={named}
                 roving={state.keyed}

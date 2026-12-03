@@ -65,6 +65,7 @@ pub fn PointerLock(
         })
     });
 
+    let press = crate::Press::new().on_click(engage);
     view! {
         <Interactive
             focusable=true
@@ -74,7 +75,8 @@ pub fn PointerLock(
             on_motion={move |motion: Vec2| on_motion.call(motion)}
             cursor={cursor}
             pointer_locked={current}
-            on_click={engage}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_hover_change={hovered}
             children={content_node}
         />

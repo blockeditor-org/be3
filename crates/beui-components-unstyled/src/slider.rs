@@ -171,6 +171,7 @@ pub fn Slider(
     api.fill(SliderApi(value));
 
     let tab_stop = create_memo(move || !disabled.get());
+    let press = crate::Press::new().on_press(grabbed);
     view! {
         <Interactive
             focusable=true
@@ -201,7 +202,8 @@ pub fn Slider(
                 true
             }}
             cursor=CursorIcon::PointingHand
-            on_press={grabbed}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             @node_ref={&carry.node}
             lifts_on_press=true
             lifts_by_keys=false

@@ -258,13 +258,15 @@ fn FieldBox(
     } = field;
     let within = create_signal(false);
     let hovered = create_signal(false);
+    let press = crate::Press::new().on_click_at(move |_: PointerPress| on_press.call(()));
     view! {
         <Interactive on_hover_change={hovered}>
             {frame.call(DateTimeBoxHandle {
                 field: view! {
                     <Interactive
                         cursor=CursorIcon::Text
-                        on_click_at={move |_: PointerPress| on_press.call(())}
+                        presses={press.presses()}
+                        on_pointer={press.on_pointer()}
                     >
                         {segments.call(view! {
                             <DateTimeField
