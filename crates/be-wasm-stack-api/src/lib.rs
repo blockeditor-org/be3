@@ -655,10 +655,12 @@ pub mod types {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PublishedCall {
-        /// The calling editor's app, by its manifest's id, whose grants the host checks it
-        /// against.
-        pub app: String,
-        /// Whether the calling editor is the session's shell, which alone makes some calls.
+        /// The root's instance the calling editor runs in, from which the host knows its app
+        /// (it spawned it) and checks the call against that app's grants: never named by the
+        /// stack or the root.
+        pub instance: u64,
+        /// Whether the calling editor is the session's shell, which alone makes some calls:
+        /// the stack's to say, which alone knows the session, and trusted as the root is.
         pub shell: bool,
         pub method: u32,
         pub args: Vec<u8>,

@@ -508,24 +508,24 @@ impl<H: ServingHost> Forwarded<H> {
     }
 }
 
-/// What the editors of the apps `served` called and watch on the published interfaces, which
-/// their host relays (`watches::relay_calls`, `relay_watching`): each call with its app and
-/// whether its editor is the shell, admitted already as the app's wire and its editor's
-/// standing allow (`Wire`, `Watched::call`); and the watches open, each once.
-pub fn gather_published<'a, H: ServingHost + Default + 'a>(
+/// What the editors of the apps `served` (by the root's instance each runs in) called and watch
+/// on the published interfaces, which their host relays (`watches::relay_calls`,
+/// `relay_watching`): each call with the root's instance its editor runs in and whether its editor
+/// is the shell, admitted already by the app's wire and its editor's standing (`Wire`,
+/// `Watched::call`); and the watches open, each once.
+pub fn gather_published<'a, H: ServingHost + 'a>(
     served: impl IntoIterator<Item = (&'a u64, &'a mut Forwarded<H>)>,
-) -> (Vec<(String, bool, be_sdk_api::ops::Started)>, Vec<be_sdk_api::ops::MethodId>) {
+) -> (Vec<(u64, bool, be_sdk_api::ops::Started)>, Vec<be_sdk_api::ops::MethodId>) {
     let mut served: Vec<_> = served.into_iter().collect();
     served.sort_unstable_by_key(|(instance, _)| **instance);
     let mut calls = Vec::new();
     let mut opens = Vec::new();
-    for (_, forwarded) in served {
-        let app = forwarded.app_id().to_owned();
+    for (instance, forwarded) in served {
         calls.extend(
             forwarded
                 .take_published_calls()
                 .into_iter()
-                .map(|(shell, started)| (app.clone(), shell, started)),
+                .map(|(shell, started)| (*instance, shell, started)),
         );
         opens.extend(forwarded.published_opens());
     }

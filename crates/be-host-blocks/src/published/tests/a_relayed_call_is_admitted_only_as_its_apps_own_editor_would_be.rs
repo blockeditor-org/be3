@@ -34,6 +34,7 @@ use be_sdk_api::ops::wire::{Schema, encode};
 /// extension, the host offers the interface, and only the shell makes the shell's calls.
 #[test]
 fn a_relayed_call_is_admitted_only_as_its_apps_own_editor_would_be() {
+    let _offering = offering();
     serve_offer(be_wasm_stack_api::PublishedOffer {
         platform: be_wasm_stack_api::HostPlatform::Linux,
         desktop: false,

@@ -5,6 +5,7 @@ use super::*;
 /// takes none relayed (`take_relayed`), keeping its own; every other value goes across.
 #[test]
 fn the_stacks_own_watches_are_not_relayed_to_its_instance() {
+    let _offering = offering();
     let host = |open: MethodId| be_wasm_stack_api::PublishedValue {
         open,
         value: vec![1, 2, open as u8],
