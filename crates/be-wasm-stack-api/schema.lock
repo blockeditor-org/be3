@@ -425,17 +425,6 @@ struct ServerAccount
   1 url
   2 gateway
 
-enum ServiceAsk
-  1 PickFile
-  2 SaveFile
-  3 OpenLink
-  4 Copy
-
-struct ServiceRequest
-  1 id
-  2 instance
-  3 ask
-
 struct SessionKind
   1 id
   2 name
