@@ -208,8 +208,17 @@ pub(crate) fn isolate() -> Isolate {
 }
 
 /// The room kept at the end of a thread's stack below the deepest guest frame V8 lets run: for
-/// what the guest's imports run in the host, and for V8 to throw its `RangeError`.
-const STACK_MARGIN: usize = 512 << 10;
+/// what the guest's imports run in the host, and for V8 to throw its `RangeError`. A guest at
+/// its limit may call an import that recurses deep in native code (naga reading a guest's
+/// shader), and glibc reports a stack whose last 1 MiB is a guard gap under `ulimit -s
+/// unlimited`, so it is 2 MiB, or a quarter of a smaller thread's stack (a 2 MiB thread's, as
+/// Rust spawns them by default), which leaves its guests the rest.
+const STACK_MARGIN: usize = 2 << 20;
+
+/// The room kept on a thread whose stack is `size` bytes (`STACK_MARGIN`).
+fn margin(size: usize) -> usize {
+    STACK_MARGIN.min(size / 4)
+}
 
 /// Lets a guest on `isolate`, just locked on this thread, grow its stack to `STACK_MARGIN`
 /// short of the end of this thread's real stack, however deep in it the guest is entered. V8
@@ -217,7 +226,7 @@ const STACK_MARGIN: usize = 512 << 10;
 /// entered deeper than that (the root, from deep in be-host's frames) runs out of at once; with
 /// a lock, V8 takes a limit only from `SetStackLimit` while it is held, on each thread.
 pub(crate) fn limit_stack(isolate: &v8::Isolate) {
-    let Some(end) = STACK_END.with(|end| *end.get_or_init(stack_end)) else {
+    let Some((end, size)) = STACK_END.with(|end| *end.get_or_init(stack_end)) else {
         return;
     };
     // the binding's raw isolate pointer is the C++ v8::Isolate*, a pointer wide; the
@@ -226,14 +235,14 @@ pub(crate) fn limit_stack(isolate: &v8::Isolate) {
     // unsafe(ffi)
     unsafe {
         let raw: *mut std::ffi::c_void = std::mem::transmute(isolate.as_raw_isolate_ptr());
-        set_stack_limit(raw, end + STACK_MARGIN);
+        set_stack_limit(raw, end + margin(size));
     }
 }
 
 thread_local! {
-    /// This thread's stack end, read once: reading it can be slow (glibc reads the process's
-    /// memory map for the main thread).
-    static STACK_END: std::cell::OnceCell<Option<usize>> = const { std::cell::OnceCell::new() };
+    /// This thread's stack end and size, read once: reading them can be slow (glibc reads the
+    /// process's memory map for the main thread).
+    static STACK_END: std::cell::OnceCell<Option<(usize, usize)>> = const { std::cell::OnceCell::new() };
 }
 
 // v8::Isolate::SetStackLimit(uintptr_t), which the v8 crate (152.2.0) does not bind, reached by
@@ -249,10 +258,10 @@ unsafe extern "C" {
     fn set_stack_limit(isolate: *mut std::ffi::c_void, limit: usize);
 }
 
-/// The lowest address of this thread's stack, which grows down toward it, as the platform
-/// reports it: none where it cannot say, which leaves V8's own limit.
+/// The lowest address of this thread's stack, which grows down toward it, and the stack's size,
+/// as the platform reports them: none where it cannot say, which leaves V8's own limit.
 #[cfg(any(target_os = "linux", target_os = "android"))]
-fn stack_end() -> Option<usize> {
+fn stack_end() -> Option<(usize, usize)> {
     let mut attributes = std::mem::MaybeUninit::<libc::pthread_attr_t>::uninit();
     // pthread_getattr_np fills the attributes it is handed, which are destroyed once read.
     // unsafe(ffi)
@@ -264,23 +273,24 @@ fn stack_end() -> Option<usize> {
         let mut size = 0;
         let read = libc::pthread_attr_getstack(attributes.as_ptr(), &mut address, &mut size);
         libc::pthread_attr_destroy(attributes.as_mut_ptr());
-        (read == 0 && !address.is_null()).then_some(address as usize)
+        (read == 0 && !address.is_null()).then_some((address as usize, size))
     }
 }
 
-#[cfg(target_os = "macos")]
-fn stack_end() -> Option<usize> {
+#[cfg(target_vendor = "apple")]
+fn stack_end() -> Option<(usize, usize)> {
     // both read the calling thread's own stack.
     // unsafe(ffi)
     unsafe {
         let thread = libc::pthread_self();
         let top = libc::pthread_get_stackaddr_np(thread) as usize;
-        top.checked_sub(libc::pthread_get_stacksize_np(thread))
+        let size = libc::pthread_get_stacksize_np(thread);
+        Some((top.checked_sub(size)?, size))
     }
 }
 
 #[cfg(windows)]
-fn stack_end() -> Option<usize> {
+fn stack_end() -> Option<(usize, usize)> {
     // unsafe(ffi)
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -290,16 +300,16 @@ fn stack_end() -> Option<usize> {
     // it writes the calling thread's stack bounds into the two it is handed.
     // unsafe(ffi)
     unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
-    (low != 0).then_some(low)
+    (low != 0 && high > low).then_some((low, high - low))
 }
 
 #[cfg(not(any(
     target_os = "linux",
     target_os = "android",
-    target_os = "macos",
+    target_vendor = "apple",
     windows
 )))]
-fn stack_end() -> Option<usize> {
+fn stack_end() -> Option<(usize, usize)> {
     None
 }
 
