@@ -149,7 +149,9 @@ mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_it_reopens;
 mod an_edit_refused_as_this_account_may_not_edit_fails_and_stops_showing;
 mod an_edit_still_unsent_when_its_replicas_reload_went_out_lands_after_a_crash;
 mod an_edit_toward_a_state_edited_by_hand_lands_and_undoes_as_one_step;
+mod an_edit_toward_a_state_given_again_once_ordered_is_neither_made_nor_answered_again;
 mod an_edit_toward_a_state_given_to_a_replica_not_yet_open_is_answered_once_by_the_next;
+mod an_edit_toward_a_state_given_to_an_unreadable_replica_is_answered_once_by_the_next;
 mod an_edit_whose_first_copy_is_passed_over_is_given_again_after_a_crash;
 mod an_edit_whose_origin_aged_out_of_the_base_fails_as_possibly_sent;
 mod an_editor_cancels_a_gesture_the_replica_ended_so_its_late_frames_never_count;
@@ -681,6 +683,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     fail_reads: usize,
     /// Loads answered `LoadError::NotYet`, as a host answers one of a commit not to be had yet.
     not_yet_loads: usize,
+    /// Loads answered `LoadError::Unreadable`, as a host answers one of a commit it cannot read.
+    unreadable_loads: usize,
     /// Publishes answered with an error, as a device's seal fails offline when its block's key
     /// is not on it; and how many were.
     fail_publishes: usize,
@@ -773,6 +777,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             fail_puts: 0,
             fail_reads: 0,
             not_yet_loads: 0,
+            unreadable_loads: 0,
             fail_publishes: 0,
             failed_publishes: 0,
             largest_written: 0,
@@ -1649,6 +1654,18 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 let _ = (commit, first_part);
                 let result: Result<be_sdk_type_api::Loaded, _> = Err(
                     be_sdk_type_api::LoadError::NotYet("not to be had yet".to_owned()),
+                );
+                self.to(device, |host| reply.send(host, &result));
+            }
+            Call::Load {
+                reply,
+                commit,
+                first_part,
+            } if self.unreadable_loads > 0 => {
+                self.unreadable_loads -= 1;
+                let _ = (commit, first_part);
+                let result: Result<be_sdk_type_api::Loaded, _> = Err(
+                    be_sdk_type_api::LoadError::Unreadable("cannot be read".to_owned()),
                 );
                 self.to(device, |host| reply.send(host, &result));
             }
