@@ -8,6 +8,7 @@ use accesskit::{ActionRequest, TreeUpdate};
 
 use crate::accessibility::{self, Fragment};
 use crate::clipboard::{Clip, ClipboardRead, PasteRequest};
+use crate::context_windows::ShownWindow;
 use crate::damage;
 use crate::display::{Display, Group, Layer, Part};
 use crate::file_picker::{FilePickId, FilePickRequest};
@@ -20,7 +21,6 @@ use crate::painter::{Painter, PainterState, Scope, Shape};
 use crate::program::Waker;
 use crate::program::accessibility_dump::{AccessibilityDump, Rendered, TestIds};
 use crate::screen_simulation::ScreenSimulation;
-use crate::context_windows::ShownWindow;
 use crate::window::{Appearance, WindowHosting, WindowState};
 use beui_types::ClipItem;
 use beui_types::Event;
@@ -952,7 +952,12 @@ impl Context {
     }
 
     pub fn want_keyboard(&self) {
-        self.inner.windows.window.borrow_mut().requests.wants_keyboard = true;
+        self.inner
+            .windows
+            .window
+            .borrow_mut()
+            .requests
+            .wants_keyboard = true;
     }
 
     pub fn want_every_sample(&self, window: WindowId) {
@@ -1018,7 +1023,12 @@ impl Context {
     }
 
     pub fn take_clipboard_keys(&self, keys: bool) {
-        self.inner.windows.window.borrow_mut().requests.clipboard_keys = keys;
+        self.inner
+            .windows
+            .window
+            .borrow_mut()
+            .requests
+            .clipboard_keys = keys;
     }
 
     /// Reads the clipboard for the program itself, outside any focus: the first
@@ -1089,7 +1099,13 @@ impl Context {
 
     pub fn set_pointer_locked(&self, locked: bool) {
         let changed = std::mem::replace(
-            &mut self.inner.windows.window.borrow_mut().requests.pointer_locked,
+            &mut self
+                .inner
+                .windows
+                .window
+                .borrow_mut()
+                .requests
+                .pointer_locked,
             locked,
         ) != locked;
         if changed {
@@ -1121,7 +1137,11 @@ impl Context {
     }
 
     pub fn request_window(&self, request: WindowRequest) {
-        self.inner.windows.window_requests.borrow_mut().push(request);
+        self.inner
+            .windows
+            .window_requests
+            .borrow_mut()
+            .push(request);
     }
 
     pub fn opens_windows(&self) -> bool {
@@ -1177,7 +1197,12 @@ impl Context {
     }
 
     pub fn layer_space(&self, window: WindowId) -> Option<LayerSpace> {
-        self.inner.windows.layer_spaces.borrow().get(&window).copied()
+        self.inner
+            .windows
+            .layer_spaces
+            .borrow()
+            .get(&window)
+            .copied()
     }
 
     pub(crate) fn layer_spaces(&self) -> be_lib_stable_hash::HashMap<WindowId, LayerSpace> {
@@ -1333,16 +1358,20 @@ impl Context {
             .iter()
             .map(|(display, at)| Layer::Display(*at, Rc::clone(display)))
             .collect();
-        self.inner.windows.shown_windows.borrow_mut().push(ShownWindow {
-            id,
-            size,
-            layers,
-            damage,
-            moved,
-            title,
-            notice,
-            appearance: appearance.cloned(),
-        });
+        self.inner
+            .windows
+            .shown_windows
+            .borrow_mut()
+            .push(ShownWindow {
+                id,
+                size,
+                layers,
+                damage,
+                moved,
+                title,
+                notice,
+                appearance: appearance.cloned(),
+            });
     }
 
     fn window_states(&self, mut main: WindowState) -> (WindowState, Vec<WindowState>) {
@@ -1368,7 +1397,12 @@ impl Context {
             if keyboard == window.id {
                 state.requests.ime = main.requests.ime.take();
             }
-            state.requests.every_sample = self.inner.windows.every_sample.borrow().contains(&window.id);
+            state.requests.every_sample = self
+                .inner
+                .windows
+                .every_sample
+                .borrow()
+                .contains(&window.id);
             others.push(state);
         }
         if shown.iter().any(|window| window.id == pointer) {
@@ -1380,7 +1414,12 @@ impl Context {
 
     fn shown_window(&self) -> WindowState {
         let mut window = self.inner.windows.window.borrow().clone();
-        window.requests.every_sample = self.inner.windows.every_sample.borrow().contains(&WindowId::MAIN);
+        window.requests.every_sample = self
+            .inner
+            .windows
+            .every_sample
+            .borrow()
+            .contains(&WindowId::MAIN);
         window.requests.keyboard_toggles = self.inner.keyboard.borrow().toggles();
         if self.touch_emulation() {
             window.requests.cursor = CursorIcon::Touch;
@@ -1968,7 +2007,10 @@ impl Context {
         let ime = self.inner.windows.window.borrow_mut().requests.ime.take();
         let result = self.grouping(layers, content);
         self.unmove(moves);
-        let scaled_ime = std::mem::replace(&mut self.inner.windows.window.borrow_mut().requests.ime, ime);
+        let scaled_ime = std::mem::replace(
+            &mut self.inner.windows.window.borrow_mut().requests.ime,
+            ime,
+        );
         if let Some(area) = scaled_ime {
             self.inner.windows.window.borrow_mut().requests.ime = Some(ImeArea {
                 rect: area.rect.scaled(scale),
