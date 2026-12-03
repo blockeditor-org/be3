@@ -264,7 +264,10 @@ impl Transfers {
     }
 
     pub fn queue_placement(&mut self, host: &mut impl TransferHost, child: Uuid, block_type: Uuid, parent: Uuid, linked: bool) {
-        if refused_offline(parent) || refused_editing(parent, child, true) {
+        if refused_offline(parent)
+            || refused_editing(parent, child, true)
+            || (!linked && refused_reparenting(child))
+        {
             return;
         }
         if child == parent
@@ -314,8 +317,12 @@ impl Transfers {
         {
             return;
         }
+        // A move that is not of a reference gives the block a parent, and one out of the root,
+        // the orphaned or Unfiled detaches it on the way.
+        let reparents = !is_reference || !matches!(source, SidebarDragSource::Block(_));
         if matches!(source, SidebarDragSource::Block(source) if refused_editing(source, child, false))
             || refused_editing(destination, child, true)
+            || (reparents && refused_reparenting(child))
         {
             return;
         }
@@ -467,6 +474,10 @@ impl Transfers {
         if let SidebarDragSource::Block(source) = source
             && (refused_offline(source) || refused_editing(source, child, false))
         {
+            return;
+        }
+        // A delete from the root, the orphaned or Unfiled detaches the block itself.
+        if !matches!(source, SidebarDragSource::Block(_)) && refused_reparenting(child) {
             return;
         }
         if self.transfers.iter().any(|pending| {
@@ -711,9 +722,22 @@ impl Transfers {
 
 /// Whether the account may change `block`, as moving a block into, out of or along it, or
 /// restoring it, does: at the access the stack gives it, under any simulated
-/// (`be_host_stack::access`). The account's Unfiled, which lists nothing, is its own.
+/// (`be_host_stack::access`). The signed-in account's own Unfiled (`be_host_stack::unfiled`),
+/// which lists nothing, is its own; another Unfiled is not (`is_unfiled` says only what type a
+/// block is).
 fn may_edit(block: Uuid) -> bool {
-    is_unfiled(block) || be_host_stack::access(block).can_edit()
+    be_host_stack::unfiled() == Some(block) || be_host_stack::access(block).can_edit()
+}
+
+/// Refuses a transfer that gives `child` another parent when the account may not edit it, as
+/// setting its parent outright (`BlockCommand::SetParent`) is refused.
+fn refused_reparenting(child: Uuid) -> bool {
+    if may_edit(child) {
+        return false;
+    }
+    let name = name_of(child, "That block");
+    be_host_base::notices::refuse(format!("{name} can't be moved: you can't edit it."));
+    true
 }
 
 /// Refuses moving `child` into `container` (`into`) or out of it when the account may not edit
