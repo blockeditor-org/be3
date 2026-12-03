@@ -493,10 +493,10 @@ pub(super) fn show_artifact_states(core: &crate::HostCore, editors: &mut Editors
     for ((instance, editor), opened) in opened.iter() {
         let editor = EditorInstanceId(*editor);
         let watches = core
-            .artifact_watches
-            .contains_key(&(opened.app.identity.id.clone(), editor));
+            .artifacts
+            .watches(&(opened.app.identity.id.clone(), editor));
         if let (true, Some(forwarded)) = (watches, served.get_mut(instance)) {
-            forwarded.set_artifact_states(editor, core.artifact_states.clone());
+            forwarded.set_artifact_states(editor, core.artifacts.states().to_vec());
         }
     }
 }

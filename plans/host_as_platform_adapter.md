@@ -3678,24 +3678,30 @@ Each step lands on its own.
            of `CloseEditor`'s cases matched). Built: an editor closing itself that is not the
            session's is asked about by the editor that handles dialogs around its placer
            (`ShellDialog::Close`, `RaisedTargets::ask_to_close`), as be-host asks for its own
-           (`close_itself`). The session's editor closing itself (the root's Close) and the
-           shell or a placer closing another's editor need the root to hear them: a
-           `be3:stack` watch, `closing(seen)`, if they are wanted before the switch.
-         - 5g4d3: artifact watches and their states. `poll_artifacts` and the artifact
-           sessions move out of be-host into a shared crate (be-host-blocks, or be-host-core
-           if it fits better), so be-host and the instance run one copy, as `placing` and
-           `reveals` did; the instance runs the sessions (the exporter's module, through its
-           sandbox) and hands the states to `Forwarded::set_artifact_states`, and acts on
-           Regenerate and Unlink.
+           (`close_itself`). The session's editor closing itself and the shell or a placer
+           closing another's editor need the root to hear them; 5g6 routes them.
+         - Built, 5g4d3a: artifacts' shared part. be-host-blocks' `artifacts` keeps what
+           editors watch (`Artifacts`: the watches, the editors closed since, the blocks
+           watched), a session of each (`ArtifactSession<C>`, polled with what its host
+           reaches), their states (`state_of`), and Regenerate, Unlink and stored settings on
+           the block's `ARTIFACT` metadata; be-host's `AppArtifact` is such a session, its
+           settings dialog be-host's own (`ArtifactSettings`).
+         - 5g4d3b, after 5g4e: the instance's sessions. A session runs the exporter's editor
+           headless, as an app only the root spawns: the instance asks the root for it on the
+           same `be3:stack` watch as host components (`headless(seen)`, 5g4e), serves it
+           through a `Forwarded`, keeps its `Artifacts`, hands the states to
+           `Forwarded::set_artifact_states`, and acts on Regenerate and Unlink.
          - Built: `simulate-access`. The access a block is simulated at moved out of
            be-host's editor layer into the stack (`be_host_stack::simulate_access`), which
            `access` answers at most and announces as a graph change; the shared `Serving` sets
            it as it hears the debug call, so be-host's editors, a root's and the instance's
            see it alike, and `ServedEvent::SimulateAccess` and its `EditorAction` went.
-       - 5g4e. Host components: the instance says which blocks this device hosts (a
-         `hosting` watch), the root spawns each host component as an app and the instance
-         serves it; Keep hosting and stop hosting go to the instance. One slice, split if it
-         grows past a reviewable size.
+       - 5g4e. Host components: the instance says which blocks this device hosts, and the
+         headless editors it wants run, on one `be3:stack` watch (`headless(seen)`): each host
+         component, and each artifact's exporter (5g4d3b). The root spawns each as an app,
+         opens it, and lets go of what drops out of the list; the instance serves it. Keep
+         hosting and stop hosting go to the instance. One slice, split if it grows past a
+         reviewable size.
        - 5g4f. What remains of `HostCore`'s stack reads under `--root`, found while building
          the slices above. drive's `synced` and `offline` stay host-side until 5g6.
        - 5g4g. The transfers of blocks between containers an editor asks for (delete, move,
@@ -3728,7 +3734,16 @@ Each step lands on its own.
        `core-view`, since the instance knows the changes unsaved; Close's discard stays the
        host's. The host tests pass unchanged, and
        decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md is rewritten
-       as the stack's instance serving them.
+       as the stack's instance serving them. What be-host does for an editor closing that
+       `--root` never did (5g4d2), the switch keeps, each by its own route:
+       - The session's editor closing itself (be-host closes the app, or logs out in a login
+         session): the instance tells the root on a `be3:stack` watch, `closing(seen)`, and
+         the root closes as its own Close does (`host-command`'s `close`, the login session's
+         log out through `be3:root`).
+       - The shell, or an editor's placer, closing another's editor (`may_close`; be-host
+         drops its tab): the same watch names the editor (as `opened-in`), and the root lets
+         go of the place showing it, as its embedded layer lets go of an editor no place
+         shows.
      - be-host under `--root` opens no `AccountStore`. Before it spawns the instance, while it
        holds the data directory's lock, it hands its `accounts.sqlite3` to the stack's
        directory: it opens the database, checkpoints its WAL into it (`PRAGMA
