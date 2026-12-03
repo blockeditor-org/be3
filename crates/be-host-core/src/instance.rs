@@ -23,7 +23,6 @@ use crate::{StackEvent, StackState, workspaces};
 pub struct InstanceCore {
     stack: StackState,
     secrets: Secrets,
-    client: Uuid,
     /// The browser sign-in pages the stack's state asked to open, until the instance takes them
     /// (`sign-in-pages`).
     pages: Vec<String>,
@@ -41,13 +40,11 @@ impl InstanceCore {
         let data = Path::new(data);
         let store =
             AccountStore::open(data.join(ACCOUNTS_FILE)).map_err(|error| error.to_string())?;
-        let client = store.client_id().map_err(|error| error.to_string())?;
         let mut stack = StackState::open(store)?;
         stack.workspaces = workspaces::WorkspaceCache::open(data, stack.book.accounts());
         Ok(Box::new(Self {
             stack,
             secrets: Secrets::default(),
-            client,
             pages: Vec::new(),
             running: false,
         }))
@@ -154,7 +151,7 @@ impl Core for InstanceCore {
     }
 
     fn client(&self) -> Result<Uuid, String> {
-        Ok(self.client)
+        Ok(self.stack.client)
     }
 
     fn sign_in_pages(&mut self) -> Vec<String> {
