@@ -57,8 +57,8 @@ pub trait Editors {
     /// each app's in order.
     fn step(&mut self) -> Vec<RelayedFrames>;
     /// The catalog of the apps staged on this device (`block-types`), its generation for the
-    /// instance to count.
-    fn block_types(&mut self) -> BlockCatalog;
+    /// instance to count: none while the apps staged are those it was last read from.
+    fn changed_block_types(&mut self) -> Option<BlockCatalog>;
     /// The blocks quick open offers for `text` (`find-blocks`), or none until the search index
     /// answered it, which is wanted until then and is asked again for each step.
     fn find_blocks(&mut self, text: &str) -> Option<Vec<OpenableBlock>>;
@@ -381,8 +381,8 @@ impl Stack {
         }
         let paged = self.page();
         let saved = self.0.saving.count(saving_now());
-        let catalog = self.0.editors.borrow_mut().block_types();
-        let typed = self.0.block_types.count(catalog);
+        let catalog = self.0.editors.borrow_mut().changed_block_types();
+        let typed = catalog.is_some_and(|catalog| self.0.block_types.count(catalog));
         let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
             (Some(core), _) => Some(core.view()),
             // A device whose accounts cannot be read shows why, as adding one failing does.

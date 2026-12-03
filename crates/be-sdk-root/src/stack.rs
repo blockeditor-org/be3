@@ -483,6 +483,7 @@ impl Reach {
     /// `seen`, to which the root adds its host's program editors.
     pub fn block_types(&self, seen: u64) -> Answer<BlockCatalog> {
         match self {
+            // 5g6: remove
             Self::Host => hosted(host::block_types(seen)),
             Self::Instance(stack) => stack.ask(|connection| stack::block_types(connection, seen)),
         }
@@ -521,6 +522,7 @@ impl Reach {
         image: u64,
     ) -> Answer<be_wasm_root_api::ThumbnailAnswer> {
         match self {
+            // 5g6: remove
             Self::Host => hosted(host::thumbnail(placer, block, image)),
             Self::Instance(stack) => {
                 let read = stack.ask(|connection| stack::thumbnail(connection, block));
@@ -541,6 +543,7 @@ impl Reach {
         image: u64,
     ) -> Answer<Result<be_wasm_root_api::KeptThumbnail, String>> {
         match self {
+            // 5g6: remove
             Self::Host => hosted(host::keep_thumbnail(
                 keep.placer,
                 keep.instance,
@@ -600,6 +603,7 @@ impl Reach {
         blocks: Vec<be_wasm_ops::ids::BlockId>,
     ) -> Answer<Vec<Option<String>>> {
         match self {
+            // 5g6: remove
             Self::Host => hosted(host::block_names(blocks)),
             Self::Instance(stack) => stack.ask(|connection| stack::block_names(connection, blocks)),
         }

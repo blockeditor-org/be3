@@ -33,15 +33,15 @@ use beui::styled::*;
 use beui::{Align2, Direction, KeyPhase, NodeId, Pos2, Rect, vec2};
 
 use crate::{
-    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN,
-    DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT, LOCK_LAYER,
-    LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
-    OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER,
-    ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SESSION_NAMED,
-    SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_LET_GO,
-    STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE,
-    STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA,
-    TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    APP, APP_ENTRY, CATALOG_TOLD, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER,
+    DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT,
+    LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
+    OPENS_STATISTICS, ORIGIN, PROGRAM_EDITOR, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR,
+    ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE,
+    SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY,
+    STACK_LET_GO, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN,
+    STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP,
+    TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -99,6 +99,9 @@ struct Root {
     /// The instance the root reached before the one it reaches now, until it is dropped
     /// (`STACK_LET_GO`).
     let_go: Rc<RefCell<Option<be_sdk_root::stack::WeakStack>>>,
+    /// Whether it says each catalog it tells its apps (`CATALOG_TOLD`): once it started the
+    /// stack's instance, so a host that never has it start one is opened no such page.
+    reports_catalog: Rc<std::cell::Cell<bool>>,
     /// Wakes the root, and so its host, for a frame its beui document wants.
     waker: Waker,
 }
@@ -135,6 +138,30 @@ enum Asked {
 
 impl Root {
     fn new(waker: Waker) -> Self {
+        // Each catalog told its apps the root says through its host, which a test reads.
+        let told = std::cell::Cell::new(0);
+        let reports_catalog = Rc::new(std::cell::Cell::new(false));
+        let reports = Rc::clone(&reports_catalog);
+        be_sdk_root::when_apps_change(move || {
+            if !reports.get() {
+                return;
+            }
+            let Some((generation, catalog)) = be_sdk_root::told_catalog() else {
+                return;
+            };
+            if told.replace(generation) == generation {
+                return;
+            }
+            let programs = catalog
+                .editors
+                .iter()
+                .filter(|editor| editor.name == PROGRAM_EDITOR)
+                .count();
+            be_wasm_ops::guest::spawn(async move {
+                let page = format!("{CATALOG_TOLD}{generation} {programs}");
+                let _ = host::open_page(page, false).await;
+            });
+        });
         Self {
             embedding: Rc::new(RefCell::new(Embedding::new(ROOT_LAYER))),
             app: Rc::default(),
@@ -157,6 +184,7 @@ impl Root {
             lock: Rc::default(),
             stack: Rc::default(),
             let_go: Rc::default(),
+            reports_catalog,
             waker,
         }
     }
@@ -169,6 +197,7 @@ impl Root {
         }
         let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, STACK_ENTRY);
         *self.stack.borrow_mut() = Some(stack.clone());
+        self.reports_catalog.set(true);
         // The host's writes go to whichever instance the root reaches, for its life.
         be_sdk_root::stack::relay_settings_writes(settings_refused);
         be_wasm_ops::guest::spawn(async move {
