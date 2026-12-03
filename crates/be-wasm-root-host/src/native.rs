@@ -337,6 +337,23 @@ impl Root {
         }
     }
 
+    /// Whether the root waits to hear what happens to the app next (`host.lifecycle`), having
+    /// heard all there was.
+    pub fn lifecycle_waits(&self) -> bool {
+        self.core.lifecycle_watcher.is_some()
+    }
+
+    /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which
+    /// it tells the stack's instance it reaches. If the root waits on it, it is stepped for it.
+    /// Answers whether it waited.
+    pub fn tell_lifecycle(&mut self, change: be_wasm_root_api::Lifecycle) -> bool {
+        let waited = self.core.tell_lifecycle(change);
+        if waited {
+            self.bell.ring();
+        }
+        waited
+    }
+
     /// What the root asked to make a secret since the last call (`host.make-secret`), oldest
     /// first, each by the id `answer_secret` answers it by.
     pub fn take_secret_requests(&mut self) -> Vec<(u64, be_wasm_root_api::SecretCommand)> {

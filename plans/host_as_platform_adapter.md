@@ -3750,13 +3750,19 @@ Each step lands on its own.
            `StackState::serve_open`, which be-host's frame and `InstanceCore::run` both call;
            the instance forgets what it published for an organization as another opens, as
            be-host does.
-         - 5g4f2: the platform's lifecycle reaches the instance's stack. be-host tells its own
+         - Built, 5g4f2: the platform's lifecycle reaches the instance's stack. be-host tells its own
            stack the app went to the background (`be_host_stack::backgrounded`), came back,
            took the focus or found the network changed (`retry_now`), and seals what it owes
            in a hurried frame (`seal_owed`): under `--root` none of it reaches the instance.
            `be3:root` gains a watch of the host's lifecycle, which be-sdk-root relays to a
            `be3:stack` call, `lifecycle(change)`, of the instance it reaches, as it relays
-           the host-applied settings.
+           the host-applied settings. Built as `be3:root`'s `lifecycle()`, the changes since
+           it last answered (`lifecycle`: background, foreground, hurried, the same change in
+           a row told once), which be-sdk-root's `stack::relay_lifecycle`, started once at
+           start, tells whichever stack the root reaches then (`Reach::lifecycle`: the host
+           tells its own). Tested in be-wasm-root-host's
+           `a_root_spawns_the_block_stack_with_its_grants_and_starts_it`, whose root takes
+           each change and waits for the next once it told the instance.
          - Left for 5g6, which removes what they read: whether the desktop's programs own their
            windows' input (`desktop_host::configure`'s `owned`, read from the host's
            `StackState::showing`), and drive's `busy` (the host's stack's and its own reasons:

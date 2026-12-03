@@ -480,6 +480,15 @@ impl Reach {
         }
     }
 
+    /// Tells the stack what happened to the app (`Lifecycle`), as its host told the root.
+    pub fn lifecycle(&self, change: be_wasm_stack_api::Lifecycle) -> Answer<()> {
+        match self {
+            // The host tells its own stack itself.
+            Self::Host => Box::pin(async { Ok(()) }),
+            Self::Instance(stack) => stack.ask(|connection| stack::lifecycle(connection, change)),
+        }
+    }
+
     /// The catalog of the apps staged on this device, once it differs from the generation
     /// `seen`, to which the root adds its host's program editors.
     pub fn block_types(&self, seen: u64) -> Answer<BlockCatalog> {
@@ -836,6 +845,20 @@ pub fn relay_settings_writes(refused: impl Fn(String) + 'static) {
                     Ok(Ok(())) => {}
                     Ok(Err(why)) | Err(why) => refused(why),
                 }
+            }
+        }
+    });
+}
+
+/// Relays what happened to the app (`host.lifecycle`: backgrounded, back in the foreground, a
+/// hurried frame) for the root's life, each to the stack the root reaches when it comes
+/// (`lifecycle`), as the host tells its own. Called once, at start.
+pub fn relay_lifecycle() {
+    be_wasm_ops::guest::spawn(async move {
+        while let Ok(changes) = host::lifecycle().await {
+            for change in changes {
+                // An instance gone hears nothing more; the next one reached hears what comes.
+                let _ = reach().lifecycle(change).await;
             }
         }
     });

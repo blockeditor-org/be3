@@ -199,6 +199,7 @@ impl Root {
         *self.stack.borrow_mut() = Some(stack.clone());
         self.reports_catalog.set(true);
         // The host's writes go to whichever instance the root reaches, for its life.
+        be_sdk_root::stack::relay_lifecycle();
         be_sdk_root::stack::relay_settings_writes(settings_refused);
         be_wasm_ops::guest::spawn(async move {
             stack.start(stack_config()).await.expect("the stack starts");

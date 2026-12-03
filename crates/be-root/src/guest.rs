@@ -647,6 +647,7 @@ impl Root {
         // The host's writes to its settings go to whichever instance the root reaches then:
         // through the host, which writes them itself, it hands none.
         let guest = self.clone();
+        be_sdk_root::stack::relay_lifecycle();
         be_sdk_root::stack::relay_settings_writes(move |why| {
             guest.toast_failure("Settings were not saved", &why)
         });

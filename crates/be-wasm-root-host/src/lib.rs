@@ -196,6 +196,10 @@ struct Core<G> {
     /// The root's `host.settings-writes` call waiting for writes, while one does.
     settings_writes_watcher:
         Option<Reply<Vec<be_wasm_root_api::KindWrites>, be_wasm_ops::wire::Schema>>,
+    /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
+    lifecycle: Vec<be_wasm_root_api::Lifecycle>,
+    /// The root's `host.lifecycle` call waiting for some, while one does.
+    lifecycle_watcher: Option<Reply<Vec<be_wasm_root_api::Lifecycle>, be_wasm_ops::wire::Schema>>,
     /// What the root asked to make a secret (`host.make-secret`), by the id the host answers it
     /// by, until the host takes it.
     secret_requests: Vec<(u64, be_wasm_root_api::SecretCommand)>,
@@ -514,6 +518,8 @@ impl<G: Inline> Core<G> {
             applied_settings: Vec::new(),
             settings_writes: Vec::new(),
             settings_writes_watcher: None,
+            lifecycle: Vec::new(),
+            lifecycle_watcher: None,
             secret_requests: Vec::new(),
             secret_replies: Vec::new(),
             next_secret: 1,
@@ -928,6 +934,20 @@ impl<G: Inline> Core<G> {
             &mut self.connection,
             &std::mem::take(&mut self.settings_writes),
         );
+        true
+    }
+
+    /// Hands the root what happened to the app (`host.lifecycle`), after what it has not heard
+    /// yet: one the same as the last it has not heard is told once. Answers whether a root's
+    /// call waited for it.
+    fn tell_lifecycle(&mut self, change: be_wasm_root_api::Lifecycle) -> bool {
+        if self.lifecycle.last() != Some(&change) {
+            self.lifecycle.push(change);
+        }
+        let Some(reply) = self.lifecycle_watcher.take() else {
+            return false;
+        };
+        reply.send(&mut self.connection, &std::mem::take(&mut self.lifecycle));
         true
     }
 
@@ -1655,6 +1675,11 @@ impl<G: Inline> Core<G> {
                     &mut self.connection,
                     &std::mem::take(&mut self.settings_writes),
                 ),
+            },
+            // One call waits at a time, as `settings-writes`.
+            host::embed::Call::Lifecycle { reply } => match self.lifecycle.is_empty() {
+                true => self.lifecycle_watcher = Some(reply),
+                false => reply.send(&mut self.connection, &std::mem::take(&mut self.lifecycle)),
             },
             host::embed::Call::MakeSecret { command, reply } => {
                 let id = self.next_secret;
