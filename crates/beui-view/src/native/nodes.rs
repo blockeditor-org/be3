@@ -238,9 +238,9 @@ pub(crate) fn tree_local<T: Clone + 'static>(make: impl FnOnce() -> T) -> T {
 pub(crate) fn use_preferences() -> Memo<Preferences> {
     let (theme, motion, canvas_touch) = with_document(|document| {
         (
-            document.watch_theme(),
-            document.watch_motion(),
-            document.watch_canvas_touch(),
+            document.preference_state().watch_theme(),
+            document.preference_state().watch_motion(),
+            document.preference_state().watch_canvas_touch(),
         )
     });
     create_memo(move || Preferences {
@@ -251,7 +251,7 @@ pub(crate) fn use_preferences() -> Memo<Preferences> {
 }
 
 pub(crate) fn use_preference_layers() -> ReadSignal<PreferenceLayers> {
-    with_document(|document| document.watch_preference_layers())
+    with_document(|document| document.preference_state().watch_layers())
 }
 
 pub(crate) fn use_preference_layer(source: PreferenceSource) -> Binding<PreferenceLayer> {

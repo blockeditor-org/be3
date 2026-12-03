@@ -8,7 +8,9 @@ use beui_types::{
 };
 use std::rc::Rc;
 
-pub(crate) struct DocumentPreferences {
+/// A document's preferences (`Document::preference_state`): the layers they resolve from, and
+/// the signals views follow as they change.
+pub struct DocumentPreferences {
     motion: ::beui_reactive::OwnedSignal<Motion>,
     theme: ::beui_reactive::OwnedSignal<ThemeKind>,
     canvas_touch: ::beui_reactive::OwnedSignal<CanvasTouch>,
@@ -31,7 +33,7 @@ impl DocumentPreferences {
         self.motion.get_untracked()
     }
 
-    pub(crate) fn watch_motion(&self) -> ::beui_reactive::ReadSignal<Motion> {
+    pub fn watch_motion(&self) -> ::beui_reactive::ReadSignal<Motion> {
         self.motion.read_only()
     }
 
@@ -43,7 +45,7 @@ impl DocumentPreferences {
         }
     }
 
-    pub(crate) fn watch_canvas_touch(&self) -> ::beui_reactive::ReadSignal<CanvasTouch> {
+    pub fn watch_canvas_touch(&self) -> ::beui_reactive::ReadSignal<CanvasTouch> {
         self.canvas_touch.read_only()
     }
 
@@ -72,11 +74,11 @@ impl DocumentPreferences {
         repaints
     }
 
-    pub(crate) fn watch_theme(&self) -> ::beui_reactive::ReadSignal<ThemeKind> {
+    pub fn watch_theme(&self) -> ::beui_reactive::ReadSignal<ThemeKind> {
         self.theme.read_only()
     }
 
-    pub(crate) fn watch_layers(&self) -> ::beui_reactive::ReadSignal<PreferenceLayers> {
+    pub fn watch_layers(&self) -> ::beui_reactive::ReadSignal<PreferenceLayers> {
         self.layers.read_only()
     }
 

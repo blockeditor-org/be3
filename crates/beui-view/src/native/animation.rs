@@ -14,6 +14,6 @@ pub(crate) fn motion() -> Motion {
 }
 
 pub(crate) fn watch_motion() -> Memo<Motion> {
-    let motion = with_document(|document| document.watch_motion());
+    let motion = with_document(|document| document.preference_state().watch_motion());
     create_memo(move || motion.get())
 }

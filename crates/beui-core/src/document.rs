@@ -830,24 +830,24 @@ impl Document {
         self.flashes = flashes;
     }
 
+    /// The motion the document's preferences ask for now. Views read it here; a platform
+    /// reads the motion of the preferences it gives every document on `Context::motion`.
     pub fn motion(&self) -> beui_types::Motion {
         self.preferences.motion()
+    }
+
+    /// The document's preferences as they change: the layers they resolve from, and what views
+    /// follow (theme, motion, canvas touch). `preferences` is what they resolve to now.
+    pub fn preference_state(&self) -> &crate::preferences::DocumentPreferences {
+        &self.preferences
     }
 
     pub fn animations(&self) -> Rc<Cell<usize>> {
         Rc::clone(&self.animations)
     }
 
-    pub fn watch_motion(&self) -> ::beui_reactive::ReadSignal<beui_types::Motion> {
-        self.preferences.watch_motion()
-    }
-
     pub fn preferences(&self) -> beui_types::Preferences {
         self.preferences.preferences()
-    }
-
-    pub fn watch_canvas_touch(&self) -> ::beui_reactive::ReadSignal<beui_types::CanvasTouch> {
-        self.preferences.watch_canvas_touch()
     }
 
     pub fn color_scheme(&self) -> beui_types::ColorScheme {
@@ -866,16 +866,6 @@ impl Document {
         if self.preferences.set_colors(colors) {
             self.arena.invalidate();
         }
-    }
-
-    pub fn watch_theme(&self) -> ::beui_reactive::ReadSignal<beui_types::ThemeKind> {
-        self.preferences.watch_theme()
-    }
-
-    pub fn watch_preference_layers(
-        &self,
-    ) -> ::beui_reactive::ReadSignal<beui_types::PreferenceLayers> {
-        self.preferences.watch_layers()
     }
 
     fn follow_preferences(&mut self, layers: beui_types::PreferenceLayers) {
