@@ -744,14 +744,15 @@ impl Context {
         self.inner.simulation.mouse_viewport.set(None);
         self.inner.shown.set(None);
         let keyboard = self.keyboard_rect();
-        let (events, wake, toggled) = match self.inner.simulation.input_simulation.borrow_mut().as_mut() {
-            Some(simulation) => {
-                simulation.keyboard(keyboard);
-                let (events, wake) = simulation.translate(events, now);
-                (events, wake, simulation.take_keyboard_toggle())
-            }
-            None => (events, None, false),
-        };
+        let (events, wake, toggled) =
+            match self.inner.simulation.input_simulation.borrow_mut().as_mut() {
+                Some(simulation) => {
+                    simulation.keyboard(keyboard);
+                    let (events, wake) = simulation.translate(events, now);
+                    (events, wake, simulation.take_keyboard_toggle())
+                }
+                None => (events, None, false),
+            };
         if toggled {
             self.toggle_keyboard();
         }
@@ -1596,7 +1597,8 @@ impl Context {
 
     fn paint_mouse_simulation(&self, viewport: Rect) {
         let scale = self.native_pixels_per_point() / self.pixels_per_point();
-        let Some(mut simulation) = self.inner.simulation.input_simulation.borrow_mut().take() else {
+        let Some(mut simulation) = self.inner.simulation.input_simulation.borrow_mut().take()
+        else {
             return;
         };
         if simulation.painting() {
@@ -1940,7 +1942,10 @@ impl Context {
     }
 
     pub fn set_simulated_pixels_per_point(&self, pixels_per_point: Option<f32>) {
-        self.inner.simulation.simulated_pixels_per_point.set(pixels_per_point);
+        self.inner
+            .simulation
+            .simulated_pixels_per_point
+            .set(pixels_per_point);
     }
 
     pub fn screen_simulation(&self) -> Option<ScreenSimulation> {
