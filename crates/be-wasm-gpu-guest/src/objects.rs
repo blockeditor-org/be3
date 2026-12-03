@@ -301,6 +301,11 @@ fn error(handle: web::GpuError) -> wgpu::Error {
 /// waiting list is let go of, since a callback may ask the gpu for more. Answers whether nothing
 /// still waits on the gpu.
 pub(crate) fn settle(wait: bool) -> bool {
+    settle_counted(wait).0
+}
+
+/// `settle`, also answering how many map and work callbacks it called.
+fn settle_counted(wait: bool) -> (bool, usize) {
     // An app that never reached the gpu (one whose surfaces are not rendered) never polls it.
     if gpu::waiting() {
         gpu::settle(wait);
@@ -353,6 +358,7 @@ pub(crate) fn settle(wait: bool) -> bool {
         wakers = std::mem::take(&mut waiting.wakers);
         !waiting.maps.is_empty() || !waiting.work.is_empty()
     });
+    let answered = maps.len() + work.len();
     for (mapped, callback) in maps {
         callback(mapped.map_err(|_| wgpu::BufferAsyncError));
     }
@@ -373,7 +379,7 @@ pub(crate) fn settle(wait: bool) -> bool {
     for waker in wakers {
         waker.wake();
     }
-    !pending
+    (!pending, answered)
 }
 
 fn compilation_info(info: web::GpuCompilationInfo) -> wgpu::CompilationInfo {
@@ -889,10 +895,27 @@ impl DeviceInterface for Device {
         // A waiting poll returns once every map and submitted work has settled, as wgpu's does:
         // the host's waiting poll returns at the first thing that settles (an earlier map
         // that failed, say), which need not be what this one waits on.
+        // A waiting settle that answers nothing has met something settled before it, which it
+        // took; one after it blocks on the gpu. Several in a row that answer nothing are a host
+        // that will never settle what waits, a hang made a failure.
+        const STALLED: usize = 3;
         let wait = matches!(poll_type, wgpu::wgt::PollType::Wait { .. });
         let mut empty = settle(wait);
+        let mut stalled = 0;
         while wait && !empty {
-            empty = settle(true);
+            let (now_empty, answered) = settle_counted(true);
+            empty = now_empty;
+            stalled = match answered {
+                0 => stalled + 1,
+                _ => 0,
+            };
+            if stalled == STALLED {
+                debug_assert!(
+                    false,
+                    "a waiting gpu poll settled nothing {STALLED} times while maps or work waited"
+                );
+                break;
+            }
         }
         Ok(match empty {
             true => wgpu::PollStatus::QueueEmpty,
