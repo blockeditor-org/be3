@@ -165,9 +165,10 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         pages.extend(opened);
         if shown {
             assert!(
-                woken.try_recv().is_ok(),
-                "the host is woken for the answer to the page the root opened as it drew its frame"
+                root.owes_step(),
+                "the root owes a step with the answer to the page it opened as it drew its frame"
             );
+            assert!(woken.try_recv().is_ok(), "and the host is woken for it");
             // Woken: the next frame steps the root with it.
             continue;
         }

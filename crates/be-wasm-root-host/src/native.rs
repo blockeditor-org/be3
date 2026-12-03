@@ -682,6 +682,13 @@ impl Root {
         self.waited
     }
 
+    /// Whether something waits for the root to be stepped with it, which the host is woken
+    /// for: a test asks it directly, where a wake might be another's.
+    #[cfg(test)]
+    pub(crate) fn owes_step(&self) -> bool {
+        self.core.owes_step()
+    }
+
     /// How many frames wait to go to the root. Read after the root's frame and again after the
     /// host served it, it grew by what serving sent (answers, relayed frames), which be-host
     /// steps the root with again in the same host frame (`RootShell::frame`), so the answer to
