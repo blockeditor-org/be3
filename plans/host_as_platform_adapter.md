@@ -3750,6 +3750,17 @@ Each step lands on its own.
            `StackState::serve_open`, which be-host's frame and `InstanceCore::run` both call;
            the instance forgets what it published for an organization as another opens, as
            be-host does.
+         - 5g4f2: the platform's lifecycle reaches the instance's stack. be-host tells its own
+           stack the app went to the background (`be_host_stack::backgrounded`), came back,
+           took the focus or found the network changed (`retry_now`), and seals what it owes
+           in a hurried frame (`seal_owed`): under `--root` none of it reaches the instance.
+           `be3:root` gains a watch of the host's lifecycle, which be-sdk-root relays to a
+           `be3:stack` call, `lifecycle(change)`, of the instance it reaches, as it relays
+           the host-applied settings.
+         - Left for 5g6, which removes what they read: whether the desktop's programs own their
+           windows' input (`desktop_host::configure`'s `owned`, read from the host's
+           `StackState::showing`), and drive's `busy` (the host's stack's and its own reasons:
+           an account or organization request pending, the dev workspace not open yet).
        - 5g4g. The transfers of blocks between containers an editor asks for (delete, move,
          reorder, place, copy, restore), which must land before the switch (5g6). Until then
          the instance drops these commands under `--root`, where be-host does them today.
@@ -3758,6 +3769,18 @@ Each step lands on its own.
          run alike; and it opens the source block's editor to edit its children
          (`ensure_editor`), which in the instance means asking the root to open it, a
          `be3:stack` watch or call of its own.
+       - 5g4h. The platform's watches and services for the instance's editors. be-host
+         publishes what its platform parts know (displays, input devices and keyboard
+         layouts, the desktop's windows and programs, Wi-Fi, media, the tray, notifications,
+         the preference sources, be-host-base's watches) in its own process, and answers the
+         service calls behind them there; an editor the instance serves hears its watches
+         from the instance's process (`Forwarded::step`, `be_host_base::watches::published`),
+         which publishes none of them, so under the switch the Settings and desktop editors
+         would see none. `be3:root` gains a relay of the host's published watches and of the
+         service calls an editor makes of the platform, which the root hands between the
+         host and the instance it reaches, through `be3:stack` calls of their own, as it
+         relays the host-applied settings; what each watch and service carries stays the app
+         protocol's own encoding, which neither interface reads. Before 5g5.
      - 5g5. The web, before the switch: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
      - 5g6. The switch, natively and on the web, with `Reach::Host`'s removal, in one slice:
@@ -3774,11 +3797,17 @@ Each step lands on its own.
        there. `Reach`, `reach()`, `reach_through`'s `Host` and the host's twins go: the root
        holds the `Stack`, and `be3:root` loses `saving`, `ask-core`, `make-secret`, the editor
        calls, the block reads and `host-view.stack`, which be-wasm-root-host stops serving.
-       drive's `synced` and `offline` reach the stack through a `be3:root` export the root
-       answers. Switching organization and the discard it asks about move from
+       drive's `synced`, `offline` and `busy` reach the stack through a `be3:root` export the
+       root answers. The root tells the host whether the session's editor shows, which says
+       whether the desktop's programs own their windows' input (`desktop_host::configure`'s
+       `owned`, read from the host's `StackState::showing` until then). Switching organization and the discard it asks about move from
        `host-command` and `host-view`'s `discarding` to the stack's `core-command` and
-       `core-view`, since the instance knows the changes unsaved; Close's discard stays the
-       host's. The host tests pass unchanged, and
+       `core-view`, since the instance knows the changes unsaved. Close goes through the root,
+       the one place that knows what is unsaved: the host asks the root before it closes (its
+       window's close, a login session's log out), and the root reads the instance's `saving`
+       and asks the person to discard, as be-host asks today (`close_requested`, which reads
+       its own stack's `flush`); the root pushes the host no count. `core-failure.unsaved`
+       counts the instance's changes alike. The host tests pass unchanged, and
        decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md is rewritten
        as the stack's instance serving them. What be-host does for an editor closing that
        `--root` never did (5g4d2), the switch keeps, each by its own route:
