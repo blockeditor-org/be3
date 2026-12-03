@@ -352,3 +352,12 @@ timed out once at 63 s in a full verify, the first run after serialization conve
 deliberate 1 GiB allocation fails the same way in a passing run. Done: the page's cases split or
 cheapened so a loaded verify finishes it well inside its timeout, or its rate under load measured
 as 0.
+
+## 51. Whole-state edits splice each changed region
+
+`Document::changes_to` splices a text (or rich text, or series) from where it and the state
+wanted first differ to where they last differ (`diff.rs`, `splice`), so an edit that
+changes two words far apart in a long text replaces everything between them: undo and a
+concurrent edit in between see one large change. Done: one splice per region that differs
+(the regions a diff of the two gives), with a test that two changes far apart leave the text
+between them untouched.

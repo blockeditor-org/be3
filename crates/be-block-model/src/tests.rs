@@ -28,6 +28,7 @@ mod a_frozen_document_keeps_loading_into_a_schema_that_only_adds;
 mod a_gestures_steps_fold_into_one_that_stays_as_small_as_its_last_values;
 mod a_grid_grown_the_same_way_on_both_sides_keeps_both_paints;
 mod a_grid_reshaped_differently_on_each_side_conflicts_and_keeps_ours;
+mod a_hand_edit_merged_into_a_document_typed_in_since_reads_as_merged;
 mod a_key_removed_on_one_side_and_changed_on_the_other_stays_removed;
 mod a_later_stamp_wins_whichever_order_the_writes_arrive_in;
 mod a_line_inserted_with_text_starts_from_fresh_positions;
@@ -58,6 +59,7 @@ mod adopting_session_state_carries_marks_to_a_reloaded_document;
 mod adopting_session_state_carries_series_positions_to_a_reloaded_document;
 mod adopting_session_state_carries_text_positions_to_a_reloaded_document;
 mod adopting_session_state_for_different_text_is_refused;
+mod an_edit_made_by_changes_to_undoes_as_one_step_and_leaves_others_edits;
 mod an_edit_made_on_one_merge_lands_on_no_item_another_merge_inserted;
 mod an_edit_made_on_our_rich_text_before_a_clean_merge_lands_on_the_merge;
 mod an_edit_made_on_our_series_before_a_clean_merge_lands_on_the_merge;
@@ -75,6 +77,16 @@ mod both_sides_setting_a_field_to_the_same_value_merge_without_a_conflict;
 mod bytes_are_stored_as_a_byte_string;
 mod cards_inserted_at_the_same_place_on_both_sides_merge_to_both_in_that_place;
 mod cards_inserted_at_the_start_and_the_end_at_once_keep_their_ends;
+mod changes_to_carries_a_count_across_its_whole_range;
+mod changes_to_marks_and_unmarks_a_rich_text;
+mod changes_to_marks_text_that_moved_where_it_now_is;
+mod changes_to_moves_only_the_items_out_of_order;
+mod changes_to_splices_a_text_between_its_characters;
+mod changes_to_turns_any_grid_into_another;
+mod changes_to_turns_any_list_into_another;
+mod changes_to_turns_any_map_into_another;
+mod changes_to_turns_any_rich_text_and_its_marks_into_another;
+mod changes_to_turns_any_text_into_another;
 mod count_changes_made_at_once_add_up_in_either_order;
 mod counts_merge_by_adding_both_sides;
 mod counts_saturate_instead_of_wrapping;
@@ -87,6 +99,8 @@ mod latest_map_keys_merge_to_their_later_write_and_a_later_removal_wins;
 mod latest_values_merge_to_the_later_write_without_a_conflict;
 mod list_ids_survive_saving_and_a_repeated_id_gets_a_fresh_one;
 mod map_entries_merge_key_by_key;
+mod merged_toward_keeps_the_hand_edits_order_for_items_both_moved;
+mod merged_toward_keeps_what_both_inserted_at_one_place_and_refuses_a_long_line_both_changed;
 mod merging_a_document_with_itself_changes_nothing;
 mod merging_a_move_on_one_side_with_an_edit_on_the_other_keeps_both;
 mod merging_restores_a_column_one_side_removed_while_the_other_filled_it;
@@ -534,4 +548,63 @@ fn todo_column(cards: &[&str]) -> (Document<Board>, ObjectId) {
 
 fn card_ids(document: &Document<Board>, texts: &[&str]) -> Vec<ObjectId> {
     texts.iter().map(|text| card_id(document, text)).collect()
+}
+
+/// A document of every kind of field, for `changes_to`'s property tests.
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+struct Everything {
+    name: String,
+    count: Count,
+    items: List<Branch>,
+    table: Map<u32, String>,
+    pixels: Grid<[u8; 2]>,
+    log: Series<u32>,
+    body: Text,
+    note: RichText,
+    seen: LatestMap<u32, String>,
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+struct Branch {
+    label: String,
+    weight: Count,
+    under: List<Branch>,
+}
+
+/// A deterministic generator for property tests: the same seed, the same cases.
+struct Cases(u64);
+
+impl Cases {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, bound: u64) -> u64 {
+        self.next() % bound.max(1)
+    }
+
+    fn chance(&mut self, out_of: u64) -> bool {
+        self.below(out_of) == 0
+    }
+
+    fn word(&mut self) -> String {
+        (0..self.below(6))
+            .map(|_| char::from(b'a' + self.below(5) as u8))
+            .collect()
+    }
+
+    fn id(&mut self) -> ObjectId {
+        ObjectId::from_uuid(uuid::Uuid::from_u64_pair(self.next(), self.next()))
+    }
+}
+
+/// `document` made into `wanted` with `changes_to`: what it reads as then, and what `wanted`
+/// reads as, for the caller to compare.
+fn changed_to(document: &Document<Everything>, wanted: &Document<Everything>) -> Document<Everything> {
+    let mut changed = document.clone();
+    changed.apply(&Edit(document.changes_to(wanted)));
+    changed
 }

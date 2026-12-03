@@ -149,6 +149,20 @@ How the model works:
   `Change::PutIf`), which is how undo leaves other people's edits alone; a
   move's undo is unconditional; `Change::RemoveIf` removes only what still
   holds what the remover expected. A grid paint is conditional per cell.
+- **Whole states as changes.** `Document::changes_to(&new)` gives the changes
+  that make a document into another, objects matched by id (inserted, removed,
+  moved into order, each other field set, added to, put, stamped, painted or
+  spliced), so a state edited as a whole travels as an ordinary edit, undone
+  as one step. It names only the positions the document it is called on holds,
+  and matches a rich text's marks by what they format. A state read as bytes
+  names fresh positions of its own, so an edit made to one (`base` changed into
+  `wanted`) is carried into the live document first with
+  `Document::merged_toward(base, live, wanted)`: texts merged by line and, within
+  the lines both changed, a character at a time; `wanted` winning wherever both
+  changed the same thing, and both kept where both only added at one place;
+  refused, with why, where `wanted` changed an object removed meanwhile or both
+  changed a line past `CHARACTER_MERGE_BYTES`. Then `live.changes_to` the merge
+  gives the edit.
 
 Examples worth reading for identity: the browser tab (current page is an
 `Option<ObjectId>`, not an index), video (attached clips are objects in the

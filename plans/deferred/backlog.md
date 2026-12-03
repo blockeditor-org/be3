@@ -40,6 +40,14 @@ references. Until this lands, documents merge as whole bytes (`merge3`), not by 
 
 Set aside by the owner.
 
+## Whole-content replacements
+
+- **A replacement that keeps undo.** A whole-content `Replace` (`FromEditor::Replace`: a
+  revision restore, an import over a block) clears the replica's undo history
+  (be-sdk-type-guest's `clear_history`), since it reloads. For a document it could instead go
+  through `Document::changes_to`, applying what differs as one ordinary step that undo
+  reverts and that leaves others' edits alone. Done when a replacement's lost undo is felt.
+
 ## Reconnecting on Android
 
 - **Why a reconnect hits "the session has a newer owner"** is still not known:

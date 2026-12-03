@@ -7,8 +7,41 @@ use be_lib_sequence::marks::{Rich, Scope, Seed};
 
 use crate::{Items, Kept, Kind, Object, ObjectId, Objects, Place, Sequence, Tree, Value};
 
-pub(crate) fn merge3(root: fn() -> Kind, base: &Tree, ours: &Tree, theirs: &Tree) -> (Tree, usize) {
-    let mut conflicts = 0;
+/// How a merge settles what both sides changed, and how many such places it met.
+#[derive(Default)]
+pub(crate) struct Conflicts {
+    pub(crate) count: usize,
+    /// Merging toward `theirs` (`Document::merged_toward`): texts a character at a time rather
+    /// than a line, and where both sides changed the same thing, theirs, never conflict text.
+    toward: bool,
+    /// Merging toward theirs, why theirs cannot be carried into ours: an object theirs changed
+    /// that ours removed.
+    pub(crate) refused: Option<String>,
+}
+
+impl Conflicts {
+    /// `ours` and `theirs` where both changed the same thing: ours, or theirs when merging
+    /// toward them.
+    pub(crate) fn settle<'a, T>(&mut self, ours: &'a T, theirs: &'a T) -> &'a T {
+        self.count += 1;
+        match self.toward {
+            true => theirs,
+            false => ours,
+        }
+    }
+}
+
+pub(crate) fn merge3(
+    root: fn() -> Kind,
+    base: &Tree,
+    ours: &Tree,
+    theirs: &Tree,
+    toward: bool,
+) -> (Tree, Conflicts) {
+    let mut conflicts = Conflicts {
+        toward,
+        ..Conflicts::default()
+    };
     let ids: BTreeSet<ObjectId> = base
         .objects()
         .keys()
@@ -21,6 +54,13 @@ pub(crate) fn merge3(root: fn() -> Kind, base: &Tree, ours: &Tree, theirs: &Tree
     let mut dropped = Vec::new();
     for id in ids {
         let resolved = match (base.object(id), ours.object(id), theirs.object(id)) {
+            // Merging toward theirs, what it changed of an object ours removed has nowhere to go.
+            (Some(before), None, Some(other)) if toward && !same_content(before, other) => {
+                conflicts.refused.get_or_insert_with(|| {
+                    "something it changes was removed meanwhile".to_owned()
+                });
+                None
+            }
             (Some(before), None, Some(other)) => removed_or_moved(
                 id,
                 before,
@@ -88,13 +128,13 @@ fn removed_or_moved<'a>(
     keeper: &'a Tree,
     rescued: &mut BTreeSet<ObjectId>,
     dropped: &mut Vec<(ObjectId, &'a Tree)>,
-    conflicts: &mut usize,
+    conflicts: &mut Conflicts,
 ) -> Option<Object> {
     if same_content(before, survivor) {
         dropped.push((id, keeper));
         return None;
     }
-    *conflicts += 1;
+    conflicts.count += 1;
     let moved_out = survivor.parent != before.parent
         && before
             .parent
@@ -125,7 +165,7 @@ fn merge_object(
     base: Option<&Object>,
     ours: Option<&Object>,
     theirs: Option<&Object>,
-    conflicts: &mut usize,
+    conflicts: &mut Conflicts,
 ) -> Option<Object> {
     if ours == base {
         // Their change, made into ours field by field: our sequences keep their identities
@@ -146,17 +186,17 @@ fn merge_object(
             Some(merge_fields(&blank_like(ours), ours, theirs, conflicts))
         }
         (_, Some(ours), _) => {
-            *conflicts += 1;
+            conflicts.count += 1;
             Some(ours.clone())
         }
         (_, None, theirs) => {
-            *conflicts += 1;
+            conflicts.count += 1;
             theirs.cloned()
         }
     }
 }
 
-fn merge_fields(base: &Object, ours: &Object, theirs: &Object, conflicts: &mut usize) -> Object {
+fn merge_fields(base: &Object, ours: &Object, theirs: &Object, conflicts: &mut Conflicts) -> Object {
     let parent = pick(&base.parent, &ours.parent, &theirs.parent, conflicts);
     let fields = ours
         .fields
@@ -283,7 +323,7 @@ fn merge_series(
     base: &Sequence<Vec<u8>>,
     ours: &Sequence<Vec<u8>>,
     theirs: &Sequence<Vec<u8>>,
-    conflicts: &mut usize,
+    conflicts: &mut Conflicts,
 ) -> Sequence<Vec<u8>> {
     let (base, mine, theirs) = (base.items(), ours.items(), theirs.items());
     let merged = match mine.len() > base.len()
@@ -305,13 +345,50 @@ fn merge_text(
     base: &Sequence<u8>,
     ours: &Sequence<u8>,
     theirs: &Sequence<u8>,
-    conflicts: &mut usize,
+    conflicts: &mut Conflicts,
 ) -> Sequence<u8> {
+    if conflicts.toward {
+        // By line, then a character at a time only within the lines both changed: what is
+        // compared character by character stays as small as what both sides changed.
+        let ours_lines = split_lines(&ours.items());
+        let outcome = merge_lines(&base.items(), &ours.items(), &theirs.items());
+        conflicts.count += outcome.conflicts.len();
+        let mut merged = Vec::new();
+        let mut cursor = 0;
+        for conflict in &outcome.conflicts {
+            merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
+            let (before, mine, other) = (&conflict.base, &conflict.ours, &conflict.theirs);
+            if let Some(lines) = lines_apart(before, mine, other) {
+                // Each side changed lines of its own, next to the other's: both stand.
+                merged.extend(lines);
+            } else if before.is_empty() {
+                // Both only added here: what was typed, then the hand edit's.
+                merged.extend(both_added(mine, other));
+            } else {
+                let (before, mine, other) =
+                    (join_lines(before), join_lines(mine), join_lines(other));
+                match too_long(&before, &mine, &other) {
+                    true => {
+                        conflicts.refused.get_or_insert_with(|| {
+                            "it and what was written since change the same long line".to_owned()
+                        });
+                        merged.extend(split_lines(&other));
+                    }
+                    false => {
+                        merged.extend(split_lines(&merged_characters(&before, &mine, &other)))
+                    }
+                }
+            }
+            cursor = conflict.at + conflict.ours.len();
+        }
+        merged.extend_from_slice(&outcome.merged[cursor..]);
+        return spliced(ours, &ours_lines, &merged, Vec::len, join_lines);
+    }
     let outcome = merge_lines(&base.items(), &ours.items(), &theirs.items());
     let merged = match outcome.is_clean() {
         true => outcome.merged,
         false => {
-            *conflicts += outcome.conflicts.len();
+            conflicts.count += outcome.conflicts.len();
             split_lines(&render_conflicts(&outcome, "local", "remote"))
         }
     };
@@ -322,6 +399,124 @@ fn merge_text(
         Vec::len,
         join_lines,
     )
+}
+
+/// The most bytes a side of the lines both sides changed may hold for them to be merged a
+/// character at a time: the diff is quadratic in what differs, so larger lines refuse the
+/// merge (`Conflicts::refused`) rather than lose what ours wrote there.
+const CHARACTER_MERGE_BYTES: usize = 4096;
+
+/// Whether lines both sides changed are past `CHARACTER_MERGE_BYTES`.
+fn too_long(base: &[u8], ours: &[u8], theirs: &[u8]) -> bool {
+    base.len().max(ours.len()).max(theirs.len()) > CHARACTER_MERGE_BYTES
+}
+
+/// Lines both sides changed, merged a character at a time: theirs where both changed the same
+/// characters, both where both only added. Never past `CHARACTER_MERGE_BYTES` (`too_long`).
+fn merged_characters(base: &[u8], ours: &[u8], theirs: &[u8]) -> Vec<u8> {
+    debug_assert!(!too_long(base, ours, theirs), "merged a character at a time");
+    let outcome = merge_slices(&characters(base), &characters(ours), &characters(theirs));
+    join_lines(&theirs_where_both_changed(&outcome))
+}
+
+/// A region of lines both sides changed, where each changed lines of the base the other did
+/// not and added nowhere the other did: the base with each side's changes in it. None where
+/// they changed or added at the same lines.
+fn lines_apart(base: &[Vec<u8>], ours: &[Vec<u8>], theirs: &[Vec<u8>]) -> Option<Vec<Vec<u8>>> {
+    let mut changes: Vec<(std::ops::Range<usize>, &[Vec<u8>])> = Vec::new();
+    for lines in [ours, theirs] {
+        for (old, new) in changed_regions(base, lines) {
+            changes.push((old, &lines[new]));
+        }
+    }
+    changes.sort_by_key(|(old, _)| (old.start, old.end));
+    for pair in changes.windows(2) {
+        let (one, other) = (&pair[0].0, &pair[1].0);
+        if one.start == other.start || other.start < one.end {
+            return None;
+        }
+    }
+    let mut merged = Vec::new();
+    let mut at = 0;
+    for (old, new) in changes {
+        merged.extend_from_slice(&base[at..old.start]);
+        merged.extend_from_slice(new);
+        at = old.end;
+    }
+    merged.extend_from_slice(&base[at..]);
+    Some(merged)
+}
+
+/// What both sides added at one place, as lines: ours, then what of theirs ours does not
+/// already begin or end with, on a line of its own.
+fn both_added(ours: &[Vec<u8>], theirs: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let (start, end) = shared_ends(ours, theirs);
+    let mut lines = ours.to_vec();
+    let added = &theirs[start..theirs.len() - end];
+    let at = ours.len() - end;
+    // Ours ending its text with no newline, theirs starts a line of its own after it.
+    if !added.is_empty()
+        && let Some(last) = at.checked_sub(1).and_then(|last| lines.get_mut(last))
+        && !last.ends_with(b"\n")
+    {
+        last.push(b'\n');
+    }
+    lines.splice(at..at, added.iter().cloned());
+    lines
+}
+
+/// How many units `one` and `other` share at their start, and then at their end.
+fn shared_ends<T: PartialEq>(one: &[T], other: &[T]) -> (usize, usize) {
+    let start = one.iter().zip(other).take_while(|(one, other)| one == other).count();
+    let end = one[start..]
+        .iter()
+        .rev()
+        .zip(other[start..].iter().rev())
+        .take_while(|(one, other)| one == other)
+        .count();
+    (start, end)
+}
+
+/// `bytes` a character at a time, each byte of what is not UTF-8 alone.
+fn characters(bytes: &[u8]) -> Vec<Vec<u8>> {
+    let mut units = Vec::new();
+    for chunk in bytes.utf8_chunks() {
+        let mut buffer = [0; 4];
+        units.extend(
+            chunk
+                .valid()
+                .chars()
+                .map(|character| character.encode_utf8(&mut buffer).as_bytes().to_vec()),
+        );
+        units.extend(chunk.invalid().iter().map(|byte| vec![*byte]));
+    }
+    units
+}
+
+/// A merge's units with theirs wherever both sides changed the same ones; where both only added
+/// at the same place (nothing of the base between), ours and then theirs, so nothing either
+/// added is lost.
+fn theirs_where_both_changed<T: Clone + PartialEq>(outcome: &be_block_commit::MergeOutcome<T>) -> Vec<T> {
+    let mut merged = Vec::new();
+    let mut cursor = 0;
+    for conflict in &outcome.conflicts {
+        merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
+        match conflict.base.is_empty() {
+            // Both only added here: ours, then what of theirs ours does not already hold at
+            // either end, so an addition one side made of the other's is not doubled.
+            true => {
+                let (start, end) = shared_ends(&conflict.ours, &conflict.theirs);
+                let at = merged.len() + conflict.ours.len() - end;
+                merged.extend_from_slice(&conflict.ours);
+                let added = &conflict.theirs[start..conflict.theirs.len() - end];
+                merged.splice(at..at, added.iter().cloned());
+            }
+            false => merged.extend_from_slice(&conflict.theirs),
+        }
+        cursor = conflict.at + conflict.ours.len();
+    }
+    merged.extend_from_slice(&outcome.merged[cursor..]);
+    merged
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -401,6 +596,10 @@ fn join_rich(lines: &[RichLine]) -> Rich {
 /// `merged`'s lines as `ours`'s text made into them by splicing (`spliced`), formatted as
 /// `merged` is.
 fn spliced_rich(ours: &Rich, ours_lines: &[RichLine], merged: &[RichLine]) -> Rich {
+    // Unchanged, it keeps its marks as they are, ids and all.
+    if ours_lines == merged {
+        return ours.clone();
+    }
     let text = spliced(
         &ours.text,
         &rich_lines_bytes(ours_lines),
@@ -416,13 +615,16 @@ fn rich_lines_bytes(lines: &[RichLine]) -> Vec<Vec<u8>> {
     lines.iter().map(|line| line.bytes.clone()).collect()
 }
 
-fn merge_rich(base: &Rich, ours: &Rich, theirs: &Rich, conflicts: &mut usize) -> Rich {
+fn merge_rich(base: &Rich, ours: &Rich, theirs: &Rich, conflicts: &mut Conflicts) -> Rich {
     let ours_lines = rich_lines(ours);
     let outcome = merge_slices(&rich_lines(base), &ours_lines, &rich_lines(theirs));
     if outcome.is_clean() {
         return spliced_rich(ours, &ours_lines, &outcome.merged);
     }
-    *conflicts += outcome.conflicts.len();
+    conflicts.count += outcome.conflicts.len();
+    if conflicts.toward {
+        return spliced_rich(ours, &ours_lines, &theirs_where_both_changed(&outcome));
+    }
     let ended = |lines: &[RichLine]| {
         let mut lines = lines.to_vec();
         if let Some(last) = lines.last_mut()
@@ -473,7 +675,7 @@ fn merge_entries<K: Clone + Ord>(
     base: &BTreeMap<K, Vec<u8>>,
     ours: &BTreeMap<K, Vec<u8>>,
     theirs: &BTreeMap<K, Vec<u8>>,
-    conflicts: &mut usize,
+    conflicts: &mut Conflicts,
 ) -> BTreeMap<K, Vec<u8>> {
     let keys: BTreeSet<&K> = base
         .keys()
@@ -487,8 +689,7 @@ fn merge_entries<K: Clone + Ord>(
                 (Some(_), None, Some(changed)) | (Some(_), Some(changed), None)
                     if before != Some(changed) =>
                 {
-                    *conflicts += 1;
-                    None
+                    *conflicts.settle(&None, &other)
                 }
                 _ => pick(&before, &mine, &other, conflicts),
             };
@@ -497,18 +698,17 @@ fn merge_entries<K: Clone + Ord>(
         .collect()
 }
 
-fn pick<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T, conflicts: &mut usize) -> T {
+fn pick<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T, conflicts: &mut Conflicts) -> T {
     if ours == base {
         theirs.clone()
     } else if theirs == base || theirs == ours {
         ours.clone()
     } else {
-        *conflicts += 1;
-        ours.clone()
+        conflicts.settle(ours, theirs).clone()
     }
 }
 
-fn restore_ancestors(kept: &mut Objects, versions: [&Tree; 3], conflicts: &mut usize) {
+fn restore_ancestors(kept: &mut Objects, versions: [&Tree; 3], conflicts: &mut Conflicts) {
     let ids: Vec<ObjectId> = kept.keys().copied().collect();
     for id in ids {
         let mut seen = HashSet::new();
@@ -523,7 +723,7 @@ fn restore_ancestors(kept: &mut Objects, versions: [&Tree; 3], conflicts: &mut u
                 if let Some(object) = kept.get_mut(&id) {
                     object.parent = fallback;
                 }
-                *conflicts += 1;
+                conflicts.count += 1;
                 break;
             }
             let Some(parent) = kept.get(&cursor).and_then(|object| object.parent) else {
@@ -538,7 +738,7 @@ fn restore_ancestors(kept: &mut Objects, versions: [&Tree; 3], conflicts: &mut u
                     break;
                 };
                 kept.insert(parent.object, restored.clone());
-                *conflicts += 1;
+                conflicts.count += 1;
             }
             cursor = parent.object;
         }
@@ -553,7 +753,7 @@ fn restore_ancestors(kept: &mut Objects, versions: [&Tree; 3], conflicts: &mut u
     }
 }
 
-fn rehome(kept: &mut Objects, base: &Tree, versions: [&Tree; 3], conflicts: &mut usize) {
+fn rehome(kept: &mut Objects, base: &Tree, versions: [&Tree; 3], conflicts: &mut Conflicts) {
     let ids: Vec<ObjectId> = kept.keys().copied().collect();
     for id in ids {
         let Some(parent) = kept.get(&id).and_then(|object| object.parent) else {
@@ -571,7 +771,7 @@ fn rehome(kept: &mut Objects, base: &Tree, versions: [&Tree; 3], conflicts: &mut
             .or_else(|| sibling_list(kept, versions, parent));
         if let (Some(home), Some(object)) = (home, kept.get_mut(&id)) {
             object.parent = Some(home);
-            *conflicts += 1;
+            conflicts.count += 1;
         }
     }
 }
@@ -609,7 +809,7 @@ fn rebuild_lists(
     base: &Tree,
     ours: &Tree,
     theirs: &Tree,
-    conflicts: &mut usize,
+    conflicts: &mut Conflicts,
 ) {
     let children = merged.children_by_place();
     let mut places: Vec<Place> = Vec::new();
@@ -664,7 +864,7 @@ fn merge_order(
     before: &[ObjectId],
     mine: &[ObjectId],
     other: &[ObjectId],
-    conflicts: &mut usize,
+    conflicts: &mut Conflicts,
 ) -> Vec<ObjectId> {
     let moved_mine = moved(before, mine);
     let moved_other = moved(before, other);
@@ -685,18 +885,29 @@ fn merge_order(
             .copied();
         order.splice(after_ours..after_ours, only_theirs);
     }
+    // An item both moved goes where ours put it, or, merging toward theirs, where theirs did.
+    let toward = conflicts.toward;
     for id in mine.iter().filter(|id| moved_mine.contains(id)) {
-        if moved_other.contains(id) && predecessor(mine, *id) != predecessor(other, *id) {
-            *conflicts += 1;
+        if moved_other.contains(id) {
+            if predecessor(mine, *id) != predecessor(other, *id) {
+                conflicts.count += 1;
+            }
+            if toward {
+                continue;
+            }
         }
         let index = after_placed(&order, mine, *id, |_| true);
         order.insert(index, *id);
     }
     for id in other
         .iter()
-        .filter(|id| moved_other.contains(id) && !moved_mine.contains(id))
+        .filter(|id| moved_other.contains(id) && (toward || !moved_mine.contains(id)))
     {
-        let index = after_placed(&order, other, *id, |sibling| !moved_mine.contains(sibling));
+        // Merging toward theirs, an item both moved is where theirs put it, so it anchors those
+        // after it as theirs has them.
+        let index = after_placed(&order, other, *id, |sibling| {
+            !moved_mine.contains(sibling) || (toward && moved_other.contains(sibling))
+        });
         order.insert(index, *id);
     }
     order
@@ -709,7 +920,7 @@ fn append_order(
     before: &[ObjectId],
     mine: &[ObjectId],
     other: &[ObjectId],
-    conflicts: &mut usize,
+    conflicts: &mut Conflicts,
 ) -> Vec<ObjectId> {
     let based: HashSet<ObjectId> = before.iter().copied().collect();
     let in_base = |ids: &[ObjectId]| -> Vec<ObjectId> {
