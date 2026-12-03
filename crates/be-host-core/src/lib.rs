@@ -292,6 +292,7 @@ impl StackState {
 
     /// Opens a new session of the organization open, shown in `editor`, on this device.
     pub fn open_new_session(&mut self, editor: Uuid) {
+        self.say_guest();
         self.root_settings.new_session(self.client, editor);
         self.choosing_session = false;
     }
@@ -303,6 +304,7 @@ impl StackState {
 
     /// Makes a device profile, for this device.
     pub fn new_profile(&mut self) {
+        self.say_guest();
         self.root_settings.new_profile(self.client);
     }
 
@@ -310,8 +312,15 @@ impl StackState {
     /// yet, as a guest's (its own, owner-only) when the account is one: none until the root is
     /// read.
     pub fn ensure_settings(&mut self) -> Option<Uuid> {
-        be_host_stack::set_guest(self.role() == be_sdk_api::AccountRole::Guest);
+        self.say_guest();
         self.root_settings.ensure()
+    }
+
+    /// Tells the stack whether the account is a guest of the organization open, which the
+    /// settings it makes at the root read (`RootSettings::create`): said before each that makes
+    /// any, so none uses what was said for an organization open before.
+    fn say_guest(&self) {
+        be_host_stack::set_guest(self.role() == be_sdk_api::AccountRole::Guest);
     }
 
     /// The session this device shows of the organization open, made with the account's files
