@@ -34,9 +34,11 @@ fn Thumb(name: u32, over: Signal<Vec<(u32, f32)>>, dropped: Signal<Vec<(u32, f32
                 every_sample={drag_source.every_sample()}
                 on_pointer={drag_source.on_pointer()}
                 takes={drag_source.takes(FingerClaim::along(Direction::Horizontal))}
-            ><beui::styled::CarryFace carried={drag_source.clone()}>
-                <Frame @test_id={format!("thumb{name}")} width=20.0 height=40.0 />
-            </beui::styled::CarryFace></Interactive>
+            >
+                <beui::styled::CarryFace carried={drag_source.clone()}>
+                    <Frame @test_id={format!("thumb{name}")} width=20.0 height=40.0 />
+                </beui::styled::CarryFace>
+            </Interactive>
         </Frame>
     }
 }

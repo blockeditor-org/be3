@@ -36,9 +36,12 @@ fn an_item_whose_source_goes_mid_carry_is_put_down_dropping_nothing() {
                         presses={drag_source.presses()}
                         every_sample={drag_source.every_sample()}
                         on_pointer={drag_source.on_pointer()}
-                        takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
-                        <Frame @test_id="item" width=100.0 height=40.0 />
-                    </beui::styled::CarryFace></Interactive>
+                        takes={drag_source.takes_none()}
+                    >
+                        <beui::styled::CarryFace carried={drag_source.clone()}>
+                            <Frame @test_id="item" width=100.0 height=40.0 />
+                        </beui::styled::CarryFace>
+                    </Interactive>
                 </Show>
                 <Frame @node_ref=&basket @test_id="basket" width=100.0 height=40.0 />
             </List>

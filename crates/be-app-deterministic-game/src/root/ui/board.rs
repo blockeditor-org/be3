@@ -410,54 +410,56 @@ pub(crate) fn Stage(
                 on_key={drag_source.on_key(on_key)}
                 focusable=true
                 capture_presses=true
-            ><beui::styled::CarryFace carried={drag_source.clone()}>
-                <Layers @node_ref=&stage>
-                    <List spacing=Space::None>
-                        <ListItem grow=1.0>
-                            <Canvas view={canvas} @node_ref={&content}>
-                                <ForEach value={item_keys}>|id: ItemId|
-                                    <TableItem
-                                        id
-                                        layout={layout}
-                                        faces
-                                        play={play}
-                                        hidden={hidden}
-                                        lift_from
-                                    />
-                                </ForEach>
-                                <ForEach value={spot_keys}>|spot: Spot|
-                                    <SpotItem spot layout={layout} play={play} />
-                                </ForEach>
-                                <CanvasItem
-                                    x=0.0
-                                    y=0.0
-                                    width={move || bounds.get().width().max(1.0)}
-                                    height={move || bounds.get().height().max(1.0)}
-                                    @test_id={"game.board"}
-                                >
-                                    <Drawing draw={marks_draw} />
-                                </CanvasItem>
-                            </Canvas>
-                        </ListItem>
-                        <HandBar hand bar play={play} hidden />
-                    </List>
-                    <Canvas>
-                        <ForEach value={motion.flying}>|id: ItemId|
-                            <FlightItem id motion={motion} canvas_rect />
-                        </ForEach>
-                        <CanvasItem
-                            x={create_memo(move || lifted_rect.get().left())}
-                            y={create_memo(move || lifted_rect.get().top())}
-                            width={create_memo(move || lifted_rect.get().width())}
-                            height={create_memo(move || lifted_rect.get().height())}
-                            clip=false
-                            @test_id={"game.lifted"}
-                        >
-                            <Drawing draw={lifted_draw} />
-                        </CanvasItem>
-                    </Canvas>
-                </Layers>
-            </beui::styled::CarryFace></Interactive>
+            >
+                <beui::styled::CarryFace carried={drag_source.clone()}>
+                    <Layers @node_ref=&stage>
+                        <List spacing=Space::None>
+                            <ListItem grow=1.0>
+                                <Canvas view={canvas} @node_ref={&content}>
+                                    <ForEach value={item_keys}>|id: ItemId|
+                                        <TableItem
+                                            id
+                                            layout={layout}
+                                            faces
+                                            play={play}
+                                            hidden={hidden}
+                                            lift_from
+                                        />
+                                    </ForEach>
+                                    <ForEach value={spot_keys}>|spot: Spot|
+                                        <SpotItem spot layout={layout} play={play} />
+                                    </ForEach>
+                                    <CanvasItem
+                                        x=0.0
+                                        y=0.0
+                                        width={move || bounds.get().width().max(1.0)}
+                                        height={move || bounds.get().height().max(1.0)}
+                                        @test_id={"game.board"}
+                                    >
+                                        <Drawing draw={marks_draw} />
+                                    </CanvasItem>
+                                </Canvas>
+                            </ListItem>
+                            <HandBar hand bar play={play} hidden />
+                        </List>
+                        <Canvas>
+                            <ForEach value={motion.flying}>|id: ItemId|
+                                <FlightItem id motion={motion} canvas_rect />
+                            </ForEach>
+                            <CanvasItem
+                                x={create_memo(move || lifted_rect.get().left())}
+                                y={create_memo(move || lifted_rect.get().top())}
+                                width={create_memo(move || lifted_rect.get().width())}
+                                height={create_memo(move || lifted_rect.get().height())}
+                                clip=false
+                                @test_id={"game.lifted"}
+                            >
+                                <Drawing draw={lifted_draw} />
+                            </CanvasItem>
+                        </Canvas>
+                    </Layers>
+                </beui::styled::CarryFace>
+            </Interactive>
         }
     };
     built
@@ -606,9 +608,11 @@ fn PieceStop(
             focusable=true
             tab_stop={movable}
             on_focus_change={focused}
-        ><beui::styled::CarryFace carried={drag_source.clone()}>
-            <FocusRing focused>{children}</FocusRing>
-        </beui::styled::CarryFace></Interactive>
+        >
+            <beui::styled::CarryFace carried={drag_source.clone()}>
+                <FocusRing focused>{children}</FocusRing>
+            </beui::styled::CarryFace>
+        </Interactive>
     }
 }
 

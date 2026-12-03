@@ -405,9 +405,7 @@ where
     let press = crate::Press::new().on_press(move |_: PointerPress| dragged.set(false));
     let gesture = crate::Drag::new().on_drag(drags).press(press);
     view! {
-        <Interactive
-            presses={gesture.presses()}
-            on_pointer={gesture.on_pointer()}>
+        <Interactive presses={gesture.presses()} on_pointer={gesture.on_pointer()}>
             <CompositeItem
                 @test_id={named}
                 roving={state.keyed}

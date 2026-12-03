@@ -36,9 +36,11 @@ fn a_finger_held_on_a_source_lifts_its_carry_and_drops_it_where_it_moves() {
                     every_sample={drag_source.every_sample()}
                     on_pointer={drag_source.on_pointer()}
                     takes={drag_source.takes_none()}
-                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame @test_id="item" width=100.0 height=40.0 />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame @test_id="item" width=100.0 height=40.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <Frame @node_ref=&basket @test_id="basket" width=100.0 height=40.0 />
             </List>
         }

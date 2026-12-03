@@ -403,9 +403,11 @@ fn HotbarSlotButton(
                         cursor=CursorIcon::PointingHand
                         on_activate={clicked}
                         on_hover_change={hovered}
-                    ><beui::styled::CarryFace carried={drag_source.clone()}>
-                        <SlotFace shown={shown} hovered={hovered.read_only()} />
-                    </beui::styled::CarryFace></Interactive>
+                    >
+                        <beui::styled::CarryFace carried={drag_source.clone()}>
+                            <SlotFace shown={shown} hovered={hovered.read_only()} />
+                        </beui::styled::CarryFace>
+                    </Interactive>
                 </Tooltip>
             </ContextMenu>
         </Frame>

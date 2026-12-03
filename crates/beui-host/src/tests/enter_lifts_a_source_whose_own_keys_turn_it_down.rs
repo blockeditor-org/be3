@@ -46,9 +46,11 @@ fn enter_lifts_a_source_whose_own_keys_turn_it_down() {
                     takes={drag_source.takes_none()}
                     on_key={drag_source.keys()}
                     focusable=true
-                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame width=60.0 height=40.0 />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame width=60.0 height=40.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <Interactive
                     @node_ref={&drag_source_2.node()}
                     presses={drag_source_2.presses()}
@@ -65,9 +67,11 @@ fn enter_lifts_a_source_whose_own_keys_turn_it_down() {
                         true
                     })}
                     focusable=true
-                ><beui::styled::CarryFace carried={drag_source_2.clone()}>
-                    <Frame width=60.0 height=40.0 />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source_2.clone()}>
+                        <Frame width=60.0 height=40.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <Frame @node_ref={&basket} width=60.0 height=40.0 />
             </List>
         }

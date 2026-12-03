@@ -523,9 +523,11 @@ fn ClipControl(
                 }
             }}
             cursor=CursorIcon::Grab
-        ><beui::styled::CarryFace carried={drag_source.clone()}>
-            <FocusRing focused radius=CLIP_RADIUS>{children}</FocusRing>
-        </beui::styled::CarryFace></Interactive>
+        >
+            <beui::styled::CarryFace carried={drag_source.clone()}>
+                <FocusRing focused radius=CLIP_RADIUS>{children}</FocusRing>
+            </beui::styled::CarryFace>
+        </Interactive>
     }
 }
 

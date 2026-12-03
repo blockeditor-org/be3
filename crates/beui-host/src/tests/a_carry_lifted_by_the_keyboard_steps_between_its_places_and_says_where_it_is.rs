@@ -52,9 +52,11 @@ fn a_carry_lifted_by_the_keyboard_steps_between_its_places_and_says_where_it_is(
                     takes={drag_source.takes_none()}
                     on_key={drag_source.keys()}
                     focusable=true
-                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame @test_id="item" width=100.0 height=40.0 />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame @test_id="item" width=100.0 height=40.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <List direction=Direction::Horizontal spacing=50.0>
                     <Frame @node_ref={&baskets[0]} width=100.0 height=40.0 />
                     <Frame @node_ref={&baskets[1]} width=100.0 height=40.0 />

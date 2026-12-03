@@ -11,10 +11,7 @@ fn a_second_finger_cancels_the_press_the_first_began() {
         let press = beui::styled::Press::new().on_click(move || clicked.set(true));
         let gesture = press.on_cancel(move || cancelled.update(|cancelled| *cancelled += 1));
         view! {
-            <Interactive
-                presses={gesture.presses()}
-                on_pointer={gesture.on_pointer()}
-            >
+            <Interactive presses={gesture.presses()} on_pointer={gesture.on_pointer()}>
                 <Frame width=300.0 height=300.0 />
             </Interactive>
         }

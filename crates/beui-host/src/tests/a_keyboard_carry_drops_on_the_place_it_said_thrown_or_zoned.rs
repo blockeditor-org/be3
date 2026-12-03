@@ -66,9 +66,11 @@ fn a_keyboard_carry_drops_on_the_place_it_said_thrown_or_zoned() {
                     takes={drag_source.takes_none()}
                     on_key={drag_source.keys()}
                     focusable=true
-                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame width=60.0 height=40.0 />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame width=60.0 height=40.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <List direction=Direction::Horizontal spacing=30.0>
                     <Frame @node_ref={&baskets[0]} width=60.0 height=40.0 />
                     <Frame @node_ref={&baskets[1]} width=60.0 height=40.0 />

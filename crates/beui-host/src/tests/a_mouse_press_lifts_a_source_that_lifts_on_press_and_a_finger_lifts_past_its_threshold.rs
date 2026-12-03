@@ -34,9 +34,11 @@ fn a_mouse_press_lifts_a_source_that_lifts_on_press_and_a_finger_lifts_past_its_
                     every_sample={drag_source.every_sample()}
                     on_pointer={drag_source.on_pointer()}
                     takes={drag_source.takes(FingerClaim::along(Direction::Horizontal))}
-                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame @test_id="thumb" width=20.0 height=40.0 />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame @test_id="thumb" width=20.0 height=40.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
             </Frame>
         }
     });

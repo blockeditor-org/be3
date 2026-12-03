@@ -2765,20 +2765,22 @@ fn DockPaneGrip(
             takes={drag_source.takes(FingerClaim::all())}
             @test_id={dock.pane_test_id("dock.grip", leaf)}
             cursor=CursorIcon::Grab
-        ><beui_components_unstyled::CarryFace carried={drag_source.clone()}>
-            <GripMenu
-                menu
-                vertical
-                icons_only={dock.icons_only(Some(leaf))}
-                pane
-                lock
-                toggle={move || dock.toggle_vertical(leaf)}
-                toggle_icons={move || dock.toggle_icons_only(leaf)}
-                toggle_lock={move || dock.toggle_lock(leaf)}
-            >
-                {face}
-            </GripMenu>
-        </beui_components_unstyled::CarryFace></Interactive>
+        >
+            <beui_components_unstyled::CarryFace carried={drag_source.clone()}>
+                <GripMenu
+                    menu
+                    vertical
+                    icons_only={dock.icons_only(Some(leaf))}
+                    pane
+                    lock
+                    toggle={move || dock.toggle_vertical(leaf)}
+                    toggle_icons={move || dock.toggle_icons_only(leaf)}
+                    toggle_lock={move || dock.toggle_lock(leaf)}
+                >
+                    {face}
+                </GripMenu>
+            </beui_components_unstyled::CarryFace>
+        </Interactive>
     }
 }
 
@@ -3586,9 +3588,11 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
                 Direction::Vertical => CursorIcon::ResizeVertical,
             }}
             on_hover_change={hovered}
-        ><beui_components_unstyled::CarryFace carried={drag_source.clone()}>
-            <Frame>{face}</Frame>
-        </beui_components_unstyled::CarryFace></Interactive>
+        >
+            <beui_components_unstyled::CarryFace carried={drag_source.clone()}>
+                <Frame>{face}</Frame>
+            </beui_components_unstyled::CarryFace>
+        </Interactive>
     };
     above_embeds(node, Some(AboveEmbeds::Reaches));
     node

@@ -1040,9 +1040,11 @@ fn FruitBin(bin: usize, bins: Signal<Vec<usize>>) -> NodeId {
                                     on_pointer={drag_source.on_pointer()}
                                     takes={drag_source.takes_none()}
                                     @test_id={format!("demo.bin.{fruit}")}
-                                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                                    <FruitChip fruit lifted />
-                                </beui::styled::CarryFace></Interactive>
+                                >
+                                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                                        <FruitChip fruit lifted />
+                                    </beui::styled::CarryFace>
+                                </Interactive>
                             }
                         }</ForEach>
                     </List>
@@ -1106,9 +1108,11 @@ fn PlacesList() -> NodeId {
                         on_key={drag_source.keys()}
                         @test_id={format!("demo.places.{fruit}")}
                         focusable=true
-                    ><beui::styled::CarryFace carried={drag_source.clone()}>
-                        <FruitChip fruit lifted={carried} />
-                    </beui::styled::CarryFace></Interactive>
+                    >
+                        <beui::styled::CarryFace carried={drag_source.clone()}>
+                            <FruitChip fruit lifted={carried} />
+                        </beui::styled::CarryFace>
+                    </Interactive>
                 }
             }</ForEach>
         </List>
@@ -1184,17 +1188,19 @@ fn SnapArea() -> NodeId {
                             on_key={drag_source.keys()}
                             @test_id="demo.snap.chip"
                             focusable=true
-                        ><beui::styled::CarryFace carried={drag_source.clone()}>
-                            <Frame
-                                width=Size::Custom(SNAP_CHIP.x)
-                                height=Size::Custom(SNAP_CHIP.y)
-                                fill={move || match snapped.get() {
-                                    true => ColorRole::AccentSoft,
-                                    false => ColorRole::Control,
-                                }}
-                                radius=Radius::Md
-                            />
-                        </beui::styled::CarryFace></Interactive>
+                        >
+                            <beui::styled::CarryFace carried={drag_source.clone()}>
+                                <Frame
+                                    width=Size::Custom(SNAP_CHIP.x)
+                                    height=Size::Custom(SNAP_CHIP.y)
+                                    fill={move || match snapped.get() {
+                                        true => ColorRole::AccentSoft,
+                                        false => ColorRole::Control,
+                                    }}
+                                    radius=Radius::Md
+                                />
+                            </beui::styled::CarryFace>
+                        </Interactive>
                     </Frame>
                 </List>
             </Layers>
@@ -1260,14 +1266,17 @@ fn DragSwitch() -> NodeId {
                         presses={drag_source.presses()}
                         every_sample={drag_source.every_sample()}
                         on_pointer={drag_source.on_pointer()}
-                        takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
-                        <Frame
-                            width=Size::Custom(28.0)
-                            height=Size::Custom(28.0)
-                            radius=Radius::Full
-                            fill=ColorRole::Surface
-                        />
-                    </beui::styled::CarryFace></Interactive>
+                        takes={drag_source.takes_none()}
+                    >
+                        <beui::styled::CarryFace carried={drag_source.clone()}>
+                            <Frame
+                                width=Size::Custom(28.0)
+                                height=Size::Custom(28.0)
+                                radius=Radius::Full
+                                fill=ColorRole::Surface
+                            />
+                        </beui::styled::CarryFace>
+                    </Interactive>
                 </Frame>
             </List>
         </Frame>
@@ -1332,14 +1341,16 @@ fn PressedThumb(thumb: usize) -> NodeId {
                         on_pointer={drag_source.on_pointer()}
                         takes={drag_source.takes(FingerClaim::along(Direction::Horizontal))}
                         @test_id={format!("demo.thumb.{thumb}")}
-                    ><beui::styled::CarryFace carried={drag_source.clone()}>
-                        <Frame
-                            width=Size::Custom(THUMB.x)
-                            height=Size::Custom(THUMB.y)
-                            radius=Radius::Full
-                            fill=ColorRole::Accent
-                        />
-                    </beui::styled::CarryFace></Interactive>
+                    >
+                        <beui::styled::CarryFace carried={drag_source.clone()}>
+                            <Frame
+                                width=Size::Custom(THUMB.x)
+                                height=Size::Custom(THUMB.y)
+                                radius=Radius::Full
+                                fill=ColorRole::Accent
+                            />
+                        </beui::styled::CarryFace>
+                    </Interactive>
                 </Frame>
             </List>
         </Frame>

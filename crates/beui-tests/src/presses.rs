@@ -121,11 +121,17 @@ pub fn PressFixture() -> NodeId {
                     on_pointer={drag_source.on_pointer()}
                     takes={drag_source.takes_none()}
                     @test_id="press.source"
-                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame width=Size::Custom(80.0) height=Size::Custom(80.0) />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame width=Size::Custom(80.0) height=Size::Custom(80.0) />
+                    </beui::styled::CarryFace>
+                </Interactive>
             </List>
-            <Interactive @test_id="press.plain" presses={plain.presses()} on_pointer={plain.on_pointer()}>
+            <Interactive
+                @test_id="press.plain"
+                presses={plain.presses()}
+                on_pointer={plain.on_pointer()}
+            >
                 <Frame width=Size::Custom(80.0) height=Size::Custom(40.0) />
             </Interactive>
             <Text>{plain_report}</Text>
@@ -244,7 +250,11 @@ pub fn DragsFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=beui::Direction::Horizontal spacing=Space::Md>
-                <Interactive @test_id="drags.pad" presses={pad.presses()} on_pointer={pad.on_pointer()}>
+                <Interactive
+                    @test_id="drags.pad"
+                    presses={pad.presses()}
+                    on_pointer={pad.on_pointer()}
+                >
                     <Frame width=Size::Custom(160.0) height=Size::Custom(80.0) />
                 </Interactive>
                 <Interactive

@@ -14,10 +14,7 @@ fn a_press_that_never_moves_the_drag_threshold_never_drags() {
         let gesture = beui::styled::Drag::new()
             .on_drag(move |press: PointerPress| drags.update(|drags| drags.push(press.local)));
         view! {
-            <Interactive
-                presses={gesture.presses()}
-                on_pointer={gesture.on_pointer()}
-            >
+            <Interactive presses={gesture.presses()} on_pointer={gesture.on_pointer()}>
                 <Frame width=300.0 height=300.0 />
             </Interactive>
         }

@@ -361,32 +361,44 @@ fn ArrangedTile(
                 every_sample={drag_source.every_sample()}
                 on_pointer={drag_source.on_pointer()}
                 takes={drag_source.takes_none()}
-                on_key={drag_source.keys()} focusable=true><beui::styled::CarryFace carried={drag_source.clone()}>
-                <Frame
-                    @test_id={format!("display.arrangement.{connector}")}
-                    width={width}
-                    height={height}
-                    fill={move || match is_main.get() {
-                        true => ColorRole::AccentSoft,
-                        false => ColorRole::Surface,
-                    }}
-                    border={Border::DEFAULT}
-                    radius=Radius::Xs
-                    align=Align2::CENTER
-                    padding={Padding::all(Space::Xs)}
-                >
-                    <List spacing=Space::None align=Align::Stretch>
-                        <Text size=TextSize::Xs align=TextAlign::Center overflow=Overflow::Ellipsis>
-                            {name}
-                        </Text>
-                        <Show value={says_main}>
-                            <Text size=TextSize::Xs color=TextColor::Accent align=TextAlign::Center>
-                                "Main"
+                on_key={drag_source.keys()}
+                focusable=true
+            >
+                <beui::styled::CarryFace carried={drag_source.clone()}>
+                    <Frame
+                        @test_id={format!("display.arrangement.{connector}")}
+                        width={width}
+                        height={height}
+                        fill={move || match is_main.get() {
+                            true => ColorRole::AccentSoft,
+                            false => ColorRole::Surface,
+                        }}
+                        border={Border::DEFAULT}
+                        radius=Radius::Xs
+                        align=Align2::CENTER
+                        padding={Padding::all(Space::Xs)}
+                    >
+                        <List spacing=Space::None align=Align::Stretch>
+                            <Text
+                                size=TextSize::Xs
+                                align=TextAlign::Center
+                                overflow=Overflow::Ellipsis
+                            >
+                                {name}
                             </Text>
-                        </Show>
-                    </List>
-                </Frame>
-            </beui::styled::CarryFace></Interactive>
+                            <Show value={says_main}>
+                                <Text
+                                    size=TextSize::Xs
+                                    color=TextColor::Accent
+                                    align=TextAlign::Center
+                                >
+                                    "Main"
+                                </Text>
+                            </Show>
+                        </List>
+                    </Frame>
+                </beui::styled::CarryFace>
+            </Interactive>
         </CanvasItem>
     }
 }

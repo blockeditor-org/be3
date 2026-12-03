@@ -69,9 +69,11 @@ fn a_source_that_activates_keeps_its_keys_and_moves_with_ctrl_shift_or_the_palet
                     on_key={drag_source.keys()}
                     focusable=true
                     on_activate={move || activated.update(|count| *count += 1)}
-                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame width=60.0 height=40.0 />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame width=60.0 height=40.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <List direction=Direction::Horizontal spacing=30.0>
                     <Frame @node_ref={&baskets[0]} width=60.0 height=40.0 />
                     <Frame @node_ref={&baskets[1]} width=60.0 height=40.0 />

@@ -993,7 +993,9 @@ fn HostFixture() -> NodeId {
         >
             <Interactive
                 presses={gesture.presses()}
-                on_pointer={gesture.on_pointer()} @test_id="host.second">
+                on_pointer={gesture.on_pointer()}
+                @test_id="host.second"
+            >
                 <Frame height=20.0 fill={AMBER} />
             </Interactive>
         </Show>

@@ -30,9 +30,11 @@ fn a_press_its_drag_declines_drags_from_the_threshold_on() {
                 every_sample={drag_source.every_sample()}
                 on_pointer={drag_source.on_pointer()}
                 takes={drag_source.takes_none()}
-            ><beui::styled::CarryFace carried={drag_source.clone()}>
-                <Frame @test_id="board" width=200.0 height=200.0 />
-            </beui::styled::CarryFace></Interactive>
+            >
+                <beui::styled::CarryFace carried={drag_source.clone()}>
+                    <Frame @test_id="board" width=200.0 height=200.0 />
+                </beui::styled::CarryFace>
+            </Interactive>
         }
     });
     let mut harness = Harness::new(document);

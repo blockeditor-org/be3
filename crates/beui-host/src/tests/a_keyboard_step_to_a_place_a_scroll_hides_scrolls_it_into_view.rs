@@ -47,9 +47,11 @@ fn a_keyboard_step_to_a_place_a_scroll_hides_scrolls_it_into_view() {
                         takes={drag_source.takes_none()}
                         on_key={drag_source.keys()}
                         focusable=true
-                    ><beui::styled::CarryFace carried={drag_source.clone()}>
-                        <Frame width=40.0 height=40.0 />
-                    </beui::styled::CarryFace></Interactive>
+                    >
+                        <beui::styled::CarryFace carried={drag_source.clone()}>
+                            <Frame width=40.0 height=40.0 />
+                        </beui::styled::CarryFace>
+                    </Interactive>
                     <Frame height=100.0>
                         <Scroll @node_ref=&scroll>
                             <List spacing=0.0>

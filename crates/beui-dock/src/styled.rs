@@ -102,34 +102,36 @@ pub fn DockBarGrip(
             on_pointer={drag_source.on_pointer()}
             takes={drag_source.takes_none()}
             cursor=beui_view::types::CursorIcon::Grab
-        ><beui_components_unstyled::CarryFace carried={drag_source.clone()}>
-            <MenuButton
-                @test_id={format!("dock.bar.{}.grip", control.bar().value())}
-                label="Move toolbar"
-                glyph={move || {
-                    Some(match control.direction() {
-                        Direction::Horizontal => ICON_GRIP_VERTICAL,
-                        Direction::Vertical => ICON_GRIP_HORIZONTAL,
-                    })
-                }}
-                icon_only=true
-                arrow=false
-                variant=ButtonVariant::Ghost
-                size=ButtonSize::Toolbar
-                open
-                bounds
-                placement=Placement::BELOW_START
-                click_opens=false
-                secondary_opens=true
-                on_click={move || {
-                    if !moved.get() {
-                        open.update(|open| *open = !*open);
-                    }
-                }}
-                items={view! {
-                    <MenuNodes nodes={menu} test_prefix={"grip".to_owned()} />
-                }}
-            />
-        </beui_components_unstyled::CarryFace></Interactive>
+        >
+            <beui_components_unstyled::CarryFace carried={drag_source.clone()}>
+                <MenuButton
+                    @test_id={format!("dock.bar.{}.grip", control.bar().value())}
+                    label="Move toolbar"
+                    glyph={move || {
+                        Some(match control.direction() {
+                            Direction::Horizontal => ICON_GRIP_VERTICAL,
+                            Direction::Vertical => ICON_GRIP_HORIZONTAL,
+                        })
+                    }}
+                    icon_only=true
+                    arrow=false
+                    variant=ButtonVariant::Ghost
+                    size=ButtonSize::Toolbar
+                    open
+                    bounds
+                    placement=Placement::BELOW_START
+                    click_opens=false
+                    secondary_opens=true
+                    on_click={move || {
+                        if !moved.get() {
+                            open.update(|open| *open = !*open);
+                        }
+                    }}
+                    items={view! {
+                        <MenuNodes nodes={menu} test_prefix={"grip".to_owned()} />
+                    }}
+                />
+            </beui_components_unstyled::CarryFace>
+        </Interactive>
     }
 }

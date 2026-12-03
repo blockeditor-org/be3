@@ -60,9 +60,11 @@ fn a_carry_lifted_with_a_dock_window_open_drops_in_the_window_it_is_let_go_in() 
                                     takes={drag_source.takes_none()}
                                     on_key={drag_source.keys()}
                                     focusable=true
-                                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                                    <Frame width=40.0 height=40.0 />
-                                </beui::styled::CarryFace></Interactive>
+                                >
+                                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                                        <Frame width=40.0 height=40.0 />
+                                    </beui::styled::CarryFace>
+                                </Interactive>
                                 <Frame height=100.0 />
                                 <Frame @node_ref=&under width=40.0 height=200.0 />
                             </List>

@@ -30,14 +30,16 @@ fn a_lifted_item_floats_as_itself_or_as_its_preview() {
                     every_sample={drag_source.every_sample()}
                     on_pointer={drag_source.on_pointer()}
                     takes={drag_source.takes_none()}
-                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame
-                        @test_id="item"
-                        width=100.0
-                        height=40.0
-                        fill=Color32::from_rgb(200, 30, 30)
-                    />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame
+                            @test_id="item"
+                            width=100.0
+                            height=40.0
+                            fill=Color32::from_rgb(200, 30, 30)
+                        />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <Frame @test_id="sibling" width=100.0 height=40.0 />
             </List>
         }

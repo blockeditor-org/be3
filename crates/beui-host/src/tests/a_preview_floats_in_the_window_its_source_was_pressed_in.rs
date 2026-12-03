@@ -30,9 +30,11 @@ fn a_preview_floats_in_the_window_its_source_was_pressed_in() {
                         every_sample={drag_source.every_sample()}
                         on_pointer={drag_source.on_pointer()}
                         takes={drag_source.takes_none()}
-                    ><beui::styled::CarryFace carried={drag_source.clone()}>
-                        <Frame width=40.0 height=40.0 />
-                    </beui::styled::CarryFace></Interactive>
+                    >
+                        <beui::styled::CarryFace carried={drag_source.clone()}>
+                            <Frame width=40.0 height=40.0 />
+                        </beui::styled::CarryFace>
+                    </Interactive>
                 </Window>
             </List>
         }

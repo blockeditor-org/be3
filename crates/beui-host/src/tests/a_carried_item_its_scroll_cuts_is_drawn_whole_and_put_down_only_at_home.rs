@@ -43,9 +43,11 @@ fn a_carried_item_its_scroll_cuts_is_drawn_whole_and_put_down_only_at_home() {
                                 every_sample={drag_source.every_sample()}
                                 on_pointer={drag_source.on_pointer()}
                                 takes={drag_source.takes_none()}
-                            ><beui::styled::CarryFace carried={drag_source.clone()}>
-                                <Frame @test_id="item" width=100.0 height=40.0 fill=RED />
-                            </beui::styled::CarryFace></Interactive>
+                            >
+                                <beui::styled::CarryFace carried={drag_source.clone()}>
+                                    <Frame @test_id="item" width=100.0 height=40.0 fill=RED />
+                                </beui::styled::CarryFace>
+                            </Interactive>
                         </List>
                     </Scroll>
                 </Frame>

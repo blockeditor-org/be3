@@ -41,9 +41,12 @@ fn a_finger_pressed_while_the_mouse_carries_neither_moves_nor_drops_its_carry() 
                     presses={drag_source.presses()}
                     every_sample={drag_source.every_sample()}
                     on_pointer={drag_source.on_pointer()}
-                    takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame @test_id="item" width=100.0 height=40.0 />
-                </beui::styled::CarryFace></Interactive>
+                    takes={drag_source.takes_none()}
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame @test_id="item" width=100.0 height=40.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <List direction=Direction::Horizontal spacing=200.0>
                     <Frame @node_ref=&left @test_id="left" width=100.0 height=40.0 />
                     <Frame @node_ref=&right @test_id="right" width=100.0 height=40.0 />

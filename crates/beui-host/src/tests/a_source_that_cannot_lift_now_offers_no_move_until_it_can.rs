@@ -49,9 +49,11 @@ fn a_source_that_cannot_lift_now_offers_no_move_until_it_can() {
                     takes={drag_source.takes_none()}
                     on_key={drag_source.keys()}
                     focusable=true
-                ><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame width={Size::Custom(60.0)} height={Size::Custom(40.0)} />
-                </beui::styled::CarryFace></Interactive>
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame width={Size::Custom(60.0)} height={Size::Custom(40.0)} />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <CommandPalette @node_ref=&palette open />
             </List>
         }

@@ -30,9 +30,12 @@ fn a_source_given_drag_lays_out_as_it_would_without() {
                     presses={drag_source.presses()}
                     every_sample={drag_source.every_sample()}
                     on_pointer={drag_source.on_pointer()}
-                    takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame @test_id="drag.stretched" height=30.0 />
-                </beui::styled::CarryFace></Interactive>
+                    takes={drag_source.takes_none()}
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame @test_id="drag.stretched" height=30.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <List direction=Direction::Horizontal spacing=10.0>
                     <Frame width=50.0 height=30.0 />
                     <ListItem grow=1.0>
@@ -49,9 +52,12 @@ fn a_source_given_drag_lays_out_as_it_would_without() {
                             presses={drag_source_2.presses()}
                             every_sample={drag_source_2.every_sample()}
                             on_pointer={drag_source_2.on_pointer()}
-                            takes={drag_source_2.takes_none()}><beui::styled::CarryFace carried={drag_source_2.clone()}>
-                            <Frame @test_id="drag.grown" height=30.0 />
-                        </beui::styled::CarryFace></Interactive>
+                            takes={drag_source_2.takes_none()}
+                        >
+                            <beui::styled::CarryFace carried={drag_source_2.clone()}>
+                                <Frame @test_id="drag.grown" height=30.0 />
+                            </beui::styled::CarryFace>
+                        </Interactive>
                     </ListItem>
                 </List>
                 <Frame height=60.0>
@@ -65,9 +71,12 @@ fn a_source_given_drag_lays_out_as_it_would_without() {
                         presses={drag_source_3.presses()}
                         every_sample={drag_source_3.every_sample()}
                         on_pointer={drag_source_3.on_pointer()}
-                        takes={drag_source_3.takes_none()}><beui::styled::CarryFace carried={drag_source_3.clone()}>
-                        <Frame @test_id="drag.filled" height={Extent::fraction(1.0)} />
-                    </beui::styled::CarryFace></Interactive>
+                        takes={drag_source_3.takes_none()}
+                    >
+                        <beui::styled::CarryFace carried={drag_source_3.clone()}>
+                            <Frame @test_id="drag.filled" height={Extent::fraction(1.0)} />
+                        </beui::styled::CarryFace>
+                    </Interactive>
                 </Frame>
                 <Frame @test_id="after" height=10.0 />
             </List>

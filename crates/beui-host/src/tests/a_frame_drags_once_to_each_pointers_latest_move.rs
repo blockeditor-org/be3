@@ -11,10 +11,7 @@ fn a_frame_drags_once_to_each_pointers_latest_move() {
         let gesture = beui::styled::Drag::new()
             .on_drag(move |press: PointerPress| drags.update(|drags| drags.push(press.pos.x)));
         view! {
-            <Interactive
-                presses={gesture.presses()}
-                on_pointer={gesture.on_pointer()}
-            >
+            <Interactive presses={gesture.presses()} on_pointer={gesture.on_pointer()}>
                 <Frame width=300.0 height=300.0 />
             </Interactive>
         }

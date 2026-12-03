@@ -808,9 +808,9 @@ where
                 })}
                 cursor
                 capture_presses
-            ><CarryFace carried={drag_source.clone()}>
-                {face}
-            </CarryFace></Interactive>
+            >
+                <CarryFace carried={drag_source.clone()}>{face}</CarryFace>
+            </Interactive>
         </Frame>
     };
     let glide = view! {

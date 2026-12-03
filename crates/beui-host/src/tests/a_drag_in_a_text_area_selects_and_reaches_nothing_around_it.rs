@@ -22,10 +22,7 @@ fn a_drag_in_a_text_area_selects_and_reaches_nothing_around_it() {
             .on_drag(move |_: PointerPress| around.update(|count| *count += 1))
             .press(press);
         view! {
-            <Interactive
-                presses={gesture.presses()}
-                on_pointer={gesture.on_pointer()}
-            >
+            <Interactive presses={gesture.presses()} on_pointer={gesture.on_pointer()}>
                 <TextArea
                     colors={area_colors()}
                     look={area_look()}

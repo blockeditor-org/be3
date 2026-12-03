@@ -33,10 +33,7 @@ fn holding_a_finger_down_opens_a_context_menu() {
                     <MenuItem label="Copy" />
                 }}
             >
-                <Interactive
-                    presses={gesture.presses()}
-                    on_pointer={gesture.on_pointer()}
-                >
+                <Interactive presses={gesture.presses()} on_pointer={gesture.on_pointer()}>
                     <Frame width=300.0 height=300.0 />
                 </Interactive>
             </ContextMenu>

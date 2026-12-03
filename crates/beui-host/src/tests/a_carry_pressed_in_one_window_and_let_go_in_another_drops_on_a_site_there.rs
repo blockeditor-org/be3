@@ -37,9 +37,12 @@ fn a_carry_pressed_in_one_window_and_let_go_in_another_drops_on_a_site_there() {
                     presses={drag_source.presses()}
                     every_sample={drag_source.every_sample()}
                     on_pointer={drag_source.on_pointer()}
-                    takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Frame width=40.0 height=40.0 />
-                </beui::styled::CarryFace></Interactive>
+                    takes={drag_source.takes_none()}
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame width=40.0 height=40.0 />
+                    </beui::styled::CarryFace>
+                </Interactive>
                 <Frame @node_ref=&under width=200.0 height=200.0 />
                 <Window id={window} size={vec2(160.0, 120.0)}>|_: WindowHandle|
                     <Frame @node_ref=&inside />

@@ -21,9 +21,12 @@ fn a_carried_item_in_a_zoomed_canvas_floats_at_the_size_it_shows() {
                         presses={drag_source.presses()}
                         every_sample={drag_source.every_sample()}
                         on_pointer={drag_source.on_pointer()}
-                        takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
-                        <Frame @test_id="item" width=50.0 height=20.0 fill=red />
-                    </beui::styled::CarryFace></Interactive>
+                        takes={drag_source.takes_none()}
+                    >
+                        <beui::styled::CarryFace carried={drag_source.clone()}>
+                            <Frame @test_id="item" width=50.0 height=20.0 fill=red />
+                        </beui::styled::CarryFace>
+                    </Interactive>
                 </CanvasItem>
             </Canvas>
         }
