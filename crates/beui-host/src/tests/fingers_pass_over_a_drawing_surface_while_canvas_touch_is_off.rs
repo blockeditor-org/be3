@@ -21,21 +21,27 @@ fn fingers_pass_over_a_drawing_surface_while_canvas_touch_is_off() {
             crate::unstyled::gestures::pan_zoom(Callback::empty(), move |gesture: ZoomGesture| {
                 zoom.set(zoom.get_untracked() * gesture.factor)
             });
+        let press = beui::styled::Press::new()
+            .on_press(move |press: PointerPress| drawn.update(|drawn| drawn.push(press.touch)))
+            .on_secondary_press(move |_: PointerPress| menus.update(|menus| *menus += 1));
+        let press_2 =
+            beui::styled::Press::new().on_click(move || tapped.update(|tapped| *tapped += 1));
         view! {
             <List spacing=0.0>
                 <Interactive on_pointer={zoomed.pointer} on_wheel={zoomed.wheel}>
                     <Interactive
                         @node_ref=&surface
                         takes={FingerClaim::drawing()}
-                        on_press={move |press: PointerPress| drawn.update(|drawn| drawn.push(press.touch))}
-                        on_secondary_press={move |_: PointerPress| menus.update(|menus| *menus += 1)}
+                        presses={press.presses()}
+                        on_pointer={press.on_pointer()}
                     >
                         <Frame width=300.0 height=300.0 />
                     </Interactive>
                 </Interactive>
                 <Interactive
                     @node_ref=&button
-                    on_click={move || tapped.update(|tapped| *tapped += 1)}
+                    presses={press_2.presses()}
+                    on_pointer={press_2.on_pointer()}
                 >
                     <Frame width=300.0 height=60.0 />
                 </Interactive>

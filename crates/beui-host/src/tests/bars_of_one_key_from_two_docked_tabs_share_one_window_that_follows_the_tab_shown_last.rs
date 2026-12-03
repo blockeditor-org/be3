@@ -8,6 +8,8 @@ use crate::dock::{
 fn SharedTools(id: u64, tools: usize, pressed: Signal<Vec<u64>>) -> NodeId {
     let bar = use_dock_bar();
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
+    let press = beui::styled::Press::new()
+        .on_press(move |_: PointerPress| pressed.update(|pressed| pressed.push(id)));
     view! {
         <Frame @test_id={format!("bar.{id}")}>
             <List direction={direction} spacing=4.0>
@@ -16,7 +18,8 @@ fn SharedTools(id: u64, tools: usize, pressed: Signal<Vec<u64>>) -> NodeId {
                 </Frame>
                 <ForEach value={(0..tools).collect::<Vec<_>>()}>|tool: usize|
                     <Interactive
-                        on_press={move |_: PointerPress| pressed.update(|pressed| pressed.push(id))}
+                        presses={press.presses()}
+                        on_pointer={press.on_pointer()}
                     >
                         <Frame @test_id={format!("tool.{id}.{tool}")} width=24.0 height=24.0 />
                     </Interactive>

@@ -10,10 +10,13 @@ fn a_drag_whose_moves_share_a_frame_with_its_press_and_release_keeps_both_ends()
     let presses = create_signal::<Vec<Pos2>>(Vec::new());
     let drags = create_signal::<Vec<Pos2>>(Vec::new());
     let document = build_node(move || {
+        let press = beui::styled::Press::new()
+            .on_press(move |press: PointerPress| presses.update(|presses| presses.push(press.pos)));
         view! {
             <Interactive
                 takes={FingerClaim::all()}
-                on_press={move |press: PointerPress| presses.update(|presses| presses.push(press.pos))}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 on_drag={move |press: PointerPress| drags.update(|drags| drags.push(press.pos))}
             >
                 <Frame width=300.0 height=300.0 />

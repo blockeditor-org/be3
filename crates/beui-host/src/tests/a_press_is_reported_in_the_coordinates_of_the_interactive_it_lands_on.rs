@@ -9,13 +9,16 @@ fn a_press_is_reported_in_the_coordinates_of_the_interactive_it_lands_on() {
     let heard = create_signal(Vec::<PointerPress>::new());
     let target = NodeRef::new();
     let document = build_node(move || {
+        let press = beui::styled::Press::new()
+            .on_click_at(move |press: PointerPress| heard.update(|heard| heard.push(press)));
         view! {
             <List spacing=0.0>
                 <Frame height=70.0 />
                 <Frame padding={Sides::horizontal(30.0)}>
                     <Interactive
                         @node_ref={&target}
-                        on_click_at={move |press: PointerPress| heard.update(|heard| heard.push(press))}
+                        presses={press.presses()}
+                        on_pointer={press.on_pointer()}
                     >
                         <Frame height=40.0 />
                     </Interactive>

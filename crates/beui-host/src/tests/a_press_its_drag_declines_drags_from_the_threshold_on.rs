@@ -12,11 +12,14 @@ fn a_press_its_drag_declines_drags_from_the_threshold_on() {
     let heard = create_signal(Vec::<f32>::new());
     let document = build_node(move || {
         crate::unstyled::drag_board();
+        let press =
+            beui::styled::Press::new().on_click(move || heard.update(|heard| heard.push(-1.0)));
         view! {
             <Interactive
                 drag={Func::new(|_: PointerPress| None)}
                 on_drag={move |press: PointerPress| heard.update(|heard| heard.push(press.local.y))}
-                on_click={move || heard.update(|heard| heard.push(-1.0))}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame @test_id="board" width=200.0 height=200.0 />
             </Interactive>

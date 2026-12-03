@@ -9,12 +9,14 @@ fn a_finger_press_that_moves_the_focus_keeps_it_when_the_finger_lifts() {
     let pressed = NodeRef::new();
     let field = NodeRef::new();
     let document = build_node(move || {
+        let press = beui::styled::Press::new().on_press(move |_: PointerPress| wanted.set(true));
         view! {
             <List spacing=0.0>
                 <Interactive
                     @node_ref={&pressed}
                     focusable=true
-                    on_press={move |_: PointerPress| wanted.set(true)}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                 >
                     <Frame height=100.0 />
                 </Interactive>

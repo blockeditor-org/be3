@@ -12,8 +12,9 @@ fn a_window_shows_as_an_overlay_where_nothing_opens_windows() {
         view! {
             <Window size={vec2(120.0, 80.0)} at={pos2(50.0, 40.0)}>|handle: WindowHandle| {
                 held.set(Some(handle));
+                let press = beui::styled::Press::new().on_click(move || clicks.update(|clicks| *clicks += 1));
                 view! {
-                    <Interactive on_click={move || clicks.update(|clicks| *clicks += 1)}>
+                    <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                         <Frame @node_ref=&content fill={Color32::WHITE} />
                     </Interactive>
                 }

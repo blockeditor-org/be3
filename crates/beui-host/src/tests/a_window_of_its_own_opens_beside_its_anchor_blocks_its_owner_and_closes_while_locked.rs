@@ -13,11 +13,14 @@ fn a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while
     let locked = create_signal(false);
     let document = build_node(move || {
         let held = NodeRef::new();
+        let press = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| owner_pressed.update(|n| *n += 1));
         view! {
             <List spacing=0.0>
                 <Interactive
                     @node_ref=&owner
-                    on_press={move |_: PointerPress| owner_pressed.update(|n| *n += 1)}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                 >
                     <Frame width=600.0 height=400.0 />
                 </Interactive>

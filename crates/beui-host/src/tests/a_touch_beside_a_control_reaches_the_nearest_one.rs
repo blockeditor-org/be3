@@ -7,13 +7,17 @@ fn a_touch_beside_a_control_reaches_the_nearest_one() {
     let _root = crate::reactive::RootScope::new();
     let clicks = create_signal::<Vec<&'static str>>(Vec::new());
     let document = build_node(move || {
+        let press = beui::styled::Press::new()
+            .on_click(move || clicks.update(|clicks| clicks.push("left")));
+        let press_2 = beui::styled::Press::new()
+            .on_click(move || clicks.update(|clicks| clicks.push("right")));
         view! {
             <Frame padding=40.0>
                 <List direction=Direction::Horizontal spacing=10.0>
-                    <Interactive on_click={move || clicks.update(|clicks| clicks.push("left"))}>
+                    <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                         <Frame width=30.0 height=30.0 />
                     </Interactive>
-                    <Interactive on_click={move || clicks.update(|clicks| clicks.push("right"))}>
+                    <Interactive presses={press_2.presses()} on_pointer={press_2.on_pointer()}>
                         <Frame width=30.0 height=30.0 />
                     </Interactive>
                 </List>

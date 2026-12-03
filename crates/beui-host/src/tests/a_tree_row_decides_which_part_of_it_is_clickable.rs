@@ -27,13 +27,14 @@ fn a_tree_row_decides_which_part_of_it_is_clickable() {
                 on_expand={move |_: (usize, bool)| {}}
             >|handle: TreeRowHandle<usize>| {
                 let TreeRowHandle { key, select, .. } = handle;
+                let press = beui::styled::Press::new().on_click(select);
                 view! {
                     <List direction=Direction::Horizontal align=Align::Center spacing=0.0>
                         <ListItem length=MARGIN>
                             <Frame />
                         </ListItem>
                         <ListItem grow=1.0>
-                            <Interactive on_click={select}>
+                            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                                 <Text @test_id={format!("name.{key}")}>{format!("row {key}")}</Text>
                             </Interactive>
                         </ListItem>

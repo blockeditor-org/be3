@@ -8,13 +8,16 @@ fn a_catcher_beneath_an_overlapping_one_hears_no_press() {
     let below = create_signal(0);
     let above = create_signal(0);
     let document = build_node(move || {
+        let press = beui::styled::Press::new().on_click(move || below.update(|below| *below += 1));
+        let press_2 =
+            beui::styled::Press::new().on_click(move || above.update(|above| *above += 1));
         view! {
             <Layers>
-                <Interactive on_click={move || below.update(|below| *below += 1)}>
+                <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                     <Frame width=100.0 height=100.0 />
                 </Interactive>
                 <Frame align={Align2::new(Align::End, Align::Start)}>
-                    <Interactive on_click={move || above.update(|above| *above += 1)}>
+                    <Interactive presses={press_2.presses()} on_pointer={press_2.on_pointer()}>
                         <Frame width=50.0 height=50.0 />
                     </Interactive>
                 </Frame>

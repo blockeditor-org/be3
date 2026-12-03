@@ -9,11 +9,16 @@ fn a_window_of_its_own_beside_a_node_blocks_its_owner_not_itself() {
     let inside_pressed = create_signal(0_u32);
     let window = WindowId::next();
     let document = build_node(move || {
+        let press = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| owner_pressed.update(|n| *n += 1));
+        let press_2 = beui::styled::Press::new()
+            .on_press(move |_: PointerPress| inside_pressed.update(|n| *n += 1));
         view! {
             <List spacing=0.0>
                 <Interactive
                     @node_ref=&owner
-                    on_press={move |_: PointerPress| owner_pressed.update(|n| *n += 1)}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                 >
                     <List spacing=0.0>
                         <Frame @node_ref=&control width=80.0 height=20.0 />
@@ -30,7 +35,8 @@ fn a_window_of_its_own_beside_a_node_blocks_its_owner_not_itself() {
                 >|_: WindowHandle|
                     <Interactive
                         @node_ref=&inside
-                        on_press={move |_: PointerPress| inside_pressed.update(|n| *n += 1)}
+                        presses={press_2.presses()}
+                        on_pointer={press_2.on_pointer()}
                     >
                         <Frame />
                     </Interactive>
