@@ -1455,24 +1455,13 @@ impl Instances {
         self.serving.connect(client_id, block_types);
         let role = InstanceRole::Artifact(editor, block, source);
         self.entries.entry(instance).or_insert_with(Instance::new);
-        let entry = self.serving.blocks.entry(instance).or_insert_with(|| {
+        self.serving.blocks.entry(instance).or_insert_with(|| {
             let mut entry = InstanceBlocks::new(role);
             entry.state.artifact.exporter = exporter.to_owned();
             entry.state.artifact.data = data.to_vec();
             entry
         });
-        if entry.state.artifact.data == data && !resync {
-            return Vec::new();
-        }
-        entry.state.artifact.data = data.to_vec();
-        entry.state.artifact.draft = None;
-        if !entry.state.opened {
-            return Vec::new();
-        }
-        vec![Outbound::Event(
-            instance,
-            EditorEvent::ArtifactSettings(data.to_vec()),
-        )]
+        self.serving.artifact_settings(instance, data, resync)
     }
 
     pub(super) fn artifact_description(
@@ -1498,10 +1487,7 @@ impl Instances {
         let Some(_) = self.entries.get(&instance) else {
             return Vec::new();
         };
-        vec![Outbound::Editor(
-            instance,
-            EditorCall::RegenerateArtifact(data.to_vec()),
-        )]
+        self.serving.regenerate_artifact(instance, data)
     }
 
     pub(super) fn allow_network(&mut self, hosts: Vec<String>) {

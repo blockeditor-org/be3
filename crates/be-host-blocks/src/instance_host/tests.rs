@@ -3,4 +3,5 @@ use super::*;
 mod a_forwarded_app_shows_dialogs_and_history_only_with_a_shell;
 mod a_host_component_the_hosts_start_is_listed_until_the_root_opens_it;
 mod a_shell_in_the_askers_app_is_tried_before_the_others;
+mod an_artifacts_exporter_is_a_headless_editor_its_session_asks_for;
 mod what_an_editor_raises_reaches_what_acts_on_it;

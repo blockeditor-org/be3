@@ -64,6 +64,11 @@ pub struct StackEditors {
     hosting: crate::instance_host::Hosting,
     /// What changed in the stack since the hosts last looked (the account's access).
     changes: Option<be_host_stack::ChangeWatch>,
+    /// The artifacts its editors watch, each with its session, whose exporter the root runs
+    /// as a headless editor (guides/blocks/host.md, "Artifacts").
+    artifacts: crate::artifacts::Artifacts<crate::instance_host::InstanceArtifact>,
+    /// What its editors said they watch since the artifacts last heard (`artifact-watch`).
+    watches: Vec<(crate::artifacts::Watcher, Vec<Uuid>)>,
 }
 
 impl StackEditors {
@@ -162,17 +167,100 @@ impl StackEditors {
         self.hosts.step(&self.hosted, &mut runner, graph_changed);
     }
 
+    /// Keeps the artifacts its editors watch made: a session of each, whose exporter the root
+    /// runs as a headless editor, polled for the states the watching editors are told, as
+    /// be-host keeps its own (`poll_artifacts`).
+    fn step_artifacts(&mut self) {
+        self.artifacts.hear(std::mem::take(&mut self.watches));
+        let manifests = be_host_stack::discovery::manifests();
+        let next = std::cell::Cell::new(self.last_editor);
+        let cx = crate::instance_host::ArtifactCx {
+            headless: &self.headless,
+            served: &self.served,
+        };
+        self.artifacts.poll(&cx, |id, descriptor| {
+            let (app, editor) = crate::artifacts::artifact_editor(
+                &manifests,
+                descriptor.source_type,
+                &descriptor.exporter,
+            )?;
+            let block_type = be_host_stack::node(id)
+                .map(|node| node.content_type)
+                .ok_or("the artifact is not listed")?;
+            next.set(next.get() + 1);
+            Ok(crate::instance_host::InstanceArtifact::new(
+                next.get(),
+                app,
+                crate::instance_host::Exporter {
+                    editor,
+                    block: EditorBlock {
+                        id,
+                        block_type,
+                        view_block: None,
+                    },
+                    source: *descriptor.source,
+                    exporter: descriptor.exporter.clone(),
+                    data: descriptor.settings.clone(),
+                },
+            ))
+        });
+        self.last_editor = next.get();
+        // Each session's exporter is wanted, and what it asked of it handed on once open.
+        let mut keys = std::collections::BTreeSet::new();
+        for session in self.artifacts.sessions_mut() {
+            keys.insert(session.key());
+            session.want(&mut self.headless);
+            let opened_in = self
+                .headless
+                .state(session.key())
+                .and_then(|(opened_in, _)| opened_in);
+            let Some(forwarded) = opened_in.and_then(|instance| self.served.get_mut(&instance))
+            else {
+                continue;
+            };
+            let editor = EditorInstanceId(session.key());
+            for asked in session.take_asked() {
+                match asked {
+                    crate::instance_host::Asked::Settings(data) => {
+                        forwarded.artifact_settings(editor, &data);
+                    }
+                    crate::instance_host::Asked::Regenerate(data) => {
+                        forwarded.regenerate_artifact(editor, &data);
+                    }
+                }
+            }
+        }
+        self.headless
+            .retain_exporters(&mut self.served, |key| keys.contains(&key));
+        // Every watching editor is told the states, as be-host tells its own.
+        let states = self.artifacts.states().to_vec();
+        for (instance, editor) in self.opened.keys() {
+            let Some(forwarded) = self.served.get_mut(instance) else {
+                continue;
+            };
+            let watcher = (forwarded.app_id().to_owned(), EditorInstanceId(*editor));
+            if self.artifacts.watches(&watcher) {
+                forwarded.set_artifact_states(EditorInstanceId(*editor), states.clone());
+            }
+        }
+    }
+
     /// Acts on what its editors raised since the last step (`instance_host::act`), the
     /// session's editor being the one showing `showing`.
     fn act_on_raised(&mut self, showing: Option<Uuid>) {
         let raised = std::mem::take(&mut *self.raised.borrow_mut());
         for (editor, event) in raised {
-            // Each editor it opened has an id of its own, whichever of the root's instances.
+            // Each editor it opened has an id of its own, whichever of the root's instances: one
+            // it shows, or a headless one (an artifact's exporter).
             let from = self
                 .opened
                 .keys()
                 .find(|(_, opened)| *opened == editor.0)
-                .copied();
+                .copied()
+                .or_else(|| {
+                    let (instance, _) = self.headless.state(editor.0)?;
+                    Some((instance?, editor.0))
+                });
             crate::instance_host::act(
                 from,
                 event,
@@ -287,6 +375,9 @@ impl be_host_stack::instance::Editors for StackEditors {
 
     fn close_editor(&mut self, instance: u64, editor: u64) {
         if let Some(forwarded) = self.served.get_mut(&instance) {
+            // What it watched of artifacts goes with it.
+            let watcher = (forwarded.app_id().to_owned(), EditorInstanceId(editor));
+            self.artifacts.closed(watcher);
             forwarded.close(EditorInstanceId(editor));
         }
         if let Some(block) = self.opened.remove(&(instance, editor)) {
@@ -301,6 +392,19 @@ impl be_host_stack::instance::Editors for StackEditors {
     }
 
     fn let_go(&mut self, instance: u64) {
+        if let Some(forwarded) = self.served.get(&instance) {
+            let app = forwarded.app_id().to_owned();
+            let editors: Vec<u64> = self
+                .opened
+                .keys()
+                .filter(|(of, _)| *of == instance)
+                .map(|(_, editor)| *editor)
+                .collect();
+            for editor in editors {
+                self.artifacts
+                    .closed((app.clone(), EditorInstanceId(editor)));
+            }
+        }
         if let Some(mut forwarded) = self.served.remove(&instance) {
             forwarded.close_all();
         }
@@ -518,6 +622,7 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn step(&mut self, showing: Option<Uuid>) -> Vec<RelayedFrames> {
         self.act_on_raised(showing);
         self.step_hosts();
+        self.step_artifacts();
         self.reveal_opened();
         // What quick open waits on the search index for, asked again each step until answered.
         let searching: Vec<be_host_stack::SearchAsk> = std::mem::take(&mut self.searching)
@@ -646,6 +751,35 @@ impl RaisedTargets for Acting<'_> {
 
     fn keep_hosting(&mut self, block: Uuid, keep: bool) {
         self.editors.hosts.keep(block, keep);
+    }
+
+    fn watch_artifacts(&mut self, from: (u64, u64), blocks: Vec<Uuid>) {
+        if let Some(forwarded) = self.editors.served.get(&from.0) {
+            let watcher = (forwarded.app_id().to_owned(), EditorInstanceId(from.1));
+            self.editors.watches.push((watcher, blocks));
+        }
+    }
+
+    fn artifact_outcome(&mut self, from: (u64, u64), outcome: Result<(), String>) {
+        if let Some(session) = self
+            .editors
+            .artifacts
+            .sessions_mut()
+            .find(|session| session.key() == from.1)
+        {
+            session.heard(outcome);
+        }
+    }
+
+    fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction) {
+        match action {
+            be_sdk_api::ArtifactAction::Regenerate => {
+                self.editors
+                    .artifacts
+                    .regenerate::<crate::instance_host::ArtifactCx<'static>>(block)
+            }
+            be_sdk_api::ArtifactAction::Unlink => self.editors.artifacts.unlink(block),
+        }
     }
 
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid> {

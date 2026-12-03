@@ -46,6 +46,18 @@ impl RaisedTargets for Targets {
         self.did.push(format!("leave {block}"));
     }
 
+    fn watch_artifacts(&mut self, from: (u64, u64), blocks: Vec<Uuid>) {
+        self.did.push(format!("watch {blocks:?} from {from:?}"));
+    }
+
+    fn artifact_outcome(&mut self, from: (u64, u64), outcome: Result<(), String>) {
+        self.did.push(format!("outcome {outcome:?} from {from:?}"));
+    }
+
+    fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction) {
+        self.did.push(format!("artifact {block} {action:?}"));
+    }
+
     fn keep_hosting(&mut self, block: Uuid, keep: bool) {
         self.did.push(format!("keep hosting {block} {keep}"));
     }
@@ -92,6 +104,19 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
     );
     act(from, command(block, BlockCommand::Undo), &mut targets);
     act(from, command(block, BlockCommand::Leave), &mut targets);
+    act(from, ServedEvent::ArtifactWatch(vec![block]), &mut targets);
+    act(None, ServedEvent::ArtifactWatch(vec![block]), &mut targets);
+    act(from, ServedEvent::ArtifactOutcome(Ok(())), &mut targets);
+    act(
+        from,
+        command(
+            block,
+            BlockCommand::Artifact {
+                action: be_sdk_api::ArtifactAction::Regenerate,
+            },
+        ),
+        &mut targets,
+    );
     act(
         from,
         command(block, BlockCommand::KeepHosting(true)),
@@ -122,6 +147,9 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             format!("dialog Share {block} from Some(7)"),
             format!("history {block} from Some(7)"),
             format!("leave {block}"),
+            format!("watch [{block}] from (7, 3)"),
+            "outcome Ok(()) from (7, 3)".to_owned(),
+            format!("artifact {block} Regenerate"),
             format!("keep hosting {block} true"),
             "ask to close (7, 3)".to_owned(),
             format!("redo {block}"),
