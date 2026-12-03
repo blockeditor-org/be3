@@ -1774,6 +1774,7 @@ dependencies = [
  "be-block-protocol",
  "be-host-base",
  "be-host-stack",
+ "be-host-testing",
  "be-sdk-api",
  "be-wasm-password",
  "be-wasm-root-api",

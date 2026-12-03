@@ -23,7 +23,6 @@ mod pressed_notifications;
 mod reveals;
 #[cfg(not(target_os = "android"))]
 mod root;
-mod root_settings;
 mod shell_route;
 mod stack_views;
 mod surfaces;
@@ -47,6 +46,7 @@ use be_block_graph::{Access, BlockParent};
 use be_block_input::InputSettings;
 use be_block_protocol::{Organization, OrganizationRole};
 use be_host_base::{host, host_state, notices, panic_guard, performance, platform};
+use be_host_core::root_settings::{self, RootSettings};
 use be_host_core::{Account, Joining, OrganizationOperation, StackEvent, StackState, workspaces};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_host_runtime::{BlockOpen, EditorAction};
@@ -64,7 +64,6 @@ use editors::{
 };
 use host_state::{AccountStore, HostStateStore, SavedAccount, ServerLocation};
 use local_settings::SettingsSync;
-use root_settings::RootSettings;
 use surfaces::SurfaceId;
 use ui::{ErrorAction, HostUi, HostUiStore, UiCommand};
 use uuid::Uuid;
@@ -2074,7 +2073,7 @@ impl HostCore {
         be_host_stack::set_guest(self.stack.role() == be_sdk_api::AccountRole::Guest);
         self.root_settings.ensure_my_files();
         self.root_settings.ensure_unfiled();
-        let class = root_settings::device_class();
+        let class = device_class();
         self.root_settings.ensure_profile(self.client_id, class)?;
         if let Some(profile) = self.root_settings.take_set_up() {
             self.set_up_profile = Some(profile);
@@ -4028,3 +4027,9 @@ mod tests;
 #[cfg(target_arch = "wasm32")]
 const STORAGE_NOT_KEPT: &str = "This browser did not agree to keep this site's data, so it may \
     delete your local account and everything in it when it runs short of space.";
+
+/// This device's class, which a new device profile takes (`RootSettings::ensure_profile`): an
+/// e-paper display's, a phone's, or a computer's.
+fn device_class() -> be_block::DeviceClass {
+    be_block::DeviceClass::detect(display::epaper(), cfg!(target_os = "android"))
+}

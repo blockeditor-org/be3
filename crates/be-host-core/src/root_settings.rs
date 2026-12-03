@@ -1,3 +1,7 @@
+//! The account's settings at the root of its organization's graph, as a host reads and makes
+//! them: the sessions and device profiles, the files, and the layers of each kind of settings
+//! (guides/settings.md, guides/blocks/workspaces.md).
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -12,33 +16,29 @@ use be_block_content::{BlockContent, BlockMetadata, LiveEdit, NAME, Root, VIEW_E
 use be_block_graph::BlockParent;
 use uuid::Uuid;
 
-pub(crate) const SESSION_TYPES: [(Uuid, &str); 2] = [
+pub const SESSION_TYPES: [(Uuid, &str); 2] = [
     (WORKSPACE_EDITOR, "Workspace UI"),
     (DESKTOP_EDITOR, "Desktop"),
 ];
 
-pub(crate) fn session_type_name(editor: Uuid) -> &'static str {
+pub fn session_type_name(editor: Uuid) -> &'static str {
     SESSION_TYPES
         .iter()
         .find(|(id, _)| *id == editor)
         .map_or("Other", |(_, name)| name)
 }
 
-pub(crate) struct SessionEntry {
-    pub(crate) id: Uuid,
-    pub(crate) name: String,
-    pub(crate) editor: Uuid,
-    pub(crate) current: bool,
+pub struct SessionEntry {
+    pub id: Uuid,
+    pub name: String,
+    pub editor: Uuid,
+    pub current: bool,
 }
 
-pub(crate) struct ProfileEntry {
-    pub(crate) id: Uuid,
-    pub(crate) name: String,
-    pub(crate) current: bool,
-}
-
-pub(crate) fn device_class() -> DeviceClass {
-    DeviceClass::detect(crate::display::epaper(), cfg!(target_os = "android"))
+pub struct ProfileEntry {
+    pub id: Uuid,
+    pub name: String,
+    pub current: bool,
 }
 
 fn device_name(class: DeviceClass) -> &'static str {
@@ -177,7 +177,7 @@ impl SettingsGraph for Stack<'_> {
     }
 }
 
-pub(crate) struct RootSettings {
+pub struct RootSettings {
     shell: Uuid,
     root: be_block::root_settings::RootSettings,
     created_files: Option<Uuid>,
@@ -194,7 +194,7 @@ pub(crate) struct RootSettings {
 }
 
 impl RootSettings {
-    pub(crate) fn new(shell: Uuid) -> Self {
+    pub fn new(shell: Uuid) -> Self {
         Self {
             shell,
             root: be_block::root_settings::RootSettings::default(),
@@ -211,11 +211,11 @@ impl RootSettings {
     }
 
     /// Forgets what it read of what the host stack changed.
-    pub(crate) fn heard(&self, changes: &be_host_stack::Changes) {
+    pub fn heard(&self, changes: &be_host_stack::Changes) {
         self.cache.borrow_mut().heard(changes);
     }
 
-    pub(crate) fn shell(&self) -> Uuid {
+    pub fn shell(&self) -> Uuid {
         self.shell
     }
 
@@ -223,16 +223,16 @@ impl RootSettings {
         Stack(&self.cache)
     }
 
-    pub(crate) fn find(&self) -> Option<Uuid> {
+    pub fn find(&self) -> Option<Uuid> {
         self.root.find(&self.graph())
     }
 
-    pub(crate) fn ensure(&mut self) -> Option<Uuid> {
+    pub fn ensure(&mut self) -> Option<Uuid> {
         // Not `self.graph()`, which borrows all of `self` while `root` is borrowed mutably.
         self.root.ensure(&Stack(&self.cache))
     }
 
-    pub(crate) fn my_files(&self) -> Option<Uuid> {
+    pub fn my_files(&self) -> Option<Uuid> {
         let (account, organization) = be_host_stack::identity()?;
         let block = be_block::my_files(organization, account);
         be_host_stack::node(block)
@@ -248,7 +248,7 @@ impl RootSettings {
         })
     }
 
-    pub(crate) fn ensure_my_files(&mut self) -> Option<Uuid> {
+    pub fn ensure_my_files(&mut self) -> Option<Uuid> {
         // A guest keeps no files of its own here (`be_host_stack::guest`).
         if be_host_stack::guest() {
             return None;
@@ -285,7 +285,7 @@ impl RootSettings {
     }
 
     /// The account's Unfiled once the graph has it at the root.
-    pub(crate) fn unfiled(&self) -> Option<Uuid> {
+    pub fn unfiled(&self) -> Option<Uuid> {
         let block = be_host_stack::unfiled()?;
         be_host_stack::node(block)
             .is_some_and(|node| node.parent == Some(BlockParent::Root))
@@ -294,7 +294,7 @@ impl RootSettings {
 
     /// Makes the account's Unfiled once the server has said it has none. It has no content:
     /// it holds every block whose parent names it.
-    pub(crate) fn ensure_unfiled(&mut self) -> Option<Uuid> {
+    pub fn ensure_unfiled(&mut self) -> Option<Uuid> {
         // A guest keeps no files of its own here (`be_host_stack::guest`).
         if be_host_stack::guest() {
             return None;
@@ -320,15 +320,15 @@ impl RootSettings {
         self.unfiled()
     }
 
-    pub(crate) fn settings(&self) -> Option<Settings> {
+    pub fn settings(&self) -> Option<Settings> {
         self.root.read(&self.graph()).map(|held| held.settings)
     }
 
-    pub(crate) fn loaded(&self) -> bool {
+    pub fn loaded(&self) -> bool {
         self.settings().is_some()
     }
 
-    pub(crate) fn session_editor(&self, session: Uuid) -> Option<Uuid> {
+    pub fn session_editor(&self, session: Uuid) -> Option<Uuid> {
         let mut cache = self.cache.borrow_mut();
         Cache::read(&mut cache.editors, session, VIEW_TYPE, || {
             Some(
@@ -352,7 +352,7 @@ impl RootSettings {
         )
     }
 
-    pub(crate) fn offline_settings(
+    pub fn offline_settings(
         &self,
         client: Uuid,
         organization: Option<Uuid>,
@@ -378,7 +378,7 @@ impl RootSettings {
         })
     }
 
-    pub(crate) fn workspaces(&self) -> Vec<Uuid> {
+    pub fn workspaces(&self) -> Vec<Uuid> {
         be_host_stack::query(be_host_stack::Query::Roots)
             .into_iter()
             .filter(|node| node.content_type == WORKSPACE_TYPE)
@@ -399,7 +399,7 @@ impl RootSettings {
             .unwrap_or_else(|| fallback.to_owned())
     }
 
-    pub(crate) fn layers(&self, kind: Uuid, client: Uuid) -> be_block_content::Layers {
+    pub fn layers(&self, kind: Uuid, client: Uuid) -> be_block_content::Layers {
         let Some(settings) = self.settings() else {
             return be_block_content::Layers::default();
         };
@@ -411,7 +411,7 @@ impl RootSettings {
     /// `changes` moved: each its content's bytes, lowest first (every device, then this
     /// device). Reads nothing when nothing changed, and only the kinds whose layer blocks
     /// changed or whose content did; a kind waits until each layer it has is loaded.
-    pub(crate) fn reads_moved(
+    pub fn reads_moved(
         &self,
         kinds: impl FnOnce() -> Vec<Uuid>,
         changes: &be_host_stack::Changes,
@@ -456,7 +456,7 @@ impl RootSettings {
             .or(self.created_profile)
     }
 
-    pub(crate) fn sessions(&self, client: Uuid, every_type: bool) -> Vec<SessionEntry> {
+    pub fn sessions(&self, client: Uuid, every_type: bool) -> Vec<SessionEntry> {
         let Some(settings) = self.settings() else {
             return Vec::new();
         };
@@ -481,7 +481,7 @@ impl RootSettings {
         sessions
     }
 
-    pub(crate) fn profiles(&self, client: Uuid) -> Vec<ProfileEntry> {
+    pub fn profiles(&self, client: Uuid) -> Vec<ProfileEntry> {
         let Some(settings) = self.settings() else {
             return Vec::new();
         };
@@ -499,12 +499,12 @@ impl RootSettings {
         profiles
     }
 
-    pub(crate) fn use_session(&mut self, client: Uuid, session: Uuid) {
+    pub fn use_session(&mut self, client: Uuid, session: Uuid) {
         self.edit(&Settings::use_session(self.shell, client, session));
         self.chosen_session = Some(session);
     }
 
-    pub(crate) fn use_profile(&mut self, client: Uuid, profile: Uuid) {
+    pub fn use_profile(&mut self, client: Uuid, profile: Uuid) {
         self.edit(&Settings::use_profile(client, profile));
         self.chosen_profile = Some(profile);
     }
@@ -537,7 +537,7 @@ impl RootSettings {
         Some(profile)
     }
 
-    pub(crate) fn new_session(&mut self, client: Uuid, editor: Uuid) {
+    pub fn new_session(&mut self, client: Uuid, editor: Uuid) {
         let count = self
             .settings()
             .map_or(0, |settings| settings.sessions().len());
@@ -548,7 +548,7 @@ impl RootSettings {
         self.chosen_session = Some(session);
     }
 
-    pub(crate) fn new_profile(&mut self, client: Uuid) {
+    pub fn new_profile(&mut self, client: Uuid) {
         let count = self
             .settings()
             .map_or(0, |settings| settings.profiles().len());
@@ -562,7 +562,7 @@ impl RootSettings {
         self.chosen_profile = Some(profile);
     }
 
-    pub(crate) fn ensure_profile(&mut self, client: Uuid, class: DeviceClass) -> Option<Uuid> {
+    pub fn ensure_profile(&mut self, client: Uuid, class: DeviceClass) -> Option<Uuid> {
         self.ensure()?;
         let settings = self.settings()?;
         let stored = settings.profile(client);
@@ -609,11 +609,11 @@ impl RootSettings {
         Some(profile)
     }
 
-    pub(crate) fn take_set_up(&mut self) -> Option<Uuid> {
+    pub fn take_set_up(&mut self) -> Option<Uuid> {
         self.set_up.take()
     }
 
-    pub(crate) fn ensure_session(&mut self, client: Uuid, class: DeviceClass) -> Option<Uuid> {
+    pub fn ensure_session(&mut self, client: Uuid, class: DeviceClass) -> Option<Uuid> {
         self.ensure()?;
         let settings = self.settings()?;
         let stored = settings.session(self.shell, client);

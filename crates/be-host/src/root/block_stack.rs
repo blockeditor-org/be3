@@ -19,7 +19,9 @@ use uuid::Uuid;
 
 use be_host_core::secrets::Secrets;
 
-use crate::{HostCore, PendingDestructiveAction, root_settings, ui};
+use be_host_core::root_settings;
+
+use crate::{HostCore, PendingDestructiveAction, ui};
 
 /// What the root asked of the block stack that the host has not answered yet.
 #[derive(Default)]

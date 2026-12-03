@@ -10,7 +10,7 @@ layered setting from an editor, and the settings the host applies itself.
 - **The user**: a root `be_block::Settings` block the user authored. `be_block::root_settings`
   holds the rules for finding, merging and making it and a kind's layers under it, for apps
   (`be_sdk::root_settings`, over the editor's graph) and be-host alike
-  (`be-host/src/root_settings.rs` implements its `SettingsGraph` over the host stack, and builds
+  (`be-host-core/src/root_settings.rs` implements its `SettingsGraph` over the host stack, and builds
   sessions and profiles on it). Its `kinds` map points to one block per kind (every device),
   and a `SettingsProfile` per device does the same for that device.
 - **A block**, usually a workspace: its `SETTINGS` metadata points to a child `Settings` block
