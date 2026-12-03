@@ -1067,7 +1067,11 @@ answers (`Replicas::change_answered`, awaited beside the worker's loop), and
 the moves, reorders and copies an editor asks for (be-host-blocks' `transfers`,
 which whatever runs the editors steps each frame through its `TransferHost`)
 each wait on it: a refusal puts the block back where it was and says why
-(`refuse_transfer`, `refuse_reorder`, `refuse_copy`). Unlink
+(`refuse_transfer`, `refuse_reorder`, `refuse_copy`). Before any of that, each is
+refused unless the account may edit the containers it changes, and the block
+itself when it gets another parent (`be_host_stack::access`, under any
+simulated); only the account's own Unfiled passes without asking, and a block
+the graph has not listed yet reads as not editable, so it is refused. Unlink
 (`BlockCommand::Unlink`, `Transfers::queue_copy`) asks the container's type to
 put a new copy in the block's place (`be_host_stack::replace_with_copy`), only
 for a type whose manifest says `children.replace`. The stack's worker makes the
