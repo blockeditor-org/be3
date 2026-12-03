@@ -94,10 +94,12 @@ with a notice and changes nothing.
 A settings profile is a `SettingsProfile` child of `Settings` (listed in its
 `profiles`) with `kinds` of its own and a `class` (`DeviceClass`: Desktop,
 Phone, Tablet, E-paper tablet). Each device uses one (`device_profiles`, keyed
-by client id); be-host makes one named after the class the first time a device
-opens the organization. `root_settings::device_class` picks E-paper tablet when
-the session found an e-paper panel, Phone on Android, Desktop otherwise; Tablet
-is only picked by hand.
+by client id); whoever runs the block stack (be-host's frame, or the stack's
+instance) makes one named after the class the first time a device opens the
+organization (be-host-core's `StackState::ensure_session`). be-host's
+`device_class` picks E-paper tablet when the session found an e-paper panel,
+Phone on Android, Desktop otherwise, and hands the stack's instance its class as
+`start`'s `device`; Tablet is only picked by hand.
 
 A class's defaults are listed per settings type in one place
 (`DeviceClass::display_defaults`, `display_edits` when the class changes).

@@ -102,7 +102,7 @@ impl InstanceCore {
         // another.
         state.root_settings.heard(&self.changes.take());
         if state.choosing_session {
-            state.root_settings.ensure();
+            state.ensure_settings();
         } else {
             state.showing = state
                 .ensure_session(self.device)
