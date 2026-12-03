@@ -42,8 +42,8 @@ fn a_driver_shows_what_a_press_would_reach() {
 
     let button = driven.ask(&["hit", "#save"]).expect("the driver hit tests");
     assert!(
-        button.contains("handling click"),
-        "a press on the button reaches something that handles a click:\n{button}"
+        button.contains("handling press"),
+        "a press on the button reaches something that takes presses:\n{button}"
     );
 
     let empty = driven

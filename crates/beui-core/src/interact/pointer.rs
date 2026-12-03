@@ -267,6 +267,7 @@ pub(crate) fn input_at(
         time,
         settles: None,
         unclaimed: false,
+        press: None,
     }
 }
 
@@ -291,6 +292,41 @@ fn tell(doc: &Document, rects: &Rects, session: &Session, stage: PointerStage, p
     for id in session.listeners.clone() {
         hear(doc, id, session.input(rects, id, stage, pos));
     }
+}
+
+/// Hands `id` its press's sample at `pos`, when it owns the press and hears it
+/// (`InteractiveNode::hears_presses`, decisions/beui_presses_are_declared_and_press_recognises_them.md):
+/// `inside` says whether the press is over it in the window it began in.
+fn own(
+    doc: &Document,
+    rects: &Rects,
+    session: &Session,
+    id: NodeId,
+    stage: PointerStage,
+    pos: Pos2,
+) {
+    let hears =
+        match session.role {
+            Role::Press => interactive(doc, id).is_some_and(InteractiveNode::hears_presses),
+            Role::Secondary => interactive(doc, id)
+                .is_some_and(|node| node.presses.secondary && node.hears_pointers()),
+            Role::Middle => interactive(doc, id)
+                .is_some_and(|node| node.presses.middle && node.hears_pointers()),
+            Role::Finger | Role::Other => false,
+        };
+    let Some(rect) = rect_of(doc, rects, id).filter(|_| hears) else {
+        return;
+    };
+    let input = session.input(rects, id, stage, pos);
+    hear(
+        doc,
+        id,
+        PointerInput {
+            inside: input.inside && session.window == session.origin_window,
+            press: Some(session.press(rect, pos)),
+            ..input
+        },
+    );
 }
 
 #[derive(Default)]
@@ -338,6 +374,8 @@ pub(crate) struct LongPressed {
     clicks: u32,
     modifiers: Modifiers,
     hit: Hit,
+    window: WindowId,
+    pointer: PointerId,
 }
 
 pub(crate) fn begin(doc: &mut Document, frame: &Frame) -> Vec<LongPressed> {
@@ -800,6 +838,7 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
         if let Some((rect, node)) = pressed {
             node.on_press.clone().call(session.press(rect, pos));
         }
+        own(doc, frame.rects, session, owner, PointerStage::Down, pos);
     }
     session.pressed_focus = focused;
     if session.kind.settles {
@@ -851,6 +890,7 @@ fn secondary(doc: &mut Document, frame: &Frame, session: &mut Session, claimant:
                 .clone()
                 .call(session.press(rect, pos));
         }
+        own(doc, frame.rects, session, owner, PointerStage::Down, pos);
     }
 }
 
@@ -897,7 +937,7 @@ fn middle(
         .copied()
         .filter(|id| {
             over(frame.rects, *id, pos)
-                && interactive(doc, *id).is_some_and(|node| !node.on_middle_click.is_empty())
+                && interactive(doc, *id).is_some_and(InteractiveNode::takes_middle)
         })
         .collect();
 }
@@ -965,6 +1005,11 @@ fn follow(
         // moves by the whole distance from the press.
         if !session.dragged && !session.kind.settles && past_threshold(session, pos) {
             session.dragged = true;
+        }
+        if stage == PointerStage::Move {
+            for owner in session.owners.clone().into_iter().rev() {
+                own(doc, frame.rects, session, owner, PointerStage::Move, pos);
+            }
         }
         drag(doc, frame, session, pos);
     }
@@ -1066,7 +1111,7 @@ fn offer(
     let lost: Vec<NodeId> = lost.into_iter().map(|(_, id)| id).collect();
     session.owners = kept.into_iter().map(|(_, id)| id).collect();
     for owner in lost.into_iter().rev() {
-        cancel_owner(doc, owner);
+        cancel_owner(doc, frame.rects, session, owner);
     }
 }
 
@@ -1078,7 +1123,17 @@ fn claim_at(doc: &Document, rects: &Rects, id: NodeId, origin: Pos2) -> FingerMo
         .map_or(FingerMoves::None, |node| node.takes.moves)
 }
 
-fn cancel_owner(doc: &mut Document, owner: NodeId) {
+/// Tells `owner` it lost `session`'s press: a cancel through `on_pointer` if it hears its
+/// presses, `on_cancel` if it was armed, and disarms it.
+fn cancel_owner(doc: &mut Document, rects: &Rects, session: &Session, owner: NodeId) {
+    own(
+        doc,
+        rects,
+        session,
+        owner,
+        PointerStage::Cancel,
+        session.pos,
+    );
     if let Some(node) = interactive(doc, owner)
         && node.armed
     {
@@ -1129,6 +1184,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             }
             if !cancelled {
                 for owner in owners.iter().rev() {
+                    own(doc, frame.rects, &session, *owner, PointerStage::Up, pos);
                     let Some(rect) = rect_of(doc, frame.rects, *owner) else {
                         continue;
                     };
@@ -1152,7 +1208,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             }
             for owner in owners.iter().rev() {
                 match cancelled {
-                    true => cancel_owner(doc, *owner),
+                    true => cancel_owner(doc, frame.rects, &session, *owner),
                     false => arm(doc, *owner, false),
                 }
             }
@@ -1187,6 +1243,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
         Role::Middle => {
             if !cancelled {
                 for owner in session.owners.iter().rev() {
+                    own(doc, frame.rects, &session, *owner, PointerStage::Up, pos);
                     if session.window != session.origin_window || !over(frame.rects, *owner, pos) {
                         continue;
                     }
@@ -1251,12 +1308,14 @@ fn long_presses(doc: &mut Document, frame: &Frame) -> Vec<LongPressed> {
     let mut pressed = Vec::new();
     for index in fired {
         let owners = std::mem::take(&mut doc.pointers.sessions[index].owners);
-        for owner in owners.into_iter().rev() {
-            cancel_owner(doc, owner);
-        }
+        with_session(doc, index, |doc, session| {
+            for owner in owners.into_iter().rev() {
+                cancel_owner(doc, frame.rects, session, owner);
+            }
+        });
         let session = &doc.pointers.sessions[index];
         let (pos, clicks, modifiers) = (session.pos, session.clicks, session.modifiers);
-        let window = session.window;
+        let (window, pointer) = (session.window, session.pointer);
         doc.acted = Acted::Pointer(pos);
         let hit = hit(doc, frame.rects, window, pos, false);
         doc.pressed_outside(
@@ -1272,6 +1331,8 @@ fn long_presses(doc: &mut Document, frame: &Frame) -> Vec<LongPressed> {
             clicks,
             modifiers,
             hit,
+            window,
+            pointer,
         });
     }
     pressed
@@ -1303,9 +1364,11 @@ fn lift_long_press(doc: &mut Document, frame: &Frame, index: usize) -> bool {
         session.claimed = true;
         session.owners = vec![lifter];
     }
-    for owner in others.into_iter().rev() {
-        cancel_owner(doc, owner);
-    }
+    with_session(doc, index, |doc, session| {
+        for owner in others.into_iter().rev() {
+            cancel_owner(doc, frame.rects, session, owner);
+        }
+    });
     let pressed = rect_of(doc, frame.rects, lifter).zip(interactive(doc, lifter));
     if let Some((placed, node)) = pressed {
         let press = doc.pointers.sessions[index].press(placed, pos);
@@ -1320,6 +1383,8 @@ pub(crate) fn long_pressed(doc: &mut Document, frame: &Frame, pressed: Vec<LongP
         clicks,
         modifiers,
         hit,
+        window,
+        pointer,
     } in pressed
     {
         for id in hit.path.iter().rev() {
@@ -1330,9 +1395,33 @@ pub(crate) fn long_pressed(doc: &mut Document, frame: &Frame, pressed: Vec<LongP
             else {
                 continue;
             };
-            node.on_secondary_press.clone().call(press_at(
-                rect, scale, pos, clicks, modifiers, true, frame.now,
-            ));
+            let press = PointerPress {
+                window,
+                pointer,
+                ..press_at(rect, scale, pos, clicks, modifiers, true, frame.now)
+            };
+            node.on_secondary_press.clone().call(press);
+            // A finger held still is a secondary press for what takes one under it.
+            if node.presses.secondary && node.hears_pointers() {
+                let input = input_at(
+                    frame.rects,
+                    *id,
+                    pointer,
+                    Some(PointerButton::Secondary),
+                    PointerStage::Down,
+                    pos,
+                    modifiers,
+                    frame.now,
+                );
+                hear(
+                    doc,
+                    *id,
+                    PointerInput {
+                        press: Some(press),
+                        ..input
+                    },
+                );
+            }
         }
     }
 }
@@ -1386,7 +1475,7 @@ fn cancel_primary(
     }
     let owners = std::mem::take(&mut session.owners);
     for owner in owners.into_iter().rev() {
-        cancel_owner(doc, owner);
+        cancel_owner(doc, frame.rects, session, owner);
     }
     if !session.cancelled
         && let Some(target) = session.drag_target

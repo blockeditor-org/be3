@@ -125,6 +125,50 @@ pub struct PointerInput {
     pub time: Instant,
     pub settles: Option<Direction>,
     pub unclaimed: bool,
+    /// Set when the node hears this as the owner of a press it takes (`Presses`), rather than
+    /// as a listener: the press as its owner sees it, with its click count, window and pen.
+    pub press: Option<PointerPress>,
+}
+
+/// Which presses an `Interactive` takes (decisions/beui_presses_are_declared_and_press_recognises_them.md):
+/// the core makes a node that takes primary or secondary ones a touch target, hands a primary
+/// press's stream to the nodes that take it, routes a secondary press (a held finger's too) to
+/// those that take it, and keeps a middle press from what is outside a node that takes it.
+/// `unstyled::Press` sets it from the callbacks it is handed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Presses {
+    pub primary: bool,
+    pub secondary: bool,
+    pub middle: bool,
+}
+
+impl Presses {
+    /// Takes no press.
+    pub const NONE: Presses = Presses {
+        primary: false,
+        secondary: false,
+        middle: false,
+    };
+
+    /// Takes primary presses only.
+    pub const PRIMARY: Presses = Presses {
+        primary: true,
+        secondary: false,
+        middle: false,
+    };
+
+    /// Takes the presses either takes.
+    pub fn and(self, other: Presses) -> Presses {
+        Presses {
+            primary: self.primary || other.primary,
+            secondary: self.secondary || other.secondary,
+            middle: self.middle || other.middle,
+        }
+    }
+
+    pub fn is_none(self) -> bool {
+        self == Presses::NONE
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

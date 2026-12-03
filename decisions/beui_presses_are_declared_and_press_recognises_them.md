@@ -1,0 +1,70 @@
+# Which presses a node takes is declared; unstyled `Press` recognises them
+
+An `Interactive` says which presses it takes with one mechanism prop, `presses: Prop<Presses>`
+(`primary`, `secondary`, `middle`; none by default, in `beui-types/src/input.rs`). Both cores
+read only that prop for what used to follow from a press callback being set:
+
+- **Touch reach**: a node that takes primary or secondary presses (or captures them over its
+  whole area, `capture_presses`) is a touch target, which a finger landing within `TOUCH_REACH`
+  of it reaches. `touch_target` stays the opt-out.
+- **Owners and arming**: a node that takes primary presses, on the press's path up to the first
+  that captures it, owns the press: the core arms it (`on_active_change(true)` before anything
+  else hears the press) and hands it the press's raw stream.
+- **Secondary routing**: a secondary press (and a finger held still, below) goes to the nodes
+  under it that take secondary presses, innermost last.
+- **Middle clicks**: a node that takes middle presses owns a middle press under it and stops it
+  reaching what is outside it.
+
+An owner hears its press through `on_pointer`, as a `PointerInput` whose `press` is set (the
+press as its owner sees it: where, the click count, the window, the pen), apart from what the
+node hears as a listener, whose `press` is none. Natively an owner hears the press go down, each
+move, the release (with `inside` saying whether it ended over the node in the window it began
+in) or a cancel when it loses the press. On the HTML core it hears the press go down, the
+browser's `click` as the release (so a click the browser makes for a screen reader or a
+`<label>` is one too), `pointercancel`, `contextmenu` as a secondary press and `auxclick` as a
+middle one.
+
+`unstyled::Press` recognises from that stream, once, for both cores: the press (`on_press`),
+a tap or click (`on_click`, `on_click_at`: released inside, and for a finger not moved past
+`TOUCH_DRAG_THRESHOLD`), a secondary press (`on_secondary_press`, from a mouse button or a held
+finger) and a middle click (`on_middle_click`). It sets `presses` from the callbacks it was
+handed, so a node takes exactly the presses something hears. `unstyled::Button` is built on it,
+and so is every other press in beui and the apps: nothing hands `Interactive` a click.
+
+Assistive-technology activation stays `on_activate` (natively through `activate_focusable`; on
+the HTML core a real `<button>` where `unstyled::Button` picks one), not a press.
+
+## Still in the core until the drag step
+
+`plans/beui_input_in_unstyled.md` moves drags in its step 3, and these stay with them until then:
+
+- The hold timer natively: a finger held still past the long-press delay cancels the press for
+  its owners (so nothing drags or clicks after it) or lifts a node that lifts on a hold; the
+  core then routes it as a secondary press, which `Press` hears like a mouse's. The HTML core
+  still takes a finger's secondary press from the browser's `contextmenu`. Both become
+  `Press`'s own frame-clock timer over an `AfterHold` claim once the drag recogniser can be told
+  the hold took the finger.
+- `on_long_press_drag`, `repeat_drag` and `on_drag`, and the carry of `drag`, which marks its
+  node as taking primary presses (it always owned them, through the press callback it wrapped).
+- `on_hover_change`, `on_pointed_change` and `on_active_change`: the carry and the keyboard's
+  active state (`key_active`) read them.
+
+## Why
+
+A core gives mechanisms (decisions/beui_behaviour_lives_in_unstyled_components.md). Before,
+both cores recognised clicks (natively in `pointer.rs`, on HTML from the browser's events) and
+each derived reach, ownership and routing from which callbacks were set, so a new recogniser had
+to be a new `Interactive` callback in two cores. Declaring the presses keeps what a core must
+know before beui code runs (where a finger reaches, who owns a press) a prop, as
+decisions/beui_hit_areas_are_declared.md does for areas, and leaves recognition to code
+written once.
+
+## Rejected
+
+- `Press` as a node of its own around its content: an extra `Interactive` changes the press's
+  path (its owners, its focus target, what captures) and adds an element on the HTML core.
+  `Press` is a value whose `presses` and `on_pointer` go on the `Interactive` that has the
+  focus, keys and the rest.
+- A callback of its own for an owner's stream beside `on_pointer`: two raw pointer callbacks
+  for one node to choose between. Marking the owner's samples (`PointerInput::press`) keeps one.
+- Keeping `on_click` on `Interactive` as a convenience over `Press`: two ways to press.

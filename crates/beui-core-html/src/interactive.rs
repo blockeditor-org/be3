@@ -44,6 +44,8 @@ pub struct Switches {
     pub ime: Cell<bool>,
     pub hit_area: RefCell<Area>,
     pub capture_presses: RefCell<Area>,
+    /// Which presses it takes (decisions/beui_presses_are_declared_and_press_recognises_them.md).
+    pub presses: Cell<beui_types::Presses>,
     pub claims: RefCell<Vec<Claim>>,
     pub pointer_locked: Cell<bool>,
     pub every_sample: Cell<bool>,
@@ -299,10 +301,69 @@ mod web {
             time: crate::frame::now(),
             settles: None,
             unclaimed: false,
+            press: None,
+        }
+    }
+
+    /// The press `event` is, as its owner hears it (`PointerInput::press`), at `stage` with
+    /// `button`.
+    fn owned_input(
+        element: &web_sys::Element,
+        event: &web_sys::MouseEvent,
+        button: PointerButton,
+        stage: PointerStage,
+        inside: Option<bool>,
+    ) -> PointerInput {
+        let at = press(element, event);
+        PointerInput {
+            pointer: at.pointer,
+            button: Some(button),
+            stage,
+            pos: at.pos,
+            local: at.local,
+            size: at.size,
+            scale: 1.0,
+            inside: inside.unwrap_or(
+                at.local.x >= 0.0
+                    && at.local.y >= 0.0
+                    && at.local.x <= at.size.x
+                    && at.local.y <= at.size.y,
+            ),
+            modifiers: at.modifiers,
+            time: at.time,
+            settles: None,
+            unclaimed: false,
+            press: Some(at),
         }
     }
 
     impl State {
+        /// Hands this node the press `event` is, when it takes `button`'s presses
+        /// (decisions/beui_presses_are_declared_and_press_recognises_them.md), and says whether
+        /// it answered.
+        fn own(
+            &self,
+            element: &web_sys::Element,
+            event: &web_sys::MouseEvent,
+            button: PointerButton,
+            stage: PointerStage,
+            inside: Option<bool>,
+        ) -> bool {
+            let presses = self.switches.presses.get();
+            let takes = match button {
+                PointerButton::Primary => presses.primary,
+                PointerButton::Secondary => presses.secondary,
+                PointerButton::Middle => presses.middle,
+                PointerButton::Back | PointerButton::Forward | PointerButton::Other(_) => false,
+            };
+            if !takes || self.handlers.on_pointer.is_empty() {
+                return false;
+            }
+            self.handlers
+                .on_pointer
+                .call(owned_input(element, event, button, stage, inside))
+        }
+
         /// Whether a finger held still on this node lifts it.
         fn times_hold(&self) -> bool {
             let lifts = !self.handlers.on_long_press_drag.is_empty();
@@ -517,6 +578,7 @@ mod web {
                 if !self.handlers.on_click.is_empty() || !self.handlers.on_click_at.is_empty() {
                     let _ = js_sys::Reflect::set(event, &CLICKED.into(), &true.into());
                 }
+
                 self.watch_release(element, event.pointer_id());
                 if self.uncaptured.get().is_some() {
                     self.watch_uncaptured(element);
@@ -530,6 +592,17 @@ mod web {
                     crate::ime::show_keyboard(true);
                 }
                 self.handlers.on_active_change.call(true);
+                // An owner that answers its press going down takes its release as a click,
+                // so a node around it that drags does not capture the pointer at once.
+                if self.own(
+                    element,
+                    event,
+                    PointerButton::Primary,
+                    PointerStage::Down,
+                    None,
+                ) {
+                    let _ = js_sys::Reflect::set(event, &CLICKED.into(), &true.into());
+                }
                 self.handlers.on_press.call(at.clone());
                 if self.switches.repeat_drag.get()
                     && let Some(timer) = self.repeating.get()
@@ -678,6 +751,26 @@ mod web {
             self.uncaptured.set(None);
             // A press called off hears so before it hears it ended, as on the native core.
             if stage == PointerStage::Cancel {
+                let press = self.last_press.borrow().clone();
+                if let Some(press) = press.filter(|_| {
+                    self.switches.presses.get().primary && !self.handlers.on_pointer.is_empty()
+                }) {
+                    self.handlers.on_pointer.call(PointerInput {
+                        pointer: press.pointer,
+                        button: Some(PointerButton::Primary),
+                        stage,
+                        pos: press.pos,
+                        local: press.local,
+                        size: press.size,
+                        scale: 1.0,
+                        inside: false,
+                        modifiers: press.modifiers,
+                        time: crate::frame::now(),
+                        settles: None,
+                        unclaimed: false,
+                        press: Some(press),
+                    });
+                }
                 self.handlers.on_cancel.call(());
             }
             self.handlers.on_active_change.call(false);
@@ -1171,7 +1264,16 @@ mod web {
                 if !held.handlers.on_click_at.is_empty() {
                     held.handlers.on_click_at.call(press(&element, event));
                 }
-                if clicks {
+                // The browser's click is the release its owner hears: one it makes for a
+                // screen reader comes with no press before it, and is over the node.
+                let owned = held.own(
+                    &element,
+                    event,
+                    PointerButton::Primary,
+                    PointerStage::Up,
+                    Some(true),
+                );
+                if clicks || owned {
                     event.stop_propagation();
                 }
                 beui_reactive::flush();
@@ -1181,11 +1283,23 @@ mod web {
         listeners.push(on(
             "auxclick",
             Box::new(move |event| {
-                let Some(event) = event.dyn_ref::<web_sys::MouseEvent>() else {
+                let (Some(event), Some(element)) =
+                    (event.dyn_ref::<web_sys::MouseEvent>(), held.element())
+                else {
                     return;
                 };
                 if event.button() == 1 && !held.handlers.on_middle_click.is_empty() {
                     held.handlers.on_middle_click.call(());
+                    handled(event, true);
+                }
+                if event.button() == 1 && held.switches.presses.get().middle {
+                    held.own(
+                        &element,
+                        event,
+                        PointerButton::Middle,
+                        PointerStage::Up,
+                        Some(true),
+                    );
                     handled(event, true);
                 }
             }),
@@ -1208,13 +1322,21 @@ mod web {
                     handled(event, true);
                     return;
                 }
-                if held.handlers.on_secondary_press.is_empty() {
+                let secondary = held.switches.presses.get().secondary;
+                if held.handlers.on_secondary_press.is_empty() && !secondary {
                     return;
                 }
                 if !crate::keys::from_menu_key(event) {
                     held.handlers
                         .on_secondary_press
                         .call(press(&element, event));
+                    held.own(
+                        &element,
+                        event,
+                        PointerButton::Secondary,
+                        PointerStage::Down,
+                        None,
+                    );
                 }
                 event.prevent_default();
                 beui_reactive::flush();

@@ -7,7 +7,7 @@ use crate::painter::Painter;
 use beui_types::Direction;
 use beui_types::region::{Area, Claim};
 use beui_types::{CursorIcon, CursorImage, Modifiers};
-use beui_types::{FingerClaim, FingerMoves, PointerInput, PointerPress, WheelInput};
+use beui_types::{FingerClaim, FingerMoves, PointerInput, PointerPress, Presses, WheelInput};
 use beui_types::{Pos2, Rect, Vec2};
 
 use crate::document::Document;
@@ -23,6 +23,8 @@ pub struct InteractiveNode {
     pub locks_pointer: bool,
     pub grabs_pointer: bool,
     pub captures: Area,
+    /// Which presses it takes (decisions/beui_presses_are_declared_and_press_recognises_them.md).
+    pub presses: Presses,
     pub press_focus: bool,
     pub repeat_drag: bool,
     /// Which finger movement it takes, where (decisions/beui_touch_claims_are_core_arbitration.md).
@@ -76,6 +78,7 @@ impl InteractiveNode {
             locks_pointer: false,
             grabs_pointer: false,
             captures: Area::Nowhere,
+            presses: Presses::NONE,
             press_focus: true,
             repeat_drag: false,
             takes: FingerClaim::none(),
@@ -121,6 +124,8 @@ impl InteractiveNode {
 
     pub fn takes_presses(&self) -> bool {
         self.captures == Area::Whole
+            || self.presses.primary
+            || self.presses.secondary
             || !self.on_click.is_empty()
             || !self.on_click_at.is_empty()
             || !self.on_press.is_empty()
@@ -138,7 +143,17 @@ impl InteractiveNode {
     }
 
     pub fn takes_secondary(&self) -> bool {
-        !self.on_secondary_press.is_empty()
+        self.presses.secondary || !self.on_secondary_press.is_empty()
+    }
+
+    /// Whether it takes middle presses, and so owns one under it.
+    pub fn takes_middle(&self) -> bool {
+        self.presses.middle || !self.on_middle_click.is_empty()
+    }
+
+    /// Whether it hears the stream of a primary press it owns through `on_pointer`.
+    pub fn hears_presses(&self) -> bool {
+        self.presses.primary && !self.on_pointer.is_empty()
     }
 
     pub fn hears_pointers(&self) -> bool {
@@ -150,7 +165,7 @@ impl InteractiveNode {
     }
 
     pub fn stops_middle(&self) -> bool {
-        !self.on_middle_click.is_empty() || self.forwards()
+        self.takes_middle() || self.forwards()
     }
 
     pub fn is_active(&self) -> bool {
@@ -447,6 +462,12 @@ impl Document {
             && let Some(context) = self.context()
         {
             context.set_pointer_locked(locked);
+        }
+    }
+
+    pub fn set_interactive_presses(&mut self, id: NodeOf<InteractiveNode>, presses: Presses) {
+        if self.arena.get_as::<InteractiveNode>(id).presses != presses {
+            self.arena.touch_mut_as::<InteractiveNode>(id).presses = presses;
         }
     }
 

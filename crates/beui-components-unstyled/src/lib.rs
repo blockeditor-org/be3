@@ -44,6 +44,7 @@ pub mod pointer_lock;
 pub mod popover;
 pub mod popup_trigger;
 pub mod presence;
+pub mod press;
 pub mod progress;
 pub mod reorder;
 pub mod roving;
@@ -149,6 +150,7 @@ pub use pointer_lock::{PointerLock, PointerLockHandle};
 pub use popover::{Popover, PopoverApi, PopoverHandle};
 pub use popup_trigger::{PopupTrigger, PopupTriggerHandle};
 pub use presence::{Modality, OverlayPresence, OverlaysWithin, use_modal, use_overlay_presence};
+pub use press::Press;
 pub use progress::{Progress, ProgressHandle};
 pub use reorder::{Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
 pub use roving::{
