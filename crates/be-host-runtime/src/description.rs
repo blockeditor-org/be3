@@ -41,6 +41,11 @@ pub fn describe(context: &beui::native::Context) {
     }
     let mut regions = Vec::new();
     runtime::each(|runtime| {
+        // A stopped app describes nothing: its views show why it stopped in place of what it
+        // last described, which a screen reader is not to read as if it still ran.
+        if runtime.error().is_some() {
+            return;
+        }
         let app = runtime.id().to_owned();
         let name = runtime.name().to_owned();
         let placements: Vec<_> = runtime

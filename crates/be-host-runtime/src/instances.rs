@@ -2451,7 +2451,13 @@ impl Instances {
         );
     }
 
-    pub(super) fn set_frame_reports(&mut self, reports: Vec<FrameReport>) -> bool {
+    /// Takes what the app's frames reported of each screen. An accessibility tree the app
+    /// described that AccessKit would reject is refused (`Graft::update`): the reports after it
+    /// are dropped, and the error says why, for the app to be stopped.
+    pub(super) fn set_frame_reports(
+        &mut self,
+        reports: Vec<FrameReport>,
+    ) -> Result<bool, be_sdk_app_host::accessibility::InvalidTree> {
         for entry in self.serving.blocks.values_mut() {
             entry.state.menu_picked = entry.state.menu_picked.and_then(|left| left.checked_sub(1));
         }
@@ -2480,7 +2486,7 @@ impl Instances {
                         changed = true;
                     }
                     if let Some(tree) = tree.take() {
-                        screen.accessibility.update(tree);
+                        screen.accessibility.update(tree)?;
                         changed = true;
                     }
                     if let (Some(backdrop), false) = (&report.backdrop, anchored) {
@@ -2491,7 +2497,7 @@ impl Instances {
                 }
             }
         }
-        changed
+        Ok(changed)
     }
 
     pub(super) fn backdrop(

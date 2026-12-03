@@ -10,7 +10,8 @@ fn an_app_tree_hangs_under_a_pane_where_its_screen_is_drawn() {
         ],
         Some(100),
         101,
-    ));
+    ))
+        .expect("the update is a tree");
     let area = Rect::from_min_size(pos2(100.0, 50.0), vec2(200.0, 100.0));
     let grafted = graft.grafted(
         Placing {

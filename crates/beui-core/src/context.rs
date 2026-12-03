@@ -1923,11 +1923,19 @@ impl Context {
         }
     }
 
+    /// Adds `document`'s fragment to the window's tree this frame. A document is one fragment of
+    /// it, published at most once a frame: published twice, its root would be listed twice, a
+    /// duplicate child AccessKit rejects.
     pub fn publish_accessibility(&self, document: u32, fragment: Fragment) {
-        self.inner
+        let first = self
+            .inner
             .accessibility_published
             .borrow_mut()
             .insert(document);
+        debug_assert!(
+            first,
+            "document {document} is published twice in one frame: a document is one fragment of the window's tree"
+        );
         self.inner.accessibility.borrow_mut().push(fragment);
     }
 

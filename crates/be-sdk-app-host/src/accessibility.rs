@@ -50,6 +50,8 @@ pub struct Graft {
     local: HashMap<NodeId, u64>,
     remote: HashMap<u64, NodeId>,
     parents: HashMap<NodeId, NodeId>,
+    /// Nodes an update took from their parent, let go of unless another took them.
+    detached: Vec<NodeId>,
     next: u64,
     changed: HashSet<NodeId>,
     restructured: bool,
@@ -68,6 +70,7 @@ impl Graft {
             local: HashMap::default(),
             remote: HashMap::default(),
             parents: HashMap::default(),
+            detached: Vec::new(),
             next: PANE + 1,
             changed: HashSet::default(),
             restructured: false,
@@ -88,30 +91,156 @@ impl Graft {
         self.local.clear();
         self.remote.clear();
         self.parents.clear();
+        self.detached.clear();
         self.root = None;
         self.focus = None;
         self.changed.clear();
         self.restructured = true;
     }
 
-    /// Takes the app's update to its tree, sent with its frame report.
-    pub fn update(&mut self, update: TreeUpdate) {
-        if let Some(tree) = update.tree
-            && self.root != Some(tree.root)
-        {
-            self.root = Some(tree.root);
+    /// Takes the app's update to its tree, sent with its frame report, once it checked it
+    /// (`InvalidTree`): an update that would not leave a tree, or that holds what AccessKit's
+    /// consumer would panic on, is refused whole, and the graft keeps the tree it had. The check
+    /// takes time linear in the update (and in the depth of the nodes it moves), not in the
+    /// tree. What an update cuts off from the root is let go, as AccessKit lets it go.
+    ///
+    /// Two faults it repairs rather than refuses, for now: a child neither the update nor the
+    /// tree defines is left out, and so is a node the update defines that is neither in the tree
+    /// nor anyone's child. beui sends both today, where it splits a document into one tree a view
+    /// (plans/backlog.md, §51); once that is fixed they are refused like the rest.
+    pub fn update(&mut self, update: TreeUpdate) -> Result<(), InvalidTree> {
+        let root = self.check(&update)?;
+        let ids: HashSet<NodeId> = update.nodes.iter().map(|(id, _)| *id).collect();
+        if self.root != Some(root) {
+            if let Some(old) = self.root {
+                self.detached.push(old);
+            }
+            self.root = Some(root);
             self.restructured = true;
         }
+        let mut claimed = Vec::new();
         for (id, node) in update.nodes {
-            match self.nodes.get(&id) {
-                Some(old) if *old == node => continue,
-                Some(old) => self.restructured |= old.children() != node.children(),
-                None => self.restructured = true,
+            if let Some(old) = self.nodes.get(&id) {
+                if *old == node {
+                    continue;
+                }
+                if old.children() != node.children() {
+                    self.restructured = true;
+                    for child in old.children() {
+                        if self.parents.get(child) == Some(&id) {
+                            self.parents.remove(child);
+                            self.detached.push(*child);
+                        }
+                    }
+                }
+            } else {
+                self.restructured = true;
             }
+            claimed.extend(
+                node.children()
+                    .iter()
+                    .filter(|child| ids.contains(child) || self.nodes.contains_key(child))
+                    .map(|child| (*child, id)),
+            );
             self.changed.insert(id);
             self.nodes.insert(id, node);
         }
+        for (child, parent) in claimed {
+            self.parents.insert(child, parent);
+        }
+        // What the update defines that no one lists is let go with what it cut off.
+        self.detached.extend(
+            ids.into_iter()
+                .filter(|id| Some(*id) != self.root && !self.parents.contains_key(id)),
+        );
         self.focus = Some(update.focus);
+        self.let_go_of_detached();
+        Ok(())
+    }
+
+    /// Checks `update` against the tree the graft holds, and says the root it leaves.
+    fn check(&self, update: &TreeUpdate) -> Result<NodeId, InvalidTree> {
+        let root = update
+            .tree
+            .as_ref()
+            .map(|tree| tree.root)
+            .or(self.root)
+            .ok_or(InvalidTree::NoRoot)?;
+        let mut defined: HashMap<NodeId, &Node> = HashMap::default();
+        for (id, node) in &update.nodes {
+            if defined.insert(*id, node).is_some() {
+                return Err(InvalidTree::DefinedTwice(*id));
+            }
+        }
+        // Each child's parent once the update is taken, as the update says it.
+        let mut claimed: HashMap<NodeId, NodeId> = HashMap::default();
+        for (id, node) in &update.nodes {
+            for child in node.children() {
+                if *child == root {
+                    return Err(InvalidTree::RootIsAChild { parent: *id });
+                }
+                if let Some(other) = claimed.insert(*child, *id) {
+                    return Err(InvalidTree::TwoParents {
+                        child: *child,
+                        parents: [other, *id],
+                    });
+                }
+                // A child never defined is left out (`update`). A parent the update leaves as it is may still list it: as AccessKit does, the
+                // update's parent is its parent from now on, and the other's list leaves it out
+                // (`translate`).
+            }
+        }
+        let after = After {
+            graft: self,
+            defined: &defined,
+            claimed: &claimed,
+            root,
+        };
+        if !after.defines(root) {
+            return Err(InvalidTree::NoRoot);
+        }
+        if let Some(parent) = after.parent(root) {
+            return Err(InvalidTree::RootIsAChild { parent });
+        }
+        let mut climbed = Climbed::default();
+        // A cycle has an edge the update made: from each child it gives a new parent, the way up
+        // reaches the root, or a node the update cuts off, or the child again.
+        for (parent, node) in &update.nodes {
+            for child in node.children() {
+                if self.parents.get(child) != Some(parent) {
+                    after.climb(*parent, Some(*child), &mut climbed)?;
+                }
+            }
+        }
+        if !after.in_tree(update.focus, &mut climbed)? {
+            return Err(InvalidTree::Focus(update.focus));
+        }
+        for (id, node) in &update.nodes {
+            check_text(*id, node, &after)?;
+        }
+        Ok(root)
+    }
+
+    /// Lets go of what updates cut off from the root (`detached`), and everything under it.
+    fn let_go_of_detached(&mut self) {
+        while let Some(id) = self.detached.pop() {
+            if Some(id) == self.root || self.parents.contains_key(&id) {
+                continue;
+            }
+            let Some(node) = self.nodes.remove(&id) else {
+                continue;
+            };
+            self.changed.remove(&id);
+            if let Some(local) = self.local.remove(&id) {
+                self.remote.remove(&local);
+            }
+            for child in node.children() {
+                if self.parents.get(child) == Some(&id) {
+                    self.parents.remove(child);
+                    self.detached.push(*child);
+                }
+            }
+        }
     }
 
     /// What to send the host's tree for the screen placed at `placing`: everything when `full`
@@ -129,9 +258,6 @@ impl Graft {
         let moved = self.placed.as_ref() != Some(&placed);
         self.placed = Some(placed);
         let restructured = std::mem::take(&mut self.restructured);
-        if restructured {
-            self.restructure();
-        }
         let resend = full || restructured;
         let root = self.root.filter(|root| self.nodes.contains_key(root));
         let mut nodes = Vec::new();
@@ -205,44 +331,12 @@ impl Graft {
         }
     }
 
-    fn restructure(&mut self) {
-        self.parents.clear();
-        let mut reached = HashSet::with_capacity_and_hasher(self.nodes.len(), Default::default());
-        let mut pending = Vec::new();
-        if let Some(root) = self.root.filter(|root| self.nodes.contains_key(root)) {
-            reached.insert(root);
-            pending.push(root);
-        }
-        while let Some(id) = pending.pop() {
-            let Some(node) = self.nodes.get(&id) else {
-                continue;
-            };
-            for child in node.children().iter().rev() {
-                if self.nodes.contains_key(child) && reached.insert(*child) {
-                    self.parents.insert(*child, id);
-                    pending.push(*child);
-                }
-            }
-        }
-        self.nodes.retain(|id, _| reached.contains(id));
-        self.changed.retain(|id| reached.contains(id));
-        let remote = &mut self.remote;
-        self.local.retain(|id, local| {
-            let kept = reached.contains(id);
-            if !kept {
-                remote.remove(local);
-            }
-            kept
-        });
-    }
-
     fn translate(&mut self, id: NodeId, origin: Vec2, scale: f32) -> Node {
         let mut node = self.nodes[&id].clone();
-        let mut seen = HashSet::default();
         let children: Vec<NodeId> = node
             .children()
             .iter()
-            .filter(|child| self.parents.get(child) == Some(&id) && seen.insert(**child))
+            .filter(|child| self.parents.get(child) == Some(&id))
             .copied()
             .collect();
         node.set_children(
@@ -340,6 +434,202 @@ impl Graft {
     fn host_id(&self, local: u64) -> NodeId {
         NodeId((u64::from(self.document) << DOCUMENT_SHIFT) | local)
     }
+}
+
+/// Why an app's update to its tree was refused (`Graft::update`): it would not leave a tree, or
+/// holds what AccessKit's consumer panics on. Ids are the app's.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InvalidTree {
+    /// No root: the first update names none, or the node it names is not defined.
+    NoRoot,
+    /// The update defines a node twice.
+    DefinedTwice(NodeId),
+    /// The root is listed as a node's child.
+    RootIsAChild { parent: NodeId },
+    /// A node is listed as a child twice in one update, by one parent or by two.
+    TwoParents { child: NodeId, parents: [NodeId; 2] },
+    /// A node that is its own ancestor.
+    Cycle(NodeId),
+    /// A focus that is not a node of the tree.
+    Focus(NodeId),
+    /// A node whose text AccessKit cannot read.
+    Text { node: NodeId, problem: &'static str },
+}
+
+impl std::fmt::Display for InvalidTree {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoRoot => write!(f, "it names no root, or a root it does not define"),
+            Self::DefinedTwice(id) => write!(f, "it defines node {} twice", id.0),
+            Self::RootIsAChild { parent } => {
+                write!(f, "it lists its root as a child of node {}", parent.0)
+            }
+            Self::TwoParents { child, parents } if parents[0] == parents[1] => write!(
+                f,
+                "node {} lists node {} as a child twice",
+                parents[0].0, child.0
+            ),
+            Self::TwoParents { child, parents } => write!(
+                f,
+                "nodes {} and {} both list node {} as a child",
+                parents[0].0, parents[1].0, child.0
+            ),
+            Self::Cycle(id) => write!(f, "node {} is its own ancestor", id.0),
+            Self::Focus(id) => write!(f, "it focuses node {}, which is not in its tree", id.0),
+            Self::Text { node, problem } => write!(f, "node {} {problem}", node.0),
+        }
+    }
+}
+
+impl std::error::Error for InvalidTree {}
+
+/// The tree as it would be once an update is taken, for `Graft::check`: the update's nodes over
+/// the graft's.
+struct After<'a> {
+    graft: &'a Graft,
+    defined: &'a HashMap<NodeId, &'a Node>,
+    claimed: &'a HashMap<NodeId, NodeId>,
+    root: NodeId,
+}
+
+/// What `After::climb` found of the nodes it passed: those under the root, and those cut off.
+#[derive(Default)]
+struct Climbed {
+    rooted: HashSet<NodeId>,
+    cut: HashSet<NodeId>,
+}
+
+impl After<'_> {
+    fn node(&self, id: NodeId) -> Option<&Node> {
+        self.defined
+            .get(&id)
+            .copied()
+            .or_else(|| self.graft.nodes.get(&id))
+    }
+
+    fn defines(&self, id: NodeId) -> bool {
+        self.node(id).is_some()
+    }
+
+    fn parent(&self, id: NodeId) -> Option<NodeId> {
+        if let Some(parent) = self.claimed.get(&id) {
+            return Some(*parent);
+        }
+        // A parent the update redefines without it lets it go.
+        self.graft
+            .parents
+            .get(&id)
+            .copied()
+            .filter(|parent| !self.defined.contains_key(parent))
+    }
+
+    /// Walks up from `from`: whether it reaches the root, or false where the way up ends
+    /// elsewhere (a node the update cuts off). Reaching `cycle` again, or any node twice, is a
+    /// cycle.
+    fn climb(
+        &self,
+        from: NodeId,
+        cycle: Option<NodeId>,
+        climbed: &mut Climbed,
+    ) -> Result<bool, InvalidTree> {
+        let mut path = Vec::new();
+        let mut on_path = HashSet::default();
+        let mut at = from;
+        let reached = loop {
+            if Some(at) == cycle || !on_path.insert(at) {
+                return Err(InvalidTree::Cycle(at));
+            }
+            if at == self.root || climbed.rooted.contains(&at) {
+                break true;
+            }
+            if climbed.cut.contains(&at) {
+                break false;
+            }
+            path.push(at);
+            match self.parent(at) {
+                Some(parent) => at = parent,
+                None => break false,
+            }
+        };
+        match reached {
+            true => climbed.rooted.extend(path),
+            false => climbed.cut.extend(path),
+        }
+        Ok(reached)
+    }
+
+    /// Whether `id` is a node of the tree: defined, and under the root.
+    fn in_tree(&self, id: NodeId, climbed: &mut Climbed) -> Result<bool, InvalidTree> {
+        if !self.defines(id) {
+            return Ok(false);
+        }
+        self.climb(id, None, climbed)
+    }
+
+    /// Whether `id` is `ancestor` or under it.
+    fn within(&self, id: NodeId, ancestor: NodeId) -> bool {
+        let mut seen = HashSet::default();
+        let mut at = Some(id);
+        while let Some(node) = at {
+            if node == ancestor {
+                return true;
+            }
+            if !seen.insert(node) {
+                return false;
+            }
+            at = self.parent(node);
+        }
+        false
+    }
+}
+
+/// Checks what AccessKit's consumer reads of a node's text without checking it: a text run's
+/// value and the lengths and offsets that index it, and a text selection's ends.
+fn check_text(id: NodeId, node: &Node, after: &After) -> Result<(), InvalidTree> {
+    let bad = |problem| Err(InvalidTree::Text { node: id, problem });
+    if node.role() == Role::TextRun {
+        let Some(value) = node.value() else {
+            return bad("is a text run without a value");
+        };
+        let lengths = node.character_lengths();
+        let mut end = 0usize;
+        for length in lengths {
+            end += usize::from(*length);
+            if !value.is_char_boundary(end) {
+                return bad("has character lengths that do not fall on its value's characters");
+            }
+        }
+        if end != value.len() {
+            return bad("has character lengths that do not add up to its value");
+        }
+        let starts = node.word_starts();
+        if starts.windows(2).any(|pair| pair[0] >= pair[1])
+            || starts.last().is_some_and(|last| usize::from(*last) >= lengths.len())
+        {
+            return bad("has word starts out of order or past its characters");
+        }
+        if node
+            .character_positions()
+            .is_some_and(|positions| positions.len() != lengths.len())
+            || node
+                .character_widths()
+                .is_some_and(|widths| widths.len() != lengths.len())
+        {
+            return bad("has character positions or widths that are not one a character");
+        }
+    }
+    if node.next_on_line() == Some(id) || node.previous_on_line() == Some(id) {
+        return bad("is on a line next to itself");
+    }
+    if let Some(selection) = node.text_selection() {
+        for end in [selection.anchor.node, selection.focus.node] {
+            let run = after.node(end).filter(|run| run.role() == Role::TextRun);
+            if run.is_none() || !after.within(end, id) {
+                return bad("has a text selection that ends outside its text runs");
+            }
+        }
+    }
+    Ok(())
 }
 
 fn bounds(rect: Rect) -> AccessRect {

@@ -597,6 +597,11 @@ impl Runtime {
         &self.app.identity.name
     }
 
+    /// Why it stopped, once it did.
+    pub(super) fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
     pub(super) fn id(&self) -> &str {
         &self.app.identity.id
     }
@@ -1401,7 +1406,15 @@ impl Runtime {
         self.instances.adopt_anchored(&reports, self.run.layout());
         let held = self.held_screens();
         let mut changed = self.instances.confirm(serial, &held);
-        changed |= self.instances.set_frame_reports(reports);
+        match self.instances.set_frame_reports(reports) {
+            Ok(reported) => changed |= reported,
+            Err(invalid) => {
+                self.crashed(format!(
+                    "it described its screen in an accessibility tree that is not one: {invalid}"
+                ));
+                return true;
+            }
+        }
         changed |= self.lay(Laid::now(serial, sizes, windows, children));
         changed |= self.instances.refresh_anchoring_views();
         changed |= super::docks::heard(&self.app.identity.id, docks);

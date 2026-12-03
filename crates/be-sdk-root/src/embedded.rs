@@ -2209,10 +2209,18 @@ impl State {
                         .and_then(|description| description.tree.clone())
                         .map(be_sdk_api::accesskit::TreeUpdate::from)
                     {
-                        self.described
+                        // A tree AccessKit would reject stops the app, as be-host-runtime stops
+                        // one of its own: the rest of the window's tree is left as it was.
+                        let graft = self
+                            .described
                             .entry(report.screen)
-                            .or_insert_with(|| Graft::new(next_document()))
-                            .update(tree);
+                            .or_insert_with(|| Graft::new(next_document()));
+                        if let Err(invalid) = graft.update(tree) {
+                            self.fail(format!(
+                                "it described its screen in an accessibility tree that is not one: {invalid}"
+                            ));
+                            return;
+                        }
                     }
                     match &report.anchored {
                         Some(anchored) => {

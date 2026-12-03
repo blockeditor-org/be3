@@ -300,14 +300,38 @@ host calls the app's `describe(true)`, and each composited view's
 the editor's own node ids. be-sdk-beui-platform fills it from the document's
 tree, so a beui editor needs only the labels and `@test_id`s it already has;
 another framework fills `Frame::description` itself. The host renumbers the
-nodes into its own tree, repairs whatever the app sent, shows each view as a
-pane named after the app with its actions, and calls back `node-action` and
-`run-action`. The grafting is be-sdk-app-host's (`accessibility::Graft`, one per
-view, on be-lib-geometry and AccessKit), so any host of the protocol shows an
-app's tree as be-host does; the host puts the pane under its own tree. A view's tree arrives as
-changes only, so a host that leaves a pane out of its tree for a frame (a dock bar hidden
-while it is carried) grafts it whole when it comes back: be-sdk-root's `Embedding::describe`
-remembers which surfaces each window's tree held.
+nodes into its own tree, shows each view as a pane named after the app with its
+actions, and calls back `node-action` and `run-action`. The grafting is
+be-sdk-app-host's (`accessibility::Graft`, one per view, on be-lib-geometry and
+AccessKit), so any host of the protocol shows an app's tree as be-host does; the
+host puts the pane under its own tree. A view's tree arrives as changes only, so
+a host that leaves a pane out of its tree for a frame (a dock bar hidden while it
+is carried) grafts it whole when it comes back: be-sdk-root's
+`Embedding::describe` remembers which surfaces each window's tree held. A
+document is one fragment of the window's tree, published once a frame
+(`Context::publish_accessibility`).
+
+An app's tree cannot crash its host. `Graft::update` checks each update against
+the tree it holds, in time linear in the update (and the depth of what it
+moves), and refuses one AccessKit's consumer would panic or hang on, as
+`InvalidTree` names it: no root, a node defined twice, a child listed twice in
+one update (by one parent or two), the root as a child, a cycle, a focus outside
+the tree, and text it cannot read (a text run without a value, character lengths
+that do not add up to it, word starts, positions or widths that do not fit its
+characters, a text selection ending outside the node's runs). A refused update
+stops that app as a panic does (When an app stops, guides/apps/runtime.md):
+be-host-runtime and be-sdk-root fail it with the reason, and the rest of the
+window's tree stays as it was. The root's own tree is checked the same way where
+be-host grafts it, and refusing it stops the root.
+
+The graft repairs, for now, two faults beui itself sends where it splits a
+document into one tree a view (plans/backlog.md, §51): a child never defined is
+left out, and so is a node neither in the tree nor anyone's child. Once that is
+fixed they are refused too. A child that a node of the update takes from a
+parent the update leaves as it is becomes the new parent's, as AccessKit takes
+it, and what an update cuts off from the root is let go. Ids are the app's own,
+renumbered into a document of the graft's, and a graft node's `tree_id` is
+cleared, so an app reaches no other tree.
 
 ## Holding the pointer and sound
 

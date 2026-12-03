@@ -942,8 +942,12 @@ An app that panics stops alone. be-wasm-guest-abi's panic hook hands the
 message to the host through `be3_host.host_panic` (a guest's stderr does not
 reach the host); every view of the app then shows `CrashNotice` with a Reload
 button, and the host shows a toast. A panic in host code working for one app
-(inside `Runtime::contain`), a wasm trap, a failed session, and a step not
-finished within `STEP_TIMEOUT` stop that app the same way.
+(inside `Runtime::contain`), a wasm trap, a failed session, a step not
+finished within `STEP_TIMEOUT`, and an accessibility tree that is not one
+(guides/apps/editor.md, Accessibility) stop that app the same way. A stopped
+app describes nothing to the window's tree: its views say why it stopped. Under
+a root, the root says so of an app it let go of once it stopped too
+(`Embedding::take_stopped`), as the children showing it close.
 
 `be_wasm_panic::contain` is what catches the host's panics, and the one way any thread
 catches one: the host's own work for an app (`Runtime::contain`), every guest thread

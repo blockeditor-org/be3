@@ -103,9 +103,35 @@ pub struct OwnTree {
     pub update: Option<be_sdk_api::accesskit::TreeUpdate>,
 }
 
+/// An app that stopped once it started, as a root says so (`Embedding::take_stopped`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoppedApp {
+    /// Its handle (`Embedded::instance`).
+    pub instance: u64,
+    /// Its name in words, else its id.
+    pub name: String,
+    /// Why it stopped.
+    pub why: String,
+}
+
+impl StoppedApp {
+    /// `app`, if it stopped once it started.
+    pub fn of(app: &Embedded) -> Option<Self> {
+        let why = app.failure().filter(|_| app.started())?;
+        Some(Self {
+            instance: app.instance(),
+            name: app.name().unwrap_or_else(|| app.app()),
+            why,
+        })
+    }
+}
+
 /// The apps a root embeds and the routing of its windows' input to them.
 pub struct Embedding {
     apps: Vec<Embedded>,
+    /// Apps it let go of that had stopped (`remove`), for the root to say so once
+    /// (`take_stopped`), though it no longer runs them.
+    stopped: Vec<StoppedApp>,
     /// The cameras of the pan-and-zoom editors shown with a frame of their own (`camera`).
     cameras: camera::Cameras,
     /// The press that promotes a child, replayed in it (`handoff`).
@@ -219,6 +245,7 @@ impl Embedding {
     pub fn new(compositor: LayerId) -> Self {
         Self {
             apps: Vec::new(),
+            stopped: Vec::new(),
             cameras: camera::Cameras::default(),
             handoff: handoff::Handoff::default(),
             windows: Windows::new(compositor),
@@ -333,10 +360,24 @@ impl Embedding {
     /// its instance stops.
     pub fn remove(&mut self, instance: u64) {
         let before = self.apps.len();
-        self.apps.retain(|app| app.instance() != instance);
+        let stopped = &mut self.stopped;
+        self.apps.retain(|app| {
+            let kept = app.instance() != instance;
+            if !kept && let Some(app) = StoppedApp::of(app) {
+                stopped.push(app);
+            }
+            kept
+        });
         if self.apps.len() != before {
             embedded::apps_changed();
         }
+    }
+
+    /// The apps it let go of since this was last asked that had stopped: one that stopped on
+    /// its own is let go of as the children showing it close, perhaps before the root heard
+    /// it stop, which it still says.
+    pub fn take_stopped(&mut self) -> Vec<StoppedApp> {
+        std::mem::take(&mut self.stopped)
     }
 
     /// The apps embedded, in the order they were.
@@ -1122,8 +1163,14 @@ impl Embedding {
                 .own_trees
                 .entry(tree.surface)
                 .or_insert_with(|| (tree.serial, Graft::new(embedded::next_document())));
-            if let Some(update) = tree.update {
-                graft.update(update);
+            // The root's own document describes it: a tree that is not one is the root's
+            // failure, which stops it.
+            if let Some(update) = tree.update
+                && let Err(invalid) = graft.update(update)
+            {
+                panic!(
+                    "the root's own surface described an accessibility tree that is not one: {invalid}"
+                );
             }
         }
         let focused = self.focused(window).map(|layer| layer.id);

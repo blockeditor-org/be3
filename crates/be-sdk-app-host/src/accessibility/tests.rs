@@ -5,7 +5,7 @@ use super::*;
 
 mod a_restarted_app_s_tree_is_forgotten;
 mod an_app_tree_hangs_under_a_pane_where_its_screen_is_drawn;
-mod an_app_tree_that_is_not_a_tree_is_cut_into_one;
+mod an_invalid_tree_update_is_refused_and_the_tree_kept;
 mod an_app_tree_update_sends_only_what_changed;
 
 fn update(nodes: Vec<(u64, Node)>, root: Option<u64>, focus: u64) -> TreeUpdate {

@@ -32,7 +32,8 @@ fn describe(instances: &mut Instances) {
             live: true,
         }]),
         ..frame_report(screen)
-    }]);
+    }])
+        .expect("the reports describe trees");
 }
 
 /// The labels of the view's tree as the host grafts it, and of the actions it offers.
