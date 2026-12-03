@@ -518,6 +518,50 @@ impl Root {
         self.shared.core.borrow_mut().take_pages()
     }
 
+    /// Shows the root the layer blocks of each kind of settings the host applies itself
+    /// (`host.settings-blocks`), as the host names them. If the root waits on them and they
+    /// changed, it is stepped for them.
+    pub fn show_settings_blocks(
+        &self,
+        display: be_wasm_root_api::SettingsBlocks,
+        input: be_wasm_root_api::SettingsBlocks,
+    ) {
+        let answered = self
+            .shared
+            .core
+            .borrow_mut()
+            .show_settings_blocks(display, input);
+        if answered {
+            ring(self.shared.id);
+        }
+    }
+
+    /// The settings the root asked the host to apply since the last call
+    /// (`host.apply-settings`), oldest first, each with its kind: each layer's settings as the
+    /// stack's instance holds them, which the host layers, applies and keeps on the device.
+    pub fn take_applied_settings(
+        &self,
+    ) -> Vec<(
+        be_wasm_root_api::SettingsKind,
+        be_wasm_root_api::LayerSettings,
+    )> {
+        self.shared.core.borrow_mut().take_applied_settings()
+    }
+
+    /// Hands the root the host's `writes` to its settings of `kind` (`host.settings-writes`),
+    /// which it sends to the stack's instance. If the root waits on them, it is stepped for
+    /// them.
+    pub fn write_settings(
+        &self,
+        kind: be_wasm_root_api::SettingsKind,
+        writes: Vec<be_wasm_root_api::SettingsWrite>,
+    ) {
+        let answered = self.shared.core.borrow_mut().write_settings(kind, writes);
+        if answered {
+            ring(self.shared.id);
+        }
+    }
+
     /// What the root asked to make a secret since the last call (`host.make-secret`), oldest
     /// first, each by the id `answer_secret` answers it by.
     pub fn take_secret_requests(&self) -> Vec<(u64, be_wasm_root_api::SecretCommand)> {

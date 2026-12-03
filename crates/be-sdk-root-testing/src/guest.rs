@@ -33,7 +33,7 @@ use beui::styled::*;
 use beui::{Align2, Direction, KeyPhase, NodeId, Pos2, Rect, vec2};
 
 use crate::{
-    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATER, LATER_TEXT, LATE_LAYER, LOCKS_SESSION, LOCK_LAYER, LOCK_SURFACE, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG, OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATER, LATER_TEXT, LATE_LAYER, LOCKS_SESSION, LOCK_LAYER, LOCK_SURFACE, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG, OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -179,6 +179,12 @@ impl Root {
             // The root reaches the stack through the instance from now on: the account it adds
             // is kept in the instance's directory, not its host's.
             be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack));
+            // The settings the host applies itself go between it and the instance.
+            be_sdk_root::stack::relay_settings(|why| {
+                be_wasm_ops::guest::spawn(async move {
+                    let _ = host::open_page(format!("{SETTINGS_REFUSED}{why}"), false).await;
+                })
+            });
             let added = be_sdk_root::stack::reach().ask_core(CoreCommand::AddAccount(
                 NewAccount::Local(STACK_ACCOUNT.to_owned()),
             ));

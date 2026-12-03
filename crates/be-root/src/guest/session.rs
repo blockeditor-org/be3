@@ -251,11 +251,16 @@ impl Root {
     /// Says the app `name` stopped for `why` in a toast of its own, as be-host says one of its
     /// own did.
     pub(super) fn toast_stopped(&self, name: &str, why: &str) {
+        self.toast_failure(&format!("{name} stopped"), why);
+    }
+
+    /// Shows a toast of its own saying `what` failed for `why`, with Copy report.
+    pub(super) fn toast_failure(&self, what: &str, why: &str) {
         if let (Some(surface), Some(own)) = (&mut *self.toasts.borrow_mut(), self.own_toasts.get())
         {
             surface.enter(|| {
                 own.update(|own| {
-                    let toast = super::notices::stopped_toast(own, name, why);
+                    let toast = super::notices::failure_toast(own, what, why);
                     own.push(toast);
                 });
             });

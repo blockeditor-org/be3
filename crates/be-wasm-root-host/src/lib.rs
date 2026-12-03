@@ -173,6 +173,24 @@ struct Core<G> {
     /// The pages the root asked to open (`host.open-page`), each with whether it is a browser
     /// sign-in's, until the host takes them.
     pages: Vec<(String, bool)>,
+    /// The layer blocks of each kind of settings the host applies itself, which
+    /// `host.settings-blocks` answers: the generation counts each change.
+    settings_blocks: be_wasm_root_api::HostSettingsBlocks,
+    /// The root's `host.settings-blocks` calls waiting for them to change from those it saw.
+    settings_blocks_watchers:
+        Vec<Reply<be_wasm_root_api::HostSettingsBlocks, be_wasm_ops::wire::Schema>>,
+    /// The settings the root asked the host to apply (`host.apply-settings`), each with its
+    /// kind, until the host takes them.
+    applied_settings: Vec<(
+        be_wasm_root_api::SettingsKind,
+        be_wasm_root_api::LayerSettings,
+    )>,
+    /// The host's writes to its settings the root has not heard yet (`host.settings-writes`),
+    /// each kind's in order.
+    settings_writes: Vec<be_wasm_root_api::KindWrites>,
+    /// The root's `host.settings-writes` call waiting for writes, while one does.
+    settings_writes_watcher:
+        Option<Reply<Vec<be_wasm_root_api::KindWrites>, be_wasm_ops::wire::Schema>>,
     /// What the root asked to make a secret (`host.make-secret`), by the id the host answers it
     /// by, until the host takes it.
     secret_requests: Vec<(u64, be_wasm_root_api::SecretCommand)>,
@@ -445,6 +463,21 @@ impl<G: Inline> Core<G> {
             core_commands: Vec::new(),
             host_commands: Vec::new(),
             pages: Vec::new(),
+            settings_blocks: be_wasm_root_api::HostSettingsBlocks {
+                generation: 1,
+                display: be_wasm_root_api::SettingsBlocks {
+                    every_device: None,
+                    this_device: None,
+                },
+                input: be_wasm_root_api::SettingsBlocks {
+                    every_device: None,
+                    this_device: None,
+                },
+            },
+            settings_blocks_watchers: Vec::new(),
+            applied_settings: Vec::new(),
+            settings_writes: Vec::new(),
+            settings_writes_watcher: None,
             secret_requests: Vec::new(),
             secret_replies: Vec::new(),
             next_secret: 1,
@@ -781,6 +814,66 @@ impl<G: Inline> Core<G> {
     /// is a browser sign-in's.
     fn take_pages(&mut self) -> Vec<(String, bool)> {
         std::mem::take(&mut self.pages)
+    }
+
+    /// Shows the root the layer blocks of each kind of settings the host applies itself
+    /// (`host.settings-blocks`), in place of those it showed. Answers whether a root's call
+    /// waited for them.
+    fn show_settings_blocks(
+        &mut self,
+        display: be_wasm_root_api::SettingsBlocks,
+        input: be_wasm_root_api::SettingsBlocks,
+    ) -> bool {
+        if (display, input) == (self.settings_blocks.display, self.settings_blocks.input) {
+            return false;
+        }
+        self.settings_blocks = be_wasm_root_api::HostSettingsBlocks {
+            generation: self.settings_blocks.generation + 1,
+            display,
+            input,
+        };
+        let watching = std::mem::take(&mut self.settings_blocks_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.settings_blocks);
+        }
+        answered
+    }
+
+    /// The settings the root asked the host to apply since the last call, oldest first.
+    fn take_applied_settings(
+        &mut self,
+    ) -> Vec<(
+        be_wasm_root_api::SettingsKind,
+        be_wasm_root_api::LayerSettings,
+    )> {
+        std::mem::take(&mut self.applied_settings)
+    }
+
+    /// Hands the root the host's `writes` to its settings of `kind`, after those it has not
+    /// heard yet (`host.settings-writes`). Answers whether a root's call waited for them.
+    fn write_settings(
+        &mut self,
+        kind: be_wasm_root_api::SettingsKind,
+        writes: Vec<be_wasm_root_api::SettingsWrite>,
+    ) -> bool {
+        if writes.is_empty() {
+            return false;
+        }
+        match self.settings_writes.last_mut() {
+            Some(last) if last.kind == kind => last.writes.extend(writes),
+            Some(_) | None => self
+                .settings_writes
+                .push(be_wasm_root_api::KindWrites { kind, writes }),
+        }
+        let Some(reply) = self.settings_writes_watcher.take() else {
+            return false;
+        };
+        reply.send(
+            &mut self.connection,
+            &std::mem::take(&mut self.settings_writes),
+        );
+        true
     }
 
     /// What the root asked to make a secret since the last call, oldest first, each by the id
@@ -1461,6 +1554,25 @@ impl<G: Inline> Core<G> {
                 self.pages.push((url, sign_in));
                 reply.send(&mut self.connection, &());
             }
+            host::embed::Call::SettingsBlocks { seen, reply } => {
+                match seen == self.settings_blocks.generation {
+                    true => self.settings_blocks_watchers.push(reply),
+                    false => reply.send(&mut self.connection, &self.settings_blocks),
+                }
+            }
+            host::embed::Call::ApplySettings { kind, held, reply } => {
+                self.applied_settings.push((kind, held));
+                reply.send(&mut self.connection, &());
+            }
+            // One call waits at a time: a later one takes the place of the one before, which
+            // the root gave up on.
+            host::embed::Call::SettingsWrites { reply } => match self.settings_writes.is_empty() {
+                true => self.settings_writes_watcher = Some(reply),
+                false => reply.send(
+                    &mut self.connection,
+                    &std::mem::take(&mut self.settings_writes),
+                ),
+            },
             host::embed::Call::MakeSecret { command, reply } => {
                 let id = self.next_secret;
                 self.next_secret += 1;

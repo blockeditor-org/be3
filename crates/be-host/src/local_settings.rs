@@ -63,6 +63,11 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
         &self.held
     }
 
+    /// The blocks of its layers, as the host names them.
+    pub(crate) fn blocks(&self) -> Layers {
+        self.held.blocks()
+    }
+
     pub(crate) fn set_layers(&mut self, layers: Layers) {
         self.held.set_layers(layers);
     }
@@ -97,6 +102,32 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
             self.save(store, &settings);
         }
         self.applied = Some(settings);
+    }
+
+    /// Applies the settings the stack's instance holds, each layer's (`be3:root`'s
+    /// `apply-settings`), as a document's encoding: layered, applied and kept on the device as
+    /// what the host's own stack holds is (`receive`). Layers that do not decode change nothing.
+    pub(crate) fn apply_held(
+        &mut self,
+        store: &HostStateStore,
+        held: be_wasm_root_api::LayerSettings,
+    ) {
+        let decode = |content: Option<Vec<u8>>| {
+            content
+                .map(|content| Document::<R>::decode(&content).map(|content| content.root()))
+                .transpose()
+        };
+        match (decode(held.every_device), decode(held.this_device)) {
+            (Ok(every_device), Ok(this_device)) => {
+                let settings =
+                    be_block_content::layered(every_device.into_iter().chain(this_device));
+                self.receive(store, settings);
+            }
+            (Err(error), _) | (_, Err(error)) => eprintln!(
+                "be-host: the {} settings the stack holds are unreadable: {error}",
+                <R as Layered>::NAME
+            ),
+        }
     }
 
     pub(crate) fn commit(

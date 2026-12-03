@@ -3,11 +3,16 @@
 //! host's own parts beside it; the root's `ask-core` commands, which the stack's state does
 //! (`StackState::core_command`), and its `ask-host` commands, done as be-host's own UI sends them
 //! (`UiCommand`); and its `make-secret` requests, answered once the stack made the secret and
-//! then let go of on the host's side, since the root holds it while it shows it.
+//! then let go of on the host's side, since the root holds it while it shows it. The layer
+//! blocks of the settings the host applies itself it names to the root (`settings-blocks`), and
+//! applies what the root hands it of them (`apply-settings`); until the root reaches the stack
+//! through its instance (5g4) the host holds them itself, so it hands the root no writes
+//! (`settings-writes`).
 
 use be_wasm_root_api::{
     AboutHost, CoreCommand, CoreFailure, CoreSecret, DiscardReason, HostCommand, HostView,
-    HostedBlock, ProfileRow, SecretCommand, SessionKind, SessionRow, SessionsArea,
+    HostedBlock, ProfileRow, SecretCommand, SessionKind, SessionRow, SessionsArea, SettingsBlocks,
+    SettingsKind,
 };
 use be_wasm_root_host::Root;
 use uuid::Uuid;
@@ -48,6 +53,16 @@ impl BlockStack {
             |id, secret| root.answer_secret(id, secret),
         );
         root.show_core(view(core));
+        root.show_settings_blocks(
+            settings_blocks(core.display.blocks()),
+            settings_blocks(core.input.blocks()),
+        );
+        for (kind, held) in root.take_applied_settings() {
+            match kind {
+                SettingsKind::Display => core.display.apply_held(&core.host_state, held),
+                SettingsKind::Input => core.input.apply_held(&core.host_state, held),
+            }
+        }
     }
 
     /// Answers the secrets made since the last step through `answer`, which says whether the
@@ -78,6 +93,14 @@ impl BlockStack {
         }
         self.secrets.ask(&mut core.stack, asked, answer);
         core.hear_stack();
+    }
+}
+
+/// The blocks of `layers` as `be3:root` names them.
+fn settings_blocks(layers: be_block_content::Layers) -> SettingsBlocks {
+    SettingsBlocks {
+        every_device: layers.every_device.map(Uuid::into_bytes),
+        this_device: layers.this_device.map(Uuid::into_bytes),
     }
 }
 

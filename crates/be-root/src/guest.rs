@@ -636,6 +636,10 @@ impl Root {
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices());
         be_wasm_ops::guest::spawn(hear_sign_in_pages());
+        let guest = self.clone();
+        be_sdk_root::stack::relay_settings(move |why| {
+            guest.toast_failure("Settings were not saved", &why)
+        });
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
         be_wasm_ops::guest::spawn(self.clone().hear_saving());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());

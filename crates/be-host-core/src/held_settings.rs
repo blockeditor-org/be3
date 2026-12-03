@@ -103,6 +103,11 @@ impl<R: Kind> HeldSettings<R> {
         self.contents = None;
     }
 
+    /// The blocks of its layers.
+    pub fn blocks(&self) -> Layers {
+        self.blocks
+    }
+
     /// Each layer's content as last read, with the writes made since.
     pub fn layers(&self) -> LayerContents<R> {
         self.contents.clone().unwrap_or_default()

@@ -22,11 +22,15 @@ pub mod host {
     use be_wasm_stack_api::types::CoreSecret;
     use be_wasm_stack_api::types::CoreView;
     use be_wasm_stack_api::types::EditorApp;
+    use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_stack_api::types::OpenedEditor;
     use be_wasm_stack_api::types::OpenedIn;
     use be_wasm_stack_api::types::RelayedFrames;
     use be_wasm_stack_api::types::SavingState;
     use be_wasm_stack_api::types::SecretCommand;
+    use be_wasm_stack_api::types::SettingsBlocks;
+    use be_wasm_stack_api::types::SettingsKind;
+    use be_wasm_stack_api::types::SettingsWrite;
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
     use be_wasm_stack_api::types::ShownNotices;
@@ -429,6 +433,26 @@ pub mod host {
         pub at: Vec<u8>,
     }
 
+    /// The layer blocks of each kind of settings the host applies itself, as
+    /// the host names them (`settings-blocks`).
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct HostSettingsBlocks {
+        /// Which change of them they are, which the next `settings-blocks`
+        /// call names as `seen`: never 0.
+        pub generation: u64,
+        pub display: SettingsBlocks,
+        pub input: SettingsBlocks,
+    }
+
+    /// The host's writes to a kind of its settings, in order (`settings-writes`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct KindWrites {
+        pub kind: SettingsKind,
+        pub writes: Vec<SettingsWrite>,
+    }
+
     /// A rectangle in a view's points.
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -586,6 +610,26 @@ pub mod host {
         /// blocked it offers in a notice of its own, and why it could not open
         /// one it says in a notice. It answers at once.
         async fn open_page(url: String, sign_in: bool);
+        /// Which layer blocks hold each kind of the settings the host applies
+        /// itself, as the host names them from its own settings until the
+        /// stack keeps the sessions and profiles that name them
+        /// (plans/host_as_platform_adapter.md, 5g), once they differ from the
+        /// generation `seen`, as `notices` answers. A root that reaches the
+        /// stack through its instance holds them there (`be3:stack`'s
+        /// `hold-settings`).
+        async fn settings_blocks(seen: u64) -> HostSettingsBlocks;
+        /// Applies `kind` as the stack's instance holds it (`be3:stack`'s
+        /// `held-settings`, which a root that reaches the stack through its
+        /// instance watches and hands on): the host layers each layer's
+        /// settings, applies them and keeps them on the device. It answers at
+        /// once.
+        async fn apply_settings(kind: SettingsKind, held: LayerSettings);
+        /// The host's writes to the settings it applies itself since this was
+        /// last answered (keeping or reverting a display mode, cycling the
+        /// theme), each kind's in order, once there are some, which a root that
+        /// reaches the stack through its instance sends on (`be3:stack`'s
+        /// `write-settings`).
+        async fn settings_writes() -> Vec<KindWrites>;
         /// The host's catalog, once it differs from the generation `seen`, as
         /// `notices` answers: at once for any other generation, such as 0. The
         /// root tells every app it embeds, which reads its block types' names
@@ -974,18 +1018,19 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
-    MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenedEditor, OpenedIn,
-    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
-    PanMode, PreviewPicture, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, ShareLinksArea, SharePreview,
-    Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState,
-    UnlockArea, UnsentEdit, ViewSize,
+    DefaultServer, EditorApp, HeldLayers, Invitation, InvitationRow, InvitationState,
+    InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
+    Notice, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, Reauthenticating, RecoveryArea,
+    Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside,
+    SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
+    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview,
+    SigningIn, SyncState, UnlockArea, UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, BlockCatalog, CoreFailure, DiscardReason, DisplayQuestion, DisplayState,
-    HostCommand, HostStatistics, HostView, HostedBlock, KeptThumbnail, LockState, MemoryMinutes,
-    MemoryPoint, OpenableBlock, PowerAction, ProfileRow, SessionKind, SessionRow, SessionsArea,
-    StagedApp, StatisticRow, ThumbnailAnswer, ViewRect,
+    HostCommand, HostSettingsBlocks, HostStatistics, HostView, HostedBlock, KeptThumbnail,
+    KindWrites, LockState, MemoryMinutes, MemoryPoint, OpenableBlock, PowerAction, ProfileRow,
+    SessionKind, SessionRow, SessionsArea, StagedApp, StatisticRow, ThumbnailAnswer, ViewRect,
 };

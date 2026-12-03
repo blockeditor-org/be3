@@ -29,6 +29,8 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-content:be-block-content",
+                "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-layers:be-lib-layers",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -61,6 +63,8 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-content:be-block-content",
+                "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-layers:be-lib-layers",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -93,6 +97,8 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-content:be-block-content",
+                "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-layers:be-lib-layers",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -125,6 +131,8 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-content:be-block-content",
+                "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-layers:be-lib-layers",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -157,6 +165,8 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-content:be-block-content",
+                "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-layers:be-lib-layers",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -209,6 +219,8 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-content:be-block-content",
+                "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-layers:be-lib-layers",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -241,6 +253,8 @@ write_package_value("be3.cargo", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//crates/be-block-content:be-block-content",
+                "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-layers:be-lib-layers",
                 "//crates/be-lib-ui-types:be-lib-ui-types",

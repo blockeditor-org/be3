@@ -1,8 +1,14 @@
 use std::sync::mpsc;
 
+use be_block::{DisplaySettings, DisplaySettingsContent, ThemeKind};
+use be_block_content::BlockContent;
+use be_block_content::be_block_model::Document;
 use be_lib_ui_types::Modifiers;
-use be_sdk_root_testing::{CORE_SHOWS, NOTICE_GONE, NOTICE_SHOWN, STACK_ACCOUNT, STARTS_STACK};
+use be_sdk_root_testing::{
+    CORE_SHOWS, NOTICE_GONE, NOTICE_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STARTS_STACK,
+};
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
+use be_wasm_root_api::{LayerSettings, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite};
 
 use super::*;
 
@@ -52,7 +58,10 @@ impl Socket for Closed {
 /// of its own, timers, the network and the sandbox, as its host lets it give them) and starts
 /// it for a local account through `be3:stack`, which keeps its objects in that directory. The
 /// root then reaches the stack through the instance (`Reach::Instance`): the account it adds
-/// with `ask-core` the instance keeps in that directory too, not the host.
+/// with `ask-core` the instance keeps in that directory too, not the host. The root relays the
+/// settings the host applies itself: the instance holds the blocks the host names, the host
+/// applies what it holds of them, and the host's writes reach them, a write that does not
+/// decode refused with a failure the root says.
 #[test]
 fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let files = std::env::temp_dir().join(format!("be-root-stack-{}", std::process::id()));
@@ -144,5 +153,84 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         );
         let _ = woken.recv_timeout(left.min(Duration::from_millis(200)));
     }
+
+    // The settings: a this-device display block the instance has never seen holds the default.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let mut until = |root: &mut Root, what: &str, done: &mut dyn FnMut(&mut Root) -> bool| loop {
+        time += 1;
+        step(root, time);
+        if done(root) {
+            return;
+        }
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        assert!(!left.is_zero(), "{what} within the deadline");
+        let _ = woken.recv_timeout(left.min(Duration::from_millis(200)));
+    };
+    let none = SettingsBlocks {
+        every_device: None,
+        this_device: None,
+    };
+    root.show_settings_blocks(
+        SettingsBlocks {
+            every_device: None,
+            this_device: Some([9; 16]),
+        },
+        none,
+    );
+    let applied = |theme_now: ThemeKind| {
+        move |root: &mut Root| {
+            root.take_applied_settings()
+                .into_iter()
+                .any(|(kind, held)| {
+                    kind == SettingsKind::Display && theme(&held) == Some(theme_now)
+                })
+        }
+    };
+    until(
+        &mut root,
+        "the host applies the default the instance holds",
+        &mut applied(ThemeKind::Dark),
+    );
+
+    let base = DisplaySettings::default();
+    let mut wanted = Document::new(&base);
+    wanted.apply(&DisplaySettings::set_theme(Some(ThemeKind::Light)));
+    root.write_settings(
+        SettingsKind::Display,
+        vec![SettingsWrite {
+            layer: SettingsLayer::ThisDevice,
+            base: vec![1, 2, 3],
+            wanted: vec![4, 5, 6],
+        }],
+    );
+    until(
+        &mut root,
+        "the root says the instance refused a write that does not decode",
+        &mut |root: &mut Root| {
+            root.take_pages()
+                .iter()
+                .any(|(page, _)| page.starts_with(SETTINGS_REFUSED))
+        },
+    );
+    root.write_settings(
+        SettingsKind::Display,
+        vec![SettingsWrite {
+            layer: SettingsLayer::ThisDevice,
+            base: Document::new(&base).encode(),
+            wanted: wanted.encode(),
+        }],
+    );
+    until(
+        &mut root,
+        "the host applies the theme it wrote once the instance holds it",
+        &mut applied(ThemeKind::Light),
+    );
     let _ = std::fs::remove_dir_all(&files);
+}
+
+/// The theme this device's layer of `held` holds, if it has one.
+fn theme(held: &LayerSettings) -> Option<ThemeKind> {
+    let content = held.this_device.as_ref()?;
+    let settings = DisplaySettingsContent::decode(content).expect("display settings decode");
+    Some(settings.root().theme())
 }

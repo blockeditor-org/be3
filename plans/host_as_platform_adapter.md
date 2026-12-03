@@ -3591,17 +3591,22 @@ Each step lands on its own.
        instance once it started it, which the instance keeps in its own directory. The core
        view and the notices differ in shape between the two (`host-view` wraps `core-view`,
        and the host's notices include the stack's), so they are 5g2's.
-     - 5g2. What the root does with the stack beyond relaying, on `Reach::Instance` and tested
-       through be-sdk-root-testing: the core view as the stack's beside the host's own
-       `host-view`; the stack's notices beside the host's, kept apart by where each came from,
-       `dismiss-notice` going to whichever showed it; `sign-in-pages` to `open-page` as sign-in
-       pages, dropped on the web; and the host-applied settings, the root holding the layer
-       blocks the host names (`hold-settings`), handing `held-settings` of each kind to the
-       host to apply, and the host's writes (the display guard's keep and revert,
-       `cycle_theme`) back to `write-settings`, through `be3:root` calls drafted first. A
-       root that spawns a new instance (the stack restarted, or failed and was spawned again)
-       watches it from `seen = 0` again, for the settings and every other watch, since the
-       new instance counts its generations afresh.
+     - 5g2. Built: what the root does with the stack beyond relaying, on `Reach::Instance`,
+       whose watches through the host never answer (the host carries them in its own calls).
+       be-root shows the stack's `core-view` in place of `host-view.stack`, and the stack's
+       notices beside the host's, numbered from `STACK_NOTICES` (1 << 62) so `dismiss-notice`
+       goes to whichever showed one; it opens `sign-in-pages` through `open-page` as sign-in
+       pages (the web reaches no instance until 5g5). be-sdk-root's `stack::relay_settings`
+       relays the host-applied settings: `be3:root`'s `settings-blocks` (the layer blocks the
+       host names) to `hold-settings`, each kind's `held-settings` to `apply-settings`, and
+       `settings-writes` to `write-settings`, a refusal shown as a failure toast of the root's
+       own. be-host serves `settings-blocks` from its `SettingsSync`s' blocks and applies
+       `apply-settings` as it applies what its own stack holds; it hands no writes until 5g4,
+       holding the settings itself, which makes it relay them. be-sdk-root-testing's root runs
+       all but the sign-in pages through the instance in be-wasm-root-host's
+       `a_root_spawns_the_block_stack_with_its_grants_and_starts_it`. Each watch starts from
+       `seen = 0`; a root reaches one instance, so a stack spawned again starts afresh with
+       it.
      - 5g3. The accounts' hand-over as a be-host-base function, tested but not called yet:
        below.
      - 5g4. The switch, natively: be-host under `--root` opens no `AccountStore` and runs no

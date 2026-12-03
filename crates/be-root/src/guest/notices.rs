@@ -70,10 +70,9 @@ pub(super) struct OwnToast {
     report: String,
 }
 
-/// A toast of the root's own saying the app `name` stopped for `why`, as be-host says one of
-/// its own did: its first line, and Copy report, which copies all of it. Each is numbered
-/// after those in `own`.
-pub(super) fn stopped_toast(own: &[OwnToast], name: &str, why: &str) -> OwnToast {
+/// A toast of the root's own saying `what` failed for `why`: its first line after `what`, and
+/// Copy report, which copies all of it. Each is numbered after those in `own`.
+pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast {
     let first = why.lines().next().unwrap_or_default();
     let id = own
         .iter()
@@ -83,7 +82,7 @@ pub(super) fn stopped_toast(own: &[OwnToast], name: &str, why: &str) -> OwnToast
     OwnToast {
         toast: Toast {
             id,
-            message: format!("{name} stopped: {first}"),
+            message: format!("{what}: {first}"),
             danger: true,
             actions: vec![ToastAction {
                 key: COPY_REPORT.to_owned(),

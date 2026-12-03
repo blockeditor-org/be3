@@ -3695,6 +3695,8 @@ dependencies = [
 name = "be-wasm-root-host"
 version = "0.1.0"
 dependencies = [
+ "be-block",
+ "be-block-content",
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",

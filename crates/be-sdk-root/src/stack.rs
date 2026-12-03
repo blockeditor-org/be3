@@ -20,8 +20,9 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    CoreCommand, CoreSecret, CoreView, EditorApp, OpenedEditor, RelayedFrames, SavingState,
-    SecretCommand, Shown, ShownChild, ShownNotices, StartConfig, ViewSize, stack::embed as stack,
+    CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, OpenedEditor, RelayedFrames,
+    SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown, ShownChild,
+    ShownNotices, StartConfig, ViewSize, stack::embed as stack,
 };
 
 /// The directory the host keeps for the stack under its own, preopened to it as `/data`.
@@ -347,6 +348,44 @@ impl Reach {
         }
     }
 
+    /// Holds `blocks` as the layer blocks of `kind`, as the host names them. Through the host
+    /// there is nothing to hold: it holds its settings itself.
+    pub fn hold_settings(&self, kind: SettingsKind, blocks: SettingsBlocks) -> Answer<()> {
+        match self {
+            Self::Host => Box::pin(async { Ok(()) }),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::hold_settings(connection, kind, blocks))
+            }
+        }
+    }
+
+    /// `kind` as the stack holds it, once it differs from the generation `seen`, which the root
+    /// hands its host to apply. Through the host it never answers: the host applies what it
+    /// holds itself.
+    pub fn held_settings(&self, kind: SettingsKind, seen: u64) -> Answer<HeldLayers> {
+        match self {
+            Self::Host => answered_by_the_host(),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::held_settings(connection, kind, seen))
+            }
+        }
+    }
+
+    /// Writes the host's `writes` to `kind`'s layers, or says why the stack refused them.
+    /// Through the host there is nothing to write: it writes its settings itself.
+    pub fn write_settings(
+        &self,
+        kind: SettingsKind,
+        writes: Vec<SettingsWrite>,
+    ) -> Answer<Result<(), String>> {
+        match self {
+            Self::Host => Box::pin(async { Ok(Ok(())) }),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::write_settings(connection, kind, writes))
+            }
+        }
+    }
+
     /// Does what the person asked.
     pub fn ask_core(&self, command: CoreCommand) -> Answer<()> {
         match self {
@@ -480,4 +519,54 @@ impl Reach {
             }
         }
     }
+}
+
+/// Relays the settings the host applies itself between it and the stack's instance, while the
+/// root reaches the stack through it (guides/blocks/workspaces.md, "Settings the host applies
+/// itself"): the layer blocks the host names (`host.settings-blocks`) the stack holds
+/// (`hold-settings`); what it holds of each kind (`held-settings`) the host applies
+/// (`host.apply-settings`); and the host's writes (`host.settings-writes`) the stack writes
+/// (`write-settings`), `refused` saying why it refused any. Called once the root set how it
+/// reaches the stack (`reach_through`): through the host, which holds its settings itself, it
+/// relays nothing. Each watch starts from generation 0, so it hears the instance's state first.
+pub fn relay_settings(refused: impl Fn(String) + 'static) {
+    if let Reach::Host = reach() {
+        return;
+    }
+    be_wasm_ops::guest::spawn(async {
+        let mut seen = 0;
+        while let Ok(blocks) = host::settings_blocks(seen).await {
+            seen = blocks.generation;
+            let reach = reach();
+            let display = reach.hold_settings(SettingsKind::Display, blocks.display);
+            let input = reach.hold_settings(SettingsKind::Input, blocks.input);
+            if display.await.is_err() || input.await.is_err() {
+                return;
+            }
+        }
+    });
+    for kind in [SettingsKind::Display, SettingsKind::Input] {
+        be_wasm_ops::guest::spawn(async move {
+            let mut seen = 0;
+            while let Ok(held) = reach().held_settings(kind, seen).await {
+                seen = held.generation;
+                if let Some(read) = held.read
+                    && host::apply_settings(kind, read).await.is_err()
+                {
+                    return;
+                }
+            }
+        });
+    }
+    be_wasm_ops::guest::spawn(async move {
+        while let Ok(writes) = host::settings_writes().await {
+            for kind in writes {
+                match reach().write_settings(kind.kind, kind.writes).await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(why)) => refused(why),
+                    Err(_) => return,
+                }
+            }
+        }
+    });
 }

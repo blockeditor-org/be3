@@ -241,5 +241,9 @@ pub const CORE_SHOWS: &str = "core-shows:";
 pub const NOTICE_SHOWN: &str = "notice-shown";
 pub const NOTICE_GONE: &str = "notice-gone";
 
+/// The page the root opens through its host, followed by why, when the stack's instance refuses
+/// the host's writes to its settings, which the root relays (`be_sdk_root::stack::relay_settings`).
+pub const SETTINGS_REFUSED: &str = "settings-refused:";
+
 #[cfg(target_arch = "wasm32")]
 mod guest;
