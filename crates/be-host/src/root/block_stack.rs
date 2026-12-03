@@ -144,9 +144,7 @@ fn view(core: &HostCore) -> HostView {
             message: message.clone(),
             unsaved: u32::try_from(status.unsaved + status.kept).unwrap_or(u32::MAX),
         }),
-        hosting: core
-            .hosts
-            .kept(&core.registry)
+        hosting: crate::hosting::kept(&core.hosts, &core.registry)
             .iter()
             .map(|kept| HostedBlock {
                 block: kept.block.into_bytes(),
