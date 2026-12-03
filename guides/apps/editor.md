@@ -317,7 +317,9 @@ against the tree it holds and refuses one AccessKit's consumer would panic on, a
 one update (by one parent or two), the root as a child, a cycle, a focus outside
 the tree, and a text run AccessKit cannot read (no value, character lengths that
 do not add up to it, word starts, positions or widths that do not fit its
-characters). The check costs the update's size plus, for each child the update
+characters), and a tree deeper than `MAX_DEPTH` (512), which AccessKit's adapters
+filter through each node's ancestors: found once the update is taken, it empties the graft.
+The check costs the update's size plus, for each child the update
 gives a new parent, the walk up from that parent, which stops at a node already
 walked this update. A refused update stops that app as a panic does (When an app
 stops, guides/apps/runtime.md): be-host-runtime and be-sdk-root fail it with the
@@ -327,8 +329,9 @@ checked the same way where be-host grafts it, and refusing it stops the root.
 What depends on other nodes the graft decides as it sends a node, against the
 tree as it is then (`translate`): a text selection whose ends are not text runs
 under its node is left out, and so is a line link that does not name a run
-onwards in the tree (back, for `previous_on_line`), so following links always
-ends. It numbers the tree in preorder once each time its shape changes, a node's
+onwards in the tree (back, for `previous_on_line`) under the node holding the
+run it links from, so following links always ends in that node's text. The app's
+root is sent as a container, so neither ever names it. It numbers the tree in preorder once each time its shape changes, a node's
 role changing included, and resends every node then, so these cost a lookup each.
 
 The graft also repairs, for now, two faults beui itself sends where it splits a
