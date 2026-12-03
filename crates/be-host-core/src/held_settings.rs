@@ -9,7 +9,10 @@ use be_block_content::be_block_model::{Document, Edit};
 use be_block_content::{BlockContent, Layered, Layers, LiveEdit, Root, SettingsLayer, layered};
 use uuid::Uuid;
 
-/// A kind of settings the host applies itself, which the stack holds a block of per layer.
+/// A kind of settings the host applies itself, which the stack holds a block of per layer. It
+/// holds no nested objects (no list of objects): a write is carried from one copy of the
+/// content into another (`LayerWrite::edit_over`), each made afresh, whose nested objects would
+/// have ids of their own, so an edit naming one would miss.
 pub trait Kind: Root + Clone + Default + PartialEq + Layered {}
 
 impl<R: Root + Clone + Default + PartialEq + Layered> Kind for R {}
@@ -54,6 +57,8 @@ pub struct HeldSettings<R> {
     revisions: HashMap<Uuid, u64>,
     contents: Option<LayerContents<R>>,
     outboxes: [Outbox<R>; 2],
+    /// Whether a layer's block was found not to decode, which was said once (`sync`).
+    unreadable: bool,
 }
 
 impl<R> Default for HeldSettings<R> {
@@ -73,19 +78,22 @@ impl<R> HeldSettings<R> {
             revisions: HashMap::new(),
             contents: None,
             outboxes: [Outbox::default(), Outbox::default()],
+            unreadable: false,
         }
     }
 }
 
 impl<R: Kind> HeldSettings<R> {
-    /// Holds the blocks of `layers`, a layer's writes on their way let go of where its block
-    /// changed; they are read at the next `sync`.
+    /// Holds the blocks of `layers`, a layer's writes on their way let go of where it had a block
+    /// and that changed; they are read at the next `sync`. A layer that had none keeps the
+    /// writes made for it, which its new block is sent once read.
     pub fn set_layers(&mut self, layers: Layers) {
         if self.blocks == layers {
             return;
         }
         for layer in LAYERS {
-            if self.blocks.block(layer) != layers.block(layer) {
+            if self.blocks.block(layer).is_some() && self.blocks.block(layer) != layers.block(layer)
+            {
                 self.outboxes[slot(layer)].clear();
             }
         }
@@ -157,16 +165,27 @@ impl<R: Kind> HeldSettings<R> {
                     self.revisions.remove(&block);
                     return None;
                 }
-                // One that does not decode leaves every layer unread, to be read again.
-                let Ok(document) = Document::<R>::decode(content.bytes()) else {
-                    self.due = true;
-                    return None;
+                // One that does not decode leaves every layer unread, to be read again, and says
+                // why once.
+                let document = match Document::<R>::decode(content.bytes()) {
+                    Ok(document) => document,
+                    Err(error) => {
+                        self.due = true;
+                        if !std::mem::replace(&mut self.unreadable, true) {
+                            be_host_base::notices::report(format!(
+                                "The {} settings stay unread: a layer's block does not decode: {error}",
+                                <R as Layered>::NAME
+                            ));
+                        }
+                        return None;
+                    }
                 };
                 read.push((layer, block, content.revision, document.root()));
             }
             for (_, block, revision, _) in &read {
                 self.revisions.insert(*block, *revision);
             }
+            self.unreadable = false;
         }
         // A layer with no block keeps no writes: those made before the layers were read land
         // on the other, as `Landing` lands a write once they are.
