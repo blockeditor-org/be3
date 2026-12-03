@@ -402,3 +402,26 @@ whole tree, and likewise an anchored view whose layer is new to it.
 Done: `Graft::update` refuses a child never defined and a node neither in the tree nor anyone's
 child as it refuses the rest (`InvalidTree`), the repair and its words in editor.md go, and every
 host test passes with the graft that strict (97 of them fail under it today).
+
+## 52. Reloading a stopped app under be-host's own UI
+
+Under be-host's own UI (`--own-ui`), an app that stopped shows why in each of its views
+(`CrashNotice`, be-host's surfaces/notices.rs) with a Reload button, and Reload is the only way
+back: a block of the app opened afterwards shows no editor at all, not even the notice.
+- **Reload never settles.** The triangle stopped for a tree that is not one
+  (`be_host_stops_an_app_that_describes_a_tree_that_is_not_one`), then Reload from its frame:
+  it describes itself again, and the next step waits until it times out with "the app
+  be3.triangle has an editor waiting for a block's content". The triangle reads no content
+  (`Instance::connect` does nothing), so something in the restart (be-host-runtime's
+  `Run::restart` and what the reopened editor is told) leaves its editor marked as waiting.
+  Whether the mega tip without the app-isolation change hangs the same way was not checked
+  directly; that change touches only what a stopped app describes, not its restart.
+- **The Running Apps panel covers the frame.** A test that crashes the app from Running Apps
+  (`#debug.apps.crash.be3.triangle`) to reach Reload another way finds the floating panel over
+  the frame's Reload: Escape, a press outside it and choosing Apps again in the host menu leave
+  it open, and both a press on Reload and drive's `a11y … click` on it ended with the Workspace
+  crashed from the panel instead, so an action on the frame may reach the panel's buttons.
+
+Done: a host test stops an app, reloads it from its frame and sees it describe itself and
+settle; the panel closes as other popovers do and an action on a node under it reaches that
+node; and a block of a stopped app opened afterwards shows the app's notice.
