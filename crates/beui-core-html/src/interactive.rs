@@ -42,6 +42,8 @@ pub struct Switches {
     pub pointer_locked: Cell<bool>,
     pub every_sample: Cell<bool>,
     pub grabs_pointer: Cell<bool>,
+    /// Whether it hears a wheel before anything inside it: its wheel listener captures.
+    pub takes_wheel: Cell<bool>,
     pub keyboard: Cell<SoftKeyboard>,
     /// The movement its finger claim takes (`set_claim`). A finger settles on it by
     /// `settle_finger`, as natively.
@@ -934,12 +936,23 @@ mod web {
         name: &str,
         handler: Box<dyn Fn(web_sys::Event)>,
     ) -> Listener {
+        listen_in_phase(node, element, name, false, handler)
+    }
+
+    /// `listen_on`, capturing the event on its way in when `capture`.
+    fn listen_in_phase(
+        node: NodeId,
+        element: &web_sys::Element,
+        name: &str,
+        capture: bool,
+        handler: Box<dyn Fn(web_sys::Event)>,
+    ) -> Listener {
         let pointing = POINTING.contains(&name);
         let held = element.clone();
         crate::dom::listen(
             element.as_ref(),
             name,
-            false,
+            capture,
             move |event: web_sys::Event| {
                 if !crate::document::contains(node) {
                     return;
@@ -1530,11 +1543,23 @@ mod web {
                 beui_reactive::flush();
             }),
         ));
-        let held = state.clone();
-        if !state.handlers.on_wheel.is_empty() {
-            listeners.push(on(
+        // A node that takes the wheel (`Switches::takes_wheel`) is offered it on its way in,
+        // before anything inside it, and again as it bubbles if it and what is inside it left
+        // it, as natively.
+        for capture in [true, false] {
+            if state.handlers.on_wheel.is_empty() {
+                break;
+            }
+            let held = state.clone();
+            listeners.push(listen_in_phase(
+                node,
+                element,
                 "wheel",
+                capture,
                 Box::new(move |event| {
+                    if capture && !held.switches.takes_wheel.get() {
+                        return;
+                    }
                     let (Some(event), Some(element)) =
                         (event.dyn_ref::<web_sys::WheelEvent>(), held.element())
                     else {

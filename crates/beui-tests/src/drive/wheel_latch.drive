@@ -1,0 +1,12 @@
+# A wheel gesture over the space above an inner scroll moves the outer one,
+# and keeps moving it once the inner one comes under the pointer; once the
+# gesture rests, the next wheel scrolls the inner one.
+clock stop
+wait 'value="Outer at 0, inner at 0"'
+wheel '#latch.outer' 1
+wait 'value="Outer at 40, inner at 0"'
+wheel '#latch.outer' 1
+wait 'value="Outer at 80, inner at 0"'
+pause 1000
+wheel '#latch.outer' 1
+wait 'value="Outer at 80, inner at 40"'

@@ -224,6 +224,48 @@ pub fn ScrollChainFixture() -> NodeId {
     }
 }
 
+/// A scroll with a scroll inside it, each with a stop so both are beui's on the HTML core: a
+/// wheel gesture stays with the outer one when the inner one moves under the pointer, until it
+/// rests (decisions/beui_wheel_latch_is_unstyled_scrolls.md).
+#[component]
+pub fn WheelLatchFixture() -> NodeId {
+    let outer = create_signal(0.0_f32);
+    let inner = create_signal(0.0_f32);
+    let report = create_memo(move || {
+        format!(
+            "Outer at {}, inner at {}",
+            outer.get().round(),
+            inner.get().round()
+        )
+    });
+    view! {
+        <List spacing=Space::Md>
+            <Frame @test_id="latch.outer" width=Size::Custom(240.0) height=Size::Custom(200.0)>
+                <Scroll
+                    snaps={vec![0.0]}
+                    on_change={move |at: ScrollPosition| outer.set(at.offset)}
+                >
+                    <Frame height=Size::Custom(110.0) />
+                    <Frame height=Size::Custom(120.0)>
+                        <Scroll
+                            snaps={vec![0.0]}
+                            on_change={move |at: ScrollPosition| inner.set(at.offset)}
+                        >
+                            <ForEach value={(1..=20).collect::<Vec<u32>>()}>|row: u32|
+                                <Button label={format!("Inner {row}")} />
+                            </ForEach>
+                        </Scroll>
+                    </Frame>
+                    <ForEach value={(1..=10).collect::<Vec<u32>>()}>|row: u32|
+                        <Button label={format!("Outer {row}")} />
+                    </ForEach>
+                </Scroll>
+            </Frame>
+            <Text>{report}</Text>
+        </List>
+    }
+}
+
 /// Fruit carried onto the places that take it, one of each in a scroll that cannot show
 /// both at once.
 #[component]

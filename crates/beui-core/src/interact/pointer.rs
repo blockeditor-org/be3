@@ -20,16 +20,14 @@ use beui_types::{Pos2, Rect, Vec2, vec2};
 
 use super::forward;
 use super::hit::{self, Hit, interactive};
-use super::{WHEEL_LATCH_SLOP, grab};
+use super::grab;
 use be_lib_input_router::Phase;
-use beui_types::WHEEL_LATCH_TIMEOUT;
 
 #[derive(Default)]
 pub struct Pointers {
     sessions: Vec<Session>,
     hovered: Vec<NodeId>,
     hovered_at: Option<(WindowId, Pos2)>,
-    wheel_latch: Option<(NodeId, Instant, WindowId, Pos2)>,
     wheel_held: bool,
     /// Each window's fingers, as a gesture is only ever the fingers of one window.
     fingers: Vec<(WindowId, Fingers)>,
@@ -471,7 +469,7 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
             let held = std::mem::take(&mut doc.pointers.wheel_held);
             wheel(doc, frame, event, Vec2::ZERO, fling);
             if held && fling == Vec2::ZERO {
-                lift_latched(doc, frame, event);
+                lift_wheel(doc, frame, event);
             }
         }
         PointerPhase::Touchpad(gesture) => {
@@ -1506,7 +1504,8 @@ fn gesture_claimant(doc: &Document, rects: &Rects, path: &[NodeId], pos: Pos2) -
 fn wheel(doc: &mut Document, frame: &Frame, event: PointerEvent, delta: Vec2, fling: Vec2) {
     let pos = event.pos;
     let path = hit(doc, frame.rects, event.window, pos, false).path;
-    let claimed = gesture_claimant(doc, frame.rects, &path, pos);
+    let taker = wheel_taker(doc, &path);
+    let claimed = taker.or_else(|| gesture_claimant(doc, frame.rects, &path, pos));
     let found = match claimed {
         Some(_) => None,
         None => wheel_sink(doc, frame, event.window, pos),
@@ -1556,12 +1555,21 @@ fn wheel(doc: &mut Document, frame: &Frame, event: PointerEvent, delta: Vec2, fl
         }
         None
     };
-    let target = latched(doc, frame, event.window, pos)
+    let pinching = gesture_claimant(doc, frame.rects, &path, pos);
+    let _ = taker
         .filter(|id| turn(doc, *id, gesture(*id, false)))
-        .or_else(|| claimed.filter(|id| turn(doc, *id, gesture(*id, false))))
+        .or_else(|| pinching.filter(|id| turn(doc, *id, gesture(*id, false))))
         .or_else(|| along_path(false))
         .or_else(|| along_path(true));
-    doc.pointers.wheel_latch = target.map(|target| (target, frame.now, event.window, pos));
+}
+
+/// The outermost node under the pointer that takes its wheel before anything inside it
+/// (`takes_wheel`: a scroll a wheel gesture is latched to,
+/// decisions/beui_wheel_latch_is_unstyled_scrolls.md).
+fn wheel_taker(doc: &Document, path: &[NodeId]) -> Option<NodeId> {
+    path.iter().rev().copied().find(|id| {
+        interactive(doc, *id).is_some_and(|node| node.takes_wheel && !node.on_wheel.is_empty())
+    })
 }
 
 fn still(doc: &Document, frame: &Frame, target: NodeId, event: PointerEvent, held: bool) {
@@ -1585,22 +1593,16 @@ fn catch_wheel(doc: &mut Document, frame: &Frame, event: PointerEvent) {
     else {
         return;
     };
-    doc.pointers.wheel_latch = Some((target, frame.now, event.window, event.pos));
     still(doc, frame, target, event, true);
 }
 
-fn lift_latched(doc: &mut Document, frame: &Frame, event: PointerEvent) {
-    if let Some((target, _, _, _)) = doc.pointers.wheel_latch {
+/// Fingers lifted off a touchpad with no fling: the node that takes the wheel under them hears
+/// it let go.
+fn lift_wheel(doc: &mut Document, frame: &Frame, event: PointerEvent) {
+    let path = hit(doc, frame.rects, event.window, event.pos, false).path;
+    if let Some(target) = wheel_taker(doc, &path) {
         still(doc, frame, target, event, false);
     }
-}
-
-fn latched(doc: &Document, frame: &Frame, window: WindowId, pos: Pos2) -> Option<NodeId> {
-    let (latched, last, held, at) = doc.pointers.wheel_latch?;
-    let recent = frame.now.saturating_duration_since(last) < WHEEL_LATCH_TIMEOUT;
-    let still = held == window && at.distance(pos) <= WHEEL_LATCH_SLOP;
-    let under = over(frame.rects, latched, pos);
-    (recent && still && under).then_some(latched)
 }
 
 fn wheel_sink(doc: &mut Document, frame: &Frame, window: WindowId, pos: Pos2) -> Option<NodeId> {

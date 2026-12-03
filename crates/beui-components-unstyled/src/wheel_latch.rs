@@ -1,0 +1,105 @@
+//! The latch of a wheel gesture to the scroll that took it
+//! (decisions/beui_wheel_latch_is_unstyled_scrolls.md): the next wheel goes to it, before
+//! anything inside it, until `WHEEL_LATCH_TIMEOUT` passes without one, the pointer moves
+//! `WHEEL_LATCH_SLOP` from where the last was, or it leaves the scroll. The core's part is
+//! `Interactive`'s `takes_wheel`, which a latched scroll sets.
+
+use std::cell::RefCell;
+
+use beui_view::reactive::*;
+use beui_view::types::{Pos2, WHEEL_LATCH_SLOP, WHEEL_LATCH_TIMEOUT};
+
+thread_local! {
+    /// The one latch held. One serves every window: a pointer is over one window at a time,
+    /// and a scroll lets go once the pointer leaves it, so a latch left in one window never
+    /// takes a wheel in another.
+    static HELD: RefCell<Option<WheelLatch>> = const { RefCell::new(None) };
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct WheelLatch {
+    held: Signal<bool>,
+    /// Where the pointer was at the last wheel, in the window's points.
+    at: StoredCell<Option<Pos2>>,
+    timer: Timer,
+}
+
+impl PartialEq for WheelLatch {
+    fn eq(&self, other: &Self) -> bool {
+        self.held == other.held
+    }
+}
+
+impl WheelLatch {
+    /// A scroll's latch, which lets go when the scroll goes.
+    pub(crate) fn new() -> Self {
+        let held = create_signal(false);
+        let at = StoredCell::new(None);
+        let timer = create_timer(move || {
+            let_go(held, at);
+            None
+        });
+        let latch = Self { held, at, timer };
+        on_cleanup(move || {
+            latch.timer.stop();
+            HELD.with(|held| {
+                let mut held = held.borrow_mut();
+                if held.as_ref() == Some(&latch) {
+                    *held = None;
+                }
+            });
+        });
+        latch
+    }
+
+    /// Whether a wheel gesture is latched to it, for its `Interactive`'s `takes_wheel`.
+    pub(crate) fn takes_wheel(&self) -> ReadSignal<bool> {
+        self.held.read_only()
+    }
+
+    pub(crate) fn held(&self) -> bool {
+        self.held.get_untracked()
+    }
+
+    /// It took a wheel at `pos`: the gesture is latched to it, and to no other.
+    pub(crate) fn latch(&self, pos: Pos2) {
+        let before = HELD.with(|held| held.borrow_mut().replace(*self));
+        if let Some(before) = before.filter(|before| before != self) {
+            before.let_go();
+        }
+        if !self.held.get_untracked() {
+            self.held.set(true);
+        }
+        self.at.set(Some(pos));
+        self.timer.restart(WHEEL_LATCH_TIMEOUT);
+    }
+
+    /// The pointer moved to `pos` over the scroll: past the slop, the gesture is over.
+    pub(crate) fn moved(&self, pos: Pos2) {
+        if self
+            .at
+            .get()
+            .is_some_and(|at| at.distance(pos) > WHEEL_LATCH_SLOP)
+        {
+            self.let_go();
+        }
+    }
+
+    pub(crate) fn let_go(&self) {
+        self.timer.stop();
+        let_go(self.held, self.at);
+        HELD.with(|held| {
+            let mut held = held.borrow_mut();
+            if held.as_ref() == Some(self) {
+                *held = None;
+            }
+        });
+    }
+}
+
+fn let_go(held: Signal<bool>, at: StoredCell<Option<Pos2>>) {
+    at.set(None);
+    if held.get_untracked() {
+        held.set(false);
+    }
+}

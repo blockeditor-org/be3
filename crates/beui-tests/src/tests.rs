@@ -97,6 +97,7 @@ mod reorder;
 mod rows;
 mod scroll;
 mod scroll_chain;
+mod wheel_latch;
 mod share;
 mod sheet;
 mod stack;

@@ -10,6 +10,7 @@ use super::rubber_band::{MINIMUM_VELOCITY, Spring, bounce, rubber_band, spring_b
 use super::watched::Watched;
 use crate::drag_board::drag_board;
 use crate::gestures::{self, AUTOSCROLL_DEAD_ZONE};
+use crate::wheel_latch::WheelLatch;
 use beui_view::components::overlay::Overlay;
 use beui_view::drag::EdgeScroller;
 use beui_view::escape::beui_html::{
@@ -29,7 +30,7 @@ use beui_view::types::Pos2;
 use beui_view::types::Sides;
 use beui_view::types::{
     AutoscrollGesture, CursorIcon, DragGesture, Key, KeyPress, PointerPress, ScrollGesture, Vec2,
-    WHEEL_LATCH_TIMEOUT, WheelInput,
+    WheelInput,
 };
 use beui_view::types::{Color, Direction, FingerClaim, Justify, ScrollPosition};
 use beui_view::{CORE, Core};
@@ -485,12 +486,32 @@ fn chaining(
     wheel: Callback<WheelInput, bool>,
 ) -> Callback<WheelInput, bool> {
     Callback::new(move |input: WheelInput| {
+        // A wheel turned past the slop from the last lets the latch go, and is offered to what
+        // is under the pointer first.
+        if let WheelInput::Scroll(gesture) = &input
+            && let Some(latch) = motion.value().latch
+            && latch.held()
+        {
+            latch.moved(gesture.pos);
+            if !latch.held() {
+                return false;
+            }
+        }
         if let WheelInput::Scroll(gesture) = &input
             && motion.value().wheel_chains(gesture)
         {
             return false;
         }
-        wheel.call(input)
+        let taken = wheel.call(input);
+        // A wheel that moves it, or fingers set down on a touchpad, latch the gesture to it.
+        if taken
+            && let WheelInput::Scroll(gesture) = input
+            && (gesture.held || gesture.delta != Vec2::ZERO || gesture.fling != Vec2::ZERO)
+            && let Some(latch) = motion.value().latch
+        {
+            latch.latch(gesture.pos);
+        }
+        taken
     })
 }
 
@@ -537,7 +558,9 @@ struct Motion {
     animation: Cell<Option<Animation>>,
     autoscrolling: Cell<Option<Timer>>,
     autoscrolled: Cell<Instant>,
-    wheeled: Cell<Option<Instant>>,
+    /// The wheel gesture latched to it, while one is (`None` for a browser's scroll, which
+    /// latches its own).
+    latch: Option<WheelLatch>,
     /// The offset it last drove the scroll to, without its stretch.
     driven: Cell<f32>,
 }
@@ -615,15 +638,8 @@ impl Motion {
         if along == 0.0 {
             return false;
         }
-        let latched = self
-            .wheeled
-            .get()
-            .is_some_and(|last| now().saturating_duration_since(last) < WHEEL_LATCH_TIMEOUT);
-        if !latched && !gesture.unclaimed && self.chains(along) {
-            return true;
-        }
-        self.wheeled.set(Some(now()));
-        false
+        let latched = self.latch.is_some_and(|latch| latch.held());
+        !latched && !gesture.unclaimed && self.chains(along)
     }
 
     fn wheel(&self, gesture: ScrollGesture) {
@@ -999,6 +1015,7 @@ fn Scrolling(
 ) -> NodeId {
     let reported = create_signal(None::<ScrollPosition>);
     let settles = Rc::new(Cell::new(None::<Stored<Motion>>));
+    let latch = WheelLatch::new();
     let node = content.call(Callback::new({
         let settles = Rc::clone(&settles);
         move |position: ScrollPosition| {
@@ -1024,7 +1041,7 @@ fn Scrolling(
         autoscrolling: Cell::default(),
         autoscrolled: Cell::new(now()),
         keep_past_last_stop,
-        wheeled: Cell::new(None),
+        latch: Some(latch),
         driven: Cell::new(0.0),
     });
     settles.set(Some(motion));
@@ -1252,17 +1269,22 @@ fn Scrolling(
                     presses={press.presses()}
                     on_pointer={press.on_pointer()}
                     on_hover_move={move |press: PointerPress| {
+                        latch.moved(press.pos);
                         let at_edge = bar_width > 0.0
                             && barred.get_untracked().max_offset() > 0.0
                             && near_edge(direction.get_untracked(), press, bar_width);
                         near.set(at_edge);
                     }}
                     on_hover_change={move |inside: bool| {
+                        if !inside {
+                            latch.let_go();
+                        }
                         if !inside && near.get_untracked() {
                             near.set(false);
                         }
                     }}
                     on_wheel={wheel}
+                    takes_wheel={latch.takes_wheel()}
                     takes={browser_touch.clone()}
                 >
                     <Frame outline={ring_when(focused, focus_ring)}>
@@ -1627,7 +1649,7 @@ fn BrowserScroll(
         autoscrolling: Cell::default(),
         autoscrolled: Cell::new(now()),
         keep_past_last_stop: false,
-        wheeled: Cell::new(None),
+        latch: None,
         driven: Cell::new(0.0),
     });
     api.fill(ScrollApi(

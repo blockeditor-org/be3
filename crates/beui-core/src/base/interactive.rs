@@ -22,6 +22,8 @@ pub struct InteractiveNode {
     pub cursor_image: Option<CursorImage>,
     pub locks_pointer: bool,
     pub grabs_pointer: bool,
+    /// Whether it is offered every wheel over it before anything inside it.
+    pub takes_wheel: bool,
     pub captures: Area,
     /// Which presses it takes (decisions/beui_presses_are_declared_and_press_recognises_them.md).
     pub presses: Presses,
@@ -64,6 +66,7 @@ impl InteractiveNode {
             cursor_image: None,
             locks_pointer: false,
             grabs_pointer: false,
+            takes_wheel: false,
             captures: Area::Nowhere,
             presses: Presses::NONE,
             press_focus: true,
@@ -284,6 +287,7 @@ impl Element for InteractiveNode {
             (self.hovered, "hovered"),
             (self.pointed, "pointed"),
             (self.grabs_pointer, "grabbing the pointer"),
+            (self.takes_wheel, "taking the wheel"),
         ]
         .into_iter()
         .filter_map(|(on, name)| on.then_some(name))
@@ -423,6 +427,12 @@ impl Document {
     pub fn set_interactive_press_focus(&mut self, id: NodeOf<InteractiveNode>, press_focus: bool) {
         if self.arena.get_as::<InteractiveNode>(id).press_focus != press_focus {
             self.arena.touch_mut_as::<InteractiveNode>(id).press_focus = press_focus;
+        }
+    }
+
+    pub fn set_interactive_takes_wheel(&mut self, id: NodeOf<InteractiveNode>, takes: bool) {
+        if self.arena.get_as::<InteractiveNode>(id).takes_wheel != takes {
+            self.arena.touch_mut_as::<InteractiveNode>(id).takes_wheel = takes;
         }
     }
 

@@ -57,7 +57,9 @@ browser's `contextmenu`, click counting). Only the constants are shared
    settle, `unstyled::Drag` and `DragSource` recognise drags and carry, and `Press` has the
    pressed state; `Interactive` has no drag, carry, `repeat_drag`, `on_long_press_drag`,
    `on_cancel`, `on_active_change` or `key_active` left. Flings are `Drag::on_drag_end`'s
-   velocity; `Scroll` keeps its own until step 4.
-4. Wheel latching to unstyled `Scroll`.
+   velocity; `Scroll`'s touch drag stays on `gestures::chaining_scroll_drag`, which settles an
+   axis and chains, on the same `Velocity`.
+4. Done (decisions/beui_wheel_latch_is_unstyled_scrolls.md): the wheel latch is unstyled
+   `Scroll`'s, and the core's part is `Interactive`'s `takes_wheel`.
 5. Rewrite `guides/beui_keyboard.md`'s touch section and `guides/beui/components.md`'s input
    sections; update `plans/deferred/html_core.md`'s list of ignored props.
