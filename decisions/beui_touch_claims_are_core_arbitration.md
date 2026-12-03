@@ -36,8 +36,8 @@ unstyled recognises gestures in what it is given.
 
 This is the touch half of decisions/beui_hit_areas_are_declared.md: a core that decides before
 beui code runs has to be told ahead of time. `takes` replaced `touch_drags`, `gesture_area`, the
-drawing area and the claim a long-press drag made; whether a node lifts on a hold is still
-`Interactive`'s until `plans/beui_input_in_unstyled.md` moves long press to unstyled.
+drawing area and the claim a long-press drag made; whether a finger held still is a node's
+is its claim's `hold` (decisions/beui_drags_are_recognised_in_unstyled.md).
 
 Two props that look like finger claims stay apart from it:
 

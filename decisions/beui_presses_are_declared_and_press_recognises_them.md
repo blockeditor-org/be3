@@ -46,9 +46,11 @@ and so is every other press in beui and the apps: nothing hands `Interactive` a 
 Assistive-technology activation stays `on_activate` (natively through `activate_focusable`; on
 the HTML core a real `<button>` where `unstyled::Button` picks one), not a press.
 
-## Still in the core until the drag step
+## Left for the drag step
 
-`plans/beui_input_in_unstyled.md` moves drags in its step 3, and these stay with them until then:
+These stayed in the core with the drags, until decisions/beui_drags_are_recognised_in_unstyled.md
+moved them (the hold is a claim both cores settle; `Drag`, `DragSource` and `Press`'s pressed
+state recognise the rest; hover stays raw):
 
 - The hold timer natively: a finger held still past the long-press delay cancels the press for
   its owners (so nothing drags or clicks after it) or lifts a node that lifts on a hold; the

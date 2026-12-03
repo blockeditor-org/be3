@@ -1,6 +1,6 @@
 # beui: a smaller beui-core
 
-Depends on: plans/beui_input_in_unstyled.md, so code that leaves the core is not moved twice.
+Depends on: none.
 
 `beui-core` is about 34k lines. `Document` (`document.rs`, 3240 lines, about 100 fields, `impl
 Document` blocks in 26 files) bundles the tree and layout with timers, clipboard and file queues,
