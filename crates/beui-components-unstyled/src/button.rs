@@ -203,6 +203,7 @@ pub fn Button(
         true => (Callback::empty(), Callback::empty()),
         false => (key_active.into(), Callback::new(move |()| key_click())),
     };
+    let press = crate::Press::new().on_click(click).on_click_at(click_at);
 
     view! {
         <Interactive
@@ -221,8 +222,8 @@ pub fn Button(
             cursor
             capture_presses
             key_active
-            on_click={click}
-            on_click_at={click_at}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_hover_change={hovered}
             on_hover_move={on_hover_move}
             on_pointed_change={pointed}

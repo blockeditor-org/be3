@@ -49,6 +49,7 @@ pub(crate) fn interactive(
     pointer_locked: Prop<bool>,
     key_active: Prop<bool>,
     capture_presses: Prop<Area>,
+    presses: Prop<beui_types::Presses>,
     repeat_drag: Prop<bool>,
     takes: Prop<FingerClaim>,
     touch_target: Prop<bool>,
@@ -210,9 +211,11 @@ pub(crate) fn interactive(
     create_binding(move || {
         let (hit, captures) = (hit_area.get(), capture_presses.get());
         let (claim, claimed) = (takes.get(), claims.get());
+        let presses = presses.get();
         with_document(|document| {
             document.set_interactive_hit_area(interactive, hit);
             document.set_interactive_captures(interactive, captures);
+            document.set_interactive_presses(interactive, presses);
             document.set_interactive_takes(interactive, claim);
             document.set_interactive_claims(interactive, claimed);
         })

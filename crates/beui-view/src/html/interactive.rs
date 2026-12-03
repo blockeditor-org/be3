@@ -47,6 +47,7 @@ pub(crate) fn interactive(
     pointer_locked: Prop<bool>,
     key_active: Prop<bool>,
     capture_presses: Prop<Area>,
+    presses: Prop<beui_types::Presses>,
     repeat_drag: Prop<bool>,
     takes: Prop<FingerClaim>,
     touch_target: Prop<bool>,
@@ -120,6 +121,8 @@ pub(crate) fn interactive(
     });
     let held = switches.clone();
     bind(claims, move |claims| *held.claims.borrow_mut() = claims);
+    let held = switches.clone();
+    bind(presses, move |presses| held.presses.set(presses));
     let held = switches.clone();
     bind(every_sample, move |every| held.every_sample.set(every));
     let held = switches.clone();

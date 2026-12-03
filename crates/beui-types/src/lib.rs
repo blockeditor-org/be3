@@ -48,7 +48,7 @@ pub use image::{CursorImage, Image, ImageFit, ImageId, Thumbhash};
 pub use input::{
     AutoscrollGesture, BackEdge, BackGesture, CursorIcon, DRAG_THRESHOLD, DragGesture, ImeEvent,
     ImeText, Key, KeyPhase, KeyPress, Modifiers, PointerButton, PointerId, PointerInput,
-    PointerPress, PointerSample, PointerStage, ScrollGesture, SecondaryDrag, SoftKeyboard,
+    PointerPress, PointerSample, PointerStage, Presses, ScrollGesture, SecondaryDrag, SoftKeyboard,
     TOUCH_DRAG_THRESHOLD, WHEEL_LATCH_TIMEOUT, WheelInput, ZoomGesture,
 };
 pub use input::{

@@ -20,7 +20,7 @@ use crate::types::forward::ForwardedInput;
 use crate::types::input::PointerInput;
 use crate::types::input::WheelInput;
 use crate::types::region::{Area, Claim};
-use crate::types::{FingerClaim, FingerMoves};
+use crate::types::{FingerClaim, FingerMoves, Presses};
 
 #[component]
 pub fn Interactive(
@@ -46,6 +46,12 @@ pub fn Interactive(
     #[prop(default = false)] pointer_locked: Prop<bool>,
     #[prop(default = false)] key_active: Prop<bool>,
     #[prop(default = Area::Nowhere)] capture_presses: Prop<Area>,
+    /// Which presses it takes: the core makes it a touch target for primary and secondary
+    /// ones, hands it the primary presses it owns through `on_pointer` (with `press` set),
+    /// routes secondary presses to it and keeps middle ones from what is around it. Set by
+    /// `unstyled::Press` (decisions/beui_presses_are_declared_and_press_recognises_them.md).
+    #[prop(default = Presses::NONE)]
+    presses: Prop<Presses>,
     #[prop(default = false)] repeat_drag: Prop<bool>,
     /// Which finger movement it takes, and where: none (a button), along an axis (a swipe row),
     /// all (a canvas, with `pinching`), after a hold (a reorder handle), or a drawing surface's.
@@ -205,6 +211,7 @@ pub fn Interactive(
         pointer_locked,
         key_active,
         capture_presses,
+        presses,
         repeat_drag,
         takes,
         touch_target,

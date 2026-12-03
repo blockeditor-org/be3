@@ -1,0 +1,181 @@
+//! Pressing a node: the one recogniser of taps, clicks, secondary and middle presses, over the
+//! presses the core hands an `Interactive` that takes them
+//! (decisions/beui_presses_are_declared_and_press_recognises_them.md).
+
+use beui_view::reactive::*;
+use beui_view::types::{
+    PointerButton, PointerId, PointerInput, PointerPress, PointerStage, Pos2, Presses,
+    TOUCH_DRAG_THRESHOLD,
+};
+
+/// What a node does when it is pressed, handed to its `Interactive` as `presses` and
+/// `on_pointer`:
+///
+/// ```ignore
+/// let press = Press::new().on_click(move || opened.set(true));
+/// view! { <Interactive presses={press.presses()} on_pointer={press.on_pointer()} /> }
+/// ```
+///
+/// The node takes the presses something here hears. `on_press` hears a primary press go down
+/// (after `on_active_change(true)`), `on_click` and `on_click_at` its release over the node (for
+/// a finger, one that has not moved past `TOUCH_DRAG_THRESHOLD`), `on_secondary_press` a
+/// secondary button or a finger held still, and `on_middle_click` a middle button released over
+/// it. A node that also listens to pointers hands its listener to `listening`, which hears what
+/// the node does not own.
+#[derive(Clone, Copy, Default)]
+pub struct Press {
+    on_press: Callback<PointerPress>,
+    on_click: Callback<()>,
+    on_click_at: Callback<PointerPress>,
+    on_secondary_press: Callback<PointerPress>,
+    on_middle_click: Callback<()>,
+    listener: Callback<PointerInput, bool>,
+}
+
+/// A primary press the node owns, while it is held.
+struct Held {
+    pointer: PointerId,
+    origin: Pos2,
+    /// Whether a finger has moved past the slop, after which its release is no tap.
+    moved: bool,
+}
+
+impl Press {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn on_press<M>(self, on_press: impl IntoPropValue<Callback<PointerPress>, M>) -> Self {
+        Self {
+            on_press: on_press.into_prop_value(),
+            ..self
+        }
+    }
+
+    pub fn on_click<M>(self, on_click: impl IntoPropValue<Callback<()>, M>) -> Self {
+        Self {
+            on_click: on_click.into_prop_value(),
+            ..self
+        }
+    }
+
+    pub fn on_click_at<M>(
+        self,
+        on_click_at: impl IntoPropValue<Callback<PointerPress>, M>,
+    ) -> Self {
+        Self {
+            on_click_at: on_click_at.into_prop_value(),
+            ..self
+        }
+    }
+
+    pub fn on_secondary_press<M>(
+        self,
+        on_secondary_press: impl IntoPropValue<Callback<PointerPress>, M>,
+    ) -> Self {
+        Self {
+            on_secondary_press: on_secondary_press.into_prop_value(),
+            ..self
+        }
+    }
+
+    pub fn on_middle_click<M>(self, on_middle_click: impl IntoPropValue<Callback<()>, M>) -> Self {
+        Self {
+            on_middle_click: on_middle_click.into_prop_value(),
+            ..self
+        }
+    }
+
+    /// What the node hears as a listener, the pointers it does not own (`PointerInput::press`
+    /// is none), as `Interactive`'s `on_pointer` would.
+    pub fn listening<M>(
+        self,
+        listener: impl IntoPropValue<Callback<PointerInput, bool>, M>,
+    ) -> Self {
+        Self {
+            listener: listener.into_prop_value(),
+            ..self
+        }
+    }
+
+    fn clicks(&self) -> bool {
+        !self.on_click.is_empty() || !self.on_click_at.is_empty()
+    }
+
+    /// The presses the node takes: those something here hears.
+    pub fn presses(&self) -> Presses {
+        Presses {
+            primary: !self.on_press.is_empty() || self.clicks(),
+            secondary: !self.on_secondary_press.is_empty(),
+            middle: !self.on_middle_click.is_empty(),
+        }
+    }
+
+    /// The node's `on_pointer`: recognises the presses it owns and hands the rest to
+    /// `listening`.
+    pub fn on_pointer(self) -> Callback<PointerInput, bool> {
+        let mut held: Vec<Held> = Vec::new();
+        Callback::new(move |input: PointerInput| {
+            let Some(press) = input.press else {
+                return self.listener.call(input);
+            };
+            match (input.button, input.stage) {
+                (Some(PointerButton::Secondary), PointerStage::Down) => {
+                    self.on_secondary_press.call(press);
+                    false
+                }
+                (Some(PointerButton::Middle), PointerStage::Up) => {
+                    if input.inside {
+                        self.on_middle_click.call(());
+                    }
+                    true
+                }
+                (_, PointerStage::Down) => {
+                    held.retain(|held| held.pointer != input.pointer);
+                    held.push(Held {
+                        pointer: input.pointer,
+                        origin: input.pos,
+                        moved: false,
+                    });
+                    self.on_press.call(press);
+                    // Answering says the release is a click here, so a node around it that
+                    // drags leaves the pointer to it (the HTML core).
+                    self.clicks()
+                }
+                (_, PointerStage::Move) => {
+                    if let Some(held) = held.iter_mut().find(|held| held.pointer == input.pointer) {
+                        held.moved |= moved_far(held, input);
+                    }
+                    false
+                }
+                (_, PointerStage::Up) => {
+                    let index = held.iter().position(|held| held.pointer == input.pointer);
+                    let moved = index.is_some_and(|index| {
+                        let held = held.remove(index);
+                        held.moved || moved_far(&held, input)
+                    });
+                    // A finger the touch reach brought here taps wherever it lands.
+                    let clicked = match input.pointer.is_touch() {
+                        true => !moved,
+                        false => input.inside,
+                    };
+                    if clicked {
+                        self.on_click.call(());
+                        self.on_click_at.call(press);
+                    }
+                    self.clicks()
+                }
+                (_, PointerStage::Cancel) => {
+                    held.retain(|held| held.pointer != input.pointer);
+                    false
+                }
+            }
+        })
+    }
+}
+
+/// Whether a finger has moved far enough from where it went down that its release is no tap;
+/// the mouse and a pen click wherever they are released over the node.
+fn moved_far(held: &Held, input: PointerInput) -> bool {
+    input.pointer.is_touch() && (input.pos - held.origin).length() >= TOUCH_DRAG_THRESHOLD
+}
