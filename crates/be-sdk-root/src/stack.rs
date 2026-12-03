@@ -832,64 +832,13 @@ pub fn relay_settings(stack: &Stack) {
     }
 }
 
-/// Relays the app protocol's published interfaces between the host and the stack's instance
-/// `stack` (guides/apps/host_services.md, "Published interfaces"): what the host offers and
-/// published (`host.published`) to the instance (`publish`), watched from generation 0, and the
-/// calls its editors make and the watches they keep open (`published-calls`,
-/// `published-watching`) to the host (`host.call-published`, `host.published-watching`), which
-/// admits each call as it admits its own apps'. Called for each instance the root reaches the
-/// stack through, right after `reach_through`; it ends once the instance is let go of, holding
-/// nothing that keeps it alive while it waits on the host.
-pub fn relay_published(stack: &Stack) {
-    let weak = stack.downgrade();
-    be_wasm_ops::guest::spawn(async move {
-        let mut seen = 0;
-        while let Some(Ok(values)) = weak.unless_gone(host::published(seen)).await {
-            let Some(stack) = weak.upgrade() else {
-                return;
-            };
-            seen = values.generation;
-            let told = stack.ask(|connection| stack::publish(connection, values));
-            drop(stack);
-            if told.await.is_err() {
-                return;
-            }
-        }
-    });
-    // Its calls of the instance fail once it is let go of, which ends them.
-    let calling = stack.clone();
-    be_wasm_ops::guest::spawn(async move {
-        while let Ok(calls) = calling
-            .ask(|connection| stack::published_calls(connection))
-            .await
-        {
-            if host::call_published(calls).await.is_err() {
-                return;
-            }
-        }
-    });
-    let watching = stack.clone();
-    be_wasm_ops::guest::spawn(async move {
-        let mut seen = 0;
-        while let Ok(opens) = watching
-            .ask(|connection| stack::published_watching(connection, seen))
-            .await
-        {
-            seen = opens.generation;
-            if host::published_watching(opens).await.is_err() {
-                return;
-            }
-        }
-    });
-}
-
 /// Does what the editors of the stack's instance `stack` ask of the platform
 /// (`service-requests`) with the root's own host, each for the root's instance its editor runs
 /// in, whose app the host knows: a file picked or saved (`host.pick-file`, `host.save-file`),
 /// answered to the instance (`answer-service`); a link opened as an app's (`host.open-page`);
 /// what it copied put on the clipboard (`host.copy`), which the root does for an editor of its
 /// own as it does for one that tells its shell. Called for each instance the root reaches the
-/// stack through, beside `relay_published`; it ends once the instance is let go of.
+/// stack through, right after `reach_through`; it ends once the instance is let go of.
 pub fn relay_services(stack: &Stack) {
     let asking = stack.clone();
     be_wasm_ops::guest::spawn(async move {

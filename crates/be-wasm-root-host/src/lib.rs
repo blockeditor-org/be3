@@ -33,7 +33,9 @@ use be_wasm_root_api::{
     host::StatisticRow, input, paintings,
 };
 use be_wasm_sandbox_host::Server;
-pub use be_wasm_sandbox_host::{Loader, Staged};
+pub use be_wasm_sandbox_host::{Capabilities, Loader, Staged};
+#[cfg(not(target_arch = "wasm32"))]
+pub use be_wasm_sandbox_host::Platform;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
@@ -43,9 +45,6 @@ pub use native::Root;
 mod web;
 #[cfg(target_arch = "wasm32")]
 pub use web::Root;
-
-/// How many calls the stack's instance's editors made the host has yet to take, at most.
-const MAX_PUBLISHED_CALLS: usize = 256;
 
 /// A file dialog the root asked of the host for an editor (`host.pick-file`, `host.save-file`),
 /// which the host answers (`Root::answer_file`).
@@ -220,16 +219,6 @@ struct Core<G> {
     /// The root's `host.settings-writes` call waiting for writes, while one does.
     settings_writes_watcher:
         Option<Reply<Vec<be_wasm_root_api::KindWrites>, be_wasm_ops::wire::Schema>>,
-    /// What the host offers and published on the published interfaces (`host.published`).
-    published: be_wasm_root_api::PublishedValues,
-    /// The root's `host.published` calls waiting for them to change.
-    published_watchers: Vec<Reply<be_wasm_root_api::PublishedValues, be_wasm_ops::wire::Schema>>,
-    /// The calls the stack's instance's editors made on published interfaces, which the root
-    /// handed the host (`host.call-published`) and the host has not taken yet.
-    published_calls: Vec<be_wasm_root_api::PublishedCall>,
-    /// The published interfaces' watches the stack's instance's editors keep open, as the root
-    /// last said (`host.published-watching`), until the host takes it.
-    published_watching: Option<be_wasm_root_api::PublishedWatching>,
     /// The file dialogs the root asked for that the host has not taken yet.
     file_asks: Vec<FileAsk>,
     /// The root's file dialog calls the host has yet to answer, by the id it answers them by.
@@ -558,16 +547,9 @@ impl<G: Inline> Core<G> {
             applied_settings: Vec::new(),
             settings_writes: Vec::new(),
             settings_writes_watcher: None,
-            published: be_wasm_root_api::PublishedValues {
-                generation: 1,
-                ..Default::default()
-            },
-            published_watchers: Vec::new(),
             file_asks: Vec::new(),
             file_replies: std::collections::BTreeMap::new(),
             next_file: 0,
-            published_calls: Vec::new(),
-            published_watching: None,
             lifecycle: Vec::new(),
             lifecycle_watcher: None,
             secret_requests: Vec::new(),
@@ -987,29 +969,6 @@ impl<G: Inline> Core<G> {
         true
     }
 
-    /// Shows the root what the host offers and published (`host.published`). Answers whether a
-    /// root's call waited for a change.
-    fn show_published(
-        &mut self,
-        offer: be_wasm_root_api::PublishedOffer,
-        values: Vec<be_wasm_root_api::PublishedValue>,
-    ) -> bool {
-        if (offer, &values) == (self.published.offer, &self.published.values) {
-            return false;
-        }
-        self.published = be_wasm_root_api::PublishedValues {
-            generation: self.published.generation + 1,
-            offer,
-            values,
-        };
-        let watching = std::mem::take(&mut self.published_watchers);
-        let answered = !watching.is_empty();
-        for reply in watching {
-            reply.send(&mut self.connection, &self.published);
-        }
-        answered
-    }
-
     /// Keeps a file dialog the root asked for, for the host to take (`take_file_asks`): the app
     /// it is for is the one the host runs in `instance`.
     fn ask_file(
@@ -1038,18 +997,6 @@ impl<G: Inline> Core<G> {
         };
         reply.send(&mut self.connection, &answer);
         true
-    }
-
-    /// The calls the stack's instance's editors made that the root handed over since the last
-    /// call (`host.call-published`), oldest first.
-    fn take_published_calls(&mut self) -> Vec<be_wasm_root_api::PublishedCall> {
-        std::mem::take(&mut self.published_calls)
-    }
-
-    /// The watches the stack's instance's editors keep open, once the root said they changed
-    /// (`host.published-watching`).
-    fn take_published_watching(&mut self) -> Option<be_wasm_root_api::PublishedWatching> {
-        self.published_watching.take()
     }
 
     /// Hands the root what happened to the app (`host.lifecycle`), after what it has not heard
@@ -1789,19 +1736,6 @@ impl<G: Inline> Core<G> {
                     &std::mem::take(&mut self.settings_writes),
                 ),
             },
-            host::embed::Call::Published { seen, reply } => {
-                match seen == self.published.generation {
-                    true => self.published_watchers.push(reply),
-                    false => reply.send(&mut self.connection, &self.published),
-                }
-            }
-            host::embed::Call::CallPublished { calls, reply } => {
-                // Bounded, the oldest dropped first, as an editor's own queue is.
-                self.published_calls.extend(calls);
-                let excess = self.published_calls.len().saturating_sub(MAX_PUBLISHED_CALLS);
-                self.published_calls.drain(..excess);
-                reply.send(&mut self.connection, &());
-            }
             host::embed::Call::PickFile {
                 instance,
                 filter,
@@ -1812,10 +1746,6 @@ impl<G: Inline> Core<G> {
                 file,
                 reply,
             } => self.ask_file(instance, FileAskKind::Save(file), reply),
-            host::embed::Call::PublishedWatching { watching, reply } => {
-                self.published_watching = Some(watching);
-                reply.send(&mut self.connection, &());
-            }
             // One call waits at a time, as `settings-writes`.
             host::embed::Call::Lifecycle { reply } => match self.lifecycle.is_empty() {
                 true => self.lifecycle_watcher = Some(reply),

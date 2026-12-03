@@ -87,6 +87,18 @@ interface sandbox {
         /// A directory the host keeps for the instance under its own, by this name (a plain name:
         /// no separators, `.` or `..`), made if need be and preopened to it as `/data`.
         files(string),
+        /// The platform's published interfaces of an extension (`be3:desktop`), answered by the
+        /// host at the instance's end: only for a staged app's module whose manifest names it,
+        /// on a host that offers something of it
+        /// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
+        extension(extension-grant),
+    }
+
+    /// Which extension an `extension` grant hands, a record so a grant can later be narrowed
+    /// (some of its interfaces, its watches only).
+    record extension-grant {
+        /// The extension's package, as a manifest's `extensions` names it.
+        name: string,
     }
 
     /// How an instance runs.

@@ -782,12 +782,18 @@ thread_local! {
 /// The app running the staged app `app`, spawned with `module` if none does, holding one more
 /// editor. One that stopped stays until the editors it held let go of it: an editor opened in
 /// it meanwhile fails too.
-fn reserve_app(app: String, module: String, spawning: &SpawnWith) -> Embedded {
+fn reserve_app(
+    app: String,
+    module: String,
+    extensions: Vec<String>,
+    spawning: &SpawnWith,
+) -> Embedded {
     POOL.with_borrow_mut(|pool| {
         let pooled = pool.apps.entry(app.clone()).or_insert_with(|| PooledApp {
             app: Embedded::spawn_app(
                 app,
                 module,
+                extensions,
                 spawning.surface.clone(),
                 Rc::clone(&spawning.fonts),
                 spawning.now,
@@ -3783,7 +3789,7 @@ async fn open_with(
     if preview && !editor.preview {
         return Err(Unopened::Label);
     }
-    let app = reserve_app(editor.app, editor.module, with);
+    let app = reserve_app(editor.app, editor.module, editor.extensions, with);
     match app.open_editor(shown).await {
         Ok(opened) => Ok(Hosted {
             app,

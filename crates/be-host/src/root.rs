@@ -198,9 +198,8 @@ struct RootShell {
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
-    /// What it relays between the platform and the root's stack's instance, for the root it
-    /// runs now (`roots_started`).
-    instance_relay: be_host_blocks::published::InstanceRelay,
+    /// What the editors it serves for the root watch of its own stack's published interfaces.
+    served_watching: be_host_blocks::forwarded::ServedWatching,
     /// How many roots it started, which names the one it runs now.
     roots_started: u64,
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
@@ -354,7 +353,7 @@ impl RootShell {
             fullscreen: false,
             pastes: Vec::new(),
             painting: false,
-            instance_relay: Default::default(),
+            served_watching: Default::default(),
             roots_started: 0,
             file_dialogs: Default::default(),
             passes: beui::native::FrameTimes::default(),
@@ -375,42 +374,13 @@ impl RootShell {
         }
     }
 
-    /// Relays the published interfaces between the platform's parts and the editors it serves
-    /// for the root (`Forwarded`) or the root's stack's instance serves, which be-host's own
-    /// runtimes hand them directly (guides/apps/host_services.md, "Published interfaces"):
-    /// the calls they made and the watches they keep open, each call of the instance's admitted
-    /// as its app's own editor's would be (`published::admits`); and what is published, shown
-    /// to the root once it changed, for the instance.
+    /// Reads what the editors it serves for the root (`Forwarded`) watch and call of the
+    /// published interfaces its own block stack publishes, as its own runtimes' are read: the
+    /// platform's own reach an app through its grant, never through here
+    /// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
     fn relay_published(&mut self) {
-        use be_host_base::watches::{Relayed, relay_calls, relay_watching};
-        let (calls, opens) = be_host_blocks::forwarded::gather_published(self.editors.served.iter_mut());
-        relay_calls(Relayed::Forwarded, calls.into_iter().map(|(_, _, started)| started));
-        relay_watching(Relayed::Forwarded, opens, []);
-        // A root that stopped or was replaced took what its stack's instance relayed with it.
-        self.instance_relay
-            .root(self.root.as_ref().map(|_| self.roots_started));
-        let Some(root) = self.root.as_mut() else {
-            return;
-        };
-        let apps = be_host_stack::discovery::apps();
-        self.instance_relay.calls(
-            root.take_published_calls(),
-            |instance| root.app_of(instance),
-            apps.manifests(),
-        );
-        if let Some(watching) = root.take_published_watching() {
-            relay_watching(
-                Relayed::Instance,
-                watching.opens,
-                watching
-                    .openings
-                    .into_iter()
-                    .map(|openings| (openings.open, openings.count)),
-            );
-        }
-        if let Some((offer, values)) = self.instance_relay.changed_values() {
-            root.show_published(offer, values);
-        }
+        self.served_watching
+            .gather(self.editors.served.iter_mut());
     }
 
     /// Asks the person for each file the root asked for an editor (`host.pick-file`,

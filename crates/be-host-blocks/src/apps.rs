@@ -144,5 +144,6 @@ pub fn to_spawn(
             Some(be_sdk_api::PanMode::TwoFinger) | None => PanMode::TwoFinger,
         },
         hosts_windows,
+        extensions: app.extensions.clone(),
     }
 }

@@ -571,19 +571,6 @@ impl Root {
         }
     }
 
-    /// Shows the root what the host offers and published on the published interfaces
-    /// (`host.published`), which it hands the stack's instance it reaches. If the root waits on
-    /// them and they changed, it is stepped for them.
-    pub fn show_published(
-        &self,
-        offer: be_wasm_root_api::PublishedOffer,
-        values: Vec<be_wasm_root_api::PublishedValue>,
-    ) {
-        if self.shared.core.borrow_mut().show_published(offer, values) {
-            ring(self.shared.id);
-        }
-    }
-
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,
     /// `host.save-file`), oldest first, each with the app it is for, which the host answers
     /// (`answer_file`).
@@ -597,19 +584,6 @@ impl Root {
         if self.shared.core.borrow_mut().answer_file(id, answer) {
             ring(self.shared.id);
         }
-    }
-
-    /// The calls the stack's instance's editors made on published interfaces that the root
-    /// handed over since the last call (`host.call-published`), oldest first, which the host
-    /// admits as it admits its own apps' (`published::admits`).
-    pub fn take_published_calls(&self) -> Vec<be_wasm_root_api::PublishedCall> {
-        self.shared.core.borrow_mut().take_published_calls()
-    }
-
-    /// The published interfaces' watches the stack's instance's editors keep open, once the
-    /// root said they changed (`host.published-watching`).
-    pub fn take_published_watching(&self) -> Option<be_wasm_root_api::PublishedWatching> {
-        self.shared.core.borrow_mut().take_published_watching()
     }
 
     /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which

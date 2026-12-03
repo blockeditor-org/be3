@@ -86,10 +86,10 @@ pub fn publish<W: Watched>(value: &W::Value) {
 }
 
 /// The watches the block stack publishes itself, from the state of the account and organization
-/// open (be-host-core's): wherever the stack runs, it publishes them there, so a host that relays
-/// its published values to the stack's instance leaves them out (be-host-blocks'
-/// `published::relayed_values`), and its own stack's never reach the instance's editors in place
-/// of the instance's. Published only through `publish_stack`, which `publish` refuses them to.
+/// open (be-host-core's): wherever the stack runs, it publishes them there, for the editors that
+/// process serves, and they are no platform grant's
+/// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md). Published only through
+/// `publish_stack`, which `publish` refuses them to.
 pub const STACK_OWNED: [MethodId; 5] = [
     be_sdk_api::ContactsWatch::OPEN,
     be_sdk_api::RoleWatch::OPEN,
@@ -158,41 +158,14 @@ pub fn opened(open: MethodId) {
 /// (an input capture), which `watched` alone cannot tell from one kept open.
 pub fn openings<W: Watched>() -> u64 {
     let own = OPENINGS.with(|openings| openings.borrow().get(&W::OPEN).copied().unwrap_or_default());
-    let relayed: u64 = RELAYED.with(|relayed| {
-        relayed
-            .borrow()
-            .values()
-            .filter_map(|part| part.openings.get(&W::OPEN))
-            .sum()
-    });
     let granted: u64 = with_granted(|part| part.openings.get(&W::OPEN).copied().unwrap_or(0))
         .into_iter()
         .sum();
-    own + relayed + granted
-}
-
-/// The watches opened here so far, each with how often (`opened`), which a process that hands
-/// its editors' watches to another tells it (`relay_watching`).
-pub fn all_openings() -> Vec<(MethodId, u64)> {
-    let mut openings: Vec<_> = OPENINGS.with(|openings| {
-        openings
-            .borrow()
-            .iter()
-            .map(|(open, count)| (*open, *count))
-            .collect()
-    });
-    openings.sort_unstable();
-    openings
+    own + granted
 }
 
 pub fn watched<W: Watched>() -> bool {
     HOST.with(Cell::get).is_some_and(|host| host.watched(W::OPEN))
-        || RELAYED.with(|relayed| {
-            relayed
-                .borrow()
-                .values()
-                .any(|part| part.opens.contains(&W::OPEN))
-        })
         || with_granted(|part| part.opens.contains_key(&W::OPEN))
             .into_iter()
             .any(|open| open)
@@ -210,81 +183,8 @@ pub fn take_calls<C>(accept: impl Fn(&Started) -> Option<C>) -> Vec<C> {
     if let Some(host) = HOST.with(Cell::get) {
         host.take_calls(&mut take);
     }
-    RELAYED.with(|relayed| {
-        let mut relayed = relayed.borrow_mut();
-        let mut sources: Vec<_> = relayed.keys().copied().collect();
-        sources.sort_unstable();
-        for source in sources {
-            if let Some(part) = relayed.get_mut(&source) {
-                part.calls.retain(|called| !take(called));
-            }
-        }
-    });
     with_granted(|part| part.calls.retain(|called| !take(called)));
     taken
-}
-
-/// Where editors this process's `WatchHost` does not serve are served, whose watches and calls
-/// reach here relayed (`relay_watching`, `relay_calls`): editors served for a root in this
-/// process (`Forwarded`), or those of the block stack's instance, which its root relays.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum Relayed {
-    Forwarded,
-    Instance,
-}
-
-/// What editors served from `Relayed` watch and called, which `watched`, `openings` and
-/// `take_calls` read beside the `WatchHost`'s.
-#[derive(Default)]
-struct RelayedPart {
-    opens: Vec<MethodId>,
-    openings: HashMap<MethodId, u64>,
-    /// At most `MAX_RELAYED_CALLS`, the oldest dropped first, as an editor's own queue is
-    /// bounded.
-    calls: std::collections::VecDeque<Started>,
-}
-
-/// How many calls relayed from one source wait to be taken, at most.
-pub const MAX_RELAYED_CALLS: usize = 256;
-
-thread_local! {
-    static RELAYED: RefCell<HashMap<Relayed, RelayedPart>> = RefCell::new(HashMap::new());
-}
-
-/// The watches the editors served from `source` keep open (`opens`), and how often each was
-/// opened there (`openings`, of a process that counts its own), in place of those said before.
-pub fn relay_watching(
-    source: Relayed,
-    opens: impl IntoIterator<Item = MethodId>,
-    openings: impl IntoIterator<Item = (MethodId, u64)>,
-) {
-    RELAYED.with(|relayed| {
-        let mut relayed = relayed.borrow_mut();
-        let part = relayed.entry(source).or_default();
-        part.opens = opens.into_iter().collect();
-        part.opens.sort_unstable();
-        part.opens.dedup();
-        part.openings = openings.into_iter().collect();
-    });
-}
-
-/// Lets go of everything relayed from `source`: its watches, openings and calls not taken yet,
-/// as what serves its editors went (a root that stopped, and its stack's instance with it).
-pub fn forget_relayed(source: Relayed) {
-    RELAYED.with(|relayed| relayed.borrow_mut().remove(&source));
-}
-
-/// Calls the editors served from `source` made, admitted there or by its relay, which
-/// `take_calls` hands on after the `WatchHost`'s.
-pub fn relay_calls(source: Relayed, calls: impl IntoIterator<Item = Started>) {
-    RELAYED.with(|relayed| {
-        let mut relayed = relayed.borrow_mut();
-        let part = relayed.entry(source).or_default();
-        part.calls.extend(calls);
-        while part.calls.len() > MAX_RELAYED_CALLS {
-            part.calls.pop_front();
-        }
-    });
 }
 
 /// How many calls of one method a granted part keeps for the platform to take, at most: one more
@@ -331,6 +231,12 @@ impl GrantedPart {
                 self.opens.remove(&open);
             }
         }
+    }
+
+    /// Holds open exactly the watches `opens`, one each, in place of what it held: what a process
+    /// gathers of editors it serves itself, whose openings their own serving counts.
+    pub fn watching(&mut self, opens: impl IntoIterator<Item = MethodId>) {
+        self.opens = opens.into_iter().map(|open| (open, 1)).collect();
     }
 
     /// Closes every watch of `open`, as one it may no longer hold (a shell-only watch once it is

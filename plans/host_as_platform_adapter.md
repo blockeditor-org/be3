@@ -3834,27 +3834,27 @@ Each step lands on its own.
            relayed part: `watched`, `openings` and `take_calls` read it, and a part whose
            instance stopped is forgotten as its `Weak` dies. Tests: a part's opens and openings
            count, its calls are taken, a dropped one is forgotten.
-         - 5g4i2. The grant. `be3:sandbox`'s `grant` gains `extension(record)`, building only
-           its `name` (the record leaves room to narrow it). The root asks for one per extension
-           its app's manifest names as it spawns it. be-wasm-sandbox-host's `Server::grants`
-           checks it: the host lets the root grant it (`Capabilities`, which gains the staged
-           manifests), the manifest names it, the host offers something of it
-           (`published::offered`). The rule that a spawner grants only what it holds replaces
-           `APPS_GRANT_NOTHING` with the host's check of what it granted the spawner. A
-           `PlatformInterface` (an `Interface`, natively) answers the app's published calls and
-           watch opens at its end of its channel (`admits` without the manifest half, which the
-           spawn checked), sets each open watch from the store as a change asks it for a step,
-           and registers its part (5g4i1). Removed: the relayed part of `watches` (`Relayed`,
-           `relay_calls`, `relay_watching`, `forget_relayed`, `MAX_RELAYED_CALLS`),
-           `be3:root`'s `published` and `call-published`/`published-watching`, `be3:stack`'s
-           `publish`, `published-calls` and `published-watching`, `serve_offer`,
-           `InstanceRelay`, `admit_relayed`, and the published-watch handling of `be3:desktop`
-           methods in `Forwarded` and the instance's `Serving`, whose frames no longer reach
-           them. Kept: `admits`, `offered`, `can_be_shell`, `STACK_OWNED`. The web refuses the
-           grant (`NO_GRANTS_YET`): it offers no `be3:desktop` interface. Tests: a granted
-           instance hears a value published and its call is taken; one whose manifest names no
-           extension, or on a host offering none of it, does not start; a stopped one is
-           forgotten.
+         - Built, 5g4i2. The grant. `be3:sandbox`'s `grant` gained `extension(extension-grant)`, a
+           record of its `name` alone (room to narrow it later). The root asks for one per
+           extension `editor-of` names (`EditorApp::extensions`, from the manifest) as it spawns
+           an editor's app (`Embedded::spawn_app`); a headless editor is granted none.
+           be-wasm-sandbox-host's `Server::grants` asks the host's `Capabilities::platform`, which
+           be-host gives its root (`root::window::platform`): be-host-blocks'
+           `platform_grant::grant` checks the manifest names the extension and the host offers
+           something of it, else the spawn is refused. Its `PlatformInterface` answers the app's
+           published calls and watch opens at its end of its channel and registers its part
+           (5g4i1). Removed: the relayed part of `watches`, `be3:root`'s `published`,
+           `call-published` and `published-watching`, `be3:stack`'s `publish`,
+           `published-calls` and `published-watching`, be-sdk-root's `stack::relay_published`,
+           `serve_offer`, `InstanceRelay`, `admit_relayed` and `gather_published`. What editors
+           served outside a process's runtimes watch of the stack's own watches
+           (`STACK_OWNED`) is read through a part of that process's own
+           (`forwarded::ServedWatching`), in be-host and in the instance. The web refuses the
+           grant (`NO_GRANTS_YET`). Left: an app's own Server still grants its workers nothing
+           (`APPS_GRANT_NOTHING`), since nothing records what an app instance holds; the rule
+           that a spawner grants only what it holds reaches its workers when one first needs a
+           grant. The grant is per instance, so a preview's editor in a granted instance makes
+           its calls too, which be-host's own runtimes refuse it (as the shell flag, 5g4i3).
          - 5g4i3. The shell. Each `PlatformInterface` holds a shell flag, false as it starts.
            `be3:root` gains `set-shell(instance)`: the root names the instance its session's
            editor runs in (its own choice under `Reach::Host`, the instance's under

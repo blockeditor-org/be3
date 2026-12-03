@@ -86,6 +86,7 @@ fn a_root_shows_why_the_block_its_session_shows_cannot_be_opened() {
             pan_and_zoom: false,
             pan: PanMode::TwoFinger,
             hosts_windows: false,
+            extensions: Vec::new(),
         }),
     );
     let opening = (0..12)

@@ -167,6 +167,7 @@ struct EditorApp
   6 pan_and_zoom
   7 pan
   8 hosts_windows
+  9 extensions
 
 struct FoundApp
   1 id

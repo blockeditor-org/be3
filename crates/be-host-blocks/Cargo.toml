@@ -23,6 +23,8 @@ be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
+be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
+be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 serde_json = "1"
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
