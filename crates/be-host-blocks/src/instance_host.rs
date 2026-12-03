@@ -35,14 +35,21 @@ pub trait RaisedTargets {
     fn redo(&mut self, block: Uuid);
     /// Asks the person whether to leave `block`.
     fn leave(&mut self, block: Uuid);
+    /// The block the editor `editor` (the root's instance and the editor) shows.
+    fn block_of(&self, editor: (u64, u64)) -> Option<Uuid>;
+    /// Has the editor that handles dialogs around `editor`, which asked to close itself and is
+    /// not the session's, ask the person whether to close it (`ShellDialog::Close`), as be-host
+    /// asks for its own editors. Answers whether one asks.
+    fn ask_to_close(&mut self, editor: (u64, u64)) -> bool;
 }
 
 /// Acts on `event`, which the editor `from` (the root's instance and the editor) raised: a
 /// block it opens goes to the editor that handles show requests; a share, export or history
 /// dialog shows in the session's shell; undo and redo go to the stack where the account may
-/// edit the block; leaving it is asked of the person. The rest waits for the slices that move
-/// it (plans/host_as_platform_adapter.md, 5g4d2, 5g4d3, 5g4e and 5g4g): closing an editor,
-/// artifacts and simulated access, keeping a block hosted, and the transfers of blocks between
+/// edit the block; leaving it is asked of the person, and so is closing an editor that asks
+/// to close itself, by what places it. The rest waits for the slices that move
+/// it (plans/host_as_platform_adapter.md, 5g4d2, 5g4d3, 5g4e and 5g4g): closing the session
+/// or another's editor, artifacts and simulated access, keeping a block hosted, and the transfers of blocks between
 /// containers.
 pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl RaisedTargets) {
     let app = from.map(|(instance, _)| instance);
@@ -67,6 +74,19 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
             BlockCommand::Undo if targets.may_edit(block) => targets.undo(block),
             BlockCommand::Redo if targets.may_edit(block) => targets.redo(block),
             BlockCommand::Leave => targets.leave(block),
+            // An editor closing itself is asked about by what places it; closing the session,
+            // or another's editor, waits for the root to hear it (plans/host_as_platform_adapter.md,
+            // 5g4d2).
+            BlockCommand::CloseEditor => {
+                if let Some(editor) = from
+                    && targets.block_of(editor) == Some(block)
+                    && !targets.ask_to_close(editor)
+                {
+                    eprintln!(
+                        "be-host-stack: nothing around block {block}'s editor asks to close it"
+                    );
+                }
+            }
             _ => {}
         },
         _ => {}

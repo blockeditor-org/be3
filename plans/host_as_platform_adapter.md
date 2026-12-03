@@ -3673,10 +3673,14 @@ Each step lands on its own.
            the session's shell, the editor of `Core::showing` (`Forwarded::set_shell`); undo
            and redo go to the stack where the account may edit the block; leaving one is asked
            of the person (`Core::ask_to_leave`, `core-view`'s `leaving`).
-         - 5g4d2: closing an editor (`close-editor` from an editor), which the instance
-           cannot do itself, since the root shows it: a `be3:stack` watch,
-           `closing(seen)`, names the editors to close (as `opened-in`), which the root's
-           embedded layer lets go of, as the other `be3:stack` watches go.
+         - 5g4d2: closing an editor (`close-editor` from an editor). Under be-host's `--root`
+           it did nothing (be-host acts on a root's editors' actions for no editor, so neither
+           of `CloseEditor`'s cases matched). Built: an editor closing itself that is not the
+           session's is asked about by the editor that handles dialogs around its placer
+           (`ShellDialog::Close`, `RaisedTargets::ask_to_close`), as be-host asks for its own
+           (`close_itself`). The session's editor closing itself (the root's Close) and the
+           shell or a placer closing another's editor need the root to hear them: a
+           `be3:stack` watch, `closing(seen)`, if they are wanted before the switch.
          - 5g4d3: artifact watches and their states. `poll_artifacts` and the artifact
            sessions move out of be-host into a shared crate (be-host-blocks, or be-host-core
            if it fits better), so be-host and the instance run one copy, as `placing` and

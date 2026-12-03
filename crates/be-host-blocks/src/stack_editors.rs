@@ -35,8 +35,9 @@ pub struct StackEditors {
     /// The editor placing each editor it opened that a placer shows (`show_children`), by the
     /// root's instance and the editor.
     placers: HashMap<(u64, u64), (u64, u64)>,
-    /// The editors it opened whose manifests accept show requests (`open_block`).
-    accepting: Vec<(u64, u64)>,
+    /// What each editor it opened accepts of what editors ask the shell (its manifest's
+    /// `accepts`), by the root's instance and the editor: a block to show, a dialog.
+    accepts: HashMap<(u64, u64), Vec<be_sdk_manifest::ShellRequest>>,
     /// Places blocks were opened at (a search hit's), until the editor showing them is open.
     reveals: crate::reveals::Reveals,
     /// What quick open was asked to find since the last step (`find_blocks`) that the search
@@ -78,7 +79,7 @@ impl StackEditors {
     fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
         self.placers
             .retain(|child, placer| !gone(child) && !gone(placer));
-        self.accepting.retain(|key| !gone(key));
+        self.accepts.retain(|key, _| !gone(key));
     }
 
     /// Has the editor that handles show requests from `from` (the root's instance and the
@@ -91,17 +92,12 @@ impl StackEditors {
         request: be_sdk_api::blocks::OpenRequest,
         showing: Option<Uuid>,
     ) {
-        let shell = self
-            .opened
-            .iter()
-            .find(|(key, block)| Some(**block) == showing && !self.placers.contains_key(key))
-            .map(|(key, _)| *key);
-        let accepting = &self.accepting;
+        let shell = self.shell(showing);
         let placers = &self.placers;
         let Some((instance, editor)) = crate::placing::handler(
             from,
             shell,
-            |key| accepting.contains(key),
+            |key| self.accepts_request(key, be_sdk_manifest::ShellRequest::ShowBlock),
             |key| placers.get(key).copied(),
         ) else {
             return;
@@ -115,6 +111,21 @@ impl StackEditors {
         if let Some(forwarded) = self.served.get_mut(&instance) {
             forwarded.show_block(EditorInstanceId(editor), request);
         }
+    }
+
+    /// Whether the editor `key` accepts `request` of what editors ask the shell.
+    fn accepts_request(&self, key: &(u64, u64), request: be_sdk_manifest::ShellRequest) -> bool {
+        self.accepts
+            .get(key)
+            .is_some_and(|accepts| accepts.contains(&request))
+    }
+
+    /// The session's editor, the one showing `showing` that nothing places.
+    fn shell(&self, showing: Option<Uuid>) -> Option<(u64, u64)> {
+        self.opened
+            .iter()
+            .find(|(key, block)| Some(**block) == showing && !self.placers.contains_key(key))
+            .map(|(key, _)| *key)
     }
 
     /// Acts on what its editors raised since the last step (`instance_host::act`), the
@@ -191,11 +202,9 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.last_editor += 1;
         let opened = EditorInstanceId(self.last_editor);
         self.opened.insert((instance, opened.0), block.id);
-        if app
-            .editor(editor.into_bytes())
-            .is_some_and(|editor| editor.accepts(be_sdk_manifest::ShellRequest::ShowBlock))
-        {
-            self.accepting.push((instance, opened.0));
+        if let Some(manifest) = app.editor(editor.into_bytes()) {
+            self.accepts
+                .insert((instance, opened.0), manifest.accepts.clone());
         }
         let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
         let forwarded = self.served.entry(instance).or_insert_with(|| {
@@ -531,5 +540,36 @@ impl RaisedTargets for Acting<'_> {
 
     fn leave(&mut self, block: Uuid) {
         self.editors.leaving.push(block);
+    }
+
+    fn block_of(&self, editor: (u64, u64)) -> Option<Uuid> {
+        self.editors.opened.get(&editor).copied()
+    }
+
+    fn ask_to_close(&mut self, editor: (u64, u64)) -> bool {
+        let editors = &mut *self.editors;
+        let shell = editors.shell(self.showing);
+        let Some(block) = editors.opened.get(&editor).copied() else {
+            return false;
+        };
+        if shell == Some(editor) {
+            return false;
+        }
+        let handler = crate::placing::handler(
+            editors.placers.get(&editor).copied(),
+            shell,
+            |key| editors.accepts_request(key, be_sdk_manifest::ShellRequest::Dialog),
+            |key| editors.placers.get(key).copied(),
+        );
+        let Some((instance, handler)) = handler.filter(|handler| *handler != editor) else {
+            return false;
+        };
+        editors.served.get_mut(&instance).is_some_and(|forwarded| {
+            forwarded.show_dialog_in(
+                EditorInstanceId(handler),
+                block,
+                be_sdk_api::ShellDialog::Close,
+            )
+        })
     }
 }
