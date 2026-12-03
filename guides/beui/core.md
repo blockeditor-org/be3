@@ -398,6 +398,16 @@ behind `Context`'s methods:
   run.
 - `ContextAccessibility` (`context_accessibility.rs`): its accessibility
   fragments, actions and kept dump.
+- `PaintRecorder` (`paint_recorder.rs`): what its documents paint in a frame
+  (layers, groups, the frame of each node painting, reported damage and moves)
+  and what the frame before was painted at; it settles the moves.
+- `Scale` (`scale.rs`): the platform's pixels per point, the zoom, and what
+  applies.
+- `Pacing` (`pacing.rs`): whether its window is seen, the refresh interval,
+  the next present, and what a driver holds back.
+
+What a frame produces (`FrameOutput`, `WindowOutput`, `EscapedOutput`,
+`Moved`) is `beui_core::frame_output`.
 
 The `Element` methods and arena accessors document their contracts. What spans
 them:
