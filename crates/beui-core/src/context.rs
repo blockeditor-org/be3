@@ -1,6 +1,5 @@
 use be_lib_stable_hash::HashSet;
 use beui_types::ActionGroup;
-use std::any::Any;
 use std::cell::{Cell, Ref, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -111,19 +110,12 @@ struct Inner {
     fullscreen_shown: Cell<bool>,
     close_requested: Cell<bool>,
     raise_requested: Cell<bool>,
-    touch_emulation: Cell<bool>,
     touchscreen: Cell<bool>,
     preferences: Cell<PreferenceLayers>,
-    input_simulation: RefCell<Option<Box<dyn InputSimulation>>>,
     keyboard: RefCell<crate::software_keyboard::KeyboardState>,
-    simulation_area: Cell<(Rect, f32)>,
-    mouse_viewport: Cell<Option<Rect>>,
     shown: Cell<Option<Rect>>,
     pixels_per_point: Cell<f32>,
     native_pixels_per_point: Cell<f32>,
-    simulated_pixels_per_point: Cell<Option<f32>>,
-    screen_simulation: Cell<Option<ScreenSimulation>>,
-    screen_scale: Cell<f32>,
     zoom: Cell<f32>,
     repaint: Cell<bool>,
     repaint_after: Cell<Duration>,
@@ -161,33 +153,10 @@ struct Inner {
     renderer_info: RefCell<Option<RendererInfo>>,
     clock: Cell<Option<Instant>>,
     now: Cell<Instant>,
+    simulation: crate::simulation::Simulation,
 }
 
-pub trait InputSimulation: Any {
-    fn enabled(&self) -> bool;
-
-    fn set_enabled(&mut self, enabled: bool);
-
-    fn translate(&mut self, events: Vec<Event>, now: Instant) -> (Vec<Event>, Option<Duration>);
-
-    fn measure(&mut self, viewport: Rect, scale: f32);
-
-    fn reserved(&self) -> f32;
-
-    fn keyboard(&mut self, _shown: Option<Rect>) {}
-
-    fn take_keyboard_toggle(&mut self) -> bool {
-        false
-    }
-
-    fn painting(&self) -> bool;
-
-    fn paint(&mut self, painter: &Painter, icon: CursorIcon) -> Rect;
-
-    fn as_any(&self) -> &dyn Any;
-
-    fn as_any_mut(&mut self) -> &mut dyn Any;
-}
+pub use crate::simulation::InputSimulation;
 
 impl Inner {
     fn wake(&self) {
@@ -431,19 +400,12 @@ impl Context {
                 fullscreen_shown: Cell::new(false),
                 close_requested: Cell::new(false),
                 raise_requested: Cell::new(false),
-                touch_emulation: Cell::new(false),
                 touchscreen: Cell::new(false),
                 preferences: Cell::new(PreferenceLayers::default()),
-                input_simulation: RefCell::new(None),
                 keyboard: RefCell::new(Default::default()),
-                simulation_area: Cell::new((Rect::NOTHING, 1.0)),
-                mouse_viewport: Cell::new(None),
                 shown: Cell::new(None),
                 pixels_per_point: Cell::new(1.0),
                 native_pixels_per_point: Cell::new(1.0),
-                simulated_pixels_per_point: Cell::new(None),
-                screen_simulation: Cell::new(None),
-                screen_scale: Cell::new(1.0),
                 zoom: Cell::new(1.0),
                 repaint: Cell::new(false),
                 repaint_after: Cell::new(Duration::MAX),
@@ -481,6 +443,7 @@ impl Context {
                 renderer_info: RefCell::new(None),
                 clock: Cell::new(None),
                 now: Cell::new(crate::timer::frame_clock()),
+                simulation: crate::simulation::Simulation::new(),
             }),
         }
     }
@@ -778,10 +741,10 @@ impl Context {
         self.inner.repaint.set(false);
         self.inner.repaint_after.set(Duration::MAX);
         self.inner.animating.set(false);
-        self.inner.mouse_viewport.set(None);
+        self.inner.simulation.mouse_viewport.set(None);
         self.inner.shown.set(None);
         let keyboard = self.keyboard_rect();
-        let (events, wake, toggled) = match self.inner.input_simulation.borrow_mut().as_mut() {
+        let (events, wake, toggled) = match self.inner.simulation.input_simulation.borrow_mut().as_mut() {
             Some(simulation) => {
                 simulation.keyboard(keyboard);
                 let (events, wake) = simulation.translate(events, now);
@@ -831,7 +794,7 @@ impl Context {
         if woken.into_iter().any(::beui_reactive::zone_pending) {
             self.request_repaint();
         }
-        if let Some(viewport) = self.inner.mouse_viewport.take() {
+        if let Some(viewport) = self.inner.simulation.mouse_viewport.take() {
             self.paint_mouse_simulation(viewport);
         }
         let layers = Rc::new(std::mem::take(&mut *self.inner.layers.borrow_mut()));
@@ -1516,11 +1479,11 @@ impl Context {
     }
 
     pub fn touch_emulation(&self) -> bool {
-        self.inner.touch_emulation.get()
+        self.inner.simulation.touch_emulation.get()
     }
 
     pub fn set_touch_emulation(&self, enabled: bool) {
-        self.inner.touch_emulation.set(enabled);
+        self.inner.simulation.touch_emulation.set(enabled);
     }
 
     pub fn enable_keyboard(&self) {
@@ -1589,6 +1552,7 @@ impl Context {
 
     pub fn mouse_simulation(&self) -> bool {
         self.inner
+            .simulation
             .input_simulation
             .borrow()
             .as_ref()
@@ -1596,29 +1560,29 @@ impl Context {
     }
 
     pub fn set_input_simulation(&self, mut simulation: Box<dyn InputSimulation>) {
-        let (viewport, scale) = self.inner.simulation_area.get();
+        let (viewport, scale) = self.inner.simulation.simulation_area.get();
         simulation.measure(viewport, scale);
-        *self.inner.input_simulation.borrow_mut() = Some(simulation);
+        *self.inner.simulation.input_simulation.borrow_mut() = Some(simulation);
     }
 
     pub fn input_simulation_mut<R>(
         &self,
         change: impl FnOnce(&mut dyn InputSimulation) -> R,
     ) -> Option<R> {
-        let mut simulation = self.inner.input_simulation.borrow_mut();
+        let mut simulation = self.inner.simulation.input_simulation.borrow_mut();
         simulation.as_deref_mut().map(change)
     }
 
     pub fn input_simulation_as<T: 'static, R>(&self, read: impl FnOnce(&T) -> R) -> Option<R> {
-        let simulation = self.inner.input_simulation.borrow();
+        let simulation = self.inner.simulation.input_simulation.borrow();
         let simulation = simulation.as_deref()?.as_any().downcast_ref::<T>()?;
         Some(read(simulation))
     }
 
     pub fn measure_mouse_simulation(&self, viewport: Rect) -> f32 {
         let scale = self.native_pixels_per_point() / self.pixels_per_point();
-        self.inner.simulation_area.set((viewport, scale));
-        let mut simulation = self.inner.input_simulation.borrow_mut();
+        self.inner.simulation.simulation_area.set((viewport, scale));
+        let mut simulation = self.inner.simulation.input_simulation.borrow_mut();
         let Some(simulation) = simulation.as_mut() else {
             return 0.0;
         };
@@ -1627,12 +1591,12 @@ impl Context {
     }
 
     pub fn show_mouse_simulation(&self, viewport: Rect) {
-        self.inner.mouse_viewport.set(Some(viewport));
+        self.inner.simulation.mouse_viewport.set(Some(viewport));
     }
 
     fn paint_mouse_simulation(&self, viewport: Rect) {
         let scale = self.native_pixels_per_point() / self.pixels_per_point();
-        let Some(mut simulation) = self.inner.input_simulation.borrow_mut().take() else {
+        let Some(mut simulation) = self.inner.simulation.input_simulation.borrow_mut().take() else {
             return;
         };
         if simulation.painting() {
@@ -1645,7 +1609,7 @@ impl Context {
                 self.report_damage(damage);
             });
         }
-        *self.inner.input_simulation.borrow_mut() = Some(simulation);
+        *self.inner.simulation.input_simulation.borrow_mut() = Some(simulation);
     }
 
     pub fn set_waker(&self, waker: Waker) {
@@ -1972,27 +1936,27 @@ impl Context {
     }
 
     pub fn simulated_pixels_per_point(&self) -> Option<f32> {
-        self.inner.simulated_pixels_per_point.get()
+        self.inner.simulation.simulated_pixels_per_point.get()
     }
 
     pub fn set_simulated_pixels_per_point(&self, pixels_per_point: Option<f32>) {
-        self.inner.simulated_pixels_per_point.set(pixels_per_point);
+        self.inner.simulation.simulated_pixels_per_point.set(pixels_per_point);
     }
 
     pub fn screen_simulation(&self) -> Option<ScreenSimulation> {
-        self.inner.screen_simulation.get()
+        self.inner.simulation.screen_simulation.get()
     }
 
     pub fn screen_scale(&self) -> f32 {
-        self.inner.screen_scale.get()
+        self.inner.simulation.screen_scale.get()
     }
 
     pub fn set_screen_scale(&self, scale: f32) {
-        self.inner.screen_scale.set(scale);
+        self.inner.simulation.screen_scale.set(scale);
     }
 
     pub fn set_screen_simulation(&self, simulation: Option<ScreenSimulation>) {
-        self.inner.screen_simulation.set(simulation);
+        self.inner.simulation.screen_simulation.set(simulation);
     }
 
     pub fn clipped<R>(&self, clip: Rect, content: impl FnOnce() -> R) -> R {

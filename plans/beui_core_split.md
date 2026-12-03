@@ -42,3 +42,4 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
    `DocumentInput` (`document_input.rs`); outside code reads it through `Document`'s methods.
 6. Done: the component records and states left on its nodes are `NodeComponents`
    (`component_records.rs`).
+7. Done: `Context`'s input and screen simulation are `Simulation` (`simulation.rs`).

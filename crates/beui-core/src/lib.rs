@@ -45,6 +45,7 @@ mod requests;
 pub mod rich;
 pub mod screen_simulation;
 pub mod sight;
+mod simulation;
 pub mod software_keyboard;
 mod test_ids;
 pub mod timer;

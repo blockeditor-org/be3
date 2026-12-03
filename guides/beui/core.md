@@ -369,6 +369,11 @@ each a crate-private field of `Document`:
 `focused_node`, ...) stay the one way in; put new state of such a concern in
 its struct, not on `Document`.
 
+`Context` is split the same way: what it simulates for development and tests
+(touch with the mouse, the inspector's input simulation, another screen's size
+and density) is `simulation.rs`'s `Simulation`, a crate-private field of its
+inner state behind `Context`'s methods.
+
 The `Element` methods and arena accessors document their contracts. What spans
 them:
 
