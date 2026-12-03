@@ -1420,6 +1420,7 @@ fn thin_scrollbar() -> ScrollStyle {
                 scroll_to,
                 visibility,
                 on_engage,
+                on_wheel,
             } = handle;
             view! {
                 <unstyled::Scrollbar
@@ -1428,6 +1429,7 @@ fn thin_scrollbar() -> ScrollStyle {
                     shown={create_memo(move || visibility.get() > 0.0)}
                     on_scroll_to={move |offset: f32| scroll_to.call(offset)}
                     on_engage={move |engaged: bool| on_engage.call(engaged)}
+                    on_wheel
                 >|bar: ScrollbarHandle|
                     <ThinThumb bar visibility />
                 </unstyled::Scrollbar>

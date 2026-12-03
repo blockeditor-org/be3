@@ -151,6 +151,7 @@ pub fn scroll_style() -> ScrollStyle {
                     scroll_to,
                     visibility,
                     on_engage,
+                    on_wheel,
                 } = handle;
                 view! {
                     <Scrollbar
@@ -159,6 +160,7 @@ pub fn scroll_style() -> ScrollStyle {
                         visibility
                         on_scroll_to={move |offset: f32| scroll_to.call(offset)}
                         on_engage={move |engaged: bool| on_engage.call(engaged)}
+                        on_wheel
                     />
                 }
             }),
