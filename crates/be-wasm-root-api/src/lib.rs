@@ -27,9 +27,6 @@ pub mod host {
     use be_wasm_stack_api::types::OpenableBlock;
     use be_wasm_stack_api::types::OpenedEditor;
     use be_wasm_stack_api::types::OpenedIn;
-    use be_wasm_stack_api::types::PublishedCall;
-    use be_wasm_stack_api::types::PublishedValues;
-    use be_wasm_stack_api::types::PublishedWatching;
     use be_wasm_stack_api::types::RelayedFrames;
     use be_wasm_stack_api::types::SavingState;
     use be_wasm_stack_api::types::SecretCommand;
@@ -546,26 +543,6 @@ pub mod host {
         /// a root that reaches the stack through its instance tells it (`be3:stack`'s
         /// `lifecycle`), as the host tells its own stack.
         async fn lifecycle() -> Vec<Lifecycle>;
-        /// What the host offers and has published on the app protocol's published interfaces,
-        /// as its own apps' editors hear them, once it differs from the generation `seen`, as
-        /// `notices` answers: every value but those of the watches the stack publishes itself,
-        /// which a root that reaches the stack through its instance hands it (`be3:stack`'s
-        /// `publish`).
-        async fn published(seen: u64) -> PublishedValues;
-        /// The calls the editors of the stack's instance made on published interfaces
-        /// (`be3:stack`'s `published-calls`), which the host does as it does its own apps'
-        /// editors' calls. Each names the root's instance its editor runs in, from which the
-        /// host works out the app itself (refusing one it runs no app in), and admits the call
-        /// only if that app may make it, as a local editor of it may: its manifest grants the
-        /// interface's extension, the host offers it, and only the session's shell makes the
-        /// shell's calls. Whether the editor is the shell is the stack's word, vouched for by it
-        /// and the root, which the host takes only for an app declaring an editor a session
-        /// opens in. It answers at once.
-        async fn call_published(calls: Vec<PublishedCall>);
-        /// The published interfaces' watches the editors of the stack's instance keep open
-        /// (`be3:stack`'s `published-watching`), in place of those it said before, which the host
-        /// measures and publishes as it does for its own apps' editors. It answers at once.
-        async fn published_watching(watching: PublishedWatching);
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`, in the app protocol's
         /// encoding) for an editor in the root's `instance`, whose app the host knows from it and
         /// names in the dialog where the platform can: answered with the `FilePick`, once
@@ -988,17 +965,15 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, Invitation, InvitationRow,
-    InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,
-    MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
-    PreviewPicture, ProfileRow, PublishedCall, PublishedOffer, PublishedOpenings, PublishedValue,
-    PublishedValues, PublishedWatching, Reauthenticating, RecoveryArea, Refusal, RelayedFrames,
-    RoleChange, SavingState, SecretCommand, ServerAccount, ServiceAsk, ServiceRequest, SessionKind,
-    SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite,
-    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownNotices, ShownPreview, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
-    UnsentEdit, ViewSize,
+    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, Invitation, Lifecycle, ServiceAsk, ServiceRequest, InvitationRow,
+    InvitationState, InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea,
+    NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
+    OrganizationsListed, PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow,
+    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
+    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
+    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, StoredThumbnail, SyncState,
+    ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{

@@ -71,8 +71,9 @@ pub struct StackEditors {
     artifacts: crate::artifacts::Artifacts<crate::instance_host::InstanceArtifact>,
     /// What its editors said they watch since the artifacts last heard (`artifact-watch`).
     watches: Vec<(crate::artifacts::Watcher, Vec<Uuid>)>,
-    /// The published interfaces' watches its editors keep open, as last gathered.
-    published_opens: Vec<be_sdk_api::ops::MethodId>,
+    /// What its editors watch and call of the published interfaces the stack publishes itself
+    /// (an account's storage), which the stack reads as be-host reads its own editors'.
+    served_watching: crate::forwarded::ServedWatching,
     /// The transfers of blocks between containers its editors asked for, under way.
     transfers: crate::transfers::Transfers,
     /// The types its editors' transfers named their blocks by, before the stack lists them.
@@ -548,44 +549,6 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.headless.failed(key);
     }
 
-    fn publish(&mut self, values: be_wasm_stack_api::PublishedValues) {
-        crate::published::take_relayed(values);
-    }
-
-    fn take_published_calls(&mut self) -> Vec<be_wasm_stack_api::PublishedCall> {
-        let (calls, opens) = crate::forwarded::gather_published(self.served.iter_mut());
-        // What the stack itself watches through them (an account's storage) it reads here, as
-        // be-host reads its own editors'.
-        be_host_base::watches::relay_watching(
-            be_host_base::watches::Relayed::Forwarded,
-            opens.iter().copied(),
-            [],
-        );
-        self.published_opens = opens;
-        calls
-            .into_iter()
-            .map(
-                |(instance, shell, started)| be_wasm_stack_api::PublishedCall {
-                    instance,
-                    shell,
-                    method: started.method,
-                    args: started.args().to_vec(),
-                },
-            )
-            .collect()
-    }
-
-    fn published_watching(&self) -> be_wasm_stack_api::PublishedWatching {
-        be_wasm_stack_api::PublishedWatching {
-            generation: 0,
-            opens: self.published_opens.clone(),
-            openings: be_host_base::watches::all_openings()
-                .into_iter()
-                .map(|(open, count)| be_wasm_stack_api::PublishedOpenings { open, count })
-                .collect(),
-        }
-    }
-
     fn take_service_requests(&mut self) -> Vec<be_wasm_stack_api::ServiceRequest> {
         use crate::instance_services::Asked;
         use be_wasm_stack_api::ServiceAsk;
@@ -749,6 +712,7 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn step(&mut self, showing: Option<Uuid>) -> Vec<RelayedFrames> {
         self.act_on_raised(showing);
         self.transfer(showing, |transfers, host| transfers.step(host));
+        self.served_watching.gather(self.served.iter_mut());
         self.render_copy();
         self.step_hosts();
         self.step_artifacts();

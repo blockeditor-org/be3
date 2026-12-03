@@ -17,6 +17,7 @@ fn queued(id: u64) -> Child {
         pan_and_zoom: false,
         pan: be_wasm_root_api::PanMode::TwoFinger,
         hosts_windows: false,
+        extensions: Vec::new(),
     };
     let thumb = thumbnails::queue(&Rc::downgrade(&child.editor), None, app, vec![id as u8]);
     *child.editor.thumbnail.borrow_mut() = thumb;

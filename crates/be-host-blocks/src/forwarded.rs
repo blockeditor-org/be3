@@ -522,33 +522,38 @@ impl<H: ServingHost> Forwarded<H> {
     }
 }
 
-/// What the editors of the apps `served` (by the root's instance each runs in) called and watch
-/// on the published interfaces, which their host relays (`watches::relay_calls`,
-/// `relay_watching`): each call with the root's instance its editor runs in and whether its editor
-/// is the shell, admitted already by the app's wire and its editor's standing (`Wire`,
-/// `Watched::call`); and the watches open, each once.
-pub fn gather_published<'a, H: ServingHost + 'a>(
-    served: impl IntoIterator<Item = (&'a u64, &'a mut Forwarded<H>)>,
-) -> (
-    Vec<(u64, bool, be_sdk_api::ops::Started)>,
-    Vec<be_sdk_api::ops::MethodId>,
-) {
-    let mut served: Vec<_> = served.into_iter().collect();
-    served.sort_unstable_by_key(|(instance, _)| **instance);
-    let mut calls = Vec::new();
-    let mut opens = Vec::new();
-    for (instance, forwarded) in served {
-        calls.extend(
-            forwarded
-                .take_published_calls()
-                .into_iter()
-                .map(|(shell, started)| (*instance, shell, started)),
-        );
-        opens.extend(forwarded.published_opens());
+/// What the editors a process serves for a root (`Forwarded`, by the root's instance each runs
+/// in) watch and call of the published interfaces that reach their host rather than the
+/// platform's grant (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): those the
+/// process's own block stack publishes (`watches::STACK_OWNED`, an account's storage), which it
+/// reads beside its own runtimes' through a granted part of its own.
+#[derive(Default)]
+pub struct ServedWatching {
+    part: Option<std::sync::Arc<std::sync::Mutex<be_host_base::watches::GrantedPart>>>,
+}
+
+impl ServedWatching {
+    /// Takes in what the editors of `served` watch now, and the calls they made since.
+    pub fn gather<'a, H: ServingHost + 'a>(
+        &mut self,
+        served: impl IntoIterator<Item = (&'a u64, &'a mut Forwarded<H>)>,
+    ) {
+        let part = self
+            .part
+            .get_or_insert_with(be_host_base::watches::granted_part);
+        let mut served: Vec<_> = served.into_iter().collect();
+        served.sort_unstable_by_key(|(instance, _)| **instance);
+        let mut opens = Vec::new();
+        for (_, forwarded) in served {
+            for (_, started) in forwarded.take_published_calls() {
+                be_host_base::watches::call_granted(part, started);
+            }
+            opens.extend(forwarded.published_opens());
+        }
+        part.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .watching(opens);
     }
-    opens.sort_unstable();
-    opens.dedup();
-    (calls, opens)
 }
 
 impl<H: ServingHost + Default> Forwarded<H> {

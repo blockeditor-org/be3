@@ -243,8 +243,8 @@ impl Serving {
     }
 
     /// Every published call its instances made, oldest first by instance, each with whether its
-    /// instance is the shell, handed on as they are: what a host that serves these editors
-    /// outside its runtimes relays to whatever takes the calls (`watches::relay_calls`).
+    /// instance is the shell, handed on as they are: what a process that serves these editors
+    /// outside its runtimes reads beside them (`forwarded::ServedWatching`).
     pub fn take_published_calls(&mut self) -> Vec<(bool, be_sdk_api::ops::Started)> {
         let mut instances: Vec<_> = self.blocks.keys().copied().collect();
         instances.sort_by_key(|instance| instance.0);

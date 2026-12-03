@@ -59,7 +59,7 @@ use be_wasm_root_api::{Shown, ShownBlock, host::guest as host};
 use crate::floating::{self, Floating};
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
-    sandbox::{Config, Source, StagedModule},
+    sandbox::{Config, ExtensionGrant, Grant, Source, StagedModule},
 };
 use presenting::Presenting;
 
@@ -344,7 +344,9 @@ impl Embedded {
     /// its own there.
     pub fn spawn(spawn: Spawn, now: Duration) -> Self {
         let app = spawn.app.clone();
-        let instance = instance(spawn.app, spawn.module);
+        // An app spawned by its id alone (a test root's) is granted no extension: `spawn_block`
+        // grants those `editor-of` names.
+        let instance = instance(spawn.app, spawn.module, Vec::new());
         Self::start(
             instance,
             app,
@@ -373,7 +375,14 @@ impl Embedded {
         let pan = editor.pan;
         let hosts_windows = editor.hosts_windows;
         let shows = editor.editor;
-        let app = Self::spawn_app(editor.app, editor.module, spawn.surface, spawn.fonts, now);
+        let app = Self::spawn_app(
+            editor.app,
+            editor.module,
+            editor.extensions,
+            spawn.surface,
+            spawn.fonts,
+            now,
+        );
         let editor = app
             .open_editor(Shown::Block(spawn.shown))
             .await
@@ -400,12 +409,13 @@ impl Embedded {
     pub fn spawn_app(
         app: String,
         module: String,
+        extensions: Vec<String>,
         surface: SurfaceSpec,
         fonts: Rc<Fonts>,
         now: Duration,
     ) -> Self {
         Self::start(
-            instance(app.clone(), module),
+            instance(app.clone(), module, extensions),
             app,
             Opened::Host,
             Vec::new(),
@@ -1695,8 +1705,10 @@ fn next_opened() -> u64 {
     })
 }
 
-/// Spawns the staged app `app`'s entry point `module` in the root's sandbox.
-fn instance(app: String, module: String) -> Rc<Instance> {
+/// Spawns the staged app `app`'s entry point `module` in the root's sandbox, granted the platform's
+/// `extensions` its manifest names, which the host checks again
+/// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
+fn instance(app: String, module: String, extensions: Vec<String>) -> Rc<Instance> {
     Rc::new(Instance::new(
         Source::App(StagedModule {
             app: app.clone(),
@@ -1705,7 +1717,10 @@ fn instance(app: String, module: String) -> Rc<Instance> {
         Config {
             name: app,
             memory_limit: APP_MEMORY,
-            grants: Vec::new(),
+            grants: extensions
+                .into_iter()
+                .map(|name| Grant::Extension(ExtensionGrant { name }))
+                .collect(),
         },
     ))
 }
