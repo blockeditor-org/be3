@@ -3823,6 +3823,56 @@ Each step lands on its own.
            out: a copy's lazy Files representation of the blocks it names, which be-host's own
            clipboard exports from its stack as pasted (`frame::app_clip`); the instance's copy
            carries what its editor rendered alone.
+       - 5g4i. The platform's published interfaces reach apps as grants
+         (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md), replacing 5g4h1's
+         relay. Before 5g5.
+         - 5g4i1. be-host-base's `watches` publishes process-wide: what is published moves from a
+           thread_local to a store any thread reads, with its revision, and a registry of granted
+           parts (a `Weak` each: the watches it holds open and how often each was opened, and
+           its calls, at most `published::MAX_CALLS` of a method) sits beside `WatchHost` and the
+           relayed part: `watched`, `openings` and `take_calls` read it, and a part whose
+           instance stopped is forgotten as its `Weak` dies. Tests: a part's opens and openings
+           count, its calls are taken, a dropped one is forgotten.
+         - 5g4i2. The grant. `be3:sandbox`'s `grant` gains `extension(record)`, building only
+           its `name` (the record leaves room to narrow it). The root asks for one per extension
+           its app's manifest names as it spawns it. be-wasm-sandbox-host's `Server::grants`
+           checks it: the host lets the root grant it (`Capabilities`, which gains the staged
+           manifests), the manifest names it, the host offers something of it
+           (`published::offered`). The rule that a spawner grants only what it holds replaces
+           `APPS_GRANT_NOTHING` with the host's check of what it granted the spawner. A
+           `PlatformInterface` (an `Interface`, natively) answers the app's published calls and
+           watch opens at its end of its channel (`admits` without the manifest half, which the
+           spawn checked), sets each open watch from the store as a change asks it for a step,
+           and registers its part (5g4i1). Removed: the relayed part of `watches` (`Relayed`,
+           `relay_calls`, `relay_watching`, `forget_relayed`, `MAX_RELAYED_CALLS`),
+           `be3:root`'s `published` and `call-published`/`published-watching`, `be3:stack`'s
+           `publish`, `published-calls` and `published-watching`, `serve_offer`,
+           `InstanceRelay`, `admit_relayed`, and the published-watch handling of `be3:desktop`
+           methods in `Forwarded` and the instance's `Serving`, whose frames no longer reach
+           them. Kept: `admits`, `offered`, `can_be_shell`, `STACK_OWNED`. The web refuses the
+           grant (`NO_GRANTS_YET`): it offers no `be3:desktop` interface. Tests: a granted
+           instance hears a value published and its call is taken; one whose manifest names no
+           extension, or on a host offering none of it, does not start; a stopped one is
+           forgotten.
+         - 5g4i3. The shell. Each `PlatformInterface` holds a shell flag, false as it starts.
+           `be3:root` gains `set-shell(instance)`: the root names the instance its session's
+           editor runs in (its own choice under `Reach::Host`, the instance's under
+           `Reach::Instance`), and the host sets the flag only on an instance of an app that
+           `can_be_shell`, clearing every other's, which ends its shell-only watches and drops
+           its shell-only calls. The flag is per instance, so another editor of the shell's app
+           makes the shell's calls too: apps are trusted, and the editor as a grant
+           (the decision's section under study) would make it per editor. Tests: only the
+           named instance of a shell-capable app hears and makes the shell's calls; another named
+           after it takes them over.
+       - 5g4j. The services a root gives its apps as guest-served grants: be-wasm-capabilities-host's
+         router (`Serving::ours`, `unparented`, the `Interface` trait) moves into a crate a guest
+         links, and the root installs an `Interface` on each app channel it forwards that claims
+         copy, open-link, pick-file and save-file, the editor known by the call's parent op, at
+         most one dialog of an editor waiting. Deleted: `be3:stack`'s `service-requests` and
+         `answer-service`, the instance's `instance_services::Services` and its bounds, and the
+         root's tagging of dialog answers by `roots_started`. Tests: an editor the instance
+         serves copies, opens a link and picks a file through its root, and a second dialog of
+         the same editor is refused while one waits.
      - 5g5. The web, before the switch: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
      - 5g6. The switch, natively and on the web, with `Reach::Host`'s removal, in one slice:
