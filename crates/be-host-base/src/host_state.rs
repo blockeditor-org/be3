@@ -7,7 +7,10 @@ mod accounts;
 mod kept;
 mod store;
 
-pub use accounts::{ACCOUNTS_FILE, AccountKeeper, AccountStore, AccountWrite, AccountsHeld};
+pub use accounts::{
+    ACCOUNTS_FILE, AccountKeeper, AccountStore, AccountWrite, AccountsHeld, HandOver,
+    hand_over_accounts,
+};
 pub use kept::{Keeper, Write};
 pub use store::{Held, HostStateStore};
 

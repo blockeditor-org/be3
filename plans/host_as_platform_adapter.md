@@ -3615,8 +3615,10 @@ Each step lands on its own.
        `a_root_spawns_the_block_stack_with_its_grants_and_starts_it`, with a live instance
        spawned again (`RESPAWNS_STACK`: the one before dropped, the new one's settings
        applied) and a write once its instance is gone (`LOSES_STACK`).
-     - 5g3. The accounts' hand-over as a be-host-base function, tested but not called yet:
-       below.
+     - 5g3. Built: the accounts' hand-over as described below, be-host-base's
+       `host_state::hand_over_accounts(data, stack) -> HandOver` (`Moved`, `Kept` or
+       `Nothing`), tested in `host_state::tests` (a log's accounts moved in one file, a stack
+       directory's own accounts kept, a move a crash cut short finished) and called from 5g4.
      - 5g4. The switch, natively: be-host under `--root` opens no `AccountStore` and runs no
        block stack, `HostCore` core or `Forwarded`, and hands the accounts over before the root
        spawns the instance at start and reaches the stack only through it. `be3:root` loses

@@ -16,6 +16,77 @@ use super::{HostStateError, SavedAccount, ServerLocation, kept::parse_uuid};
 /// The file the accounts are kept in, in the device's data directory.
 pub const ACCOUNTS_FILE: &str = "accounts.sqlite3";
 
+/// What handing the accounts to the stack's directory did (`hand_over_accounts`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HandOver {
+    /// The database at the old name moved into the stack's directory, holding every account.
+    Moved,
+    /// The stack's directory holds accounts already, which it keeps: a database at the old
+    /// name was left where it is, unopened.
+    Kept,
+    /// There was nothing at the old name to move.
+    Nothing,
+}
+
+/// Hands the device's accounts, kept in `data` (`ACCOUNTS_FILE`), to the stack's directory
+/// `stack`, which keeps them from then on (plans/host_as_platform_adapter.md, 5g): the
+/// database's log is checkpointed into it and it leaves WAL mode, so the file alone holds every
+/// account, and then that one file is renamed into `stack`, on the same file system, and any
+/// log or shared memory left at the old name deleted. Run while the host holds the data
+/// directory's lock, before the stack's instance starts. A move a crash cut short is finished
+/// the same way (checkpointing again changes nothing), and stray logs at the old name with no
+/// database there are deleted. A `stack` that holds accounts already keeps them, and a database
+/// at the old name is not opened.
+pub fn hand_over_accounts(data: &Path, stack: &Path) -> Result<HandOver, HostStateError> {
+    let old = data.join(ACCOUNTS_FILE);
+    let new = stack.join(ACCOUNTS_FILE);
+    if new.exists() {
+        if !old.exists() {
+            remove_logs(&old)?;
+        }
+        return Ok(HandOver::Kept);
+    }
+    if !old.exists() {
+        remove_logs(&old)?;
+        return Ok(HandOver::Nothing);
+    }
+    {
+        let connection = Connection::open(&old)?;
+        connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        let mode: String =
+            connection.query_row("PRAGMA journal_mode=DELETE", [], |row| row.get(0))?;
+        if !mode.eq_ignore_ascii_case("delete") {
+            return Err(
+                format!("the accounts stayed in {mode} mode, so they were not moved").into(),
+            );
+        }
+    }
+    std::fs::create_dir_all(stack)
+        .and_then(|()| std::fs::rename(&old, &new))
+        .map_err(|error| {
+            format!("the accounts were not moved to the stack's directory: {error}")
+        })?;
+    remove_logs(&old)?;
+    Ok(HandOver::Moved)
+}
+
+/// Deletes the log and shared memory beside the database `path`, those there are.
+fn remove_logs(path: &Path) -> Result<(), HostStateError> {
+    for suffix in ["-wal", "-shm"] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        match std::fs::remove_file(&name) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(
+                    format!("{} was not deleted: {error}", Path::new(&name).display()).into(),
+                );
+            }
+            Ok(()) | Err(_) => {}
+        }
+    }
+    Ok(())
+}
+
 const SCHEMA: &str = "
     CREATE TABLE saved_accounts (
         server_key        TEXT NOT NULL,
