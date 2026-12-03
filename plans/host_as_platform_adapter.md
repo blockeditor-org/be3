@@ -3673,16 +3673,33 @@ Each step lands on its own.
            the session's shell, the editor of `Core::showing` (`Forwarded::set_shell`); undo
            and redo go to the stack where the account may edit the block; leaving one is asked
            of the person (`Core::ask_to_leave`, `core-view`'s `leaving`).
-         - Closing an editor, which the root must hear; artifact watches and their sessions;
-           the transfers of blocks between containers (delete, move, reorder, place, copy,
-           restore), which open source editors; and `simulate-access` wait on the design note
-           sent with 5g4d1.
+         - 5g4d2: closing an editor (`close-editor` from an editor), which the instance
+           cannot do itself, since the root shows it: a `be3:stack` watch,
+           `closing(seen)`, names the editors to close (as `opened-in`), which the root's
+           embedded layer lets go of, as the other `be3:stack` watches go.
+         - 5g4d3: artifact watches and their states. `poll_artifacts` and the artifact
+           sessions move out of be-host into a shared crate (be-host-blocks, or be-host-core
+           if it fits better), so be-host and the instance run one copy, as `placing` and
+           `reveals` did; the instance runs the sessions (the exporter's module, through its
+           sandbox) and hands the states to `Forwarded::set_artifact_states`, and acts on
+           Regenerate and Unlink.
+         - `simulate-access` is be-host's editor layer's state (`with_simulated`), which the
+           instance's `Serving` has no twin of: it stays dropped under `--root` until a slice
+           needs it.
        - 5g4e. Host components: the instance says which blocks this device hosts (a
          `hosting` watch), the root spawns each host component as an app and the instance
          serves it; Keep hosting and stop hosting go to the instance. One slice, split if it
          grows past a reviewable size.
        - 5g4f. What remains of `HostCore`'s stack reads under `--root`, found while building
          the slices above. drive's `synced` and `offline` stay host-side until 5g6.
+       - 5g4g. The transfers of blocks between containers an editor asks for (delete, move,
+         reorder, place, copy, restore), which must land before the switch (5g6). Until then
+         the instance drops these commands under `--root`, where be-host does them today.
+         Questions to settle: the transfer state machine (`pending_transfers`, about 400
+         lines of be-host's main.rs) moves into a shared crate, which be-host and the instance
+         run alike; and it opens the source block's editor to edit its children
+         (`ensure_editor`), which in the instance means asking the root to open it, a
+         `be3:stack` watch or call of its own.
      - 5g5. The web, before the switch: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
      - 5g6. The switch, natively and on the web, with `Reach::Host`'s removal, in one slice:
