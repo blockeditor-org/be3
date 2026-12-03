@@ -3889,7 +3889,13 @@ Each step lands on its own.
      large text block, which must not grow with the block.
    - 5i. Without a UI: an entry of the root that spawns only the stack and starts no surface,
      for Android's push (`device_push::receiving`, its RFC 8291 decryption moving into the stack)
-     and background sync. Its memory is measured and recorded here.
+     and background sync. Its memory is measured and recorded here. With it, an editor of the
+     instance turns this device's pushes on or off (`be3:account`'s push switch,
+     be-host-blocks' `serving/services.rs` calling `push_device::set`): no `push_device::Handler`
+     is installed in the instance, so today it answers that this device cannot show
+     notifications, while the device's push state (`PushDeviceWatch`, the host's) reaches the
+     instance's editors relayed (5g4h1). The switch goes to the root and its host, which installs
+     the handler (the web's and Android's), as the platform services do (5g4h2).
 
    Left for step 7: be-host-stack's native thread, tokio runtime, rustls, tungstenite and
    ureq path and its browser path (`web.rs`, `be-worker.js`, `be_worker_run`, `host_files.rs`'s
