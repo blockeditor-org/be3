@@ -556,7 +556,10 @@ impl Document {
     }
 
     pub fn clipboard_keys(&self) -> bool {
-        let mut current = self.input.focused.filter(|focused| self.arena.contains(*focused));
+        let mut current = self
+            .input
+            .focused
+            .filter(|focused| self.arena.contains(*focused));
         for _ in 0..crate::node::ANCESTOR_LIMIT {
             let Some(id) = current else {
                 return false;

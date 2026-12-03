@@ -34,7 +34,10 @@ pub(crate) fn end(doc: &mut Document) -> bool {
     let Some(id) = grabber(doc) else {
         return false;
     };
-    let pos = doc.input.last_pointer.map_or(Pos2::ZERO, |sample| sample.pos);
+    let pos = doc
+        .input
+        .last_pointer
+        .map_or(Pos2::ZERO, |sample| sample.pos);
     let now = doc.now();
     let rects = std::rc::Rc::clone(&doc.rects);
     let input = input_at(

@@ -612,7 +612,8 @@ impl Document {
     pub(crate) fn report_escape(&mut self) -> bool {
         let layers = self.layers();
         let layer = self
-            .input.focused
+            .input
+            .focused
             .and_then(|focused| self.layer_of(&layers, focused))
             .filter(|index| *index > 0)
             .and_then(|index| layers[index].overlay);

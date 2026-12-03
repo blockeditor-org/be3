@@ -36,7 +36,10 @@ fn tab_builds_the_virtual_rows_beyond_the_ones_in_view() {
     let rows = shown * 2;
     for row in 0..rows {
         harness.key(Key::Tab, Modifiers::NONE);
-        let focused = harness.document().focused_node().expect("Tab reaches every row");
+        let focused = harness
+            .document()
+            .focused_node()
+            .expect("Tab reaches every row");
         assert!(
             find_text(
                 harness.document(),

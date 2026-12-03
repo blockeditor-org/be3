@@ -145,7 +145,8 @@ impl Document {
     }
 
     fn focus_hears_text(&self) -> bool {
-        self.input.focused
+        self.input
+            .focused
             .and_then(|focused| focus_of(self.arena.get(focused)))
             .is_some_and(|focus| !focus.on_text.is_empty())
     }

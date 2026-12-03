@@ -120,7 +120,9 @@ impl Document {
                 self.input.composed.clear();
                 text
             }
-            ImeEvent::FinishComposing | ImeEvent::Disabled => std::mem::take(&mut self.input.composed),
+            ImeEvent::FinishComposing | ImeEvent::Disabled => {
+                std::mem::take(&mut self.input.composed)
+            }
             _ => return,
         };
         if !typed.is_empty() {
@@ -327,7 +329,8 @@ impl Document {
     }
 
     pub fn focus_pending_within(&self, root: NodeId) -> bool {
-        self.input.focus_into
+        self.input
+            .focus_into
             .is_some_and(|(into, _, _)| self.contains(into) && self.is_within(into, root))
     }
 
@@ -362,7 +365,8 @@ impl Document {
     }
 
     pub fn focus_is_within(&self, root: NodeId) -> bool {
-        self.input.focused
+        self.input
+            .focused
             .is_some_and(|focused| self.is_within(focused, root))
     }
 
@@ -680,7 +684,11 @@ impl Document {
         } else if self.input.activation_key == Some(key) {
             self.input.activation_key = None;
             if let Some(activated) = self.input.activated.take() {
-                self.call_focusable_activate(activated, false, self.input.focused == Some(activated));
+                self.call_focusable_activate(
+                    activated,
+                    false,
+                    self.input.focused == Some(activated),
+                );
             }
         }
     }

@@ -1131,7 +1131,10 @@ impl Document {
         let rects = Rc::clone(&self.rects);
         self.drop_placement(id, &rects, &mut dropped);
         let returning = self.returns_on_removal(id);
-        let unfocused = self.input.focused.filter(|focused| self.is_within(*focused, id));
+        let unfocused = self
+            .input
+            .focused
+            .filter(|focused| self.is_within(*focused, id));
         if let Some(focused) = unfocused {
             self.keep_removed_focus(focused);
             self.set_focused(None);
@@ -1450,13 +1453,15 @@ impl Document {
         }
         let layers = self.layers();
         let focused_modal = self
-            .input.focused
+            .input
+            .focused
             .and_then(|focused| self.layer_of(&layers, focused))
             .is_some_and(|layer| layer > 0 && layers[layer].kind != crate::layer::LayerKind::Pass);
         if layers.takes_keyboard() || focused_modal {
             ctx.want_keyboard();
         }
-        self.input.intercepted_keys
+        self.input
+            .intercepted_keys
             .read_only()
             .with_untracked(|chords| ctx.intercept_keys(chords));
 

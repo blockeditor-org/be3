@@ -41,7 +41,8 @@ impl Document {
     fn push_scope(&mut self, holder: NodeId, layer: Option<bool>) {
         let returns_to = match self.input.focused {
             Some(focused) if self.is_within(focused, holder) => self
-                .input.focus_before
+                .input
+                .focus_before
                 .filter(|before| !self.is_within(*before, holder)),
             focused => focused,
         };
@@ -71,7 +72,8 @@ impl Document {
             return;
         }
         let target = self
-            .input.focus_wanted
+            .input
+            .focus_wanted
             .take()
             .into_iter()
             .chain(scope.returns_to)
