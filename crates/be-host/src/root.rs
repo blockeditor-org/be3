@@ -202,6 +202,8 @@ struct RootShell {
     served_watching: be_host_blocks::forwarded::ServedWatching,
     /// How many roots it started, which names the one it runs now.
     roots_started: u64,
+    /// The root that last named its session's shell (`platform_grant::set_shell`), while it runs.
+    shell_named_by: Option<u64>,
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
@@ -355,6 +357,7 @@ impl RootShell {
             painting: false,
             served_watching: Default::default(),
             roots_started: 0,
+            shell_named_by: None,
             file_dialogs: Default::default(),
             passes: beui::native::FrameTimes::default(),
             waker: None,
@@ -382,11 +385,18 @@ impl RootShell {
         self.served_watching
             .gather(self.editors.served.iter_mut());
         // The instance the root's session's editor runs in alone holds the shell's watches and
-        // calls (`platform_grant::set_shell`).
-        if let Some(root) = self.root.as_mut()
+        // calls (`platform_grant::set_shell`), by the root that named it: once that root is gone
+        // or replaced, no instance does.
+        let running = self.root.as_ref().map(|_| self.roots_started);
+        if self.shell_named_by.is_some() && self.shell_named_by != running {
+            be_host_blocks::platform_grant::clear_shell();
+            self.shell_named_by = None;
+        }
+        if let (Some(root), Some(started)) = (self.root.as_mut(), running)
             && let Some(shell) = root.take_shell()
         {
-            be_host_blocks::platform_grant::set_shell(shell.map(|(instance, _)| instance));
+            be_host_blocks::platform_grant::set_shell(started, shell);
+            self.shell_named_by = Some(started);
         }
     }
 
@@ -428,6 +438,9 @@ impl RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
+        // No instance of the stopped root holds the shell any more.
+        be_host_blocks::platform_grant::clear_shell();
+        self.shell_named_by = None;
         self.editors.served.close_all();
         self.next = None;
         self.owes.clear();
@@ -777,7 +790,7 @@ impl beui::native::Program for RootShell {
         }
         self.core.start_platform(setup);
         #[cfg(not(target_arch = "wasm32"))]
-        match window::start(&self.app, setup) {
+        match window::start(&self.app, setup, self.roots_started + 1) {
             Ok(root) => {
                 self.root = Some(root);
                 self.roots_started += 1;
@@ -1081,6 +1094,8 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
+        be_host_blocks::platform_grant::clear_shell();
+        self.shell_named_by = None;
         if self.core.desktop {
             Host::exiting();
         }

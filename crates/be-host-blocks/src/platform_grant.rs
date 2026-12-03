@@ -18,18 +18,23 @@ use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started, wire};
 
 use be_host_base::watches::GrantedPart;
 
-/// Each granted instance's standing as the session's shell, by its handle as the root names it:
-/// one flag for every extension it holds, the steps that answer its interfaces, and whether its
-/// app may be the shell at all (`published::can_be_shell`).
+/// Each granted instance's standing as the session's shell, by the root that spawned it (the
+/// host's count of the roots it started: a root's handles start afresh) and its handle as that
+/// root names it: one flag for every extension it holds, the steps and parts that answer its
+/// interfaces, and whether its app may be the shell at all (`published::can_be_shell`).
 struct Shell {
     flag: Arc<AtomicBool>,
     steps: Vec<Arc<dyn Fn() + Send + Sync>>,
+    parts: Vec<std::sync::Weak<Mutex<GrantedPart>>>,
     can_be: bool,
 }
 
-static SHELLS: Mutex<Option<HashMap<u64, Shell>>> = Mutex::new(None);
+/// A granted instance, by the root that spawned it and its handle there.
+type Granted = (u64, u64);
 
-fn with_shells<R>(act: impl FnOnce(&mut HashMap<u64, Shell>) -> R) -> R {
+static SHELLS: Mutex<Option<HashMap<Granted, Shell>>> = Mutex::new(None);
+
+fn with_shells<R>(act: impl FnOnce(&mut HashMap<Granted, Shell>) -> R) -> R {
     let mut shells = SHELLS.lock().unwrap_or_else(PoisonError::into_inner);
     let shells = shells.get_or_insert_with(HashMap::default);
     // An instance whose interfaces all went holds its flag here alone.
@@ -37,30 +42,55 @@ fn with_shells<R>(act: impl FnOnce(&mut HashMap<u64, Shell>) -> R) -> R {
     act(shells)
 }
 
-/// Names `instance` the one whose editor is the session's shell (`be3:root`'s `set-shell`, the
-/// root's word): it alone hears and makes the shell's watches and calls, and only if its app may
-/// be the shell. Every other granted instance loses them, and each that changed is asked for a
-/// step to end or start what it holds.
-pub fn set_shell(instance: Option<u64>) {
-    let steps: Vec<_> = with_shells(|shells| {
-        shells
-            .iter()
-            .filter_map(|(key, shell)| {
-                let is = Some(*key) == instance && shell.can_be;
-                (shell.flag.swap(is, Ordering::Relaxed) != is).then(|| shell.steps.clone())
-            })
-            .flatten()
-            .collect()
+/// Names `instance` of the root `root` the one whose editor is the session's shell
+/// (`be3:root`'s `set-shell`, the root's word), or none: it alone hears and makes the shell's
+/// watches and calls, and only if its app may be the shell. Every other granted instance,
+/// whichever root spawned it, loses them: its shell-only calls not taken yet are dropped now, and
+/// it is asked for a step to end the shell-only watches it holds.
+pub fn set_shell(root: u64, instance: Option<u64>) {
+    name_shell(instance.map(|instance| (root, instance)));
+}
+
+/// Clears the shell: no root runs, or the one that named it stopped.
+pub fn clear_shell() {
+    name_shell(None);
+}
+
+fn name_shell(named: Option<Granted>) {
+    let (steps, lost) = with_shells(|shells| {
+        let mut steps = Vec::new();
+        let mut lost = Vec::new();
+        for (key, shell) in shells.iter() {
+            let is = Some(*key) == named && shell.can_be;
+            if shell.flag.swap(is, Ordering::Relaxed) == is {
+                continue;
+            }
+            steps.extend(shell.steps.iter().cloned());
+            if !is {
+                lost.extend(shell.parts.iter().filter_map(std::sync::Weak::upgrade));
+            }
+        }
+        (steps, lost)
     });
+    for part in lost {
+        part.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .drop_calls(crate::published::shell_only_call);
+    }
     for step in steps {
         step();
     }
 }
 
-/// Makes the interface of `extension` for the instance `instance` (its handle, as the root names
-/// it) of `app`, or says why it may not have it: its manifest does not name it, or this host
-/// offers none of its interfaces.
-pub fn grant(app: &AppManifest, extension: &str, instance: u64) -> Result<MakeInterface, String> {
+/// Makes the interface of `extension` for the instance `instance` (its handle, as the root
+/// `root` names it) of `app`, or says why it may not have it: its manifest does not name it, or
+/// this host offers none of its interfaces.
+pub fn grant(
+    app: &AppManifest,
+    extension: &str,
+    root: u64,
+    instance: u64,
+) -> Result<MakeInterface, String> {
     let Some(extension) = extension_of(&format!("{extension}/")) else {
         return Err(format!("{extension} is no extension"));
     };
@@ -74,17 +104,18 @@ pub fn grant(app: &AppManifest, extension: &str, instance: u64) -> Result<MakeIn
         return Err(format!("this host offers nothing of {extension}"));
     }
     let can_be = crate::published::can_be_shell(app);
+    let key = (root, instance);
     let shell = with_shells(|shells| {
-        Arc::clone(
-            &shells
-                .entry(instance)
-                .or_insert_with(|| Shell {
-                    flag: Arc::new(AtomicBool::new(false)),
-                    steps: Vec::new(),
-                    can_be,
-                })
-                .flag,
-        )
+        let held = shells.entry(key).or_insert_with(|| Shell {
+            flag: Arc::new(AtomicBool::new(false)),
+            steps: Vec::new(),
+            parts: Vec::new(),
+            can_be,
+        });
+        // Every grant of an instance is its one app's: one that says otherwise may not be the
+        // shell.
+        held.can_be &= can_be;
+        Arc::clone(&held.flag)
     });
     // Granted on the host's thread, whose published values the part reads, though the instance's
     // own thread makes it.
@@ -95,8 +126,9 @@ pub fn grant(app: &AppManifest, extension: &str, instance: u64) -> Result<MakeIn
             .unwrap_or_else(PoisonError::into_inner)
             .wake_with(Arc::clone(&step));
         with_shells(|shells| {
-            if let Some(held) = shells.get_mut(&instance) {
+            if let Some(held) = shells.get_mut(&key) {
                 held.steps.push(step);
+                held.parts.push(Arc::downgrade(&part));
             }
         });
         Box::new(PlatformInterface {
@@ -118,6 +150,9 @@ fn offers_any(extension: &str) -> bool {
             extension_of(interface) == Some(extension) && crate::published::offered(interface)
         })
 }
+
+/// The most watches an instance holds open of one extension at once: one more is refused.
+pub const MAX_WATCHES: usize = 256;
 
 /// An instance's watches and calls of one extension.
 struct PlatformInterface {
@@ -144,7 +179,9 @@ impl PlatformInterface {
     }
 
     fn open(&mut self, started: &Started, open: MethodId, connection: &mut Connection) {
-        if !self.shell() && crate::published::shell_only(open) {
+        if self.watches.len() >= MAX_WATCHES
+            || (!self.shell() && crate::published::shell_only(open))
+        {
             connection.complete(started.op, Outcome::Err(OpError::Denied));
             return;
         }

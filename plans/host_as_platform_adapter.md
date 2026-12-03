@@ -3866,10 +3866,18 @@ Each step lands on its own.
            whichever reach), and be-host applies it each frame (`Root::take_shell`,
            `platform_grant::set_shell`), setting the flag only on an instance of an app that
            `can_be_shell` and clearing every other's; an instance that loses it ends its
-           shell-only watches (answered `Denied`) and drops its shell-only calls. The flag is per
-           instance, so another editor of the shell's app makes the shell's calls too: apps are
-           trusted, and the editor as a grant (the decision's section under study) would make
-           it per editor.
+           shell-only watches (answered `Denied`) and drops its shell-only calls. The flag is
+           keyed by the root that spawned the instance and its handle there (a root's handles
+           start afresh: `grant(app, extension, root, instance)`, the root be-host's
+           `roots_started`), and cleared as that root stops or is replaced
+           (`platform_grant::clear_shell`). A known regression, accepted while apps are trusted:
+           the flag is the instance's, where the relay admitted per editor, so every editor the
+           shell's instance serves gets the shell's watches and calls: beside the session's own
+           editor, the dialogs that editor runs in its app for what it places (a picker, a rename
+           form, the Export dialog: `child-content`), and any other editor the host opens in that
+           instance (`editor-of`'s app, which the root spawns once per session editor); the
+           children it places run in pooled instances of their own. Grants per editor would
+           restore it (the decision's "Under study: the editor as a grant").
        - 5g4j. The services a root gives its apps as guest-served grants: be-wasm-capabilities-host's
          router (`Serving::ours`, `unparented`, the `Interface` trait) moves into a crate a guest
          links, and the root installs an `Interface` on each app channel it forwards that claims

@@ -222,7 +222,13 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// Starts `app`'s entry point as the root on the window's device, which it and its staged apps,
 /// found as be-host finds every app's, draw on, waking the host whenever it has something to
 /// step for.
-pub(super) fn start(app: &str, setup: &beui::native::Setup) -> Result<Root, String> {
+/// The root started is the host's `root`th (`RootShell::roots_started`), which names the
+/// instances it spawns to the grants it is given.
+pub(super) fn start(
+    app: &str,
+    setup: &beui::native::Setup,
+    root: u64,
+) -> Result<Root, String> {
     let gpu = setup
         .get::<beui_renderer_wgpu::present::GpuSetup>()
         .ok_or("the window has no GPU renderer, and the root's apps draw on its device")?;
@@ -240,7 +246,7 @@ pub(super) fn start(app: &str, setup: &beui::native::Setup) -> Result<Root, Stri
     )?
     .with_fonts(fonts())
     .with_capabilities(be_wasm_root_host::Capabilities {
-        platform: Some(platform()),
+        platform: Some(platform(root)),
         ..Default::default()
     });
     let waker = setup.waker.clone();
@@ -250,15 +256,16 @@ pub(super) fn start(app: &str, setup: &beui::native::Setup) -> Result<Root, Stri
 
 /// The platform's published interfaces, which the root grants an app whose manifest names their
 /// extension as it spawns it, checked against that manifest here
-/// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
-fn platform() -> be_wasm_root_host::Platform {
-    Arc::new(|app: &str, extension: &str, instance: u64| {
+/// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): each instance by the
+/// host's `root`th root, whose handles start afresh, and its handle there.
+fn platform(root: u64) -> be_wasm_root_host::Platform {
+    Arc::new(move |app: &str, extension: &str, instance: u64| {
         let manifests = be_host_stack::discovery::manifests();
         let manifest = manifests
             .iter()
             .find(|manifest| manifest.identity.id == app)
             .ok_or_else(|| format!("no staged app is {app}"))?;
-        be_host_blocks::platform_grant::grant(manifest, extension, instance)
+        be_host_blocks::platform_grant::grant(manifest, extension, root, instance)
     })
 }
 
