@@ -55,6 +55,8 @@ pub struct ScrollHandle {
     pub scroll_to: Callback<f32>,
     pub visibility: ReadSignal<f32>,
     pub on_engage: Callback<bool>,
+    /// The scroll's own wheel, for the bar: a wheel over the bar scrolls what it is the bar of.
+    pub on_wheel: Callback<WheelInput, bool>,
 }
 
 /// How a scroll's own parts look: the spring its content springs back on when
@@ -1156,19 +1158,6 @@ fn Scrolling(
         }
     });
     let bar_width = style.width();
-    let bar = ScrollHandle {
-        position: barred,
-        direction,
-        scroll_to: Callback::new(move |offset: f32| {
-            motion
-                .value()
-                .scroll_to(offset + bar_from.get_untracked().max(0.0))
-        }),
-        visibility: reveal.with(|reveal| reveal.visibility.read_only()),
-        on_engage: Callback::new(move |now: bool| {
-            engaged.set(now);
-        }),
-    };
 
     let focused = create_signal(false);
     let across = across(&direction);
@@ -1236,6 +1225,20 @@ fn Scrolling(
             ),
         ]),
     );
+    let bar = ScrollHandle {
+        position: barred,
+        direction,
+        scroll_to: Callback::new(move |offset: f32| {
+            motion
+                .value()
+                .scroll_to(offset + bar_from.get_untracked().max(0.0))
+        }),
+        visibility: reveal.with(|reveal| reveal.visibility.read_only()),
+        on_engage: Callback::new(move |now: bool| {
+            engaged.set(now);
+        }),
+        on_wheel: wheel,
+    };
     let cursor = create_memo(move || {
         autoscroll.active.get().then(|| match direction.get() {
             Direction::Vertical => CursorIcon::ResizeVertical,

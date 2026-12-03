@@ -8,7 +8,7 @@ use beui_view::reactive::Painter;
 use beui_view::reactive::*;
 use beui_view::types::Color;
 use beui_view::types::PointerPress;
-use beui_view::types::{Direction, ScrollPosition};
+use beui_view::types::{Direction, ScrollPosition, WheelInput};
 use beui_view::types::{Rect, pos2};
 
 use crate::value_drag::{ThumbCarry, ValueDrag};
@@ -137,6 +137,8 @@ pub fn Scrollbar(
     #[prop(default = true)] shown: Prop<bool>,
     on_scroll_to: Callback<f32>,
     on_engage: Callback<bool>,
+    /// What a wheel over the bar does: its scroll's wheel.
+    on_wheel: Callback<WheelInput, bool>,
     #[prop(children)] content: Render<ScrollbarHandle, NodeId>,
 ) -> NodeId {
     let position = create_memo(move || position.get());
@@ -227,6 +229,7 @@ pub fn Scrollbar(
                     hovered.set(false);
                 }
             }}
+            on_wheel={on_wheel}
             hit_area={create_memo(move || shown.get() && position.get().max_offset() > 0.0)}
             children={Some(drag_source.face(content_node))}
         />

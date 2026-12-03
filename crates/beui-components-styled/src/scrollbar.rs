@@ -8,7 +8,7 @@ use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ScrollbarHandle, ScrollbarThumb};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, ScrollPosition};
+use beui_view::types::{Direction, ScrollPosition, WheelInput};
 
 const INSET: Space = Space::Xs2;
 
@@ -19,6 +19,8 @@ pub fn Scrollbar(
     #[prop(default = 1.0)] visibility: Prop<f32>,
     on_scroll_to: Callback<f32>,
     on_engage: Callback<bool>,
+    /// What a wheel over the bar does: its scroll's wheel.
+    on_wheel: Callback<WheelInput, bool>,
 ) -> NodeId {
     let shown = create_memo(move || visibility.get() > 0.0);
     let ends_horizontal = inset_when(&direction, Direction::Horizontal);
@@ -31,6 +33,7 @@ pub fn Scrollbar(
                 shown
                 on_scroll_to={move |offset: f32| on_scroll_to.call(offset)}
                 on_engage={move |engaged: bool| on_engage.call(engaged)}
+                on_wheel
             >|handle: ScrollbarHandle|
                 <ScrollbarTrack handle visibility />
             </unstyled::Scrollbar>
