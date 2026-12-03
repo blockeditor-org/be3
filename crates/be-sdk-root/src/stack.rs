@@ -455,6 +455,17 @@ impl Reach {
         }
     }
 
+    /// The names of `blocks`, in their order, as the stack's graph holds them.
+    pub fn block_names(
+        &self,
+        blocks: Vec<be_wasm_ops::ids::BlockId>,
+    ) -> Answer<Vec<Option<String>>> {
+        match self {
+            Self::Host => hosted(host::block_names(blocks)),
+            Self::Instance(stack) => stack.ask(|connection| stack::block_names(connection, blocks)),
+        }
+    }
+
     /// Does what the person asked.
     pub fn ask_core(&self, command: CoreCommand) -> Answer<()> {
         match self {

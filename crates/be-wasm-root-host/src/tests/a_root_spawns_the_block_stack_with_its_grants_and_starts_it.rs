@@ -5,8 +5,8 @@ use be_block_content::BlockContent;
 use be_block_content::be_block_model::Document;
 use be_lib_ui_types::Modifiers;
 use be_sdk_root_testing::{
-    CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, RESPAWNS_STACK, SESSION_SHOWN,
-    SETTINGS_REFUSED, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK,
+    CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, RESPAWNS_STACK, SESSION_NAMED,
+    SESSION_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK,
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 use be_wasm_root_api::{LayerSettings, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite};
@@ -61,7 +61,7 @@ impl Socket for Closed {
 /// local account it adds with `ask-core` the instance keeps in that directory, not the host,
 /// and once the root opens the account's organization the instance runs its block stack
 /// itself, keeping its objects in that directory too, and shows a session of the organization
-/// it made for this device. The root relays the
+/// it made for this device, whose block it names. The root relays the
 /// settings the host applies itself: the instance holds the blocks the host names, the host
 /// applies what it holds of them, and the host's writes reach them, a write that does not
 /// decode refused with a failure the root says, and so is one made once the instance it
@@ -141,11 +141,18 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         NOTICE_SHOWN.to_owned(),
         NOTICE_GONE.to_owned(),
     ];
+    let named = |pages: &[(String, bool)]| {
+        pages.iter().any(|(page, _)| {
+            page.strip_prefix(SESSION_NAMED)
+                .is_some_and(|name| !name.is_empty())
+        })
+    };
     while !markers.iter().all(|marker| {
         pages
             .iter()
             .any(|(page, _): &(String, bool)| page == marker)
-    }) {
+    }) || !named(&pages)
+    {
         // What woke the host before this frame, the frame takes in.
         while woken.try_recv().is_ok() {}
         time += 1;

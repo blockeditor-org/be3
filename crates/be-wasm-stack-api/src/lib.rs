@@ -1208,6 +1208,7 @@ pub mod stack {
     use super::types::ShownNotices;
     use super::types::ShownNotification;
     use super::types::ViewSize;
+    use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::Hash;
     use be_wasm_schema::Schema;
 
@@ -1312,6 +1313,9 @@ pub mod stack {
         /// first, which the root opens through its host's `open-page` as sign-in pages: answered
         /// once there are some.
         async fn sign_in_pages() -> Vec<String>;
+        /// The names of `blocks`, in their order, as the graph holds them: none for one it does
+        /// not list or that has no name.
+        async fn block_names(blocks: Vec<BlockId>) -> Vec<Option<String>>;
         /// Holds the blocks of each layer of `kind`, which the host names until the stack keeps
         /// the sessions and profiles that name them (plans/host_as_platform_adapter.md, 5g): read
         /// as they change, and the writes on their way to a layer whose block changed let go of.
