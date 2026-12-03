@@ -1,10 +1,11 @@
 //! What the editors the block stack's instance serves ask of their host that only the platform
-//! does (guides/apps/host_services.md, "Platform services through the root"): picking and saving
-//! a file, opening a link and copying, which the instance hands its root
-//! (`be3:stack`'s `service-requests`) to do with its own host, the root's instance the editor
-//! runs in naming its app to the host. A pick or save the root answers (`answer-service`)
-//! reaches the editor that asked; at most one of them waits per editor, and another asked
-//! meanwhile is refused.
+//! does (guides/apps/host_services.md, "Platform services through the root"), directly or behind
+//! another call of theirs (an export saved, an import picked): picking and saving a file, opening
+//! a link and copying, which the instance asks its root to do with its own host, a call of its
+//! own each (`be3:stack`'s `services`, which the root serves the instance), the root's instance
+//! the editor runs in naming its app to the host. A pick or save the root answers reaches the
+//! editor that asked; at most one of them waits per editor, and another asked meanwhile is
+//! refused.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -277,11 +278,11 @@ impl Services {
         Some(answering)
     }
 
-    /// Refuses the pick or save `id`, which waited too long to reach the root (`TOO_MANY`).
-    pub fn refuse(&self, id: u64) {
+    /// Answers the pick or save `id` that it failed, for `why` (its call of the root did).
+    pub fn fail(&self, id: u64, why: &str) {
         let answering = self.let_go(&mut self.queue.borrow_mut(), id);
         if let Some(answering) = answering {
-            answering.refuse(TOO_MANY);
+            answering.refuse(why);
         }
     }
 
@@ -299,8 +300,9 @@ impl Services {
     }
 
     /// Queues the picks and saves asked since (one of each editor at most, `pick`, `saver`),
-    /// and answers what was asked since, by id and editor, oldest first.
-    pub fn take(&self) -> Vec<(u64, EditorInstanceId, Asked)> {
+    /// and answers at most `limit` of what was asked, by id and editor, oldest first: the rest
+    /// waits for a later call (the calls of the root waiting, `MAX_SERVICE_REQUESTS`).
+    pub fn take(&self, limit: usize) -> Vec<(u64, EditorInstanceId, Asked)> {
         let saves = std::mem::take(&mut *self.saves.lock().unwrap_or_else(PoisonError::into_inner));
         let (asked, refused) = {
             let mut queue = self.queue.borrow_mut();
@@ -320,8 +322,9 @@ impl Services {
                 queue.asked.push((id, editor, asked));
             }
             let refused = self.bound(&mut queue);
-            let mut asked = std::mem::take(&mut queue.asked);
-            asked.sort_by_key(|(id, _, _)| *id);
+            queue.asked.sort_by_key(|(id, _, _)| *id);
+            let taken = limit.min(queue.asked.len());
+            let asked: Vec<_> = queue.asked.drain(..taken).collect();
             (asked, refused)
         };
         for answering in refused {

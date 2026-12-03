@@ -3878,15 +3878,27 @@ Each step lands on its own.
            instance (`editor-of`'s app, which the root spawns once per session editor); the
            children it places run in pooled instances of their own. Grants per editor would
            restore it (the decision's "Under study: the editor as a grant").
-       - 5g4j. The services a root gives its apps as guest-served grants: be-wasm-capabilities-host's
-         router (`Serving::ours`, `unparented`, the `Interface` trait) moves into a crate a guest
-         links, and the root installs an `Interface` on each app channel it forwards that claims
-         copy, open-link, pick-file and save-file, the editor known by the call's parent op, at
-         most one dialog of an editor waiting. Deleted: `be3:stack`'s `service-requests` and
-         `answer-service`, the instance's `instance_services::Services` and its bounds, and the
-         root's tagging of dialog answers by `roots_started`. Tests: an editor the instance
-         serves copies, opens a link and picks a file through its root, and a second dialog of
-         the same editor is refused while one waits.
+       - Built, 5g4j. The platform's services a root serves the block stack's instance, an
+         interface it hands its child
+         (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): `be3:stack`'s
+         `services` (pick-file, save-file, open-link, copy, each naming the root's instance the
+         editor runs in), which the instance calls and the root answers on the instance's own
+         channel (be-sdk-root's `Stack::serve`, with its own host's calls), each call answered
+         when done and to that call alone. The instance asks for every dialog, link and copy its
+         editors ask for, directly or behind another call of theirs (an export saved, an import
+         picked), each step (`StackEditors::ask_platform`). Bounded: one pick or save of an
+         editor waits (`ONE_AT_A_TIME`), at most `MAX_SERVICE_REQUESTS` calls wait on each side
+         (what the instance asks past it waits in its queue, `Services::take`'s limit; the root
+         refuses one past it), and a root that stops takes its instance and the calls with it.
+         Deleted: `be3:stack`'s `service-requests` and `answer-service`, `ServiceRequest` and
+         `ServiceAsk`, the instance's polling queue and be-sdk-root's `relay_services`.
+         - Dropped: claiming an app's direct calls from the frames the root forwards, which the
+           plan first had. The instance needs the platform behind its own calls too (an export,
+           an import, a copy whose lazy representations only it can have rendered), so that
+           claim would have left this path beside it. It comes back with the editor as a grant
+           (the decision's section under study), where an editor's grants are its own.
+         - Not tested end to end: an editor the instance serves under `--root` picking a file;
+           the instance's bounds and answers are (`instance_services` tests).
      - 5g5. The web, before the switch: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
      - 5g6. The switch, natively and on the web, with `Reach::Host`'s removal, in one slice:

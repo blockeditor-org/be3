@@ -608,35 +608,6 @@ pub mod types {
         pub shown: Vec<Notice>,
     }
 
-    /// What an editor the stack serves asks of the platform, which the root does with its own
-    /// host, each in the app protocol's own encoding, which this interface does not read.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum ServiceAsk {
-        /// Ask the person to pick a file (be-sdk-api's `FileFilter`), answered with the
-        /// `FilePick` (`answer-service`).
-        PickFile(Vec<u8>),
-        /// Ask the person where to save a file (be-sdk-api's `SavedFile`), answered with the
-        /// `FileSave` (`answer-service`).
-        SaveFile(Vec<u8>),
-        /// Open a link in the person's browser, as an app's link (`host.open-page`).
-        OpenLink(String),
-        /// Put what it copied on the clipboard, every representation rendered (be-sdk-api's
-        /// `ClipItem`s, as `host.copy` takes them).
-        Copy(Vec<Vec<u8>>),
-    }
-
-    /// An editor's ask of the platform (`service-requests`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ServiceRequest {
-        /// What `answer-service` names it by.
-        pub id: u64,
-        /// The root's instance the editor runs in, from which its host knows its app.
-        pub instance: u64,
-        pub ask: ServiceAsk,
-    }
-
     /// What happened to the app the stack runs in, as its platform says, which the stack acts
     /// on (`lifecycle`).
     #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
@@ -1377,7 +1348,6 @@ pub mod stack {
     use super::types::HeadlessEditors;
     use super::types::HeldLayers;
     use super::types::Lifecycle;
-    use super::types::ServiceRequest;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
@@ -1486,14 +1456,6 @@ pub mod stack {
         /// Tells the stack what happened to the app it runs in (`Lifecycle`), as the platform
         /// tells its host, which its root relays. It answers at once.
         async fn lifecycle(change: Lifecycle);
-        /// What its editors asked of the platform since this was last answered, oldest first,
-        /// once there is some, which the root does with its own host: at most one pick or save
-        /// of each editor waits for its answer, another refused meanwhile.
-        async fn service_requests() -> Vec<ServiceRequest>;
-        /// Answers the pick or save `id` (`service-requests`) with what the host answered, its
-        /// `FilePick` or `FileSave` in the app protocol's encoding. One no longer waited for (its
-        /// editor closed) changes nothing.
-        async fn answer_service(id: u64, answer: Vec<u8>);
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.
         async fn push_key() -> Result<Vec<u8>, String>;
@@ -1658,10 +1620,35 @@ pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
     }))
 }
 
-/// How many asks of the platform the stack's editors made wait for its root at most
-/// (`service-requests`), in its editors' queue and in what it hands the root: past it the
-/// oldest go, a pick or save among them refused.
+/// How many calls of `services` wait for their answer at most, each side bounding its own: past
+/// it the stack's editors' asks wait in their queue, the oldest dropped, and its root refuses
+/// another.
 pub const MAX_SERVICE_REQUESTS: usize = 64;
+
+/// What the stack's instance asks of the platform for the editors it serves, which only the
+/// platform does: a file picked or saved, a link opened, a copy put on the clipboard. Its root
+/// serves it on the instance's own channel, doing each with its own host, as an interface a
+/// spawner hands its child (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md),
+/// each call answered when done. Every call names the root's instance the asking editor runs in,
+/// from which the host knows its app; what each carries is the app protocol's own encoding,
+/// which this interface does not read. At most one pick or save of an editor waits (the
+/// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
+#[be_wasm_ops::interface(package = "be3:stack")]
+pub mod services {
+    pub trait Services {
+        /// Asks the person to pick a file (be-sdk-api's `FileFilter`): answered with the
+        /// `FilePick`, once picked.
+        async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
+        /// Asks the person where to save `file` (be-sdk-api's `SavedFile`): answered with the
+        /// `FileSave`.
+        async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
+        /// Opens `url` in the person's browser, as an app's link. It answers at once.
+        async fn open_link(instance: u64, url: String);
+        /// Puts what an editor copied on the clipboard, every representation rendered
+        /// (be-sdk-api's `ClipItem`s). It answers at once.
+        async fn copy(instance: u64, items: Vec<Vec<u8>>);
+    }
+}
 
 pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
@@ -1673,7 +1660,7 @@ pub use types::{
     OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
     PairingRequest, PanMode, PreviewPicture, ProfileRow, PushEndpoint, PushService,
     Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
-    ServerAccount, ServiceAsk, ServiceRequest, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
+    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
     SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
     ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, SigningIn,
     StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,

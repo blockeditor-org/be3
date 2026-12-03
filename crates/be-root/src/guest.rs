@@ -677,7 +677,6 @@ impl Root {
         be_wasm_ops::guest::spawn(self.clone().hear_stack_core(stack.clone()));
         be_wasm_ops::guest::spawn(hear_sign_in_pages(stack.clone()));
         be_sdk_root::stack::relay_settings(&stack);
-        be_sdk_root::stack::relay_services(&stack);
     }
 
     /// Shows its host's notices as toasts as each change of them comes, until the host stops

@@ -22,8 +22,14 @@ use be_wasm_sandbox_api::{
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, OpenedEditor,
     RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
-    ShownChild, ShownNotices, StartConfig, ViewSize, stack::embed as stack,
+    ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
+    stack::embed as stack,
 };
+
+/// What the instance calls of its root (`be3:stack`'s `services`).
+mod services {
+    pub(super) use super::services_call as Call;
+}
 
 /// The directory the host keeps for the stack under its own, preopened to it as `/data`.
 pub const STACK_FILES: &str = "stack";
@@ -46,6 +52,8 @@ struct Spoken {
     failure: RefCell<Option<String>>,
     /// The tasks waiting for it to stop (`WeakStack::stopped`), woken once it does.
     stopping: RefCell<Vec<Waker>>,
+    /// How many of its `services` calls wait for their answer (`MAX_SERVICE_REQUESTS`).
+    serving: std::cell::Cell<usize>,
 }
 
 /// An instance held without keeping it alive: what a task that waits on something else (its
@@ -173,6 +181,7 @@ impl Stack {
             calls: RefCell::default(),
             failure: RefCell::default(),
             stopping: RefCell::default(),
+            serving: std::cell::Cell::new(0),
         }));
         stack.listen();
         stack
@@ -282,18 +291,94 @@ impl Stack {
                 ));
             }
         }
+        let mut asked = Vec::new();
         while let Some(event) = connection.next_event() {
-            if let Incoming::Completed { op, outcome } = event
-                && let Some(answering) = self.0.calls.borrow_mut().get_mut(&op)
-            {
-                answering.outcome = Some(outcome);
-                if let Some(waker) = answering.waker.take() {
-                    waker.wake();
+            match event {
+                Incoming::Completed { op, outcome } => {
+                    if let Some(answering) = self.0.calls.borrow_mut().get_mut(&op) {
+                        answering.outcome = Some(outcome);
+                        if let Some(waker) = answering.waker.take() {
+                            waker.wake();
+                        }
+                    }
                 }
+                // What it asks of the platform (`services`), which the root serves it; any other
+                // call of its is refused (`accept`).
+                Incoming::Started(started) => {
+                    if let Some(call) = services::Call::accept(&mut connection, started) {
+                        asked.push(call);
+                    }
+                }
+                _ => {}
             }
         }
         drop(connection);
+        for call in asked {
+            self.serve(call);
+        }
         self.send();
+    }
+
+    /// Does what the instance asked of the platform with the root's own host, each for the
+    /// root's instance its editor runs in, whose app the host knows: a file picked or saved
+    /// (`host.pick-file`, `host.save-file`), answered when the person did; a link opened as an
+    /// app's (`host.open-page`) and what it copied put on the clipboard (`host.copy`), answered
+    /// at once. Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
+    /// that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
+    fn serve(&self, call: services::Call) {
+        if self.0.serving.get() >= be_wasm_stack_api::MAX_SERVICE_REQUESTS {
+            let (op, outcome) = call.refuse(be_wasm_ops::OpError::Denied);
+            self.0.connection.borrow_mut().complete(op, outcome);
+            return;
+        }
+        self.0.serving.set(self.0.serving.get() + 1);
+        let stack = Rc::downgrade(&self.0);
+        be_wasm_ops::guest::spawn(async move {
+            let answered = match call {
+                services::Call::PickFile {
+                    instance,
+                    filter,
+                    reply,
+                } => {
+                    let picked = host::pick_file(instance, filter).await;
+                    Box::new(move |connection: &mut Connection| match picked {
+                        Ok(picked) => reply.send(connection, &picked),
+                        Err(error) => reply.fail(connection, error),
+                    }) as Box<dyn FnOnce(&mut Connection)>
+                }
+                services::Call::SaveFile {
+                    instance,
+                    file,
+                    reply,
+                } => {
+                    let saved = host::save_file(instance, file).await;
+                    Box::new(move |connection: &mut Connection| match saved {
+                        Ok(saved) => reply.send(connection, &saved),
+                        Err(error) => reply.fail(connection, error),
+                    })
+                }
+                services::Call::OpenLink { url, reply, .. } => {
+                    let opened = host::open_page(url, false).await;
+                    Box::new(move |connection: &mut Connection| match opened {
+                        Ok(()) => reply.send(connection, &()),
+                        Err(error) => reply.fail(connection, error),
+                    })
+                }
+                services::Call::Copy { items, reply, .. } => {
+                    let copied = host::copy(items).await;
+                    Box::new(move |connection: &mut Connection| match copied {
+                        Ok(()) => reply.send(connection, &()),
+                        Err(error) => reply.fail(connection, error),
+                    })
+                }
+            };
+            let Some(spoken) = stack.upgrade() else {
+                return;
+            };
+            spoken.serving.set(spoken.serving.get().saturating_sub(1));
+            answered(&mut spoken.connection.borrow_mut());
+            Self(spoken).send();
+        });
     }
 
     /// It stopped for `why`: every call waiting fails with it, and every call after.
@@ -830,62 +915,6 @@ pub fn relay_settings(stack: &Stack) {
             }
         });
     }
-}
-
-/// Does what the editors of the stack's instance `stack` ask of the platform
-/// (`service-requests`) with the root's own host, each for the root's instance its editor runs
-/// in, whose app the host knows: a file picked or saved (`host.pick-file`, `host.save-file`),
-/// answered to the instance (`answer-service`); a link opened as an app's (`host.open-page`);
-/// what it copied put on the clipboard (`host.copy`), which the root does for an editor of its
-/// own as it does for one that tells its shell. Called for each instance the root reaches the
-/// stack through, right after `reach_through`; it ends once the instance is let go of.
-pub fn relay_services(stack: &Stack) {
-    let asking = stack.clone();
-    be_wasm_ops::guest::spawn(async move {
-        while let Ok(requests) = asking
-            .ask(|connection| stack::service_requests(connection))
-            .await
-        {
-            for request in requests {
-                let id = request.id;
-                let answered = match request.ask {
-                    be_wasm_stack_api::ServiceAsk::PickFile(filter) => {
-                        Some(host::pick_file(request.instance, filter))
-                    }
-                    be_wasm_stack_api::ServiceAsk::SaveFile(file) => {
-                        Some(host::save_file(request.instance, file))
-                    }
-                    be_wasm_stack_api::ServiceAsk::OpenLink(url) => {
-                        be_wasm_ops::guest::spawn(async move {
-                            let _ = host::open_page(url, false).await;
-                        });
-                        None
-                    }
-                    be_wasm_stack_api::ServiceAsk::Copy(items) => {
-                        be_wasm_ops::guest::spawn(async move {
-                            let _ = host::copy(items).await;
-                        });
-                        None
-                    }
-                };
-                let Some(answered) = answered else {
-                    continue;
-                };
-                let weak = asking.downgrade();
-                // A dialog waits for the person, so each is answered as it closes.
-                be_wasm_ops::guest::spawn(async move {
-                    let Some(Ok(answer)) = weak.unless_gone(answered).await else {
-                        return;
-                    };
-                    if let Some(stack) = weak.upgrade() {
-                        let _ = stack
-                            .ask(|connection| stack::answer_service(connection, id, answer))
-                            .await;
-                    }
-                });
-            }
-        }
-    });
 }
 
 /// Relays the host's writes to the settings it applies itself (`host.settings-writes`) for the
