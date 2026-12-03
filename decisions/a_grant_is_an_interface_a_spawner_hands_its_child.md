@@ -1,0 +1,85 @@
+# A grant is an interface a spawner hands its child
+
+What an instance may do beside its frames is a grant: an interface its spawner hands it as it
+spawns it (`be3:sandbox`'s `config.grants`), answered at the child's own end of its channel by
+whoever serves it. That is either the spawner itself, or whoever the spawner holds the grant from,
+and ultimately the host. The child cannot tell which. be-wasm-capabilities-host's `Serving`
+already routes a child's frames this way: a call whose method a granted part accepts
+(`Interface::accepts`) is answered at the child's end, on its thread, never through the spawner,
+and every other frame goes to the spawner, which steps it (plans/host_as_platform_adapter.md,
+5g4i and 5g4j).
+
+- **A spawner grants only what it holds**, and the host checks it. The root holds what the host
+  lets it grant (be-wasm-sandbox-host's `Capabilities`). Any other spawner holds what its own
+  spawner granted it. A grant the spawner does not hold refuses the spawn, and the child says why
+  from `next`. A grant may be narrowed on the way down. The grant's record leaves room for a
+  narrower form, such as some interfaces of an extension, or watches only, and the host checks it
+  as a subset of what the spawner holds.
+- **A host-served grant is delegated, not relayed.** The root asks for the platform's
+  `extension(name)` grant as it spawns an app whose manifest names that extension. The host
+  checks the manifest itself, and its interface answers the app's calls and watches directly.
+  The root and the block stack's instance are not in the data path.
+- **A guest-served grant** is an interface its spawner installs on a child's channel that it
+  forwards, claiming those methods before the rest goes on. The root serves copy, open-link and
+  the file dialogs to its apps this way. It uses the same router (`ours`, `unparented`,
+  `Interface`) as the host, in a crate a guest links.
+- **Identity is the channel.** A grant is installed on one child's channel, so its server knows
+  the caller, and the editor by the call's parent op, without the child vouching for anything.
+  Whatever the stack says of an editor (that it is the shell) is still its word, checked against
+  the app (`can_be_shell`).
+- **Revocation:**
+  - A host-served interface drops or changes its state: it ends the watches it holds open with
+    an error and refuses later calls. The session's shell changing is such a change: a
+    per-instance flag the host sets as the root names the shell's instance.
+  - A delegated grant holds a token derived from its spawner's, so revoking the spawner's
+    revokes it.
+  - An instance stops with the spawner that holds it (a root restarting), and its grants go
+    with it.
+  - A guest-served grant is revoked by its server, which stops answering and ends its ops.
+- **What stays outside grants:**
+  - the app protocol's own frames and lifecycle, rendering and presents (textures stay on the
+    GPU, named by handle), and input;
+  - files, which are WASI preopens;
+  - the randomness seed;
+  - a worker's own messages;
+  - a type module's protocol, which is wholly its spawner's (the stack's) and names no call
+    anyone else answers;
+  - the watches the block stack publishes itself (`watches::STACK_OWNED`), which whoever serves
+    the editor answers.
+
+## Why
+
+- One path for every editor, whoever spawned it and whichever instance its block stack runs in.
+  A platform value reaches an app from the host that has it, not through the root and the
+  stack's instance (5g4h1's relay), and a service a guest can give is given by that guest, not
+  queued for it by the instance (5g4h2's `service-requests`).
+- The host trusts its own check of the app's manifest, not a guest's word, for what the platform
+  exposes. Identity costs nothing when it is the channel.
+- The mechanism exists already for net, timers and the type modules' sandbox. A grant of another
+  kind is another `Interface`, not another protocol.
+
+## Under study: the editor as a grant
+
+Not built. The app protocol itself could be granted: an editor's frames, its rendering and its
+input, handed to an app by whoever embeds one of its editors.
+
+- It needs grants per editor, given and revoked on an editor's op while the instance runs, not
+  only per instance at spawn. That would also fix the shell flag being per instance: the shell's
+  grants would be its editor's alone.
+- A headless editor (an artifact's exporter, a hosted block's component) would be an editor
+  without the surface grant.
+- A parent editor embedding a child block's editor would hand it a narrowed surface grant: its
+  region and the input that falls in it.
+- What it would change: who serves the editor-facing calls (the embedder, by delegation) and when
+  they are granted. What it would not change: textures stay on the GPU and are named by handle,
+  and the protocol stays independent of any GUI framework.
+
+## Rejected
+
+- **Relaying through the stack's instance and the root** (5g4h1's `published-calls`,
+  `published-watching` and the published values, 5g4h2's `service-requests`): every platform
+  value and call crosses two extra processes, which each bound, account and forget it, and the
+  host takes the stack's word for which app asked.
+- **A broker that reads calls' arguments** to decide what to forward: routing reads only a frame's
+  head (kind, op, method), as `Serving::ours` does. A broker that decodes arguments copies every
+  large frame and puts policy in the transport.
