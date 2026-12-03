@@ -353,18 +353,6 @@ deliberate 1 GiB allocation fails the same way in a passing run. Done: the page'
 cheapened so a loaded verify finishes it well inside its timeout, or its rate under load measured
 as 0.
 
-## 53. Whole-state edits splice each changed region
-
-`Document::changes_to` splices a text (or rich text, or series) from where it and the state
-wanted first differ to where they last differ (`diff.rs`, `splice`), so an edit that
-changes two words far apart in a long text replaces everything between them: undo sees one
-large change, and a concurrent edit that deletes anything in between refuses the whole edit.
-Done: one splice per region that differs
-(the regions a diff of the two gives), with a test that two changes far apart leave the text
-between them untouched.
-
-||||||| parent of 8b4fc46a8c (fix: an app's accessibility tree that is not a tree stops that app, not its host)
-
 ## 51. A view's accessibility tree that is not a tree on its own
 
 An app describes each of its views as a tree of its own (`Frame::description`), cut out of one
@@ -425,6 +413,18 @@ back: a block of the app opened afterwards shows no editor at all, not even the 
 Done: a host test stops an app, reloads it from its frame and sees it describe itself and
 settle; the panel closes as other popovers do and an action on a node under it reaches that
 node; and a block of a stopped app opened afterwards shows the app's notice.
+
+## 53. Whole-state edits splice each changed region
+
+`Document::changes_to` splices a text (or rich text, or series) from where it and the state
+wanted first differ to where they last differ (`diff.rs`, `splice`), so an edit that
+changes two words far apart in a long text replaces everything between them: undo sees one
+large change, and a concurrent edit that deletes anything in between refuses the whole edit.
+Done: one splice per region that differs
+(the regions a diff of the two gives), with a test that two changes far apart leave the text
+between them untouched.
+
+||||||| parent of 8b4fc46a8c (fix: an app's accessibility tree that is not a tree stops that app, not its host)
 
 ## 54. Catching panics in the accessibility adapters' platform callbacks
 
