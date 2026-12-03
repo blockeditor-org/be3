@@ -754,6 +754,8 @@ fn stack() -> &'static Mutex<Option<Stack>> {
 
 pub fn start(config: Config) {
     stop();
+    // What was simulated was of the blocks of the stack before.
+    forget_simulated_access();
     let (commands, receiver) = worker::command_channel();
     let (nudges, nudged) = nudge::channel();
     let (stopping, stopped) = tokio::sync::oneshot::channel();
@@ -2473,7 +2475,9 @@ pub fn access(block: Uuid) -> be_block_graph::Access {
 
 /// The access each block is simulated at (`debug.simulate-access`), which `access` answers at
 /// most, so its editors open and are told whether they may edit as though the account had it:
-/// set by whoever serves the editor that asked, be-host or the stack's instance.
+/// set by whoever serves the editor that asked, be-host or the stack's instance. It caps every
+/// gate that reads `access` (attaching editors editable, hosting, joining), not only what
+/// editors are told.
 static SIMULATED: std::sync::Mutex<std::collections::BTreeMap<Uuid, be_block_graph::Access>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
@@ -2487,8 +2491,12 @@ pub fn simulate_access(block: Uuid, access: Option<be_block_graph::Access>) {
     };
     drop(simulated);
     if before != access {
+        // As a block marked read-only is (`worker::set_marked`): what its editor resolves to
+        // and whether it may edit are read anew.
         changes::deliver(changes::Changes {
             graph: true,
+            stale: true,
+            blocks: [block].into_iter().collect(),
             ..changes::Changes::default()
         });
     }
@@ -2510,6 +2518,7 @@ pub fn forget_simulated_access() {
     if forgotten {
         changes::deliver(changes::Changes {
             graph: true,
+            stale: true,
             ..changes::Changes::default()
         });
     }

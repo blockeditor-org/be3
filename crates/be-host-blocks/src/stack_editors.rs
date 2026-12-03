@@ -254,8 +254,11 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
         if let Some(block) = self.opened.remove(&(instance, editor)) {
             self.reveals.closed(block);
-            // What its editor simulated it at goes with it, as be-host's own does.
-            be_host_stack::simulate_access(block, None);
+            // What its editor simulated it at goes with the last that shows it, as be-host's
+            // own goes with the editor of the block.
+            if !self.opened.values().any(|shown| *shown == block) {
+                be_host_stack::simulate_access(block, None);
+            }
         }
         self.forget(|key| *key == (instance, editor));
     }

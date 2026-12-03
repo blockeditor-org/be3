@@ -3693,8 +3693,9 @@ Each step lands on its own.
            `Forwarded::set_artifact_states`, and acts on Regenerate and Unlink.
          - Built: `simulate-access`. The access a block is simulated at moved out of
            be-host's editor layer into the stack (`be_host_stack::simulate_access`), which
-           `access` answers at most and announces as a graph change; the shared `Serving` sets
-           it as it hears the debug call, so be-host's editors, a root's and the instance's
+           `access` answers at most, capping every gate that reads it (editors attached
+           editable, hosting, joining), and announces as a graph and stale change; the shared
+           `Serving` sets it as it hears the debug call, so be-host's editors, a root's and the instance's
            see it alike, and `ServedEvent::SimulateAccess` and its `EditorAction` went.
        - 5g4e. Host components: the instance says which blocks this device hosts, and the
          headless editors it wants run, on one `be3:stack` watch (`headless(seen)`): each host

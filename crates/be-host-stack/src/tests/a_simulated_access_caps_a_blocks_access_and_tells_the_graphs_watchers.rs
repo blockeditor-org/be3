@@ -15,7 +15,11 @@ fn a_simulated_access_caps_a_blocks_access_and_tells_the_graphs_watchers() {
         Some(be_block_graph::Access::View)
     );
     assert!(crate::access(block) <= be_block_graph::Access::View);
-    assert!(watch.take().graph, "the graph's watchers hear of it");
+    let changes = watch.take();
+    assert!(
+        changes.graph && changes.stale && changes.blocks.contains(&block),
+        "the graph's watchers hear of it, and of what its editor resolves to"
+    );
 
     crate::simulate_access(block, Some(be_block_graph::Access::View));
     assert!(
