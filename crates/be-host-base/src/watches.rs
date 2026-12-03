@@ -33,7 +33,20 @@ struct Store {
     revision: u64,
 }
 
+/// One store per publishing thread: the host's, and in tests each test's.
 static STORES: Mutex<Option<HashMap<ThreadId, Store>>> = Mutex::new(None);
+
+/// Whose published values a granted part reads and whose host reads it: the thread that
+/// publishes them, captured there (`publishing_scope`) as the host grants an instance, never on
+/// the instance's own thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scope(ThreadId);
+
+/// The scope of what this thread publishes, for a part it grants an instance whose own thread
+/// answers it (`granted_part`).
+pub fn publishing_scope() -> Scope {
+    Scope(std::thread::current().id())
+}
 
 /// `act` on the store of `scope`, the thread that publishes it.
 fn with_store_of<R>(scope: ThreadId, act: impl FnOnce(&mut Store) -> R) -> R {
@@ -171,6 +184,8 @@ pub fn watched<W: Watched>() -> bool {
             .any(|open| open)
 }
 
+/// Takes the calls `accept` takes, the host's runtimes' and then the granted parts'. `accept`
+/// runs under a granted part's lock, so it must not call `call_granted`.
 pub fn take_calls<C>(accept: impl Fn(&Started) -> Option<C>) -> Vec<C> {
     let mut taken = Vec::new();
     let mut take = |called: &Started| match accept(called) {
@@ -196,8 +211,8 @@ pub const MAX_GRANTED_CALLS: usize = 64;
 /// `openings` and `take_calls` read it beside the `WatchHost`'s, and a change published asks
 /// it for a step (`wake`) while it holds that watch open.
 pub struct GrantedPart {
-    /// The thread that publishes what it watches, which made it (`granted_part`).
-    scope: ThreadId,
+    /// The thread that publishes what it watches and reads it (`granted_part`).
+    scope: Scope,
     /// The watches it holds open, each with how many of its watches hold it.
     opens: HashMap<MethodId, usize>,
     openings: HashMap<MethodId, u64>,
@@ -206,10 +221,10 @@ pub struct GrantedPart {
 }
 
 impl GrantedPart {
-    /// The value published on the watch `open`, if any, by the thread that made the part: read
+    /// The value published on the watch `open`, if any, in its publishing scope's store: read
     /// from the instance's own thread.
     pub fn value(&self, open: MethodId) -> Option<Arc<Vec<u8>>> {
-        with_store_of(self.scope, |store| store.values.get(&open).cloned())
+        with_store_of(self.scope.0, |store| store.values.get(&open).cloned())
     }
 
     /// Asks for a step of its instance (`wake`) whenever a watch it holds open changes.
@@ -268,13 +283,14 @@ impl GrantedPart {
 
 /// The granted parts, each held by its instance's interface: one whose instance stopped is
 /// forgotten as its last `Arc` goes.
-static GRANTED: Mutex<Vec<Weak<Mutex<GrantedPart>>>> = Mutex::new(Vec::new());
+static GRANTED: Mutex<Vec<(Scope, Weak<Mutex<GrantedPart>>)>> = Mutex::new(Vec::new());
 
-/// A granted part of its own for an instance's interface, which the host reads until the
-/// interface lets it go.
-pub fn granted_part() -> Arc<Mutex<GrantedPart>> {
+/// A granted part of its own for an instance's interface, which reads what `scope` publishes
+/// and which that scope's host reads until the interface lets it go: made wherever the interface
+/// is, its scope captured on the host's thread (`publishing_scope`).
+pub fn granted_part(scope: Scope) -> Arc<Mutex<GrantedPart>> {
     let part = Arc::new(Mutex::new(GrantedPart {
-        scope: std::thread::current().id(),
+        scope,
         opens: HashMap::new(),
         openings: HashMap::new(),
         calls: Vec::new(),
@@ -283,7 +299,7 @@ pub fn granted_part() -> Arc<Mutex<GrantedPart>> {
     GRANTED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push(Arc::downgrade(&part));
+        .push((scope, Arc::downgrade(&part)));
     part
 }
 
@@ -301,21 +317,23 @@ pub fn call_granted(part: &Mutex<GrantedPart>, started: Started) -> bool {
     queued
 }
 
-/// `read` of each granted part still held that this thread made (whose published values it
-/// watches), forgetting those let go.
+/// `read` of each granted part still held whose publishing scope is this thread's, forgetting
+/// those let go.
 fn with_granted<R>(mut read: impl FnMut(&mut GrantedPart) -> R) -> Vec<R> {
-    let scope = std::thread::current().id();
+    let scope = publishing_scope();
+    // Only this scope's are upgraded, so another scope's let go is not kept alive meanwhile.
     let parts: Vec<Arc<Mutex<GrantedPart>>> = {
         let mut granted = GRANTED.lock().unwrap_or_else(PoisonError::into_inner);
-        granted.retain(|part| part.strong_count() > 0);
-        granted.iter().filter_map(Weak::upgrade).collect()
+        granted.retain(|(_, part)| part.strong_count() > 0);
+        granted
+            .iter()
+            .filter(|(part_scope, _)| *part_scope == scope)
+            .filter_map(|(_, part)| part.upgrade())
+            .collect()
     };
     parts
         .iter()
-        .filter_map(|part| {
-            let mut part = part.lock().unwrap_or_else(PoisonError::into_inner);
-            (part.scope == scope).then(|| read(&mut part))
-        })
+        .map(|part| read(&mut part.lock().unwrap_or_else(PoisonError::into_inner)))
         .collect()
 }
 

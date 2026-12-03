@@ -3827,8 +3827,10 @@ Each step lands on its own.
          (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md), replacing 5g4h1's
          relay. Before 5g5.
          - Built, 5g4i1. be-host-base's `watches` publishes for any thread to read: what is published
-           moves from a thread_local to a store kept by publishing thread, which a granted part
-           reads from its instance's thread (`GrantedPart::value`), and a registry of granted
+           moves from a thread_local to a store kept by publishing thread, and a granted part,
+           made on its instance's thread, reads its publishing scope's store (`Scope`, captured
+           on the host's thread with `publishing_scope` as it grants, `GrantedPart::value`), and
+           its scope's thread reads it (`with_granted`); a registry of granted
            parts (a `Weak` each: the watches it holds open and how often each was opened, and
            its calls, at most `watches::MAX_GRANTED_CALLS` of a method) sits beside `WatchHost` and the
            relayed part: `watched`, `openings` and `take_calls` read it, and a part whose
@@ -3853,8 +3855,10 @@ Each step lands on its own.
            grant (`NO_GRANTS_YET`). Left: an app's own Server still grants its workers nothing
            (`APPS_GRANT_NOTHING`), since nothing records what an app instance holds; the rule
            that a spawner grants only what it holds reaches its workers when one first needs a
-           grant. The grant is per instance, so a preview's editor in a granted instance makes
-           its calls too, which be-host's own runtimes refuse it (as the shell flag, 5g4i3).
+           grant. A known regression, accepted while apps are trusted: the grant is per
+           instance, so a revision preview's editor in a granted instance now makes published
+           calls, which be-host's own runtimes refuse it (as the shell flag, 5g4i3); grants per
+           editor would restore it (the decision's "Under study: the editor as a grant").
          - 5g4i3. The shell. Each `PlatformInterface` holds a shell flag, false as it starts.
            `be3:root` gains `set-shell(instance)`: the root names the instance its session's
            editor runs in (its own choice under `Reach::Host`, the instance's under
