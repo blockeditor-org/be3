@@ -1,6 +1,6 @@
 use crate::drawing::Drawing;
-use crate::font::Glyph;
 use crate::frame_output::WindowOutput;
+use beui_text_layout::Glyph;
 use crate::painter::Shape;
 use beui_types::Color32;
 use beui_types::Image;

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use be_lib_stable_hash::HashMap;
 
-use beui_core::font::{GlyphId, GlyphImage};
+use beui_text_layout::{GlyphId, GlyphImage};
 use beui_types::{Image, ImageId};
 
 use crate::Atlas;

@@ -1,6 +1,6 @@
 use super::*;
 use beui_core::font::Fonts;
-use beui_core::rich::BREAK_ZONE_EMS;
+use beui_text_layout::rich::BREAK_ZONE_EMS;
 use beui_types::{FontId, TextLayout};
 
 mod a_character_no_font_covers_is_looked_up_once_and_drawn_with_what_is_found;

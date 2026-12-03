@@ -5,10 +5,10 @@ use crate::context::Context;
 use crate::display::Group;
 use crate::drawing::Drawing;
 use crate::fade::Fade;
-use crate::font::Galley;
+use beui_text_layout::Galley;
 use crate::node::{SpaceId, SpaceTransform};
 use crate::path::PathPaint;
-use crate::rich::{RichLayout, Shaper};
+use beui_text_layout::rich::{RichLayout, RichRun, Shaper, SpanKind};
 use beui_types::Color32;
 use beui_types::Image;
 use beui_types::NodeId;
@@ -16,9 +16,15 @@ use beui_types::PixelGrid;
 use beui_types::{FillRule, Path, PathStyle, Stroke};
 use beui_types::{FontId, TextLayout};
 use beui_types::{Piece, RichOptions};
-use beui_types::{Pos2, Rect, Rotation, Vec2};
+use beui_types::{Pos2, Rect, Rotation, Vec2, pos2};
 
 use beui_types::Corners;
+
+/// Where a run's underline sits below its baseline, its strikethrough above it, and how thick
+/// each is, in ems of the run's font.
+const SPAN_UNDERLINE_OFFSET: f32 = 0.12;
+const SPAN_STRIKE_OFFSET: f32 = 0.32;
+const SPAN_LINE_THICKNESS: f32 = 1.0 / 16.0;
 
 #[derive(Clone, PartialEq)]
 pub enum Shape {
@@ -450,6 +456,51 @@ impl Painter {
 
     pub fn rich_layout(&self, pieces: &[Piece], options: RichOptions) -> RichLayout {
         RichLayout::new(pieces, options, &mut PainterShaper(self))
+    }
+
+    /// Paints `layout`'s text runs at `origin`, each in the colour and decorations (underline,
+    /// strikethrough) `paint_of` gives it.
+    pub fn rich_runs(
+        &self,
+        layout: &RichLayout,
+        origin: Vec2,
+        paint_of: impl Fn(&RichRun) -> (Color32, bool, bool),
+    ) {
+        for line in &layout.lines {
+            for run in &line.runs {
+                let Some(galley) = run
+                    .galley
+                    .as_ref()
+                    .filter(|_| !matches!(run.kind, SpanKind::Blank(_)))
+                else {
+                    continue;
+                };
+                let left = origin.x + line.run_left(run);
+                let (color, underline, strikethrough) = paint_of(run);
+                let decorated = run.kind == SpanKind::Text;
+                self.galley(
+                    pos2(left, origin.y + line.run_top(run)),
+                    galley.clone(),
+                    color,
+                );
+                let size = run.style.font.size;
+                let thickness = (size * SPAN_LINE_THICKNESS).max(1.0);
+                let baseline = origin.y + line.top + line.baseline;
+                let decorate = |y: f32| {
+                    self.rect_filled(
+                        Rect::from_min_size(pos2(left, y), Vec2::new(run.width, thickness)),
+                        0.0,
+                        color,
+                    );
+                };
+                if underline && decorated {
+                    decorate(baseline + (size * SPAN_UNDERLINE_OFFSET).max(1.0));
+                }
+                if strikethrough && decorated {
+                    decorate(baseline - size * SPAN_STRIKE_OFFSET);
+                }
+            }
+        }
     }
 
     pub fn rect_filled(

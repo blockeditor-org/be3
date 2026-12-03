@@ -1,7 +1,7 @@
 use super::*;
 use beui::text::{FontId, TextLayout};
 use beui::text::{Piece, RichOptions};
-use beui_core::font::Galley;
+use beui_text_layout::Galley;
 
 #[test]
 fn wrapped_rich_text_lines_hang_under_the_byte_they_are_told_to() {

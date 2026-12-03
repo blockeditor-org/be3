@@ -52,7 +52,7 @@ mod preferences;
 pub mod program;
 
 mod requests;
-pub mod rich;
+
 mod scale;
 pub mod screen_simulation;
 pub mod sight;

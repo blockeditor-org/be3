@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+beui-text-layout = { path = "../beui-text-layout" }
 beui-core = { path = "../beui-core" }
 beui-types = { path = "../beui-types" }
 beui-fonts = { path = "../beui-fonts" }

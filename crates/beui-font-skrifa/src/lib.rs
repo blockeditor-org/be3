@@ -18,9 +18,8 @@ use skrifa::charmap::MappingIndex;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, GlyphId as FontGlyph, MetadataProvider};
 
-use beui_core::font::{
-    FontBackend, Galley, GalleyLine, Glyph, GlyphId, GlyphRaster, GlyphRasterizer, Shaping,
-};
+use beui_core::font::{FontBackend, Shaping};
+use beui_text_layout::{Galley, GalleyLine, Glyph, GlyphId, GlyphRaster, GlyphRasterizer};
 use beui_types::vec2;
 use beui_types::{FontFamily, FontId};
 use raster::{RasterFace, Rasterizer};
