@@ -584,6 +584,8 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
         false => TextColor::Default,
     });
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
+    let press = beui_components_unstyled::Press::new()
+        .on_press(move |press: PointerPress| grab.call(press.pos));
     view! {
         <Frame
             @node_ref=&card
@@ -598,7 +600,8 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
                     @node_ref=&header
                     @test_id={format!("dock.dialog.{}.header", tab.value())}
                     cursor=beui_view::types::CursorIcon::Move
-                    on_press={move |press: PointerPress| grab.call(press.pos)}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                     on_drag={move |press: PointerPress| drag.call(press.pos)}
                 >
                     <Frame

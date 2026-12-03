@@ -153,11 +153,13 @@ pub fn SwipeRowFixture() -> NodeId {
         };
         format!("Row {row}, list at the {}", list.get())
     });
+    let press = beui::styled::Press::new().on_press(move |_: PointerPress| swiped.set(false));
     view! {
         <List spacing=Space::Md>
             <Interactive
                 takes={FingerClaim::along(Direction::Horizontal)}
-                on_press={move |_: PointerPress| swiped.set(false)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 on_drag={move |_: PointerPress| swiped.set(true)}
             >
                 <Frame width=Size::Custom(240.0) height=Size::Custom(200.0)>

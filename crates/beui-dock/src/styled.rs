@@ -67,14 +67,16 @@ pub fn DockBarGrip(
         }
         carry
     });
+    let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
+        pressed.set(Some(press));
+        moved.set(false);
+    });
     view! {
         <Interactive
             cursor=beui_view::types::CursorIcon::Grab
             drag={Some(drag)}
-            on_press={move |press: PointerPress| {
-                pressed.set(Some(press));
-                moved.set(false);
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={move |press: PointerPress| {
                 let Some(down) = pressed.get() else {
                     return;

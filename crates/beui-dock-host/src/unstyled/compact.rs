@@ -158,6 +158,9 @@ fn DockCompactSplitter(
     });
     let held: Rc<Cell<Option<(f32, Pos2)>>> = Rc::new(Cell::new(None));
     let grabbed = held.clone();
+    let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
+        grabbed.set(Some((length(), press.pos)));
+    });
     let node = view! {
         <Interactive
             @test_id="dock.compact.splitter"
@@ -185,9 +188,8 @@ fn DockCompactSplitter(
             takes={FingerClaim::along(direction)}
             on_hover_change={hovered}
             on_active_change={active}
-            on_press={move |press: PointerPress| {
-                grabbed.set(Some((length(), press.pos)));
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={move |press: PointerPress| {
                 let Some((start, from)) = held.get() else {
                     return;
@@ -344,6 +346,7 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
         node
     }));
     let pick = Callback::new(move |()| pick_gathered(dock, tab));
+    let press = beui_components_unstyled::Press::new().on_click(pick);
     view! {
         <Interactive
             @node_ref=&handle
@@ -352,7 +355,8 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
             on_focus_change={focused}
             on_hover_change={hovered}
             on_active_change={active}
-            on_click={pick}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_activate={pick}
             children={face}
         />

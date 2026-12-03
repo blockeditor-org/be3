@@ -505,10 +505,12 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             }}
         >|window: WindowHandle| {
             hosted_window.set(Some(window));
+            let press = beui_components_unstyled::Press::new().on_press(move |_: PointerPress| dock.focus_dialog(tab));
             view! {
                 <Interactive
                     @node_ref=&frame
-                    on_press={move |_: PointerPress| dock.focus_dialog(tab)}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                 >
                     {face()}
                 </Interactive>
@@ -530,10 +532,13 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
                 close,
                 outside: Callback::new(move |()| outside_press()),
                 body: BuildFn::new(move || {
+                    let press = beui_components_unstyled::Press::new()
+                        .on_press(move |_: PointerPress| dock.focus_dialog(tab));
                     view! {
                         <Interactive
                             @node_ref=&frame
-                            on_press={move |_: PointerPress| dock.focus_dialog(tab)}
+                            presses={press.presses()}
+                            on_pointer={press.on_pointer()}
                         >
                             <Portal node={Some(body)} />
                         </Interactive>
