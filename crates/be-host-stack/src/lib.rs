@@ -754,6 +754,9 @@ fn stack() -> &'static Mutex<Option<Stack>> {
 
 pub fn start(config: Config) {
     stop();
+    // A stack starts for an organization nobody said yet the account is a guest of: what was
+    // said for one before (`set_guest`) goes with it.
+    set_guest(false);
     let (commands, receiver) = worker::command_channel();
     let (nudges, nudged) = nudge::channel();
     let (stopping, stopped) = tokio::sync::oneshot::channel();
