@@ -45,7 +45,7 @@ fn scrolling() -> Document {
 
 #[test]
 fn copying_a_scrolled_region_paints_what_a_full_repaint_would() {
-    beui_core::document::verify_paint(true);
+    beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(beui_devtools::PaintVerifier::new())));
     let mut document = scrolling();
     let scroll = document
         .find_test_id("scroll")

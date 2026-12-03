@@ -41,6 +41,7 @@ web-sys = { version = "0.3", optional = true, features = [
 ] }
 
 [dev-dependencies]
+beui-devtools = { path = "../beui-devtools" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 be-tool-bench = { path = "../be-tool-bench" }
 beui-components-unstyled = { path = "../beui-components-unstyled" }

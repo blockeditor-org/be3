@@ -13,7 +13,6 @@ use std::rc::Rc;
 use beui_core::base::embed::EmbedSlot;
 use beui_core::context::Context;
 use beui_core::filter::{ColorVision, Filter};
-use beui_core::flash;
 use beui_core::input::InputState;
 use beui_core::painter::Painter;
 use beui_types::{BackGesture, CursorIcon, Key as InputKey, PointerButton};
@@ -24,6 +23,8 @@ use crate::screen_reader::{Command, ScreenReader};
 use beui_components_styled::Theme;
 use beui_core::current::{with_document, with_reactive_scope};
 use beui_core::document::{Document, Tools, trim_bottom};
+use beui_devtools::Flashes;
+use beui_devtools::flash;
 use beui_core::screen_simulation::ScreenSimulation;
 use beui_dock::{DockKey, DockMode, DockingLayout};
 use beui_types::NodeId;
@@ -405,6 +406,8 @@ pub struct Inspector {
     overlay_bounds: Cell<Rect>,
     embeds_program: bool,
     over: Option<(WindowId, Rect)>,
+    /// What the inspected document changed and painted again, while flashes are on.
+    flashes: Rc<Flashes>,
     _panel_scope: ::beui_reactive::Scope,
     state: OwnedStored<State>,
 }
@@ -442,6 +445,7 @@ impl Inspector {
             overlay_bounds: Cell::new(Rect::NOTHING),
             embeds_program,
             over: None,
+            flashes: Rc::default(),
         }
     }
 
@@ -699,8 +703,12 @@ impl Inspector {
             ctx.set_preference_layer(PreferenceSource::Developer, layer);
         }
         ctx.set_accessibility_active(self.state().accessibility.get());
-        target.track_changes(self.state().flash_changes.get());
-        target.track_damage(self.state().flash_damage.get());
+        self.flashes.track(
+            self.state().flash_changes.get(),
+            self.state().flash_damage.get(),
+        );
+        let flashes: Rc<dyn beui_core::paint_tools::PaintFlashes> = self.flashes.clone();
+        target.set_paint_flashes(self.flashes.tracking().then_some(flashes));
         ctx.set_simulated_pixels_per_point(self.state().simulated_pixels_per_point.get());
         if program_visible {
             self.resize(target, ctx, content);
@@ -724,7 +732,7 @@ impl Inspector {
             self.paint_handles(target, ctx, content);
         }
         self.show_toolbar(ctx, toolbar, content);
-        if target.flashing() {
+        if self.flashes.flashing() {
             ctx.request_repaint();
         }
         if self.state().revision.get() != self.seen {
@@ -1112,7 +1120,7 @@ impl Inspector {
         ctx.scaled(scale, || {
             let painted = ctx.measure_paint(|| {
                 let painter = ctx.painter().with_clip_rect(content.scaled(local));
-                flashes(&painter, target, screen);
+                flashes(&painter, target, &self.flashes, screen);
                 if let Some(id) = self.highlighted() {
                     overlay::highlight(&painter, target, id, screen);
                 }
@@ -1186,9 +1194,9 @@ fn draw_drags(painter: &Painter, target: &Document, scale: f32) {
     overlay::carried(painter, frame.item.scaled(scale));
 }
 
-fn flashes(painter: &Painter, target: &Document, scale: f32) {
+fn flashes(painter: &Painter, target: &Document, flashes: &Flashes, scale: f32) {
     let now = target.now();
-    for (id, at) in target.change_flashes() {
+    for (id, at) in flashes.changes() {
         let Some(rect) = target.node_rect(id) else {
             continue;
         };
@@ -1199,7 +1207,7 @@ fn flashes(painter: &Painter, target: &Document, scale: f32) {
             flash::remaining(now, at),
         );
     }
-    for (rect, at) in target.damage_flashes() {
+    for (rect, at) in flashes.damage() {
         overlay::flash_outline(
             painter,
             rect.scaled(scale),
@@ -1374,8 +1382,7 @@ impl Tools for InspectorTools {
         }
 
         if self.inspector.is_none() {
-            document.track_changes(false);
-            document.track_damage(false);
+            document.set_paint_flashes(None);
         }
 
         let inspector_has_focus = self

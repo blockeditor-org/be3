@@ -21,11 +21,11 @@ fn budget() -> (std::ops::RangeInclusive<u64>, usize) {
 /// pointer moves, presses and drags, clicks on whatever shows a test id, scrolls, keys with
 /// modifiers, text, touches, back gestures, focus changes, jumps of the frame clock and
 /// window sizes. Every frame paints again from scratch to check the retained painting and its
-/// damage (`verify_paint`) and fails a layout that does not settle; the same seed run twice
+/// damage (`beui_devtools::PaintVerifier`) and fails a layout that does not settle; the same seed run twice
 /// draws the same frames, and leaves no more reactive values alive the second time.
 #[test]
 fn seeded_input_keeps_the_demo_painting_settled_and_deterministic() {
-    beui::native::verify_paint(true);
+    beui::native::install_paint_tools(Some(std::rc::Rc::new(beui_devtools::PaintVerifier::new())));
     // A panic in a frame aborts the wasm test, so it says which frame of which seed and run.
     let reported: std::sync::Arc<dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync> =
         std::sync::Arc::from(std::panic::take_hook());

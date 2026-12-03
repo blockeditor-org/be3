@@ -9,6 +9,7 @@ accesskit = "0.24.1"
 beui-components-styled = { path = "../beui-components-styled" }
 beui-components-unstyled = { path = "../beui-components-unstyled" }
 beui-core = { path = "../beui-core" }
+beui-devtools = { path = "../beui-devtools" }
 beui-types = { path = "../beui-types" }
 beui-dock = { path = "../beui-dock" }
 beui-dock-host = { path = "../beui-dock-host" }

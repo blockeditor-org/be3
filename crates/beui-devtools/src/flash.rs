@@ -52,6 +52,10 @@ impl<T> FlashLog<T> {
         }
     }
 
+    pub fn enabled(&self) -> bool {
+        self.enabled
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

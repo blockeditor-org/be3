@@ -8,7 +8,7 @@ const BLUE: Color32 = Color32::from_rgb(0, 0, 200);
 
 #[test]
 fn a_scrolled_document_moves_the_rows_it_already_encoded() {
-    beui_core::document::verify_paint(true);
+    beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(beui_devtools::PaintVerifier::new())));
     let mut document = build(|| {
         view! {
             <Root clear_color={beui_types::color::Color32::BLACK}>

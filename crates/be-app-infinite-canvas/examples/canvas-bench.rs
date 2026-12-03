@@ -66,7 +66,7 @@ fn shape(index: usize) -> CanvasEntity {
 
 fn open(count: usize) -> BeuiTest<CanvasRoot> {
     let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4()).in_viewport();
-    beui::native::verify_paint(false);
+    beui::native::install_paint_tools(None);
     let canvas = Canvas::with_entities((0..count).map(shape));
     test.hold(None, CanvasContent::new(&canvas));
     test.store().keep_history::<CanvasContent>(None);

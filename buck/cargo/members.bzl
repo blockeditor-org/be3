@@ -228,6 +228,7 @@ members = [
     "crates/beui-core",
     "crates/beui-core-html",
     "crates/beui-demo",
+    "crates/beui-devtools",
     "crates/beui-dock",
     "crates/beui-dock-host",
     "crates/beui-dock-state",

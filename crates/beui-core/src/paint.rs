@@ -13,7 +13,6 @@ use beui_types::WindowId;
 use beui_types::geometry::Region;
 use beui_types::{Pos2, Rect, Vec2};
 
-pub mod verify;
 
 pub struct Item {
     pub scope: Option<Rc<Scope>>,

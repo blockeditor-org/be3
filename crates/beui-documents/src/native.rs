@@ -9,10 +9,8 @@ pub use beui_core::current::{
     enter, last_pointer, try_with_document, with_document, with_reactive_scope,
 };
 pub use beui_core::document::Document;
-pub use beui_core::document::{
-    OverRepaint, Tools, detect_over_repaint, fail_unsettled_layout, take_over_repaints,
-    verify_paint,
-};
+pub use beui_core::document::{Tools, fail_unsettled_layout};
+pub use beui_core::paint_tools::install_paint_tools;
 pub use beui_core::draw::{Quad, Quads, Turn, quads};
 pub use beui_core::drawing::Drawing;
 pub use beui_core::drawn_cursor;

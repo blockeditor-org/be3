@@ -12,7 +12,6 @@ use crate::accessibility::{self, AccessibilityTree};
 use crate::child_list::{ChildHost, NodeChildren};
 use crate::context::{Context, Moved};
 use crate::damage::Damage;
-use crate::flash::FlashLog;
 use crate::font::Galley;
 use crate::window::Appearance;
 use crate::window::hosted::Painting;
@@ -29,7 +28,7 @@ use crate::display::Display;
 use crate::interact;
 use crate::layout;
 use crate::node::{ANCESTOR_LIMIT, Arena, Element, NodeMap, NodeOf, Placed, Rects, SpaceId};
-use crate::paint::{self, PaintCache, verify};
+use crate::paint::{self, PaintCache};
 use crate::painter::{Painter, PainterState, Zoom};
 use crate::performance::{
     FrameMeasurement, FramePerformance, FrameWork, PerformanceSnapshot, PerformanceTracker,
@@ -165,9 +164,8 @@ pub struct Document {
     pub accessibility_tree: RefCell<AccessibilityTree>,
     performance: PerformanceTracker,
     pub work: WorkCounters,
-    changes: FlashLog<NodeId>,
+    flashes: Option<Rc<dyn crate::paint_tools::PaintFlashes>>,
     damage: Damage,
-    damage_flashes: FlashLog<Rect>,
     painters: NodeMap<Placing>,
     preferences: crate::preferences::DocumentPreferences,
     out_of_bounds: Option<Vec<(WindowId, String)>>,
@@ -391,9 +389,8 @@ impl Document {
             accessibility_tree: RefCell::default(),
             performance: PerformanceTracker::default(),
             work: WorkCounters::default(),
-            changes: FlashLog::default(),
+            flashes: None,
             damage: Damage::default(),
-            damage_flashes: FlashLog::default(),
             painters: NodeMap::default(),
             preferences: crate::preferences::DocumentPreferences::new(),
             out_of_bounds: None,
@@ -892,8 +889,9 @@ impl Document {
         self.performance.clear();
     }
 
-    pub fn track_changes(&mut self, enabled: bool) {
-        self.changes.set_enabled(enabled);
+    /// Tells `flashes` what the document's nodes change and what it paints again, or no one.
+    pub fn set_paint_flashes(&mut self, flashes: Option<Rc<dyn crate::paint_tools::PaintFlashes>>) {
+        self.flashes = flashes;
     }
 
     pub fn motion(&self) -> beui_types::Motion {
@@ -953,22 +951,6 @@ impl Document {
                 document.arena.invalidate();
             }
         });
-    }
-
-    pub fn track_damage(&mut self, enabled: bool) {
-        self.damage_flashes.set_enabled(enabled);
-    }
-
-    pub fn change_flashes(&self) -> impl Iterator<Item = (NodeId, Instant)> {
-        self.changes.entries().map(|(id, at)| (*id, at))
-    }
-
-    pub fn damage_flashes(&self) -> impl Iterator<Item = (Rect, Instant)> {
-        self.damage_flashes.entries().map(|(rect, at)| (*rect, at))
-    }
-
-    pub fn flashing(&self) -> bool {
-        !self.changes.is_empty() || !self.damage_flashes.is_empty()
     }
 
     pub fn set_accessibility(&mut self, id: NodeId, node: Node, rank: u64) {
@@ -1241,8 +1223,7 @@ impl Document {
             }
             return;
         }
-        self.track_changes(false);
-        self.track_damage(false);
+        self.flashes = None;
         let content = trim_bottom(rect, ctx.measure_mouse_simulation(rect)).0;
         crate::software_keyboard::show_with_keyboard(self, ctx, content, |document, content| {
             document.show_screen(ctx, content)
@@ -1507,8 +1488,9 @@ impl Document {
             ctx.want_every_sample(window);
         }
         let now = self.now;
-        self.changes.prune(now);
-        self.damage_flashes.prune(now);
+        if let Some(flashes) = &self.flashes {
+            flashes.prune(now);
+        }
         if self.arena.take_everything() {
             self.damage.everything();
             self.paint_cache.get_mut().clear();
@@ -1516,7 +1498,9 @@ impl Document {
         let released = self.arena.take_released();
         for id in self.arena.take_changed() {
             self.accessibility_tree.get_mut().mark(id, &self.arena);
-            self.changes.record(id, now);
+            if let Some(flashes) = &self.flashes {
+                flashes.record_change(id, now);
+            }
         }
         let mut repaints = self.arena.take_repaints();
         let cache = self.paint_cache.get_mut();
@@ -1529,8 +1513,8 @@ impl Document {
         let rescrimmed = self.painted_scrims.replace(scrims) != Some(scrims);
         if !repaints.is_empty() || self.paint_revision != self.arena.revision || rescrimmed {
             measurement.painted = true;
-            let verifying = verifying_paint();
-            let previous = verifying.then(|| {
+            let tools = crate::paint_tools::installed_paint_tools();
+            let previous = tools.is_some().then(|| {
                 (
                     self.painting.clone(),
                     self.windows.paintings.clone(),
@@ -1571,8 +1555,8 @@ impl Document {
                     }
                 }
             }
-            if let Some((painting, windows, escaped)) = previous {
-                let mut checks = vec![verify::Check {
+            if let (Some((painting, windows, escaped)), Some(tools)) = (previous, tools) {
+                let mut checks = vec![Check {
                     window: WindowId::MAIN,
                     viewport: rect,
                     previous: painting,
@@ -1587,7 +1571,7 @@ impl Document {
                     let Some(viewport) = self.window_rect(window) else {
                         continue;
                     };
-                    checks.push(verify::Check {
+                    checks.push(Check {
                         window,
                         viewport,
                         previous: painting,
@@ -1600,7 +1584,7 @@ impl Document {
                 }
                 for (window, painting) in escaped {
                     if self.escapes.paints_into(window) {
-                        checks.push(verify::Check {
+                        checks.push(Check {
                             window,
                             viewport: Rect::EVERYTHING,
                             previous: painting,
@@ -1609,11 +1593,13 @@ impl Document {
                         });
                     }
                 }
-                self.verify_paint(ctx, &checks, everything);
+                self.verify_paint(ctx, &*tools, &checks, everything);
             }
             window_damage = Some(taken);
-            for damaged in region.rects() {
-                self.damage_flashes.record(*damaged, now);
+            if let Some(flashes) = &self.flashes {
+                for damaged in region.rects() {
+                    flashes.record_damage(*damaged, now);
+                }
             }
             match moved {
                 Some(moved) => {
@@ -1854,7 +1840,13 @@ impl Document {
         (settled, Some(moved))
     }
 
-    fn verify_paint(&mut self, ctx: &Context, checks: &[verify::Check], everything: bool) {
+    fn verify_paint(
+        &mut self,
+        ctx: &Context,
+        tools: &dyn crate::paint_tools::PaintTools,
+        checks: &[Check],
+        everything: bool,
+    ) {
         let counted = (
             self.work.painted_nodes.get(),
             self.work.replayed_nodes.get(),
@@ -1894,19 +1886,20 @@ impl Document {
                     of(&self.windows.paintings, check.window),
                 ),
             };
-            self.verify_window(ctx, check, &fresh, &retained, everything);
+            self.verify_window(ctx, tools, check, &fresh, &retained, everything);
         }
     }
 
     fn verify_window(
         &self,
         ctx: &Context,
-        check: &verify::Check,
+        tools: &dyn crate::paint_tools::PaintTools,
+        check: &Check,
         fresh: &[(Rc<Display>, Vec2)],
         retained: &[(Rc<Display>, Vec2)],
         everything: bool,
     ) {
-        let verify::Check {
+        let Check {
             window,
             viewport,
             ref previous,
@@ -1934,49 +1927,32 @@ impl Document {
                 .map(|(display, at)| display.bounds.translate(*at))
                 .collect::<Vec<_>>(),
         );
-        let old = verify::Seen::of(previous, moved.map(|moved| moved.from));
-        let new = verify::Seen::of(retained, moved.map(|moved| moved.to()));
-        let changes = verify::changes(&old, &new, moved);
-        if self.escapes.paints_into(window) {
-            assert!(
-                everything || changes.needed.is_empty() || !region.is_empty(),
-                "the painting of the escaped layer {window:?} changed with nothing damaged, so its host keeps showing the old one: {:?}",
-                changes.needed,
-            );
-            return;
-        }
-        if !everything && moved.is_none() && detecting_over_repaint() {
-            let area = |region: &Region| {
-                region
-                    .rects()
-                    .iter()
-                    .map(|rect| rect.width() * rect.height())
-                    .sum::<f32>()
-            };
-            let needed = verify::changed_area(&old, &new).clipped(viewport);
-            let (damaged, changed_area) = (area(region), area(&needed));
-            if damaged > changed_area * OVER_REPAINT_FACTOR + OVER_REPAINT_SLACK {
-                let report = OverRepaint {
-                    damaged: region.rects().to_vec(),
-                    changed: needed.rects().to_vec(),
-                };
-                eprintln!("beui over-repaint: {report:?}");
-                OVER_REPAINTS.with_borrow_mut(|reports| reports.push(report));
+        let escaped = self.escapes.paints_into(window);
+        let failures = tools.check(crate::paint_tools::PaintCheck {
+            previous,
+            retained,
+            moved,
+            viewport,
+            region,
+            pixels_per_point: ctx.window_pixels_per_point(window),
+            escaped,
+            everything,
+        });
+        for failure in failures {
+            match failure {
+                crate::paint_tools::PaintFailure::EscapedUndamaged { needed } => panic!(
+                    "the painting of the escaped layer {window:?} changed with nothing damaged, so its host keeps showing the old one: {needed}",
+                ),
+                crate::paint_tools::PaintFailure::Outside { rect, why, node } => panic!(
+                    "the painting of {window:?} changed outside the damaged region: {rect:?} ({why}, {}) is not within {:?}{}",
+                    self.node_chain(node),
+                    region.rects(),
+                    match moved {
+                        Some(moved) => format!(" (with {moved:?} copied)"),
+                        None => String::new(),
+                    },
+                ),
             }
-        }
-        let scale = ctx.window_pixels_per_point(window);
-        for (rect, why) in changes.needed {
-            let rect = rect.intersect(viewport);
-            assert!(
-                verify::covered(rect, region, scale),
-                "the painting of {window:?} changed outside the damaged region: {rect:?} ({why:?}, {}) is not within {:?}{}",
-                self.node_chain(why.node()),
-                region.rects(),
-                match moved {
-                    Some(moved) => format!(" (with {moved:?} copied)"),
-                    None => String::new(),
-                },
-            );
         }
     }
 
@@ -2914,51 +2890,6 @@ impl Document {
     }
 }
 
-const OVER_REPAINT_FACTOR: f32 = 4.0;
-const OVER_REPAINT_SLACK: f32 = 64.0 * 64.0;
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct OverRepaint {
-    pub damaged: Vec<Rect>,
-    pub changed: Vec<Rect>,
-}
-
-thread_local! {
-    static OVER_REPAINTS: RefCell<Vec<OverRepaint>> = const { RefCell::new(Vec::new()) };
-    static DETECT_OVER_REPAINT: Cell<bool> =
-        Cell::new(std::env::var_os("BEUI_OVER_REPAINT").is_some());
-}
-
-/// On the painting thread (or `BEUI_OVER_REPAINT=1`): reports every frame whose
-/// damage is over four times the area of the shapes that changed, to stderr and
-/// `take_over_repaints`.
-pub fn detect_over_repaint(enabled: bool) {
-    DETECT_OVER_REPAINT.set(enabled);
-}
-
-fn detecting_over_repaint() -> bool {
-    DETECT_OVER_REPAINT.get()
-}
-
-pub fn take_over_repaints() -> Vec<OverRepaint> {
-    OVER_REPAINTS.with_borrow_mut(std::mem::take)
-}
-
-static VERIFY_PAINT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Paints every frame again from scratch and panics when the retained painting
-/// differs, or changed outside the damage (`paint/verify.rs`, matched node by node,
-/// whole pixels). Only windows still open are checked. Paints made while
-/// `Context::is_verifying_paint` is set are this check's; a test counting paints
-/// skips them. Always on in beui-core's tests; be-sdk-test turns it on.
-pub fn verify_paint(enabled: bool) {
-    VERIFY_PAINT.store(enabled, std::sync::atomic::Ordering::Relaxed);
-}
-
-fn verifying_paint() -> bool {
-    cfg!(test) || VERIFY_PAINT.load(std::sync::atomic::Ordering::Relaxed)
-}
-
 /// Panics when a frame's layout has not settled after eight layouts, instead of
 /// painting the last one and asking for another frame (debug builds log what kept
 /// changing). Always on in beui-core's tests; be-sdk-test turns it on. It holds for
@@ -3063,3 +2994,12 @@ impl crate::program::Program for Document {
 
 #[cfg(test)]
 mod tests;
+
+/// One window of a frame whose painting the installed paint tools check.
+struct Check {
+    window: WindowId,
+    viewport: Rect,
+    previous: Vec<(Rc<Display>, Vec2)>,
+    region: Region,
+    moved: Option<Moved>,
+}

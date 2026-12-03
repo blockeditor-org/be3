@@ -2625,6 +2625,7 @@ dependencies = [
  "be-wasm-schema",
  "beui",
  "beui-core",
+ "beui-devtools",
  "beui-host",
  "beui-paint-snapshot",
  "serde",
@@ -3981,6 +3982,7 @@ dependencies = [
  "be-tool-bench",
  "beui",
  "beui-core",
+ "beui-devtools",
  "beui-host",
  "beui-host-window",
  "beui-inspector",
@@ -3989,6 +3991,15 @@ dependencies = [
  "beui-runner",
  "beui-text-editor-core",
  "pollster",
+]
+
+[[package]]
+name = "beui-devtools"
+version = "0.1.0"
+dependencies = [
+ "be-lib-stable-hash",
+ "beui-core",
+ "beui-types",
 ]
 
 [[package]]
@@ -4076,6 +4087,7 @@ dependencies = [
  "be-tool-bench",
  "beui",
  "beui-core",
+ "beui-devtools",
  "beui-font-skrifa",
  "beui-inspector",
  "beui-keyboard",
@@ -4135,6 +4147,7 @@ dependencies = [
  "beui-components-styled",
  "beui-components-unstyled",
  "beui-core",
+ "beui-devtools",
  "beui-dock",
  "beui-dock-host",
  "beui-reactive",
@@ -4376,6 +4389,7 @@ dependencies = [
  "be-tool-bench",
  "beui-components-unstyled",
  "beui-core",
+ "beui-devtools",
  "beui-draw",
  "beui-font-skrifa",
  "beui-paint-raster",

@@ -1,25 +1,17 @@
 use be_lib_stable_hash::HashMap;
 use std::rc::Rc;
 
-use crate::context::Moved;
-use crate::damage::bounds;
-use crate::display::{Display, Group, Part};
-use crate::fade::Fade;
-use crate::painter::{Shape, placed_shape};
+use beui_core::context::Moved;
+use beui_core::damage::bounds;
+use beui_core::display::{Display, Group, Part};
+use beui_core::fade::Fade;
+use beui_core::paint;
+use beui_core::painter::{Shape, placed_shape};
 use beui_types::NodeId;
-use beui_types::WindowId;
 use beui_types::geometry::Region;
 use beui_types::{Pos2, Rect, Vec2};
 
 type Key = (NodeId, u32);
-
-pub struct Check {
-    pub window: WindowId,
-    pub viewport: Rect,
-    pub previous: Vec<(Rc<Display>, Vec2)>,
-    pub region: Region,
-    pub moved: Option<Moved>,
-}
 
 pub struct Seen {
     nodes: HashMap<Key, Node>,
@@ -94,7 +86,7 @@ impl Place {
             true => placed_shape(shape, self.at, clip),
             false => {
                 let mut scaled = shape.clone();
-                crate::context::scale_shape(&mut scaled, self.scale);
+                beui_core::context::scale_shape(&mut scaled, self.scale);
                 placed_shape(&scaled, self.at, clip)
             }
         }
@@ -180,7 +172,7 @@ impl Walk {
 
 fn opaque_cover(shape: &Shape, area: Rect) -> bool {
     matches!(shape, Shape::Rect { color, .. } if color.alpha() == u8::MAX)
-        && super::covers(shape, area)
+        && paint::covers(shape, area)
 }
 
 pub struct Changes {
@@ -270,7 +262,7 @@ impl Compare<'_> {
 
     fn outside(&self, rect: Rect) -> Vec<Rect> {
         match self.landed() {
-            Some((landed, _)) => super::uncovered(rect, landed),
+            Some((landed, _)) => paint::uncovered(rect, landed),
             None => vec![rect],
         }
     }
@@ -430,7 +422,7 @@ fn shape_changes(
     for index in 0..was.len().max(now.len()) {
         match (was.get(index), now.get(index)) {
             (Some((_, old)), Some((_, new))) if same(old, new) => {}
-            (Some((_, old)), Some((_, new))) => match super::redrawn_in_place(old, new) {
+            (Some((_, old)), Some((_, new))) => match paint::redrawn_in_place(old, new) {
                 Some(region) => changed.extend(region.rects().iter().copied()),
                 None => changed.extend(footprint(old).into_iter().chain(footprint(new))),
             },
@@ -442,7 +434,7 @@ fn shape_changes(
 }
 
 fn footprint(shape: &Shape) -> Vec<Rect> {
-    super::painted(shape, bounds(shape))
+    paint::painted(shape, bounds(shape))
 }
 
 /// Whether `old`, placed where the copy carried it, shows what `new` does within `landed`. Its
@@ -450,7 +442,7 @@ fn footprint(shape: &Shape) -> Vec<Rect> {
 /// in the last bits of an `f32` (607.52 − 98 is 509.52002 against 509.52): a copy carries the
 /// pixels exactly, so places within `PLACED` of each other are the same.
 fn moved_same(old: &Shape, new: &Shape, landed: Rect) -> bool {
-    let uniform = |shape: &Shape| super::covers(shape, landed);
+    let uniform = |shape: &Shape| paint::covers(shape, landed);
     let fill = |shape: &Shape| match shape {
         Shape::Rect { color, .. } => Some(*color),
         _ => None,
@@ -525,12 +517,12 @@ fn placement(shape: &Shape) -> (Vec<f32>, Shape) {
 
 fn unclipped(shape: &Shape) -> Shape {
     let mut shape = shape.clone();
-    *crate::context::shape_clip(&mut shape) = Rect::EVERYTHING;
+    *beui_core::context::shape_clip(&mut shape) = Rect::EVERYTHING;
     shape
 }
 
 fn clip_of(shape: &Shape) -> Rect {
-    *crate::context::shape_clip(&mut shape.clone())
+    *beui_core::context::shape_clip(&mut shape.clone())
 }
 
 fn increasing(order: &[usize]) -> Vec<bool> {
@@ -573,7 +565,7 @@ pub fn covered(rect: Rect, region: &Region, pixels_per_point: f32) -> bool {
         };
         left = left
             .into_iter()
-            .flat_map(|rect| super::uncovered(rect, damaged))
+            .flat_map(|rect| paint::uncovered(rect, damaged))
             .collect();
     }
     left.iter().all(|rect| !rect.is_positive())

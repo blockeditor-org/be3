@@ -102,6 +102,7 @@ crate needs an alias. From the bottom up:
 | `beui-dock`, `beui-dock-host`, `beui-dock-state` | docking: what an editor declares, what lays it out and draws it, the layout model |
 | `beui-keyboard` | the on-screen keyboard |
 | `beui-inspector` | the inspector, simulated screen reader, mouse and keyboard |
+| `beui-devtools` | tools that watch a document paint through beui-core's `paint_tools` hooks: `PaintVerifier`, which checks every frame's painting against painting from scratch, and `Flashes`, the inspector's change and damage flashes |
 | `beui-draw`, `beui-renderer-wgpu`, `beui-vello` | gpu drawings, the wgpu renderer, and each shape's one encoding into Vello, which the renderer and the rasterizer share |
 | `beui-runner` | the `Runner`, `Platform`, `PlatformServices`, `Layer` and `Renderer` contracts, `RunOptions`, the `BEUI_*` environment |
 | `beui-platform-*`, `beui-layer-*` | platforms (winit, android, web, drm, headless) and layers (space, xr, drive) |

@@ -16,10 +16,13 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
   motion, colours) and input state (focus, keyboard, modifiers) are their own structs.
   `Context` is the frame loop; windows, platform services and simulation are their own. Neither
   file is over about 1000 lines.
-- Development tools leave the core for a `beui-devtools` crate (or beui-inspector): screen, touch
-  and cursor simulation (`screen_simulation.rs`, `touch_cursor.rs`, `drawn_cursor.rs`), the
-  software keyboard host, `program/accessibility_dump.rs`, `paint/verify.rs`, damage flashes
-  (`flash.rs`, `fade.rs`) and inspector requests. About 2k lines.
+- Development tools leave the core for the `beui-devtools` crate, which the core reaches only
+  through hooks: the paint verifier (`paint/verify.rs`) and the inspector's change and damage
+  flashes (`flash.rs`), and later the accessibility dump (`program/accessibility_dump.rs`),
+  whose types `FrameOutput` carries today. What stays: `drawn_cursor.rs` and
+  `touch_cursor.rs` draw the cursor icons the DRM and web platforms show; `fade.rs` is
+  ordinary drawing; `ScreenSimulation` is state `Context` holds, set by the inspector; the
+  software keyboard host is already a trait.
 - beui-view holds bindings only: `actions.rs` (994 lines) moves to unstyled, `KeepAlive` to
   beui-tree (plans/beui_tree.md).
 - The windowing maths of virtual lists, in `beui-core/src/base/virtual_list.rs`,
@@ -53,3 +56,8 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 11. Done: what `Context` does with its windows' state (each window's requests, reports, the
     known windows, the shown ones, escaped layers' targets and dismissals) is `ContextWindows`'
     methods.
+12. Done: the paint verifier and the change and damage flashes are `beui-devtools`'
+    `PaintVerifier` and `Flashes`, reached through `beui_core::paint_tools`' hooks
+    (`install_paint_tools`, `Document::set_paint_flashes`).
+13. The accessibility dump leaves for `beui-devtools`: `FrameOutput` stops carrying `Rendered` and
+    `TestIds`.
