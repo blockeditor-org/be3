@@ -305,6 +305,8 @@ Landed on 2026-11-24:
 - `frame-profiler-nits`: the profiler shares a frame snapshot without copying it again and compares it by pointer, and a test keeps the chart palette apart for every eye.
 - `two-devices-presence`: two devices of one account each see the other's selection under the root; a screen reader hears an excerpt of others' long selections and nothing of a masked field's (#529).
 - `lost-blob-any-exit`: a lost blob restarts buck2's daemon whatever exit the failing command gives.
+- `open-push-clock`: Android push reads the frame clock for its times, and a pushed block's receive is documented.
+- `host-adapter-5b`: on the web, an instance's timers, network and files are served in its own worker.
 - `beui-core-contract-5`: the beui-view `Backend` trait also carries measuring and every node service, so it is the whole contract between the cores; document order sorts in linear time.
 - `file-tree-thumbnails-2`: the thumbnail block type, held by a block's `THUMBNAIL` metadata reference; it takes exactly its block's access, never moves off its block and takes no share link or ownership offer; search, block files, duplicates, snapshots and `be sync` leave it out.
 - `beui-tree-1`: the component crates drop `extern crate` aliases that `view!` and `#[component]` no longer need.
