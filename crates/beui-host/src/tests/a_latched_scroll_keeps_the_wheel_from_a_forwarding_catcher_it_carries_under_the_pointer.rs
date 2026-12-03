@@ -55,7 +55,11 @@ fn a_latched_scroll_keeps_the_wheel_from_a_forwarding_catcher_it_carries_under_t
         40.0,
         "the latched scroll takes the wheel over the catcher it carried under the pointer"
     );
-    assert_eq!(forwarded.get_untracked(), 0, "and the catcher is forwarded none of it");
+    assert_eq!(
+        forwarded.get_untracked(),
+        0,
+        "and the catcher is forwarded none of it"
+    );
 
     harness.advance(WHEEL_LATCH_TIMEOUT);
     harness.scroll_at(at, vec2(0.0, -20.0), Modifiers::NONE);

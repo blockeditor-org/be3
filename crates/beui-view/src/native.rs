@@ -93,9 +93,7 @@ impl crate::contract::Backend for Native {
         virtual_list::virtual_list(props)
     }
 
-    fn interactive(
-        props: crate::components::interactive::InteractiveProps,
-    ) -> beui_types::NodeId {
+    fn interactive(props: crate::components::interactive::InteractiveProps) -> beui_types::NodeId {
         interactive::interactive(props)
     }
 

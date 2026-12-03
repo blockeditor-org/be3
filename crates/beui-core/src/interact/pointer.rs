@@ -19,8 +19,8 @@ use beui_types::{Modifiers, Pen, PointerButton, TouchId};
 use beui_types::{Pos2, Rect, Vec2, vec2};
 
 use super::forward;
-use super::hit::{self, Hit, interactive};
 use super::grab;
+use super::hit::{self, Hit, interactive};
 use be_lib_input_router::Phase;
 
 #[derive(Default)]

@@ -1,6 +1,6 @@
 use super::*;
-use crate::styled::Scroll as StyledScroll;
 use crate::reactive::*;
+use crate::styled::Scroll as StyledScroll;
 
 #[test]
 fn a_wheel_over_a_scrolls_bar_scrolls_it() {

@@ -73,8 +73,8 @@ pub mod tree;
 pub mod treemap;
 pub mod typeahead;
 pub mod value_drag;
-mod wheel_latch;
 mod watched;
+mod wheel_latch;
 pub mod window;
 
 pub use accessibility::labelled_node;
