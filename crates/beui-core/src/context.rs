@@ -49,9 +49,7 @@ struct Inner {
     touchscreen: Cell<bool>,
     preferences: Cell<PreferenceLayers>,
     keyboard: RefCell<crate::software_keyboard::KeyboardState>,
-    pixels_per_point: Cell<f32>,
-    native_pixels_per_point: Cell<f32>,
-    zoom: Cell<f32>,
+    scale: crate::scale::Scale,
     repaint: Cell<bool>,
     repaint_after: Cell<Duration>,
     animating: Cell<bool>,
@@ -109,9 +107,7 @@ impl Context {
                 touchscreen: Cell::new(false),
                 preferences: Cell::new(PreferenceLayers::default()),
                 keyboard: RefCell::new(Default::default()),
-                pixels_per_point: Cell::new(1.0),
-                native_pixels_per_point: Cell::new(1.0),
-                zoom: Cell::new(1.0),
+                scale: Default::default(),
                 repaint: Cell::new(false),
                 repaint_after: Cell::new(Duration::MAX),
                 animating: Cell::new(false),
@@ -1032,11 +1028,11 @@ impl Context {
         self.inner
             .windows
             .known_pixels_per_point(window)
-            .unwrap_or_else(|| self.inner.pixels_per_point.get())
+            .unwrap_or_else(|| self.inner.scale.applied())
     }
 
     pub fn window_painter(&self, window: WindowId) -> Painter {
-        let raster = self.window_pixels_per_point(window) / self.inner.pixels_per_point.get();
+        let raster = self.window_pixels_per_point(window) / self.inner.scale.applied();
         let painter = self.painter();
         match raster == 1.0 {
             true => painter,
@@ -1494,7 +1490,7 @@ impl Context {
     }
 
     pub fn pixels_per_point(&self) -> f32 {
-        self.inner.pixels_per_point.get()
+        self.inner.scale.applied()
     }
 
     pub fn set_long_press_delay(&self, delay: Duration) {
@@ -1502,12 +1498,12 @@ impl Context {
     }
 
     pub fn set_pixels_per_point(&self, pixels_per_point: f32) {
-        self.inner.native_pixels_per_point.set(pixels_per_point);
+        self.inner.scale.set_native(pixels_per_point);
         self.apply_pixels_per_point();
     }
 
     pub fn native_pixels_per_point(&self) -> f32 {
-        self.inner.native_pixels_per_point.get()
+        self.inner.scale.native()
     }
 
     pub fn simulated_pixels_per_point(&self) -> Option<f32> {
@@ -1549,12 +1545,11 @@ impl Context {
     }
 
     pub fn zoom_factor(&self) -> f32 {
-        self.inner.zoom.get()
+        self.inner.scale.zoom()
     }
 
     pub fn set_zoom_factor(&self, zoom: f32) {
-        if zoom.is_finite() && zoom > 0.0 && zoom != self.inner.zoom.get() {
-            self.inner.zoom.set(zoom);
+        if self.inner.scale.set_zoom(zoom) {
             self.request_repaint();
         }
     }
@@ -1562,10 +1557,7 @@ impl Context {
     fn apply_pixels_per_point(&self) {
         let window = self.inner.input.borrow().pointer.window;
         let before = self.window_pixels_per_point(window);
-        let pixels_per_point = self
-            .simulated_pixels_per_point()
-            .unwrap_or_else(|| self.native_pixels_per_point() * self.zoom_factor());
-        self.inner.pixels_per_point.set(pixels_per_point);
+        self.inner.scale.apply(self.simulated_pixels_per_point());
         let after = self.window_pixels_per_point(window);
         if before != after {
             let rescaled = self.inner.input.borrow().scaled(before / after);
@@ -1589,8 +1581,7 @@ impl Context {
         if scale == 1.0 {
             return content();
         }
-        let pixels_per_point = self.inner.pixels_per_point.get();
-        self.inner.pixels_per_point.set(pixels_per_point * scale);
+        let pixels_per_point = self.inner.scale.scale_by(scale);
         let input = self
             .inner
             .input
@@ -1612,7 +1603,7 @@ impl Context {
             });
         }
         self.inner.input.replace(input);
-        self.inner.pixels_per_point.set(pixels_per_point);
+        self.inner.scale.restore(pixels_per_point);
         self.inner.paint.group_since(
             mark.layers,
             Group::Transform {
