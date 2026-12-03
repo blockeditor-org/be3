@@ -358,21 +358,25 @@ reporting a failure. be-host's runtimes do it themselves (be-host-runtime's
 `Outside`). The block stack's instance does none of it itself
 (be-host-blocks' `InstanceHost`): a failure it reports is among its notices,
 which its root shows, and a paste its root reads for the editor's view as it
-does any. The rest goes to its root (`instance_services::Services`,
-`be3:stack`'s `service-requests`), each naming the root's instance its editor
-runs in, which the root does with its own host (be-sdk-root's
-`stack::relay_services`): a link opened as an app's (`host.open-page`), what it
-copied put on the clipboard once its editor rendered every representation it
-offered (`host.copy`), and a file picked or saved (`host.pick-file`,
-`host.save-file`), whose answer the root hands back (`answer-service`). The
-host works out the app a dialog is for from the instance, as it does a
-published call's (`FileAsk::app`), and refuses one for an instance it runs no
-app in; the platforms' dialogs take no title from it yet, and an answer reaches
-only the root it was asked for (be-host's `root::file_dialogs`). Nothing an
-editor asks piles up: a second pick or save of an editor is refused as it asks
-while one waits (`ONE_AT_A_TIME`), a link or a copy takes the place of its last
-not yet taken, and at most `MAX_SERVICE_REQUESTS` wait in the instance and in
-what it hands the root, the oldest going first, a dialog among them refused. An
+does any. The rest it asks its root, which serves it the platform's services on
+the instance's own channel (`be3:stack`'s `services`, be-sdk-root's
+`Stack::serve`), a call each, answered when done and to that call alone, each
+naming the root's instance its editor runs in: a link opened as an app's
+(`host.open-page`), what it copied put on the clipboard once its editor
+rendered every representation it offered (`host.copy`), and a file picked or
+saved (`host.pick-file`, `host.save-file`). The instance asks it for what an
+editor asks directly and for what it needs behind another of its calls (an
+export saved, an import picked), each step (`StackEditors::ask_platform`, from
+`instance_services::Services`). The host works out the app a dialog is for from
+the instance, as it does a published call's (`FileAsk::app`), and refuses one
+for an instance it runs no app in; the platforms' dialogs take no title from it
+yet, and an answer reaches only the root it was asked for (be-host's
+`root::file_dialogs`). Nothing an editor asks piles up: a second pick or save
+of an editor is refused as it asks while one waits (`ONE_AT_A_TIME`), a link or
+a copy takes the place of its last not yet asked, at most
+`MAX_SERVICE_REQUESTS` calls wait on each side (past it the instance's asks
+wait in its queue, the oldest dropped, a dialog among them refused, and the root
+refuses a call), and a root that stops takes its instance's calls with it. An
 editor that closes has what it asked answered as cancelled.
 
 ## Offered and permitted

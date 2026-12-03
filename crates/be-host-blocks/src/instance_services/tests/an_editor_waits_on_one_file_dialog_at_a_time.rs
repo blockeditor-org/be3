@@ -30,7 +30,7 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
         Box::new(move |save| saving.lock().unwrap().push(save)),
     );
 
-    let asked = services.take();
+    let asked = services.take(usize::MAX);
     let kinds: Vec<_> = asked
         .iter()
         .map(|(_, editor, asked)| match asked {
@@ -71,7 +71,7 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
     assert_eq!(heard.borrow().last(), Some(&format!("first {answer:?}")));
     services.pick(one, FileFilter::default(), hear("next"));
     assert_eq!(
-        services.take().len(),
+        services.take(usize::MAX).len(),
         1,
         "once answered, the editor may pick again"
     );

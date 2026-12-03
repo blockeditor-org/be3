@@ -19,10 +19,13 @@ and every other frame goes to the spawner, which steps it (plans/host_as_platfor
   `extension(name)` grant as it spawns an app whose manifest names that extension. The host
   checks the manifest itself, and its interface answers the app's calls and watches directly.
   The root and the block stack's instance are not in the data path.
-- **A guest-served grant** is an interface its spawner installs on a child's channel that it
-  forwards, claiming those methods before the rest goes on. The root serves copy, open-link and
-  the file dialogs to its apps this way. It uses the same router (`ours`, `unparented`,
-  `Interface`) as the host, in a crate a guest links.
+- **A guest-served grant** is an interface the spawner answers itself on its child's channel.
+  The root serves the block stack's instance the platform's services this way (`be3:stack`'s
+  `services`: the file dialogs, a link opened, a copy), which the instance asks for its editors,
+  directly or behind another call of theirs. Claiming an app's own direct calls from the frames
+  the root forwards was set aside: the instance needs the platform behind its own calls too (an
+  export saved, an import picked, a copy only it can have rendered), so that claim would leave a
+  second path beside this one. It returns with the editor as a grant, below.
 - **Identity is the channel.** A grant is installed on one child's channel, so its server knows
   the caller, and the editor by the call's parent op, without the child vouching for anything.
   Whatever the stack says of an editor (that it is the shell) is still its word, checked against

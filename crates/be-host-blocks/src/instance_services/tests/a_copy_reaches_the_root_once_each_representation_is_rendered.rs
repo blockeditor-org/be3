@@ -43,11 +43,11 @@ fn a_copy_reaches_the_root_once_each_representation_is_rendered() {
 
     services.copying(editor, offered.items, [(10, 1), (11, 2)]);
     services.rendered(editor, 10, Some(body(b"<b>html</b>")));
-    assert!(services.take().is_empty(), "the png is not rendered yet");
+    assert!(services.take(usize::MAX).is_empty(), "the png is not rendered yet");
     services.rendered(EditorInstanceId(4), 11, Some(body(b"not this editor's")));
-    assert!(services.take().is_empty());
+    assert!(services.take(usize::MAX).is_empty());
     services.rendered(editor, 11, None);
-    let asked = services.take();
+    let asked = services.take(usize::MAX);
     let [(_, copied_by, Asked::Copy(items))] = asked.as_slice() else {
         panic!("one copy, got {asked:?}");
     };
@@ -65,7 +65,7 @@ fn a_copy_reaches_the_root_once_each_representation_is_rendered() {
     );
 
     services.copying(editor, offer(3).items, []);
-    let asked = services.take();
+    let asked = services.take(usize::MAX);
     assert!(
         matches!(asked.as_slice(), [(_, _, Asked::Copy(items))] if items.len() == 1),
         "with nothing to render it goes at once, its rendered representations only"

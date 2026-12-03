@@ -31,7 +31,7 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
             .iter()
             .all(|picked| *picked == Err(ONE_AT_A_TIME.to_owned()))
     );
-    let asked = services.take();
+    let asked = services.take(usize::MAX);
     assert_eq!(asked.len(), 2, "its last link and its one pick");
     assert!(matches!(&asked[0].2, Asked::OpenLink(url) if url.ends_with("/9999")));
 
@@ -43,7 +43,7 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
     for editor in 0..(MAX_SERVICE_REQUESTS as u64) {
         services.open_link(EditorInstanceId(1_000 + editor), "https://example.com");
     }
-    let asked = services.take();
+    let asked = services.take(usize::MAX);
     assert_eq!(asked.len(), MAX_SERVICE_REQUESTS);
     assert!(
         asked
@@ -69,7 +69,7 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
         "cancelled before the root took it"
     );
     services.pick(closing, FileFilter::default(), hear());
-    assert_eq!(services.take().len(), 1);
+    assert_eq!(services.take(usize::MAX).len(), 1);
     services.closed(closing);
     assert_eq!(*heard.borrow(), [Ok(None), Ok(None)], "and after");
 }

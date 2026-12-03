@@ -74,6 +74,8 @@ pub struct StackEditors {
     /// What its editors watch and call of the published interfaces the stack publishes itself
     /// (an account's storage), which the stack reads as be-host reads its own editors'.
     served_watching: crate::forwarded::ServedWatching,
+    /// How many of its `services` calls of its root wait for their answer.
+    asking: Rc<std::cell::Cell<usize>>,
     /// The transfers of blocks between containers its editors asked for, under way.
     transfers: crate::transfers::Transfers,
     /// The types its editors' transfers named their blocks by, before the stack lists them.
@@ -289,6 +291,53 @@ impl StackEditors {
                     showing,
                 },
             );
+        }
+    }
+
+    /// Asks its root (`be3:stack`'s `services`) for what its editors asked of the platform since,
+    /// each a call of its own answered when done: a pick or save answers the editor that asked
+    /// (`Services::answer`), or that it failed. One whose editor the root no longer shows is
+    /// answered as closed. At most `MAX_SERVICE_REQUESTS` calls wait at once; what is asked past
+    /// that waits in the editors' queue (`Services::take`), bounded there.
+    fn ask_platform(&mut self) {
+        use crate::instance_services::Asked;
+        use be_wasm_stack_api::services::guest as services;
+        let free = be_wasm_stack_api::MAX_SERVICE_REQUESTS.saturating_sub(self.asking.get());
+        for (id, editor, asked) in self.services.take(free) {
+            let Some(instance) = self.instance_of(editor) else {
+                self.services.closed(editor);
+                continue;
+            };
+            let (asking, answered) = (Rc::clone(&self.asking), self.services.clone());
+            asking.set(asking.get() + 1);
+            be_wasm_ops::guest::spawn(async move {
+                let answer = match asked {
+                    Asked::PickFile(filter) => {
+                        Some(services::pick_file(instance, be_sdk_api::ops::encode(&filter)).await)
+                    }
+                    Asked::SaveFile(file) => {
+                        Some(services::save_file(instance, be_sdk_api::ops::encode(&file)).await)
+                    }
+                    Asked::OpenLink(url) => {
+                        let _ = services::open_link(instance, url).await;
+                        None
+                    }
+                    Asked::Copy(items) => {
+                        let items = items.iter().map(be_sdk_api::ops::encode).collect();
+                        let _ = services::copy(instance, items).await;
+                        None
+                    }
+                };
+                asking.set(asking.get() - 1);
+                match answer {
+                    Some(Ok(answer)) => {
+                        answered.answer(id, &answer);
+                    }
+                    Some(Err(error)) => answered.fail(id, &format!("the root answered {error:?}")),
+                    None => {}
+                }
+                be_host_base::host::wake();
+            });
         }
     }
 
@@ -549,37 +598,6 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.headless.failed(key);
     }
 
-    fn take_service_requests(&mut self) -> Vec<be_wasm_stack_api::ServiceRequest> {
-        use crate::instance_services::Asked;
-        use be_wasm_stack_api::ServiceAsk;
-        let mut requests = Vec::new();
-        for (id, editor, asked) in self.services.take() {
-            // One whose editor the root no longer shows is answered as closed.
-            let Some(instance) = self.instance_of(editor) else {
-                self.services.closed(editor);
-                continue;
-            };
-            let ask = match asked {
-                Asked::PickFile(filter) => ServiceAsk::PickFile(be_sdk_api::ops::encode(&filter)),
-                Asked::SaveFile(file) => ServiceAsk::SaveFile(be_sdk_api::ops::encode(&file)),
-                Asked::OpenLink(url) => ServiceAsk::OpenLink(url),
-                Asked::Copy(items) => {
-                    ServiceAsk::Copy(items.iter().map(be_sdk_api::ops::encode).collect())
-                }
-            };
-            requests.push(be_wasm_stack_api::ServiceRequest { id, instance, ask });
-        }
-        requests
-    }
-
-    fn answer_service(&mut self, id: u64, answer: &[u8]) {
-        self.services.answer(id, answer);
-    }
-
-    fn refuse_service(&mut self, id: u64) {
-        self.services.refuse(id);
-    }
-
     fn kept_hosting(&self) -> Vec<be_wasm_stack_api::HostedBlock> {
         let mut kept: Vec<be_wasm_stack_api::HostedBlock> = self
             .hosts
@@ -713,6 +731,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.act_on_raised(showing);
         self.transfer(showing, |transfers, host| transfers.step(host));
         self.served_watching.gather(self.served.iter_mut());
+        self.ask_platform();
         self.render_copy();
         self.step_hosts();
         self.step_artifacts();
