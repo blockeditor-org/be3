@@ -137,7 +137,11 @@ fn an_exporter_is_handed_what_its_session_asks_and_goes_with_it() {
         .expect("its session")
         .regenerate(b"");
     instance.serve();
-    assert_eq!(instance.headless.listed().len(), 1, "its exporter is wanted");
+    assert_eq!(
+        instance.headless.listed().len(),
+        1,
+        "its exporter is wanted"
+    );
     instance.open(7);
     let _ = instance.sent();
     instance.serve();
@@ -162,7 +166,9 @@ fn an_exporter_is_handed_what_its_session_asks_and_goes_with_it() {
     assert!(instance.running(8));
     instance.artifacts.unlink(unlinked);
     be_host_stack::wait_until("it is unlinked", |_| {
-        crate::artifacts::artifact_of(unlinked).is_none().then_some(())
+        crate::artifacts::artifact_of(unlinked)
+            .is_none()
+            .then_some(())
     });
     let polled = instance.artifacts.poll(
         &ArtifactCx {
@@ -173,6 +179,9 @@ fn an_exporter_is_handed_what_its_session_asks_and_goes_with_it() {
     );
     assert_eq!(polled.unlinked, [unlinked]);
     instance.serve();
-    assert!(instance.headless.listed().is_empty(), "its artifact was unlinked");
+    assert!(
+        instance.headless.listed().is_empty(),
+        "its artifact was unlinked"
+    );
     assert!(!instance.running(8), "closed where it ran");
 }

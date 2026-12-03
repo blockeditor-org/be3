@@ -140,7 +140,11 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
     );
     at(&mut session, b"square");
     at(&mut session, b"square");
-    assert_eq!(session.take_asked(), [], "nor are settings that did not change");
+    assert_eq!(
+        session.take_asked(),
+        [],
+        "nor are settings that did not change"
+    );
     session.heard(Ok(()));
     let _ = session.take_outcome();
 

@@ -1992,12 +1992,13 @@ pub fn lifecycle(change: be_wasm_stack_api::Lifecycle) {
 /// How often the stack heard each change of the app's (`lifecycle`): gone to the background,
 /// back in the foreground, a hurried frame.
 pub fn lifecycle_heard() -> [u64; 3] {
-    LIFECYCLE_HEARD.each_ref().map(|heard| heard.load(std::sync::atomic::Ordering::Relaxed))
+    LIFECYCLE_HEARD
+        .each_ref()
+        .map(|heard| heard.load(std::sync::atomic::Ordering::Relaxed))
 }
 
-static LIFECYCLE_HEARD: [std::sync::atomic::AtomicU64; 3] = [const {
-    std::sync::atomic::AtomicU64::new(0)
-}; 3];
+static LIFECYCLE_HEARD: [std::sync::atomic::AtomicU64; 3] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
 /// Flushes without waiting, and deliberately keeps the flush's late settle (unlike
 /// `seal_owed`): edits made before the app is really suspended are sealed with it too.

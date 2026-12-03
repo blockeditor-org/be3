@@ -244,6 +244,11 @@ struct Leaving
   4 busy
   5 refused
 
+enum Lifecycle
+  1 Background
+  2 Foreground
+  3 Hurried
+
 enum MemberRole
   1 Administrator
   2 Editor
@@ -554,6 +559,9 @@ struct StackKeepThumbnailArgs
 struct StackLetGoArgs
   1 instance
 
+struct StackLifecycleArgs
+  1 change
+
 struct StackMakeSecretArgs
   1 command
 
@@ -706,3 +714,4 @@ interface stack
   35 headless
   36 open_headless
   37 headless_failed
+  38 lifecycle

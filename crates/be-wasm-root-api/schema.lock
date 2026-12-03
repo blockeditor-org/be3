@@ -167,6 +167,8 @@ struct HostKeepThumbnailArgs
   8 source
   9 image
 
+struct HostLifecycleArgs
+
 struct HostLockArgs
   1 seen
 
@@ -411,6 +413,7 @@ interface host
   45 program_editors
   46 offer_thumbnail
   47 keep_picture
+  48 lifecycle
 
 interface input
   1 deliver
