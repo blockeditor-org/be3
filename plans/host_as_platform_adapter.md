@@ -3794,8 +3794,10 @@ Each step lands on its own.
            the root: `be3:root`'s `published` (the host's offer and values) to `be3:stack`'s
            `publish`, and `published-calls` and `published-watching` back to `call-published`
            and `published-watching` (be-sdk-root's `stack::relay_published`). A relayed call
-           names its app and whether its editor is the shell, and the host admits it as that
-           app's own editor's (`published::admits`). The stack's own watches
+           names the root's instance its editor runs in, from which the host works out its app
+           (refusing an instance it runs none in), and whether its editor is the shell, which
+           the trusted stack vouches for; the host admits it as that app's own editor's
+           (`published::admit_relayed`). The stack's own watches
            (`published::STACK_OWNED`, published only through `publish_stack`) are not relayed.
          - 5g4h2: the platform services an editor asks of its host (`ServingHost`: picking and
            saving files, opening links, the clipboard, reporting a failure), which the

@@ -325,10 +325,17 @@ carries the published interfaces across (be-sdk-root's
 `published`) to the instance (`be3:stack`'s `publish`, which offers its editors
 what the host offers, `published::serve_offer`), and its editors' calls and
 open watches (`published-calls`, `published-watching`) back to the host
-(`call-published`, `published-watching`). A relayed call names its app and
-whether its editor is the shell, and the host admits it as it would that app's
-own editor's (`published::admits`: the extension granted, the interface
-offered, the shell's calls the shell's) before the platform takes it. The
+(`call-published`, `published-watching`). A relayed call names the root's
+instance its editor runs in and whether its editor is the shell. The host works
+out the app itself, from the instance it spawned (`Root::app_of`), refusing one
+it runs no app in, and admits the call as it would that app's own editor's
+(`published::admit_relayed`, `admits`: the extension granted, the interface
+offered, the shell's calls the shell's) before the platform takes it. Which
+editor is the shell only the stack knows, so that it vouches for, trusted as
+the root is (both are the host's own: the root holds the clipboard and the lock
+screen's password). The same rule holds for every request an editor of the
+instance makes of the host through the root: the root's instance names the
+app, never the stack or the root. The
 watches the stack publishes itself (`published::STACK_OWNED`: contacts, role,
 link base, storage, mutes, which it publishes only through
 `published::publish_stack`) are not relayed: the instance publishes its own.

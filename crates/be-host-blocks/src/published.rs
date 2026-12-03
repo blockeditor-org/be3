@@ -134,6 +134,29 @@ pub fn take_relayed(values: be_wasm_stack_api::PublishedValues) {
     }
 }
 
+/// The calls the block stack's instance's editors made (`be3:root`'s `call-published`) that the
+/// platform may take, as `Started`: each from an editor of the app the host runs in the root's
+/// instance it names (`app_of`, which the host knows, having spawned it; a call naming an
+/// instance it does not run, or no longer, is refused), and admitted as that app's own editor's
+/// would be (`admits`). Only whether it is the shell's is the stack's word.
+pub fn admit_relayed(
+    calls: Vec<be_wasm_stack_api::PublishedCall>,
+    app_of: impl Fn(u64) -> Option<String>,
+    manifests: &[std::sync::Arc<AppManifest>],
+) -> Vec<Started> {
+    calls
+        .into_iter()
+        .filter_map(|call| {
+            let app = app_of(call.instance)?;
+            let manifest = manifests
+                .iter()
+                .find(|manifest| manifest.identity.id == app)?;
+            let started = Started::new(0, None, call.method, call.args);
+            admits(manifest, call.shell, &started).then_some(started)
+        })
+        .collect()
+}
+
 /// Whether an editor of `app` may make the published call `started` on this host, the session's
 /// shell or not, as a local editor of it may: the app's manifest grants the interface's
 /// extension (`Wire`'s refusal), the host offers the interface (`offered`), and only the shell

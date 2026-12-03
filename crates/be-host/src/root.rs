@@ -383,16 +383,12 @@ impl RootShell {
         let calls = root.take_published_calls();
         if !calls.is_empty() {
             let apps = be_host_stack::discovery::apps();
-            let admitted = calls.into_iter().filter_map(|call| {
-                let started = be_sdk_api::ops::Started::new(0, None, call.method, call.args);
-                let manifest = apps
-                    .manifests()
-                    .iter()
-                    .find(|manifest| manifest.identity.id == call.app)?;
-                be_host_blocks::published::admits(manifest, call.shell, &started)
-                    .then_some(started)
-            });
-            relay_calls(Relayed::Instance, admitted.collect::<Vec<_>>());
+            let admitted = be_host_blocks::published::admit_relayed(
+                calls,
+                |instance| root.app_of(instance),
+                apps.manifests(),
+            );
+            relay_calls(Relayed::Instance, admitted);
         }
         if let Some(watching) = root.take_published_watching() {
             relay_watching(
