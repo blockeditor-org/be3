@@ -465,6 +465,7 @@ impl Running {
         } = engine::isolate();
         let made = {
             let mut locker = isolate.lock();
+            engine::limit_stack(&locker);
             v8::scope!(let scope, &mut *locker);
             let local = v8::Local::new(scope, &context);
             let scope = &mut v8::ContextScope::new(scope, local);
@@ -651,6 +652,7 @@ impl Running {
         run: impl FnOnce(&mut v8::PinScope<'_, '_>, v8::Local<v8::Object>) -> R,
     ) -> R {
         let mut locker = self.isolate.lock();
+        engine::limit_stack(&locker);
         v8::scope!(let scope, &mut *locker);
         let context = v8::Local::new(scope, &*self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
@@ -664,6 +666,7 @@ impl Running {
     pub(crate) fn call(&mut self, name: &str) -> (Result<Option<i32>, String>, usize) {
         let state = self.state.as_ptr();
         let mut locker = self.isolate.lock();
+        engine::limit_stack(&locker);
         v8::scope!(let scope, &mut *locker);
         let context = v8::Local::new(scope, &*self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
