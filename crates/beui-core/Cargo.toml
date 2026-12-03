@@ -11,7 +11,6 @@ accesskit = "0.24.1"
 beui-tree = { path = "../beui-tree" }
 foldhash = "0.2"
 be-lib-geometry = { path = "../be-lib-geometry" }
-be-lib-graphemes = { path = "../be-lib-graphemes" }
 kurbo = "0.13"
 beui-paint-format = { path = "../beui-paint-format" }
 raw-window-handle = { version = "0.6", features = ["alloc"] }

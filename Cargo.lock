@@ -3938,7 +3938,6 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-geometry",
- "be-lib-graphemes",
  "be-lib-input-router",
  "be-lib-stable-hash",
  "be-lib-ui-types",
