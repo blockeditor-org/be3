@@ -474,6 +474,14 @@ impl Reach {
         }
     }
 
+    /// The blocks quick open offers for `text`, once the stack's search index answered it.
+    pub fn find_blocks(&self, text: String) -> Answer<Vec<be_wasm_stack_api::OpenableBlock>> {
+        match self {
+            Self::Host => hosted(host::find_blocks(text)),
+            Self::Instance(stack) => stack.ask(|connection| stack::find_blocks(connection, text)),
+        }
+    }
+
     /// The names of `blocks`, in their order, as the stack's graph holds them.
     pub fn block_names(
         &self,

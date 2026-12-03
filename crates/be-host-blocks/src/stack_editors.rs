@@ -33,6 +33,9 @@ pub struct StackEditors {
     last_editor: u64,
     /// What the editors answered the frames the root forwarded, for the next step to hand on.
     relayed: Vec<RelayedFrames>,
+    /// What quick open was asked to find since the last step (`find_blocks`) that the search
+    /// index has not answered yet, which the step wants searched.
+    searching: Vec<String>,
     /// The catalog of the apps staged as last read, with the apps it was read from: read again
     /// only once they are others (`block_types`).
     catalog: Option<(
@@ -220,7 +223,47 @@ impl be_host_stack::instance::Editors for StackEditors {
         catalog
     }
 
+    fn find_blocks(&mut self, text: &str) -> Option<Vec<be_wasm_stack_api::OpenableBlock>> {
+        if !crate::quick_open::ready(text) {
+            self.searching.push(text.to_owned());
+            return None;
+        }
+        let types =
+            be_host_stack::discovery::block_types(be_host_stack::discovery::apps().manifests());
+        let type_name = |block_type: Uuid| {
+            types
+                .get(&block_type)
+                .map(|descriptor| descriptor.display_name.clone())
+        };
+        // The blocks the root shows in an editor, which it lists first.
+        let open: Vec<Uuid> = self.opened.values().copied().collect();
+        let blocks = crate::quick_open::graph_blocks(&open, type_name);
+        let found = crate::quick_open::quick_open(&blocks, text, type_name);
+        Some(
+            found
+                .into_iter()
+                .map(|block| be_wasm_stack_api::OpenableBlock {
+                    block: block.id.into_bytes(),
+                    block_type: block.block_type.into_bytes(),
+                    name: block.name,
+                    detail: block.detail,
+                    at: block
+                        .at
+                        .as_ref()
+                        .map(be_sdk_api::ops::encode)
+                        .unwrap_or_default(),
+                })
+                .collect(),
+        )
+    }
+
     fn step(&mut self) -> Vec<RelayedFrames> {
+        // What quick open waits on the search index for, asked again each step until answered.
+        let searching: Vec<be_host_stack::SearchAsk> = std::mem::take(&mut self.searching)
+            .iter()
+            .filter_map(|text| crate::quick_open::search_ask(text))
+            .collect();
+        be_host_stack::want_searches(be_host_stack::Owner::Root, searching);
         // The stack lists what was asked after and every block an editor it opened shows, as
         // it lists the blocks be-host's own editors show.
         let mut wanted: Vec<Uuid> = std::mem::take(&mut self.asked)

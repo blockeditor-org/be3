@@ -247,6 +247,13 @@ struct Notice
   4 report
   5 link
 
+struct OpenableBlock
+  1 block
+  2 block_type
+  3 name
+  4 detail
+  5 at
+
 struct OpenedEditor
   1 editor
   2 frames
@@ -484,6 +491,9 @@ struct StackDockArgs
 struct StackEditorOfArgs
   1 shown
 
+struct StackFindBlocksArgs
+  1 text
+
 struct StackForwardArgs
   1 instance
   2 frames
@@ -624,3 +634,4 @@ interface stack
   28 write_settings
   29 block_names
   30 block_types
+  31 find_blocks

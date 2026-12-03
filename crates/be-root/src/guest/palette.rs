@@ -519,7 +519,7 @@ impl Root {
             blocks.found.borrow_mut().take();
             let stop = Rc::new(Stop::default());
             blocks.finding = Some(Rc::clone(&stop));
-            let finding = host::find_blocks(typed);
+            let finding = be_sdk_root::stack::reach().find_blocks(typed);
             let found = Rc::clone(&blocks.found);
             let waker = self.waker.clone();
             be_wasm_ops::guest::spawn(async move {

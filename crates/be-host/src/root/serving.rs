@@ -593,12 +593,12 @@ pub(super) fn quick_open(core: &crate::HostCore, root: &mut Root, editors: &mut 
     let wanted: Vec<be_host_stack::SearchAsk> = editors
         .finds
         .iter()
-        .filter_map(|(_, text)| crate::compositor::search_ask(text))
+        .filter_map(|(_, text)| be_host_blocks::quick_open::search_ask(text))
         .collect();
     be_host_stack::want_searches(be_host_stack::Owner::Root, wanted);
     let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut editors.finds)
         .into_iter()
-        .partition(|(_, text)| crate::compositor::quick_open_ready(text));
+        .partition(|(_, text)| be_host_blocks::quick_open::ready(text));
     editors.finds = waiting;
     if !ready.is_empty() {
         // The blocks the root shows in an editor, which it lists first; read once for them all.

@@ -705,6 +705,22 @@ pub mod types {
         pub name: String,
     }
 
+    /// A block quick open offers, as a host's quick open offers it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct OpenableBlock {
+        pub block: BlockId,
+        pub block_type: BlockTypeId,
+        pub name: String,
+        /// What its row says under the name: where the block is (the name
+        /// of the block holding it), or a search hit's text.
+        pub detail: String,
+        /// Where in the block a search hit is (be-sdk-api's
+        /// `SearchLocation`, in be-wasm-ops' encoding), which opening it
+        /// shows; empty for none.
+        pub at: Vec<u8>,
+    }
+
     /// A secret the host hands the person once, as the answer to the command
     /// that made it, never in `core-view`: the root holds it only while it
     /// shows it.
@@ -1225,6 +1241,7 @@ pub mod stack {
     use super::types::CoreView;
     use super::types::EditorApp;
     use super::types::HeldLayers;
+    use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::PushEndpoint;
     use super::types::RelayedFrames;
@@ -1349,6 +1366,10 @@ pub mod stack {
         /// The catalog of the apps staged on this device, once it differs from the generation
         /// `seen`: at once for any other generation, such as 0.
         async fn block_types(seen: u64) -> BlockCatalog;
+        /// The blocks quick open offers for `text`: those the graph holds whose names match it,
+        /// those open in an editor first, then the search index's hits in content, once the
+        /// index answered; every block it holds, by name, for no text.
+        async fn find_blocks(text: String) -> Vec<OpenableBlock>;
         /// Holds the blocks of each layer of `kind`, which the host names until the stack keeps
         /// the sessions and profiles that name them (plans/host_as_platform_adapter.md, 5g): read
         /// as they change, and the writes on their way to a layer whose block changed let go of.
@@ -1462,11 +1483,11 @@ pub use types::{
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, FoundApp, HeldLayers, Invitation, InvitationRow, InvitationState,
     InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
-    Notice, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, PushEndpoint,
-    PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState,
-    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks,
-    SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown,
-    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, SigningIn,
-    SyncState, UnlockArea, UnsentEdit, ViewSize,
+    Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
+    OrganizationsListed, PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow,
+    PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
+    SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
+    SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
+    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification,
+    ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit, ViewSize,
 };

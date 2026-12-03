@@ -45,18 +45,7 @@ enum Run {
     },
 }
 
-/// A block quick open offers.
-#[derive(Clone, PartialEq)]
-pub(crate) struct OpenableBlock {
-    pub(crate) id: Uuid,
-    pub(crate) block_type: Uuid,
-    pub(crate) name: String,
-    /// What the row says under the name: where the block is (the name of the block holding
-    /// it), or a search hit's matched text.
-    pub(crate) detail: String,
-    /// Where in the block its search hit is, which opening it shows.
-    pub(crate) at: Option<be_sdk_api::SearchLocation>,
-}
+pub(crate) use be_host_blocks::quick_open::OpenableBlock;
 
 /// Where quick open's rows come from. Handed what is typed into quick open and which opening of it
 /// this is (0 while the palette lists actions, when a source lists nothing and lets go of what it
@@ -255,77 +244,33 @@ fn found_blocks(typed: Memo<String>, opened: Memo<u64>) -> Memo<Vec<OpenableBloc
         searched.track();
         let blocks = named.get();
         match asked.with(|asked| asked.as_ref().and_then(be_host_stack::searched)) {
-            Some(found) => with_hits(blocks, found.hits),
+            Some(found) => be_host_blocks::quick_open::with_hits(blocks, found.hits, type_name),
             None => blocks,
         }
     })
 }
 
-/// `blocks`, then the search index's `hits` that are not among them, in the index's order, each
-/// named after its block (else its type) with the text around its match as its detail.
-fn with_hits(
-    mut blocks: Vec<OpenableBlock>,
-    hits: Vec<be_host_stack::SearchHit>,
-) -> Vec<OpenableBlock> {
-    let registry = super::editors::editors().registry();
-    for hit in hits {
-        if blocks.iter().any(|block| block.id == hit.block) {
-            continue;
-        }
-        let Some(node) = be_host_stack::node(hit.block) else {
-            continue;
-        };
-        let Some(type_name) = registry.display_name(node.content_type) else {
-            continue;
-        };
-        blocks.push(OpenableBlock {
-            id: node.id,
-            block_type: node.content_type,
-            name: node.metadata.name().unwrap_or_else(|| type_name.to_owned()),
-            at: hit.matches.first().map(|range| be_sdk_api::SearchLocation {
-                key: hit.key.clone(),
-                text: hit.snippet[range.clone()].to_owned(),
-            }),
-            detail: hit.snippet,
-        });
-    }
-    blocks
-}
-
 #[cfg(not(target_os = "android"))]
-/// The search index's ask for what is `typed` into quick open, none for nothing typed.
-pub(crate) fn search_ask(typed: &str) -> Option<be_host_stack::SearchAsk> {
-    let text = typed.trim();
-    (!text.is_empty()).then(|| be_host_stack::SearchAsk {
-        text: text.to_owned(),
-        within: None,
-    })
-}
-
-#[cfg(not(target_os = "android"))]
-/// Whether quick open can answer what is `typed` now, as `quick_open` would: at once for
-/// nothing typed, else once the search index answered it.
-pub(crate) fn quick_open_ready(typed: &str) -> bool {
-    search_ask(typed).is_none_or(|ask| be_host_stack::searched(&ask).is_some())
-}
-
-#[cfg(not(target_os = "android"))]
-/// The blocks quick open offers by name before anything is typed (`graph_blocks`), those `open`
-/// in an editor first.
+/// The blocks quick open offers by name before anything is typed, those `open` in an editor
+/// first.
 pub(crate) fn quick_open_blocks(open: &[Uuid]) -> Vec<OpenableBlock> {
-    graph_blocks_open(open)
+    be_host_blocks::quick_open::graph_blocks(open, type_name)
 }
 
 #[cfg(not(target_os = "android"))]
 /// Quick open's blocks for what is `typed`, as be-host's own palette finds them (`found_blocks`),
-/// for an ask that cannot watch them (a root's `host.find-blocks`): those of `blocks` whose names
-/// match, then the search index's hits once it answered (`quick_open_ready`).
+/// for an ask that cannot watch them (a root's `host.find-blocks`).
 pub(crate) fn quick_open(blocks: &[OpenableBlock], typed: &str) -> Vec<OpenableBlock> {
-    let named = named(blocks, typed);
-    match search_ask(typed).and_then(|ask| be_host_stack::searched(&ask)) {
-        Some(found) => with_hits(named, found.hits),
-        None => named,
-    }
+    be_host_blocks::quick_open::quick_open(blocks, typed, type_name)
+}
+
+/// The name of the block type `block_type`, as the editors' registry has it: none for a type
+/// no editor shows.
+fn type_name(block_type: Uuid) -> Option<String> {
+    super::editors::editors()
+        .registry()
+        .display_name(block_type)
+        .map(str::to_owned)
 }
 
 /// The host's quick open by name: the blocks its graph holds, read again each time quick open
@@ -339,71 +284,14 @@ fn loaded_blocks(typed: Memo<String>, opened: Memo<u64>) -> Memo<Vec<OpenableBlo
     });
     create_memo(move || {
         let typed = typed.get();
-        loaded.with(|blocks| named(blocks, &typed))
+        loaded.with(|blocks| be_host_blocks::quick_open::named(blocks, &typed))
     })
-}
-
-/// `blocks` fuzzily matched against what is `typed`, the best first; all of them, in order, for
-/// nothing typed.
-fn named(blocks: &[OpenableBlock], typed: &str) -> Vec<OpenableBlock> {
-    if typed.trim().is_empty() {
-        return blocks.to_vec();
-    }
-    let mut scored: Vec<(u32, &OpenableBlock)> = blocks
-        .iter()
-        .filter_map(|block| {
-            let item = PaletteItem {
-                title: block.name.clone(),
-                detail: block.detail.clone(),
-                ..PaletteItem::default()
-            };
-            Some((item.fuzzy_score(typed)?, block))
-        })
-        .collect();
-    scored.sort_by(|(a, _), (b, _)| b.cmp(a));
-    scored.into_iter().map(|(_, block)| block.clone()).collect()
 }
 
 fn graph_blocks() -> Vec<OpenableBlock> {
     let editors = super::editors::editors();
     let open: Vec<Uuid> = editors.with(|open| open.keys().copied().collect());
-    graph_blocks_open(&open)
-}
-
-/// The blocks the graph holds that quick open offers (`graph_blocks`), those `open` in an editor
-/// first.
-fn graph_blocks_open(open: &[Uuid]) -> Vec<OpenableBlock> {
-    let registry = super::editors::editors().registry();
-    let mut blocks: Vec<OpenableBlock> = be_host_stack::with_graph(|graph| {
-        graph
-            .nodes()
-            .filter(|node| node.access.can_view())
-            .filter_map(|node| {
-                let detail = match node.parent? {
-                    be_block_graph::BlockParent::Block(parent) => graph
-                        .get(parent)
-                        .and_then(|parent| parent.metadata.name())
-                        .unwrap_or_default(),
-                    be_block_graph::BlockParent::Root => String::new(),
-                    be_block_graph::BlockParent::Detached => return None,
-                };
-                let type_name = registry.display_name(node.content_type)?;
-                let name = node.metadata.name().unwrap_or_else(|| type_name.to_owned());
-                Some(OpenableBlock {
-                    id: node.id,
-                    block_type: node.content_type,
-                    name,
-                    detail,
-                    at: None,
-                })
-            })
-            .collect()
-    })
-    .unwrap_or_default();
-    blocks.sort_by(|a, b| {
-        (!open.contains(&a.id), &a.name, a.id).cmp(&(!open.contains(&b.id), &b.name, b.id))
-    });
-    blocks
+    be_host_blocks::quick_open::graph_blocks(&open, type_name)
 }
 
 /// The view that has the keyboard: the innermost app view on the focus path.
