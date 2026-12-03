@@ -101,6 +101,11 @@ Set aside by the owner.
 
 ## Build
 
+- **SetStackLimit through a mangled name.** be-wasm-host calls V8's `v8::Isolate::SetStackLimit`
+  by its C++ symbol (`engine::set_stack_limit`), which the v8 crate does not bind. Drop it once
+  rusty_v8 binds it, or a C++ shim compiled against the crate's `v8/include` lands with a C++
+  toolchain for every platform. A v8 bump that renames it fails at link time.
+
 - **Build dependencies share their features with the build.** buckify unifies features per
   platform without keeping a build script's dependencies apart, so the native host's naga carries
   `wgsl-out` and regex-automata carries `dfa` because vello_gpu_shaders' build script asks for

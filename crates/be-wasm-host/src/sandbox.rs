@@ -149,6 +149,7 @@ fn compile_now(id: ModuleId, bytes: Vec<u8>) -> Result<Module, String> {
     } = engine::isolate();
     let made = {
         let mut locker = isolate.lock();
+        engine::limit_stack(&locker);
         v8::scope!(let scope, &mut *locker);
         let local = v8::Local::new(scope, &context);
         let scope = &mut v8::ContextScope::new(scope, local);
