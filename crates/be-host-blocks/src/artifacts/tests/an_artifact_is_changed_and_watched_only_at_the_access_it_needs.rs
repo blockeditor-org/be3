@@ -62,7 +62,10 @@ fn an_artifact_is_changed_and_watched_only_at_the_access_it_needs() {
     let harness = be_host_testing::Harness::start();
     harness.connect();
     let (kept, unlinked) = (artifact("Kept"), artifact("Unlinked"));
-    assert!(!may_change(Uuid::new_v4()), "a block not listed is no one's to change");
+    assert!(
+        !may_change(Uuid::new_v4()),
+        "a block not listed is no one's to change"
+    );
 
     let mut artifacts = Artifacts::<Ready>::default();
     be_host_stack::simulate_access(kept, Some(Access::View));

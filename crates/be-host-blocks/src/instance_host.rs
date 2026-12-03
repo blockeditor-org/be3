@@ -587,7 +587,10 @@ impl InstanceArtifact {
     /// with, once they changed, before making it again, which however often asked is asked
     /// once, with the last settings it was asked with.
     pub fn take_asked(&mut self) -> Vec<Asked> {
-        let settings = self.settings.take().inspect(|data| self.told = Some(data.clone()));
+        let settings = self
+            .settings
+            .take()
+            .inspect(|data| self.told = Some(data.clone()));
         settings
             .map(Asked::Settings)
             .into_iter()

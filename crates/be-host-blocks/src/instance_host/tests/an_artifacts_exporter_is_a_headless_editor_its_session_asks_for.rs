@@ -107,7 +107,13 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
          on already, are not again"
     );
     session.regenerate(b"narrow");
-    let _ = session.poll(&ArtifactCx { headless: &headless, served: &served }, b"square");
+    let _ = session.poll(
+        &ArtifactCx {
+            headless: &headless,
+            served: &served,
+        },
+        b"square",
+    );
     assert_eq!(
         session.take_asked(),
         [
@@ -117,7 +123,13 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
         "settings that changed go before making it again"
     );
     let at = |session: &mut InstanceArtifact, data: &[u8]| {
-        let _ = session.poll(&ArtifactCx { headless: &headless, served: &served }, data);
+        let _ = session.poll(
+            &ArtifactCx {
+                headless: &headless,
+                served: &served,
+            },
+            data,
+        );
     };
     at(&mut session, b"round");
     at(&mut session, b"square");

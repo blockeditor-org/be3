@@ -58,7 +58,13 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
     assert_eq!(headless.state(7), Some((None, false)), "starting again");
     assert_eq!(headless.listed().len(), 1, "still wanted");
     assert!(matches!(
-        session.poll(&ArtifactCx { headless: &headless, served: &served }, b""),
+        session.poll(
+            &ArtifactCx {
+                headless: &headless,
+                served: &served
+            },
+            b""
+        ),
         ArtifactStatus::Starting
     ));
 
@@ -66,11 +72,17 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
         .open(&mut served, 10, 7, Uuid::nil(), &catalog, make)
         .expect("the root opens it in its next instance");
     assert_eq!(headless.state(7), Some((Some(10), false)));
-    assert!(served.get(&10).is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(7))));
+    assert!(
+        served
+            .get(&10)
+            .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(7)))
+    );
     headless.retain_exporters(&mut served, |_| false);
     assert!(headless.listed().is_empty());
     assert!(
-        !served.get(&10).is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(7))),
+        !served
+            .get(&10)
+            .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(7))),
         "closed where it runs now"
     );
 }
