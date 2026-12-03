@@ -22,18 +22,30 @@ fn note(workspace: Uuid, text: &str) -> Uuid {
         ChildChange::Add(block)
     )));
     open(block, TextContent::CONTENT_TYPE);
+    // The head it was made at, before anything is typed.
+    let made = crate::wait_until("reported the note's head", |shared| {
+        shared.graph.get(block)?.head
+    });
     type_text(block, 0, text);
     flush();
     // Only the lease's holder seals, and only a seal queues the note for search
-    // (`Searching::sealed`): a flush while the device still joins the note's session seals
-    // nothing, and a search then is complete without it. Its edits are all in its head once
-    // it is clean.
-    wait_until("sealed what was typed in the note", |shared| {
-        !shared
+    // (`Searching::sealed`), as it reports the head it sealed: a flush while the device still
+    // joins the note's session seals nothing, and a search then is complete without it. Waiting
+    // for nothing unsealed alone is not enough: the count of what is unsealed may not have
+    // taken in the edits yet, or be reported before the seal is. A head past the one it was made
+    // at, with nothing left unsealed, holds what was typed and has been queued.
+    crate::wait_until("sealed what was typed in the note", |shared| {
+        let sealed = shared
+            .graph
+            .get(block)
+            .and_then(|node| node.head)
+            .is_some_and(|head| head != made);
+        let unsealed = shared
             .seen
             .unsealed_blocks
             .iter()
-            .any(|owing| owing.block == block)
+            .any(|owing| owing.block == block);
+        (sealed && !unsealed).then_some(())
     });
     block
 }
