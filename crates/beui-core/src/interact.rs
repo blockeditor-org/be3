@@ -132,10 +132,10 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
                 doc.pointers.space = press.pressed;
             }
             if press.pressed {
-                doc.acted = Acted::Keys;
+                doc.input.acted = Acted::Keys;
                 if !press.key.is_media() {
                     doc.set_touched(false);
-                    doc.keyboard_held = false;
+                    doc.input.keyboard_held = false;
                 }
             }
             let asked = doc.paste_requested();
@@ -208,7 +208,7 @@ struct Route {
 
 fn route(doc: &Document, key: Key) -> Route {
     let layers = doc.layers();
-    let focused = doc.focused.filter(|focused| doc.contains(*focused));
+    let focused = doc.input.focused.filter(|focused| doc.contains(*focused));
     let program = forward::takes_keys(doc);
     let inhibited = program && forward::shortcuts_inhibited(doc);
     let typing = program || doc.focus_types();
@@ -574,15 +574,15 @@ fn taps(doc: &mut Document, events: &[Event]) -> Vec<usize> {
     for (index, event) in events.iter().enumerate() {
         match *event {
             Event::Key { press, .. } if press.pressed && !press.repeat => {
-                doc.tapping = (press.key.is_modifier() && alone(press.key, press.modifiers))
+                doc.input.tapping = (press.key.is_modifier() && alone(press.key, press.modifiers))
                     .then_some(press.key);
             }
-            Event::Key { press, .. } if !press.pressed && doc.tapping == Some(press.key) => {
-                doc.tapping = None;
+            Event::Key { press, .. } if !press.pressed && doc.input.tapping == Some(press.key) => {
+                doc.input.tapping = None;
                 taps.push(index);
             }
             Event::Key { press, .. } | Event::InterceptedKey(press) if press.pressed => {
-                doc.tapping = None;
+                doc.input.tapping = None;
             }
             Event::PointerButton { pressed: true, .. }
             | Event::Scroll { .. }
@@ -594,7 +594,7 @@ fn taps(doc: &mut Document, events: &[Event]) -> Vec<usize> {
             | Event::Pen {
                 phase: beui_types::PenPhase::Down(_),
                 ..
-            } => doc.tapping = None,
+            } => doc.input.tapping = None,
             _ => {}
         }
     }

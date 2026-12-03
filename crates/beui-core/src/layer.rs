@@ -212,7 +212,7 @@ impl Document {
 
     pub(crate) fn layers_changed(&mut self) {
         self.layer_state.generation += 1;
-        self.focus_dirty = true;
+        self.input.focus_dirty = true;
         // Published as a lock layer opens or closes, so a window of its own closes in the frame
         // the lock screen shows.
         let locked = self.layer_state.open.iter().any(|opened| {
@@ -612,7 +612,7 @@ impl Document {
     pub(crate) fn report_escape(&mut self) -> bool {
         let layers = self.layers();
         let layer = self
-            .focused
+            .input.focused
             .and_then(|focused| self.layer_of(&layers, focused))
             .filter(|index| *index > 0)
             .and_then(|index| layers[index].overlay);
@@ -705,7 +705,7 @@ impl Document {
             let Some(content) = self.overlay_content(overlay) else {
                 return Some(None);
             };
-            let content = match self.focus_into {
+            let content = match self.input.focus_into {
                 Some((into, _, _)) if self.contains(into) && self.is_within(into, content) => into,
                 _ => content,
             };
@@ -728,7 +728,7 @@ impl Document {
     }
 
     fn redirect_blocked_focus(&mut self) {
-        let Some(focused) = self.focused else {
+        let Some(focused) = self.input.focused else {
             return;
         };
         let layers = self.layers();

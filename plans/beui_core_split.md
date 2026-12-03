@@ -38,3 +38,5 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
    hosts which) are `DocumentActions` (`actions.rs`).
 4. Done: its preferences (theme, motion, canvas touch, colour definitions) are
    `DocumentPreferences` (`preferences.rs`).
+5. Done: its input state (focus, keyboard and input method, modifiers, the last pointer) is
+   `DocumentInput` (`document_input.rs`); outside code reads it through `Document`'s methods.

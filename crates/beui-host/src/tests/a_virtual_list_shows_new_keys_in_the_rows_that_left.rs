@@ -58,13 +58,13 @@ fn a_virtual_list_shows_new_keys_in_the_rows_that_left() {
     let focused = harness.document().children(list)[0];
     harness.document_mut().focus_focusable(focused);
     harness.frame(Vec::new());
-    assert_eq!(harness.document().focused, Some(focused));
+    assert_eq!(harness.document().focused_node(), Some(focused));
     for step in 40..=50 {
         harness
             .document_mut()
             .set_scroll_offset(scroll, step as f32 * VIRTUAL_ITEM_HEIGHT * shown as f32);
         harness.frame(Vec::new());
-        assert_eq!(harness.document().focused, Some(focused));
+        assert_eq!(harness.document().focused_node(), Some(focused));
         assert!(
             find_text(harness.document(), focused, "Row 0", Match::Exact).is_some(),
             "the focused row keeps its key"

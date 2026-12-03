@@ -177,5 +177,5 @@ pub fn close_keyboard() {
 }
 
 pub fn last_pointer() -> Option<beui_types::PointerSample> {
-    try_with_document(|document| document.last_pointer).flatten()
+    try_with_document(|document| document.input.last_pointer).flatten()
 }

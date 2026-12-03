@@ -51,9 +51,7 @@ fn a_carry_lifted_for_a_pressing_finger_follows_that_finger_not_the_mouse() {
     harness.frame(vec![Input::PointerMoved(
         basket.left_top() + vec2(10.0, 10.0),
     )]);
-    let pressing = harness
-        .document()
-        .last_pointer
+    let pressing = crate::native::enter(harness.document_mut(), crate::native::last_pointer)
         .expect("the document saw a pointer");
     assert!(
         matches!(pressing.pointer, Some(PointerId::Touch(_))),
@@ -84,9 +82,7 @@ fn a_carry_lifted_for_a_pressing_finger_follows_that_finger_not_the_mouse() {
 
     harness.frame(vec![Input::PointerMoved(pad.center())]);
     assert_eq!(
-        harness
-            .document()
-            .last_pointer
+        crate::native::enter(harness.document_mut(), crate::native::last_pointer)
             .and_then(|sample| sample.pointer),
         None,
         "with nothing pressing, the sample names no pointer, so nothing is lifted for it"

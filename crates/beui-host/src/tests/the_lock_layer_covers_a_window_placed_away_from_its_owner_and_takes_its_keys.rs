@@ -53,7 +53,7 @@ fn the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys(
     owned.set(Some(owner.get()));
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().focused,
+        harness.document().focused_node(),
         Some(inside.get()),
         "the window placed away from its owner holds the focus"
     );
@@ -63,7 +63,7 @@ fn the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys(
     harness.key(Key::Tab, Modifiers::NONE);
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().focused,
+        harness.document().focused_node(),
         Some(unlock.get()),
         "once locked, Tab moves within the lock layer, not the window's trap"
     );

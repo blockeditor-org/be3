@@ -36,7 +36,7 @@ fn a_focused_virtual_row_scrolled_out_of_view_keeps_the_focus() {
     harness.key(Key::Tab, Modifiers::NONE);
     let focused = harness
         .document()
-        .focused
+        .focused_node()
         .expect("Tab focuses the first row");
     assert!(find_text(harness.document(), focused, "Row 0", Match::Exact).is_some());
 
@@ -44,7 +44,7 @@ fn a_focused_virtual_row_scrolled_out_of_view_keeps_the_focus() {
     harness.document_mut().set_scroll_offset(scroll, far);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
-    assert_eq!(harness.document().focused, Some(focused));
+    assert_eq!(harness.document().focused_node(), Some(focused));
     assert!(harness.document().children(list).contains(&focused));
     assert!(find_text(harness.document(), focused, "Row 0", Match::Exact).is_some());
 
@@ -52,7 +52,7 @@ fn a_focused_virtual_row_scrolled_out_of_view_keeps_the_focus() {
     harness.settle();
     let next = harness
         .document()
-        .focused
+        .focused_node()
         .expect("Tab moves to the next row");
     assert!(
         find_text(harness.document(), next, "Row 1", Match::Exact).is_some(),

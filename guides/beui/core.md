@@ -348,16 +348,24 @@ mutates a `Document` directly. The `base` module is private: re-export what is
 meant for composition from `beui::reactive`, and keep helpers for one unstyled
 control crate-private.
 
-`Document` is being split into a struct per concern (plans/beui_core_split.md):
-what it asks of the platform (clipboard, share sheet, paste, file dialogs) is
-`requests.rs`'s `Requests`, the test ids its nodes carry are `test_ids.rs`'s
-`NodeTestIds`, its timers (those armed, the frame each fires in) are
-`timer.rs`'s `FrameTimers`, and its actions (the hooks that run requested
-actions, the groups it publishes, which window hosts which) are `actions.rs`'s
-`DocumentActions`, and its preferences (theme, motion, canvas touch, colour
-definitions) are `preferences.rs`'s `DocumentPreferences`. Each is a crate-private field of `Document`, whose public
-methods (`copy`, `pick_file`, `find_test_id`, ...) stay the one way in; put new
-state of such a concern in its struct, not on `Document`.
+`Document` is being split into a struct per concern (plans/beui_core_split.md),
+each a crate-private field of `Document`:
+
+- `Requests` (`requests.rs`): what it asks of the platform (the clipboard, the
+  share sheet, a paste, file dialogs).
+- `NodeTestIds` (`test_ids.rs`): the test ids its nodes carry.
+- `FrameTimers` (`timer.rs`): its timers, those armed and the frame each fires
+  in.
+- `DocumentActions` (`actions.rs`): the hooks that run requested actions, the
+  groups it publishes, and which window hosts which.
+- `DocumentPreferences` (`preferences.rs`): theme, motion, canvas touch and
+  colour definitions.
+- `DocumentInput` (`document_input.rs`): where the focus is and is going,
+  what the keyboard and the input method hold, and where the pointer last was.
+
+`Document`'s public methods (`copy`, `pick_file`, `find_test_id`,
+`focused_node`, ...) stay the one way in; put new state of such a concern in
+its struct, not on `Document`.
 
 The `Element` methods and arena accessors document their contracts. What spans
 them:

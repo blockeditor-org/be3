@@ -11,7 +11,7 @@ fn a_hosted_modal_dock_dialog_keeps_the_focus_and_gives_it_back_to_its_tab() {
     let under = harness.find("page.button");
     harness.click(harness.rect(under).center());
     harness.frame(Vec::new());
-    assert_eq!(harness.document().focused, Some(under));
+    assert_eq!(harness.document().focused_node(), Some(under));
 
     open.set(true);
     for _ in 0..3 {
@@ -21,7 +21,7 @@ fn a_hosted_modal_dock_dialog_keeps_the_focus_and_gives_it_back_to_its_tab() {
     for _ in 0..4 {
         harness.key(Key::Tab, Modifiers::NONE);
         harness.frame(Vec::new());
-        let focused = harness.document().focused;
+        let focused = harness.document().focused_node();
         assert_ne!(focused, Some(under), "Tab never reaches the blocked panel");
         assert!(
             focused
@@ -35,7 +35,7 @@ fn a_hosted_modal_dock_dialog_keeps_the_focus_and_gives_it_back_to_its_tab() {
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().focused,
+        harness.document().focused_node(),
         Some(under),
         "closed, it gives the focus back to its tab's control in the main window"
     );

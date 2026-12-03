@@ -39,9 +39,9 @@ impl Document {
     }
 
     fn push_scope(&mut self, holder: NodeId, layer: Option<bool>) {
-        let returns_to = match self.focused {
+        let returns_to = match self.input.focused {
             Some(focused) if self.is_within(focused, holder) => self
-                .focus_before
+                .input.focus_before
                 .filter(|before| !self.is_within(*before, holder)),
             focused => focused,
         };
@@ -63,7 +63,7 @@ impl Document {
             return;
         };
         let scope = self.focus_scopes.0.remove(at);
-        let takes_back = match self.focused {
+        let takes_back = match self.input.focused {
             Some(focused) => self.is_within(focused, holder),
             None => scope.layer == Some(true),
         };
@@ -71,14 +71,14 @@ impl Document {
             return;
         }
         let target = self
-            .focus_wanted
+            .input.focus_wanted
             .take()
             .into_iter()
             .chain(scope.returns_to)
             .find(|target| self.contains(*target) && self.focus_valid(*target));
         match (target, scope.layer) {
             (Some(target), _) => self.update_focus(Some(target)),
-            (None, Some(_)) if self.focused.is_some() => self.update_focus(None),
+            (None, Some(_)) if self.input.focused.is_some() => self.update_focus(None),
             (None, _) => {}
         }
     }
@@ -109,7 +109,7 @@ impl Document {
             .0
             .iter()
             .filter(|scope| self.contains(scope.holder) && self.is_within(scope.holder, removed))
-            .filter(|scope| match self.focused {
+            .filter(|scope| match self.input.focused {
                 Some(focused) => self.is_within(focused, scope.holder),
                 None => scope.layer == Some(true),
             })
@@ -122,7 +122,7 @@ impl Document {
     }
 
     fn returns_from_passing_layer(&self, removed: NodeId) -> Option<NodeId> {
-        let focused = self.focused?;
+        let focused = self.input.focused?;
         if !self.is_within(focused, removed) {
             return None;
         }
@@ -138,7 +138,7 @@ impl Document {
     }
 
     pub(crate) fn return_removed_focus(&mut self, target: NodeId) {
-        if self.focused.is_none() && self.contains(target) && self.focus_valid(target) {
+        if self.input.focused.is_none() && self.contains(target) && self.focus_valid(target) {
             self.update_focus(Some(target));
         }
     }

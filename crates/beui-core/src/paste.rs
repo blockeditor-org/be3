@@ -53,7 +53,7 @@ impl Document {
     /// made later (inner, as a component's own) first. Indexed by node once, then the path
     /// walked once: O(listeners + depth).
     fn paste_path(&self) -> Vec<Rc<PasteListener>> {
-        let Some(focused) = self.focused else {
+        let Some(focused) = self.input.focused else {
             return Vec::new();
         };
         let listeners = self.pastes.live();
@@ -84,7 +84,7 @@ impl Document {
     /// (a field's preferred formats), then the focus itself for plain text if it types (a text
     /// field), then the listeners around it.
     fn paste_takers(&self) -> Vec<Taker> {
-        let focused = self.focused;
+        let focused = self.input.focused;
         let path = self.paste_path();
         let own = path
             .iter()
@@ -145,7 +145,7 @@ impl Document {
     }
 
     fn focus_hears_text(&self) -> bool {
-        self.focused
+        self.input.focused
             .and_then(|focused| focus_of(self.arena.get(focused)))
             .is_some_and(|focus| !focus.on_text.is_empty())
     }

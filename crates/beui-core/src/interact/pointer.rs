@@ -604,7 +604,7 @@ fn down(
         end(doc, frame, stale, true);
     }
     doc.set_touched(event.pointer != PointerId::Mouse);
-    doc.finger_pressed = event.pointer.is_touch();
+    doc.input.finger_pressed = event.pointer.is_touch();
     let kind = Kind::of(event.pointer);
     let role = match button {
         _ if kind.finger && primary_touch(doc, event.window).is_some() => Role::Finger,
@@ -640,7 +640,7 @@ fn down(
         press_down(doc, frame, down);
         return None;
     }
-    doc.acted = Acted::Pointer(event.pos + down.hit.shift);
+    doc.input.acted = Acted::Pointer(event.pos + down.hit.shift);
     if kind.settles {
         press_down(doc, frame, down);
         return None;
@@ -887,7 +887,7 @@ fn middle(
 }
 
 fn moved(doc: &mut Document, frame: &Frame, event: PointerEvent) {
-    doc.acted = Acted::Pointer(event.pos + doc.pointers.shift);
+    doc.input.acted = Acted::Pointer(event.pos + doc.pointers.shift);
     let pointer = forward::pointer(event.pointer);
     let found = match doc.forward.router.pressing(pointer) {
         true => None,
@@ -1289,7 +1289,7 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
         Some(keeper) => held(doc, keeper, PointerButton::Primary),
         None => {
             // A hold that is a secondary press reports a press outside as a secondary press does.
-            doc.acted = Acted::Pointer(pos);
+            doc.input.acted = Acted::Pointer(pos);
             let hit = hit(doc, frame.rects, window, pos, false);
             doc.pressed_outside(
                 frame.rects,
@@ -1768,7 +1768,7 @@ fn track(doc: &mut Document, frame: &Frame) {
         .iter()
         .find(|session| session.role == Role::Press)
         .map(|session| (session.pos, session.window, session.pointer));
-    doc.last_pointer = Some(match pressing {
+    doc.input.last_pointer = Some(match pressing {
         Some((pos, window, pointer)) => PointerSample {
             pos,
             window,

@@ -1126,12 +1126,12 @@ impl Document {
                     if self.focusable_can_activate(focusable) {
                         node.add_action(Action::Click);
                     }
-                    if self.focused == Some(focusable) {
+                    if self.input.focused == Some(focusable) {
                         focus = Some(self.access_node_id(id));
                     }
                 }
             }
-        } else if self.focused == Some(id) {
+        } else if self.input.focused == Some(id) {
             node.add_action(Action::Focus);
             focus = Some(self.access_node_id(id));
         }
@@ -1174,7 +1174,7 @@ impl Document {
             return true;
         }
         let focusable = self.first_focusable_within(target);
-        let refocus = request.action == Action::Focus && focusable == self.focused;
+        let refocus = request.action == Action::Focus && focusable == self.input.focused;
         if !refocus {
             self.set_focus_visible(true);
         }
@@ -1185,7 +1185,7 @@ impl Document {
                 }
             }
             Action::Blur => {
-                if focusable == self.focused {
+                if focusable == self.input.focused {
                     self.update_focus(None);
                 }
             }

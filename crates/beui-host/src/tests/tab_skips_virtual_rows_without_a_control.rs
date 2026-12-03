@@ -43,7 +43,7 @@ fn tab_skips_virtual_rows_without_a_control() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     harness.key(Key::Tab, Modifiers::NONE);
-    assert_eq!(harness.document().focused, Some(target.get()));
+    assert_eq!(harness.document().focused_node(), Some(target.get()));
     harness.settle();
     let shown = (VIEWPORT.y / VIRTUAL_ITEM_HEIGHT) as usize;
     assert_eq!(

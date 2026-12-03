@@ -1648,7 +1648,7 @@ fn edge_of(edge: be_sdk_api::WindowEdge) -> beui::WindowEdge {
 /// there the app views it is carried over hear it (`drag_over_view`). A drag that arrives once
 /// nothing presses (the app's message came after the release) lifts nothing.
 pub(super) fn carry(drag: BlockDrag) {
-    let Some(pressing) = try_with_document(|document| document.last_pointer).flatten() else {
+    let Some(pressing) = beui::native::last_pointer() else {
         return;
     };
     let Some(pointer) = pressing.pointer else {

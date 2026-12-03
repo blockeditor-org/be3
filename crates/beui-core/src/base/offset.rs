@@ -679,7 +679,7 @@ impl Document {
     }
 
     pub fn reveal_focus(&mut self) {
-        if let Some(focused) = self.focused {
+        if let Some(focused) = self.input.focused {
             self.reveal_node(focused);
         }
     }

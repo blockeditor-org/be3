@@ -94,17 +94,17 @@ impl Document {
     }
 
     pub fn focused_node(&self) -> Option<NodeId> {
-        self.focused
+        self.input.focused
     }
 
     pub fn text_focused(&mut self, text: &str) {
-        if let Some(focused) = self.focused {
+        if let Some(focused) = self.input.focused {
             self.call_focusable_handler(focused, text.to_owned(), |node| &node.on_text);
         }
     }
 
     pub fn ime_focused(&mut self, event: ImeEvent) {
-        let Some(focused) = self.focused else {
+        let Some(focused) = self.input.focused else {
             return;
         };
         if focus_of(self.arena.get(focused)).is_some_and(|node| !node.on_ime.is_empty()) {
@@ -113,14 +113,14 @@ impl Document {
         }
         let typed = match event {
             ImeEvent::SetComposingText(text) => {
-                self.composed = text;
+                self.input.composed = text;
                 return;
             }
             ImeEvent::CommitText(text) => {
-                self.composed.clear();
+                self.input.composed.clear();
                 text
             }
-            ImeEvent::FinishComposing | ImeEvent::Disabled => std::mem::take(&mut self.composed),
+            ImeEvent::FinishComposing | ImeEvent::Disabled => std::mem::take(&mut self.input.composed),
             _ => return,
         };
         if !typed.is_empty() {
@@ -129,14 +129,14 @@ impl Document {
     }
 
     pub fn motion_focused(&mut self, motion: Vec2) {
-        if let Some(focused) = self.focused {
+        if let Some(focused) = self.input.focused {
             self.call_focusable_handler(focused, motion, |node| &node.on_motion);
         }
     }
 
     pub fn blur(&mut self) {
-        self.focus_into = None;
-        if self.focused.is_none() {
+        self.input.focus_into = None;
+        if self.input.focused.is_none() {
             return;
         }
         crate::current::with_reactive_scope(self, || {
@@ -193,7 +193,7 @@ impl Document {
     }
 
     pub fn focused_ime_area(&self) -> Option<ImeArea> {
-        let focused = self.focused?;
+        let focused = self.input.focused?;
         let node = focus_of(self.arena.get(focused))?;
         if !node.ime {
             return None;
@@ -210,30 +210,30 @@ impl Document {
             text: node.ime_text.clone(),
             keyboard: match node.keyboard {
                 SoftKeyboard::Held => Keyboard::Held,
-                _ if self.keyboard_held => Keyboard::Held,
+                _ if self.input.keyboard_held => Keyboard::Held,
                 SoftKeyboard::Shown { asks } => Keyboard::Shown { asks },
                 SoftKeyboard::OnFocus | SoftKeyboard::OnPress => Keyboard::Shown {
-                    asks: self.keyboard_asks,
+                    asks: self.input.keyboard_asks,
                 },
             },
         })
     }
 
     pub fn focus_types(&self) -> bool {
-        self.focused.is_some_and(|focused| {
+        self.input.focused.is_some_and(|focused| {
             focus_of(self.arena.get(focused))
                 .is_some_and(|node| node.ime && !node.on_text.is_empty())
         })
     }
 
     pub fn focus_takes_text(&self) -> bool {
-        self.focused.is_some_and(|focused| {
+        self.input.focused.is_some_and(|focused| {
             focus_of(self.arena.get(focused)).is_some_and(|node| !node.on_text.is_empty())
         })
     }
 
     pub fn key_focused(&mut self, press: KeyPress) -> bool {
-        let Some(focused) = self.focused else {
+        let Some(focused) = self.input.focused else {
             return false;
         };
         let Some(on_key) = focus_of(self.arena.get(focused)).map(|node| node.on_key) else {
@@ -249,7 +249,7 @@ impl Document {
         let modifiers = press.modifiers;
         match press.key {
             Key::Enter | Key::Space if !press.pressed => {
-                let releases = self.activation_key == Some(press.key);
+                let releases = self.input.activation_key == Some(press.key);
                 if releases {
                     self.set_focus_key_pressed(press.key, false, press.repeat);
                 }
@@ -276,7 +276,7 @@ impl Document {
     }
 
     pub fn step_focused(&mut self, delta: f32) {
-        if let Some(focused) = self.focused {
+        if let Some(focused) = self.input.focused {
             self.call_focusable_handler(focused, delta, |node| &node.on_step);
         }
     }
@@ -314,7 +314,7 @@ impl Document {
     /// nothing pending does at once, focuses its first. A root with none at all waits a layout
     /// for them either way.
     pub(crate) fn focus_into_nth(&mut self, root: NodeId, nth: usize) {
-        self.focus_into = None;
+        self.input.focus_into = None;
         let focusables = self.focusables_within(root);
         match (focusables.get(nth).copied(), focusables.first().copied()) {
             (Some(focusable), _) => self.update_focus(Some(focusable)),
@@ -322,30 +322,30 @@ impl Document {
             (None, Some(first)) if !self.needs_layout() => self.update_focus(Some(first)),
             // One with none yet waits a layout all the same: its content may be built by then
             // (a window whose app has yet to lay it out).
-            _ => self.focus_into = Some((root, self.layout_pass(), nth)),
+            _ => self.input.focus_into = Some((root, self.layout_pass(), nth)),
         }
     }
 
     pub fn focus_pending_within(&self, root: NodeId) -> bool {
-        self.focus_into
+        self.input.focus_into
             .is_some_and(|(into, _, _)| self.contains(into) && self.is_within(into, root))
     }
 
     fn settle_focus_into(&mut self) {
-        let Some((root, pass, nth)) = self.focus_into else {
+        let Some((root, pass, nth)) = self.input.focus_into else {
             return;
         };
         if !self.contains(root) {
-            self.focus_into = None;
+            self.input.focus_into = None;
             return;
         }
         // Its `nth` once a layout built that many, else, a layout later, its first, if any.
         let focusables = self.focusables_within(root);
         if let Some(focusable) = focusables.get(nth).copied() {
-            self.focus_into = None;
+            self.input.focus_into = None;
             self.update_focus(Some(focusable));
         } else if self.layout_pass() != pass {
-            self.focus_into = None;
+            self.input.focus_into = None;
             match focusables.first().copied() {
                 Some(first) => self.update_focus(Some(first)),
                 None if !self.focus_is_within(root) => self.update_focus(None),
@@ -362,7 +362,7 @@ impl Document {
     }
 
     pub fn focus_is_within(&self, root: NodeId) -> bool {
-        self.focused
+        self.input.focused
             .is_some_and(|focused| self.is_within(focused, root))
     }
 
@@ -385,7 +385,7 @@ impl Document {
             self.update_focus(None);
             return;
         }
-        let index = self.focused.and_then(|focused| {
+        let index = self.input.focused.and_then(|focused| {
             order.iter().position(
                 |stop| matches!(stop, TabStop::Node(id) | TabStop::Yielded(id) if *id == focused),
             )
@@ -523,18 +523,18 @@ impl Document {
     }
 
     pub fn validate_focus(&mut self) {
-        let dirty = std::mem::take(&mut self.focus_dirty)
+        let dirty = std::mem::take(&mut self.input.focus_dirty)
             | self.arena.take_reparented()
-            | self.focus_into.is_some();
+            | self.input.focus_into.is_some();
         if !dirty {
             return;
         }
-        if let Some(wanted) = self.focus_wanted.take()
+        if let Some(wanted) = self.input.focus_wanted.take()
             && self.focus_valid(wanted)
         {
             self.update_focus(Some(wanted));
         }
-        if let Some(focused) = self.focused
+        if let Some(focused) = self.input.focused
             && !self.focus_valid(focused)
         {
             self.update_focus(None);
@@ -545,7 +545,7 @@ impl Document {
 
     fn watch_focus(&mut self) {
         let mut path = Vec::new();
-        let mut current = self.focused;
+        let mut current = self.input.focused;
         while let Some(node) = current
             && path.len() < crate::node::ANCESTOR_LIMIT
         {
@@ -574,7 +574,7 @@ impl Document {
 
     pub fn update_focus(&mut self, new_focus: Option<NodeId>) {
         let new_focus = new_focus.map(|node| self.hosted(node));
-        if new_focus == self.focused {
+        if new_focus == self.input.focused {
             return;
         }
         let layers = self.layers();
@@ -586,13 +586,13 @@ impl Document {
                     .is_some_and(|layer| layer < keyboard)
                 {
                     if !layers.locked() {
-                        self.focus_wanted = Some(new);
-                        self.focus_dirty = true;
+                        self.input.focus_wanted = Some(new);
+                        self.input.focus_dirty = true;
                     }
                     return;
                 }
                 if let Some(redirect) = self.blocked_focus_redirect(&layers, new) {
-                    if redirect.is_some() && redirect != self.focused {
+                    if redirect.is_some() && redirect != self.input.focused {
                         self.update_focus(redirect);
                     }
                     return;
@@ -600,7 +600,7 @@ impl Document {
             }
             None => {
                 let held = layers.locked()
-                    && self.focused.is_some_and(|old| {
+                    && self.input.focused.is_some_and(|old| {
                         self.layer_of(&layers, old)
                             .is_some_and(|layer| layers.within(layer, keyboard))
                             && self.focus_valid(old)
@@ -611,18 +611,18 @@ impl Document {
             }
         }
         if new_focus.is_some() {
-            self.focus_into = None;
+            self.input.focus_into = None;
         }
-        let old = self.focused;
-        self.composed.clear();
+        let old = self.input.focused;
+        self.input.composed.clear();
         self.cancel_focus_activation();
         self.set_focused(new_focus);
-        self.focus_before = old;
+        self.input.focus_before = old;
         if let Some(new) = new_focus {
             self.note_focus_outside_scopes(new);
         }
         self.watch_focus();
-        self.keyboard_held = self.touched()
+        self.input.keyboard_held = self.touched()
             && new_focus.is_some_and(|focused| {
                 self.contains(focused)
                     && focus_of(self.arena.get(focused))
@@ -637,7 +637,7 @@ impl Document {
         if let Some(old) = old {
             self.set_focusable_focused(old, false);
         }
-        if let Some(new) = self.focused {
+        if let Some(new) = self.input.focused {
             self.set_focusable_focused(new, true);
         }
     }
@@ -645,7 +645,7 @@ impl Document {
     pub fn press_focus(&mut self, target: Option<NodeId>) {
         self.update_focus(target);
         if let Some(target) = target
-            && self.focused == Some(target)
+            && self.input.focused == Some(target)
             && self.contains(target)
             && crate::interact::hit::interactive(self, target).is_some_and(|node| node.press_focus)
             && let Some(keyboard) = focus_of(self.arena.get(target)).map(|node| {
@@ -653,34 +653,34 @@ impl Document {
             })
         {
             if keyboard {
-                self.keyboard_asks = self.keyboard_asks.wrapping_add(1);
+                self.input.keyboard_asks = self.input.keyboard_asks.wrapping_add(1);
             }
-            self.keyboard_held = false;
+            self.input.keyboard_held = false;
         }
     }
 
     pub fn cancel_focus_activation(&mut self) {
-        self.activation_key = None;
-        if let Some(activated) = self.activated.take() {
+        self.input.activation_key = None;
+        if let Some(activated) = self.input.activated.take() {
             self.call_focusable_activate(activated, false, false);
         }
     }
 
     pub fn set_focus_key_pressed(&mut self, key: Key, pressed: bool, repeat: bool) {
         if pressed {
-            let Some(focused) = self.focused else {
+            let Some(focused) = self.input.focused else {
                 return;
             };
-            if repeat || self.activated.is_some() {
+            if repeat || self.input.activated.is_some() {
                 return;
             }
-            self.activated = Some(focused);
-            self.activation_key = Some(key);
+            self.input.activated = Some(focused);
+            self.input.activation_key = Some(key);
             self.call_focusable_activate(focused, true, false);
-        } else if self.activation_key == Some(key) {
-            self.activation_key = None;
-            if let Some(activated) = self.activated.take() {
-                self.call_focusable_activate(activated, false, self.focused == Some(activated));
+        } else if self.input.activation_key == Some(key) {
+            self.input.activation_key = None;
+            if let Some(activated) = self.input.activated.take() {
+                self.call_focusable_activate(activated, false, self.input.focused == Some(activated));
             }
         }
     }

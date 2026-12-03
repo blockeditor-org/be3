@@ -53,7 +53,7 @@ fn a_small_dialog_opened_from_a_control_hangs_from_it_as_a_card() {
     harness.settle();
     assert!(!open.get_untracked(), "Escape closes it");
     assert_eq!(
-        harness.document().focused,
+        harness.document().focused_node(),
         Some(control.get()),
         "and the focus goes back to the control"
     );

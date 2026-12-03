@@ -239,7 +239,7 @@ impl Document {
         if !self.opens_windows() {
             return None;
         }
-        self.focused
+        self.input.focused
             .map(|focused| self.window_of(focused))
             .or(self.windows.host_focused)
     }
@@ -466,7 +466,7 @@ impl Document {
                 }
                 WindowReport::Resized { window, .. } => {
                     self.windows.focus_resized |= self
-                        .focused
+                        .input.focused
                         .is_some_and(|focused| self.window_of(focused) == *window);
                     self.relayout_window(*window);
                 }
@@ -532,7 +532,7 @@ impl Document {
         // in any window given the keyboard, placed or not, and one that already held it. A focus
         // still waiting for its window's controls (`focus_into_nth`) restarts nothing here; its
         // caret starts shown as it is first set.
-        if focused && let Some(node) = self.focused.filter(|node| self.window_of(*node) == window) {
+        if focused && let Some(node) = self.input.focused.filter(|node| self.window_of(*node) == window) {
             self.restart_carets_within(node);
         }
         given
@@ -545,7 +545,7 @@ impl Document {
                     // Still inside it, nothing left it: what was kept for it is not the focus to
                     // give back later, once the person moves the focus or blurs it on purpose.
                     if self
-                        .focused
+                        .input.focused
                         .is_some_and(|node| self.window_of(node) == window)
                     {
                         self.windows.kept_focus.remove(&window);
@@ -553,14 +553,14 @@ impl Document {
                     self.move_focus_into(window);
                     return window.is_main()
                         || self
-                            .focused
+                            .input.focused
                             .is_some_and(|node| self.window_of(node) == window)
                         || self
                             .window_node(window)
                             .is_some_and(|root| self.focus_pending_within(root.id()));
                 }
                 false => {
-                    if let Some(node) = self.focused.filter(|node| self.window_of(*node) == window)
+                    if let Some(node) = self.input.focused.filter(|node| self.window_of(*node) == window)
                     {
                         self.keep_focus(window, node);
                     }
@@ -568,7 +568,7 @@ impl Document {
                 }
             }
         }
-        let current = self.focused.filter(|node| self.window_of(*node) == window);
+        let current = self.input.focused.filter(|node| self.window_of(*node) == window);
         match focused {
             false => {
                 if let Some(node) = current {
@@ -577,7 +577,7 @@ impl Document {
                 }
                 true
             }
-            true => match self.focused.is_none() {
+            true => match self.input.focused.is_none() {
                 true => self.give_back_focus(window),
                 false => self
                     .windows
@@ -592,12 +592,12 @@ impl Document {
         // A focus waiting for another window's controls lands nowhere now: that window lost the
         // keyboard to this one.
         if self
-            .focus_into
+            .input.focus_into
             .is_some_and(|(root, _, _)| !self.contains(root) || self.window_of(root) != window)
         {
-            self.focus_into = None;
+            self.input.focus_into = None;
         }
-        if let Some(node) = self.focused {
+        if let Some(node) = self.input.focused {
             let holder = self.window_of(node);
             if holder == window {
                 return;
@@ -617,13 +617,13 @@ impl Document {
     pub fn forget_window(&mut self, window: WindowId) {
         self.windows.kept_focus.remove(&window);
         if self
-            .focus_into
+            .input.focus_into
             .is_some_and(|(root, _, _)| self.contains(root) && self.window_of(root) == window)
         {
-            self.focus_into = None;
+            self.input.focus_into = None;
         }
         if self
-            .focused
+            .input.focused
             .is_some_and(|node| self.window_of(node) == window)
         {
             crate::current::run_in(self, |document| document.update_focus(None));

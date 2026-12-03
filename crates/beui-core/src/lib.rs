@@ -9,6 +9,7 @@ pub mod current;
 pub mod damage;
 pub mod display;
 pub mod document;
+mod document_input;
 pub mod draw;
 pub mod drawing;
 pub mod drawn_cursor;

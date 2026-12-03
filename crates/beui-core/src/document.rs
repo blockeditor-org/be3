@@ -22,7 +22,7 @@ use beui_types::geometry::Region;
 use beui_types::{FileFilter, FilePick};
 use beui_types::{FileSave, SavedFile};
 use beui_types::{FontId, TextLayout};
-use beui_types::{Key, KeyChord, Modifiers};
+use beui_types::{KeyChord, Modifiers};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
 use crate::display::Display;
@@ -62,35 +62,19 @@ pub enum Acted {
 
 pub struct Document {
     pub arena: Arena,
+    pub(crate) input: crate::document_input::DocumentInput,
     pub root: Option<NodeId>,
     appearance: Option<Appearance>,
-    pub focused: Option<NodeId>,
-    pub(crate) focus_before: Option<NodeId>,
-    pub composed: String,
-    pub(crate) keyboard_held: bool,
-    touched: ::beui_reactive::OwnedSignal<bool>,
-    pub(crate) finger_pressed: bool,
-    pub(crate) keyboard_asks: u32,
-    pub activated: Option<NodeId>,
-    pub activation_key: Option<Key>,
     pub rects: Rc<Rects>,
     tools: Option<Box<dyn Tools>>,
     keyboard_host: Option<Box<dyn crate::software_keyboard::KeyboardHost>>,
     inspector_requested: bool,
-    screen_pointer: Option<Pos2>,
-    pub last_pointer: Option<beui_types::PointerSample>,
     work_areas: HashMap<WindowId, Rect>,
-    pub acted: Acted,
     placement: Option<(Rect, Option<Placement>)>,
     pub portal_holders:
         be_lib_stable_hash::HashMap<NodeId, NodeOf<crate::base::portal::PortalNode>>,
     pub(crate) layer_state: crate::layer::OpenLayers,
     pub(crate) focus_scopes: crate::focus_scope::FocusScopes,
-    pub(crate) focus_dirty: bool,
-    pub(crate) focus_wanted: Option<NodeId>,
-    /// A root to move the focus into once it has focusables, as of a layout pass, and which of
-    /// them in order (`Document::focus_into_nth`).
-    pub(crate) focus_into: Option<(NodeId, u64, usize)>,
     /// Hears back, and Escape with the focus in no layer (`set_layer_listener`).
     pub(crate) layer_listener: beui_tree::callback::Callback<beui_types::LayerReport, bool>,
     /// Whether the layer listener takes back now (`set_wants_back`).
@@ -98,8 +82,6 @@ pub struct Document {
     pub(crate) timers: crate::timer::FrameTimers,
     scale: ::beui_reactive::OwnedSignal<f32>,
     attached: ::beui_reactive::OwnedTrigger,
-    focus_visible: ::beui_reactive::OwnedSignal<bool>,
-    focus_watched: ::beui_reactive::OwnedSignal<Option<NodeId>>,
     locked_watched: ::beui_reactive::OwnedSignal<bool>,
     /// Bumped each time the layers change (`watch_layers`).
     layers_watched: ::beui_reactive::OwnedSignal<u64>,
@@ -113,11 +95,6 @@ pub struct Document {
     pub keys: crate::keys::KeyListeners,
     pub pastes: crate::paste::PasteListeners,
     actions: crate::actions::DocumentActions,
-    pub(crate) tapping: Option<Key>,
-    keyboard: ::beui_reactive::OwnedSignal<bool>,
-    input_frames: u64,
-    modifiers: ::beui_reactive::OwnedSignal<Modifiers>,
-    intercepted_keys: ::beui_reactive::OwnedSignal<Vec<KeyChord>>,
     pub(crate) press_claimants: HashSet<NodeId>,
     raised: HashSet<NodeId>,
     pub(crate) drawing_surfaces: HashSet<NodeId>,
@@ -320,40 +297,24 @@ impl Document {
         let zone = NEXT_ZONE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Self {
             arena: Arena::default(),
+            input: crate::document_input::DocumentInput::new(),
             root: None,
             appearance: None,
-            focused: None,
-            focus_before: None,
-            composed: String::new(),
-            keyboard_held: false,
-            touched: ::beui_reactive::OwnedSignal::new(false),
-            finger_pressed: false,
-            keyboard_asks: 0,
-            activated: None,
-            activation_key: None,
             drags: None,
             rects,
             tools: None,
             keyboard_host: None,
             inspector_requested: false,
-            screen_pointer: None,
-            last_pointer: None,
             work_areas: HashMap::default(),
-            acted: Acted::Nothing,
             placement: None,
             portal_holders: be_lib_stable_hash::HashMap::default(),
             layer_state: Default::default(),
             focus_scopes: Default::default(),
-            focus_dirty: false,
-            focus_wanted: None,
-            focus_into: None,
             layer_listener: beui_tree::callback::Callback::empty(),
             wants_back: false,
             timers: crate::timer::FrameTimers::default(),
             scale: ::beui_reactive::OwnedSignal::new(1.0),
             attached: ::beui_reactive::OwnedTrigger::new(),
-            focus_visible: ::beui_reactive::OwnedSignal::new(false),
-            focus_watched: ::beui_reactive::OwnedSignal::new(None),
             locked_watched: ::beui_reactive::OwnedSignal::new(false),
             layers_watched: ::beui_reactive::OwnedSignal::new(0),
             fullscreen: ::beui_reactive::OwnedSignal::new(false),
@@ -366,11 +327,6 @@ impl Document {
             keys: Default::default(),
             pastes: Default::default(),
             actions: crate::actions::DocumentActions::new(),
-            tapping: None,
-            keyboard: ::beui_reactive::OwnedSignal::new(true),
-            input_frames: 0,
-            modifiers: ::beui_reactive::OwnedSignal::new(Modifiers::NONE),
-            intercepted_keys: ::beui_reactive::OwnedSignal::new(Vec::new()),
             press_claimants: HashSet::default(),
             raised: HashSet::default(),
             drawing_surfaces: HashSet::default(),
@@ -601,13 +557,13 @@ impl Document {
     }
 
     pub fn watch_focused(&self) -> ::beui_reactive::ReadSignal<Option<NodeId>> {
-        self.focus_watched.read_only()
+        self.input.focus_watched.read_only()
     }
 
     pub(crate) fn set_focused(&mut self, focused: Option<NodeId>) {
-        let entered = focused.filter(|node| self.focused != Some(*node));
-        self.focused = focused;
-        self.focus_watched.set(focused);
+        let entered = focused.filter(|node| self.input.focused != Some(*node));
+        self.input.focused = focused;
+        self.input.focus_watched.set(focused);
         if let Some(node) = entered
             && self.focus_takes_text()
         {
@@ -616,38 +572,38 @@ impl Document {
     }
 
     pub fn watch_focus_visible(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.focus_visible.read_only()
+        self.input.focus_visible.read_only()
     }
 
     pub fn set_focus_visible(&self, visible: bool) {
-        self.focus_visible.set(visible);
+        self.input.focus_visible.set(visible);
     }
 
     pub fn has_keyboard(&self) -> bool {
-        self.keyboard.get_untracked()
+        self.input.keyboard.get_untracked()
     }
 
     pub fn watch_keyboard(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.keyboard.read_only()
+        self.input.keyboard.read_only()
     }
 
     pub fn touched(&self) -> bool {
-        self.touched.get_untracked()
+        self.input.touched.get_untracked()
     }
 
     pub fn touched_by_finger(&self) -> bool {
-        self.finger_pressed && self.touched()
+        self.input.finger_pressed && self.touched()
     }
 
     pub(crate) fn set_touched(&self, touched: bool) {
         if self.touched() != touched {
-            self.touched.set(touched);
+            self.input.touched.set(touched);
         }
     }
 
     pub(crate) fn set_keyboard(&self, keyboard: bool) {
         if self.has_keyboard() != keyboard {
-            self.keyboard.set(keyboard);
+            self.input.keyboard.set(keyboard);
         }
     }
 
@@ -720,30 +676,30 @@ impl Document {
     }
 
     pub fn input_frames(&self) -> u64 {
-        self.input_frames
+        self.input.input_frames
     }
 
     /// Counts a frame that carried the person's input (`input_frames`). The document counts what
     /// it hears itself; a program that takes the platform's input before the document hears it
     /// (`Program::input`) notes the frames it took some in.
     pub fn note_input(&mut self) {
-        self.input_frames += 1;
+        self.input.input_frames += 1;
     }
 
     pub fn watch_modifiers(&self) -> ::beui_reactive::ReadSignal<Modifiers> {
-        self.modifiers.read_only()
+        self.input.modifiers.read_only()
     }
 
     pub fn intercepted_keys_writer(&self) -> ::beui_reactive::Signal<Vec<KeyChord>> {
-        self.intercepted_keys.handle()
+        self.input.intercepted_keys.handle()
     }
 
     pub fn intercepted_keys(&self) -> Vec<KeyChord> {
-        self.intercepted_keys.get_untracked()
+        self.input.intercepted_keys.get_untracked()
     }
 
     pub fn set_modifiers(&self, modifiers: Modifiers) {
-        self.modifiers.set(modifiers);
+        self.input.modifiers.set(modifiers);
     }
 
     fn run_timers(&self) {
@@ -1175,7 +1131,7 @@ impl Document {
         let rects = Rc::clone(&self.rects);
         self.drop_placement(id, &rects, &mut dropped);
         let returning = self.returns_on_removal(id);
-        let unfocused = self.focused.filter(|focused| self.is_within(*focused, id));
+        let unfocused = self.input.focused.filter(|focused| self.is_within(*focused, id));
         if let Some(focused) = unfocused {
             self.keep_removed_focus(focused);
             self.set_focused(None);
@@ -1256,17 +1212,17 @@ impl Document {
         if self.root == Some(id) {
             self.root = None;
         }
-        if self.focused == Some(id) {
+        if self.input.focused == Some(id) {
             self.set_focused(None);
         }
-        if self.focus_before == Some(id) {
-            self.focus_before = None;
+        if self.input.focus_before == Some(id) {
+            self.input.focus_before = None;
         }
-        if self.focus_wanted == Some(id) {
-            self.focus_wanted = None;
+        if self.input.focus_wanted == Some(id) {
+            self.input.focus_wanted = None;
         }
-        if self.activated == Some(id) {
-            self.activated = None;
+        if self.input.activated == Some(id) {
+            self.input.activated = None;
         }
     }
 
@@ -1351,10 +1307,10 @@ impl Document {
             .input(|input| input.pointer.pos)
             .filter(|pos| rect.contains(*pos))
         {
-            self.screen_pointer = Some(pos);
+            self.input.screen_pointer = Some(pos);
         }
         let placement = ctx.screen_simulation().and_then(|simulation| {
-            simulation.place(rect, self.screen_pointer, ctx.pixels_per_point())
+            simulation.place(rect, self.input.screen_pointer, ctx.pixels_per_point())
         });
         let previous = self.placement.replace((rect, placement));
         if previous != Some((rect, placement)) {
@@ -1494,13 +1450,13 @@ impl Document {
         }
         let layers = self.layers();
         let focused_modal = self
-            .focused
+            .input.focused
             .and_then(|focused| self.layer_of(&layers, focused))
             .is_some_and(|layer| layer > 0 && layers[layer].kind != crate::layer::LayerKind::Pass);
         if layers.takes_keyboard() || focused_modal {
             ctx.want_keyboard();
         }
-        self.intercepted_keys
+        self.input.intercepted_keys
             .read_only()
             .with_untracked(|chords| ctx.intercept_keys(chords));
 
@@ -1534,7 +1490,7 @@ impl Document {
         crate::current::run_in(self, Document::refresh_inert_embeds);
         self.ask_for_windows(ctx);
         let layers = self.layers();
-        let keyboard_window = match self.focused {
+        let keyboard_window = match self.input.focused {
             Some(focused) => self.window_of(focused),
             None if layers.takes_keyboard() => layers[layers.keyboard()].window,
             None => WindowId::MAIN,
@@ -2669,7 +2625,7 @@ impl Document {
     }
 
     fn holds_focus(&mut self, id: NodeId) -> bool {
-        let Some(focused) = self.focused else {
+        let Some(focused) = self.input.focused else {
             return false;
         };
         let key = (self.layout_pass, focused);
