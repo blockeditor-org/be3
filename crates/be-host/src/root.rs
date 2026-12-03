@@ -381,6 +381,13 @@ impl RootShell {
     fn relay_published(&mut self) {
         self.served_watching
             .gather(self.editors.served.iter_mut());
+        // The instance the root's session's editor runs in alone holds the shell's watches and
+        // calls (`platform_grant::set_shell`).
+        if let Some(root) = self.root.as_mut()
+            && let Some(shell) = root.take_shell()
+        {
+            be_host_blocks::platform_grant::set_shell(shell.map(|(instance, _)| instance));
+        }
     }
 
     /// Asks the person for each file the root asked for an editor (`host.pick-file`,

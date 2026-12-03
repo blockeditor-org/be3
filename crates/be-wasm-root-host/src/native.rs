@@ -337,6 +337,13 @@ impl Root {
         }
     }
 
+    /// The instance the root named its session's editor's since the last call
+    /// (`host.set-shell`), with the staged app it runs: none named, or one the host runs no app
+    /// in, is `Some(None)`; nothing named since, `None`.
+    pub fn take_shell(&mut self) -> Option<Option<(u64, String)>> {
+        self.core.take_shell()
+    }
+
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,
     /// `host.save-file`), oldest first, each with the app it is for, which the host answers
     /// (`answer_file`).
