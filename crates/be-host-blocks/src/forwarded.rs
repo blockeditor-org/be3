@@ -206,6 +206,22 @@ impl<H: ServingHost + Default> Forwarded<H> {
         true
     }
 
+    /// Has its editor `instance` show `dialog` for `block`, as be-host asks the editor that
+    /// handles dialogs around one (a Close dialog). Answers whether it runs that editor.
+    pub fn show_dialog_in(
+        &mut self,
+        instance: EditorInstanceId,
+        block: Uuid,
+        dialog: be_sdk_api::ShellDialog,
+    ) -> bool {
+        if !self.is_open(instance) {
+            return false;
+        }
+        let messages = self.serving.show_dialog(instance, block, dialog);
+        self.wire.send(messages);
+        true
+    }
+
     /// Shows `block`'s history at `commit` in its shell, as be-host's own shell shows it.
     /// Answers whether it has a shell.
     pub fn show_history(&mut self, block: Uuid, commit: Option<[u8; 32]>) -> bool {
