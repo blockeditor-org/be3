@@ -8,7 +8,7 @@ use crate::drag::{self, Carry, DragPoint};
 use crate::unstyled::{drag_board, use_drop_site};
 
 /// What a host does for a drag an app begins (`Editor::drag`): it lifts a carry from outside
-/// any `Interactive`, at the pointer pressing (`Document::last_pointer`).
+/// any `Interactive`, at the pointer pressing (`native::last_pointer`).
 #[test]
 fn a_carry_lifted_for_a_pressing_finger_follows_that_finger_not_the_mouse() {
     let _root = crate::reactive::RootScope::new();
