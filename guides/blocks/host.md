@@ -979,6 +979,21 @@ be-host's own UI draws every preview live.
   an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
   live too, since its edits would outdate any kept picture (`Settling::live`).
 
+## Artifacts
+
+A block made from another by an exporter (its `ARTIFACT` metadata: the source,
+the source's type, the exporter and its settings) is made again as its source
+changes while an editor watches it (`artifact-watch`). be-host-blocks'
+`artifacts::Artifacts<S>` keeps what editors watch (an editor that closed is
+not taken at its word after), a session of each watched artifact
+(`ArtifactSession`: its exporter, run headless, polled each frame), why making
+one again last failed, and the `ArtifactState`s the watchers are told. Regenerate,
+Unlink and settings a dialog accepted act on the metadata (`regenerate`,
+`unlink`, `store_settings`). be-host runs the sessions in its runtime
+(`AppArtifact`, whose settings dialog is its own UI's); the block stack's
+instance is to ask its root to run them (plans/host_as_platform_adapter.md,
+5g4d3b).
+
 ## Creating, seeding and replacing
 
 - **Creating.** `create-block` carries the first content, written as the first
