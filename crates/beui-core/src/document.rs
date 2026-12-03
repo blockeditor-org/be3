@@ -122,8 +122,7 @@ pub struct Document {
     pub reached_pass: NodeMap<u64>,
     layout_pass: u64,
     layout_frame: u64,
-    focus_line: FocusLine,
-    overlay_line: OverlayLine,
+    culling: crate::culling::Culling,
     anchor_shift: f32,
     pinned_to_end: Option<beui_types::Direction>,
     /// Each viewer's node to reveal, and the part of it (fractions of its size), if not the
@@ -166,21 +165,6 @@ pub struct Document {
     animations: Rc<Cell<usize>>,
     pub(crate) windows: crate::window::hosted::Windows,
     pub(crate) escapes: crate::escape::Escapes,
-}
-
-/// The nodes an open overlay lies within, as of a layout pass.
-#[derive(Default)]
-struct OverlayLine {
-    pass: Option<u64>,
-    ancestors: NodeMap<u64>,
-}
-
-#[derive(Default)]
-struct FocusLine {
-    key: Option<(u64, NodeId)>,
-    epoch: u64,
-    ancestors: NodeMap<u64>,
-    within: NodeMap<(u64, bool)>,
 }
 
 #[derive(Default)]
@@ -309,8 +293,7 @@ impl Document {
             reached_pass: NodeMap::default(),
             layout_pass: 0,
             layout_frame: 0,
-            focus_line: FocusLine::default(),
-            overlay_line: OverlayLine::default(),
+            culling: Default::default(),
             anchor_shift: 0.0,
             pinned_to_end: None,
             reveals: NodeMap::default(),
@@ -2453,65 +2436,19 @@ impl Document {
     /// what holds it was scrolled, so what holds it is never culled.
     fn holds_open_overlay(&mut self, id: NodeId) -> bool {
         let pass = self.layout_pass;
-        if self.overlay_line.pass != Some(pass) {
-            self.overlay_line.pass = Some(pass);
-            self.overlay_line.ancestors.clear();
-            for overlay in self.open_overlays() {
-                let mut current = Some(overlay.id());
-                for _ in 0..ANCESTOR_LIMIT {
-                    let Some(node) = current else { break };
-                    if self.overlay_line.ancestors.insert(node, pass) == Some(pass) {
-                        break;
-                    }
-                    current = self.arena.parent(node);
-                }
-            }
+        if !self.culling.walked_overlays(pass) {
+            let overlays = self.open_overlays().iter().map(|overlay| overlay.id()).collect();
+            self.culling.walk_overlays(&self.arena, pass, overlays);
         }
-        self.overlay_line.ancestors.get(&id) == Some(&pass)
+        self.culling.holds_open_overlay(pass, id)
     }
 
     fn holds_focus(&mut self, id: NodeId) -> bool {
         let Some(focused) = self.input.focused else {
             return false;
         };
-        let key = (self.layout_pass, focused);
-        let line = &mut self.focus_line;
-        if line.key != Some(key) {
-            line.key = Some(key);
-            line.epoch += 1;
-            let mut current = Some(focused);
-            for _ in 0..ANCESTOR_LIMIT {
-                let Some(node) = current else { break };
-                line.ancestors.insert(node, line.epoch);
-                current = self.arena.parent(node);
-            }
-        }
-        let epoch = line.epoch;
-        if line.ancestors.get(&id) == Some(&epoch) {
-            return true;
-        }
-        let mut walked = Vec::new();
-        let mut current = Some(id);
-        let mut within = false;
-        for _ in 0..ANCESTOR_LIMIT {
-            let Some(node) = current else { break };
-            if let Some(&(stamp, known)) = line.within.get(&node)
-                && stamp == epoch
-            {
-                within = known;
-                break;
-            }
-            if node == focused {
-                within = true;
-                break;
-            }
-            walked.push(node);
-            current = self.arena.parent(node);
-        }
-        for node in walked {
-            line.within.insert(node, (epoch, within));
-        }
-        within
+        self.culling
+            .holds_focus(&self.arena, self.layout_pass, focused, id)
     }
 
     pub fn culled_ancestor(&self, id: NodeId) -> Option<NodeId> {

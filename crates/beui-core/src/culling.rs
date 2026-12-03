@@ -1,0 +1,107 @@
+//! What layout never culls, however far scrolled out of sight: a node an open overlay lies
+//! within, since an overlay shows wherever what holds it was scrolled, and a node on the focused
+//! node's line, which keeps its focus. Each line is walked once a layout pass and kept.
+
+use beui_types::NodeId;
+
+use crate::node::{ANCESTOR_LIMIT, Arena, NodeMap};
+
+#[derive(Default)]
+pub(crate) struct Culling {
+    overlay: OverlayLine,
+    focus: FocusLine,
+}
+
+/// The nodes an open overlay lies within, as of a layout pass.
+#[derive(Default)]
+struct OverlayLine {
+    pass: Option<u64>,
+    ancestors: NodeMap<u64>,
+}
+
+/// The focused node's ancestors, and which nodes lie within it, as of a layout pass.
+#[derive(Default)]
+struct FocusLine {
+    key: Option<(u64, NodeId)>,
+    epoch: u64,
+    ancestors: NodeMap<u64>,
+    within: NodeMap<(u64, bool)>,
+}
+
+impl Culling {
+    /// Whether the open overlays' line was walked in layout pass `pass`.
+    pub(crate) fn walked_overlays(&self, pass: u64) -> bool {
+        self.overlay.pass == Some(pass)
+    }
+
+    /// Walks the line of each of the open `overlays` up to the root, for layout pass `pass`.
+    pub(crate) fn walk_overlays(&mut self, arena: &Arena, pass: u64, overlays: Vec<NodeId>) {
+        let line = &mut self.overlay;
+        line.pass = Some(pass);
+        line.ancestors.clear();
+        for overlay in overlays {
+            let mut current = Some(overlay);
+            for _ in 0..ANCESTOR_LIMIT {
+                let Some(node) = current else { break };
+                if line.ancestors.insert(node, pass) == Some(pass) {
+                    break;
+                }
+                current = arena.parent(node);
+            }
+        }
+    }
+
+    /// Whether an open overlay lies within `id`, as of the walk in layout pass `pass`.
+    pub(crate) fn holds_open_overlay(&self, pass: u64, id: NodeId) -> bool {
+        self.overlay.ancestors.get(&id) == Some(&pass)
+    }
+
+    /// Whether `id` lies on `focused`'s line in layout pass `pass`: an ancestor of it, or
+    /// within it.
+    pub(crate) fn holds_focus(
+        &mut self,
+        arena: &Arena,
+        pass: u64,
+        focused: NodeId,
+        id: NodeId,
+    ) -> bool {
+        let key = (pass, focused);
+        let line = &mut self.focus;
+        if line.key != Some(key) {
+            line.key = Some(key);
+            line.epoch += 1;
+            let mut current = Some(focused);
+            for _ in 0..ANCESTOR_LIMIT {
+                let Some(node) = current else { break };
+                line.ancestors.insert(node, line.epoch);
+                current = arena.parent(node);
+            }
+        }
+        let epoch = line.epoch;
+        if line.ancestors.get(&id) == Some(&epoch) {
+            return true;
+        }
+        let mut walked = Vec::new();
+        let mut current = Some(id);
+        let mut within = false;
+        for _ in 0..ANCESTOR_LIMIT {
+            let Some(node) = current else { break };
+            if let Some(&(stamp, known)) = line.within.get(&node)
+                && stamp == epoch
+            {
+                within = known;
+                break;
+            }
+            if node == focused {
+                within = true;
+                break;
+            }
+            walked.push(node);
+            current = arena.parent(node);
+        }
+        for node in walked {
+            line.within.insert(node, (epoch, within));
+        }
+        within
+    }
+}
