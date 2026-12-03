@@ -73,6 +73,10 @@ pub struct StackEditors {
     watches: Vec<(crate::artifacts::Watcher, Vec<Uuid>)>,
     /// The published interfaces' watches its editors keep open, as last gathered.
     published_opens: Vec<be_sdk_api::ops::MethodId>,
+    /// The transfers of blocks between containers its editors asked for, under way.
+    transfers: crate::transfers::Transfers,
+    /// The types its editors' transfers named their blocks by, before the stack lists them.
+    transfer_types: HashMap<Uuid, Uuid>,
 }
 
 impl StackEditors {
@@ -285,6 +289,24 @@ impl StackEditors {
                 },
             );
         }
+    }
+
+    /// Does `act` with its transfers, run on its editors and the stack (`Acting`) for the
+    /// session showing `showing`.
+    fn transfer(
+        &mut self,
+        showing: Option<Uuid>,
+        act: impl FnOnce(&mut crate::transfers::Transfers, &mut Acting<'_>),
+    ) {
+        let mut transfers = std::mem::take(&mut self.transfers);
+        act(
+            &mut transfers,
+            &mut Acting {
+                editors: self,
+                showing,
+            },
+        );
+        self.transfers = transfers;
     }
 
     /// Tells each block opened at a place (a search hit's) that place (`editor-event.reveal`)
@@ -710,6 +732,7 @@ impl be_host_stack::instance::Editors for StackEditors {
 
     fn step(&mut self, showing: Option<Uuid>) -> Vec<RelayedFrames> {
         self.act_on_raised(showing);
+        self.transfer(showing, |transfers, host| transfers.step(host));
         self.render_copy();
         self.step_hosts();
         self.step_artifacts();
@@ -887,6 +910,12 @@ impl RaisedTargets for Acting<'_> {
         self.editors.opened.get(&editor).copied()
     }
 
+    fn transfer(&mut self, block: Uuid, command: be_sdk_api::BlockCommand) {
+        let mut transfers = std::mem::take(&mut self.editors.transfers);
+        transfers.queue(self, block, command);
+        self.editors.transfers = transfers;
+    }
+
     fn ask_to_close(&mut self, editor: (u64, u64)) -> bool {
         let editors = &mut *self.editors;
         let shell = editors.shell(self.showing);
@@ -912,5 +941,42 @@ impl RaisedTargets for Acting<'_> {
                 be_sdk_api::ShellDialog::Close,
             )
         })
+    }
+}
+
+/// The stack's instance runs its transfers on the types the stack lists its blocks by, and
+/// shows an Unlink's copy from an editor of its container, as be-host does.
+impl crate::transfers::TransferHost for Acting<'_> {
+    fn block_type_of(&self, block: Uuid) -> Option<Uuid> {
+        self.editors
+            .transfer_types
+            .get(&block)
+            .copied()
+            .or_else(|| be_host_stack::node(block).map(|node| node.content_type))
+    }
+
+    fn remember_type(&mut self, block: Uuid, block_type: Uuid) {
+        self.editors.transfer_types.insert(block, block_type);
+    }
+
+    fn show_copy(&mut self, container: Uuid, copy: Uuid, block_type: Uuid) {
+        let from = self
+            .editors
+            .opened
+            .iter()
+            .filter(|(_, block)| **block == container)
+            .map(|(key, _)| *key)
+            .min();
+        self.editors.show_block(
+            from,
+            be_sdk_api::blocks::OpenRequest {
+                block_id: copy.into_bytes(),
+                block_type: block_type.into_bytes(),
+                via: Some(container.into_bytes()),
+                editor: None,
+                at: None,
+            },
+            self.showing,
+        );
     }
 }

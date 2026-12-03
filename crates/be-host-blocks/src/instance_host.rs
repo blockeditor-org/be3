@@ -65,6 +65,9 @@ pub trait RaisedTargets {
     fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction);
     /// The block the editor `editor` (the root's instance and the editor) shows.
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid>;
+    /// Queues `command`, one of the transfers of blocks between containers
+    /// (`crate::transfers::is_transfer`), on `block`, which the stack runs as it steps.
+    fn transfer(&mut self, block: Uuid, command: BlockCommand);
     /// Has the editor that handles dialogs around `editor`, which asked to close itself and is
     /// not the session's, ask the person whether to close it (`ShellDialog::Close`), as be-host
     /// asks for its own editors. Answers whether one asks.
@@ -75,10 +78,9 @@ pub trait RaisedTargets {
 /// block it opens goes to the editor that handles show requests; a share, export or history
 /// dialog shows in the session's shell; undo and redo go to the stack where the account may
 /// edit the block; leaving it is asked of the person, and so is closing an editor that asks
-/// to close itself, by what places it. The rest waits for the slices that move
-/// it (plans/host_as_platform_adapter.md, 5g4d2, 5g4d3, 5g4e and 5g4g): closing the session
-/// or another's editor, artifacts, keeping a block hosted, and the transfers of blocks between
-/// containers.
+/// to close itself, by what places it; the transfers of blocks between containers are queued
+/// for the stack to run. Closing the session or another's editor waits for the root to hear it
+/// (plans/host_as_platform_adapter.md, 5g4d2).
 pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl RaisedTargets) {
     let app = from.map(|(instance, _)| instance);
     match event {
@@ -99,6 +101,9 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
             }
         }
         ServedEvent::Command { block, command } => match command {
+            // Not scoped to the blocks the editor shows: each is refused unless the account
+            // may edit what it changes (guides/apps/host_services.md, "The graph").
+            command if crate::transfers::is_transfer(&command) => targets.transfer(block, command),
             BlockCommand::Share => {
                 if !targets.show_dialog(app, block, be_sdk_api::ShellDialog::Share) {
                     eprintln!("be-host-stack: no shell is open to share block {block}");
