@@ -1,7 +1,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError, Weak},
 };
 
 use be_sdk_api::{
@@ -16,20 +16,39 @@ pub trait WatchHost {
 }
 
 thread_local! {
-    static PUBLISHED: RefCell<HashMap<MethodId, Arc<Vec<u8>>>> = RefCell::new(HashMap::new());
     static HOST: Cell<Option<&'static dyn WatchHost>> = const { Cell::new(None) };
     static OPENINGS: RefCell<HashMap<MethodId, u64>> = RefCell::new(HashMap::new());
-    /// Counts each change published (`revision`).
-    static REVISION: Cell<u64> = const { Cell::new(0) };
     /// Whether editors outside the host's runtimes hear what is published (`serve_forwarded`).
     static FORWARDED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What is published, by watch, and how many changes were (`revision`): read from any thread,
+/// as an instance granted the platform's interfaces answers its watches on its own (`Granted`).
+#[derive(Default)]
+struct Store {
+    values: HashMap<MethodId, Arc<Vec<u8>>>,
+    revision: u64,
+}
+
+static STORE: Mutex<Option<Store>> = Mutex::new(None);
+
+fn with_store<R>(act: impl FnOnce(&mut Store) -> R) -> R {
+    act(STORE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_with(Store::default))
+}
+
+/// The value published on the watch `open`, if any, from any thread.
+pub fn value(open: MethodId) -> Option<Arc<Vec<u8>>> {
+    with_store(|store| store.values.get(&open).cloned())
 }
 
 /// How many changes were published so far: what an editor served outside the host's runtimes
 /// (be-host-runtime's `Forwarded`) compares with the last it took, to take what is published
 /// only when it changed.
 pub fn revision() -> u64 {
-    REVISION.with(Cell::get)
+    with_store(|store| store.revision)
 }
 
 /// Says editors outside the host's runtimes hear what is published, each frame they are stepped
@@ -88,23 +107,24 @@ pub fn publish_stack<W: Watched>(value: &W::Value) {
 /// Publishes `bytes` on the watch `open`, encoded as its `next` answers it: what another process
 /// published, which reaches here as it was encoded there (`be3:stack`'s `publish`).
 pub fn publish_encoded(open: MethodId, bytes: Vec<u8>) {
-    let value = PUBLISHED.with(|published| {
-        let mut published = published.borrow_mut();
-        if published
+    let value = with_store(|store| {
+        if store
+            .values
             .get(&open)
             .is_some_and(|published| **published == bytes)
         {
             return None;
         }
         let value = Arc::new(bytes);
-        published.insert(open, Arc::clone(&value));
+        store.values.insert(open, Arc::clone(&value));
+        store.revision += 1;
         Some(value)
     });
     if value.is_some() {
-        REVISION.with(|revision| revision.set(revision.get() + 1));
         if FORWARDED.with(Cell::get) {
             crate::host::wake();
         }
+        changed_for_granted(open);
     }
     if let Some(value) = value
         && let Some(host) = HOST.with(Cell::get)
@@ -114,9 +134,9 @@ pub fn publish_encoded(open: MethodId, bytes: Vec<u8>) {
 }
 
 pub fn published() -> Vec<(MethodId, Arc<Vec<u8>>)> {
-    PUBLISHED.with(|published| {
-        published
-            .borrow()
+    with_store(|store| {
+        store
+            .values
             .iter()
             .map(|(open, value)| (*open, Arc::clone(value)))
             .collect()
@@ -139,7 +159,10 @@ pub fn openings<W: Watched>() -> u64 {
             .filter_map(|part| part.openings.get(&W::OPEN))
             .sum()
     });
-    own + relayed
+    let granted: u64 = with_granted(|part| part.openings.get(&W::OPEN).copied().unwrap_or(0))
+        .into_iter()
+        .sum();
+    own + relayed + granted
 }
 
 /// The watches opened here so far, each with how often (`opened`), which a process that hands
@@ -164,6 +187,9 @@ pub fn watched<W: Watched>() -> bool {
                 .values()
                 .any(|part| part.opens.contains(&W::OPEN))
         })
+        || with_granted(|part| part.opens.contains_key(&W::OPEN))
+            .into_iter()
+            .any(|open| open)
 }
 
 pub fn take_calls<C>(accept: impl Fn(&Started) -> Option<C>) -> Vec<C> {
@@ -188,6 +214,7 @@ pub fn take_calls<C>(accept: impl Fn(&Started) -> Option<C>) -> Vec<C> {
             }
         }
     });
+    with_granted(|part| part.calls.retain(|called| !take(called)));
     taken
 }
 
@@ -252,6 +279,114 @@ pub fn relay_calls(source: Relayed, calls: impl IntoIterator<Item = Started>) {
             part.calls.pop_front();
         }
     });
+}
+
+/// How many calls of one method a granted part keeps for the platform to take, at most: one more
+/// is refused (`GrantedPart::call`), as an editor's own queue is bounded.
+pub const MAX_GRANTED_CALLS: usize = 64;
+
+/// What an instance granted the platform's interfaces watches and calls, answered on its own
+/// thread (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): `watched`,
+/// `openings` and `take_calls` read it beside the `WatchHost`'s, and a change published asks
+/// it for a step (`wake`) while it holds that watch open.
+#[derive(Default)]
+pub struct GrantedPart {
+    /// The watches it holds open, each with how many of its watches hold it.
+    opens: HashMap<MethodId, usize>,
+    openings: HashMap<MethodId, u64>,
+    calls: Vec<Started>,
+    wake: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl GrantedPart {
+    /// Asks for a step of its instance (`wake`) whenever a watch it holds open changes.
+    pub fn wake_with(&mut self, wake: Arc<dyn Fn() + Send + Sync>) {
+        self.wake = Some(wake);
+    }
+
+    /// Opens a watch of `open`, counted as an opening (`openings`).
+    pub fn open(&mut self, open: MethodId) {
+        *self.opens.entry(open).or_default() += 1;
+        *self.openings.entry(open).or_default() += 1;
+    }
+
+    /// Closes a watch of `open` it opened.
+    pub fn close(&mut self, open: MethodId) {
+        if let Some(count) = self.opens.get_mut(&open) {
+            *count -= 1;
+            if *count == 0 {
+                self.opens.remove(&open);
+            }
+        }
+    }
+
+    /// Closes every watch of `open`, as one it may no longer hold (a shell-only watch once it is
+    /// not the shell's).
+    pub fn close_all(&mut self, open: MethodId) {
+        self.opens.remove(&open);
+    }
+
+    /// Queues `started` for the platform to take (`take_calls`), and wakes the host for it.
+    /// False, and not queued, once `MAX_GRANTED_CALLS` of its method wait.
+    pub fn call(&mut self, started: Started) -> bool {
+        let waiting = self
+            .calls
+            .iter()
+            .filter(|queued| queued.method == started.method)
+            .count();
+        if waiting >= MAX_GRANTED_CALLS {
+            return false;
+        }
+        self.calls.push(started);
+        crate::host::wake();
+        true
+    }
+
+    /// Drops the calls it queued that `drop` names, not taken yet.
+    pub fn drop_calls(&mut self, mut drop: impl FnMut(&Started) -> bool) {
+        self.calls.retain(|called| !drop(called));
+    }
+}
+
+/// The granted parts, each held by its instance's interface: one whose instance stopped is
+/// forgotten as its last `Arc` goes.
+static GRANTED: Mutex<Vec<Weak<Mutex<GrantedPart>>>> = Mutex::new(Vec::new());
+
+/// A granted part of its own for an instance's interface, which the host reads until the
+/// interface lets it go.
+pub fn granted_part() -> Arc<Mutex<GrantedPart>> {
+    let part = Arc::new(Mutex::new(GrantedPart::default()));
+    GRANTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(Arc::downgrade(&part));
+    part
+}
+
+/// `read` of each granted part still held, forgetting those let go.
+fn with_granted<R>(mut read: impl FnMut(&mut GrantedPart) -> R) -> Vec<R> {
+    let parts: Vec<Arc<Mutex<GrantedPart>>> = {
+        let mut granted = GRANTED.lock().unwrap_or_else(PoisonError::into_inner);
+        granted.retain(|part| part.strong_count() > 0);
+        granted.iter().filter_map(Weak::upgrade).collect()
+    };
+    parts
+        .iter()
+        .map(|part| read(&mut part.lock().unwrap_or_else(PoisonError::into_inner)))
+        .collect()
+}
+
+/// Asks each granted part holding `open` open for a step, to set what was just published.
+fn changed_for_granted(open: MethodId) {
+    let wakes: Vec<_> = with_granted(|part| {
+        part.opens
+            .contains_key(&open)
+            .then(|| part.wake.clone())
+            .flatten()
+    });
+    for wake in wakes.into_iter().flatten() {
+        wake();
+    }
 }
 
 #[cfg(test)]
