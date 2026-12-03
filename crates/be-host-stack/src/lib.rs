@@ -756,6 +756,9 @@ pub fn start(config: Config) {
     stop();
     // What was simulated was of the blocks of the stack before.
     forget_simulated_access();
+    // A stack starts for an organization nobody said yet the account is a guest of: what was
+    // said for one before (`set_guest`) goes with it.
+    set_guest(false);
     let (commands, receiver) = worker::command_channel();
     let (nudges, nudged) = nudge::channel();
     let (stopping, stopped) = tokio::sync::oneshot::channel();
