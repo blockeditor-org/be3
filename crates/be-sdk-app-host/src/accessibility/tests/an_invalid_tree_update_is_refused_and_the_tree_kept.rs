@@ -79,6 +79,28 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
             },
         ),
         (
+            "a text run holding another",
+            update(
+                vec![
+                    (4, parent(Role::Document, &[7, 9])),
+                    (7, {
+                        let mut holder = run("ab");
+                        holder.set_children(vec![NodeId(8)]);
+                        holder.set_next_on_line(NodeId(8));
+                        holder
+                    }),
+                    (8, run("cd")),
+                    (9, run("ef")),
+                ],
+                None,
+                1,
+            ),
+            InvalidTree::Text {
+                node: NodeId(7),
+                problem: "is a text run with children",
+            },
+        ),
+        (
             "character lengths that miss the value",
             update(
                 vec![(4, parent(Role::Label, &[7])), (7, {
