@@ -315,9 +315,9 @@ An app's tree cannot crash or hang its host. `Graft::update` checks each update
 against the tree it holds and refuses one AccessKit's consumer would panic on, as
 `InvalidTree` names it: no root, a node defined twice, a child listed twice in
 one update (by one parent or two), the root as a child, a cycle, a focus outside
-the tree, and a text run AccessKit cannot read (no value, character lengths that
+the tree, and a text run AccessKit cannot read (children of its own, no value, character lengths that
 do not add up to it, word starts, positions or widths that do not fit its
-characters), and a tree deeper than `MAX_DEPTH` (512), which AccessKit's adapters
+characters), and a tree deeper than `MAX_DEPTH` (256), which AccessKit's adapters
 filter through each node's ancestors: found once the update is taken, it empties the graft.
 The check costs the update's size plus, for each child the update
 gives a new parent, the walk up from that parent, which stops at a node already
@@ -328,7 +328,7 @@ checked the same way where be-host grafts it, and refusing it stops the root.
 
 What depends on other nodes the graft decides as it sends a node, against the
 tree as it is then (`translate`): a text selection whose ends are not text runs
-under its node is left out, and so is a line link that does not name a run
+strictly under its node is left out, and so is a line link that does not name a run
 onwards in the tree (back, for `previous_on_line`) under the node holding the
 run it links from, so following links always ends in that node's text. The app's
 root is sent as a container, so neither ever names it. It numbers the tree in preorder once each time its shape changes, a node's

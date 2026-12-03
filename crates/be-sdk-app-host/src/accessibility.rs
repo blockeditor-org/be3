@@ -19,7 +19,7 @@ const PANE: u64 = 0;
 /// How deep an app's tree may go, its root at depth 0. AccessKit's adapters filter a node by
 /// recursing through its ancestors, for each node they hand a screen reader: a deeper tree
 /// would cost the square of its depth, and overflow the host's stack.
-pub const MAX_DEPTH: usize = 512;
+pub const MAX_DEPTH: usize = 256;
 
 /// What a graft sends the host's tree this frame (`Graft::grafted`), in the host's ids.
 pub struct Grafted {
@@ -552,7 +552,7 @@ impl Graft {
                 }
                 let order = graft.order();
                 match (order.get(&id), order.get(&end)) {
-                    (Some(&(first, last)), Some(&(at, _))) => first <= at && at <= last,
+                    (Some(&(first, last)), Some(&(at, _))) => first < at && at <= last,
                     _ => false,
                 }
             };
@@ -741,6 +741,10 @@ impl After<'_> {
 fn check_text(id: NodeId, node: &Node) -> Result<(), InvalidTree> {
     let bad = |problem| Err(InvalidTree::Text { node: id, problem });
     if node.role() == Role::TextRun {
+        // AccessKit reads a run's text from the run alone and never looks under it.
+        if !node.children().is_empty() {
+            return bad("is a text run with children");
+        }
         let Some(value) = node.value() else {
             return bad("is a text run without a value");
         };
