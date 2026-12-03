@@ -351,10 +351,12 @@ control crate-private.
 `Document` is being split into a struct per concern (plans/beui_core_split.md):
 what it asks of the platform (clipboard, share sheet, paste, file dialogs) is
 `requests.rs`'s `Requests`, the test ids its nodes carry are `test_ids.rs`'s
-`NodeTestIds`, and its timers (those armed, the frame each fires in) are
-`timer.rs`'s `FrameTimers`. Each is a crate-private field of `Document`, whose public methods
-(`copy`, `pick_file`, `find_test_id`, ...) stay the one way in; put new state of
-such a concern in its struct, not on `Document`.
+`NodeTestIds`, its timers (those armed, the frame each fires in) are
+`timer.rs`'s `FrameTimers`, and its actions (the hooks that run requested
+actions, the groups it publishes, which window hosts which) are `actions.rs`'s
+`DocumentActions`. Each is a crate-private field of `Document`, whose public
+methods (`copy`, `pick_file`, `find_test_id`, ...) stay the one way in; put new
+state of such a concern in its struct, not on `Document`.
 
 The `Element` methods and arena accessors document their contracts. What spans
 them:

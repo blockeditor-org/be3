@@ -138,7 +138,7 @@ pub fn create_timer(work: impl Fn() -> Option<Duration> + 'static) -> Timer {
     Timer(state)
 }
 
-pub type Timers = Vec<Weak<TimerState>>;
+pub(crate) type Timers = Vec<Weak<TimerState>>;
 
 /// A document's timers: those armed, the frame each fires in at most once, and whether the frame
 /// that runs them is still to ask for the next one due.
