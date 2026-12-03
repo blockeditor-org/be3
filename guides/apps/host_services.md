@@ -390,7 +390,8 @@ hosted block's host runs (guides/blocks/hosted.md), in be-host or headless in
 `be` (guides/apps/runtime.md, "Headless").
 
 be-host runs a block's host component while it hosts the block
-(`crates/be-host/src/hosting.rs`, every frame): an editor of the block is open
+(`crates/be-host-blocks/src/hosting.rs`'s `Hosts`, every frame, which be-host runs
+through its runtime, `crates/be-host/src/hosting.rs`, and names the blocks kept): an editor of the block is open
 on the device, the account may edit it, and no other device hosts the block's
 session (`be_host_stack::may_host`, from `Seen::session_hosts`, which follows
 `session-event.host` and the host each join answers); it stops it otherwise.
@@ -429,8 +430,8 @@ failed one again until the block stops being one it should host. In
 be-sdk-beui, `Editor::on_member` and `Editor::tell_member`.
 
 An editor hears whether this device hosts its block as `editor-event.hosting`
-(`hosting-here`: `no`, `yes`, `kept`), told by be-host's `Hosts` through
-`be_host_runtime::set_hosting`, and be-sdk-beui's frame menu offers Keep
+(`hosting-here`: `no`, `yes`, `kept`), told by `Hosts` through
+`HostRunner::set_hosting`, and be-sdk-beui's frame menu offers Keep
 hosting while it is anything but `no` (`Editor::hosting`,
 `Editor::keep_hosting`). It sends the block command `keep-hosting`: be-host
 then counts the block as edited here once its editors close, so its component

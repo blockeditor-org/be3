@@ -48,7 +48,7 @@ impl HostRunner for Runtime<'_> {
         }
     }
 
-    fn close(&mut self, app: &AppManifest, instance: EditorInstanceId) {
+    fn close(&mut self, app: &Arc<AppManifest>, instance: EditorInstanceId) {
         be_host_runtime::close(&app.identity.id, instance);
     }
 
