@@ -114,11 +114,7 @@ pub struct Document {
     interaction_done: Option<Rc<dyn Fn()>>,
     laid_out: Option<Rc<dyn Fn()>>,
     laid_out_again: bool,
-    measurements: NodeMap<Vec<Measurement>>,
-    offer_dependent: bool,
-    baselines: NodeMap<Vec<(Vec2, Option<f32>)>>,
-    min_widths: NodeMap<f32>,
-    least_lengths: NodeMap<Vec<(Direction, f32, f32)>>,
+    measurements: crate::measurements::Measurements,
     layout_parent: Option<NodeId>,
     placed_children: NodeMap<Vec<NodeId>>,
     placing: Vec<NodeId>,
@@ -182,8 +178,6 @@ struct Placing {
     culled: bool,
 }
 
-const REMEMBERED_MEASUREMENTS: usize = 4;
-
 /// The nodes an open overlay lies within, as of a layout pass.
 #[derive(Default)]
 struct OverlayLine {
@@ -197,32 +191,6 @@ struct FocusLine {
     epoch: u64,
     ancestors: NodeMap<u64>,
     within: NodeMap<(u64, bool)>,
-}
-
-#[derive(Clone, Copy)]
-struct Measurement {
-    offered: Vec2,
-    size: Vec2,
-    offer_dependent: bool,
-}
-
-fn same_size(left: Vec2, right: Vec2) -> bool {
-    left.x.to_bits() == right.x.to_bits() && left.y.to_bits() == right.y.to_bits()
-}
-
-fn still_fits(offered: Vec2, size: Vec2, available: Vec2) -> bool {
-    axis_still_fits(offered.x, size.x, available.x)
-        && axis_still_fits(offered.y, size.y, available.y)
-}
-
-fn axis_still_fits(offered: f32, size: f32, available: f32) -> bool {
-    if offered.to_bits() == available.to_bits() {
-        return true;
-    }
-    match offered.is_finite() {
-        true => available.is_finite() && size <= available && available <= offered,
-        false => available.to_bits() == size.to_bits(),
-    }
 }
 
 #[derive(Default)]
@@ -343,11 +311,7 @@ impl Document {
             interaction_done: None,
             laid_out: None,
             laid_out_again: false,
-            measurements: NodeMap::default(),
-            offer_dependent: false,
-            baselines: NodeMap::default(),
-            min_widths: NodeMap::default(),
-            least_lengths: NodeMap::default(),
+            measurements: Default::default(),
             layout_parent: None,
             placed_children: NodeMap::default(),
             placing: Vec::new(),
@@ -1164,10 +1128,7 @@ impl Document {
         self.paint_cache.borrow_mut().forget(id);
         self.measured.remove(&id);
         self.measured_text.remove(&id);
-        self.measurements.remove(&id);
-        self.baselines.remove(&id);
-        self.min_widths.remove(&id);
-        self.least_lengths.remove(&id);
+        self.measurements.forget(id);
         self.components.forget(id);
         self.placed_children.remove(&id);
         self.placed_pass.remove(&id);
@@ -2059,38 +2020,22 @@ impl Document {
 
     pub fn measured(&mut self, id: NodeId, available: Vec2) -> Option<Vec2> {
         if self.arena.stale(id) {
-            self.measurements.remove(&id);
-            self.baselines.remove(&id);
-            self.min_widths.remove(&id);
-            self.least_lengths.remove(&id);
+            self.measurements.forget(id);
             return None;
         }
-        let held = self.measurements.get(&id)?;
-        let found = held
-            .iter()
-            .find(|held| same_size(held.offered, available))
-            .or_else(|| {
-                held.iter().find(|held| {
-                    !held.offer_dependent && still_fits(held.offered, held.size, available)
-                })
-            })
-            .copied()?;
-        self.offer_dependent |= found.offer_dependent;
-        Some(found.size)
+        self.measurements.size(id, available)
     }
 
     pub fn note_offer_dependent(&mut self) {
-        self.offer_dependent = true;
+        self.measurements.note_offer_dependent();
     }
 
     pub(crate) fn enter_offer(&mut self) -> bool {
-        std::mem::take(&mut self.offer_dependent)
+        self.measurements.enter_offer()
     }
 
     pub(crate) fn leave_offer(&mut self, outer: bool) -> bool {
-        let dependent = self.offer_dependent;
-        self.offer_dependent |= outer;
-        dependent
+        self.measurements.leave_offer(outer)
     }
 
     pub(crate) fn remember_measurement(
@@ -2105,27 +2050,15 @@ impl Document {
             return;
         }
         self.arena.clear_stale(id);
-        let held = self.measurements.get_or_default(id);
-        held.retain(|held| !same_size(held.offered, available));
-        if held.len() >= REMEMBERED_MEASUREMENTS {
-            held.remove(0);
-        }
-        held.push(Measurement {
-            offered: available,
-            size,
-            offer_dependent,
-        });
+        self.measurements
+            .keep_size(id, available, size, offer_dependent);
     }
 
     pub fn measured_baseline(&self, id: NodeId, available: Vec2) -> Option<Option<f32>> {
         if self.arena.stale(id) {
             return None;
         }
-        self.baselines
-            .get(&id)?
-            .iter()
-            .find(|(offered, _)| same_size(*offered, available))
-            .map(|(_, baseline)| *baseline)
+        self.measurements.baseline(id, available)
     }
 
     pub fn remember_baseline(
@@ -2138,26 +2071,21 @@ impl Document {
         if self.arena.layout_revision != watermark || self.arena.stale(id) {
             return;
         }
-        let held = self.baselines.get_or_default(id);
-        held.retain(|(offered, _)| !same_size(*offered, available));
-        if held.len() >= REMEMBERED_MEASUREMENTS {
-            held.remove(0);
-        }
-        held.push((available, baseline));
+        self.measurements.keep_baseline(id, available, baseline);
     }
 
     pub fn measured_min_width(&self, id: NodeId) -> Option<f32> {
         if self.arena.stale(id) {
             return None;
         }
-        self.min_widths.get(&id).copied()
+        self.measurements.min_width(id)
     }
 
     pub fn remember_min_width(&mut self, id: NodeId, width: f32, watermark: u64) {
         if self.arena.layout_revision != watermark || self.arena.stale(id) {
             return;
         }
-        self.min_widths.insert(id, width);
+        self.measurements.keep_min_width(id, width);
     }
 
     pub fn measured_least_length(
@@ -2169,11 +2097,7 @@ impl Document {
         if self.arena.stale(id) {
             return None;
         }
-        self.least_lengths
-            .get(&id)?
-            .iter()
-            .find(|(held, offered, _)| *held == direction && offered.to_bits() == cross.to_bits())
-            .map(|(_, _, least)| *least)
+        self.measurements.least_length(id, direction, cross)
     }
 
     pub fn remember_least_length(
@@ -2187,14 +2111,8 @@ impl Document {
         if self.arena.layout_revision != watermark || self.arena.stale(id) {
             return;
         }
-        let held = self.least_lengths.get_or_default(id);
-        held.retain(|(held, offered, _)| {
-            *held != direction || offered.to_bits() != cross.to_bits()
-        });
-        if held.len() >= REMEMBERED_MEASUREMENTS {
-            held.remove(0);
-        }
-        held.push((direction, cross, least));
+        self.measurements
+            .keep_least_length(id, direction, cross, least);
     }
 
     pub fn note_least_length(&self, reused: bool) {
