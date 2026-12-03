@@ -23,11 +23,13 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
   `touch_cursor.rs` draw the cursor icons the DRM and web platforms show; `fade.rs` is
   ordinary drawing; `ScreenSimulation` is state `Context` holds, set by the inspector; the
   software keyboard host is already a trait.
-- beui-view holds bindings only: `actions.rs` (994 lines) moves to unstyled, `KeepAlive` to
-  beui-tree (plans/beui_tree.md).
-- The windowing maths of virtual lists, in `beui-core/src/base/virtual_list.rs`,
-  `beui-view/src/native/virtual_list.rs` and `beui-view/src/html/virtual_list.rs`, is one pure
-  function (range, anchor, overscan).
+- beui-view holds bindings only: `actions.rs` (994 lines) moves to unstyled. (`KeepAlive` is
+  beui-tree's already, `beui_tree::keep`; beui-view keeps only its tree's `Kept`, as
+  plans/beui_tree.md has each tree do.)
+- The windowing maths of virtual lists is shared where it is maths: both cores estimate, place
+  and find rows with `beui_types::rows`. The walk stays each core's: natively rows are measured
+  as they are laid out (`beui-core/src/base/virtual_list.rs`), while on HTML a range is built
+  and the browser measures it (`beui-view/src/html/virtual_list.rs`).
 - `rich.rs` (line breaking over shaped runs) is its own crate, independent of `Document`; the
   canonical rich layout API it gives settles the deferred item in `plans/deferred/html_core.md`.
 - `guides/beui/core.md` describes the split.
@@ -61,3 +63,5 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
     (`install_paint_tools`, `Document::set_paint_flashes`).
 13. The accessibility dump leaves for `beui-devtools`: `FrameOutput` stops carrying `Rendered` and
     `TestIds`.
+14. Done: `KeepAlive` was beui-tree's already, and the virtual lists' maths is shared in
+    `beui_types::rows`; each core keeps its own walk.
