@@ -203,7 +203,7 @@ impl WorkCounters {
         self.walked_nodes.set(0);
     }
 
-    pub fn note_described(&self, nodes: usize, walked: usize) {
+    pub(crate) fn note_described(&self, nodes: usize, walked: usize) {
         self.described_nodes.set(self.described_nodes.get() + nodes);
         self.walked_nodes.set(self.walked_nodes.get() + walked);
     }
@@ -517,7 +517,7 @@ impl Document {
         self.input.focus_visible.read_only()
     }
 
-    pub fn set_focus_visible(&self, visible: bool) {
+    pub(crate) fn set_focus_visible(&self, visible: bool) {
         self.input.focus_visible.set(visible);
     }
 
@@ -677,7 +677,7 @@ impl Document {
         self.timers.fire_due(self.now)
     }
 
-    pub fn register_node_ref(&mut self, node: NodeId, cell: Weak<Cell<Option<NodeId>>>) {
+    pub(crate) fn register_node_ref(&mut self, node: NodeId, cell: Weak<Cell<Option<NodeId>>>) {
         let refs = self.node_refs.entry(node).or_default();
         refs.retain(|cell| cell.strong_count() > 0);
         refs.push(cell);
@@ -869,7 +869,7 @@ impl Document {
         self.preferences.resolve_color(color)
     }
 
-    pub fn color_definitions(&self) -> std::rc::Rc<beui_types::ColorDefinitions> {
+    pub(crate) fn color_definitions(&self) -> std::rc::Rc<beui_types::ColorDefinitions> {
         self.preferences.colors()
     }
 
@@ -1133,7 +1133,7 @@ impl Document {
             .map_or(self.now, |context| context.now().max(self.now))
     }
 
-    pub fn name_component(&mut self, id: NodeId, name: beui_tree::component::ComponentRecord) {
+    pub(crate) fn name_component(&mut self, id: NodeId, name: beui_tree::component::ComponentRecord) {
         self.components.name(id, name);
     }
 
@@ -1148,7 +1148,7 @@ impl Document {
         self.components.records(id)
     }
 
-    pub fn set_component_state_dyn(&mut self, id: NodeId, state: Box<dyn Any>) {
+    pub(crate) fn set_component_state_dyn(&mut self, id: NodeId, state: Box<dyn Any>) {
         self.components.set_state(id, state);
     }
 
@@ -1156,7 +1156,7 @@ impl Document {
         self.component_state::<A>(id).clone()
     }
 
-    pub fn component_state<T: 'static>(&self, id: NodeId) -> &T {
+    pub(crate) fn component_state<T: 'static>(&self, id: NodeId) -> &T {
         self.components
             .state::<T>(id)
             .unwrap_or_else(|| panic!("component has no {} state", std::any::type_name::<T>()))
@@ -1175,7 +1175,7 @@ impl Document {
         }
     }
 
-    pub fn is_raised(&self, node: NodeId) -> bool {
+    pub(crate) fn is_raised(&self, node: NodeId) -> bool {
         !self.raised.is_empty() && self.raised.contains(&node)
     }
 
@@ -1202,7 +1202,7 @@ impl Document {
     /// For a node whose own size changed while it was laid out (a `VirtualList` whose
     /// rows measured differently): it is measured again in the next layout of this
     /// frame.
-    pub fn invalidate_after_layout(&mut self, id: NodeId) {
+    pub(crate) fn invalidate_after_layout(&mut self, id: NodeId) {
         self.invalidated.push(id);
     }
 
@@ -1218,7 +1218,7 @@ impl Document {
         self.measurements.size(id, available)
     }
 
-    pub fn note_offer_dependent(&mut self) {
+    pub(crate) fn note_offer_dependent(&mut self) {
         self.measurements.note_offer_dependent();
     }
 
@@ -1246,14 +1246,14 @@ impl Document {
             .keep_size(id, available, size, offer_dependent);
     }
 
-    pub fn measured_baseline(&self, id: NodeId, available: Vec2) -> Option<Option<f32>> {
+    pub(crate) fn measured_baseline(&self, id: NodeId, available: Vec2) -> Option<Option<f32>> {
         if self.arena.stale(id) {
             return None;
         }
         self.measurements.baseline(id, available)
     }
 
-    pub fn remember_baseline(
+    pub(crate) fn remember_baseline(
         &mut self,
         id: NodeId,
         available: Vec2,
@@ -1266,21 +1266,21 @@ impl Document {
         self.measurements.keep_baseline(id, available, baseline);
     }
 
-    pub fn measured_min_width(&self, id: NodeId) -> Option<f32> {
+    pub(crate) fn measured_min_width(&self, id: NodeId) -> Option<f32> {
         if self.arena.stale(id) {
             return None;
         }
         self.measurements.min_width(id)
     }
 
-    pub fn remember_min_width(&mut self, id: NodeId, width: f32, watermark: u64) {
+    pub(crate) fn remember_min_width(&mut self, id: NodeId, width: f32, watermark: u64) {
         if self.arena.layout_revision != watermark || self.arena.stale(id) {
             return;
         }
         self.measurements.keep_min_width(id, width);
     }
 
-    pub fn measured_least_length(
+    pub(crate) fn measured_least_length(
         &self,
         id: NodeId,
         direction: Direction,
@@ -1292,7 +1292,7 @@ impl Document {
         self.measurements.least_length(id, direction, cross)
     }
 
-    pub fn remember_least_length(
+    pub(crate) fn remember_least_length(
         &mut self,
         id: NodeId,
         direction: Direction,
@@ -1307,7 +1307,7 @@ impl Document {
             .keep_least_length(id, direction, cross, least);
     }
 
-    pub fn note_least_length(&self, reused: bool) {
+    pub(crate) fn note_least_length(&self, reused: bool) {
         let counter = match reused {
             true => &self.work.reused_least_lengths,
             false => &self.work.least_lengths,
@@ -1315,7 +1315,7 @@ impl Document {
         counter.set(counter.get() + 1);
     }
 
-    pub fn note_measured(&self, reused: bool) {
+    pub(crate) fn note_measured(&self, reused: bool) {
         let counter = match reused {
             true => &self.work.reused_measurements,
             false => &self.work.measured,
@@ -1323,7 +1323,7 @@ impl Document {
         counter.set(counter.get() + 1);
     }
 
-    pub fn note_placed_work(&self, reused: bool) {
+    pub(crate) fn note_placed_work(&self, reused: bool) {
         let counter = match reused {
             true => &self.work.reused_placements,
             false => &self.work.placed,
@@ -1331,7 +1331,7 @@ impl Document {
         counter.set(counter.get() + 1);
     }
 
-    pub fn note_painted(&self, reused: bool) {
+    pub(crate) fn note_painted(&self, reused: bool) {
         let counter = match reused {
             true => &self.work.replayed_nodes,
             false => &self.work.painted_nodes,
@@ -1339,15 +1339,15 @@ impl Document {
         counter.set(counter.get() + 1);
     }
 
-    pub fn enter_measure(&mut self, id: NodeId) -> Option<NodeId> {
+    pub(crate) fn enter_measure(&mut self, id: NodeId) -> Option<NodeId> {
         self.layout_parent.replace(id)
     }
 
-    pub fn leave_measure(&mut self, parent: Option<NodeId>) {
+    pub(crate) fn leave_measure(&mut self, parent: Option<NodeId>) {
         self.layout_parent = parent;
     }
 
-    pub fn enter_layout(&mut self, id: NodeId) -> LayoutFrame {
+    pub(crate) fn enter_layout(&mut self, id: NodeId) -> LayoutFrame {
         let frame = LayoutFrame {
             parent: self.layout_parent,
             base: self.placements.base(),
@@ -1356,7 +1356,7 @@ impl Document {
         frame
     }
 
-    pub fn leave_layout(&mut self, id: NodeId, frame: LayoutFrame, out: &Rects) {
+    pub(crate) fn leave_layout(&mut self, id: NodeId, frame: LayoutFrame, out: &Rects) {
         self.layout_parent = frame.parent;
         let mut dropped = Vec::new();
         for child in self.placements.dropped_children(id, frame.base) {
@@ -1428,7 +1428,7 @@ impl Document {
         std::mem::replace(&mut self.pinned_to_end, pinned)
     }
 
-    pub fn pinned_to_end(&self) -> Option<beui_types::Direction> {
+    pub(crate) fn pinned_to_end(&self) -> Option<beui_types::Direction> {
         self.pinned_to_end
     }
 
@@ -1440,7 +1440,7 @@ impl Document {
         self.placements.clear();
     }
 
-    pub fn note_placed(&mut self, id: NodeId) {
+    pub(crate) fn note_placed(&mut self, id: NodeId) {
         self.placements.note_placed(id);
         self.reached_pass.insert(id, self.layout_pass);
     }
@@ -1536,7 +1536,7 @@ impl Document {
             })
     }
 
-    pub fn reuse_placement(
+    pub(crate) fn reuse_placement(
         &mut self,
         id: NodeId,
         rect: Rect,
@@ -1581,7 +1581,7 @@ impl Document {
         }
     }
 
-    pub fn record_placement(
+    pub(crate) fn record_placement(
         &mut self,
         id: NodeId,
         rect: Rect,
@@ -1646,7 +1646,7 @@ impl Document {
         self.placements.get(id).is_some_and(|held| held.culled)
     }
 
-    pub fn culls(&mut self, id: NodeId, size: Vec2, own: PainterState) -> bool {
+    pub(crate) fn culls(&mut self, id: NodeId, size: Vec2, own: PainterState) -> bool {
         !Sight::shows(size, own)
             && !self.is_overlay_open(id)
             && !self.holds_open_overlay(id)
@@ -1676,7 +1676,7 @@ impl Document {
             .holds_focus(&self.arena, self.layout_pass, focused, id)
     }
 
-    pub fn culled_ancestor(&self, id: NodeId) -> Option<NodeId> {
+    pub(crate) fn culled_ancestor(&self, id: NodeId) -> Option<NodeId> {
         let mut current = Some(id);
         for _ in 0..ANCESTOR_LIMIT {
             let node = current?;
@@ -1688,7 +1688,7 @@ impl Document {
         None
     }
 
-    pub fn note_space_reads(&mut self, id: NodeId, reads: bool, base: usize) {
+    pub(crate) fn note_space_reads(&mut self, id: NodeId, reads: bool, base: usize) {
         let Some(held) = self.placements.get(id) else {
             return;
         };
@@ -1716,7 +1716,7 @@ impl Document {
         self.enter_zoomed_space(host, slot, painter, translation, Zoom::NONE, clip, out)
     }
 
-    pub fn enter_zoomed_space(
+    pub(crate) fn enter_zoomed_space(
         &mut self,
         host: NodeId,
         slot: u8,
