@@ -75,6 +75,10 @@ impl RaisedTargets for Targets {
         (editor == (7, 3)).then(|| Uuid::from_u128(1))
     }
 
+    fn transfer(&mut self, block: Uuid, command: BlockCommand) {
+        self.did.push(format!("transfer {block} {command:?}"));
+    }
+
     fn ask_to_close(&mut self, editor: (u64, u64)) -> bool {
         self.did.push(format!("ask to close {editor:?}"));
         true
@@ -87,8 +91,9 @@ fn command(block: Uuid, command: BlockCommand) -> ServedEvent {
 
 /// A block an editor opens goes to the routing from it; a share or history dialog to the shell,
 /// tried in the asker's app first; undo and redo to the stack only where the account may edit
-/// the block; leaving, and an editor closing itself, to the person; and what the instance does
-/// not act on yet goes nowhere.
+/// the block; leaving, and an editor closing itself, to the person; a transfer of a block
+/// between containers, whichever block, to the stack's transfers; and what the instance does not
+/// act on yet goes nowhere.
 #[test]
 fn what_an_editor_raises_reaches_what_acts_on_it() {
     let block = Uuid::from_u128(1);
@@ -146,6 +151,22 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         command(Uuid::from_u128(2), BlockCommand::CloseEditor),
         &mut targets,
     );
+    act(
+        from,
+        command(Uuid::from_u128(2), BlockCommand::Restore),
+        &mut targets,
+    );
+    act(
+        None,
+        command(
+            block,
+            BlockCommand::Reorder {
+                parent: [3; 16],
+                after: None,
+            },
+        ),
+        &mut targets,
+    );
     targets.may_edit = true;
     act(None, command(block, BlockCommand::Redo), &mut targets);
 
@@ -161,6 +182,8 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             format!("artifact {block} Regenerate"),
             format!("keep hosting {block} true"),
             "ask to close (7, 3)".to_owned(),
+            format!("transfer {} Restore", Uuid::from_u128(2)),
+            format!("transfer {block} Reorder {{ parent: {:?}, after: None }}", [3u8; 16]),
             format!("redo {block}"),
         ],
         "undo where the account may not edit, and closing or keeping hosting another's block, do nothing"

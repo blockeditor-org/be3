@@ -141,10 +141,11 @@ accepts them, else the editor showing the session's block. A root that reaches
 the stack through its instance asks it (`be3:stack`'s `open-block`), which routes
 it alike among the editors it opened (be-host-blocks' `placing::handler`), as it
 routes what those editors raise themselves: a block one opens, a share, export or
-history dialog (shown in the session's editor), undo, redo and leaving. Until the
-instance moves them (plans/host_as_platform_adapter.md, 5g4d and 5g4g), it drops what
-else they raise: closing an editor, artifacts, and moving, deleting, placing or
-restoring blocks. The root tells
+history dialog (shown in the session's editor), undo, redo, leaving, artifacts,
+an editor closing itself, and moving, deleting, placing or restoring blocks
+(be-host-blocks' `transfers`, as be-host runs them). Closing the session or another's
+editor waits for the root to hear it (plans/host_as_platform_adapter.md, 5g4d2). The
+root tells
 every app it embeds the catalog, which names block types and draws their
 icons: the stack's (`block-types`, through its host or its instance; the apps
 staged, their block types, templates and editors) with the editors of the

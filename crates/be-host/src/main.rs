@@ -54,7 +54,6 @@ use be_host_stack::offline_choice;
 use be_sdk_api::{ArtifactAction, BlockCommand, HostPanel, ShellDialog};
 use be_sdk_manifest::ShellRequest;
 use beui::native::Document;
-use be_host_blocks::transfers::drag_source;
 pub(crate) use be_host_blocks::transfers::name_of;
 use editors::{AppEditor, ArtifactSettings, EditorRegistry, app::InstanceSource};
 use host_state::{AccountStore, HostStateStore, SavedAccount, ServerLocation};
@@ -2199,54 +2198,12 @@ impl HostCore {
                     self.with_editor(shell, |shell| shell.show_history(id, commit));
                 }
             }
-            BlockCommand::Unlink { container } => {
-                self.transfer(|transfers, host| {
-                    transfers.queue_copy(host, id, Uuid::from_bytes(container))
-                });
-            }
             BlockCommand::Artifact { action } => self.act_on_artifact(id, action),
-            BlockCommand::Delete { block_type, source } => {
-                self.transfer(|transfers, host| {
-                    transfers.queue_delete(host, id, Uuid::from_bytes(block_type), drag_source(source))
-                })
-            }
-            BlockCommand::Move {
-                block_type,
-                source,
-                destination,
-                is_reference,
-            } => self.transfer(|transfers, host| {
-                transfers.queue_move(
-                    host,
-                    id,
-                    Uuid::from_bytes(block_type),
-                    drag_source(source),
-                    Uuid::from_bytes(destination),
-                    is_reference,
-                )
-            }),
-            BlockCommand::Reorder { parent, after } => {
-                self.transfer(|transfers, host| {
-                    transfers.queue_reorder(host, id, Uuid::from_bytes(parent), after.map(Uuid::from_bytes))
-                })
-            }
-            BlockCommand::Restore => self.transfer(|transfers, host| transfers.restore(host, id)),
             // The runtime answers them for a host component and a Join member
             // (`Instances::act_on`).
             BlockCommand::TellMember(_) | BlockCommand::TellHost(_) => {}
-            BlockCommand::Place {
-                block_type,
-                parent,
-                linked,
-            } => self.transfer(|transfers, host| {
-                transfers.queue_placement(
-                    host,
-                    id,
-                    Uuid::from_bytes(block_type),
-                    Uuid::from_bytes(parent),
-                    linked,
-                )
-            }),
+            // Delete, move, place, reorder, unlink and restore.
+            command => self.transfer(|transfers, host| transfers.queue(host, id, command)),
         }
     }
 

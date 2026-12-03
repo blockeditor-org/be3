@@ -109,6 +109,61 @@ pub struct Transfers {
 }
 
 impl Transfers {
+    /// Queues what an editor's `command` asks of `block`, when it is a transfer
+    /// (`is_transfer`): a delete, move, placement, reorder, unlink (a copy in its place) or
+    /// restore. Any other command is not one of the transfers', which leave it alone.
+    pub fn queue(
+        &mut self,
+        host: &mut impl TransferHost,
+        block: Uuid,
+        command: be_sdk_api::BlockCommand,
+    ) {
+        use be_sdk_api::BlockCommand;
+        match command {
+            BlockCommand::Unlink { container } => {
+                self.queue_copy(host, block, Uuid::from_bytes(container))
+            }
+            BlockCommand::Delete { block_type, source } => self.queue_delete(
+                host,
+                block,
+                Uuid::from_bytes(block_type),
+                drag_source(source),
+            ),
+            BlockCommand::Move {
+                block_type,
+                source,
+                destination,
+                is_reference,
+            } => self.queue_move(
+                host,
+                block,
+                Uuid::from_bytes(block_type),
+                drag_source(source),
+                Uuid::from_bytes(destination),
+                is_reference,
+            ),
+            BlockCommand::Reorder { parent, after } => self.queue_reorder(
+                host,
+                block,
+                Uuid::from_bytes(parent),
+                after.map(Uuid::from_bytes),
+            ),
+            BlockCommand::Restore => self.restore(host, block),
+            BlockCommand::Place {
+                block_type,
+                parent,
+                linked,
+            } => self.queue_placement(
+                host,
+                block,
+                Uuid::from_bytes(block_type),
+                Uuid::from_bytes(parent),
+                linked,
+            ),
+            _ => {}
+        }
+    }
+
     /// Runs what is under way as a frame does: transfers, then reorders, then copies.
     pub fn step(&mut self, host: &mut impl TransferHost) {
         self.process_pending_transfers(host);
@@ -870,6 +925,20 @@ fn refused_offline(container: Uuid) -> bool {
          Try again once you're back online."
     ));
     true
+}
+
+/// Whether `command` is one of the transfers' (`Transfers::queue`).
+pub fn is_transfer(command: &be_sdk_api::BlockCommand) -> bool {
+    use be_sdk_api::BlockCommand;
+    matches!(
+        command,
+        BlockCommand::Unlink { .. }
+            | BlockCommand::Delete { .. }
+            | BlockCommand::Move { .. }
+            | BlockCommand::Reorder { .. }
+            | BlockCommand::Restore
+            | BlockCommand::Place { .. }
+    )
 }
 
 pub fn drag_source(location: be_sdk_api::BlockLocation) -> SidebarDragSource {
