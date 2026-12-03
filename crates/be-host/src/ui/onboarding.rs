@@ -10,8 +10,8 @@ use beui::{NodeId, TextAlign};
 use uuid::Uuid;
 
 use super::{ErrorAction, HostUiStore, JoiningRow, OrganizationsState, UiCommand, send};
-use crate::root_settings::{SESSION_TYPES, session_type_name};
 use be_host_base::platform;
+use be_host_core::root_settings::{SESSION_TYPES, session_type_name};
 use beui::{Align, Direction};
 
 /// What making a local account says of where it lives: on the web, only in this browser's
