@@ -22,7 +22,11 @@ pub enum PaintFailure {
     /// old one; `needed` says what changed.
     EscapedUndamaged { needed: String },
     /// `rect` changed outside the damage, for `why`, about `node`.
-    Outside { rect: Rect, why: String, node: NodeId },
+    Outside {
+        rect: Rect,
+        why: String,
+        node: NodeId,
+    },
 }
 
 /// One window of one frame to check: what it showed before, what it shows now (retained), and

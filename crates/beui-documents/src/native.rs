@@ -10,7 +10,6 @@ pub use beui_core::current::{
 };
 pub use beui_core::document::Document;
 pub use beui_core::document::{Tools, fail_unsettled_layout};
-pub use beui_core::paint_tools::install_paint_tools;
 pub use beui_core::draw::{Quad, Quads, Turn, quads};
 pub use beui_core::drawing::Drawing;
 pub use beui_core::drawn_cursor;
@@ -25,6 +24,7 @@ pub use beui_core::font::{
 pub use beui_core::input::InputState;
 pub use beui_core::node::{ClickHandler, Handler, NodeOf};
 pub use beui_core::overflow;
+pub use beui_core::paint_tools::install_paint_tools;
 pub use beui_core::painter::{Painter as NativePainter, Shape};
 pub use beui_core::painting;
 pub use beui_core::path::PathPaint;

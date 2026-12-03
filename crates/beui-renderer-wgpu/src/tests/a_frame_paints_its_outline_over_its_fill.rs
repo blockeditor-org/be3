@@ -2,7 +2,9 @@ use super::*;
 
 #[test]
 fn a_frame_paints_its_outline_over_its_fill() {
-    beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(beui_devtools::PaintVerifier::new())));
+    beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(
+        beui_devtools::PaintVerifier::new(),
+    )));
     let interior = Color32::from_rgb(80, 80, 80);
     let mut document = Document::new();
     let frame = document.create_frame();
