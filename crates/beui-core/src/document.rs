@@ -155,8 +155,7 @@ pub struct Document {
     measured: NodeMap<::beui_reactive::OwnedSignal<Option<beui_types::Measured>>>,
     measured_text: NodeMap<::beui_reactive::OwnedSignal<Option<crate::base::text::TextGeometry>>>,
     measure_pending: bool,
-    component_states: HashMap<NodeId, Vec<Box<dyn Any>>>,
-    component_names: HashMap<NodeId, ComponentNames>,
+    components: crate::component_records::NodeComponents,
     pub accessibility_id: u32,
     pub accessibility: NodeMap<Node>,
     accessibility_ranks: NodeMap<u64>,
@@ -383,8 +382,7 @@ impl Document {
             measured: NodeMap::default(),
             measured_text: NodeMap::default(),
             measure_pending: false,
-            component_states: HashMap::default(),
-            component_names: HashMap::default(),
+            components: crate::component_records::NodeComponents::default(),
             accessibility_id: accessibility::next_document_id(),
             accessibility: NodeMap::default(),
             accessibility_ranks: NodeMap::default(),
@@ -1188,8 +1186,7 @@ impl Document {
         self.baselines.remove(&id);
         self.min_widths.remove(&id);
         self.least_lengths.remove(&id);
-        self.component_states.remove(&id);
-        self.component_names.remove(&id);
+        self.components.forget(id);
         self.placed_children.remove(&id);
         self.placed_pass.remove(&id);
         self.press_claimants.remove(&id);
@@ -2008,15 +2005,7 @@ impl Document {
     }
 
     pub fn name_component(&mut self, id: NodeId, name: beui_tree::component::ComponentRecord) {
-        let names = match self.component_names.remove(&id) {
-            None => ComponentNames::One(name),
-            Some(ComponentNames::One(first)) => ComponentNames::Many(vec![first, name]),
-            Some(ComponentNames::Many(mut names)) => {
-                names.push(name);
-                ComponentNames::Many(names)
-            }
-        };
-        self.component_names.insert(id, names);
+        self.components.name(id, name);
     }
 
     pub fn component_names(&self, id: NodeId) -> Vec<&'static str> {
@@ -2027,15 +2016,11 @@ impl Document {
     }
 
     pub fn components(&self, id: NodeId) -> &[beui_tree::component::ComponentRecord] {
-        match self.component_names.get(&id) {
-            None => &[],
-            Some(ComponentNames::One(name)) => std::slice::from_ref(name),
-            Some(ComponentNames::Many(names)) => names,
-        }
+        self.components.records(id)
     }
 
     pub fn set_component_state_dyn(&mut self, id: NodeId, state: Box<dyn Any>) {
-        self.component_states.entry(id).or_default().push(state);
+        self.components.set_state(id, state);
     }
 
     pub fn api<A: Clone + 'static>(&self, id: NodeId) -> A {
@@ -2043,12 +2028,8 @@ impl Document {
     }
 
     pub fn component_state<T: 'static>(&self, id: NodeId) -> &T {
-        self.component_states
-            .get(&id)
-            .into_iter()
-            .flatten()
-            .rev()
-            .find_map(|state| state.downcast_ref::<T>())
+        self.components
+            .state::<T>(id)
             .unwrap_or_else(|| panic!("component has no {} state", std::any::type_name::<T>()))
     }
 
@@ -3078,11 +3059,6 @@ impl crate::program::Program for Document {
     fn update(&mut self, context: &Context, rect: Rect) {
         self.show(context, rect);
     }
-}
-
-enum ComponentNames {
-    One(beui_tree::component::ComponentRecord),
-    Many(Vec<beui_tree::component::ComponentRecord>),
 }
 
 #[cfg(test)]

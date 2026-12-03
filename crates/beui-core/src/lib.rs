@@ -3,6 +3,7 @@ mod actions;
 pub mod base;
 pub mod child_list;
 pub mod clipboard;
+mod component_records;
 pub mod component_tree;
 pub mod context;
 pub mod current;

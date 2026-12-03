@@ -362,6 +362,8 @@ each a crate-private field of `Document`:
   colour definitions.
 - `DocumentInput` (`document_input.rs`): where the focus is and is going,
   what the keyboard and the input method hold, and where the pointer last was.
+- `NodeComponents` (`component_records.rs`): the records of the components
+  that built each node, and the state they leave on it (`api`).
 
 `Document`'s public methods (`copy`, `pick_file`, `find_test_id`,
 `focused_node`, ...) stay the one way in; put new state of such a concern in

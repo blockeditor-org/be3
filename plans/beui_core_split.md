@@ -40,3 +40,5 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
    `DocumentPreferences` (`preferences.rs`).
 5. Done: its input state (focus, keyboard and input method, modifiers, the last pointer) is
    `DocumentInput` (`document_input.rs`); outside code reads it through `Document`'s methods.
+6. Done: the component records and states left on its nodes are `NodeComponents`
+   (`component_records.rs`).
