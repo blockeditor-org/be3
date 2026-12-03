@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use be_sdk_api::{
-    ContactsWatch, EditorInstanceId, LinkBaseWatch, MutesWatch, PickableWindowsWatch, RoleWatch,
-    ScreenInputWatch, StorageUsageWatch, Watched as Watch, WindowsWatch,
+    ContactsWatch, EditorInstanceId, PickableWindowsWatch, ScreenInputWatch, Watched as _,
+    WindowsWatch,
     ops::{MethodId, Started},
 };
 use be_sdk_manifest::AppManifest;
@@ -40,7 +40,9 @@ pub fn offered(interface: &str) -> bool {
     offers(interface, platform, desktop)
 }
 
-/// The platform and desktop whose interfaces are offered here.
+/// The platform and desktop whose interfaces are offered here. In the block stack's instance,
+/// before its host's offer reaches it (`serve_offer`), the instance's own: no platform, which
+/// offers nothing, so its editors' calls fail closed until then.
 fn served_offer() -> (Platform, bool) {
     SERVED_OFFER
         .lock()
@@ -84,28 +86,9 @@ fn forget_served_offer() {
         .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 }
 
-/// The watches the block stack publishes itself, from the state of the account and organization
-/// open (be-host-core's): wherever the stack runs, it publishes them there, so a host that
-/// relays its published values to the stack's instance (`relayed_values`) leaves them out, and
-/// its own stack's do not reach the instance's editors in place of the instance's.
-pub const STACK_OWNED: [MethodId; 5] = [
-    ContactsWatch::OPEN,
-    RoleWatch::OPEN,
-    LinkBaseWatch::OPEN,
-    StorageUsageWatch::OPEN,
-    MutesWatch::OPEN,
-];
-
-/// Publishes a watch the block stack publishes itself, which must be one of `STACK_OWNED`: the
-/// one way the stack publishes, so none is left out of that list.
-pub fn publish_stack<W: Watch>(value: &W::Value) {
-    debug_assert!(
-        STACK_OWNED.contains(&W::OPEN),
-        "{} is published by the stack, so it belongs in STACK_OWNED",
-        W::INTERFACE
-    );
-    be_host_base::watches::publish::<W>(value);
-}
+/// The watches the block stack publishes itself (be-host-base's `watches::STACK_OWNED`), which
+/// are not relayed.
+pub use be_host_base::watches::STACK_OWNED;
 
 /// What this host offers and published, as it hands it to the block stack's instance
 /// (`be3:root`'s `published`): every value but the stack's own (`STACK_OWNED`), in method order.
@@ -151,6 +134,10 @@ pub fn admit_relayed(
             let manifest = manifests
                 .iter()
                 .find(|manifest| manifest.identity.id == app)?;
+            // The stack's word that its editor is the shell is taken only for an app that can be.
+            if call.shell && !can_be_shell(manifest) {
+                return None;
+            }
             let started = Started::new(0, None, call.method, call.args);
             admits(manifest, call.shell, &started).then_some(started)
         })
@@ -172,6 +159,72 @@ pub fn admits(app: &AppManifest, shell: bool, started: &Started) -> bool {
     app.extensions.iter().any(|granted| granted == extension)
         && offered(interface)
         && (shell || !shell_only_call(started))
+}
+
+/// Whether an editor of `app` can be the session's shell, which its host may take the block
+/// stack's word that it is: an app declaring one of the editors a session opens in
+/// (`be_block::SESSION_EDITORS`).
+pub fn can_be_shell(app: &AppManifest) -> bool {
+    app.editors.iter().any(|editor| {
+        be_block::SESSION_EDITORS.contains(&uuid::Uuid::from_bytes(editor.id))
+    })
+}
+
+/// What a host relays between the platform and the block stack's instance its root reaches,
+/// for the root it runs now: what the root last showed it was published, and which root that
+/// was. A root that stops or is replaced takes what the instance relayed with it (`root`).
+#[derive(Default)]
+pub struct InstanceRelay {
+    /// The root it relays for (the host's count of the roots it started), none while none runs.
+    root: Option<u64>,
+    /// The revision of what is published (`watches::revision`) the root was last shown.
+    shown: Option<u64>,
+}
+
+impl InstanceRelay {
+    /// The root the host runs now, by its count of the roots it started (none while none does):
+    /// another than before lets go of what the instance of the one before relayed (its
+    /// watches, openings and calls not taken yet), and is shown what is published afresh.
+    pub fn root(&mut self, root: Option<u64>) {
+        if self.root == root {
+            return;
+        }
+        self.root = root;
+        self.shown = None;
+        be_host_base::watches::forget_relayed(be_host_base::watches::Relayed::Instance);
+    }
+
+    /// Takes in the calls the instance's editors made, which the current root (`root`)
+    /// handed over: each from an editor of the app the host runs in the root's instance it
+    /// names (`app_of`, the current root's alone), admitted as that app's own editor's would be
+    /// (`admit_relayed`).
+    pub fn calls(
+        &self,
+        calls: Vec<be_wasm_stack_api::PublishedCall>,
+        app_of: impl Fn(u64) -> Option<String>,
+        manifests: &[std::sync::Arc<AppManifest>],
+    ) {
+        if self.root.is_none() || calls.is_empty() {
+            return;
+        }
+        be_host_base::watches::relay_calls(
+            be_host_base::watches::Relayed::Instance,
+            admit_relayed(calls, app_of, manifests),
+        );
+    }
+
+    /// What is published, once it changed since the current root was last shown it.
+    pub fn changed_values(
+        &mut self,
+    ) -> Option<(be_wasm_stack_api::PublishedOffer, Vec<be_wasm_stack_api::PublishedValue>)> {
+        self.root?;
+        let revision = be_host_base::watches::revision();
+        if self.shown == Some(revision) {
+            return None;
+        }
+        self.shown = Some(revision);
+        Some(relayed_values())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

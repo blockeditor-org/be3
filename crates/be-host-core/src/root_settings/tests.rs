@@ -1,4 +1,5 @@
 use super::*;
+use be_block::WORKSPACE_EDITOR;
 
 mod a_new_profile_takes_this_devices_class_and_its_defaults;
 mod a_session_opens_in_the_editor_its_view_names;

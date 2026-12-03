@@ -197,8 +197,11 @@ struct RootShell {
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
-    /// The revision of what is published (`watches::revision`) the root was last shown.
-    published_revision: Option<u64>,
+    /// What it relays between the platform and the root's stack's instance, for the root it
+    /// runs now (`roots_started`).
+    instance_relay: be_host_blocks::published::InstanceRelay,
+    /// How many roots it started, which names the one it runs now.
+    roots_started: u64,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
@@ -347,7 +350,8 @@ impl RootShell {
             fullscreen: false,
             pastes: Vec::new(),
             painting: false,
-            published_revision: None,
+            instance_relay: Default::default(),
+            roots_started: 0,
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
@@ -377,19 +381,18 @@ impl RootShell {
         let (calls, opens) = be_host_blocks::forwarded::gather_published(self.editors.served.iter_mut());
         relay_calls(Relayed::Forwarded, calls.into_iter().map(|(_, _, started)| started));
         relay_watching(Relayed::Forwarded, opens, []);
+        // A root that stopped or was replaced took what its stack's instance relayed with it.
+        self.instance_relay
+            .root(self.root.as_ref().map(|_| self.roots_started));
         let Some(root) = self.root.as_mut() else {
             return;
         };
-        let calls = root.take_published_calls();
-        if !calls.is_empty() {
-            let apps = be_host_stack::discovery::apps();
-            let admitted = be_host_blocks::published::admit_relayed(
-                calls,
-                |instance| root.app_of(instance),
-                apps.manifests(),
-            );
-            relay_calls(Relayed::Instance, admitted);
-        }
+        let apps = be_host_stack::discovery::apps();
+        self.instance_relay.calls(
+            root.take_published_calls(),
+            |instance| root.app_of(instance),
+            apps.manifests(),
+        );
         if let Some(watching) = root.take_published_watching() {
             relay_watching(
                 Relayed::Instance,
@@ -400,10 +403,7 @@ impl RootShell {
                     .map(|openings| (openings.open, openings.count)),
             );
         }
-        let revision = be_host_base::watches::revision();
-        if self.published_revision != Some(revision) {
-            self.published_revision = Some(revision);
-            let (offer, values) = be_host_blocks::published::relayed_values();
+        if let Some((offer, values)) = self.instance_relay.changed_values() {
             root.show_published(offer, values);
         }
     }
@@ -478,7 +478,10 @@ impl RootShell {
         #[cfg(target_arch = "wasm32")]
         if self.root.is_none() && self.stopped.borrow().is_none() {
             match self.surfaces.loaded() {
-                Some(Ok(root)) => self.root = Some(root),
+                Some(Ok(root)) => {
+                    self.root = Some(root);
+                    self.roots_started += 1;
+                }
                 Some(Err(why)) => return self.stopped(&format!("it did not start: {why}")),
                 None => {}
             }
@@ -772,7 +775,10 @@ impl beui::native::Program for RootShell {
         self.core.start_platform(setup);
         #[cfg(not(target_arch = "wasm32"))]
         match window::start(&self.app, setup) {
-            Ok(root) => self.root = Some(root),
+            Ok(root) => {
+                self.root = Some(root);
+                self.roots_started += 1;
+            }
             Err(why) => self.stopped(&format!("it did not start: {why}")),
         }
         #[cfg(target_arch = "wasm32")]

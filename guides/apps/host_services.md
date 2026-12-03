@@ -333,12 +333,22 @@ it runs no app in, and admits the call as it would that app's own editor's
 offered, the shell's calls the shell's) before the platform takes it. Which
 editor is the shell only the stack knows, so that it vouches for, trusted as
 the root is (both are the host's own: the root holds the clipboard and the lock
-screen's password). The same rule holds for every request an editor of the
+screen's password), and bounded by what the host can check itself: it takes
+the stack's word only for an app declaring an editor a session opens in
+(`published::can_be_shell`, `be_block::SESSION_EDITORS`), refusing a shell's
+call from any other. The same rule holds for every request an editor of the
 instance makes of the host through the root: the root's instance names the
-app, never the stack or the root. The
-watches the stack publishes itself (`published::STACK_OWNED`: contacts, role,
-link base, storage, mutes, which it publishes only through
-`published::publish_stack`) are not relayed: the instance publishes its own.
+app, never the stack or the root. What the instance relayed is its root's
+(`published::InstanceRelay`): the calls come only from the root the host runs
+now, whose instances alone `app_of` knows, and a root that stops or is replaced
+takes its instance's calls, watches and openings with it, the next shown what is
+published afresh. Each side bounds the calls waiting (`MAX_RELAYED_CALLS`,
+beside each editor's `MAX_CALLS`). The
+watches the stack publishes itself (be-host-base's `watches::STACK_OWNED`:
+contacts, role, link base, storage, mutes) are not relayed: the instance
+publishes its own. They are published only through `watches::publish_stack`,
+and `publish` refuses them. The device's push state (`PushDeviceWatch`) is the
+host's, which only it publishes.
 
 ## Offered and permitted
 

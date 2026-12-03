@@ -5,6 +5,10 @@ use uuid::Uuid;
 pub const WORKSPACE_EDITOR: Uuid = Uuid::from_u128(0xde8b_500a_12d8_4bc0_8381_8bbf_dc9f_e34f);
 pub const FILES_EDITOR: Uuid = Uuid::from_u128(0x9026_bab5_b23e_4b81_a693_d3a2_5090_5f9e);
 pub const DESKTOP_EDITOR: Uuid = Uuid::from_u128(0x378d_6c68_d52a_4781_addb_fde9_a8af_f2e2);
+/// The editors a session's block opens in, one of which is the session's shell: what the
+/// session types are (be-host-core's `SESSION_TYPES`), and what an app must declare for the
+/// host to take its editor's word that it is the shell (be-host-blocks' `published::admits`).
+pub const SESSION_EDITORS: [Uuid; 2] = [WORKSPACE_EDITOR, DESKTOP_EDITOR];
 pub const MAX_RECENT: usize = 20;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

@@ -479,10 +479,16 @@ impl Stack {
             generation: 0,
             editors: self.0.editors.borrow().headless(),
         });
-        self.0
-            .published_calls
-            .borrow_mut()
-            .extend(self.0.editors.borrow_mut().take_published_calls());
+        {
+            let mut calls = self.0.published_calls.borrow_mut();
+            calls.extend(self.0.editors.borrow_mut().take_published_calls());
+            // Bounded as the host bounds what it relays, the oldest dropped first; each editor's
+            // own queue holds at most `MAX_CALLS` of a method before this.
+            let excess = calls
+                .len()
+                .saturating_sub(be_host_base::watches::MAX_RELAYED_CALLS);
+            calls.drain(..excess);
+        }
         let called = self.call_published();
         let watching = self
             .0

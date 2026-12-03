@@ -49,7 +49,7 @@ fn a_relayed_call_is_its_instances_app_as_the_host_knows_it() {
     };
     let mute = |instance: u64| be_wasm_stack_api::PublishedCall {
         instance,
-        shell: true,
+        shell: false,
         method: be_sdk_api::desktop::media::__args::MEDIA_REQUEST,
         args: encode::<Schema, _>(&be_sdk_api::desktop::media::__args::MediaRequestArgs {
             request: MediaRequest::ToggleMute,

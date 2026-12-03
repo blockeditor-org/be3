@@ -3796,9 +3796,12 @@ Each step lands on its own.
            and `published-watching` (be-sdk-root's `stack::relay_published`). A relayed call
            names the root's instance its editor runs in, from which the host works out its app
            (refusing an instance it runs none in), and whether its editor is the shell, which
-           the trusted stack vouches for; the host admits it as that app's own editor's
-           (`published::admit_relayed`). The stack's own watches
-           (`published::STACK_OWNED`, published only through `publish_stack`) are not relayed.
+           the trusted stack vouches for, taken only for an app declaring an editor a session
+           opens in (`can_be_shell`); the host admits it as that app's own editor's
+           (`published::admit_relayed`). A root that stops or is replaced takes what its
+           instance relayed with it (`published::InstanceRelay`). The stack's own watches
+           (be-host-base's `watches::STACK_OWNED`, published only through `publish_stack`,
+           which `publish` refuses them to) are not relayed.
          - 5g4h2: the platform services an editor asks of its host (`ServingHost`: picking and
            saving files, opening links, the clipboard, reporting a failure), which the
            instance's `InstanceHost` refuses, through the root. A design note first.

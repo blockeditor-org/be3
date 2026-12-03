@@ -1,3 +1,6 @@
 use super::*;
 
 mod relayed_calls_and_watches_are_read_beside_the_hosts_own;
+mod the_stack_publishes_its_own_watches;
+mod the_stack_publishes_only_the_watches_listed_as_its_own;
+mod the_stacks_own_watches_are_not_published_by_the_host;
