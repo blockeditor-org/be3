@@ -1748,6 +1748,11 @@ pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
     }))
 }
 
+/// How many asks of the platform the stack's editors made wait for its root at most
+/// (`service-requests`), in its editors' queue and in what it hands the root: past it the
+/// oldest go, a pick or save among them refused.
+pub const MAX_SERVICE_REQUESTS: usize = 64;
+
 pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,

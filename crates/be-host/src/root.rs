@@ -59,6 +59,7 @@
 //! native-only parts, the desktop, program windows and the login session, are left out.
 
 mod block_stack;
+mod file_dialogs;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod painting;
@@ -202,10 +203,9 @@ struct RootShell {
     instance_relay: be_host_blocks::published::InstanceRelay,
     /// How many roots it started, which names the one it runs now.
     roots_started: u64,
-    /// The file dialogs asked for the root that the person closed, each with the root it was
-    /// asked for (`roots_started`) and the id it waits on it by, with their answer, which the
-    /// next frame hands it if it still runs (`relay_file_dialogs`).
-    file_answers: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Vec<u8>)>>>,
+    /// The file dialogs the root asked for its stack's instance's editors, answered to the
+    /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
+    file_dialogs: file_dialogs::FileDialogs,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
@@ -356,7 +356,7 @@ impl RootShell {
             painting: false,
             instance_relay: Default::default(),
             roots_started: 0,
-            file_answers: Default::default(),
+            file_dialogs: Default::default(),
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
@@ -420,54 +420,18 @@ impl RootShell {
     /// dialogs here take no title from yet; one for an instance the host runs no app in, or
     /// whose request does not decode, is refused.
     fn relay_file_dialogs(&mut self) {
-        use be_sdk_api::{FilePick, FileSave};
-        use be_wasm_root_host::FileAskKind;
         let Some(root) = self.root.as_mut() else {
             return;
         };
-        let answered = std::mem::take(
-            &mut *self
-                .file_answers
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
-        // One asked for a root that stopped since is for none: another counts its ids anew.
-        for (_, id, answer) in answered
-            .into_iter()
-            .filter(|(asked_for, _, _)| *asked_for == self.roots_started)
-        {
+        for (id, answer) in self.file_dialogs.answered(self.roots_started) {
             root.answer_file(id, answer);
         }
-        let asked_for = self.roots_started;
-        for ask in root.take_file_asks() {
-            let answers = std::sync::Arc::clone(&self.file_answers);
-            let answer = move |answer: Vec<u8>| {
-                answers
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .push((asked_for, ask.id, answer));
-                be_host_base::host::wake();
-            };
-            let why = "no app the host runs asked for it";
-            match ask.kind {
-                FileAskKind::Pick(filter) => {
-                    match ask.app.and(be_sdk_api::ops::decode::<be_sdk_api::FileFilter>(&filter)) {
-                        Some(filter) => be_host_base::host::pick_file(filter, move |picked| {
-                            answer(be_sdk_api::ops::encode(&picked));
-                        }),
-                        None => answer(be_sdk_api::ops::encode::<FilePick>(&Err(why.to_owned()))),
-                    }
-                }
-                FileAskKind::Save(file) => {
-                    match ask.app.and(be_sdk_api::ops::decode::<be_sdk_api::SavedFile>(&file)) {
-                        Some(file) => be_host_base::host::save_file(file, move |saved| {
-                            answer(be_sdk_api::ops::encode(&saved));
-                        }),
-                        None => answer(be_sdk_api::ops::encode(&FileSave::Failed(why.to_owned()))),
-                    }
-                }
-            }
-        }
+        self.file_dialogs.ask(
+            self.roots_started,
+            root.take_file_asks(),
+            |filter, deliver| be_host_base::host::pick_file(filter, deliver),
+            |file, deliver| be_host_base::host::save_file(file, deliver),
+        );
     }
 
     /// Tells the root what happened to the app, which it tells the stack's instance it reaches

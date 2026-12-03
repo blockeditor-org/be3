@@ -331,7 +331,10 @@ out the app itself, from the instance it spawned (`Root::app_of`), refusing one
 it runs no app in, and admits the call as it would that app's own editor's
 (`published::admit_relayed`, `admits`: the extension granted, the interface
 offered, the shell's calls the shell's) before the platform takes it. Which
-editor is the shell only the stack knows, so that it vouches for, trusted as
+root instance a call comes from and whether its editor is the shell are the
+stack's word, which the root relays: the instance is checked against those of
+the root the host runs now, and which editor is the shell only the stack knows,
+so that it vouches for, trusted as
 the root is (both are the host's own: the root holds the clipboard and the lock
 screen's password), and bounded by what the host can check itself: it takes
 the stack's word only for an app declaring an editor a session opens in
@@ -367,9 +370,13 @@ offered (`host.copy`), and a file picked or saved (`host.pick-file`,
 `host.save-file`), whose answer the root hands back (`answer-service`). The
 host works out the app a dialog is for from the instance, as it does a
 published call's (`FileAsk::app`), and refuses one for an instance it runs no
-app in; the platforms' dialogs take no title from it yet. At most one pick or
-save of an editor waits, another refused meanwhile (`ONE_AT_A_TIME`), and an
-editor that closes has what waits answered as cancelled.
+app in; the platforms' dialogs take no title from it yet, and an answer reaches
+only the root it was asked for (be-host's `root::file_dialogs`). Nothing an
+editor asks piles up: a second pick or save of an editor is refused as it asks
+while one waits (`ONE_AT_A_TIME`), a link or a copy takes the place of its last
+not yet taken, and at most `MAX_SERVICE_REQUESTS` wait in the instance and in
+what it hands the root, the oldest going first, a dialog among them refused. An
+editor that closes has what it asked answered as cancelled.
 
 ## Offered and permitted
 

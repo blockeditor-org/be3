@@ -89,6 +89,9 @@ pub trait Editors {
     fn take_service_requests(&mut self) -> Vec<ServiceRequest>;
     /// Answers the pick or save `id` with `answer` (`answer-service`).
     fn answer_service(&mut self, id: u64, answer: &[u8]);
+    /// Refuses the pick or save `id`, which waited too long for the root to take it
+    /// (`MAX_SERVICE_REQUESTS`).
+    fn refuse_service(&mut self, id: u64);
     /// The blocks this device keeps hosting with no editor open (`core-view.hosting`).
     fn kept_hosting(&self) -> Vec<HostedBlock>;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
@@ -501,10 +504,16 @@ impl Stack {
             calls.drain(..excess);
         }
         let called = self.call_published();
-        self.0
-            .service_requests
-            .borrow_mut()
-            .extend(self.0.editors.borrow_mut().take_service_requests());
+        {
+            let mut requests = self.0.service_requests.borrow_mut();
+            requests.extend(self.0.editors.borrow_mut().take_service_requests());
+            let excess = requests
+                .len()
+                .saturating_sub(be_wasm_stack_api::MAX_SERVICE_REQUESTS);
+            for dropped in requests.drain(..excess).collect::<Vec<_>>() {
+                self.0.editors.borrow_mut().refuse_service(dropped.id);
+            }
+        }
         let asked_services = self.ask_services();
         let watching = self
             .0

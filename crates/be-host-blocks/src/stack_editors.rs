@@ -575,6 +575,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.services.answer(id, answer);
     }
 
+    fn refuse_service(&mut self, id: u64) {
+        self.services.refuse(id);
+    }
+
     fn kept_hosting(&self) -> Vec<be_wasm_stack_api::HostedBlock> {
         let mut kept: Vec<be_wasm_stack_api::HostedBlock> = self
             .hosts
