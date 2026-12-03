@@ -78,7 +78,7 @@ impl DragReport {
 /// put-down (Escape, a cancelled press) writes back the start (`read` at the press, written
 /// with `write`) and is `Cancelled`, as is a press `cancel`led or a control dropped mid-drag.
 /// A press that lifts nothing (a finger's tap) ends with its `active(false)`. Its
-/// `Interactive` sets `lifts_by_keys` off: a control's keys step it themselves.
+/// `DragSource` sets `lifts_by_keys` off: a control's keys step it themselves.
 #[derive(Clone, Copy)]
 pub(crate) struct ThumbCarry {
     /// The node the thumb moves over: the control's `Interactive`.

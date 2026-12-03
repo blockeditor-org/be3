@@ -143,14 +143,16 @@ impl Drag {
         let pressed = self.press.on_pointer();
         let track: Rc<RefCell<Option<Track>>> = Rc::default();
         let repeats = self.repeat;
-        let repeat = (!matches!(repeats, Prop::Static(false))).then(|| {
+        // Runs only while a drag is under way and `repeat` holds, so a drag that does not
+        // repeat wakes nothing.
+        let repeating = create_signal(false);
+        let can_repeat = (!matches!(repeats, Prop::Static(false))).then(|| {
             let track = Rc::clone(&track);
-            create_timer(move || {
+            let timer = create_timer(move || {
                 let press = {
-                    let mut track = track.borrow_mut();
-                    let track = track.as_mut().filter(|track| track.dragging)?;
-                    let still = repeats.get_untracked()
-                        && now().saturating_duration_since(track.moved_at) >= REPEAT;
+                    let track = track.borrow();
+                    let track = track.as_ref().filter(|track| track.dragging)?;
+                    let still = now().saturating_duration_since(track.moved_at) >= REPEAT;
                     still.then_some(track.last)
                 };
                 if let Some(press) = press {
@@ -160,8 +162,17 @@ impl Drag {
                     });
                 }
                 Some(REPEAT)
-            })
+            });
+            create_effect(move || match repeating.get() && repeats.get() {
+                true => timer.start(REPEAT),
+                false => timer.stop(),
+            });
         });
+        let drag_on = move |on: bool| {
+            if can_repeat.is_some() && repeating.get_untracked() != on {
+                repeating.set(on);
+            }
+        };
         Callback::new(move |input: PointerInput| {
             let Some(press) = input.press else {
                 return pressed.call(input);
@@ -206,8 +217,8 @@ impl Drag {
                     let (dragging, drags) = dragged;
                     if drags {
                         self.on_drag.call(press);
-                        if dragging && let Some(timer) = &repeat {
-                            timer.start(REPEAT);
+                        if dragging {
+                            drag_on(true);
                         }
                     }
                     dragging
@@ -226,6 +237,7 @@ impl Drag {
                             true => track.dragging = true,
                             false => track.stopped = true,
                         }
+                        drag_on(kept);
                     }
                     if kept {
                         self.on_held.call(press);
@@ -236,9 +248,7 @@ impl Drag {
                     let ended = track
                         .borrow_mut()
                         .take_if(|track| track.pointer == input.pointer);
-                    if let Some(timer) = &repeat {
-                        timer.stop();
-                    }
+                    drag_on(false);
                     if let Some(mut ended) = ended.filter(|ended| ended.dragging && !ended.stopped)
                     {
                         let cancelled = input.stage == PointerStage::Cancel;
