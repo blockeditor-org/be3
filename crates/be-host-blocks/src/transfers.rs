@@ -111,7 +111,8 @@ pub struct Transfers {
 }
 
 /// How long a transfer waits for the graph to list a block it gives another parent
-/// (`child_unchecked`), by the frame clock, before it is dropped.
+/// (`child_unchecked`), or anything under way for a container's type to be known (`stalled`),
+/// by the frame clock, before it is dropped.
 pub const UNLISTED_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The most transfers that may wait for their block to be listed at once: one more is refused.
@@ -175,9 +176,14 @@ impl Transfers {
 
     /// Runs what is under way as a frame does: transfers, then reorders, then copies.
     pub fn step(&mut self, host: &mut impl TransferHost) {
-        self.process_pending_transfers(host);
-        self.process_pending_reorders(host);
-        self.process_pending_copies(host);
+        self.step_at(host, be_host_base::host::now());
+    }
+
+    /// Runs what is under way at `now`, by the frame clock, as `step` does.
+    pub(crate) fn step_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
+        self.process_transfers_at(host, now);
+        self.process_reorders_at(host, now);
+        self.process_copies_at(host, now);
     }
 
     /// Why a driver should wait on them, by kind.
@@ -220,11 +226,22 @@ impl Transfers {
     /// Every block what is under way moves, reorders or copies, for a host to keep the types it
     /// was told of only while they are needed.
     pub fn blocks(&self) -> impl Iterator<Item = Uuid> + '_ {
-        self.transfers
+        let transfers = self.transfers.iter().flat_map(|transfer| {
+            let source = match transfer.source {
+                Some(SidebarDragSource::Block(source)) => Some(source),
+                _ => None,
+            };
+            [Some(transfer.child), source, transfer.destination]
+        });
+        let reorders = self
+            .reorders
             .iter()
-            .map(|transfer| transfer.child)
-            .chain(self.reorders.iter().map(|reorder| reorder.child))
-            .chain(self.copies.iter().map(|copy| copy.source))
+            .flat_map(|reorder| [Some(reorder.child), Some(reorder.parent), reorder.after]);
+        let copies = self
+            .copies
+            .iter()
+            .flat_map(|copy| [Some(copy.source), Some(copy.container)]);
+        transfers.chain(reorders).chain(copies).flatten()
     }
 
     /// Whether another transfer may wait for its block to be listed (`MAX_UNLISTED`): refused,
@@ -357,6 +374,7 @@ impl Transfers {
             putting_back: false,
             unchecked_child,
             unlisted_since: None,
+            stalled_since: None,
             name: name_of(child, "that block"),
             was_after: None,
         });
@@ -419,6 +437,7 @@ impl Transfers {
             putting_back: false,
             unchecked_child,
             unlisted_since: None,
+            stalled_since: None,
             name: name_of(child, "that block"),
             was_after: match source {
                 SidebarDragSource::Block(source) => sibling_before(source, child),
@@ -446,10 +465,15 @@ impl Transfers {
             parent,
             after,
             answer: None,
+            stalled_since: None,
         });
     }
 
     pub fn process_pending_reorders(&mut self, host: &mut impl TransferHost) {
+        self.process_reorders_at(host, be_host_base::host::now());
+    }
+
+    fn process_reorders_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
         let pending = std::mem::take(&mut self.reorders);
         for mut reorder in pending {
             if let Some(answer) = &reorder.answer {
@@ -466,6 +490,11 @@ impl Transfers {
                 .any(|transfer| transfer.child == reorder.child);
             if !moving {
                 reorder.answer = reorder_child(host, reorder.parent, reorder.child, reorder.after);
+                // Its parent's type is not known yet: it waits, but not for ever.
+                if reorder.answer.is_none() && stalled(&mut reorder.stalled_since, now) {
+                    refuse_reorder(reorder.parent, reorder.child);
+                    continue;
+                }
             }
             self.reorders.push(reorder);
         }
@@ -576,6 +605,7 @@ impl Transfers {
             putting_back: false,
             unchecked_child,
             unlisted_since: None,
+            stalled_since: None,
             name: name_of(child, "that block"),
             was_after: None,
         });
@@ -645,9 +675,15 @@ impl Transfers {
                     Some(SidebarDragSource::Block(source)) => {
                         let deleting = change_child(host, source, be_block_content::ChildChange::Delete(transfer.child));
                         let Some(answer) = deleting else {
-                            self.transfers.push(transfer);
+                            // The source's type is not known yet: it waits, but not for ever.
+                            if stalled(&mut transfer.stalled_since, now) {
+                                self.refused_transfer(transfer, false);
+                            } else {
+                                self.transfers.push(transfer);
+                            }
                             continue;
                         };
+                        transfer.stalled_since = None;
                         TransferStage::DeletingSource(answer)
                     }
                 };
@@ -678,9 +714,16 @@ impl Transfers {
             {
                 let adding = change_child(host, destination, be_block_content::ChildChange::Add(transfer.child));
                 let Some(answer) = adding else {
-                    self.transfers.push(transfer);
+                    // The destination's type is not known yet: it waits, but not for ever, and
+                    // the block goes back where it was.
+                    if stalled(&mut transfer.stalled_since, now) {
+                        self.refused_transfer(transfer, true);
+                    } else {
+                        self.transfers.push(transfer);
+                    }
                     continue;
                 };
+                transfer.stalled_since = None;
                 transfer.stage = TransferStage::AddingDestination(answer);
             }
             if let TransferStage::AddingDestination(answer) = &transfer.stage {
@@ -735,6 +778,7 @@ impl Transfers {
                         putting_back: true,
                         unchecked_child: false,
                         unlisted_since: None,
+                        stalled_since: None,
                         name: transfer.name.clone(),
                         was_after: transfer.was_after,
                     });
@@ -784,22 +828,35 @@ impl Transfers {
             source,
             container,
             stage: CopyStage::Duplicate,
+            stalled_since: None,
         });
     }
 
     pub fn process_pending_copies(&mut self, host: &mut impl TransferHost) {
+        self.process_copies_at(host, be_host_base::host::now());
+    }
+
+    fn process_copies_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
         let pending = std::mem::take(&mut self.copies);
         for mut copy in pending {
             if let CopyStage::Duplicate = copy.stage {
-                if !ensure_container(host, copy.source) || !ensure_container(host, copy.container) {
-                    self.copies.push(copy);
+                // Until the source and the container's type are known, it waits, but not for
+                // ever.
+                let known = ensure_container(host, copy.source)
+                    && ensure_container(host, copy.container);
+                let replace = known
+                    .then(|| children_of(host, copy.container).map(|children| children.replace))
+                    .flatten();
+                if replace.is_none() {
+                    if stalled(&mut copy.stalled_since, now) {
+                        refuse_copy(copy.container);
+                    } else {
+                        self.copies.push(copy);
+                    }
                     continue;
                 }
-                match children_of(host, copy.container).map(|children| children.replace) {
-                    None => {
-                        self.copies.push(copy);
-                        continue;
-                    }
+                match replace {
+                    None => unreachable!("an unknown type waited above"),
                     Some(false) => {
                         refuse_copy(copy.container);
                         continue;
@@ -809,7 +866,11 @@ impl Transfers {
                 // The stack makes the copy as the container takes it, before it answers.
                 let replacing = copy_in_place(host, copy.container, copy.source);
                 let Some((copy_id, answer)) = replacing else {
-                    self.copies.push(copy);
+                    if stalled(&mut copy.stalled_since, now) {
+                        refuse_copy(copy.container);
+                    } else {
+                        self.copies.push(copy);
+                    }
                     continue;
                 };
                 copy.stage = CopyStage::Replacing { copy_id, answer };
@@ -832,13 +893,12 @@ impl Transfers {
             }
             // Made: the copy exists, detached, and goes in the container now. A host stopped
             // before this leaves it detached, and the container still names it.
-            let made = be_host_stack::node(copy_id).map(|node| node.content_type);
-            let Some(block_type) = made.or_else(|| host.block_type_of(copy.source)) else {
-                self.copies.push(copy);
-                continue;
-            };
+            // Placed whether or not its type is known yet: only showing it needs the type.
             be_host_stack::set_parent(copy_id, BlockParent::Block(copy.container));
-            host.show_copy(copy.container, copy_id, block_type);
+            let made = be_host_stack::node(copy_id).map(|node| node.content_type);
+            if let Some(block_type) = made.or_else(|| host.block_type_of(copy.source)) {
+                host.show_copy(copy.container, copy_id, block_type);
+            }
         }
     }
 }
@@ -919,6 +979,8 @@ struct PendingTransfer {
     unchecked_child: bool,
     /// When, by the frame clock, it first found its block unlisted (`UNLISTED_WAIT`).
     unlisted_since: Option<std::time::Duration>,
+    /// When, by the frame clock, it first could not ask a container's type (`stalled`).
+    stalled_since: Option<std::time::Duration>,
     /// What the block is called as it is queued, for a refusal to name: the graph can let it go
     /// once its source does.
     name: String,
@@ -934,6 +996,8 @@ struct PendingReorder {
     after: Option<Uuid>,
     /// What the parent's type answered, once the reorder was sent.
     answer: Option<ChildChanged>,
+    /// When, by the frame clock, it first could not be sent (`stalled`).
+    stalled_since: Option<std::time::Duration>,
 }
 
 /// A transfer takes a block out of its source, then puts it in its destination, each through
@@ -951,6 +1015,8 @@ struct PendingCopy {
     source: Uuid,
     container: Uuid,
     stage: CopyStage,
+    /// When, by the frame clock, it first could not ask the container's type (`stalled`).
+    stalled_since: Option<std::time::Duration>,
 }
 
 #[derive(Clone)]
@@ -1126,6 +1192,13 @@ pub fn drag_source(location: be_sdk_api::BlockLocation) -> SidebarDragSource {
 fn restorable_into(parent: Uuid) -> bool {
     may_edit(parent)
         && be_host_stack::with_graph(|graph| graph.deleted_root(parent).is_none()).unwrap_or(false)
+}
+
+/// Whether something under way that could not ask a container's type yet (`change_child`
+/// answering none while the type is not known) has waited `UNLISTED_WAIT` since it first could
+/// not (`since`, by the frame clock, set here): then it gives up, so nothing waits for ever.
+fn stalled(since: &mut Option<std::time::Duration>, now: std::time::Duration) -> bool {
+    now.saturating_sub(*since.get_or_insert(now)) >= UNLISTED_WAIT
 }
 
 /// `name` with its first letter in upper case, to start a sentence.
