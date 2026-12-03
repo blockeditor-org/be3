@@ -80,7 +80,11 @@ impl ContextWindows {
         }
     }
 
-    pub(crate) fn states(&self, mut main: WindowState, pointer: WindowId) -> (WindowState, Vec<WindowState>) {
+    pub(crate) fn states(
+        &self,
+        mut main: WindowState,
+        pointer: WindowId,
+    ) -> (WindowState, Vec<WindowState>) {
         let keyboard = self.keyboard_window.get();
         let shown = self.shown_windows.borrow();
         let mut others = Vec::with_capacity(shown.len());
@@ -102,10 +106,7 @@ impl ContextWindows {
             if keyboard == window.id {
                 state.requests.ime = main.requests.ime.take();
             }
-            state.requests.every_sample = self
-                .every_sample
-                .borrow()
-                .contains(&window.id);
+            state.requests.every_sample = self.every_sample.borrow().contains(&window.id);
             others.push(state);
         }
         if shown.iter().any(|window| window.id == pointer) {
@@ -117,10 +118,7 @@ impl ContextWindows {
 
     pub(crate) fn main_state(&self, keyboard_toggles: u32, touch_emulation: bool) -> WindowState {
         let mut window = self.window.borrow().clone();
-        window.requests.every_sample = self
-            .every_sample
-            .borrow()
-            .contains(&WindowId::MAIN);
+        window.requests.every_sample = self.every_sample.borrow().contains(&WindowId::MAIN);
         window.requests.keyboard_toggles = keyboard_toggles;
         if touch_emulation {
             window.requests.cursor = CursorIcon::Touch;
@@ -185,7 +183,10 @@ impl ContextWindows {
     }
 
     pub(crate) fn size(&self, window: WindowId) -> Option<Vec2> {
-        self.known.borrow().get(&window).and_then(|known| known.size)
+        self.known
+            .borrow()
+            .get(&window)
+            .and_then(|known| known.size)
     }
 
     pub(crate) fn placement(&self, window: WindowId) -> Option<HostPlacement> {
@@ -196,7 +197,10 @@ impl ContextWindows {
     }
 
     pub(crate) fn origin(&self, window: WindowId) -> Option<Pos2> {
-        self.known.borrow().get(&window).and_then(|known| known.origin)
+        self.known
+            .borrow()
+            .get(&window)
+            .and_then(|known| known.origin)
     }
 
     /// The density the platform reports `window` drawn at, when it reported a usable one.

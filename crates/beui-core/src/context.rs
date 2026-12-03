@@ -1298,8 +1298,6 @@ impl Context {
             });
     }
 
-
-
     pub fn preferences(&self) -> Preferences {
         self.inner.preferences.get().resolve()
     }
@@ -1615,7 +1613,6 @@ impl Context {
         !window.is_main() || self.shows_main()
     }
 
-
     /// The one move this frame copies, if it may: what other documents and shapes paint under
     /// it would move with the copy, so none may; what they paint over it, and what they damaged
     /// in it, is painted again where it is and where the copy carried it. Any other move is
@@ -1672,19 +1669,26 @@ impl Context {
         }
         match self.drawing_window().is_main() {
             true => self.inner.damage.borrow_mut().push(rect),
-            false => self.inner.windows.with_shown(self.drawing_window(), |shown| shown.damage = shown.damage.union(rect.into())),
+            false => self
+                .inner
+                .windows
+                .with_shown(self.drawing_window(), |shown| {
+                    shown.damage = shown.damage.union(rect.into())
+                }),
         }
     }
 
     pub fn show_painting(&self, painting: &[(Rc<Display>, Vec2)], within: Rect) {
         if !self.drawing_window().is_main() {
-            self.inner.windows.with_shown(self.drawing_window(), |shown| {
-                shown.layers.extend(
-                    painting
-                        .iter()
-                        .map(|(display, at)| Layer::Display(*at, Rc::clone(display))),
-                );
-            });
+            self.inner
+                .windows
+                .with_shown(self.drawing_window(), |shown| {
+                    shown.layers.extend(
+                        painting
+                            .iter()
+                            .map(|(display, at)| Layer::Display(*at, Rc::clone(display))),
+                    );
+                });
             return;
         }
         let shown = self.inner.shown.get();
