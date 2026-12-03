@@ -12,7 +12,7 @@
 //! (Playwright's `getByRole`; `modal` and `inert` read Chrome's accessibility tree over CDP) and
 //! `roles ROLE COUNT` and
 //! `elements CSS COUNT`, for scripts that run only there (crates/beui-demo/drive/), and
-//! `attribute CSS NAME VALUE|none`, `history LENGTH`, `history-state marker|none`, `loads COUNT`,
+//! `activate TARGET` (a click with no pointer events, as a screen reader's), `attribute CSS NAME VALUE|none`, `history LENGTH`, `history-state marker|none`, `loads COUNT`,
 //! `reload`, `css TEXT` (adds a stylesheet, to stand in for a browser without a feature),
 //! `share-sheet` (gives the page a `navigator.share` that keeps what it is handed, and reloads)
 //! and `shared TEXT` (waits until it was handed TEXT), which
@@ -39,6 +39,7 @@ mod docking;
 mod layers;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+mod presses;
 mod rows;
 mod surfaces;
 #[cfg(test)]
@@ -222,6 +223,9 @@ pub fn Fixture(name: String) -> Root {
         },
         "scroll_chain" => view! {
             <rows::ScrollChainFixture />
+        },
+        "press" => view! {
+            <presses::PressFixture />
         },
         "swipe_row" => view! {
             <rows::SwipeRowFixture />
