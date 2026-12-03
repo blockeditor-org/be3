@@ -508,6 +508,14 @@ struct StackHoldSettingsArgs
   1 kind
   2 blocks
 
+struct StackKeepThumbnailArgs
+  1 block
+  2 app
+  3 source
+  4 width
+  5 height
+  6 picture
+
 struct StackLetGoArgs
   1 instance
 
@@ -564,6 +572,9 @@ struct StackTellShellArgs
   2 editor
   3 messages
 
+struct StackThumbnailArgs
+  1 block
+
 struct StackUnregisterPushArgs
   1 address
 
@@ -584,12 +595,23 @@ struct StartConfig
   5 dev_workspace
   6 device
 
+struct StoredThumbnail
+  1 picture
+  2 current
+  3 app
+  4 source
+
 enum SyncState
   1 Saved
   2 Connecting
   3 Syncing
   4 Offline
   5 Failed
+
+enum ThumbnailRead
+  1 Live
+  2 None
+  3 Kept
 
 struct UnlockArea
   1 account
@@ -640,3 +662,5 @@ interface stack
   30 block_types
   31 find_blocks
   32 open_block
+  33 thumbnail
+  34 keep_thumbnail

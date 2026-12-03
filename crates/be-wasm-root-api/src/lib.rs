@@ -34,6 +34,7 @@ pub mod host {
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
     use be_wasm_stack_api::types::ShownNotices;
+    use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::ViewSize;
 
     /// One row of the host's statistics, as its debug panels show them: a
@@ -316,6 +317,18 @@ pub mod host {
         pub source: Vec<u8>,
     }
 
+    /// A preview's picture the host read back and offered its placer
+    /// (`keep-picture`), which the root keeps as its block's thumbnail through
+    /// the stack's instance.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct KeptPicture {
+        pub width: u32,
+        pub height: u32,
+        /// The picture, as PNG.
+        pub picture: Vec<u8>,
+    }
+
     /// How a block placed as a preview is shown (`thumbnail`).
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
@@ -567,6 +580,26 @@ pub mod host {
             source: Vec<u8>,
             image: u64,
         ) -> Result<KeptThumbnail, String>;
+        /// How the block whose thumbnail the root read through the stack's
+        /// instance (`read`, its `thumbnail`) is shown, placed as a preview by an
+        /// editor in the root's `placer` instance, as `thumbnail` answers for
+        /// the host's own stack: its picture offered to `placer` as `image`, or
+        /// drawn live where pictures pass between no instances (the web).
+        async fn offer_thumbnail(placer: u64, image: u64, read: ThumbnailRead) -> ThumbnailAnswer;
+        /// Reads back and offers the root's `placer` instance as `image` the
+        /// preview view a render painted, as `keep-thumbnail` does, for a root
+        /// that keeps it through the stack's instance (its `keep-thumbnail`):
+        /// the `width` by `height` pixels at the top left of the surface
+        /// `surface` of the root's `instance`. Answers the picture, or why it
+        /// was not offered.
+        async fn keep_picture(
+            placer: u64,
+            instance: u64,
+            surface: u32,
+            width: u32,
+            height: u32,
+            image: u64,
+        ) -> Result<KeptPicture, String>;
         /// The blocks quick open offers for `text`, as be-host's own palette
         /// finds them: those the host holds whose names match it, those open in
         /// an editor first, then the search index's hits in content, once the
@@ -929,13 +962,13 @@ pub use be_wasm_stack_api::{
     Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
     ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
     SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
-    ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState, UnlockArea,
-    UnsentEdit, ViewSize,
+    ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, StoredThumbnail, SyncState,
+    ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, CoreFailure, DiscardReason, DisplayQuestion, DisplayState, HostCommand,
-    HostSettingsBlocks, HostStatistics, HostView, HostedBlock, KeptThumbnail, KindWrites,
-    LockState, MemoryMinutes, MemoryPoint, PowerAction, ProgramEditors, StatisticRow,
+    HostSettingsBlocks, HostStatistics, HostView, HostedBlock, KeptPicture, KeptThumbnail,
+    KindWrites, LockState, MemoryMinutes, MemoryPoint, PowerAction, ProgramEditors, StatisticRow,
     ThumbnailAnswer, ViewRect,
 };

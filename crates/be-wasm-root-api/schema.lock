@@ -148,6 +148,14 @@ struct HostInput
   1 surface
   2 events
 
+struct HostKeepPictureArgs
+  1 placer
+  2 instance
+  3 surface
+  4 width
+  5 height
+  6 image
+
 struct HostKeepThumbnailArgs
   1 placer
   2 instance
@@ -175,6 +183,11 @@ struct HostMemoryHistoryArgs
 
 struct HostNoticesArgs
   1 seen
+
+struct HostOfferThumbnailArgs
+  1 placer
+  2 image
+  3 read
 
 struct HostOpenBlockArgs
   1 opener
@@ -278,6 +291,11 @@ struct InputDeliverArgs
 struct InputDragFilesArgs
   1 window
   2 drag
+
+struct KeptPicture
+  1 width
+  2 height
+  3 picture
 
 struct KeptThumbnail
   1 width
@@ -396,6 +414,8 @@ interface host
   43 apply_settings
   44 settings_writes
   45 program_editors
+  46 offer_thumbnail
+  47 keep_picture
 
 interface input
   1 deliver

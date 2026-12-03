@@ -721,6 +721,38 @@ pub mod types {
         pub at: Vec<u8>,
     }
 
+    /// A block's kept thumbnail as the stack keeps it (guides/blocks/host.md,
+    /// "Thumbnails").
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StoredThumbnail {
+        /// The picture, as PNG.
+        pub picture: Vec<u8>,
+        /// Whether it shows the block's content as its head holds it now: one
+        /// that does not is shown while a new one is drawn.
+        pub current: bool,
+        /// The manifest id of the app whose editor drew it: one drawn by
+        /// another than the block's editor now is drawn again.
+        pub app: String,
+        /// The content the block's head holds now (a thumbnail's `source`),
+        /// which a picture drawn from here on shows at least.
+        pub source: Vec<u8>,
+    }
+
+    /// What the stack reads of a block placed as a preview (`thumbnail`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ThumbnailRead {
+        /// An editor of it is open in the stack, so its preview is drawn live:
+        /// what that shows may be ahead of any picture kept.
+        Live,
+        /// It has no thumbnail this account may read: the content its head
+        /// holds now (a thumbnail's `source`), empty for a block with none.
+        None(Vec<u8>),
+        /// Its kept thumbnail.
+        Kept(StoredThumbnail),
+    }
+
     /// A secret the host hands the person once, as the answer to the command
     /// that made it, never in `core-view`: the root holds it only while it
     /// shows it.
@@ -1255,6 +1287,7 @@ pub mod stack {
     use super::types::ShownChild;
     use super::types::ShownNotices;
     use super::types::ShownNotification;
+    use super::types::ThumbnailRead;
     use super::types::ViewSize;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::Hash;
@@ -1371,6 +1404,21 @@ pub mod stack {
         /// those open in an editor first, then the search index's hits in content, once the
         /// index answered; every block it holds, by name, for no text.
         async fn find_blocks(text: String) -> Vec<OpenableBlock>;
+        /// The kept thumbnail of `block`, placed as a preview, or why its preview is drawn live
+        /// or drawn anew (guides/blocks/host.md, "Thumbnails").
+        async fn thumbnail(block: BlockId) -> ThumbnailRead;
+        /// Keeps `picture` (PNG, `width` by `height` pixels) as `block`'s thumbnail, drawn by
+        /// the editor of `app` from `source` (as `thumbnail` answered before the drawing
+        /// began): shared with the block's other readers where this account may edit it, else
+        /// kept for this device alone. Answers why it was not kept.
+        async fn keep_thumbnail(
+            block: BlockId,
+            app: String,
+            source: Vec<u8>,
+            width: u32,
+            height: u32,
+            picture: Vec<u8>,
+        ) -> Result<(), String>;
         /// Opens `block` as the editor `opener` names asked to (its `open-block` action), or as
         /// the session's editor would for none: the nearest editor placing it that shows blocks
         /// shows it, as the stack routes an editor's own.
@@ -1494,5 +1542,6 @@ pub use types::{
     SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
     SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
     SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification,
-    ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit, ViewSize,
+    ShownPreview, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    ViewSize,
 };

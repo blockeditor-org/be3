@@ -14,7 +14,8 @@ use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, Notice, OpenableBlock,
     OpenedEditor, PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand,
     SettingsBlocks, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
-    ShownNotification, StartConfig, ViewSize, stack::exports as stack,
+    ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, ViewSize,
+    stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -605,6 +606,67 @@ impl stack::Guest for Stack {
         let from = opener.map(|opener| (opener.instance, opener.editor));
         self.0.editors.borrow_mut().open_block(from, block, showing);
         Box::pin(async {})
+    }
+
+    fn thumbnail(&self, block: [u8; 16]) -> LocalFuture<ThumbnailRead> {
+        use crate::thumbnails::{Answered, Asked};
+        let block = Uuid::from_bytes(block);
+        // An editor of it open here draws it live: what that shows may be ahead of any picture
+        // kept. (Not content still held: a replica closes some time after its last editor
+        // detaches, as a render's does once its picture is kept.)
+        if crate::editing(block) {
+            return Box::pin(async { ThumbnailRead::Live });
+        }
+        let read = answered(&self.0, |reply| {
+            crate::thumbnails::request(block, Asked::Read, move |answer| {
+                reply(match answer {
+                    Answered::Read(read) => read,
+                    Answered::Written(_) => Err("a write answered a read".to_owned()),
+                });
+            });
+        });
+        Box::pin(async move {
+            let Ok(read) = read.await else {
+                return ThumbnailRead::None(Vec::new());
+            };
+            let source = read.source.unwrap_or_default();
+            match read.kept {
+                Some(kept) => ThumbnailRead::Kept(StoredThumbnail {
+                    picture: kept.picture,
+                    current: kept.current,
+                    app: kept.header.app,
+                    source,
+                }),
+                None => ThumbnailRead::None(source),
+            }
+        })
+    }
+
+    fn keep_thumbnail(
+        &self,
+        block: [u8; 16],
+        app: String,
+        source: Vec<u8>,
+        width: u32,
+        height: u32,
+        picture: Vec<u8>,
+    ) -> LocalFuture<Result<(), String>> {
+        use crate::thumbnails::{Answered, Asked};
+        let asked = Asked::Write {
+            source,
+            app,
+            width,
+            height,
+            picture,
+        };
+        answered(&self.0, |reply| {
+            crate::thumbnails::request(Uuid::from_bytes(block), asked, move |answer| {
+                reply(match answer {
+                    Answered::Written(written) => written,
+                    Answered::Read(_) => Err("a read answered a write".to_owned()),
+                });
+            });
+        })
     }
 
     fn find_blocks(&self, text: String) -> LocalFuture<Vec<OpenableBlock>> {

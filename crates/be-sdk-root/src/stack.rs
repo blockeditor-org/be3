@@ -377,6 +377,20 @@ fn hosted<T, E: std::fmt::Debug>(call: impl Future<Output = Result<T, E>> + 'sta
     Box::pin(async move { call.await.map_err(|error| format!("{error:?}")) })
 }
 
+/// What a render asks to keep as its block's thumbnail: what `surface` of the root's `instance`
+/// shows, drawn by `app` from `source`, offered to the root's `placer` instance.
+pub struct Keep {
+    pub placer: u64,
+    pub instance: u64,
+    pub surface: u32,
+    /// The pixels at the surface's top left the preview was painted in.
+    pub width: u32,
+    pub height: u32,
+    pub block: be_wasm_ops::ids::BlockId,
+    pub app: String,
+    pub source: Vec<u8>,
+}
+
 impl Reach {
     /// Whether the person's changes are saved, once it differs from the generation `seen`.
     pub fn saving(&self, seen: u64) -> Answer<SavingState> {
@@ -493,6 +507,89 @@ impl Reach {
             Self::Host => hosted(host::open_block(opener, block)),
             Self::Instance(stack) => {
                 stack.ask(|connection| stack::open_block(connection, opener, block))
+            }
+        }
+    }
+
+    /// How the block `block`, placed as a preview by an editor in the root's `placer` instance,
+    /// is shown: drawn live, from its kept thumbnail (offered to `placer` as `image`), or with
+    /// none kept. Through the instance, the stack reads it and the host offers its picture.
+    pub fn thumbnail(
+        &self,
+        placer: u64,
+        block: be_wasm_ops::ids::BlockId,
+        image: u64,
+    ) -> Answer<be_wasm_root_api::ThumbnailAnswer> {
+        match self {
+            Self::Host => hosted(host::thumbnail(placer, block, image)),
+            Self::Instance(stack) => {
+                let read = stack.ask(|connection| stack::thumbnail(connection, block));
+                Box::pin(async move {
+                    let read = read.await?;
+                    hosted(host::offer_thumbnail(placer, image, read)).await
+                })
+            }
+        }
+    }
+
+    /// Keeps as `keep.block`'s thumbnail what a render painted, offered to its placer as
+    /// `image`. Through the instance, the host reads the picture back and offers it, and the
+    /// stack keeps it, which the picture shows without waiting for.
+    pub fn keep_thumbnail(
+        &self,
+        keep: Keep,
+        image: u64,
+    ) -> Answer<Result<be_wasm_root_api::KeptThumbnail, String>> {
+        match self {
+            Self::Host => hosted(host::keep_thumbnail(
+                keep.placer,
+                keep.instance,
+                keep.surface,
+                keep.width,
+                keep.height,
+                keep.block,
+                keep.app,
+                keep.source,
+                image,
+            )),
+            Self::Instance(stack) => {
+                let stack = stack.clone();
+                let picture = hosted(host::keep_picture(
+                    keep.placer,
+                    keep.instance,
+                    keep.surface,
+                    keep.width,
+                    keep.height,
+                    image,
+                ));
+                Box::pin(async move {
+                    let picture = match picture.await? {
+                        Ok(picture) => picture,
+                        Err(why) => return Ok(Err(why)),
+                    };
+                    let (width, height) = (picture.width, picture.height);
+                    let written = stack.ask(|connection| {
+                        stack::keep_thumbnail(
+                            connection,
+                            keep.block,
+                            keep.app.clone(),
+                            keep.source.clone(),
+                            width,
+                            height,
+                            picture.picture,
+                        )
+                    });
+                    be_wasm_ops::guest::spawn(async move {
+                        let _ = written.await;
+                    });
+                    Ok(Ok(be_wasm_root_api::KeptThumbnail {
+                        width,
+                        height,
+                        current: true,
+                        app: keep.app,
+                        source: keep.source,
+                    }))
+                })
             }
         }
     }

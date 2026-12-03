@@ -589,14 +589,14 @@ impl Root {
         waited
     }
 
-    /// The thumbnails the root asked to show since the last call (`host.thumbnail`), each
-    /// answered by its id with `answer_thumbnail`.
+    /// The thumbnails the root asked to show since the last call (`host.thumbnail`,
+    /// `host.offer-thumbnail`), each answered by its id with `answer_thumbnail`.
     pub fn take_thumbnail_asks(&self) -> Vec<crate::ThumbnailAsk> {
         self.shared.core.borrow_mut().take_thumbnail_asks()
     }
 
     /// The pictures the root asked to keep as thumbnails since the last call
-    /// (`host.keep-thumbnail`), each answered by its id with `answer_keep`.
+    /// (`host.keep-thumbnail`, `host.keep-picture`), each answered by its id with `answer_keep`.
     pub fn take_thumbnail_keeps(&self) -> Vec<crate::ThumbnailKeep> {
         self.shared.core.borrow_mut().take_thumbnail_keeps()
     }
@@ -608,8 +608,9 @@ impl Root {
         }
     }
 
-    /// Answers the root's `host.keep-thumbnail` of `id`.
-    pub fn answer_keep(&self, id: u64, kept: Result<be_wasm_root_api::KeptThumbnail, String>) {
+    /// Answers the root's `host.keep-thumbnail` or `host.keep-picture` of `id` with the picture
+    /// read back and offered, or why not.
+    pub fn answer_keep(&self, id: u64, kept: Result<be_wasm_root_api::KeptPicture, String>) {
         if self.shared.core.borrow_mut().answer_keep(id, kept) {
             ring(self.shared.id);
         }
