@@ -3781,6 +3781,8 @@ Each step lands on its own.
            (guides/apps/host_services.md). Scoping them comes with untrusted apps.
          - Not tested: a transfer an editor asks for under `--root`, run by the instance end
            to end; no host test moves a block in the files pane under `--root` yet.
+         - Left for 5g6: drive's `busy` does not count the instance's transfers under way, as
+           it counts be-host's (`Transfers::busy`); it reads the host's stack only.
        - 5g4h. The platform's watches and services for the instance's editors. be-host
          publishes what its platform parts know (displays, input devices and keyboard
          layouts, the desktop's windows and programs, Wi-Fi, media, the tray, notifications,

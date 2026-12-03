@@ -106,7 +106,16 @@ pub struct Transfers {
     transfers: Vec<PendingTransfer>,
     reorders: Vec<PendingReorder>,
     copies: Vec<PendingCopy>,
+    /// The account and organization what is under way was queued for (`hold_for`).
+    identity: Option<(Uuid, Uuid)>,
 }
+
+/// How long a transfer waits for the graph to list a block it gives another parent
+/// (`child_unchecked`), by the frame clock, before it is dropped.
+pub const UNLISTED_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The most transfers that may wait for their block to be listed at once: one more is refused.
+pub const MAX_UNLISTED: usize = 64;
 
 impl Transfers {
     /// Queues what an editor's `command` asks of `block`, when it is a transfer
@@ -185,10 +194,55 @@ impl Transfers {
         self.transfers.is_empty() && self.reorders.is_empty() && self.copies.is_empty()
     }
 
-    /// Lets go of the transfers and reorders under way, as another account signs in.
+    /// Lets go of everything under way, as another account signs in or the account signs out:
+    /// each was checked against the account's access as it was queued, and is not the next
+    /// account's to run. A transfer waiting for its block to be listed stops placing it.
     pub fn forget_moves(&mut self) {
-        self.transfers.clear();
+        for transfer in self.transfers.drain(..) {
+            be_host_stack::placing(transfer.child, false);
+        }
         self.reorders.clear();
+        self.copies.clear();
+    }
+
+    /// Holds what is under way for `identity`, the account and organization open now
+    /// (`be_host_stack::identity`): another than before (signed out, or another account or
+    /// organization) forgets it all (`forget_moves`). Answers whether it did.
+    pub fn hold_for(&mut self, identity: Option<(Uuid, Uuid)>) -> bool {
+        if self.identity == identity {
+            return false;
+        }
+        self.identity = identity;
+        self.forget_moves();
+        true
+    }
+
+    /// Every block what is under way moves, reorders or copies, for a host to keep the types it
+    /// was told of only while they are needed.
+    pub fn blocks(&self) -> impl Iterator<Item = Uuid> + '_ {
+        self.transfers
+            .iter()
+            .map(|transfer| transfer.child)
+            .chain(self.reorders.iter().map(|reorder| reorder.child))
+            .chain(self.copies.iter().map(|copy| copy.source))
+    }
+
+    /// Whether another transfer may wait for its block to be listed (`MAX_UNLISTED`): refused,
+    /// saying so, when it may not.
+    fn refused_unlisted(&self, child: Uuid) -> bool {
+        let waiting = self
+            .transfers
+            .iter()
+            .filter(|transfer| transfer.unchecked_child)
+            .count();
+        if waiting < MAX_UNLISTED {
+            return false;
+        }
+        let name = name_of(child, "That block");
+        be_host_base::notices::refuse(format!(
+            "{name} can't be moved yet: too many blocks are still being made."
+        ));
+        true
     }
 
     /// The stages of what is under way, in words, for a driver or a test that waits on them.
@@ -263,13 +317,16 @@ impl Transfers {
         copies.chain(transfers).chain(reorders).collect()
     }
 
-    pub fn queue_placement(&mut self, host: &mut impl TransferHost, child: Uuid, block_type: Uuid, parent: Uuid, linked: bool) {
+    pub(crate) fn queue_placement(&mut self, host: &mut impl TransferHost, child: Uuid, block_type: Uuid, parent: Uuid, linked: bool) {
         if refused_offline(parent) || refused_editing(parent, child, true) {
             return;
         }
         let Ok(unchecked_child) = child_unchecked(child, !linked) else {
             return;
         };
+        if unchecked_child && self.refused_unlisted(child) {
+            return;
+        }
         if child == parent
             || self
                 .transfers
@@ -299,12 +356,13 @@ impl Transfers {
             stage: TransferStage::AddDestination,
             putting_back: false,
             unchecked_child,
+            unlisted_since: None,
             name: name_of(child, "that block"),
             was_after: None,
         });
     }
 
-    pub fn queue_move(
+    pub(crate) fn queue_move(
         &mut self,
         host: &mut impl TransferHost,
         child: Uuid,
@@ -329,6 +387,9 @@ impl Transfers {
         let Ok(unchecked_child) = child_unchecked(child, reparents) else {
             return;
         };
+        if unchecked_child && self.refused_unlisted(child) {
+            return;
+        }
         if self
             .transfers
             .iter()
@@ -357,6 +418,7 @@ impl Transfers {
             stage: TransferStage::DeleteSource,
             putting_back: false,
             unchecked_child,
+            unlisted_since: None,
             name: name_of(child, "that block"),
             was_after: match source {
                 SidebarDragSource::Block(source) => sibling_before(source, child),
@@ -365,7 +427,7 @@ impl Transfers {
         });
     }
 
-    pub fn queue_reorder(&mut self, host: &mut impl TransferHost, child: Uuid, parent: Uuid, after: Option<Uuid>) {
+    pub(crate) fn queue_reorder(&mut self, host: &mut impl TransferHost, child: Uuid, parent: Uuid, after: Option<Uuid>) {
         if child == parent || after == Some(child) || refused_offline(parent) {
             return;
         }
@@ -409,7 +471,7 @@ impl Transfers {
         }
     }
 
-    pub fn restore(&mut self, host: &mut impl TransferHost, id: Uuid) {
+    pub(crate) fn restore(&mut self, host: &mut impl TransferHost, id: Uuid) {
         let Some(root) = be_host_stack::with_graph(|graph| graph.deleted_root(id)).flatten() else {
             return;
         };
@@ -426,11 +488,7 @@ impl Transfers {
         let Some(node) = be_host_stack::node(root) else {
             return;
         };
-        let usable = |parent: Uuid| {
-            be_host_stack::node(parent).is_some_and(|parent| parent.access.can_edit())
-                && be_host_stack::with_graph(|graph| graph.deleted_root(parent).is_none())
-                    .unwrap_or(false)
-        };
+        let usable = restorable_into;
         let addable = |parent: Uuid| {
             be_host_stack::node(parent)
                 .and_then(|parent| be_host_stack::discovery::block_type(parent.content_type))
@@ -463,7 +521,10 @@ impl Transfers {
             .and_then(|parent| parent.refers_to(root))
             .unwrap_or(node.held && node.parent == Some(BlockParent::Block(destination)));
         match listed {
-            true => be_host_stack::set_parent(root, BlockParent::Block(destination)),
+            true if may_edit(destination) => {
+                be_host_stack::set_parent(root, BlockParent::Block(destination))
+            }
+            true => refuse_transfer(destination, &name_of(root, "that block"), true),
             false => self.queue_move(host, 
                 root,
                 node.content_type,
@@ -474,7 +535,7 @@ impl Transfers {
         }
     }
 
-    pub fn queue_delete(&mut self, host: &mut impl TransferHost, child: Uuid, block_type: Uuid, source: SidebarDragSource) {
+    pub(crate) fn queue_delete(&mut self, host: &mut impl TransferHost, child: Uuid, block_type: Uuid, source: SidebarDragSource) {
         if let SidebarDragSource::Block(source) = source
             && (refused_offline(source) || refused_editing(source, child, false))
         {
@@ -486,6 +547,9 @@ impl Transfers {
         else {
             return;
         };
+        if unchecked_child && self.refused_unlisted(child) {
+            return;
+        }
         if self.transfers.iter().any(|pending| {
             pending.child == child
                 && pending.source == Some(source)
@@ -511,16 +575,35 @@ impl Transfers {
             stage: TransferStage::DeleteSource,
             putting_back: false,
             unchecked_child,
+            unlisted_since: None,
             name: name_of(child, "that block"),
             was_after: None,
         });
     }
 
     pub fn process_pending_transfers(&mut self, host: &mut impl TransferHost) {
+        self.process_transfers_at(host, be_host_base::host::now());
+    }
+
+    /// Runs the transfers under way at `now`, by the frame clock.
+    pub(crate) fn process_transfers_at(
+        &mut self,
+        host: &mut impl TransferHost,
+        now: std::time::Duration,
+    ) {
         let pending = std::mem::take(&mut self.transfers);
         for mut transfer in pending {
             if transfer.unchecked_child {
                 if be_host_stack::node(transfer.child).is_none() {
+                    let since = *transfer.unlisted_since.get_or_insert(now);
+                    if now.saturating_sub(since) >= UNLISTED_WAIT {
+                        be_host_stack::placing(transfer.child, false);
+                        be_host_base::notices::refuse(format!(
+                            "{} can't be moved: it never arrived.",
+                            capitalized(&transfer.name)
+                        ));
+                        continue;
+                    }
                     self.transfers.push(transfer);
                     continue;
                 }
@@ -538,6 +621,15 @@ impl Transfers {
                 })
             {
                 self.transfers.push(transfer);
+                continue;
+            }
+            // The account's access may have changed since it was queued: checked again before
+            // the source and the destination are changed.
+            if matches!(transfer.stage, TransferStage::DeleteSource)
+                && let Some(SidebarDragSource::Block(source)) = transfer.source
+                && !may_edit(source)
+            {
+                self.refused_transfer(transfer, false);
                 continue;
             }
             if matches!(transfer.stage, TransferStage::DeleteSource) {
@@ -572,6 +664,13 @@ impl Transfers {
                     }
                     Some(true) => transfer.stage = TransferStage::AddDestination,
                 }
+            }
+            if matches!(transfer.stage, TransferStage::AddDestination)
+                && let Some(destination) = transfer.destination
+                && !may_edit(destination)
+            {
+                self.refused_transfer(transfer, true);
+                continue;
             }
             if matches!(transfer.stage, TransferStage::AddDestination)
                 && let Some(destination) = transfer.destination
@@ -635,6 +734,7 @@ impl Transfers {
                         stage: TransferStage::AddDestination,
                         putting_back: true,
                         unchecked_child: false,
+                        unlisted_since: None,
                         name: transfer.name.clone(),
                         was_after: transfer.was_after,
                     });
@@ -659,7 +759,11 @@ impl Transfers {
         refuse_transfer(container, &transfer.name, into);
     }
 
-    pub fn queue_copy(&mut self, host: &mut impl TransferHost, source: Uuid, container: Uuid) {
+    /// Queues putting a copy of `source` in its place in `container` (Unlink). Only the
+    /// container is checked: not that it holds `source`, nor that the account may view
+    /// `source`, which its type and the stack's `duplicate` answer for. Acceptable while apps are
+    /// trusted (guides/apps/host_services.md).
+    pub(crate) fn queue_copy(&mut self, host: &mut impl TransferHost, source: Uuid, container: Uuid) {
         if refused_offline(container) {
             return;
         }
@@ -813,6 +917,8 @@ struct PendingTransfer {
     /// Gives the block another parent, which the account must edit, before the graph listed it
     /// (`child_unchecked`): it waits for the graph, then is checked before anything else.
     unchecked_child: bool,
+    /// When, by the frame clock, it first found its block unlisted (`UNLISTED_WAIT`).
+    unlisted_since: Option<std::time::Duration>,
     /// What the block is called as it is queued, for a refusal to name: the graph can let it go
     /// once its source does.
     name: String,
@@ -923,8 +1029,7 @@ pub fn is_unfiled(block: Uuid) -> bool {
     be_host_stack::node(block).is_some_and(|node| node.unfiled())
 }
 
-/// Says that `container` keeps linking to the block an unlink would have copied: its type
-/// cannot put a copy in the block's place, or the container can't be changed right now.
+/// What `block` is called, or `otherwise` while the graph has no name for it.
 pub fn name_of(block: Uuid, otherwise: &str) -> String {
     be_host_stack::node(block)
         .and_then(|node| node.metadata.name())
@@ -1015,6 +1120,22 @@ pub fn drag_source(location: be_sdk_api::BlockLocation) -> SidebarDragSource {
 }
 
 
+
+/// Whether Restore may put a block back in `parent`: the account may edit it
+/// (`may_edit`, under any simulated access) and it is not deleted itself.
+fn restorable_into(parent: Uuid) -> bool {
+    may_edit(parent)
+        && be_host_stack::with_graph(|graph| graph.deleted_root(parent).is_none()).unwrap_or(false)
+}
+
+/// `name` with its first letter in upper case, to start a sentence.
+fn capitalized(name: &str) -> String {
+    let mut letters = name.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
 
 #[cfg(test)]
 mod tests;

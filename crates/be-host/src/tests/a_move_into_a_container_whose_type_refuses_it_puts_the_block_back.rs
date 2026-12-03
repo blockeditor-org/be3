@@ -60,7 +60,16 @@ fn a_move_into_a_container_whose_type_refuses_it_puts_the_block_back() {
     core.block_types.insert(notes, text);
 
     core.transfer(|transfers, host| {
-        transfers.queue_move(host, child, text, SidebarDragSource::Block(folder), notes, false)
+        transfers.queue(
+            host,
+            child,
+            BlockCommand::Move {
+                block_type: text.into_bytes(),
+                source: be_sdk_api::BlockLocation::Block(folder.into_bytes()),
+                destination: notes.into_bytes(),
+                is_reference: false,
+            },
+        )
     });
     settle(&mut core);
 
