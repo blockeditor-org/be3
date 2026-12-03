@@ -241,7 +241,11 @@ unordered goes back to `after_order`, since its seal must come after them.
 
 A dropped connection (`Connection::closed`, not the broadcast, which outlives
 the socket) leaves content on screen; the worker backs off (`reconnect_delay`,
-cut short by `retry_now`), reconnects, reloads the graph and rejoins every open
+cut short by `retry_now`, which the host calls as the app comes back to the
+foreground, takes the focus or finds the network changed; a root that reaches
+the stack through its instance relays these, with going to the background and a
+hurried frame, as `be3:stack`'s `lifecycle`, from its host's `lifecycle`,
+be-sdk-root's `stack::relay_lifecycle`), reconnects, reloads the graph and rejoins every open
 block. Meanwhile it keeps serving from the same `Peer` (the loop's `Line`:
 `Up` or `Down`), and every open replica is handed a made-up session whose lease
 it holds (`Replicas::disconnected`), in which this device numbers what it

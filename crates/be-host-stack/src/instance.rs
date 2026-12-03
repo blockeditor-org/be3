@@ -12,7 +12,7 @@ use std::{cell::RefCell, rc::Rc};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor, HeadlessEditors,
-    HeldLayers, HostedBlock, Notice, OpenableBlock, OpenedEditor, PushEndpoint, PushService,
+    HeldLayers, HostedBlock, Lifecycle, Notice, OpenableBlock, OpenedEditor, PushEndpoint, PushService,
     RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
     ShownChild, ShownNotices, ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead,
     ViewSize, stack::exports as stack,
@@ -865,6 +865,15 @@ impl stack::Guest for Stack {
         // With no core to dismiss an account's notice on the server, it goes here alone.
         if self.with_core(|core| core.dismiss_notice(id)).is_none() {
             be_host_base::notices::dismiss(id);
+        }
+        Box::pin(async {})
+    }
+
+    fn lifecycle(&self, change: Lifecycle) -> LocalFuture<()> {
+        match change {
+            Lifecycle::Background => crate::backgrounded(),
+            Lifecycle::Foreground => crate::retry_now(),
+            Lifecycle::Hurried => crate::seal_owed(),
         }
         Box::pin(async {})
     }

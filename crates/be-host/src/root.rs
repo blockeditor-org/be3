@@ -363,6 +363,14 @@ impl RootShell {
         }
     }
 
+    /// Tells the root what happened to the app, which it tells the stack's instance it reaches
+    /// (`host.lifecycle`): none while no root runs.
+    fn tell_lifecycle(&mut self, change: be_wasm_root_api::Lifecycle) {
+        if let Some(root) = self.root.as_mut() {
+            let _ = root.tell_lifecycle(change);
+        }
+    }
+
     /// The root stopped, or never started, for `why`: it draws nothing again, and be-host exits
     /// saying so once the window closes, which it asks for at the end of the frame.
     fn stopped(&mut self, why: &str) {
@@ -750,6 +758,7 @@ impl beui::native::Program for RootShell {
         self.hurried = context.hurried();
         if self.hurried {
             be_host_stack::seal_owed();
+            self.tell_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
         }
         // The desktop host before the core, as be-host's own UI steps them (`Shell::update`): a
         // window it took in this frame is in the list the core publishes in it.
@@ -935,12 +944,20 @@ impl beui::native::Program for RootShell {
         self.core.close_requested()
     }
 
+    /// The host's own stack hears it, and the root, which tells the stack's instance it reaches.
     fn lifecycle(&mut self, change: beui::native::Lifecycle) {
+        use be_wasm_root_api::Lifecycle;
         match change {
-            beui::native::Lifecycle::Background => be_host_stack::backgrounded(),
+            beui::native::Lifecycle::Background => {
+                be_host_stack::backgrounded();
+                self.tell_lifecycle(Lifecycle::Background);
+            }
             beui::native::Lifecycle::Foreground
             | beui::native::Lifecycle::Focused
-            | beui::native::Lifecycle::NetworkChanged => be_host_stack::retry_now(),
+            | beui::native::Lifecycle::NetworkChanged => {
+                be_host_stack::retry_now();
+                self.tell_lifecycle(Lifecycle::Foreground);
+            }
         }
     }
 

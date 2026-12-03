@@ -608,6 +608,22 @@ pub mod types {
         pub shown: Vec<Notice>,
     }
 
+    /// What happened to the app the stack runs in, as its platform says, which the stack acts
+    /// on (`lifecycle`).
+    #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Lifecycle {
+        /// It went to the background, where it may be suspended: the stack saves what its open
+        /// blocks hold now, as closing would.
+        Background,
+        /// It came back to the foreground, took the focus, or found the network changed: the
+        /// stack reconnects now rather than when its wait ends.
+        Foreground,
+        /// It has a frame's time to spare at most (a hurried frame): the stack seals what its
+        /// open blocks owe, so little is left to lose.
+        Hurried,
+    }
+
     /// A kind of settings the host applies itself, which the stack holds a
     /// block of in each layer (guides/blocks/workspaces.md, "Settings the host
     /// applies itself").
@@ -1327,6 +1343,7 @@ pub mod stack {
     use super::types::EditorApp;
     use super::types::HeadlessEditors;
     use super::types::HeldLayers;
+    use super::types::Lifecycle;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
@@ -1432,6 +1449,9 @@ pub mod stack {
         /// stack lets it go, and an account's notice from the server it dismisses there too. A
         /// notice already gone changes nothing.
         async fn dismiss_notice(id: u64);
+        /// Tells the stack what happened to the app it runs in (`Lifecycle`), as the platform
+        /// tells its host, which its root relays. It answers at once.
+        async fn lifecycle(change: Lifecycle);
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.
         async fn push_key() -> Result<Vec<u8>, String>;
@@ -1600,7 +1620,7 @@ pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers,
+    DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers, Lifecycle,
     HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings,
     Leaving, MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor,
     OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,

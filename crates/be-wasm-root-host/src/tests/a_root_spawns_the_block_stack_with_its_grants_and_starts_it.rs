@@ -10,7 +10,7 @@ use be_sdk_root_testing::{
     STARTS_STACK,
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
-use be_wasm_root_api::{LayerSettings, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite};
+use be_wasm_root_api::{LayerSettings, Lifecycle, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite};
 
 use super::*;
 
@@ -225,6 +225,17 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     );
     let (first, programs) = first.expect("a catalog is told");
     assert_eq!(programs, 1, "the host's program editor is told once");
+
+    // What happens to the app reaches the instance through the root, which takes each change
+    // and, having told the instance, waits for the next.
+    for change in [Lifecycle::Background, Lifecycle::Foreground, Lifecycle::Hurried] {
+        until(
+            &mut root,
+            "the root waits to hear the app's lifecycle",
+            &mut |root: &mut Root| root.lifecycle_waits(),
+        );
+        assert!(root.tell_lifecycle(change), "the root takes {change:?}");
+    }
 
     let none = SettingsBlocks {
         every_device: None,

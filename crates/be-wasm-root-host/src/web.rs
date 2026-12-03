@@ -571,6 +571,14 @@ impl Root {
         }
     }
 
+    /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which
+    /// it tells the stack's instance it reaches. If the root waits on it, it is stepped for it.
+    pub fn tell_lifecycle(&self, change: be_wasm_root_api::Lifecycle) {
+        if self.shared.core.borrow_mut().tell_lifecycle(change) {
+            ring(self.shared.id);
+        }
+    }
+
     /// What the root asked to make a secret since the last call (`host.make-secret`), oldest
     /// first, each by the id `answer_secret` answers it by.
     pub fn take_secret_requests(&self) -> Vec<(u64, be_wasm_root_api::SecretCommand)> {

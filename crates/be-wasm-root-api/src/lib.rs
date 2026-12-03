@@ -23,6 +23,7 @@ pub mod host {
     use be_wasm_stack_api::types::EditorApp;
     use be_wasm_stack_api::types::HostedBlock;
     use be_wasm_stack_api::types::LayerSettings;
+    use be_wasm_stack_api::types::Lifecycle;
     use be_wasm_stack_api::types::OpenableBlock;
     use be_wasm_stack_api::types::OpenedEditor;
     use be_wasm_stack_api::types::OpenedIn;
@@ -536,6 +537,12 @@ pub mod host {
         /// reaches the stack through its instance sends on (`be3:stack`'s
         /// `write-settings`).
         async fn settings_writes() -> Vec<KindWrites>;
+        /// What happened to the app since this was last answered, in order, as the platform told
+        /// the host (`Lifecycle`: backgrounded, back in the foreground or the network changed, a
+        /// hurried frame), once there is some, a change the same as the one before it told once:
+        /// a root that reaches the stack through its instance tells it (`be3:stack`'s
+        /// `lifecycle`), as the host tells its own stack.
+        async fn lifecycle() -> Vec<Lifecycle>;
         /// The catalog of the host's own block stack, once it differs from the
         /// generation `seen`, as `notices` answers: at once for any other
         /// generation, such as 0. A root that reaches the stack through its
@@ -950,7 +957,7 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, Invitation, InvitationRow,
+    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, Invitation, Lifecycle, InvitationRow,
     InvitationState, InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea,
     NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
     OrganizationsListed, PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow,
