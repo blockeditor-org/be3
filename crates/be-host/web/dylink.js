@@ -42,8 +42,27 @@ export async function fetchLibrary(shim, identity, near) {
         response.clone().arrayBuffer(),
         WebAssembly.compileStreaming(response).catch(() => null),
     ]);
-    shim.check_library(new Uint8Array(bytes), identity);
+    await checkLibrary(shim, bytes, identity);
     return { bytes, module: compiled ?? (await WebAssembly.compile(bytes)) };
+}
+
+/**
+ * Refuses a library whose SHA-256 is not its identity. The browser's own
+ * digest is native and reads the bytes where they are; the shim's, for a page
+ * with no crypto.subtle (one served over plain HTTP from another machine),
+ * copies them into its memory and hashes them in wasm, about a second for a
+ * 30 MB library on a cold start.
+ */
+async function checkLibrary(shim, bytes, identity) {
+    if (!globalThis.crypto?.subtle) {
+        shim.check_library(new Uint8Array(bytes), identity);
+        return;
+    }
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    if (hex !== identity) {
+        throw new Error(`the library ${identity} could not be loaded: its SHA-256 is ${hex}, not the ${identity} it is named by`);
+    }
 }
 
 function describe(module, name) {
