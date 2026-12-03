@@ -1,7 +1,7 @@
 use super::*;
 use beui::text::{FontId, TextLayout};
 use beui::text::{GapWidth, Piece, RichOptions};
-use beui_core::font::Galley;
+use beui_text_layout::Galley;
 
 /// A selection is drawn from where a caret at its start stands to where one at its end does:
 /// it covers a gap inside it and a gap its end's caret stands past, at the end of a line too,

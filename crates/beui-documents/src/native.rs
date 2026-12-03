@@ -17,9 +17,8 @@ pub use beui_core::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
 pub use beui_core::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
 pub use beui_core::filter::{ColorVision, Filter, MAX_BLUR};
 pub use beui_core::focus::focus_within;
-pub use beui_core::font::{
-    FontBackend, Galley, GalleyLine, Glyph, GlyphId, GlyphImage, Shaping, Wraps, line_height,
-};
+pub use beui_core::font::{FontBackend, Shaping, line_height};
+pub use beui_text_layout::{Galley, GalleyLine, Glyph, GlyphId, GlyphImage, Wraps};
 pub use beui_core::input::InputState;
 pub use beui_core::node::{ClickHandler, Handler, NodeOf};
 pub use beui_core::overflow;
@@ -33,7 +32,7 @@ pub use beui_core::performance::{
 };
 pub use beui_core::program::accessibility_dump;
 pub use beui_core::program::{FrameTimes, Lifecycle, NativeWindow, Program, Setup, Waker};
-pub use beui_core::rich;
+pub use beui_text_layout::rich;
 pub use beui_core::touch_cursor;
 pub use beui_core::window::{Resize, WindowFit, WindowHosting, WindowSize};
 pub use beui_draw::{Draw, DrawAt, compose, drawing, painted_drawing, texture_quad};

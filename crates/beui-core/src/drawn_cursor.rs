@@ -1,4 +1,4 @@
-use crate::font::Galley;
+use beui_text_layout::Galley;
 use crate::icons;
 use crate::painter::Painter;
 use crate::touch_cursor;

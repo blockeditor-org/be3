@@ -140,7 +140,7 @@ pub fn layout_text(
     text: &str,
     font: beui_types::FontId,
     layout: beui_types::TextLayout,
-) -> Option<crate::font::Galley> {
+) -> Option<beui_text_layout::Galley> {
     try_with_document(|document| document.layout_text(text, font, layout)).flatten()
 }
 

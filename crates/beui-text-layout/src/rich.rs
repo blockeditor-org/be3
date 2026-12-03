@@ -1,15 +1,10 @@
 use std::ops::Range;
 
-use crate::font::{Galley, Wraps};
-use crate::painter::Painter;
+use crate::{Galley, Wraps};
 use be_lib_graphemes::grapheme_boundaries;
-use beui_types::Color32;
 use beui_types::{FontId, TextAlign};
 use beui_types::{Rect, Vec2, pos2, vec2};
 
-const SPAN_UNDERLINE_OFFSET: f32 = 0.12;
-const SPAN_STRIKE_OFFSET: f32 = 0.32;
-const SPAN_LINE_THICKNESS: f32 = 1.0 / 16.0;
 pub const TAB_COLUMNS: f32 = 4.0;
 const WRAP_SLACK: f32 = 1.0 / 1024.0;
 /// How wide the break zone at the end of a wrapped line is, in ems of the text's font.
@@ -984,49 +979,6 @@ impl RichLayout {
             isolates: isolates_of(pieces),
             reach,
             limit,
-        }
-    }
-
-    pub fn paint_runs(
-        &self,
-        painter: &Painter,
-        origin: Vec2,
-        paint_of: impl Fn(&RichRun) -> (Color32, bool, bool),
-    ) {
-        for line in &self.lines {
-            for run in &line.runs {
-                let Some(galley) = run
-                    .galley
-                    .as_ref()
-                    .filter(|_| !matches!(run.kind, SpanKind::Blank(_)))
-                else {
-                    continue;
-                };
-                let left = origin.x + line.run_left(run);
-                let (color, underline, strikethrough) = paint_of(run);
-                let decorated = run.kind == SpanKind::Text;
-                painter.galley(
-                    pos2(left, origin.y + line.run_top(run)),
-                    galley.clone(),
-                    color,
-                );
-                let size = run.style.font.size;
-                let thickness = (size * SPAN_LINE_THICKNESS).max(1.0);
-                let baseline = origin.y + line.top + line.baseline;
-                let decorate = |y: f32| {
-                    painter.rect_filled(
-                        Rect::from_min_size(pos2(left, y), Vec2::new(run.width, thickness)),
-                        0.0,
-                        color,
-                    );
-                };
-                if underline && decorated {
-                    decorate(baseline + (size * SPAN_UNDERLINE_OFFSET).max(1.0));
-                }
-                if strikethrough && decorated {
-                    decorate(baseline - size * SPAN_STRIKE_OFFSET);
-                }
-            }
         }
     }
 

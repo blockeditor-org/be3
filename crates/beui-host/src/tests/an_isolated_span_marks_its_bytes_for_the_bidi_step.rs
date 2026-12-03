@@ -1,7 +1,7 @@
 use super::*;
 use beui::text::{FontId, TextLayout};
 use beui::text::{Piece, RichOptions};
-use beui_core::font::Galley;
+use beui_text_layout::Galley;
 
 #[test]
 fn an_isolated_span_marks_its_bytes_for_the_bidi_step() {

@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crate::font::Galley;
+use beui_text_layout::Galley;
 use crate::painter::Painter;
 use beui_types::Color;
 use beui_types::{FontFamily, FontId, TextLayout};
@@ -16,7 +16,7 @@ use beui_types::{Pos2, Rect, Vec2, pos2, vec2};
 use crate::child_list::{ChildHost, ChildItem, NodeChildren};
 use crate::document::Document;
 use crate::node::{Element, NodeOf, Rects, SpaceTransform};
-use crate::rich::{OBJECT, RichLayout, Shaper};
+use beui_text_layout::rich::{OBJECT, RichLayout, Shaper};
 use beui_tree::callback::Callback;
 use beui_tree::child_list::ChildList;
 use beui_types::Direction;
@@ -805,7 +805,7 @@ impl TextNode {
         if let Some((range, color)) = &self.selection {
             fill(layout.selection_rects(range.clone()), plain(*color));
         }
-        layout.paint_runs(painter, origin, |run| paint_of(run.piece));
+        painter.rich_runs(&layout, origin, |run| paint_of(run.piece));
         for glyph in &self.glyphs {
             let shaped = painter.layout_text(&glyph.glyph, glyph.font, TextLayout::DEFAULT);
             for (area, baseline) in layout.range_boxes(glyph.range.clone()) {

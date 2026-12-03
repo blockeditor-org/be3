@@ -1,7 +1,7 @@
 use super::*;
 use beui::text::{FontId, TextLayout};
 use beui::text::{GapWidth, Piece, RichOptions};
-use beui_core::font::Galley;
+use beui_text_layout::Galley;
 
 #[test]
 fn a_gap_shares_the_width_its_text_wraps_at() {

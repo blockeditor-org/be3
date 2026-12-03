@@ -4,7 +4,7 @@ use skrifa::bitmap::{BitmapData, BitmapGlyph, Origin};
 use skrifa::raw::TableProvider;
 use skrifa::{FontRef, GlyphId as FontGlyph, MetadataProvider};
 
-use beui_core::font::GlyphImage;
+use beui_text_layout::GlyphImage;
 use zeno::Scratch;
 
 use crate::outline::Outline;

@@ -6,7 +6,7 @@ use skrifa::outline::{DrawSettings, Engine, GlyphStyles, HintingInstance, Hintin
 use skrifa::raw::TableProvider;
 use skrifa::{FontRef, GlyphId as FontGlyph, MetadataProvider, OutlineGlyphCollection};
 
-use beui_core::font::{GlyphId, GlyphImage, GlyphRasterizer};
+use beui_text_layout::{GlyphId, GlyphImage, GlyphRasterizer};
 
 use zeno::Scratch;
 

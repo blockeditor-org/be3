@@ -97,6 +97,7 @@ members = [
     "crates/beui-keyboard",
     "crates/beui-macros",
     "crates/beui-renderer-wgpu",
+    "crates/beui-text-layout",
     "crates/beui-tree",
     "crates/beui-types",
     "crates/beui-vello",

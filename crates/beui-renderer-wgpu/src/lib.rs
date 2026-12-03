@@ -8,7 +8,7 @@ use beui_core::draw::{Quad, Turn, push_quads};
 use beui_core::drawing::Drawing;
 use beui_core::fade::Fade;
 use beui_core::filter::Filter;
-use beui_core::font::{GlyphId, GlyphImage};
+use beui_text_layout::{GlyphId, GlyphImage};
 use beui_core::painter::{Shape, placed_shape};
 use beui_core::pixels::{Shift, overlap, pixels, shift_on, translated};
 use beui_draw::compose::Placed;
