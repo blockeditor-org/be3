@@ -352,36 +352,13 @@ fn merge_text(
         // compared character by character stays as small as what both sides changed.
         let ours_lines = split_lines(&ours.items());
         let outcome = merge_lines(&base.items(), &ours.items(), &theirs.items());
-        conflicts.count += outcome.conflicts.len();
-        let mut merged = Vec::new();
-        let mut cursor = 0;
-        for conflict in &outcome.conflicts {
-            merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
-            let (before, mine, other) = (&conflict.base, &conflict.ours, &conflict.theirs);
-            if let Some(lines) = lines_apart(before, mine, other) {
-                // Each side changed lines of its own, next to the other's: both stand.
-                merged.extend(lines);
-            } else if before.is_empty() {
-                // Both only added here: what was typed, then the hand edit's.
-                merged.extend(both_added(mine, other));
-            } else {
-                let (before, mine, other) =
-                    (join_lines(before), join_lines(mine), join_lines(other));
-                match too_long(&before, &mine, &other) {
-                    true => {
-                        conflicts.refused.get_or_insert_with(|| {
-                            "it and what was written since change the same long line".to_owned()
-                        });
-                        merged.extend(split_lines(&other));
-                    }
-                    false => {
-                        merged.extend(split_lines(&merged_characters(&before, &mine, &other)))
-                    }
-                }
-            }
-            cursor = conflict.at + conflict.ours.len();
-        }
-        merged.extend_from_slice(&outcome.merged[cursor..]);
+        let merged = merged_toward_lines(&outcome, both_changed_lines);
+        let merged = merged.unwrap_or_else(|| {
+            conflicts.refused.get_or_insert_with(|| {
+                "it and what was written since change the same long line".to_owned()
+            });
+            split_lines(&theirs.items())
+        });
         return spliced(ours, &ours_lines, &merged, Vec::len, join_lines);
     }
     let outcome = merge_lines(&base.items(), &ours.items(), &theirs.items());
@@ -399,6 +376,35 @@ fn merge_text(
         Vec::len,
         join_lines,
     )
+}
+
+/// Lines both sides changed, merged toward theirs: both where both only added; line by line
+/// where each changed its lines in place, so a long line only one side changed is taken whole;
+/// else a character at a time. None where a line both changed is past `CHARACTER_MERGE_BYTES`.
+fn both_changed_lines(base: &[Vec<u8>], ours: &[Vec<u8>], theirs: &[Vec<u8>]) -> Option<Vec<Vec<u8>>> {
+    if base.is_empty() {
+        return Some(both_added(ours, theirs));
+    }
+    if base.len() > 1 && ours.len() == base.len() && theirs.len() == base.len() {
+        let mut merged = Vec::new();
+        for ((before, mine), other) in base.iter().zip(ours).zip(theirs) {
+            match (mine == before, other == before) {
+                (true, _) => merged.push(other.clone()),
+                (false, true) => merged.push(mine.clone()),
+                (false, false) => merged.extend(both_changed_lines(
+                    std::slice::from_ref(before),
+                    std::slice::from_ref(mine),
+                    std::slice::from_ref(other),
+                )?),
+            }
+        }
+        return Some(merged);
+    }
+    let (base, ours, theirs) = (join_lines(base), join_lines(ours), join_lines(theirs));
+    match too_long(&base, &ours, &theirs) {
+        true => None,
+        false => Some(split_lines(&merged_characters(&base, &ours, &theirs))),
+    }
 }
 
 /// The most bytes a side of the lines both sides changed may hold for them to be merged a
@@ -419,49 +425,115 @@ fn merged_characters(base: &[u8], ours: &[u8], theirs: &[u8]) -> Vec<u8> {
     join_lines(&theirs_where_both_changed(&outcome))
 }
 
-/// A region of lines both sides changed, where each changed lines of the base the other did
-/// not and added nowhere the other did: the base with each side's changes in it. None where
-/// they changed or added at the same lines.
-fn lines_apart(base: &[Vec<u8>], ours: &[Vec<u8>], theirs: &[Vec<u8>]) -> Option<Vec<Vec<u8>>> {
-    let mut changes: Vec<(std::ops::Range<usize>, &[Vec<u8>])> = Vec::new();
-    for lines in [ours, theirs] {
-        for (old, new) in changed_regions(base, lines) {
-            changes.push((old, &lines[new]));
+/// A line of a text merged by line: its bytes, and whether they end it.
+trait Line: Clone + Eq + std::hash::Hash + Ord {
+    /// Ends it with a newline unless it already ends with one.
+    fn end(&mut self);
+}
+
+impl Line for Vec<u8> {
+    fn end(&mut self) {
+        if !self.ends_with(b"\n") {
+            self.push(b'\n');
         }
     }
-    changes.sort_by_key(|(old, _)| (old.start, old.end));
-    for pair in changes.windows(2) {
-        let (one, other) = (&pair[0].0, &pair[1].0);
-        if one.start == other.start || other.start < one.end {
-            return None;
+}
+
+impl Line for RichLine {
+    fn end(&mut self) {
+        self.bytes.end();
+    }
+}
+
+/// A line merge toward theirs: each region both sides changed resolved by `lines_apart`, and
+/// what still overlaps in it by `both_changed(base, ours, theirs)`. None where that refuses.
+fn merged_toward_lines<L: Line>(
+    outcome: &be_block_commit::MergeOutcome<L>,
+    mut both_changed: impl FnMut(&[L], &[L], &[L]) -> Option<Vec<L>>,
+) -> Option<Vec<L>> {
+    let mut merged = Vec::new();
+    let mut cursor = 0;
+    for conflict in &outcome.conflicts {
+        merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
+        merged.extend(lines_apart(&conflict.base, &conflict.ours, &conflict.theirs, &mut both_changed)?);
+        cursor = conflict.at + conflict.ours.len();
+    }
+    merged.extend_from_slice(&outcome.merged[cursor..]);
+    Some(merged)
+}
+
+/// A region of lines both sides changed: the base with each side's changes in it where they
+/// change lines of their own, and each cluster of changes that overlap (change or add at the
+/// same lines) resolved by `both_changed(base, ours, theirs)` over the lines it spans. Every
+/// line but the last ends with a newline, so a line one side left last and unended does not
+/// join a line the other put after it. None where `both_changed` refuses.
+fn lines_apart<L: Line>(
+    base: &[L],
+    ours: &[L],
+    theirs: &[L],
+    both_changed: &mut impl FnMut(&[L], &[L], &[L]) -> Option<Vec<L>>,
+) -> Option<Vec<L>> {
+    // Each change: the base lines it replaces, the lines it puts there, and whether it is ours.
+    let mut changes: Vec<(std::ops::Range<usize>, &[L], bool)> = Vec::new();
+    for (lines, mine) in [(ours, true), (theirs, false)] {
+        for (old, new) in changed_regions(base, lines) {
+            changes.push((old, &lines[new], mine));
+        }
+    }
+    changes.sort_by_key(|(old, _, _)| (old.start, old.end));
+    // Clusters of changes that overlap or start at one place.
+    let mut clusters: Vec<Vec<(std::ops::Range<usize>, &[L], bool)>> = Vec::new();
+    for change in changes {
+        match clusters.last_mut() {
+            Some(cluster)
+                if cluster.iter().any(|(old, _, _)| {
+                    old.start == change.0.start || change.0.start < old.end
+                }) =>
+            {
+                cluster.push(change)
+            }
+            _ => clusters.push(vec![change]),
         }
     }
     let mut merged = Vec::new();
     let mut at = 0;
-    for (old, new) in changes {
-        merged.extend_from_slice(&base[at..old.start]);
-        merged.extend_from_slice(new);
-        at = old.end;
+    for cluster in clusters {
+        let start = cluster[0].0.start;
+        let end = cluster.iter().map(|(old, _, _)| old.end).max().unwrap_or(start);
+        merged.extend_from_slice(&base[at..start]);
+        // One side's version of the cluster's base lines.
+        let side = |mine: bool| {
+            let mut lines = Vec::new();
+            let mut from = start;
+            for (old, new, _) in cluster.iter().filter(|(_, _, of)| *of == mine) {
+                lines.extend_from_slice(&base[from..old.start]);
+                lines.extend_from_slice(new);
+                from = old.end;
+            }
+            lines.extend_from_slice(&base[from..end]);
+            lines
+        };
+        match cluster.iter().any(|(_, _, mine)| *mine) && cluster.iter().any(|(_, _, mine)| !mine) {
+            true => merged.extend(both_changed(&base[start..end], &side(true), &side(false))?),
+            false => merged.extend(side(cluster[0].2)),
+        }
+        at = end;
     }
     merged.extend_from_slice(&base[at..]);
+    let last = merged.len().saturating_sub(1);
+    for line in &mut merged[..last] {
+        line.end();
+    }
     Some(merged)
 }
 
 /// What both sides added at one place, as lines: ours, then what of theirs ours does not
-/// already begin or end with, on a line of its own.
-fn both_added(ours: &[Vec<u8>], theirs: &[Vec<u8>]) -> Vec<Vec<u8>> {
+/// already begin or end with.
+fn both_added<L: Line>(ours: &[L], theirs: &[L]) -> Vec<L> {
     let (start, end) = shared_ends(ours, theirs);
     let mut lines = ours.to_vec();
-    let added = &theirs[start..theirs.len() - end];
     let at = ours.len() - end;
-    // Ours ending its text with no newline, theirs starts a line of its own after it.
-    if !added.is_empty()
-        && let Some(last) = at.checked_sub(1).and_then(|last| lines.get_mut(last))
-        && !last.ends_with(b"\n")
-    {
-        last.push(b'\n');
-    }
-    lines.splice(at..at, added.iter().cloned());
+    lines.splice(at..at, theirs[start..theirs.len() - end].iter().cloned());
     lines
 }
 
@@ -621,10 +693,19 @@ fn merge_rich(base: &Rich, ours: &Rich, theirs: &Rich, conflicts: &mut Conflicts
     if outcome.is_clean() {
         return spliced_rich(ours, &ours_lines, &outcome.merged);
     }
-    conflicts.count += outcome.conflicts.len();
     if conflicts.toward {
-        return spliced_rich(ours, &ours_lines, &theirs_where_both_changed(&outcome));
+        // Lines each side changed of its own both stand; where both changed the same lines,
+        // theirs, and where both only added at one place, both.
+        let merged = merged_toward_lines(&outcome, |before, mine, other| {
+            // A rich text's lines end with one that may be empty: added to, it is only added to.
+            Some(match before.iter().all(|line| line.bytes.is_empty()) {
+                true => both_added(mine, other),
+                false => other.to_vec(),
+            })
+        });
+        return spliced_rich(ours, &ours_lines, &merged.expect("never refused"));
     }
+    conflicts.count += outcome.conflicts.len();
     let ended = |lines: &[RichLine]| {
         let mut lines = lines.to_vec();
         if let Some(last) = lines.last_mut()

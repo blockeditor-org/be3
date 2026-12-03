@@ -15,7 +15,8 @@ fn typed_into(base: &Document<Everything>, body: &str) -> Document<Everything> {
 
 /// Text both the live document and the hand edit inserted at the same place is kept, what was
 /// typed and then the hand edit's (what one added of the other's once, lines a line apart); a
-/// long line only one side changed merges by line beside the other's change; and a hand edit
+/// long line only one side changed merges by line beside the other's change, even one both
+/// changed; and a hand edit
 /// that changes a long line what was typed since changes too is refused rather than lose what
 /// was typed.
 #[test]
@@ -49,6 +50,13 @@ fn merged_toward_keeps_what_both_inserted_at_one_place_and_refuses_a_long_line_b
     let wanted = Document::new(&with_body(&format!("s\n{long}y\n")));
     let merged = Document::merged_toward(&read, &live, &wanted).expect("each changed its own line");
     assert_eq!(merged.root().body.to_str_lossy(), format!("S\n{long}y\n"));
+
+    // A long line only one side changed stays out of the characters merged where both changed
+    // a short line beside it.
+    let live = typed_into(&base, &format!("S1\n{long}\n"));
+    let wanted = Document::new(&with_body(&format!("S2\n{long}y\n")));
+    let merged = Document::merged_toward(&read, &live, &wanted).expect("the long line is one side's");
+    assert_eq!(merged.root().body.to_str_lossy(), format!("S2\n{long}y\n"));
 
     let long = "x".repeat(5000);
     let base = Document::new(&with_body(&long));
