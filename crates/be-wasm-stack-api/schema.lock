@@ -92,6 +92,12 @@ enum CoreCommand
   36 UnlockWithPhrase
   37 CancelPairing
   38 ApprovePairing
+  39 ChooseSession
+  40 CloseSessions
+  41 OpenSession
+  42 NewSession
+  43 UseProfile
+  44 NewProfile
 
 enum CoreSecret
   1 Link
@@ -123,6 +129,9 @@ struct CoreView
   21 administrator
   22 escrow_warning
   23 default_server
+  24 choosing_session
+  25 sessions
+  26 showing
 
 enum CoreWait
   1 Account
@@ -134,6 +143,12 @@ struct DefaultServer
   1 name
   2 url
   3 gateway_required
+
+enum DeviceClass
+  1 Desktop
+  2 Phone
+  3 Tablet
+  4 EpaperTablet
 
 struct EditorApp
   1 app
@@ -263,6 +278,11 @@ struct PreviewPicture
   1 surface
   2 image
 
+struct ProfileRow
+  1 id
+  2 name
+  3 current
+
 struct PushEndpoint
   1 service
   2 address
@@ -319,6 +339,23 @@ enum SecretCommand
 struct ServerAccount
   1 url
   2 gateway
+
+struct SessionKind
+  1 id
+  2 name
+
+struct SessionRow
+  1 id
+  2 name
+  3 session_type
+  4 current
+
+struct SessionsArea
+  1 loaded
+  2 sessions
+  3 session_kinds
+  4 session_type
+  5 profiles
 
 enum SetAside
   1 Refused
@@ -514,6 +551,7 @@ struct StartConfig
   3 build
   4 utc_offset
   5 dev_workspace
+  6 device
 
 enum SyncState
   1 Saved

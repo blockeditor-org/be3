@@ -37,11 +37,11 @@ use crate::{
     DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT, LOCK_LAYER,
     LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
     OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER,
-    ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SETTINGS_REFUSED,
-    SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_LET_GO, STARTS_STACK, STATISTICS_AREA,
-    STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD,
-    TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE,
-    UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SESSION_SHOWN,
+    SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_LET_GO, STARTS_STACK,
+    STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE,
+    STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER,
+    TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -215,6 +215,25 @@ impl Root {
             let opened =
                 be_sdk_root::stack::reach().ask_core(CoreCommand::OpenOrganization(organization));
             opened.await.expect("the stack takes the command");
+            // The instance makes the account's files, a device profile and a session for this
+            // device, and shows the session once its stack lists the session's block.
+            let mut seen = 0;
+            loop {
+                let view = be_sdk_root::stack::reach()
+                    .core(seen)
+                    .await
+                    .expect("the stack shows its view");
+                seen = view.generation;
+                let sessions = &view.sessions;
+                if view.showing.is_some()
+                    && sessions.loaded
+                    && !sessions.sessions.is_empty()
+                    && !sessions.profiles.is_empty()
+                {
+                    break;
+                }
+            }
+            let _ = host::open_page(SESSION_SHOWN.to_owned(), false).await;
 
             // A contact link on an account with no server is refused with a notice of the
             // instance's, which reaches the root (`Reach::notices`); once dismissed, it goes.
@@ -662,6 +681,7 @@ impl Root {
 fn stack_config() -> StartConfig {
     StartConfig {
         dev_workspace: false,
+        device: be_wasm_stack_api::DeviceClass::Desktop,
         apps: Vec::new(),
         build: None,
         utc_offset: 0,

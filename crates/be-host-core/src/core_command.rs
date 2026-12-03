@@ -109,6 +109,12 @@ impl StackState {
             CoreCommand::ApprovePairing(approval) => {
                 self.approve_pairing(approval.id, text(approval.code))
             }
+            CoreCommand::ChooseSession => self.choosing_session = true,
+            CoreCommand::CloseSessions => self.choosing_session = false,
+            CoreCommand::OpenSession(session) => self.open_session(id(session)),
+            CoreCommand::NewSession(editor) => self.open_new_session(id(editor)),
+            CoreCommand::UseProfile(profile) => self.use_profile(id(profile)),
+            CoreCommand::NewProfile => self.new_profile(),
         }
     }
 

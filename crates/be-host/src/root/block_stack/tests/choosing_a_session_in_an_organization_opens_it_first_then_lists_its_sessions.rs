@@ -1,4 +1,4 @@
-use be_wasm_root_api::{CoreCommand, HostCommand};
+use be_wasm_root_api::CoreCommand;
 
 use super::*;
 
@@ -20,8 +20,11 @@ fn choosing_a_session_in_an_organization_opens_it_first_then_lists_its_sessions(
     served.stack.serve(
         &mut served.core,
         &served.context,
-        vec![CoreCommand::OpenOrganization(looms.id.into_bytes())],
-        vec![HostCommand::ChooseSession],
+        vec![
+            CoreCommand::OpenOrganization(looms.id.into_bytes()),
+            CoreCommand::ChooseSession,
+        ],
+        Vec::new(),
         Vec::new(),
         |_, _| true,
     );

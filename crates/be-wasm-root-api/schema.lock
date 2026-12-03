@@ -97,12 +97,12 @@ struct HostCloseEditorArgs
 enum HostCommand
   1 retired OpenSignInPage
   2 CycleTheme
-  3 ChooseSession
-  4 CloseSessions
-  5 OpenSession
-  6 NewSession
-  7 UseProfile
-  8 NewProfile
+  3 retired ChooseSession
+  4 retired CloseSessions
+  5 retired OpenSession
+  6 retired NewSession
+  7 retired UseProfile
+  8 retired NewProfile
   9 SwitchOrganization
   10 ConfirmDiscard
   11 CancelDiscard
@@ -254,11 +254,11 @@ struct HostView
   1 generation
   2 stack
   3 failure
-  4 choosing_session
-  5 sessions
+  4 retired choosing_session
+  5 retired sessions
   6 discarding
   7 hosting
-  8 showing
+  8 retired showing
   9 about
   10 can_close
 
@@ -329,28 +329,6 @@ enum PowerAction
   2 Restart
   3 PowerOff
   4 LogOut
-
-struct ProfileRow
-  1 id
-  2 name
-  3 current
-
-struct SessionKind
-  1 id
-  2 name
-
-struct SessionRow
-  1 id
-  2 name
-  3 session_type
-  4 current
-
-struct SessionsArea
-  1 loaded
-  2 sessions
-  3 session_kinds
-  4 session_type
-  5 profiles
 
 struct StagedApp
   1 id

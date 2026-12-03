@@ -252,6 +252,11 @@ pub const CORE_SHOWS: &str = "core-shows:";
 pub const NOTICE_SHOWN: &str = "notice-shown";
 pub const NOTICE_GONE: &str = "notice-gone";
 
+/// The page the root opens through its host once the stack's instance shows a session of the
+/// organization it opened (`core-view`'s `showing`), which it made with a device profile for
+/// this device and lists among the organization's sessions.
+pub const SESSION_SHOWN: &str = "session-shown";
+
 /// The page the root opens through its host, followed by why, when the stack's instance refuses
 /// the host's writes to its settings, which the root relays (`be_sdk_root::stack::relay_settings`).
 pub const SETTINGS_REFUSED: &str = "settings-refused:";

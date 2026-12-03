@@ -81,8 +81,9 @@ pub trait Core {
     fn dismiss_notice(&mut self, id: u64);
     /// Starts the block stack for the account and organization the person has open, and from
     /// then on for whichever they open (`start`), until `stop`: the account's token and identity
-    /// stay with the core. With `dev_workspace`, the dev workspace opens.
-    fn start(&mut self, dev_workspace: bool);
+    /// stay with the core. With `dev_workspace`, the dev workspace opens. A device profile it
+    /// makes for this device is of `device`'s class.
+    fn start(&mut self, dev_workspace: bool, device: be_wasm_stack_api::DeviceClass);
     /// Starts no block stack from now on (`stop`), which the instance stops.
     fn stop(&mut self);
 }
@@ -501,8 +502,9 @@ fn answer_secret(served: &Served, id: u64, secret: Option<CoreSecret>) -> bool {
 
 impl stack::Guest for Stack {
     fn start(&self, config: StartConfig) -> LocalFuture<()> {
+        let device = config.device;
         let dev_workspace = start(config);
-        self.with_core(|core| core.start(dev_workspace));
+        self.with_core(|core| core.start(dev_workspace, device));
         Box::pin(async {})
     }
 
@@ -804,6 +806,7 @@ fn notices_now() -> ShownNotices {
 fn start(config: StartConfig) -> bool {
     let StartConfig {
         dev_workspace,
+        device: _,
         apps,
         build,
         utc_offset,

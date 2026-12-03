@@ -204,7 +204,7 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         )
         // The session's block from the frame the host chose it, before the root asks for its
         // editor: listed only by what is open meanwhile, a change to that would drop it.
-        .chain(core.root_session.map(Uuid::into_bytes))
+        .chain(core.stack.showing.map(Uuid::into_bytes))
         .collect();
     wanted.sort_unstable();
     wanted.dedup();
@@ -536,7 +536,7 @@ pub(super) fn open_block(
         .find(|(key, opened)| {
             opened
                 .block
-                .is_some_and(|block| Some(block) == core.root_session)
+                .is_some_and(|block| Some(block) == core.stack.showing)
                 && !editors.placers.contains_key(key)
         })
         .map(|(key, _)| *key);
@@ -1534,7 +1534,7 @@ pub(super) fn open_editor(
     let forwarded = served.get_or_insert_with(opening.instance, || Forwarded::new(&app));
     // The session's own editor is the shell, as be-host's own UI makes it (`set_shell`): what
     // only the shell hears (be3:desktop's windows, contacts, the screen's input) is its.
-    if block.is_some() && block == core.root_session {
+    if block.is_some() && block == core.stack.showing {
         forwarded.set_shell(instance);
     }
     let frames = match &artifact {

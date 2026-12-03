@@ -16,7 +16,6 @@ pub use be_wasm_ops as ops;
 pub mod host {
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::BlockTypeId;
-    use be_wasm_ops::ids::Uuid;
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::CoreCommand;
     use be_wasm_stack_api::types::CoreSecret;
@@ -153,53 +152,6 @@ pub mod host {
     // The block stack as the person deals with it, as the stack's instance says it
     // (`be3:stack`), which defines it.
 
-    /// A session of the organization: the blocks the person had open, as
-    /// they left them.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct SessionRow {
-        pub id: Uuid,
-        pub name: String,
-        /// The type of session it is, which the editor it opens in names.
-        pub session_type: BlockTypeId,
-        /// Whether it is the session the person used last.
-        pub current: bool,
-    }
-
-    /// A type a new session can be, with its name.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct SessionKind {
-        pub id: BlockTypeId,
-        pub name: String,
-    }
-
-    /// A profile: which settings this device uses.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ProfileRow {
-        pub id: Uuid,
-        pub name: String,
-        /// Whether this device uses it now.
-        pub current: bool,
-    }
-
-    /// The organization's sessions and this device's profiles.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct SessionsArea {
-        /// Whether the sessions and profiles are read yet.
-        pub loaded: bool,
-        /// The organization's sessions, of every type.
-        pub sessions: Vec<SessionRow>,
-        /// The types a new session can be.
-        pub session_kinds: Vec<SessionKind>,
-        /// The type of session this device opens, which a new session is
-        /// unless the person picks another.
-        pub session_type: BlockTypeId,
-        pub profiles: Vec<ProfileRow>,
-    }
-
     /// What discarding the changes not saved to this device yet would be for,
     /// which the host asks the person to confirm before it does it.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -257,24 +209,12 @@ pub mod host {
         /// The host's failure, while it has failed: the root shows it in
         /// place of what the stack waits for.
         pub failure: Option<CoreFailure>,
-        /// Whether the person is choosing a session of the organization open
-        /// (`choose-session`), which the root shows once the stack waits for
-        /// nothing.
-        pub choosing_session: bool,
-        /// The organization's sessions and this device's profiles, which the
-        /// host keeps in its settings.
-        pub sessions: SessionsArea,
         /// What discarding unsaved changes would be for, while the host asks
         /// the person to confirm it.
         pub discarding: Option<DiscardReason>,
         /// The blocks this device keeps hosting with no editor open, oldest
         /// first.
         pub hosting: Vec<HostedBlock>,
-        /// The block of the session this device shows, while the
-        /// organization's blocks are open: the root shows its editor
-        /// (`editor-of`), filling the window under its own UI. The host's,
-        /// as the sessions are.
-        pub showing: Option<BlockId>,
         /// What the host is, as its About says it.
         pub about: AboutHost,
         /// Whether the person can close the host from its menu (`close`), as
@@ -290,18 +230,6 @@ pub mod host {
         /// Switch the host's theme to the next of following the system's, light and
         /// dark, on this device.
         CycleTheme,
-        /// Choose another session of the organization open.
-        ChooseSession,
-        /// Stop choosing a session, back in the one open.
-        CloseSessions,
-        /// Open the session of this id.
-        OpenSession(Uuid),
-        /// Open a new session of this type.
-        NewSession(BlockTypeId),
-        /// Use the profile of this id on this device.
-        UseProfile(Uuid),
-        /// Make a new profile, and use it on this device.
-        NewProfile,
         /// Choose another organization, which the host may first ask to
         /// discard unsaved changes for (`discarding`).
         SwitchOrganization,
@@ -1021,16 +949,17 @@ pub use be_wasm_stack_api::{
     DefaultServer, EditorApp, HeldLayers, Invitation, InvitationRow, InvitationState,
     InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
     Notice, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, Reauthenticating, RecoveryArea,
-    Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside,
-    SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
-    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview,
-    SigningIn, SyncState, UnlockArea, UnsentEdit, ViewSize,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
+    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
+    SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind, SettingsLayer,
+    SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,
+    ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit,
+    ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, BlockCatalog, CoreFailure, DiscardReason, DisplayQuestion, DisplayState,
     HostCommand, HostSettingsBlocks, HostStatistics, HostView, HostedBlock, KeptThumbnail,
-    KindWrites, LockState, MemoryMinutes, MemoryPoint, OpenableBlock, PowerAction, ProfileRow,
-    SessionKind, SessionRow, SessionsArea, StagedApp, StatisticRow, ThumbnailAnswer, ViewRect,
+    KindWrites, LockState, MemoryMinutes, MemoryPoint, OpenableBlock, PowerAction, StagedApp,
+    StatisticRow, ThumbnailAnswer, ViewRect,
 };

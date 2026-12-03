@@ -248,7 +248,7 @@ pub(super) fn HostMenu(
             @test_id={"host.menu.switch-session".to_owned()}
             label="Sessions and profiles"
             glyph=ICON_LAYOUT_PANEL_LEFT
-            on_click={move || host_command(HostCommand::ChooseSession)}
+            on_click={move || command(CoreCommand::ChooseSession)}
         />
         <MenuItem
             @test_id={"host.menu.switch-organization".to_owned()}

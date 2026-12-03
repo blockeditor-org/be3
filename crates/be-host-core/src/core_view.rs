@@ -8,8 +8,8 @@ use be_wasm_root_api::Invitation;
 #[cfg(not(target_os = "android"))]
 use be_wasm_root_api::{
     AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, OrganizationRow, OrganizationsArea,
-    OrganizationsListed, PairingRequest, Reauthenticating, RecoveryArea, Refusal, SetAside,
-    UnlockArea, UnsentEdit,
+    OrganizationsListed, PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal,
+    SessionKind, SessionRow, SessionsArea, SetAside, UnlockArea, UnsentEdit,
 };
 use uuid::Uuid;
 
@@ -177,6 +177,40 @@ impl StackState {
                     gateway_required: server.gateway_required,
                 }
             }),
+            choosing_session: self.choosing_session,
+            sessions: SessionsArea {
+                loaded: self.root_settings.loaded(),
+                sessions: self
+                    .root_settings
+                    .sessions(self.client, true)
+                    .into_iter()
+                    .map(|session| SessionRow {
+                        id: session.id.into_bytes(),
+                        name: session.name,
+                        session_type: session.editor.into_bytes(),
+                        current: session.current,
+                    })
+                    .collect(),
+                session_kinds: crate::root_settings::SESSION_TYPES
+                    .iter()
+                    .map(|(id, name)| SessionKind {
+                        id: id.into_bytes(),
+                        name: (*name).to_owned(),
+                    })
+                    .collect(),
+                session_type: self.root_settings.shell().into_bytes(),
+                profiles: self
+                    .root_settings
+                    .profiles(self.client)
+                    .into_iter()
+                    .map(|profile| ProfileRow {
+                        id: profile.id.into_bytes(),
+                        name: profile.name,
+                        current: profile.current,
+                    })
+                    .collect(),
+            },
+            showing: self.showing.map(Uuid::into_bytes),
         }
     }
 }

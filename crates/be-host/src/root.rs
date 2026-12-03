@@ -765,7 +765,7 @@ impl beui::native::Program for RootShell {
         }
         // Programs own their windows' input while the session's editor shows, as be-host's own
         // UI says while it shows the organization's screen.
-        let owned = self.core.desktop && self.core.root_session.is_some();
+        let owned = self.core.desktop && self.core.stack.showing.is_some();
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);
         // The apps be-host runs itself (an artifact's exporter making it again, its blocks' host
         // components) start and are asked for their frames as be-host's own window asks them,

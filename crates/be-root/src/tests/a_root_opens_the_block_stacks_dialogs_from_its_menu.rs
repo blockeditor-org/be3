@@ -163,7 +163,7 @@ fn a_root_opens_the_block_stacks_dialogs_from_its_menu() {
         let right = match entry {
             Entry::Sessions => matches!(
                 commands.as_slice(),
-                [Asked::Host(HostCommand::ChooseSession)]
+                [Asked::Core(CoreCommand::ChooseSession)]
             ),
             Entry::NewRecoveryPhrase => {
                 matches!(

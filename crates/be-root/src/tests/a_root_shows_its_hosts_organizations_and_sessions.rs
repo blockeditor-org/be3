@@ -2,9 +2,8 @@ use crate::{ONBOARDING_LAYER, ONBOARDING_SURFACE};
 use be_lib_geometry::pos2;
 use be_lib_ui_types::input::{ImeEvent, Input};
 use be_wasm_root_api::{
-    AccountRow, CoreCommand, CoreView, CoreWait, HostCommand, HostView, Invitation,
-    OrganizationRow, OrganizationsArea, OrganizationsListed, ProfileRow, SessionKind, SessionRow,
-    SessionsArea,
+    AccountRow, CoreCommand, CoreView, CoreWait, HostView, Invitation, OrganizationRow,
+    OrganizationsArea, OrganizationsListed, ProfileRow, SessionKind, SessionRow, SessionsArea,
 };
 
 use super::*;
@@ -56,42 +55,42 @@ fn listed() -> OrganizationsListed {
 /// The block stack's view while it waits for a session.
 fn sessions() -> HostView {
     HostView {
-        choosing_session: true,
-        sessions: SessionsArea {
-            loaded: true,
-            sessions: vec![
-                SessionRow {
-                    id: [5; 16],
-                    name: "Work".to_owned(),
-                    session_type: DESKTOP,
-                    current: true,
-                },
-                SessionRow {
-                    id: [6; 16],
-                    name: "Sketches".to_owned(),
-                    session_type: NOTEBOOK,
-                    current: false,
-                },
-            ],
-            session_kinds: vec![
-                SessionKind {
-                    id: DESKTOP,
-                    name: "desktop".to_owned(),
-                },
-                SessionKind {
-                    id: NOTEBOOK,
-                    name: "notebook".to_owned(),
-                },
-            ],
-            session_type: DESKTOP,
-            profiles: vec![ProfileRow {
-                id: [7; 16],
-                name: "Laptop".to_owned(),
-                current: true,
-            }],
-        },
         stack: CoreView {
             organization: Some("Analytical Engines".to_owned()),
+            choosing_session: true,
+            sessions: SessionsArea {
+                loaded: true,
+                sessions: vec![
+                    SessionRow {
+                        id: [5; 16],
+                        name: "Work".to_owned(),
+                        session_type: DESKTOP,
+                        current: true,
+                    },
+                    SessionRow {
+                        id: [6; 16],
+                        name: "Sketches".to_owned(),
+                        session_type: NOTEBOOK,
+                        current: false,
+                    },
+                ],
+                session_kinds: vec![
+                    SessionKind {
+                        id: DESKTOP,
+                        name: "desktop".to_owned(),
+                    },
+                    SessionKind {
+                        id: NOTEBOOK,
+                        name: "notebook".to_owned(),
+                    },
+                ],
+                session_type: DESKTOP,
+                profiles: vec![ProfileRow {
+                    id: [7; 16],
+                    name: "Laptop".to_owned(),
+                    current: true,
+                }],
+            },
             ..CoreView::default()
         },
         ..HostView::default()
@@ -168,7 +167,7 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
             commands.as_slice(),
             [
                 Asked::Core(CoreCommand::OpenOrganization(LOOMS)),
-                Asked::Host(HostCommand::ChooseSession)
+                Asked::Core(CoreCommand::ChooseSession)
             ]
         ),
         "Sessions opens it choosing a session: {commands:?}"
@@ -253,7 +252,7 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     assert!(
         matches!(
             commands.as_slice(),
-            [Asked::Host(HostCommand::OpenSession([5, ..]))]
+            [Asked::Core(CoreCommand::OpenSession([5, ..]))]
         ),
         "a session opens: {commands:?}"
     );
@@ -261,7 +260,7 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     assert!(
         matches!(
             commands.as_slice(),
-            [Asked::Host(HostCommand::NewSession(DESKTOP))]
+            [Asked::Core(CoreCommand::NewSession(DESKTOP))]
         ),
         "a new session is of this device's type: {commands:?}"
     );
@@ -269,7 +268,7 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     assert!(
         matches!(
             commands.as_slice(),
-            [Asked::Host(HostCommand::UseProfile([7, ..]))]
+            [Asked::Core(CoreCommand::UseProfile([7, ..]))]
         ),
         "a profile is used: {commands:?}"
     );
@@ -281,7 +280,7 @@ fn a_root_shows_its_hosts_organizations_and_sessions() {
     assert!(
         matches!(
             commands.as_slice(),
-            [Asked::Host(HostCommand::OpenSession([6, ..]))]
+            [Asked::Core(CoreCommand::OpenSession([6, ..]))]
         ),
         "a session of another type shows, and opens: {commands:?}"
     );

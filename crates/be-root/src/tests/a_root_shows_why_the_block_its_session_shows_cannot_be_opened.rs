@@ -1,5 +1,5 @@
 use crate::{SESSION_NOTICE_LAYER, SESSION_NOTICE_SURFACE};
-use be_wasm_root_api::{EditorApp, HostView, PanMode, Shown};
+use be_wasm_root_api::{CoreView, EditorApp, HostView, PanMode, Shown};
 
 use super::*;
 
@@ -32,7 +32,10 @@ fn a_root_shows_why_the_block_its_session_shows_cannot_be_opened() {
     show_core(
         &mut root,
         HostView {
-            showing: Some([7; 16]),
+            stack: CoreView {
+                showing: Some([7; 16]),
+                ..CoreView::default()
+            },
             ..HostView::default()
         },
     );
@@ -63,7 +66,10 @@ fn a_root_shows_why_the_block_its_session_shows_cannot_be_opened() {
     show_core(
         &mut root,
         HostView {
-            showing: Some([8; 16]),
+            stack: CoreView {
+                showing: Some([8; 16]),
+                ..CoreView::default()
+            },
             ..HostView::default()
         },
     );

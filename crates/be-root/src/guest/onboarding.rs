@@ -478,7 +478,7 @@ pub(super) fn OrganizationsCard(core: Signal<HostView>, want: Callback<Asking>) 
                             on_click={move || {
                                 // Opened by the stack; its sessions are the host's to list.
                                 ask_core(CoreCommand::OpenOrganization(id));
-                                ask_host(HostCommand::ChooseSession);
+                                ask_core(CoreCommand::ChooseSession);
                             }}
                         />
                     </List>
@@ -688,7 +688,7 @@ fn CreateOrganization(busy: Memo<bool>) -> NodeId {
 /// session open.
 #[component]
 pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
-    let area = create_memo(move || core.with(|view| view.sessions.clone()));
+    let area = create_memo(move || core.with(|view| view.stack.sessions.clone()));
     let loading = create_memo(move || !area.with(|area| area.loaded));
     let title =
         create_memo(move || core.with(|view| view.stack.organization.clone().unwrap_or_default()));
@@ -762,7 +762,7 @@ pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
                         glyph={glyph}
                         variant=ButtonVariant::Secondary
                         @test_id={format!("sessions.profile.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
-                        on_click={move || ask_host(HostCommand::UseProfile(id))}
+                        on_click={move || ask_core(CoreCommand::UseProfile(id))}
                     />
                 }
             }</ForEach>
@@ -772,7 +772,7 @@ pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
                 variant=ButtonVariant::Ghost
                 disabled={loading}
                 @test_id={"sessions.new-profile"}
-                on_click={|| ask_host(HostCommand::NewProfile)}
+                on_click={|| ask_core(CoreCommand::NewProfile)}
             />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <ListItem grow=1.0>
@@ -795,7 +795,7 @@ pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
                         label={label}
                         variant=ButtonVariant::Secondary
                         @test_id={format!("sessions.session.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
-                        on_click={move || ask_host(HostCommand::OpenSession(id))}
+                        on_click={move || ask_core(CoreCommand::OpenSession(id))}
                     />
                 }
             }</ForEach>
@@ -815,19 +815,19 @@ pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
                         view! {
                             <MenuItem
                                 label={label}
-                                on_click={move || ask_host(HostCommand::NewSession(id))}
+                                on_click={move || ask_core(CoreCommand::NewSession(id))}
                             />
                         }
                     }</ForEach>
                 }}
-                on_click={move || ask_host(HostCommand::NewSession(area.with_untracked(|area| area.session_type)))}
+                on_click={move || ask_core(CoreCommand::NewSession(area.with_untracked(|area| area.session_type)))}
             />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button
                     label="Keep the current session"
                     variant=ButtonVariant::Ghost
                     @test_id={"sessions.keep"}
-                    on_click={|| ask_host(HostCommand::CloseSessions)}
+                    on_click={|| ask_core(CoreCommand::CloseSessions)}
                 />
                 <Button
                     label="Back to organizations"
