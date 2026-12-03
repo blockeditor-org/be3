@@ -877,8 +877,8 @@ impl Transfers {
             if let CopyStage::Duplicate = copy.stage {
                 // Until the source and the container's type are known, it waits, but not for
                 // ever.
-                let known = ensure_container(host, copy.source)
-                    && ensure_container(host, copy.container);
+                let known =
+                    ensure_container(host, copy.source) && ensure_container(host, copy.container);
                 let replace = known
                     .then(|| children_of(host, copy.container).map(|children| children.replace))
                     .flatten();

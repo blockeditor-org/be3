@@ -17,9 +17,19 @@ fn what_cannot_ask_a_containers_type_gives_up_after_a_while() {
     let mut host = Typed::default();
     let start = Duration::from_secs(100);
 
-    transfers.queue_move(&mut host, note, Uuid::from_u128(0xa), SidebarDragSource::Root, folder, false);
+    transfers.queue_move(
+        &mut host,
+        note,
+        Uuid::from_u128(0xa),
+        SidebarDragSource::Root,
+        folder,
+        false,
+    );
     transfers.queue_reorder(&mut host, kept, folder, None);
-    assert!(transfers.blocks().any(|block| block == folder), "the container is named");
+    assert!(
+        transfers.blocks().any(|block| block == folder),
+        "the container is named"
+    );
     transfers.step_at(&mut host, start);
     transfers.step_at(&mut host, start + UNLISTED_WAIT - Duration::from_millis(1));
     assert!(!transfers.is_empty(), "they wait until the deadline");
