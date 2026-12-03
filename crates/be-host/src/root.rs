@@ -232,8 +232,19 @@ struct RootShell {
     hurried: bool,
 }
 
-/// Grafts the tree the root's frame answered (`frame-done.accessibility`) under the window's,
-/// where the root is drawn (`area`), as be-host grafts an app's screen. Actions taken on its
+/// Takes in what the root's frame said of its tree (`frame-done.accessibility`), which the
+/// host frame grafts once its passes are done (`publish_tree`).
+fn take_tree(graft: &mut be_sdk_app_host::accessibility::Graft, tree: Option<&[u8]>) {
+    if let Some(tree) = tree.and_then(be_sdk_api::ops::decode::<be_sdk_api::accesskit::TreeUpdate>)
+    {
+        graft.update(tree);
+    }
+}
+
+/// Grafts the root's tree, as its frames described it (`take_tree`), under the window's, where
+/// the root is drawn (`area`), as be-host grafts an app's screen: once a host frame, however
+/// many times it drew the root, as a document is one fragment of the window's tree and one
+/// published twice would list its root twice, a duplicate child accesskit rejects. Actions taken on its
 /// nodes (a screen reader's, drive's `a11y`) come back in the root's ids, for the root to do
 /// (`input.act`).
 ///
@@ -246,7 +257,6 @@ fn publish_tree(
     graft: &mut be_sdk_app_host::accessibility::Graft,
     context: &beui::native::Context,
     area: beui::Rect,
-    tree: Option<&[u8]>,
 ) -> Vec<be_sdk_api::accessibility::ActionRequest> {
     let document = graft.document();
     // Actions on the root's nodes (a screen reader's, drive's `a11y`) go to the root, in its own
@@ -260,10 +270,6 @@ fn publish_tree(
             Some(request.into())
         })
         .collect();
-    if let Some(tree) = tree.and_then(be_sdk_api::ops::decode::<be_sdk_api::accesskit::TreeUpdate>)
-    {
-        graft.update(tree);
-    }
     if !graft.described() {
         return acts;
     }
@@ -504,7 +510,7 @@ impl RootShell {
                 // it dropped when its apps answered first), which serving did not send.
                 let left = root.host_sent();
                 let waited = root.waited();
-                let Some(window) = self.served(context, time, area, done) else {
+                let Some(window) = self.served(context, time, done) else {
                     return;
                 };
                 passes += 1;
@@ -536,6 +542,8 @@ impl RootShell {
                 until = Instant::now();
             };
             self.show_window(context, window);
+            let acts = publish_tree(&mut self.tree, context, area);
+            take_acts(&mut self.input, context, acts);
             // The root's frame is the wait on its apps; what follows until the window's frame is
             // prepared is the host's own, which the clock measures to place the next deadline.
             let ended = since(Instant::now());
@@ -555,7 +563,7 @@ impl RootShell {
         else {
             // The window's tree holds the root's as its last frame described it meanwhile: beui
             // drops a document no frame publishes, and the next answer would resend the whole tree.
-            let acts = publish_tree(&mut self.tree, context, area, None);
+            let acts = publish_tree(&mut self.tree, context, area);
             // Handed over with the frame after the one still being drawn, whose answer wakes the
             // host: no frame is asked for meanwhile.
             self.input.extend(acts.into_iter().map(Taken::Act));
@@ -568,8 +576,10 @@ impl RootShell {
         #[cfg(target_arch = "wasm32")]
         match done {
             Ok(done) => {
-                if let Some(window) = self.served(context, time, area, done) {
+                if let Some(window) = self.served(context, time, done) {
                     self.show_window(context, window);
+                    let acts = publish_tree(&mut self.tree, context, area);
+                    take_acts(&mut self.input, context, acts);
                 }
             }
             Err(why) => self.stopped(&why),
@@ -582,7 +592,6 @@ impl RootShell {
         &mut self,
         context: &beui::native::Context,
         time: Duration,
-        area: beui::Rect,
         done: be_wasm_root_api::FrameDone,
     ) -> Option<RootWindow> {
         let root = self.root.as_mut()?;
@@ -610,8 +619,7 @@ impl RootShell {
                 Host::deliver(HostWindowId(delivered.surface), input);
             }
         }
-        let acts = publish_tree(&mut self.tree, context, area, done.accessibility.as_deref());
-        take_acts(&mut self.input, context, acts);
+        take_tree(&mut self.tree, done.accessibility.as_deref());
         clipboard(context, root, &self.pasted);
         serve_editors(&mut self.core, root, &mut self.editors);
         for (id, data) in std::mem::take(&mut self.editors.artifact_applies) {
