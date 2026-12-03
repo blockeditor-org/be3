@@ -50,7 +50,7 @@ use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_host_runtime::{BlockOpen, EditorAction};
 #[cfg(target_os = "linux")]
 use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
-use be_host_stack::{accounts, offline_choice};
+use be_host_stack::offline_choice;
 use be_sdk_api::{ArtifactAction, BlockCommand, BlockLocation, HostPanel, ShellDialog};
 use be_sdk_manifest::ShellRequest;
 use beui::native::Document;
@@ -1427,6 +1427,14 @@ impl HostCore {
         self.hear_stack();
     }
 
+    /// Opens `organization`: the block stack's state opens it, and what the host held for the
+    /// one open before goes.
+    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    fn open_organization(&mut self, organization: be_block_protocol::Organization) {
+        self.stack.open_organization(organization);
+        self.hear_stack();
+    }
+
     /// Signs out at `url` the account signed in with `token`, the `last` the device keeps.
     fn sign_out(&self, url: String, token: String, last: bool) {
         #[cfg(target_arch = "wasm32")]
@@ -1437,7 +1445,7 @@ impl HostCore {
         {
             let _ = last;
             platform::spawn_request(async move {
-                let _ = accounts::logout(url, token, None).await;
+                let _ = be_host_stack::accounts::logout(url, token, None).await;
             });
         }
     }
