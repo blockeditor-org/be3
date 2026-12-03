@@ -919,14 +919,16 @@ fn middle(
         }
     };
     session.listeners = taker.into_iter().collect();
+    // The innermost node that takes middle presses owns one, as the HTML core stops it there.
     session.owners = session
         .path
         .iter()
         .copied()
-        .filter(|id| {
+        .find(|id| {
             over(frame.rects, *id, pos)
                 && interactive(doc, *id).is_some_and(InteractiveNode::takes_middle)
         })
+        .into_iter()
         .collect();
 }
 

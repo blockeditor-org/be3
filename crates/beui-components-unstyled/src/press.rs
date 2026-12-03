@@ -130,7 +130,7 @@ impl Press {
                     }
                     true
                 }
-                (_, PointerStage::Down) => {
+                (Some(PointerButton::Primary), PointerStage::Down) => {
                     held.retain(|held| held.pointer != input.pointer);
                     held.push(Held {
                         pointer: input.pointer,
@@ -142,13 +142,13 @@ impl Press {
                     // drags leaves the pointer to it (the HTML core).
                     self.clicks()
                 }
-                (_, PointerStage::Move) => {
+                (Some(PointerButton::Primary), PointerStage::Move) => {
                     if let Some(held) = held.iter_mut().find(|held| held.pointer == input.pointer) {
                         held.moved |= moved_far(held, input);
                     }
                     false
                 }
-                (_, PointerStage::Up) => {
+                (Some(PointerButton::Primary), PointerStage::Up) => {
                     let index = held.iter().position(|held| held.pointer == input.pointer);
                     let moved = index.is_some_and(|index| {
                         let held = held.remove(index);
@@ -169,6 +169,8 @@ impl Press {
                     held.retain(|held| held.pointer != input.pointer);
                     false
                 }
+                // No core hands an owner anything else.
+                _ => false,
             }
         })
     }
