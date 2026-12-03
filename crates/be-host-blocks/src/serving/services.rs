@@ -500,11 +500,11 @@ impl Serving {
             }
             Call::PickFile { reply, filter } => {
                 let answering = self.answering(instance, reply);
-                host.pick_file(filter, Box::new(move |picked| answering.send(picked)));
+                host.pick_file(instance, filter, Box::new(move |picked| answering.send(picked)));
             }
             Call::SaveFile { reply, file } => {
                 let answering = self.answering(instance, reply);
-                host.file_saver()(file, Box::new(move |saved| answering.send(saved)));
+                host.file_saver(instance)(file, Box::new(move |saved| answering.send(saved)));
             }
             Call::ExportBlock { reply, block } => {
                 let block = Uuid::from_bytes(block);
@@ -513,7 +513,7 @@ impl Serving {
                     return self.answer_now(reply, refused);
                 }
                 let answering = self.answering(instance, reply);
-                let save = host.file_saver();
+                let save = host.file_saver(instance);
                 be_host_stack::export(block, move |exported| match exported {
                     Ok(_) if answering.withdrawn() => {}
                     Ok((name, data)) => {
@@ -611,7 +611,7 @@ impl Serving {
                         Err(error) => answering.imported(Err(error)),
                     }
                 };
-                host.pick_file(be_sdk_api::FileFilter::default(), Box::new(pick));
+                host.pick_file(instance, be_sdk_api::FileFilter::default(), Box::new(pick));
             }
             Call::CutBlocks {
                 reply,

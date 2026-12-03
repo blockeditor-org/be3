@@ -12,7 +12,7 @@ use std::{cell::RefCell, rc::Rc};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor, HeadlessEditors,
-    HeldLayers, HostedBlock, Lifecycle, Notice, PublishedCall, PublishedValues, PublishedWatching, OpenableBlock, OpenedEditor, PushEndpoint, PushService,
+    HeldLayers, HostedBlock, Lifecycle, Notice, PublishedCall, PublishedValues, PublishedWatching, ServiceRequest, OpenableBlock, OpenedEditor, PushEndpoint, PushService,
     RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
     ShownChild, ShownNotices, ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead,
     ViewSize, stack::exports as stack,
@@ -84,6 +84,11 @@ pub trait Editors {
     /// The published interfaces' watches its editors keep open (`published-watching`), its
     /// generation for the instance to count.
     fn published_watching(&self) -> PublishedWatching;
+    /// What its editors asked of the platform since this was last called, oldest first, which
+    /// the root does (`service-requests`).
+    fn take_service_requests(&mut self) -> Vec<ServiceRequest>;
+    /// Answers the pick or save `id` with `answer` (`answer-service`).
+    fn answer_service(&mut self, id: u64, answer: &[u8]);
     /// The blocks this device keeps hosting with no editor open (`core-view.hosting`).
     fn kept_hosting(&self) -> Vec<HostedBlock>;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
@@ -199,6 +204,10 @@ struct Served {
     calling: RefCell<Vec<oneshot::Sender<Vec<PublishedCall>>>>,
     /// The published interfaces' watches its editors keep open (`published-watching`).
     published_watching: Watch<PublishedWatching>,
+    /// What its editors asked of the platform that no `service-requests` call took yet.
+    service_requests: RefCell<Vec<ServiceRequest>>,
+    /// The `service-requests` calls waiting for some.
+    serving: RefCell<Vec<oneshot::Sender<Vec<ServiceRequest>>>>,
     /// What the stack shows the person (`core`).
     core: Watch<CoreView>,
     /// The stack's notices (`notices`), be-host-base's in this guest.
@@ -387,6 +396,8 @@ impl Stack {
             published_calls: RefCell::new(Vec::new()),
             calling: RefCell::new(Vec::new()),
             published_watching: Watch::default(),
+            service_requests: RefCell::new(Vec::new()),
+            serving: RefCell::new(Vec::new()),
             core: Watch::default(),
             notices: Watch::default(),
             notices_seen: std::cell::Cell::new(None),
@@ -490,12 +501,18 @@ impl Stack {
             calls.drain(..excess);
         }
         let called = self.call_published();
+        self.0
+            .service_requests
+            .borrow_mut()
+            .extend(self.0.editors.borrow_mut().take_service_requests());
+        let asked_services = self.ask_services();
         let watching = self
             .0
             .published_watching
             .count(self.0.editors.borrow().published_watching());
         saved
             || called
+            || asked_services
             || watching
             || typed
             || shown
@@ -616,6 +633,23 @@ impl Stack {
         }
         let mut answered = false;
         for waiting in std::mem::take(&mut *self.0.calling.borrow_mut()) {
+            match waiting.send(std::mem::take(&mut *held)) {
+                Ok(()) => answered = true,
+                Err(unanswered) => *held = unanswered,
+            }
+        }
+        answered
+    }
+
+    /// Answers the `service-requests` calls waiting with what its editors asked. Whether it
+    /// answered any.
+    fn ask_services(&self) -> bool {
+        let mut held = self.0.service_requests.borrow_mut();
+        if held.is_empty() {
+            return false;
+        }
+        let mut answered = false;
+        for waiting in std::mem::take(&mut *self.0.serving.borrow_mut()) {
             match waiting.send(std::mem::take(&mut *held)) {
                 Ok(()) => answered = true,
                 Err(unanswered) => *held = unanswered,
@@ -1015,6 +1049,26 @@ impl stack::Guest for Stack {
             drop(served);
             calls.unwrap_or_default()
         })
+    }
+
+    fn service_requests(&self) -> LocalFuture<Vec<ServiceRequest>> {
+        let held = std::mem::take(&mut *self.0.service_requests.borrow_mut());
+        if !held.is_empty() {
+            return Box::pin(async move { held });
+        }
+        let (answer, answered) = oneshot::channel();
+        self.0.serving.borrow_mut().push(answer);
+        let served = Rc::clone(&self.0);
+        Box::pin(async move {
+            let requests = answered.await;
+            drop(served);
+            requests.unwrap_or_default()
+        })
+    }
+
+    fn answer_service(&self, id: u64, answer: Vec<u8>) -> LocalFuture<()> {
+        self.0.editors.borrow_mut().answer_service(id, &answer);
+        Box::pin(async {})
     }
 
     fn published_watching(&self, seen: u64) -> LocalFuture<PublishedWatching> {

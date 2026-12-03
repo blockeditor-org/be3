@@ -238,6 +238,23 @@ pub(crate) fn begin(context: &beui::native::Context) {
     be_host_runtime::begin_host_frame(frame);
 }
 
+/// Opens the file dialogs asked for in a frame (`host::pick_file`, `host::save_file`), each
+/// answered at the start of the frame after the person closes it (`begin`): be-host's own apps'
+/// editors', a root's editors' it serves, and the root's for the stack's instance's.
+pub(crate) fn open_file_dialogs(
+    context: &beui::native::Context,
+    picks: Vec<(be_sdk_api::FileFilter, host::PickSlot)>,
+) {
+    for (filter, slot) in picks {
+        let id = context.pick_file(filter);
+        WAITING.with(|waiting| waiting.borrow_mut().picks.push((id, slot)));
+    }
+    for (file, deliver) in host::take_unsent_saves() {
+        let id = context.save_file(file);
+        WAITING.with(|waiting| waiting.borrow_mut().saves.push((id, deliver)));
+    }
+}
+
 pub(crate) fn end(context: &beui::native::Context) {
     let output = host::finish();
     if let Some(fullscreen) = output.fullscreen {
@@ -246,14 +263,7 @@ pub(crate) fn end(context: &beui::native::Context) {
     if let Some(copied) = output.copied {
         context.copy(app_clip(copied));
     }
-    for (filter, slot) in output.file_picks {
-        let id = context.pick_file(filter);
-        WAITING.with(|waiting| waiting.borrow_mut().picks.push((id, slot)));
-    }
-    for (file, deliver) in host::take_unsent_saves() {
-        let id = context.save_file(file);
-        WAITING.with(|waiting| waiting.borrow_mut().saves.push((id, deliver)));
-    }
+    open_file_dialogs(context, output.file_picks);
     // An editor's ask for a paste is read for its view with the keyboard, in the formats that
     // view takes, and handed to it at the next frame's start only if it still has the keyboard
     // (`be_host_runtime::paste_into`): never to whatever has the focus once the read lands.

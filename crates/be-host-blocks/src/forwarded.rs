@@ -497,6 +497,20 @@ impl<H: ServingHost + Default> Forwarded<H> {
 }
 
 impl<H: ServingHost> Forwarded<H> {
+    /// Asks the editor `instance` to render representation `format` of its copy `serial`,
+    /// sent with the next `step`: the request its `ServedEvent::Rendered` answers, none for an
+    /// editor it does not serve.
+    pub fn render_clip(
+        &mut self,
+        instance: EditorInstanceId,
+        serial: u64,
+        format: String,
+    ) -> Option<u64> {
+        let (messages, request) = self.serving.render_clip(instance, serial, format);
+        self.wire.send(messages);
+        request
+    }
+
     /// The published calls its editors made since, each with whether its editor is the shell.
     pub fn take_published_calls(&mut self) -> Vec<(bool, be_sdk_api::ops::Started)> {
         self.serving.take_published_calls()

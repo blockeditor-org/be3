@@ -350,6 +350,27 @@ publishes its own. They are published only through `watches::publish_stack`,
 and `publish` refuses them. The device's push state (`PushDeviceWatch`) is the
 host's, which only it publishes.
 
+## Platform services through the root
+
+What an editor asks of its host that only the platform does goes through
+`ServingHost`: picking and saving a file, opening a link, copying and pasting,
+reporting a failure. be-host's runtimes do it themselves (be-host-runtime's
+`Outside`). The block stack's instance does none of it itself
+(be-host-blocks' `InstanceHost`): a failure it reports is among its notices,
+which its root shows, and a paste its root reads for the editor's view as it
+does any. The rest goes to its root (`instance_services::Services`,
+`be3:stack`'s `service-requests`), each naming the root's instance its editor
+runs in, which the root does with its own host (be-sdk-root's
+`stack::relay_services`): a link opened as an app's (`host.open-page`), what it
+copied put on the clipboard once its editor rendered every representation it
+offered (`host.copy`), and a file picked or saved (`host.pick-file`,
+`host.save-file`), whose answer the root hands back (`answer-service`). The
+host works out the app a dialog is for from the instance, as it does a
+published call's (`FileAsk::app`), and refuses one for an instance it runs no
+app in; the platforms' dialogs take no title from it yet. At most one pick or
+save of an editor waits, another refused meanwhile (`ONE_AT_A_TIME`), and an
+editor that closes has what waits answered as cancelled.
+
 ## Offered and permitted
 
 Whether an editor shows a way to share is two questions. Whether sharing is

@@ -54,6 +54,15 @@ impl RaisedTargets for Targets {
         self.did.push(format!("outcome {outcome:?} from {from:?}"));
     }
 
+    fn rendered(
+        &mut self,
+        from: (u64, u64),
+        request: u64,
+        _: Option<be_sdk_api::clipboard::ClipBody>,
+    ) {
+        self.did.push(format!("rendered {request} from {from:?}"));
+    }
+
     fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction) {
         self.did.push(format!("artifact {block} {action:?}"));
     }

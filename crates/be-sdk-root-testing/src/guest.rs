@@ -209,6 +209,7 @@ impl Root {
             // The settings the host applies itself go between it and the instance.
             be_sdk_root::stack::relay_settings(&stack);
             be_sdk_root::stack::relay_published(&stack);
+            be_sdk_root::stack::relay_services(&stack);
             let added = be_sdk_root::stack::reach().ask_core(CoreCommand::AddAccount(
                 NewAccount::Local(STACK_ACCOUNT.to_owned()),
             ));
@@ -316,6 +317,7 @@ impl Root {
         be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
         be_sdk_root::stack::relay_settings(&stack);
             be_sdk_root::stack::relay_published(&stack);
+            be_sdk_root::stack::relay_services(&stack);
         stack
     }
 

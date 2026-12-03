@@ -53,6 +53,14 @@ pub trait RaisedTargets {
     fn watch_artifacts(&mut self, from: (u64, u64), blocks: Vec<Uuid>);
     /// How making an artifact again went, as the exporter `from` answered.
     fn artifact_outcome(&mut self, from: (u64, u64), outcome: Result<(), String>);
+    /// The editor `from` rendered a representation of what it copied, as the render `request`
+    /// asked (none where it had none).
+    fn rendered(
+        &mut self,
+        from: (u64, u64),
+        request: u64,
+        body: Option<be_sdk_api::clipboard::ClipBody>,
+    );
     /// Makes the artifact `block` again, or unlinks it from its source.
     fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction);
     /// The block the editor `editor` (the root's instance and the editor) shows.
@@ -83,6 +91,11 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
         ServedEvent::ArtifactOutcome(outcome) => {
             if let Some(from) = from {
                 targets.artifact_outcome(from, outcome);
+            }
+        }
+        ServedEvent::Rendered { request, body } => {
+            if let Some(from) = from {
+                targets.rendered(from, request, body);
             }
         }
         ServedEvent::Command { block, command } => match command {
@@ -155,25 +168,32 @@ pub fn first_that<T>(
         .any(|instance| served.get_mut(&instance).is_some_and(&mut show))
 }
 
-/// What the stack's instance reaches of a host for the editors it serves: the focus they set;
-/// nothing it would show the person (a link, a file picker, the clipboard),
-/// which reaches the root only through the root (plans/host_as_platform_adapter.md, 5f).
+/// What the stack's instance reaches of a host for the editors it serves: the focus they set,
+/// and what only the platform does (a file picked or saved, a link opened, a copy), which it
+/// asks of its root (`Services`, plans/host_as_platform_adapter.md, 5g4h2).
 #[derive(Default)]
 pub struct InstanceHost {
     focus: RefCell<Focus>,
     /// Where what its editors raise goes, for the stack to act on (`act`).
     raised: Raised,
     hosting: Hosting,
+    services: crate::instance_services::Services,
 }
 
 impl InstanceHost {
-    /// A host whose editors' raises go to `raised`, and which tells them what `hosting` says
-    /// this device hosts, both of which its `StackEditors` holds.
-    pub fn new(raised: Raised, hosting: Hosting) -> Self {
+    /// A host whose editors' raises go to `raised`, which tells them what `hosting` says this
+    /// device hosts, and whose editors ask the platform through `services`, all of which its
+    /// `StackEditors` holds.
+    pub fn new(
+        raised: Raised,
+        hosting: Hosting,
+        services: crate::instance_services::Services,
+    ) -> Self {
         Self {
             focus: RefCell::default(),
             raised,
             hosting,
+            services,
         }
     }
 }
@@ -183,28 +203,36 @@ impl ServingHost for InstanceHost {
         self.raised.borrow_mut().push((instance, event));
     }
 
-    fn copy(&self, _: &str, _: EditorInstanceId, _: be_sdk_api::shell_types::ClipOffer) {}
+    fn copy(&self, _: &str, instance: EditorInstanceId, clip: be_sdk_api::shell_types::ClipOffer) {
+        self.services.offer(instance, clip);
+    }
 
+    /// The root reads a paste for its editor itself, as it does for one asked of it.
     fn paste(&self, _: &str, _: EditorInstanceId) {}
 
+    /// Among the stack's notices, which its root shows.
     fn report_failure(&self, message: String) {
-        eprintln!("be-host-stack: {message}");
+        be_host_base::notices::report(message);
     }
 
-    fn pick_file(&self, _: be_sdk_api::FileFilter, deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>) {
-        deliver(Err("the block stack's instance picks no files".to_owned()));
+    fn pick_file(
+        &self,
+        instance: EditorInstanceId,
+        filter: be_sdk_api::FileFilter,
+        deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
+    ) {
+        self.services.pick(instance, filter, deliver);
     }
 
-    fn file_saver(&self) -> FileSaver {
-        Box::new(|_, deliver| {
-            deliver(be_sdk_api::FileSave::Failed(
-                "the block stack's instance saves no files".to_owned(),
-            ))
-        })
+    fn file_saver(&self, instance: EditorInstanceId) -> FileSaver {
+        self.services.saver(instance)
     }
 
-    fn open_link(&self, _: &str) -> Result<(), String> {
-        Err("the block stack's instance opens no links".to_owned())
+    /// Asked of the root, which opens it as an app's link: why it could not reaches the person
+    /// as its host's notice, so the editor hears it opened.
+    fn open_link(&self, instance: EditorInstanceId, url: &str) -> Result<(), String> {
+        self.services.open_link(instance, url);
+        Ok(())
     }
 
     fn picker(&self, _: EditorInstanceId) -> be_sdk_api::OpenPicker {
@@ -238,11 +266,13 @@ impl ServingHost for InstanceHost {
 
     fn ask_phone_layout(&self, _: &str, _: EditorInstanceId, _: bool) {}
 
-    fn presence_wanted(&self, _: EditorInstanceId) -> bool {
-        false
+    fn presence_wanted(&self, instance: EditorInstanceId) -> bool {
+        self.services.presence_wanted(instance)
     }
 
-    fn want_presence(&self, _: EditorInstanceId, _: bool) {}
+    fn want_presence(&self, instance: EditorInstanceId, visible: bool) {
+        self.services.want_presence(instance, visible);
+    }
 
     fn focus(&self) -> Focus {
         self.focus.borrow().clone()
