@@ -605,9 +605,8 @@ impl InstanceArtifact {
 impl<'a> crate::artifacts::ArtifactSession<ArtifactCx<'a>> for InstanceArtifact {
     fn poll(&mut self, cx: &ArtifactCx<'a>, data: &[u8]) -> crate::artifacts::ArtifactStatus {
         use crate::artifacts::ArtifactStatus;
-        if self.told.as_deref() != Some(data) {
-            self.settings = Some(data.to_vec());
-        }
+        // Settings back at what the exporter was last handed leave nothing to hand on.
+        self.settings = (self.told.as_deref() != Some(data)).then(|| data.to_vec());
         let (opened_in, failed) = cx.headless.state(self.key).unwrap_or((None, false));
         if failed {
             self.regenerating = false;

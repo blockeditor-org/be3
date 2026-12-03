@@ -1,16 +1,22 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use be_block_graph::{Access, BlockParent};
 
 use super::*;
 
-/// A session that only stands ready.
-struct Ready;
+/// A session that only stands ready, counting how often it was made again.
+#[derive(Default)]
+struct Ready(Rc<Cell<u32>>);
 
 impl ArtifactSession<()> for Ready {
     fn poll(&mut self, _: &(), _: &[u8]) -> ArtifactStatus {
         ArtifactStatus::Starting
     }
 
-    fn regenerate(&mut self, _: &[u8]) {}
+    fn regenerate(&mut self, _: &[u8]) {
+        self.0.set(self.0.get() + 1);
+    }
 
     fn take_outcome(&mut self) -> Option<Result<(), String>> {
         None
@@ -74,12 +80,27 @@ fn an_artifact_is_changed_and_watched_only_at_the_access_it_needs() {
         "read-only, it is neither unlinked nor given new settings"
     );
 
+    let remade = Rc::new(Cell::new(0));
+    artifacts.put_session(kept, Ready(Rc::clone(&remade)));
+    artifacts.regenerate::<()>(kept);
+    artifacts.store_settings::<()>(kept, b"tall".to_vec());
+    assert_eq!(remade.get(), 0, "read-only, it is not made again");
+    be_host_stack::simulate_access(kept, None);
+    artifacts.regenerate::<()>(kept);
+    assert_eq!(remade.get(), 1, "editable, it is made again");
+    artifacts.store_settings::<()>(kept, b"tall".to_vec());
+    assert_eq!(remade.get(), 2, "and made again with new settings");
+    be_host_stack::wait_until("its new settings are kept", |_| {
+        (artifact_of(kept)?.settings == b"tall").then_some(())
+    });
+    artifacts.take_session(kept);
+
     be_host_stack::simulate_access(kept, Some(Access::KnowExists));
     artifacts.hear([(("be3.text".to_owned(), EditorInstanceId(1)), vec![kept])]);
     let mut started = 0;
     artifacts.poll(&(), |_, _| {
         started += 1;
-        Ok(Ready)
+        Ok(Ready::default())
     });
     assert_eq!(started, 0, "nothing starts for a block it may not read");
     assert!(artifacts.states().is_empty(), "nor is its state told");
@@ -87,7 +108,7 @@ fn an_artifact_is_changed_and_watched_only_at_the_access_it_needs() {
     be_host_stack::simulate_access(kept, None);
     artifacts.poll(&(), |_, _| {
         started += 1;
-        Ok(Ready)
+        Ok(Ready::default())
     });
     assert_eq!((started, artifacts.states().len()), (1, 1), "once it may");
     be_host_stack::forget_simulated_access();

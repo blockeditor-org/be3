@@ -2569,7 +2569,11 @@ impl HostCore {
     }
 
     fn show_artifact_settings(&mut self) {
-        let requested = self.editors.requested_settings();
+        // Offered only where the account may change them (`store_settings` refuses the rest).
+        let requested = self
+            .editors
+            .requested_settings()
+            .filter(|id| be_host_blocks::artifacts::may_change(*id));
         if self.dynamic_artifact_settings_open != requested {
             self.cancel_artifact_settings();
             self.dynamic_artifact_settings_open = requested;
