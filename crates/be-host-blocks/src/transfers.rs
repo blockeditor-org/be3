@@ -20,37 +20,84 @@ pub enum SidebarDragSource {
     Unfiled,
 }
 
-/// What the transfers reach of the host that runs them: its blocks' types and what changes a
-/// container's content through its type (be-host's editors of them, the stack itself in the
-/// stack's instance).
+/// What the transfers reach of the host that runs them: the types it knows its blocks by, and
+/// where it shows a copy an Unlink made. Containers change through the stack itself
+/// (`be_host_stack::change_child`), each by its type.
 pub trait TransferHost {
     /// The type of `block`, as the host knows it.
     fn block_type_of(&self, block: Uuid) -> Option<Uuid>;
     /// Keeps `block_type` as `block`'s type, which a command named.
     fn remember_type(&mut self, block: Uuid, block_type: Uuid);
-    /// Readies the container `block` to have its content changed: false while it cannot be yet.
-    fn ensure_container(&mut self, block: Uuid) -> bool;
-    /// Adds `child` to `container`'s content through its type (none while the type is not known
-    /// yet), as `delete_child`, `reorder_child` and `copy_in_place` change it.
-    fn add_child(&mut self, container: Uuid, child: Uuid) -> Option<ChildChanged>;
-    fn delete_child(&mut self, container: Uuid, child: Uuid) -> Option<ChildChanged>;
-    fn reorder_child(
-        &mut self,
-        container: Uuid,
-        child: Uuid,
-        after: Option<Uuid>,
-    ) -> Option<ChildChanged>;
-    /// Whether `container`'s type takes a copy in a child's place, none while not known yet.
-    fn takes_replace(&mut self, container: Uuid) -> Option<bool>;
-    /// Puts a new copy of `source` in its place in `container`: the copy's id and what the type
-    /// answered.
-    fn copy_in_place(&mut self, container: Uuid, source: Uuid) -> Option<(Uuid, ChildChanged)>;
-    /// The account's Unfiled, once known.
-    fn unfiled(&self) -> Option<Uuid>;
-    fn set_block_parent(&mut self, block: Uuid, parent: BlockParent);
     /// Shows the copy `copy` (of type `block_type`) an Unlink put in `container`, as it shows a
     /// block an editor opens there.
     fn show_copy(&mut self, container: Uuid, copy: Uuid, block_type: Uuid);
+}
+
+/// Whether the container `block`'s type is known, so its content can be changed through it:
+/// the type is kept (`TransferHost::remember_type`) once it is.
+fn ensure_container(host: &mut impl TransferHost, block: Uuid) -> bool {
+    let Some(block_type) = host.block_type_of(block) else {
+        return false;
+    };
+    host.remember_type(block, block_type);
+    true
+}
+
+/// Changes `container`'s content through its type: none while the host does not know the type
+/// or the stack does not have the type yet, otherwise what the type answers.
+fn change_child(
+    host: &impl TransferHost,
+    container: Uuid,
+    change: be_block_content::ChildChange,
+) -> Option<ChildChanged> {
+    be_host_stack::change_child(container, host.block_type_of(container)?, change)
+}
+
+/// What `container`'s type's manifest says of its children, none while it is not known yet.
+fn children_of(host: &impl TransferHost, container: Uuid) -> Option<be_sdk_manifest::ChildOperations> {
+    Some(be_host_stack::discovery::block_type(host.block_type_of(container)?)?.children)
+}
+
+/// Moves `child` after `after` in `container`, refused at once by a type whose manifest keeps no
+/// order.
+fn reorder_child(
+    host: &impl TransferHost,
+    container: Uuid,
+    child: Uuid,
+    after: Option<Uuid>,
+) -> Option<ChildChanged> {
+    if !children_of(host, container)?.reorder {
+        return Some(ChildChanged::refused());
+    }
+    change_child(
+        host,
+        container,
+        be_block_content::ChildChange::Reorder {
+            block: child,
+            after,
+        },
+    )
+}
+
+/// Puts a new copy of the child `source` in its place in `container` (Unlink), answering the
+/// copy's id and what the type did (`be_host_stack::replace_with_copy`), none while the type or
+/// the source is not known yet.
+fn copy_in_place(
+    host: &impl TransferHost,
+    container: Uuid,
+    source: Uuid,
+) -> Option<(Uuid, ChildChanged)> {
+    let copy = Uuid::now_v7();
+    be_host_stack::replace_with_copy(container, host.block_type_of(container)?, source, copy)
+        .map(|answer| (copy, answer))
+}
+
+/// The account's Unfiled once the graph has it at the root.
+fn unfiled() -> Option<Uuid> {
+    let block = be_host_stack::unfiled()?;
+    be_host_stack::node(block)
+        .is_some_and(|node| node.parent == Some(BlockParent::Root))
+        .then_some(block)
 }
 
 /// The transfers, reorders and copies under way.
@@ -180,7 +227,7 @@ impl Transfers {
             }
             return;
         }
-        if !host.ensure_container(parent) {
+        if !ensure_container(host, parent) {
             return;
         }
         if !linked {
@@ -229,9 +276,9 @@ impl Transfers {
             SidebarDragSource::Root | SidebarDragSource::Orphaned | SidebarDragSource::Unfiled => {
                 true
             }
-            SidebarDragSource::Block(source) => host.ensure_container(source),
+            SidebarDragSource::Block(source) => ensure_container(host, source),
         };
-        if !source_ready || !(is_unfiled(destination) || host.ensure_container(destination)) {
+        if !source_ready || !(is_unfiled(destination) || ensure_container(host, destination)) {
             return;
         }
         if source == SidebarDragSource::Orphaned && !is_reference && !is_unfiled(destination) {
@@ -263,7 +310,7 @@ impl Transfers {
         let queued = self.reorders.iter().any(|reorder| {
             (reorder.child, reorder.parent, reorder.after) == (child, parent, after)
         });
-        if queued || !host.ensure_container(parent) {
+        if queued || !ensure_container(host, parent) {
             return;
         }
         self.reorders.push(PendingReorder {
@@ -290,7 +337,7 @@ impl Transfers {
                 .iter()
                 .any(|transfer| transfer.child == reorder.child);
             if !moving {
-                reorder.answer = host.reorder_child(reorder.parent, reorder.child, reorder.after);
+                reorder.answer = reorder_child(host, reorder.parent, reorder.child, reorder.after);
             }
             self.reorders.push(reorder);
         }
@@ -326,7 +373,7 @@ impl Transfers {
         let restoring = Restoring {
             parent: node.parent,
             deleted_from: node.metadata.get(&be_block_content::DELETED_FROM),
-            unfiled: host.unfiled(),
+            unfiled: unfiled(),
             root_addable: addable(root),
         };
         let destination = match restore_to(&restoring, usable, addable) {
@@ -379,7 +426,7 @@ impl Transfers {
             SidebarDragSource::Root | SidebarDragSource::Orphaned | SidebarDragSource::Unfiled => {
                 true
             }
-            SidebarDragSource::Block(source) => host.ensure_container(source),
+            SidebarDragSource::Block(source) => ensure_container(host, source),
         };
         if !ready {
             return;
@@ -420,7 +467,7 @@ impl Transfers {
                         TransferStage::AddDestination
                     }
                     Some(SidebarDragSource::Block(source)) => {
-                        let deleting = host.delete_child(source, transfer.child);
+                        let deleting = change_child(host, source, be_block_content::ChildChange::Delete(transfer.child));
                         let Some(answer) = deleting else {
                             self.transfers.push(transfer);
                             continue;
@@ -446,7 +493,7 @@ impl Transfers {
                 && let Some(destination) = transfer.destination
                 && !is_unfiled(destination)
             {
-                let adding = host.add_child(destination, transfer.child);
+                let adding = change_child(host, destination, be_block_content::ChildChange::Add(transfer.child));
                 let Some(answer) = adding else {
                     self.transfers.push(transfer);
                     continue;
@@ -480,7 +527,7 @@ impl Transfers {
                 self.queue_reorder(host, transfer.child, source, after);
             }
             if let Some(parent) = transfer.parent_after {
-                host.set_block_parent(transfer.child, parent);
+                be_host_stack::set_parent(transfer.child, parent);
             }
             if !matches!(transfer.parent_after, Some(BlockParent::Block(_))) {
                 be_host_stack::placing(transfer.child, false);
@@ -542,8 +589,8 @@ impl Transfers {
         {
             return;
         }
-        host.ensure_container(source);
-        host.ensure_container(container);
+        ensure_container(host, source);
+        ensure_container(host, container);
         self.copies.push(PendingCopy {
             source,
             container,
@@ -555,11 +602,11 @@ impl Transfers {
         let pending = std::mem::take(&mut self.copies);
         for mut copy in pending {
             if let CopyStage::Duplicate = copy.stage {
-                if !host.ensure_container(copy.source) || !host.ensure_container(copy.container) {
+                if !ensure_container(host, copy.source) || !ensure_container(host, copy.container) {
                     self.copies.push(copy);
                     continue;
                 }
-                match host.takes_replace(copy.container) {
+                match children_of(host, copy.container).map(|children| children.replace) {
                     None => {
                         self.copies.push(copy);
                         continue;
@@ -571,7 +618,7 @@ impl Transfers {
                     Some(true) => {}
                 }
                 // The stack makes the copy as the container takes it, before it answers.
-                let replacing = host.copy_in_place(copy.container, copy.source);
+                let replacing = copy_in_place(host, copy.container, copy.source);
                 let Some((copy_id, answer)) = replacing else {
                     self.copies.push(copy);
                     continue;
@@ -601,7 +648,7 @@ impl Transfers {
                 self.copies.push(copy);
                 continue;
             };
-            host.set_block_parent(copy_id, BlockParent::Block(copy.container));
+            be_host_stack::set_parent(copy_id, BlockParent::Block(copy.container));
             host.show_copy(copy.container, copy_id, block_type);
         }
     }
