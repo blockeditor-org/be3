@@ -305,6 +305,11 @@ impl Root {
             // A session that went: the app goes with this, which stops it.
             return;
         };
+        // The session's editor's instance alone holds the shell's published watches and calls.
+        let shell = spawned.as_ref().ok().map(|hosted| hosted.app.instance());
+        be_wasm_ops::guest::spawn(async move {
+            let _ = host::set_shell(shell).await;
+        });
         session.state = match spawned {
             Ok(hosted) => {
                 self.embedding.borrow_mut().embed(hosted.app.clone());

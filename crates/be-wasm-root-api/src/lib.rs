@@ -543,6 +543,12 @@ pub mod host {
         /// a root that reaches the stack through its instance tells it (`be3:stack`'s
         /// `lifecycle`), as the host tells its own stack.
         async fn lifecycle() -> Vec<Lifecycle>;
+        /// Names the root's instance its session's editor runs in (none while none does), which
+        /// alone hears and makes the shell's published watches and calls: the host takes it only
+        /// for an instance of an app declaring an editor a session opens in, and every other
+        /// instance it granted an extension loses them
+        /// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md). It answers at once.
+        async fn set_shell(instance: Option<u64>);
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`, in the app protocol's
         /// encoding) for an editor in the root's `instance`, whose app the host knows from it and
         /// names in the dialog where the platform can: answered with the `FilePick`, once

@@ -9,7 +9,7 @@ fn an_extension_the_host_refuses_an_app_keeps_its_instance_from_starting() {
     let mut pump = Pump::granting(Capabilities {
         platform: Some({
             let asked = Arc::clone(&asked);
-            Arc::new(move |app: &str, extension: &str| {
+            Arc::new(move |app: &str, extension: &str, _instance: u64| {
                 asked.lock().unwrap().push((app.to_owned(), extension.to_owned()));
                 Err(format!("{app} does not name {extension}"))
             })

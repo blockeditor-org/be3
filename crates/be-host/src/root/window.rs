@@ -252,13 +252,13 @@ pub(super) fn start(app: &str, setup: &beui::native::Setup) -> Result<Root, Stri
 /// extension as it spawns it, checked against that manifest here
 /// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
 fn platform() -> be_wasm_root_host::Platform {
-    Arc::new(|app: &str, extension: &str| {
+    Arc::new(|app: &str, extension: &str, instance: u64| {
         let manifests = be_host_stack::discovery::manifests();
         let manifest = manifests
             .iter()
             .find(|manifest| manifest.identity.id == app)
             .ok_or_else(|| format!("no staged app is {app}"))?;
-        be_host_blocks::platform_grant::grant(manifest, extension)
+        be_host_blocks::platform_grant::grant(manifest, extension, instance)
     })
 }
 
