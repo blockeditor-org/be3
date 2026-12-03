@@ -3707,7 +3707,10 @@ Each step lands on its own.
            from be-host into be-host-blocks' `hosting`, run through a `HostRunner` (the blocks
            edited here and the components that run, opening, closing, telling the editors
            whether this device hosts a block): be-host's is its runtime (`hosting::Runtime`),
-           the instance's is to ask the root through `headless`.
+           the instance's is to ask the root through `headless`. Its unit test covers only a
+           block the account may not edit: with no stack fixture that lists a block as this
+           device's to host, a component's start (Starting to Ready), a failed open and one
+           ended by a crash are covered by the host tests alone (keep hosting, the players).
          - Built, 5g4e2: the stack's side. `be3:stack` gains `headless(seen)`, the editors it
            wants run with no view (`headless-editor`: a key, the app, and its role, a host
            component of a block for now), and `open-headless(instance, key)`, which opens one

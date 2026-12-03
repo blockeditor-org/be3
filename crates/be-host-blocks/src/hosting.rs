@@ -38,8 +38,8 @@ pub trait HostRunner {
         instance: EditorInstanceId,
     ) -> Opening;
     /// Stops the component `app` runs as `instance`.
-    fn close(&mut self, app: &AppManifest, instance: EditorInstanceId);
-    /// Tells the block's editors whether this device hosts it, and keeps hosting it.
+    fn close(&mut self, app: &Arc<AppManifest>, instance: EditorInstanceId);
+    /// Tells the block's editors whether this device hosts it, hosted or kept.
     fn set_hosting(&mut self, block: Uuid, hosting: HostingHere);
 }
 

@@ -383,7 +383,7 @@ impl HostRunner for Runner<'_> {
         }
     }
 
-    fn close(&mut self, _: &AppManifest, instance: EditorInstanceId) {
+    fn close(&mut self, _: &Arc<AppManifest>, instance: EditorInstanceId) {
         let Some(headless) = self.headless.0.remove(&instance.0) else {
             return;
         };

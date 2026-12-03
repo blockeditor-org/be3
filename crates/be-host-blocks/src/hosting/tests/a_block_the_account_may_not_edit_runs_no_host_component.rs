@@ -28,7 +28,7 @@ impl HostRunner for Runner {
         Opening::Starting
     }
 
-    fn close(&mut self, _: &AppManifest, _: EditorInstanceId) {
+    fn close(&mut self, _: &Arc<AppManifest>, _: EditorInstanceId) {
         self.asked.push("close".to_owned());
     }
 
