@@ -203,6 +203,9 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
     on_paste(surface, pastes.to_vec(), move |pasted: ClipItem| {
         state.take_paste(pasted)
     });
+    let press = beui::styled::Press::new()
+        .on_press(move |press: PointerPress| state.press(press))
+        .on_secondary_press(move |press: PointerPress| state.secondary_press(press));
     view! {
         <Interactive
             @node_ref=&surface
@@ -216,8 +219,8 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             }}
             every_sample={inking}
             on_cancel={move || state.cancel()}
-            on_press={move |press: PointerPress| state.press(press)}
-            on_secondary_press={move |press: PointerPress| state.secondary_press(press)}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={move |press: PointerPress| state.drag(press)}
             drag={move |press: PointerPress| state.lift_move(press)}
             can_lift={can_lift}

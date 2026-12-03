@@ -162,6 +162,7 @@ fn HeaderCell(
     sorted: Prop<Option<SortDirection>>,
     on_click: Callback<()>,
 ) -> NodeId {
+    let press = beui::styled::Press::new().on_click(on_click);
     view! {
         <Frame
             width=width
@@ -169,7 +170,7 @@ fn HeaderCell(
             fill=ColorRole::Surface
             border={Border::new(ColorRole::Border)}
         >
-            <Interactive on_click={on_click}>
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                 <Frame padding={Padding::horizontal(CELL_PADDING)}>
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                         <Text>{label}</Text>
@@ -336,6 +337,7 @@ fn Cell(
         true => ColorRole::Accent,
         false => ColorRole::Border,
     };
+    let press = beui::styled::Press::new().on_click(click);
     view! {
         <Frame
             @node_ref=&shown
@@ -344,7 +346,7 @@ fn Cell(
             fill={fill}
             border={move || Some(Border::new(outline()))}
         >
-            <Interactive @test_id={element_test_id} on_click={click}>
+            <Interactive @test_id={element_test_id} presses={press.presses()} on_pointer={press.on_pointer()}>
                 <Frame padding={Padding::horizontal(CELL_PADDING)}>
                     <List direction=Direction::Horizontal align=Align::Center spacing=CELL_PADDING>
                         <Show value={boolean}>

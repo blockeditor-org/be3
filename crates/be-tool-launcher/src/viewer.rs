@@ -162,6 +162,8 @@ fn ImageStage(picture: Memo<Option<Image>>) -> NodeId {
         }
     };
     let zoom_out = move || actual.set(false);
+    let press = beui::styled::Press::new().on_click(zoom_out);
+    let fit_press = beui::styled::Press::new().on_click(zoom_in);
     let built = view! {
         <List spacing=Space::Md>
             <Show
@@ -173,7 +175,8 @@ fn ImageStage(picture: Memo<Option<Image>>) -> NodeId {
                                 true => CursorIcon::PointingHand,
                                 false => CursorIcon::Default,
                             }}
-                            on_click={zoom_in}
+                            presses={fit_press.presses()}
+                            on_pointer={fit_press.on_pointer()}
                         >
                             <Picture image={picture} fit=ImageFit::ScaleDown smooth={shrunk} />
                         </Interactive>
@@ -183,7 +186,7 @@ fn ImageStage(picture: Memo<Option<Image>>) -> NodeId {
                 <ListItem grow=1.0>
                     <Scroll>
                         <Scroll direction=Direction::Horizontal>
-                            <Interactive cursor=CursorIcon::PointingHand on_click={zoom_out}>
+                            <Interactive cursor=CursorIcon::PointingHand presses={press.presses()} on_pointer={press.on_pointer()}>
                                 <Frame width=width height=height>
                                     <Picture image={picture} fit=ImageFit::Fill smooth=false />
                                 </Frame>

@@ -387,65 +387,70 @@ pub(crate) fn Stage(
     };
 
     // The stage's presses are caught by the `Interactive` around the table.
-    let built = view! {
-        <Interactive
-            focusable=true
-            on_key={on_key}
-            capture_presses=true
-            on_press={on_press}
-            drag={drag}
-            on_drag={on_drag}
-            on_click_at={on_click_at}
-            on_active_change={on_active_change}
-            on_pointer={beui::styled::gestures::secondary_drag(on_secondary_drag)}
-        >
-            <Layers @node_ref=&stage>
-                <List spacing=Space::None>
-                    <ListItem grow=1.0>
-                        <Canvas view={canvas} @node_ref={&content}>
-                            <ForEach value={item_keys}>|id: ItemId|
-                                <TableItem
-                                    id
-                                    layout={layout}
-                                    faces
-                                    play={play}
-                                    hidden={hidden}
-                                    lift_from
-                                />
-                            </ForEach>
-                            <ForEach value={spot_keys}>|spot: Spot|
-                                <SpotItem spot layout={layout} play={play} />
-                            </ForEach>
-                            <CanvasItem
-                                x=0.0
-                                y=0.0
-                                width={move || bounds.get().width().max(1.0)}
-                                height={move || bounds.get().height().max(1.0)}
-                                @test_id={"game.board"}
-                            >
-                                <Drawing draw={marks_draw} />
-                            </CanvasItem>
-                        </Canvas>
-                    </ListItem>
-                    <HandBar hand bar play={play} hidden />
-                </List>
-                <Canvas>
-                    <ForEach value={motion.flying}>|id: ItemId|
-                        <FlightItem id motion={motion} canvas_rect />
-                    </ForEach>
-                    <CanvasItem
-                        x={create_memo(move || lifted_rect.get().left())}
-                        y={create_memo(move || lifted_rect.get().top())}
-                        width={create_memo(move || lifted_rect.get().width())}
-                        height={create_memo(move || lifted_rect.get().height())}
-                        clip=false
-                        @test_id={"game.lifted"}
-                    >
-                        <Drawing draw={lifted_draw} />
-                    </CanvasItem>
-                </Canvas>
-            </Layers>
-        </Interactive>
+    let built = {
+        let press = beui::styled::Press::new()
+            .on_press(on_press)
+            .on_click_at(on_click_at)
+            .listening(beui::styled::gestures::secondary_drag(on_secondary_drag));
+        view! {
+            <Interactive
+                focusable=true
+                on_key={on_key}
+                capture_presses=true
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
+                drag={drag}
+                on_drag={on_drag}
+                on_active_change={on_active_change}
+            >
+                <Layers @node_ref=&stage>
+                    <List spacing=Space::None>
+                        <ListItem grow=1.0>
+                            <Canvas view={canvas} @node_ref={&content}>
+                                <ForEach value={item_keys}>|id: ItemId|
+                                    <TableItem
+                                        id
+                                        layout={layout}
+                                        faces
+                                        play={play}
+                                        hidden={hidden}
+                                        lift_from
+                                    />
+                                </ForEach>
+                                <ForEach value={spot_keys}>|spot: Spot|
+                                    <SpotItem spot layout={layout} play={play} />
+                                </ForEach>
+                                <CanvasItem
+                                    x=0.0
+                                    y=0.0
+                                    width={move || bounds.get().width().max(1.0)}
+                                    height={move || bounds.get().height().max(1.0)}
+                                    @test_id={"game.board"}
+                                >
+                                    <Drawing draw={marks_draw} />
+                                </CanvasItem>
+                            </Canvas>
+                        </ListItem>
+                        <HandBar hand bar play={play} hidden />
+                    </List>
+                    <Canvas>
+                        <ForEach value={motion.flying}>|id: ItemId|
+                            <FlightItem id motion={motion} canvas_rect />
+                        </ForEach>
+                        <CanvasItem
+                            x={create_memo(move || lifted_rect.get().left())}
+                            y={create_memo(move || lifted_rect.get().top())}
+                            width={create_memo(move || lifted_rect.get().width())}
+                            height={create_memo(move || lifted_rect.get().height())}
+                            clip=false
+                            @test_id={"game.lifted"}
+                        >
+                            <Drawing draw={lifted_draw} />
+                        </CanvasItem>
+                    </Canvas>
+                </Layers>
+            </Interactive>
+        }
     };
     built
 }

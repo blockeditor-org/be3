@@ -226,6 +226,7 @@ fn CardView(index: usize, scale: ReadSignal<f32>, selected: Signal<Option<usize>
     let position = format!("{:.0}, {:.0}", card.x, card.y);
     let select = move || selected.set(Some(index));
 
+    let press = beui::styled::Press::new().on_click(select);
     view! {
         <CanvasItem
             x={card.x}
@@ -234,7 +235,7 @@ fn CardView(index: usize, scale: ReadSignal<f32>, selected: Signal<Option<usize>
             height={card.height}
             @test_id={format!("pan_zoom.card.{index}")}
         >
-            <Interactive cursor=CursorIcon::PointingHand on_click={select}>
+            <Interactive cursor=CursorIcon::PointingHand presses={press.presses()} on_pointer={press.on_pointer()}>
                 <Frame
                     fill=ColorRole::Control
                     border={move || Some(Border::new(outline.get()).width(Stroke::Custom(outline_width.get())))}

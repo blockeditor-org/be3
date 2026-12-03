@@ -113,10 +113,13 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
             None => data.deselect(),
         }
     };
+    let press = beui::styled::Press::new()
+        .on_click_at(move |press: be_sdk_beui::beui::PointerPress| pick(press.local));
     let built = view! {
         <Interactive
             @test_id={"database-view.scatter"}
-            on_click_at={move |press: be_sdk_beui::beui::PointerPress| pick(press.local)}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
         >
             <Canvas>
                 <CanvasItem x=AXIS_LEFT y=AXIS_TOP width=RULE height={plot_height}>

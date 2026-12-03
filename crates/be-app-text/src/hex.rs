@@ -511,6 +511,8 @@ pub(crate) fn HexView(state: State) -> NodeId {
     let bytes = NodeRef::new();
     let pastes = vec![formats::TEXT_FRAGMENT.to_owned(), formats::TEXT.to_owned()];
     on_paste(bytes, pastes, move |pasted: ClipItem| paste(state, pasted));
+    let press =
+        beui::styled::Press::new().on_press(move |event: PointerPress| hex_press(cx, event));
     let built = view! {
         <Frame fill=ColorRole::Surface>
             <Scroll>
@@ -521,7 +523,8 @@ pub(crate) fn HexView(state: State) -> NodeId {
                     on_key={move |press: KeyPress| key(state, press)}
                     on_text={move |typed: String| type_text(state, &typed)}
                     cursor=CursorIcon::Text
-                    on_press={move |event: PointerPress| hex_press(cx, event)}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                     on_drag={move |event: PointerPress| hex_drag(cx, event)}
                     on_active_change={move |active: bool| {
                         if !active {

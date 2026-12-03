@@ -271,11 +271,13 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
     let playhead_x = create_memo(move || playhead.get() as f32 * pixels_per_frame.get());
     let playhead_height = create_memo(move || content.get().height());
 
+    let press = beui::styled::Press::new().on_press(on_press);
     let built = view! {
         <Interactive
             @node_ref=&area
             cursor=CursorIcon::Default
-            on_press={on_press}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_wheel={beui::styled::gestures::scroll_wheel(None, on_scroll)}
             @test_id={"video.timeline"}
         >
@@ -432,8 +434,10 @@ fn Clip(
         },
     );
 
+    let press = beui::styled::Press::new()
+        .on_press(move |press: PointerPress| grabbing.set(Some(press.local)));
     let face = view! {
-        <Interactive on_press={move |press: PointerPress| grabbing.set(Some(press.local))}>
+        <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
             <Frame
                 fill={move || match attached.get() {
                     true => ColorRole::Hover,
@@ -497,6 +501,7 @@ fn ClipControl(
         ));
         node
     }));
+    let press = beui::styled::Press::new().on_click(move || state.select(Some(id)));
     view! {
         <Interactive
             @test_id={named}
@@ -509,7 +514,8 @@ fn ClipControl(
             }}
             cursor=CursorIcon::Grab
             drag={Some(drag)}
-            on_click={move || state.select(Some(id))}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
         >
             <FocusRing focused radius=CLIP_RADIUS>{children}</FocusRing>
         </Interactive>
@@ -594,12 +600,14 @@ fn TrimHandle(state: VideoState, id: Uuid, scale: ReadSignal<f32>) -> NodeId {
     let pressed = move |press: PointerPress| {
         held.set(length_of().map(|clip| (press.pos.x, clip.length)));
     };
+    let press = beui::styled::Press::new().on_press(pressed);
     view! {
         <Interactive
             cursor=CursorIcon::ResizeHorizontal
             capture_presses=true
             @test_id={format!("video.trim.{}", id)}
-            on_press={pressed}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={move |press: PointerPress| {
                 let scale = scale.get_untracked().max(f32::EPSILON);
                 let (Some((from, start)), Some(mut clip)) = (grabbed.get(), length_of()) else {
