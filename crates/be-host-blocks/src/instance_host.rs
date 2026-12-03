@@ -540,6 +540,39 @@ pub struct InstanceArtifact {
     failure: Option<String>,
 }
 
+/// Has each artifact's session want its exporter run (`Headless`), hands on what it asked of
+/// it once its exporter is open, and lets go of the exporters no session wants any more,
+/// closing them where they run: what the instance does each step, once its sessions polled.
+pub fn serve_exporters(
+    artifacts: &mut crate::artifacts::Artifacts<InstanceArtifact>,
+    headless: &mut Headless,
+    served: &mut be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+) {
+    let mut keys = std::collections::BTreeSet::new();
+    for session in artifacts.sessions_mut() {
+        keys.insert(session.key());
+        session.want(headless);
+        let opened_in = headless
+            .state(session.key())
+            .and_then(|(opened_in, _)| opened_in);
+        let Some(forwarded) = opened_in.and_then(|instance| served.get_mut(&instance)) else {
+            continue;
+        };
+        let editor = EditorInstanceId(session.key());
+        for asked in session.take_asked() {
+            match asked {
+                Asked::Settings(data) => {
+                    forwarded.artifact_settings(editor, &data);
+                }
+                Asked::Regenerate(data) => {
+                    forwarded.regenerate_artifact(editor, &data);
+                }
+            }
+        }
+    }
+    headless.retain_exporters(served, |key| keys.contains(&key));
+}
+
 /// What an artifact's session asks of its exporter, handed on by the instance.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asked {
