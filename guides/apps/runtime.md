@@ -393,8 +393,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   tints its screen by what it heard, and its dialog take drive's input method
   and the window's clipboard and give the focus back to the triangle. Tests also run a root natively in
   be-wasm-root-host's, and in Chromium
-  `//crates/be-wasm-root-web-testing:web-test`, which also serves a guest on
-  the page the sandbox for modules from bytes. That page is the crate's
+  `//crates/be-wasm-root-web-testing:web-test` and `:web-test-linked` (the
+  checks that link the root built on be-sdk-root, which share one root after
+  the first), which also serve a guest on the page the sandbox for modules from
+  bytes. That page is the crate's
   `:web-module`, a program-role module through wasm-bindgen, and reads
   be-wasm-root-testing's constants as a library: only that crate's `:module`,
   built with its `module` feature, exports a guest's entry points, so the page

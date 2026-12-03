@@ -1,6 +1,7 @@
 //! The web's half of the root entry and of the sandbox in Chromium
 //! (plans/host_as_platform_adapter.md, step 4d): the page be-wasm-root-host's `web` runs a root
-//! on. `run`, which web/index.html calls, runs 4a's root (be-wasm-root-testing) inline on the
+//! on. `run`, which web/index.html calls with the group its page test names (web/linked.txt,
+//! web/rest.txt), runs 4a's root (be-wasm-root-testing) inline on the
 //! page from `requestAnimationFrame`, as its native tests run it, with its child, the echo
 //! guest as a staged app, in a web worker; and serves a guest on the page the sandbox
 //! (be-wasm-sandbox-host's `Server`), which compiles the pure echo guest from bytes and talks to
@@ -52,31 +53,54 @@ const EMBEDDING_ROOT: &str = "./root_testing.wasm";
 /// Far enough off that a child that answers at all answers before it.
 const PATIENT: Duration = Duration::from_secs(30);
 
-/// Runs every check, answering what passed or why one failed.
+/// Runs the checks of `group`, answering what passed or why one failed: `linked`, those that
+/// link the root built on be-sdk-root against the base and beui libraries, which take most of
+/// the page's time; `rest`, the others. Each is a page test of its own (BUCK).
 #[wasm_bindgen]
-pub async fn run() -> Result<String, JsValue> {
+pub async fn run(group: String) -> Result<String, JsValue> {
     be_wasm_threads::initialize_page();
     let mut passed = Vec::new();
-    passed.push(a_frame_waits_for_its_child_and_shows_it().await?);
-    passed.push(a_linked_root_draws_its_own_surface_on_the_page().await?);
-    passed.push(an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed().await?);
-    passed.push(a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes().await?);
-    passed.push(a_page_pastes_into_the_roots_own_dialog_with_the_keyboard().await?);
-    passed.push(a_frame_past_its_deadline_draws_without_the_child_it_waits_for().await?);
-    passed.push(a_root_with_something_to_step_between_frames_wakes_its_page().await?);
-    passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
-    passed.push(a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks().await?);
-    passed.push(a_guest_compiles_a_module_and_talks_to_an_instance_of_it().await?);
-    passed.push(an_app_compiles_a_module_and_talks_to_an_instance_of_it().await?);
-    passed.push(a_module_that_imports_more_than_a_pure_guest_may_does_not_compile().await?);
-    passed.push(an_instance_of_a_module_from_bytes_is_held_to_its_memory_limit().await?);
-    passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
-    passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
-    passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
-    passed.push(the_web_refuses_what_it_cannot_grant_yet().await?);
-    passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
-    passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
-    passed.push(an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?);
+    match group.as_str() {
+        "linked" => {
+            // Linking the root and spawning its app is most of the group's time, so the
+            // checks after the first share the root it starts last, its frames counting on.
+            let (drew, root) = a_linked_root_draws_its_own_surface_on_the_page().await?;
+            passed.push(drew);
+            let mut linked = Linked { root, time: 0 };
+            passed.push(
+                an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(&mut linked)
+                    .await?,
+            );
+            passed.push(
+                a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(&mut linked)
+                    .await?,
+            );
+            passed.push(
+                a_page_pastes_into_the_roots_own_dialog_with_the_keyboard(&mut linked).await?,
+            );
+        }
+        "rest" => {
+            passed.push(a_frame_waits_for_its_child_and_shows_it().await?);
+            passed.push(a_frame_past_its_deadline_draws_without_the_child_it_waits_for().await?);
+            passed.push(a_root_with_something_to_step_between_frames_wakes_its_page().await?);
+            passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
+            passed.push(a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks().await?);
+            passed.push(a_guest_compiles_a_module_and_talks_to_an_instance_of_it().await?);
+            passed.push(an_app_compiles_a_module_and_talks_to_an_instance_of_it().await?);
+            passed.push(a_module_that_imports_more_than_a_pure_guest_may_does_not_compile().await?);
+            passed.push(an_instance_of_a_module_from_bytes_is_held_to_its_memory_limit().await?);
+            passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
+            passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
+            passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
+            passed.push(the_web_refuses_what_it_cannot_grant_yet().await?);
+            passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
+            passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
+            passed.push(
+                an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?,
+            );
+        }
+        _ => return Err(format!("no checks are named {group:?}").into()),
+    }
     Ok(passed.join("; "))
 }
 
@@ -202,7 +226,32 @@ fn middle(canvas: &web_sys::OffscreenCanvas) -> Result<[u8; 4], JsValue> {
     Ok([pixel[0], pixel[1], pixel[2], pixel[3]])
 }
 
-async fn a_linked_root_draws_its_own_surface_on_the_page() -> Result<String, JsValue> {
+/// A linked root the checks after the first share, and the time of the frame it drew last.
+struct Linked {
+    root: Rc<Root>,
+    time: u64,
+}
+
+impl Linked {
+    /// Draws the root's next frame, waiting for it as `frame` does.
+    async fn frame(&mut self, budget: Duration) -> Result<Result<FrameDone, String>, JsValue> {
+        self.time += 1;
+        frame(&self.root, self.time, budget).await
+    }
+}
+
+/// A linked root on the page, as the checks that share it want it.
+async fn linked_root() -> Result<Root, String> {
+    Ok(Root::load(EMBEDDING_ROOT, Box::new(triangle))
+        .await?
+        .with_fonts(fonts())
+        .with_patience(PATIENT)
+        .with_paste_shortcut(true))
+}
+
+/// Answers, beside what passed, the root it started once the first was dropped, which the
+/// checks after it share.
+async fn a_linked_root_draws_its_own_surface_on_the_page() -> Result<(String, Rc<Root>), JsValue> {
     // be-sdk-root-testing's, which the page does not link: the module is its guest's.
     const EMBEDDING_LAYER: LayerId = LayerId(0);
     const ROOT_SURFACE: u32 = 0;
@@ -248,30 +297,23 @@ async fn a_linked_root_draws_its_own_surface_on_the_page() -> Result<String, JsV
         format!("the canvas showing the root's surface shows {shown:?}, not {wanted:?}")
     })?;
     drop(root);
-    let again = Root::load(EMBEDDING_ROOT, Box::new(triangle)).await;
-    check(again.is_ok(), || {
-        format!(
-            "a linked root could not start once the first was dropped: {:?}",
-            again.err()
-        )
+    let again = linked_root().await.map_err(|error| {
+        format!("a linked root could not start once the first was dropped: {error}")
     })?;
-    Ok(
+    Ok((
         "a linked root drew its own surface on the page's device, which a canvas showed; a \
         second waited for it to go"
             .to_owned(),
-    )
+        Rc::new(again),
+    ))
 }
 
-async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed()
--> Result<String, JsValue> {
-    let root = Rc::new(
-        Root::load(EMBEDDING_ROOT, Box::new(triangle))
-            .await?
-            .with_fonts(fonts())
-            .with_patience(PATIENT),
-    );
+async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(
+    linked: &mut Linked,
+) -> Result<String, JsValue> {
+    let root = Rc::clone(&linked.root);
     // The first frame waits for the triangle to start and show its screen.
-    let done = frame(&root, 1, PATIENT).await??;
+    let done = linked.frame(PATIENT).await??;
     let list = LayerList::decode(&done.layers)
         .map_err(|error| format!("the frame is no layer list: {error}"))?;
     let screen = list
@@ -306,8 +348,8 @@ async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed()
         // The worker draws into it what the triangle presents, from its next step on, in its
         // own time: the page sees it once the worker's frame reaches the screen.
         let mut shown = [0; 4];
-        for time in 2..40 {
-            frame(&root, time, Duration::from_millis(500)).await??;
+        for _ in 2..40 {
+            linked.frame(Duration::from_millis(500)).await??;
             shown = middle_of(&element)?;
             if shown[3] != 0 {
                 break;
@@ -333,19 +375,14 @@ async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed()
 /// clipboard in the formats the root says its focused surface takes (`frame-done.pastes`): an
 /// app's screen with the keyboard says the triangle's plain text, the root reads nothing of its
 /// own for the key, and the paste the page hands over reaches the triangle, which copies it back.
-async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes()
--> Result<String, JsValue> {
+async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
+    linked: &mut Linked,
+) -> Result<String, JsValue> {
     use be_lib_ui_types::input::{Input, Keystroke, PointerButton, Timed, encode};
     use be_lib_ui_types::{ClipItem, Key, Modifiers, clipboard::formats};
     use be_sdk_api::shell_types::ShellMessage;
-    let root = Rc::new(
-        Root::load(EMBEDDING_ROOT, Box::new(triangle))
-            .await?
-            .with_fonts(fonts())
-            .with_patience(PATIENT)
-            .with_paste_shortcut(true),
-    );
-    let done = frame(&root, 1, PATIENT).await??;
+    let root = Rc::clone(&linked.root);
+    let done = linked.frame(PATIENT).await??;
     let list = LayerList::decode(&done.layers)
         .map_err(|error| format!("the frame is no layer list: {error}"))?;
     let screen = list
@@ -367,11 +404,9 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes()
     let click = vec![Input::PointerMoved(at).into(), button(true), button(false)];
     root.input(None, encode(&click))?;
     // The triangle has the keyboard: the frame says the formats it takes a paste in.
-    let mut time = 2;
     let mut pastes = Vec::new();
     for _ in 0..12 {
-        pastes = frame(&root, time, PATIENT).await??.pastes;
-        time += 1;
+        pastes = linked.frame(PATIENT).await??.pastes;
         if !pastes.is_empty() {
             break;
         }
@@ -401,8 +436,7 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes()
     root.input(None, encode(&chord))?;
     let mut copied = None;
     for _ in 0..12 {
-        frame(&root, time, PATIENT).await??;
-        time += 1;
+        linked.frame(PATIENT).await??;
         check(root.take_pastes().is_empty(), || {
             "the root read the clipboard for a key its page delivers the paste of".to_owned()
         })?;
@@ -431,18 +465,13 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes()
 /// A paste the page delivers while the root's own dialog has the focus reaches its field: the
 /// frame names the formats the field takes, the root reads nothing for Ctrl+V, and what the page
 /// hands over is in the field, which Ctrl+A and Ctrl+C then copy to the host's clipboard.
-async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard() -> Result<String, JsValue> {
+async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard(
+    linked: &mut Linked,
+) -> Result<String, JsValue> {
     use be_lib_ui_types::input::{Input, Keystroke, Timed, encode};
     use be_lib_ui_types::{ClipItem, Key, Modifiers, clipboard::formats};
-    let root = Rc::new(
-        Root::load(EMBEDDING_ROOT, Box::new(triangle))
-            .await?
-            .with_fonts(fonts())
-            .with_patience(PATIENT)
-            .with_paste_shortcut(true),
-    );
-    let mut time = 1;
-    frame(&root, time, PATIENT).await??;
+    let root = Rc::clone(&linked.root);
+    linked.frame(PATIENT).await??;
     let stroke = |key, pressed| {
         Timed::from(Input::Key(Keystroke {
             key: Some(key),
@@ -468,8 +497,7 @@ async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard() -> Result<S
     // The dialog has the focus: the frame names the formats its field takes a paste in.
     let mut pastes = Vec::new();
     for _ in 0..12 {
-        time += 1;
-        let done = frame(&root, time, PATIENT).await??;
+        let done = linked.frame(PATIENT).await??;
         if done.ime.is_some() {
             pastes = done.pastes;
             break;
@@ -488,8 +516,7 @@ async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard() -> Result<S
             copy.extend(chord(Key::C, ctrl));
             root.input(None, encode(&copy))?;
         }
-        time += 1;
-        frame(&root, time, PATIENT).await??;
+        linked.frame(PATIENT).await??;
         check(root.take_pastes().is_empty(), || {
             "the root read the clipboard for a key its page delivers the paste of".to_owned()
         })?;

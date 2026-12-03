@@ -19,7 +19,9 @@ globalThis.outcome = (async () => {
         const wasm = await init({ module_or_path: module });
         bindMemory(wasm.memory);
         bindThreads(module, wasm.memory);
-        return { passed: true, message: await run() };
+        // Which checks this page runs: its page test stages the group's name beside it.
+        const group = (await (await fetch("../group.txt")).text()).trim();
+        return { passed: true, message: await run(group) };
     } catch (error) {
         return { error: String(error?.stack ?? error) };
     }
