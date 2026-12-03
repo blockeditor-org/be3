@@ -576,7 +576,7 @@ fn paint_written(
         for rect in missing {
             painter.rect_filled(rect, 0.0, MISSING);
         }
-        layout.paint_runs(core_painter(painter), origin, |run| {
+        core_painter(painter).rich_runs(&layout, origin, |run| {
             (
                 run.style.color.resolve(|_| None),
                 run.style.underline,

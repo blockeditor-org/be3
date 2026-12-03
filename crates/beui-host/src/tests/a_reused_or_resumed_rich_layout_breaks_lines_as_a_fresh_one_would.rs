@@ -2,8 +2,8 @@ use super::*;
 use beui::Piece;
 use beui::RichOptions;
 use beui::text::{FontId, TextLayout};
-use beui_core::font::Galley;
-use beui_core::rich::OBJECT;
+use beui_text_layout::Galley;
+use beui_text_layout::rich::OBJECT;
 
 const BREAK: &str = "|";
 

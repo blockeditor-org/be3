@@ -1,7 +1,6 @@
 use super::*;
-use beui_core::font::{
-    FontBackend, Galley, GalleyLine, Glyph, GlyphId, GlyphImage, GlyphRaster, Shaping,
-};
+use beui_core::font::{FontBackend, Shaping};
+use beui_text_layout::{Galley, GalleyLine, Glyph, GlyphId, GlyphImage, GlyphRaster};
 use beui_types::FontFamily;
 
 const SIDE: u32 = 16;

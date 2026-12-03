@@ -61397,6 +61397,7 @@ third_party = {
             "macos-x86_64": {},
             "wasi": {},
             "wasi-guest": {},
+            "wasi-html": {},
             "windows-arm64": {},
             "windows-x86_64": {},
         },

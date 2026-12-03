@@ -1,0 +1,13 @@
+[package]
+name = "beui-text-layout"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+beui-types = { path = "../beui-types" }
+be-lib-graphemes = { path = "../be-lib-graphemes" }
+unicode-linebreak = "0.1.5"
+
+[lints]
+workspace = true

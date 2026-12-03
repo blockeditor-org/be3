@@ -3,7 +3,7 @@
 use super::*;
 use beui::text::{FontId, TextLayout};
 use beui::text::{Piece, RichOptions};
-use beui_core::font::Galley;
+use beui_text_layout::Galley;
 
 const LINE: &str = "afdjnafndjsk fadsnjknjafkdsl nfjakdjnklafds njafdnjlkafds njkafdsnjlkafds njkafdnjlkfads jnkafldsnlj a";
 const BLANK: f32 = 14.0;

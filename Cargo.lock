@@ -3945,13 +3945,13 @@ dependencies = [
  "beui-lucide",
  "beui-paint-format",
  "beui-reactive",
+ "beui-text-layout",
  "beui-tree",
  "beui-types",
  "foldhash 0.2.0",
  "kurbo",
  "raw-window-handle",
  "thumbhash",
- "unicode-linebreak",
 ]
 
 [[package]]
@@ -4046,6 +4046,7 @@ dependencies = [
  "accesskit",
  "beui-core",
  "beui-draw",
+ "beui-text-layout",
  "beui-view",
 ]
 
@@ -4067,6 +4068,7 @@ dependencies = [
  "be-lib-ui-types",
  "beui-core",
  "beui-fonts",
+ "beui-text-layout",
  "beui-types",
  "harfrust",
  "icu_properties",
@@ -4100,6 +4102,7 @@ dependencies = [
  "beui-renderer-wgpu",
  "beui-runner",
  "beui-text-editor-core",
+ "beui-text-layout",
  "beui-view",
  "raw-window-handle",
  "wasm-bindgen",
@@ -4196,6 +4199,7 @@ dependencies = [
  "beui-reactive",
  "beui-renderer-wgpu",
  "beui-runner",
+ "beui-text-layout",
  "beui-types",
  "beui-view",
  "bytemuck",
@@ -4396,6 +4400,7 @@ dependencies = [
  "beui-font-skrifa",
  "beui-paint-raster",
  "beui-runner",
+ "beui-text-layout",
  "beui-types",
  "beui-vello",
  "beui-view",
@@ -4453,6 +4458,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "beui-text-layout"
+version = "0.1.0"
+dependencies = [
+ "be-lib-graphemes",
+ "beui-types",
+ "unicode-linebreak",
+]
+
+[[package]]
 name = "beui-tree"
 version = "0.1.0"
 dependencies = [
@@ -4491,6 +4505,7 @@ dependencies = [
  "beui-html",
  "beui-paint-snapshot",
  "beui-reactive",
+ "beui-text-layout",
  "beui-tree",
  "beui-types",
 ]

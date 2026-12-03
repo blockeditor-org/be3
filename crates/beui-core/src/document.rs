@@ -12,8 +12,8 @@ use crate::accessibility::{self, AccessibilityTree};
 use crate::child_list::{ChildHost, NodeChildren};
 use crate::context::Context;
 use crate::damage::Damage;
-use crate::font::Galley;
 use crate::frame_output::Moved;
+use beui_text_layout::Galley;
 use crate::window::Appearance;
 use crate::window::hosted::Painting;
 use beui_tree::child_list::SlotId;
@@ -1760,7 +1760,7 @@ impl Document {
         &self,
         pieces: &[beui_types::Piece],
         options: beui_types::RichOptions,
-    ) -> Option<crate::rich::RichLayout> {
+    ) -> Option<beui_text_layout::rich::RichLayout> {
         let (ctx, _, _) = self.viewport.as_ref()?;
         Some(ctx.painter().rich_layout(pieces, options))
     }

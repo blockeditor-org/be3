@@ -1,7 +1,7 @@
 use super::*;
 use beui::text::{FontId, TextLayout};
 use beui::text::{GapWidth, Piece, RichOptions};
-use beui_core::font::Galley;
+use beui_text_layout::Galley;
 
 #[test]
 fn a_gap_in_rich_text_takes_room_but_no_bytes() {

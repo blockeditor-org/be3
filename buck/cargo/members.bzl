@@ -260,6 +260,7 @@ members = [
     "crates/beui-runner",
     "crates/beui-tests",
     "crates/beui-text-editor-core",
+    "crates/beui-text-layout",
     "crates/beui-tree",
     "crates/beui-types",
     "crates/beui-vello",

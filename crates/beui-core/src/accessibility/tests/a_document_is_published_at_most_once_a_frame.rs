@@ -1,6 +1,7 @@
 use super::*;
 use crate::context::Context;
-use crate::font::{FontBackend, Galley, Shaping};
+use crate::font::{FontBackend, Shaping};
+use beui_text_layout::Galley;
 use beui_types::FontFamily;
 
 /// Fonts for a frame that shapes no text.

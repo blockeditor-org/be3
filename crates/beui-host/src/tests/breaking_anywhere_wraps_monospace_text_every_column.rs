@@ -1,7 +1,7 @@
 use super::*;
 use beui::text::{FontId, TextLayout};
 use beui::text::{Piece, RichOptions};
-use beui_core::font::Galley;
+use beui_text_layout::Galley;
 
 const COLUMNS: usize = 12;
 

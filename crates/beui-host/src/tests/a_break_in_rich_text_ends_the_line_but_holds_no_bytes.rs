@@ -1,7 +1,7 @@
 use super::*;
 use beui::text::{FontId, TextLayout};
 use beui::text::{GapWidth, Piece, RichOptions};
-use beui_core::font::Galley;
+use beui_text_layout::Galley;
 
 fn ranges(layout: &RichLayout) -> Vec<std::ops::Range<usize>> {
     layout.lines.iter().map(|line| line.range.clone()).collect()

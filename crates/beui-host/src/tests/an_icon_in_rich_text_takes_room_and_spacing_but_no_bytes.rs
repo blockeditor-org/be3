@@ -2,7 +2,7 @@ use super::*;
 use crate::icons::ICON_STAR;
 use beui::text::{FontId, TextLayout};
 use beui::text::{Piece, RichOptions};
-use beui_core::font::Galley;
+use beui_text_layout::Galley;
 
 const SPACING: f32 = 5.0;
 
