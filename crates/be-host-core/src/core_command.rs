@@ -18,6 +18,9 @@ impl StackState {
         let text = |secret: Password| secret.as_str().unwrap_or_default().to_owned();
         let id = Uuid::from_bytes;
         match command {
+            // Whoever runs the host components stops it: the stack's instance takes it before
+            // the state is asked.
+            CoreCommand::StopHosting(_) => {}
             CoreCommand::RestoreUnsent(block) => be_host_stack::restore_unsent(id(block)),
             CoreCommand::DiscardUnsent(block) => be_host_stack::discard_unsent(id(block)),
             CoreCommand::OpenAccount(key) => self.open_account_by_key(&key, false),

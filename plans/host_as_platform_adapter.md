@@ -3708,6 +3708,17 @@ Each step lands on its own.
            edited here and the components that run, opening, closing, telling the editors
            whether this device hosts a block): be-host's is its runtime (`hosting::Runtime`),
            the instance's is to ask the root through `headless`.
+         - Built, 5g4e2: the stack's side. `be3:stack` gains `headless(seen)`, the editors it
+           wants run with no view (`headless-editor`: a key, the app, and its role, a host
+           component of a block for now), and `open-headless(instance, key)`, which opens one
+           in an app the root spawned, as `open-editor` does. `core-view.hosting` and
+           `core-command.stop-hosting` carry the blocks kept hosting, which
+           `host-view.hosting` and `host-command.stop-hosting` carry for `Reach::Host` until
+           5g6. The instance's `StackEditors` runs the shared `Hosts` through
+           be-host-blocks' `instance_host::Runner` (the blocks its editors show, the headless
+           editors open, `Headless`), tells its editors what this device hosts
+           (`InstanceHost::hosting`), and keeps hosting what an editor of the block asks to.
+           A local account's blocks have no live session, so nothing is hosted for them.
        - 5g4f. What remains of `HostCore`'s stack reads under `--root`, found while building
          the slices above. drive's `synced` and `offline` stay host-side until 5g6.
        - 5g4g. The transfers of blocks between containers an editor asks for (delete, move,

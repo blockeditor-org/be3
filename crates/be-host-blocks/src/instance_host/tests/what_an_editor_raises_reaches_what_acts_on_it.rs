@@ -46,6 +46,10 @@ impl RaisedTargets for Targets {
         self.did.push(format!("leave {block}"));
     }
 
+    fn keep_hosting(&mut self, block: Uuid, keep: bool) {
+        self.did.push(format!("keep hosting {block} {keep}"));
+    }
+
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid> {
         (editor == (7, 3)).then(|| Uuid::from_u128(1))
     }
@@ -90,6 +94,16 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
     act(from, command(block, BlockCommand::Leave), &mut targets);
     act(
         from,
+        command(block, BlockCommand::KeepHosting(true)),
+        &mut targets,
+    );
+    act(
+        from,
+        command(Uuid::from_u128(2), BlockCommand::KeepHosting(true)),
+        &mut targets,
+    );
+    act(
+        from,
         command(block, BlockCommand::CloseEditor),
         &mut targets,
     );
@@ -108,9 +122,10 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             format!("dialog Share {block} from Some(7)"),
             format!("history {block} from Some(7)"),
             format!("leave {block}"),
+            format!("keep hosting {block} true"),
             "ask to close (7, 3)".to_owned(),
             format!("redo {block}"),
         ],
-        "undo where the account may not edit, and closing another's editor, do nothing yet"
+        "undo where the account may not edit, and closing or keeping hosting another's block, do nothing"
     );
 }

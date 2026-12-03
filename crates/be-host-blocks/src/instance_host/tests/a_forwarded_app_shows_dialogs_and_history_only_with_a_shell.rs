@@ -25,7 +25,7 @@ fn a_forwarded_app_shows_dialogs_and_history_only_with_a_shell() {
     let raised = Raised::default();
     let mut forwarded = crate::forwarded::Forwarded::with_host(
         &app,
-        InstanceHost::raising_into(Rc::clone(&raised)),
+        InstanceHost::new(Rc::clone(&raised), Hosting::default()),
     );
     let block = Uuid::from_u128(1);
 
