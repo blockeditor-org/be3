@@ -116,6 +116,16 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
         ],
         "settings that changed go before making it again"
     );
+    let at = |session: &mut InstanceArtifact, data: &[u8]| {
+        let _ = session.poll(&ArtifactCx { headless: &headless, served: &served }, data);
+    };
+    at(&mut session, b"round");
+    at(&mut session, b"square");
+    assert_eq!(
+        session.take_asked(),
+        [],
+        "settings changed and back before they were handed on are not handed on"
+    );
     session.heard(Ok(()));
     let _ = session.take_outcome();
 
