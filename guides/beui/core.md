@@ -376,6 +376,12 @@ each a crate-private field of `Document`:
 `focused_node`, ...) stay the one way in; put new state of such a concern in
 its struct, not on `Document`.
 
+What is `Document`'s own is split by file into child modules of `document`,
+each an `impl Document`: `document/frame.rs` (a frame's phases,
+`show_content`), `document/layout_loop.rs` (laying out until settled),
+`document/arena.rs` (removing subtrees) and `document/paint_check.rs` (the
+core's half of checking paint).
+
 `Context` is split the same way, each a crate-private field of its inner state
 behind `Context`'s methods:
 
