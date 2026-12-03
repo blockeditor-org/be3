@@ -174,30 +174,32 @@ pub fn Scrollbar(
         engaged,
     });
 
+    let press = crate::Press::new().on_press(move |press: PointerPress| {
+        let position = position.get_untracked();
+        if position.max_offset() <= 0.0 {
+            return;
+        }
+        let at = along(&direction, press);
+        if over_thumb(position, at) {
+            grab.set(Some(at - thumb_start(position)));
+            carry.begin();
+            return;
+        }
+        grab.set(None);
+        let page = match at < thumb_start(position) {
+            true => -position.viewport,
+            false => position.viewport,
+        };
+        on_scroll_to.call((position.offset + page).clamp(0.0, position.max_offset()));
+    });
     view! {
         <Interactive
             @node_ref={&carry.node}
             lifts_on_press=true
             lifts_by_keys=false
             drag={carry.drag()}
-            on_press={move |press: PointerPress| {
-                let position = position.get_untracked();
-                if position.max_offset() <= 0.0 {
-                    return;
-                }
-                let at = along(&direction, press);
-                if over_thumb(position, at) {
-                    grab.set(Some(at - thumb_start(position)));
-                    carry.begin();
-                    return;
-                }
-                grab.set(None);
-                let page = match at < thumb_start(position) {
-                    true => -position.viewport,
-                    false => position.viewport,
-                };
-                on_scroll_to.call((position.offset + page).clamp(0.0, position.max_offset()));
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_cancel={move || carry.cancel()}
             on_hover_move={move |press: PointerPress| {
                 let position = position.get_untracked();

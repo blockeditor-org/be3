@@ -1233,6 +1233,9 @@ fn Scrolling(
         Core::Html => FingerClaim::all(),
         Core::Native => FingerClaim::none(),
     };
+    let press = crate::Press::new()
+        .on_press(move |_: PointerPress| motion.value().stop_fling())
+        .listening(pointer);
     view! {
         <Frame padding={move || -bleed.get()}>
             <Layers>
@@ -1246,7 +1249,8 @@ fn Scrolling(
                     grabs_pointer={autoscroll.active}
                     @node_ref=&catcher
                     claims={coasting}
-                    on_press={move |_: PointerPress| motion.value().stop_fling()}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                     on_hover_move={move |press: PointerPress| {
                         let at_edge = bar_width > 0.0
                             && barred.get_untracked().max_offset() > 0.0
@@ -1258,7 +1262,6 @@ fn Scrolling(
                             near.set(false);
                         }
                     }}
-                    on_pointer={pointer}
                     on_wheel={wheel}
                     takes={browser_touch.clone()}
                 >

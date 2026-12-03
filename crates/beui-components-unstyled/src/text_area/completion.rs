@@ -117,11 +117,13 @@ fn CompletionRow(
         highlighted,
         hovered: hovered.read_only(),
     });
+    let press = crate::Press::new().on_click(move || cx.complete(index.get_untracked()));
     view! {
         <Interactive
             @test_id={move || format!("text.completion.{}", index.get())}
             cursor=CursorIcon::PointingHand
-            on_click={move || cx.complete(index.get_untracked())}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_hover_change={move |inside: bool| {
                 hovered.set(inside);
                 if inside {

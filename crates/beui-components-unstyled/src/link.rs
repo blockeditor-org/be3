@@ -105,6 +105,7 @@ pub fn Link(
             }),
         ),
     };
+    let press = crate::Press::new().on_click(click);
     view! {
         <Interactive
             focusable=true
@@ -115,7 +116,8 @@ pub fn Link(
             on_activate={key_click}
             on_key={keys}
             key_active
-            on_click={click}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_hover_change={hovered}
             on_active_change={active}
         >

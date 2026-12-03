@@ -568,15 +568,18 @@ fn ToastItem(
         let travel = swipe.travel.get().max(1.0);
         1.0 - (offset.get().abs() / travel).clamp(0.0, 1.0)
     });
+    let press = crate::Press::new()
+        .on_press(move |press: PointerPress| motion.value().press(press))
+        .listening(gestures::scroll_drag(
+            Some(Direction::Horizontal),
+            move |gesture: DragGesture| motion.value().finger(gesture),
+        ));
     view! {
         <Frame collapsed={gone}>
             <Interactive
                 press_focus=false
-                on_pointer={gestures::scroll_drag(
-                    Some(Direction::Horizontal),
-                    move |gesture: DragGesture| motion.value().finger(gesture),
-                )}
-                on_press={move |press: PointerPress| motion.value().press(press)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 on_drag={move |press: PointerPress| motion.value().drag(press)}
                 on_cancel={move || motion.value().let_go(true)}
                 on_active_change={move |active: bool| {

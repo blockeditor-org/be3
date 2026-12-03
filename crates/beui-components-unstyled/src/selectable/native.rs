@@ -979,6 +979,10 @@ pub(super) fn NativeSelectable(
             })
         },
     );
+    let press = crate::Press::new()
+        .on_press(move |event: PointerPress| press(state, &focusable, on_toolbar, event))
+        .on_click_at(move |event: PointerPress| tap(state, on_toolbar, event))
+        .on_secondary_press(move |event: PointerPress| long_press(state, on_toolbar, event));
     view! {
         <Interactive
             focusable=true
@@ -987,10 +991,9 @@ pub(super) fn NativeSelectable(
             touch_target=false
             repeat_drag={autoscroll}
             claims={vec![Claim::always(Area::CaretHandles)]}
-            on_press={move |event: PointerPress| press(state, &focusable, on_toolbar, event)}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={move |event: PointerPress| drag(state, autoscroll, event)}
-            on_click_at={move |event: PointerPress| tap(state, on_toolbar, event)}
-            on_secondary_press={move |event: PointerPress| long_press(state, on_toolbar, event)}
             on_active_change={move |active: bool| {
                 if !active {
                     autoscroll.set(false);

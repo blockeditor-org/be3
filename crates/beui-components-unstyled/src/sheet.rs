@@ -543,6 +543,7 @@ pub fn Sheet(
         })
     });
     let filling = create_memo(move || open_below.get() > 0.0);
+    let press = crate::Press::new().on_click(move || close.call(()));
     view! {
         <Frame height={move || Extent::px(length.get())} fade_edges={edges}>
             <Layers>
@@ -570,7 +571,7 @@ pub fn Sheet(
                     on_change={move |at: ScrollPosition| position.set(Some(at))}
                 >
                     <ListItem length={move || Some(top.get())}>
-                        <Interactive on_click={move || close.call(())}>
+                        <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                             <Frame />
                         </Interactive>
                     </ListItem>
@@ -669,15 +670,23 @@ fn ModalSheetBody(
         true => rest,
         false => stops.iter().copied().fold(rest, f32::max),
     };
+    let press = crate::Press::new()
+        .on_click(on_outside)
+        .listening(gestures::scroll_drag(
+            Some(Direction::Vertical),
+            move |gesture: DragGesture| {
+                if let Some(scroll) = scroll.try_get() {
+                    scroll.drag(gesture);
+                }
+            },
+        ));
     let built = view! {
         <List spacing=0.0>
             <ListItem grow=1.0 min={move || extent.get() * (1.0 - highest)}>
                 <Interactive
                     @test_id={"sheet.outside"}
-                    on_click={on_outside}
-                    on_pointer={gestures::scroll_drag(Some(Direction::Vertical), move |gesture: DragGesture| {
-                        if let Some(scroll) = scroll.try_get() { scroll.drag(gesture); }
-                    })}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                 >
                     <Frame />
                 </Interactive>
@@ -757,6 +766,22 @@ fn SheetHandle(
     }));
     // Where a mouse's press on it last was, while it is held.
     let pressed = StoredCell::new(None::<f32>);
+    let press = crate::Press::new()
+        .on_press(move |press: PointerPress| {
+            pressed.set(Some(press.pos.y));
+            drag.call(DragGesture {
+                started: true,
+                ..still()
+            });
+        })
+        .listening(move |input: PointerInput| {
+            match input.stage {
+                PointerStage::Down => grip_taken.call(true),
+                PointerStage::Up | PointerStage::Cancel => grip_taken.call(false),
+                PointerStage::Move => {}
+            }
+            false
+        });
     view! {
         <Interactive
             @test_id={"sheet.handle"}
@@ -777,18 +802,8 @@ fn SheetHandle(
                 true
             }}
             cursor=CursorIcon::ResizeVertical
-            on_pointer={move |input: PointerInput| {
-                match input.stage {
-                    PointerStage::Down => grip_taken.call(true),
-                    PointerStage::Up | PointerStage::Cancel => grip_taken.call(false),
-                    PointerStage::Move => {}
-                }
-                false
-            }}
-            on_press={move |press: PointerPress| {
-                pressed.set(Some(press.pos.y));
-                drag.call(DragGesture { started: true, ..still() });
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={move |press: PointerPress| {
                 let Some(last) = pressed.get() else {
                     return;

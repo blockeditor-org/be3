@@ -713,6 +713,13 @@ where
             roving.focused.memo(Some(focus_key)).into_prop(),
         ),
     };
+    let press = crate::Press::new().on_click_at(move |press: PointerPress| {
+        match (press_clicks, press.clicks >= 2 && !on_activate.is_empty()) {
+            (false, _) => {}
+            (true, true) => activate(),
+            (true, false) => click(),
+        }
+    });
     view! {
         <Interactive
             @node_ref=&built
@@ -730,11 +737,8 @@ where
                 }
             }}
             on_activate={key_click}
-            on_click_at={move |press: PointerPress| match (press_clicks, press.clicks >= 2 && !on_activate.is_empty()) {
-                (false, _) => {}
-                (true, true) => activate(),
-                (true, false) => click(),
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_key={keys}
             on_text={on_text}
             on_hover_change={hovered}

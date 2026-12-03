@@ -482,12 +482,13 @@ pub fn TreeRowArea(target: TreeRowTarget, children: Child) -> NodeId {
             select.call(());
         }
     };
+    let press = crate::Press::new().on_press(pressed).on_click(chose);
     view! {
         <Interactive
             cursor=CursorIcon::PointingHand
-            on_press={pressed}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={dragged}
-            on_click={chose}
             on_active_change={settled}
             on_hover_change={move |over: bool| {
                 hovered.set(over);

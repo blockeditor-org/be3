@@ -138,16 +138,18 @@ pub fn ContextMenu(
     let choose = Callback::new(move |_: usize| on_toolbar_close.call(()));
     let items = items.into_run();
     let toolbar_items = items.clone();
+    let press = crate::Press::new().on_secondary_press(move |press: PointerPress| {
+        if disabled.get() || (press.touch && !opens_on_hold) {
+            return;
+        }
+        at.set(Some(press.pos));
+        open.set(true);
+    });
     view! {
         <Interactive
             @node_ref=&holder
-            on_secondary_press={move |press: PointerPress| {
-                if disabled.get() || (press.touch && !opens_on_hold) {
-                    return;
-                }
-                at.set(Some(press.pos));
-                open.set(true);
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_press_outside={move |pos: Pos2| {
                 let on_bar = bar
                     .try_get()

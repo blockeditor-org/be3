@@ -229,6 +229,7 @@ pub fn NumberInput(
         field,
         editing: editing.read_only(),
     }));
+    let press = crate::Press::new().on_press(pressed).on_click(clicked);
     view! {
         <KeepAlive>
             <List spacing=0.0>
@@ -247,9 +248,9 @@ pub fn NumberInput(
                                     false => CursorIcon::Default,
                                 }}
                                 capture_presses=true
-                                on_press={pressed}
+                                presses={press.presses()}
+                                on_pointer={press.on_pointer()}
                                 on_drag={dragged}
-                                on_click={clicked}
                                 on_cancel={cancelled}
                                 on_hover_change={hovered}
                                 on_active_change={press_change}

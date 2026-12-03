@@ -152,6 +152,8 @@ pub fn BarChart(
         shown,
         focused: focused.read_only(),
     });
+    let press = crate::Press::new()
+        .on_click_at(move |press: PointerPress| picked.set(at(press.fraction.x)));
     view! {
         <Interactive
             focusable=true
@@ -162,7 +164,8 @@ pub fn BarChart(
                     pointer.set(None);
                 }
             }}
-            on_click_at={move |press: PointerPress| picked.set(at(press.fraction.x))}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_step={step}
             on_key={key}
             children={face}

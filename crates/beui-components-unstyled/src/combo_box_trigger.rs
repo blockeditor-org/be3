@@ -81,6 +81,7 @@ pub fn ComboBoxTrigger(
         }
         true
     };
+    let press = crate::Press::new().on_click(click);
     view! {
         <Interactive
             focusable=true
@@ -91,7 +92,8 @@ pub fn ComboBoxTrigger(
             on_activate={click.clone()}
             key_active
             on_key={keys}
-            on_click={click}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_hover_change={hovered}
             on_active_change={active}
         >

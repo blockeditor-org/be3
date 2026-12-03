@@ -327,6 +327,7 @@ pub fn ColorWheel(
         focused: has_focus.read_only(),
         disabled,
     });
+    let press = crate::Press::new().on_press(grabbed);
     view! {
         <Interactive
             focusable=true
@@ -364,7 +365,8 @@ pub fn ColorWheel(
             takes={FingerClaim::all()}
             on_hover_change={hovered}
             on_hover_move={move |press: PointerPress| pointer.set(Some(press))}
-            on_press={grabbed}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             @node_ref={&carry.node}
             lifts_on_press=true
             lifts_by_keys=false

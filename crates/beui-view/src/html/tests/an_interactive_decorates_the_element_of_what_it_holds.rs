@@ -9,7 +9,8 @@ fn an_interactive_decorates_the_element_of_what_it_holds() {
                     <Interactive
                         focusable=true
                         cursor={Some(CursorIcon::PointingHand)}
-                        on_click={|| {}}
+                        presses={crate::types::Presses::PRIMARY}
+                        on_pointer={|_: crate::types::PointerInput| false}
                     >
                         <Frame width={80.0} height={40.0} fill={BLUE} radius={Corners::all(6.0)} />
                     </Interactive>
