@@ -2990,8 +2990,10 @@ impl HostCore {
         }
         self.hosts.step(
             self.registry.hosted(),
-            self.registry.app_block_types(),
-            self.stack.client,
+            &mut hosting::Runtime {
+                catalog: self.registry.app_block_types(),
+                client_id: self.stack.client,
+            },
             changes.graph,
         );
         self.process_pending_transfers();
@@ -3455,7 +3457,7 @@ impl HostCore {
                 error: reauth.error.clone(),
             }),
             status: ui::StatusView {
-                hosting: self.hosts.kept(&self.registry),
+                hosting: hosting::kept(&self.hosts, &self.registry),
                 sync,
                 unsaved: be_status.unsaved > 0,
                 unsent: be_status.unsent,
