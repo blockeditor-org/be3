@@ -1,4 +1,3 @@
-use be_lib_stable_hash::HashSet;
 use beui_types::ActionGroup;
 use std::cell::{Cell, Ref, RefCell};
 use std::rc::Rc;
@@ -10,14 +9,13 @@ use crate::accessibility::{self, Fragment};
 use crate::clipboard::{Clip, ClipboardRead, PasteRequest};
 use crate::context_accessibility::Kept;
 use crate::context_windows::ShownWindow;
-use crate::damage;
-use crate::display::{Display, Group, Layer, Part};
+use crate::display::{Display, Group, Layer};
 use crate::file_picker::{FilePickId, FilePickRequest};
 use crate::file_saver::{FileSaveId, FileSaveRequest};
 use crate::filter::Filter;
 use crate::font::{FontBackend, Fonts, Galley};
 use crate::input::InputState;
-use crate::paint::{Item, Recorded, Recording};
+use crate::paint::Recorded;
 use crate::painter::{Painter, PainterState, Scope, Shape};
 use crate::program::Waker;
 use crate::program::accessibility_dump::{AccessibilityDump, Rendered, TestIds};
@@ -45,25 +43,17 @@ pub struct Context {
 
 struct Inner {
     fonts: RefCell<Fonts>,
+    paint: crate::paint_recorder::PaintRecorder,
     input: RefCell<InputState>,
-    layers: RefCell<Vec<Layer>>,
-    grouping: RefCell<Vec<usize>>,
-    paint_stack: RefCell<Vec<PaintFrame>>,
-    space_read: Cell<bool>,
-    verifying: Cell<bool>,
-    damage: RefCell<Vec<Rect>>,
-    moves: RefCell<Vec<ReportedMove>>,
     touchscreen: Cell<bool>,
     preferences: Cell<PreferenceLayers>,
     keyboard: RefCell<crate::software_keyboard::KeyboardState>,
-    shown: Cell<Option<Rect>>,
     pixels_per_point: Cell<f32>,
     native_pixels_per_point: Cell<f32>,
     zoom: Cell<f32>,
     repaint: Cell<bool>,
     repaint_after: Cell<Duration>,
     animating: Cell<bool>,
-    previous: RefCell<Option<Previous>>,
     unhurried: Cell<bool>,
     presents_late: Cell<bool>,
     held: RefCell<Option<String>>,
@@ -289,25 +279,17 @@ impl Context {
         Self {
             inner: Rc::new(Inner {
                 fonts: RefCell::new(Fonts::boxed(fonts)),
+                paint: Default::default(),
                 input: RefCell::new(InputState::default()),
-                layers: RefCell::new(Vec::new()),
-                grouping: RefCell::new(Vec::new()),
-                paint_stack: RefCell::new(Vec::new()),
-                space_read: Cell::new(false),
-                verifying: Cell::new(false),
-                damage: RefCell::new(Vec::new()),
-                moves: RefCell::new(Vec::new()),
                 touchscreen: Cell::new(false),
                 preferences: Cell::new(PreferenceLayers::default()),
                 keyboard: RefCell::new(Default::default()),
-                shown: Cell::new(None),
                 pixels_per_point: Cell::new(1.0),
                 native_pixels_per_point: Cell::new(1.0),
                 zoom: Cell::new(1.0),
                 repaint: Cell::new(false),
                 repaint_after: Cell::new(Duration::MAX),
                 animating: Cell::new(false),
-                previous: RefCell::new(None),
                 unhurried: Cell::new(false),
                 presents_late: Cell::new(false),
                 held: RefCell::new(None),
@@ -638,7 +620,7 @@ impl Context {
         self.inner.repaint_after.set(Duration::MAX);
         self.inner.animating.set(false);
         self.inner.simulation.mouse_viewport.set(None);
-        self.inner.shown.set(None);
+        self.inner.paint.shown.set(None);
         let keyboard = self.keyboard_rect();
         let (events, wake, toggled) =
             match self.inner.simulation.input_simulation.borrow_mut().as_mut() {
@@ -661,11 +643,7 @@ impl Context {
         self.inner.windows.window.borrow_mut().begin_frame(typed);
         self.inner.windows.every_sample.borrow_mut().clear();
         self.inner.input.borrow_mut().begin_frame(events, now);
-        self.inner.layers.borrow_mut().clear();
-        self.inner.grouping.borrow_mut().clear();
-        self.inner.paint_stack.borrow_mut().clear();
-        self.inner.damage.borrow_mut().clear();
-        self.inner.moves.borrow_mut().clear();
+        self.inner.paint.begin_frame();
         self.inner.services.copied.borrow_mut().take();
         self.inner.services.shared.borrow_mut().take();
         self.inner.services.paste.set(None);
@@ -694,7 +672,7 @@ impl Context {
         if let Some(viewport) = self.inner.simulation.mouse_viewport.take() {
             self.paint_mouse_simulation(viewport);
         }
-        let layers = Rc::new(std::mem::take(&mut *self.inner.layers.borrow_mut()));
+        let layers = Rc::new(std::mem::take(&mut *self.inner.paint.layers.borrow_mut()));
         let scale = self.pixels_per_point();
         let filters = crate::display::filters(&layers);
         self.inner.windows.window_reports.borrow_mut().clear();
@@ -710,7 +688,7 @@ impl Context {
             .chain(shown_ids)
             .map(|window| (window, self.window_pixels_per_point(window)))
             .collect();
-        let previous = self.inner.previous.replace(Some(Previous {
+        let previous = self.inner.paint.previous.replace(Some(crate::paint_recorder::Previous {
             pixels_per_point: scale,
             windows: window_scales.clone(),
             filters: filters.clone(),
@@ -751,7 +729,7 @@ impl Context {
             }
             moved => moved,
         };
-        let reported = std::mem::take(&mut *self.inner.damage.borrow_mut());
+        let reported = std::mem::take(&mut *self.inner.paint.damage.borrow_mut());
         let damage = reported
             .iter()
             .fold(Region::NOTHING, |region, rect| region.union((*rect).into()));
@@ -1494,9 +1472,7 @@ impl Context {
         self.inner
             .repaint_after
             .set(self.inner.repaint_after.get().min(delay));
-        if let Some(frame) = self.inner.paint_stack.borrow_mut().last_mut() {
-            frame.delay = frame.delay.min(delay);
-        }
+        self.inner.paint.note_delay(delay);
     }
 
     pub fn note_animating(&self) {
@@ -1514,19 +1490,19 @@ impl Context {
     }
 
     pub fn verifying_paint(&self, verifying: bool) {
-        self.inner.verifying.set(verifying);
+        self.inner.paint.verifying.set(verifying);
     }
 
     pub fn is_verifying_paint(&self) -> bool {
-        self.inner.verifying.get()
+        self.inner.paint.verifying.get()
     }
 
     pub fn note_space_read(&self) {
-        self.inner.space_read.set(true);
+        self.inner.paint.space_read.set(true);
     }
 
     pub fn swap_space_read(&self, read: bool) -> bool {
-        self.inner.space_read.replace(read)
+        self.inner.paint.space_read.replace(read)
     }
 
     pub fn enter_paint(&self, id: NodeId) {
@@ -1534,23 +1510,12 @@ impl Context {
     }
 
     fn push_paint_frame(&self, id: Option<NodeId>) {
-        let frame = PaintFrame {
-            id,
-            items: Vec::new(),
-            bounds: Rect::NOTHING,
-            delay: Duration::MAX,
-            outer_delay: self.inner.repaint_after.replace(Duration::MAX),
-        };
-        self.inner.paint_stack.borrow_mut().push(frame);
+        let outer_delay = self.inner.repaint_after.replace(Duration::MAX);
+        self.inner.paint.push_frame(id, outer_delay);
     }
 
-    fn pop_paint_frame(&self) -> PaintFrame {
-        let frame = self
-            .inner
-            .paint_stack
-            .borrow_mut()
-            .pop()
-            .expect("a painted node was entered");
+    fn pop_paint_frame(&self) -> crate::paint_recorder::PaintFrame {
+        let frame = self.inner.paint.pop_frame();
         let delay = self.inner.repaint_after.get();
         self.inner.repaint_after.set(frame.outer_delay.min(delay));
         frame
@@ -1566,14 +1531,7 @@ impl Context {
     }
 
     pub fn paint_child(&self, scope: &Option<Rc<Scope>>, id: NodeId, at: Vec2) {
-        if let Some(frame) = self.inner.paint_stack.borrow_mut().last_mut()
-            && frame.id.is_some()
-        {
-            frame.items.push(Item {
-                scope: scope.clone(),
-                recording: Recording::Child(id, at),
-            });
-        }
+        self.inner.paint.paint_child(scope, id, at);
     }
 
     /// Reports that the document painting `roots` moved what it showed in `moved.from` by
@@ -1581,19 +1539,12 @@ impl Context {
     /// else is painted or damaged where it moved is painted again around the copy
     /// (`settle_moves`).
     pub fn report_move(&self, moved: Moved, roots: Vec<Rc<Display>>, damage: Region) {
-        let reported = self.inner.damage.borrow().len();
+        let reported = self.inner.paint.mark();
         for rect in damage.rects() {
             self.report_damage(*rect);
         }
         match self.drawing_window().is_main() {
-            true => {
-                let own_damage = reported..self.inner.damage.borrow().len();
-                self.inner.moves.borrow_mut().push(ReportedMove {
-                    moved,
-                    roots,
-                    own_damage,
-                });
-            }
+            true => self.inner.paint.record_move(moved, roots, reported),
             false => self.report_damage(moved.to()),
         }
     }
@@ -1613,53 +1564,19 @@ impl Context {
         !window.is_main() || self.shows_main()
     }
 
-    /// The one move this frame copies, if it may: what other documents and shapes paint under
-    /// it would move with the copy, so none may; what they paint over it, and what they damaged
-    /// in it, is painted again where it is and where the copy carried it. Any other move is
-    /// painted again where it landed.
+    /// Settles the frame's moves (`PaintRecorder::settle`), reporting the damage of what is
+    /// painted again: the one move copied, if any.
     fn settle_moves(&self, layers: &[Layer], pixels_per_point: f32) -> Option<Moved> {
-        let moves = std::mem::take(&mut *self.inner.moves.borrow_mut());
-        let settled = match moves.as_slice() {
-            [only] if only.moved.whole_pixels(pixels_per_point) => {
-                let area = only.moved.from.union(only.moved.to());
-                let mut others = Others::default();
-                around(layers, &only.roots, &mut others.around);
-                others.layers(layers, &only.roots, area);
-                (!others.below).then_some((only, others.above))
-            }
-            _ => None,
-        };
-        let Some((only, above)) = settled else {
-            for unmoved in &moves {
-                self.report_damage(unmoved.moved.to());
-            }
-            return None;
-        };
-        let Moved { from, by } = only.moved;
-        let to = only.moved.to();
-        let reported = self.inner.damage.borrow().clone();
-        let foreign = reported
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| !only.own_damage.contains(index))
-            .map(|(_, rect)| *rect);
-        let carried: Vec<Rect> = above
-            .iter()
-            .copied()
-            .chain(foreign)
-            .map(|rect| rect.intersect(from).translate(by))
-            .chain(above.iter().map(|rect| rect.intersect(to)))
-            .collect();
-        for rect in carried {
+        let settled = self.inner.paint.settle(layers, pixels_per_point);
+        for rect in settled.damage {
             self.report_damage(rect);
         }
-        Some(only.moved)
+        settled.moved
     }
 
     fn unmove(&self, moves: usize) {
-        let unmoved: Vec<ReportedMove> = self.inner.moves.borrow_mut().drain(moves..).collect();
-        for unmoved in unmoved {
-            self.report_damage(unmoved.moved.to());
+        for landed in self.inner.paint.unmove(moves) {
+            self.report_damage(landed);
         }
     }
 
@@ -1668,7 +1585,7 @@ impl Context {
             return;
         }
         match self.drawing_window().is_main() {
-            true => self.inner.damage.borrow_mut().push(rect),
+            true => self.inner.paint.damage.borrow_mut().push(rect),
             false => self
                 .inner
                 .windows
@@ -1691,41 +1608,18 @@ impl Context {
                 });
             return;
         }
-        let shown = self.inner.shown.get();
-        self.inner
-            .shown
-            .set(Some(shown.map_or(within, |shown| shown.union(within))));
-        self.inner.layers.borrow_mut().extend(
-            painting
-                .iter()
-                .map(|(display, at)| Layer::Display(*at, Rc::clone(display))),
-        );
+        self.inner.paint.show(painting, within);
     }
 
     pub fn set_aside<R>(&self, content: impl FnOnce() -> R) -> (R, Vec<Layer>) {
-        let layers = self.inner.layers.borrow().len();
+        let layers = self.inner.paint.layers.borrow().len();
         let result = content();
-        let aside = self.inner.layers.borrow_mut().drain(layers..).collect();
+        let aside = self.inner.paint.layers.borrow_mut().drain(layers..).collect();
         (result, aside)
     }
 
     pub fn put_back(&self, layers: Vec<Layer>) {
-        self.inner.layers.borrow_mut().extend(layers);
-    }
-
-    fn grouping<R>(&self, layers: usize, content: impl FnOnce() -> R) -> R {
-        self.inner.grouping.borrow_mut().push(layers);
-        let result = content();
-        self.inner.grouping.borrow_mut().pop();
-        result
-    }
-
-    fn group_since(&self, layers: usize, group: Group) {
-        let mut held = self.inner.layers.borrow_mut();
-        let inner: Rc<[Layer]> = held.drain(layers..).collect();
-        if !inner.is_empty() {
-            held.push(Layer::Group(group, inner));
-        }
+        self.inner.paint.layers.borrow_mut().extend(layers);
     }
 
     /// Adds `document`'s fragment to the window's tree this frame. A document is one fragment of
@@ -1809,15 +1703,13 @@ impl Context {
     }
 
     pub fn clipped<R>(&self, clip: Rect, content: impl FnOnce() -> R) -> R {
-        let layers = self.inner.layers.borrow().len();
-        let damage = self.inner.damage.borrow().len();
-        let moves = self.inner.moves.borrow().len();
-        let result = self.grouping(layers, content);
-        self.unmove(moves);
-        self.group_since(layers, Group::Clip(clip));
-        for rect in self.inner.damage.borrow_mut().iter_mut().skip(damage) {
-            *rect = rect.intersect(clip);
-        }
+        let mark = self.inner.paint.mark();
+        let result = self.inner.paint.grouping(mark.layers, content);
+        self.unmove(mark.moves);
+        self.inner.paint.group_since(mark.layers, Group::Clip(clip));
+        self.inner
+            .paint
+            .change_damage_since(mark, |rect| rect.intersect(clip));
         result
     }
 
@@ -1868,13 +1760,11 @@ impl Context {
             .inner
             .input
             .replace_with(|input| input.scaled(scale.recip()));
-        let layers = self.inner.layers.borrow().len();
-        let damage = self.inner.damage.borrow().len();
-        let moves = self.inner.moves.borrow().len();
+        let mark = self.inner.paint.mark();
         let fragments = self.inner.accessibility.fragments.borrow().len();
         let ime = self.inner.windows.window.borrow_mut().requests.ime.take();
-        let result = self.grouping(layers, content);
-        self.unmove(moves);
+        let result = self.inner.paint.grouping(mark.layers, content);
+        self.unmove(mark.moves);
         let scaled_ime = std::mem::replace(
             &mut self.inner.windows.window.borrow_mut().requests.ime,
             ime,
@@ -1888,16 +1778,16 @@ impl Context {
         }
         self.inner.input.replace(input);
         self.inner.pixels_per_point.set(pixels_per_point);
-        self.group_since(
-            layers,
+        self.inner.paint.group_since(
+            mark.layers,
             Group::Transform {
                 offset: Vec2::ZERO,
                 scale,
             },
         );
-        for rect in self.inner.damage.borrow_mut().iter_mut().skip(damage) {
-            *rect = rect.scaled(scale);
-        }
+        self.inner
+            .paint
+            .change_damage_since(mark, |rect| rect.scaled(scale));
         for fragment in self
             .inner
             .accessibility
@@ -1935,181 +1825,15 @@ impl Context {
     }
 
     pub fn push_in(&self, scope: &Option<Rc<Scope>>, shape: Shape) {
-        let mut stack = self.inner.paint_stack.borrow_mut();
-        if let Some(frame) = stack.last_mut()
-            && frame.id.is_some()
-        {
-            if damage::bounds(&shape).is_positive() || matches!(shape, Shape::Drawing { .. }) {
-                frame.items.push(Item {
-                    scope: scope.clone(),
-                    recording: Recording::Shape(shape),
-                });
-            }
-            return;
-        }
-        let mut shape = shape;
-        for scope in Scope::chain(scope).into_iter().rev() {
-            scope.group.place_shape(&mut shape);
-        }
-        if let Some(frame) = stack.last_mut() {
-            frame.bounds = frame.bounds.union(damage::bounds(&shape));
-        }
-        drop(stack);
-        self.inner.layers.borrow_mut().push(Layer::Shape(shape));
+        self.inner.paint.push_in(scope, shape);
     }
 
     pub fn apply_filter(&self, filter: Filter) {
         if filter.changes_nothing() || !filter.region.is_positive() {
             return;
         }
-        let from = self.inner.grouping.borrow().last().copied().unwrap_or(0);
-        self.group_since(from, Group::Filter(filter));
+        self.inner.paint.apply_filter(filter);
     }
-}
-
-/// A move a document reported (`Context::report_move`): the damage it reported for itself
-/// just before, by its place among the frame's reported damage.
-struct ReportedMove {
-    moved: Moved,
-    roots: Vec<Rc<Display>>,
-    own_damage: std::ops::Range<usize>,
-}
-
-/// What a window's layers other than a moved document's paint in the area it moved
-/// (`Context::settle_moves`): whether any is under it, and where those over it paint. It reads
-/// what they paint by their parts' stored bounds, down to each shape's only where a run of
-/// shapes reaches the area: a document's root spans its window, though it paints only part of
-/// it.
-#[derive(Default)]
-struct Others {
-    /// The groups around the moved document's layers (`around`).
-    around: HashSet<*const Layer>,
-    /// Whether the moved document's layers came yet, in painting order.
-    passed: bool,
-    below: bool,
-    above: Vec<Rect>,
-}
-
-impl Others {
-    fn layers(&mut self, layers: &[Layer], roots: &[Rc<Display>], area: Rect) {
-        for layer in layers {
-            match layer {
-                Layer::Display(_, display)
-                    if roots.iter().any(|root| Rc::ptr_eq(root, display)) =>
-                {
-                    self.passed = true;
-                }
-                // A group around the moved document: what it does to the document applies to
-                // what is copied too, so a filter's region is under it.
-                Layer::Group(group, inner) if self.around.contains(&std::ptr::from_ref(layer)) => {
-                    if let Group::Filter(filter) = group {
-                        self.painted(filter.region, area);
-                    }
-                    self.layers(inner, roots, area);
-                }
-                layer if !layer.bounds().intersects(area) => {}
-                Layer::Shape(shape) => self.painted(damage::bounds(shape), area),
-                Layer::Display(at, display) => self.display(display, *at, Rect::EVERYTHING, area),
-                Layer::Group(..) => self.painted(layer.bounds(), area),
-            }
-        }
-    }
-
-    fn display(&mut self, display: &Display, at: Vec2, clip: Rect, area: Rect) {
-        if display
-            .bounds
-            .translate(at)
-            .intersect(clip)
-            .intersects(area)
-        {
-            self.parts(display, &display.parts, at, clip, area);
-        }
-    }
-
-    fn parts(&mut self, display: &Display, parts: &[Part], at: Vec2, clip: Rect, area: Rect) {
-        for part in parts {
-            if !part.bounds().translate(at).intersect(clip).intersects(area) {
-                continue;
-            }
-            match part {
-                Part::Shapes { start, end, .. } => {
-                    for shape in &display.shapes[*start as usize..*end as usize] {
-                        self.painted(damage::bounds(shape).translate(at).intersect(clip), area);
-                    }
-                }
-                Part::Child(_, translation, child) => {
-                    self.display(child, at + *translation, clip, area);
-                }
-                Part::Group(Group::Clip(rect), inner) => {
-                    self.parts(display, inner, at, clip.intersect(rect.translate(at)), area);
-                }
-                Part::Group(
-                    Group::Scroll {
-                        viewport,
-                        offset,
-                        scale: 1.0,
-                        ..
-                    },
-                    inner,
-                ) => self.parts(
-                    display,
-                    inner,
-                    at + *offset,
-                    clip.intersect(viewport.translate(at)),
-                    area,
-                ),
-                Part::Group(Group::Transform { offset, scale: 1.0 }, inner) => {
-                    self.parts(display, inner, at + *offset, clip, area);
-                }
-                Part::Group(..) => self.painted(part.bounds().translate(at).intersect(clip), area),
-            }
-        }
-    }
-
-    fn painted(&mut self, rect: Rect, area: Rect) {
-        let rect = rect.intersect(area);
-        if !rect.is_positive() {
-            return;
-        }
-        match self.passed {
-            true => self.above.push(rect),
-            false => self.below = true,
-        }
-    }
-}
-
-/// Adds the groups in `layers` that hold any of `roots` to `groups`, visiting each layer once,
-/// and returns whether `layers` hold any.
-fn around(layers: &[Layer], roots: &[Rc<Display>], groups: &mut HashSet<*const Layer>) -> bool {
-    let mut holds = false;
-    for layer in layers {
-        holds |= match layer {
-            Layer::Display(_, display) => roots.iter().any(|root| Rc::ptr_eq(root, display)),
-            Layer::Group(_, inner) => {
-                let inside = around(inner, roots, groups);
-                if inside {
-                    groups.insert(std::ptr::from_ref(layer));
-                }
-                inside
-            }
-            Layer::Shape(_) => false,
-        };
-    }
-    holds
-}
-
-struct Previous {
-    pixels_per_point: f32,
-    windows: Vec<(WindowId, f32)>,
-    filters: Vec<Filter>,
-}
-
-struct PaintFrame {
-    id: Option<NodeId>,
-    items: Vec<Item>,
-    bounds: Rect,
-    delay: Duration,
-    outer_delay: Duration,
 }
 
 pub fn shape_clip(shape: &mut Shape) -> &mut Rect {

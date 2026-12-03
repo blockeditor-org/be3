@@ -38,6 +38,7 @@ pub mod overflow;
 pub mod paint;
 pub mod paint_tools;
 pub mod painter;
+mod paint_recorder;
 pub mod painting;
 pub mod paste;
 pub mod path;
