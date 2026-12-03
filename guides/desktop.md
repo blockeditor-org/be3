@@ -51,7 +51,7 @@ A compositor in another language could implement it from its description alone.
 - An app uses it only by naming `be3:desktop` in its manifest's `extensions`: the desktop app,
   workspace-ui (for program windows) and settings (displays, input devices, remaps). The host
   denies every other app.
-- What is published: `be-host-runtime/src/published.rs`. On Linux, the whole package (its
+- What is published: be-host-blocks' `published` (`offered`). On Linux, the whole package (its
   `windows` and `programs` only under `--desktop`); on Windows, under `--desktop` only, `windows`,
   `programs` and `power`. Elsewhere every watch answers `unsupported` and calls are dropped.
 - Each watch is published as soon as the service behind it runs, even empty.

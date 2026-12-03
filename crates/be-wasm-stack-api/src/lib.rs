@@ -608,6 +608,84 @@ pub mod types {
         pub shown: Vec<Notice>,
     }
 
+    /// The platform the host runs on, as it decides which desktop interfaces it offers
+    /// (`published-values.offer`).
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum HostPlatform {
+        Linux,
+        Windows,
+        #[default]
+        Other,
+    }
+
+    /// Which of the app protocol's published interfaces (`be3:desktop`'s) the host offers: those
+    /// its platform has, and the program windows' only while it runs as a desktop.
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PublishedOffer {
+        pub platform: HostPlatform,
+        pub desktop: bool,
+    }
+
+    /// A value the host published on a published interface's watch, as the watch's `next`
+    /// answers it, which the stack's editors hear as an app's do.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PublishedValue {
+        /// The watch's method (its `open`).
+        pub open: u32,
+        pub value: Vec<u8>,
+    }
+
+    /// What the host offers and has published on the published interfaces (`publish`).
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PublishedValues {
+        /// Which change of them this is, which the next `published` call names as `seen`: never
+        /// 0.
+        pub generation: u64,
+        pub offer: PublishedOffer,
+        /// Every value published, but those of the watches the stack publishes itself.
+        pub values: Vec<PublishedValue>,
+    }
+
+    /// A call an editor the stack serves made on a published interface, which the host does as
+    /// it does a call of its own app's editor, if that app may make it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PublishedCall {
+        /// The calling editor's app, by its manifest's id, whose grants the host checks it
+        /// against.
+        pub app: String,
+        /// Whether the calling editor is the session's shell, which alone makes some calls.
+        pub shell: bool,
+        pub method: u32,
+        pub args: Vec<u8>,
+    }
+
+    /// How often editors opened a published interface's watch, which a watch whose every
+    /// opening starts something counts.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PublishedOpenings {
+        pub open: u32,
+        pub count: u64,
+    }
+
+    /// The published interfaces' watches the stack's editors keep open, which the host
+    /// measures and publishes only while someone watches.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PublishedWatching {
+        /// Which change of them this is, which the next `published-watching` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// The watches open, by their method.
+        pub opens: Vec<u32>,
+        pub openings: Vec<PublishedOpenings>,
+    }
+
     /// What happened to the app the stack runs in, as its platform says, which the stack acts
     /// on (`lifecycle`).
     #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
@@ -1344,6 +1422,9 @@ pub mod stack {
     use super::types::HeadlessEditors;
     use super::types::HeldLayers;
     use super::types::Lifecycle;
+    use super::types::PublishedCall;
+    use super::types::PublishedValues;
+    use super::types::PublishedWatching;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
@@ -1452,6 +1533,17 @@ pub mod stack {
         /// Tells the stack what happened to the app it runs in (`Lifecycle`), as the platform
         /// tells its host, which its root relays. It answers at once.
         async fn lifecycle(change: Lifecycle);
+        /// Takes what the host offers and published on the published interfaces (its
+        /// `published`), which the stack's editors hear as an app's editors do, in place of what
+        /// it took before. It answers at once.
+        async fn publish(values: PublishedValues);
+        /// The calls the stack's editors made on published interfaces since this was last
+        /// answered, oldest first, once there are some, which the root hands its host
+        /// (`call-published`).
+        async fn published_calls() -> Vec<PublishedCall>;
+        /// The published interfaces' watches its editors keep open, once they differ from the
+        /// generation `seen`: at once for any other generation, such as 0.
+        async fn published_watching(seen: u64) -> PublishedWatching;
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.
         async fn push_key() -> Result<Vec<u8>, String>;
@@ -1620,14 +1712,15 @@ pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers,
+    DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers, HostPlatform, Lifecycle,
     HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings,
-    Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenableBlock,
-    OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, PushEndpoint,
-    PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState,
-    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks,
-    SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown,
-    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, SigningIn,
+    Leaving, MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor,
+    OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
+    PairingRequest, PanMode, PreviewPicture, ProfileRow, PublishedCall, PublishedOffer, PublishedOpenings, PublishedValue,
+    PublishedValues, PublishedWatching, PushEndpoint, PushService,
+    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
+    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
+    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, SigningIn,
     StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
 };

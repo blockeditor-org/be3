@@ -496,6 +496,44 @@ impl<H: ServingHost + Default> Forwarded<H> {
     }
 }
 
+impl<H: ServingHost> Forwarded<H> {
+    /// The published calls its editors made since, each with whether its editor is the shell.
+    pub fn take_published_calls(&mut self) -> Vec<(bool, be_sdk_api::ops::Started)> {
+        self.serving.take_published_calls()
+    }
+
+    /// The published interfaces' watches its editors keep open.
+    pub fn published_opens(&self) -> Vec<be_sdk_api::ops::MethodId> {
+        self.serving.published_opens()
+    }
+}
+
+/// What the editors of the apps `served` called and watch on the published interfaces, which
+/// their host relays (`watches::relay_calls`, `relay_watching`): each call with its app and
+/// whether its editor is the shell, admitted already as the app's wire and its editor's
+/// standing allow (`Wire`, `Watched::call`); and the watches open, each once.
+pub fn gather_published<'a, H: ServingHost + Default + 'a>(
+    served: impl IntoIterator<Item = (&'a u64, &'a mut Forwarded<H>)>,
+) -> (Vec<(String, bool, be_sdk_api::ops::Started)>, Vec<be_sdk_api::ops::MethodId>) {
+    let mut served: Vec<_> = served.into_iter().collect();
+    served.sort_unstable_by_key(|(instance, _)| **instance);
+    let mut calls = Vec::new();
+    let mut opens = Vec::new();
+    for (_, forwarded) in served {
+        let app = forwarded.app_id().to_owned();
+        calls.extend(
+            forwarded
+                .take_published_calls()
+                .into_iter()
+                .map(|(shell, started)| (app.clone(), shell, started)),
+        );
+        opens.extend(forwarded.published_opens());
+    }
+    opens.sort_unstable();
+    opens.dedup();
+    (calls, opens)
+}
+
 impl<H: ServingHost + Default> Forwarded<H> {
     /// Fails a web view an editor opens, as be-host does, and answers what an editor tells the
     /// shell around it, and refuses what else it asks: the root's

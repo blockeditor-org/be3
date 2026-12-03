@@ -69,6 +69,8 @@ pub struct StackEditors {
     artifacts: crate::artifacts::Artifacts<crate::instance_host::InstanceArtifact>,
     /// What its editors said they watch since the artifacts last heard (`artifact-watch`).
     watches: Vec<(crate::artifacts::Watcher, Vec<Uuid>)>,
+    /// The published interfaces' watches its editors keep open, as last gathered.
+    published_opens: Vec<be_sdk_api::ops::MethodId>,
 }
 
 impl StackEditors {
@@ -466,6 +468,42 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn headless_failed(&mut self, key: u64, why: String) {
         eprintln!("be-host-stack: the host component {key} failed: {why}");
         self.headless.failed(key);
+    }
+
+    fn publish(&mut self, values: be_wasm_stack_api::PublishedValues) {
+        crate::published::take_relayed(values);
+    }
+
+    fn take_published_calls(&mut self) -> Vec<be_wasm_stack_api::PublishedCall> {
+        let (calls, opens) = crate::forwarded::gather_published(self.served.iter_mut());
+        // What the stack itself watches through them (an account's storage) it reads here, as
+        // be-host reads its own editors'.
+        be_host_base::watches::relay_watching(
+            be_host_base::watches::Relayed::Forwarded,
+            opens.iter().copied(),
+            [],
+        );
+        self.published_opens = opens;
+        calls
+            .into_iter()
+            .map(|(app, shell, started)| be_wasm_stack_api::PublishedCall {
+                app,
+                shell,
+                method: started.method,
+                args: started.args().to_vec(),
+            })
+            .collect()
+    }
+
+    fn published_watching(&self) -> be_wasm_stack_api::PublishedWatching {
+        be_wasm_stack_api::PublishedWatching {
+            generation: 0,
+            opens: self.published_opens.clone(),
+            openings: be_host_base::watches::all_openings()
+                .into_iter()
+                .map(|(open, count)| be_wasm_stack_api::PublishedOpenings { open, count })
+                .collect(),
+        }
     }
 
     fn kept_hosting(&self) -> Vec<be_wasm_stack_api::HostedBlock> {

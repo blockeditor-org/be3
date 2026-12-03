@@ -17,6 +17,7 @@ be-block-input = { path = "../be-block-input" }
 be-block-keys = { path = "../be-block-keys" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-host-base = { path = "../be-host-base" }
+be-host-blocks = { path = "../be-host-blocks" }
 be-host-stack = { path = "../be-host-stack" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-wasm-password = { path = "../be-wasm-password" }

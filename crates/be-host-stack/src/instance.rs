@@ -12,10 +12,10 @@ use std::{cell::RefCell, rc::Rc};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor, HeadlessEditors,
-    HeldLayers, HostedBlock, Lifecycle, Notice, OpenableBlock, OpenedEditor, PushEndpoint,
-    PushService, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
-    SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
-    StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
+    HeldLayers, HostedBlock, Lifecycle, Notice, PublishedCall, PublishedValues, PublishedWatching, OpenableBlock, OpenedEditor, PushEndpoint, PushService,
+    RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
+    ShownChild, ShownNotices, ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead,
+    ViewSize, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -75,6 +75,15 @@ pub trait Editors {
     ) -> Result<OpenedEditor, String>;
     /// Takes in that the headless editor `key` failed, for `why` (`headless-failed`).
     fn headless_failed(&mut self, key: u64, why: String);
+    /// Takes what the host offers and published on the published interfaces (`publish`),
+    /// which its editors hear as an app's editors do.
+    fn publish(&mut self, values: PublishedValues);
+    /// The calls its editors made on published interfaces since this was last called, oldest
+    /// first, which the root hands its host (`published-calls`).
+    fn take_published_calls(&mut self) -> Vec<PublishedCall>;
+    /// The published interfaces' watches its editors keep open (`published-watching`), its
+    /// generation for the instance to count.
+    fn published_watching(&self) -> PublishedWatching;
     /// The blocks this device keeps hosting with no editor open (`core-view.hosting`).
     fn kept_hosting(&self) -> Vec<HostedBlock>;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
@@ -183,6 +192,13 @@ struct Served {
     block_types: Watch<BlockCatalog>,
     /// The editors it wants the root to run with no view (`headless`).
     headless: Watch<HeadlessEditors>,
+    /// The calls its editors made on published interfaces that no `published-calls` call
+    /// took yet.
+    published_calls: RefCell<Vec<PublishedCall>>,
+    /// The `published-calls` calls waiting for some.
+    calling: RefCell<Vec<oneshot::Sender<Vec<PublishedCall>>>>,
+    /// The published interfaces' watches its editors keep open (`published-watching`).
+    published_watching: Watch<PublishedWatching>,
     /// What the stack shows the person (`core`).
     core: Watch<CoreView>,
     /// The stack's notices (`notices`), be-host-base's in this guest.
@@ -228,6 +244,16 @@ trait Generations: Clone + PartialEq + 'static {
 }
 
 impl Generations for SavingState {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for PublishedWatching {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -358,6 +384,9 @@ impl Stack {
             saving: Watch::default(),
             block_types: Watch::default(),
             headless: Watch::default(),
+            published_calls: RefCell::new(Vec::new()),
+            calling: RefCell::new(Vec::new()),
+            published_watching: Watch::default(),
             core: Watch::default(),
             notices: Watch::default(),
             notices_seen: std::cell::Cell::new(None),
@@ -450,7 +479,18 @@ impl Stack {
             generation: 0,
             editors: self.0.editors.borrow().headless(),
         });
+        self.0
+            .published_calls
+            .borrow_mut()
+            .extend(self.0.editors.borrow_mut().take_published_calls());
+        let called = self.call_published();
+        let watching = self
+            .0
+            .published_watching
+            .count(self.0.editors.borrow().published_watching());
         saved
+            || called
+            || watching
             || typed
             || shown
             || noticed
@@ -553,6 +593,23 @@ impl Stack {
         }
         let mut answered = false;
         for waiting in std::mem::take(&mut *self.0.paging.borrow_mut()) {
+            match waiting.send(std::mem::take(&mut *held)) {
+                Ok(()) => answered = true,
+                Err(unanswered) => *held = unanswered,
+            }
+        }
+        answered
+    }
+
+    /// Answers the `published-calls` calls waiting with the calls its editors made. Whether it
+    /// answered any.
+    fn call_published(&self) -> bool {
+        let mut held = self.0.published_calls.borrow_mut();
+        if held.is_empty() {
+            return false;
+        }
+        let mut answered = false;
+        for waiting in std::mem::take(&mut *self.0.calling.borrow_mut()) {
             match waiting.send(std::mem::take(&mut *held)) {
                 Ok(()) => answered = true,
                 Err(unanswered) => *held = unanswered,
@@ -932,6 +989,30 @@ impl stack::Guest for Stack {
                 block: block.into_bytes(),
             })
         })
+    }
+
+    fn publish(&self, values: PublishedValues) -> LocalFuture<()> {
+        self.0.editors.borrow_mut().publish(values);
+        Box::pin(async {})
+    }
+
+    fn published_calls(&self) -> LocalFuture<Vec<PublishedCall>> {
+        let held = std::mem::take(&mut *self.0.published_calls.borrow_mut());
+        if !held.is_empty() {
+            return Box::pin(async move { held });
+        }
+        let (answer, answered) = oneshot::channel();
+        self.0.calling.borrow_mut().push(answer);
+        let served = Rc::clone(&self.0);
+        Box::pin(async move {
+            let calls = answered.await;
+            drop(served);
+            calls.unwrap_or_default()
+        })
+    }
+
+    fn published_watching(&self, seen: u64) -> LocalFuture<PublishedWatching> {
+        self.0.published_watching.get(seen, Rc::clone(&self.0))
     }
 
     fn sign_in_pages(&self) -> LocalFuture<Vec<String>> {

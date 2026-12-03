@@ -3,10 +3,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use be_sdk_api::{
-    ContactsWatch, EditorInstanceId, PickableWindowsWatch, ScreenInputWatch, Watched as _,
-    WindowsWatch,
+    ContactsWatch, EditorInstanceId, LinkBaseWatch, MutesWatch, PickableWindowsWatch, RoleWatch,
+    ScreenInputWatch, StorageUsageWatch, Watched as Watch, WindowsWatch,
     ops::{MethodId, Started},
 };
+use be_sdk_manifest::AppManifest;
 use be_sdk_app_host::published::interface_of;
 use be_sdk_manifest::extension_of;
 
@@ -20,21 +21,134 @@ const PROGRAM_WINDOWS: [&str; 2] = ["windows", "programs"];
 
 static DESKTOP: AtomicBool = AtomicBool::new(false);
 
+/// What the host the block stack's instance serves editors for offers (`serve_offer`), which
+/// the instance offers its editors in place of its own platform's.
+static SERVED_OFFER: std::sync::Mutex<Option<(Platform, bool)>> = std::sync::Mutex::new(None);
+
 pub fn run_as_desktop() {
     DESKTOP.store(true, Ordering::Relaxed);
 }
 
 /// Whether this host offers a be3:desktop interface (`Wire::offering`): which it offers depends
-/// on the platform and on whether it runs as a desktop.
+/// on the platform and on whether it runs as a desktop, or, in the block stack's instance, on
+/// those of the host it serves editors for (`serve_offer`).
 pub fn offered(interface: &str) -> bool {
     if extension_of(interface) != Some("be3:desktop") {
         return false;
     }
-    offers(
-        interface,
-        Platform::current(),
-        DESKTOP.load(Ordering::Relaxed),
-    )
+    let (platform, desktop) = served_offer();
+    offers(interface, platform, desktop)
+}
+
+/// The platform and desktop whose interfaces are offered here.
+fn served_offer() -> (Platform, bool) {
+    SERVED_OFFER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .unwrap_or((Platform::current(), DESKTOP.load(Ordering::Relaxed)))
+}
+
+/// What this host offers on the published interfaces, as it tells the block stack's instance
+/// (`be3:root`'s `published`).
+pub fn offer() -> be_wasm_stack_api::PublishedOffer {
+    let (platform, desktop) = served_offer();
+    be_wasm_stack_api::PublishedOffer {
+        platform: match platform {
+            Platform::Linux => be_wasm_stack_api::HostPlatform::Linux,
+            Platform::Windows => be_wasm_stack_api::HostPlatform::Windows,
+            Platform::Other => be_wasm_stack_api::HostPlatform::Other,
+        },
+        desktop,
+    }
+}
+
+/// Offers the block stack's instance's editors what the host it serves them for offers
+/// (`be3:stack`'s `publish`), so an editor is refused there what it would be refused on the
+/// host.
+pub fn serve_offer(offer: be_wasm_stack_api::PublishedOffer) {
+    let platform = match offer.platform {
+        be_wasm_stack_api::HostPlatform::Linux => Platform::Linux,
+        be_wasm_stack_api::HostPlatform::Windows => Platform::Windows,
+        be_wasm_stack_api::HostPlatform::Other => Platform::Other,
+    };
+    *SERVED_OFFER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((platform, offer.desktop));
+}
+
+/// Offers this host's own platform's interfaces again, as before `serve_offer`.
+#[cfg(test)]
+fn forget_served_offer() {
+    *SERVED_OFFER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+}
+
+/// The watches the block stack publishes itself, from the state of the account and organization
+/// open (be-host-core's): wherever the stack runs, it publishes them there, so a host that
+/// relays its published values to the stack's instance (`relayed_values`) leaves them out, and
+/// its own stack's do not reach the instance's editors in place of the instance's.
+pub const STACK_OWNED: [MethodId; 5] = [
+    ContactsWatch::OPEN,
+    RoleWatch::OPEN,
+    LinkBaseWatch::OPEN,
+    StorageUsageWatch::OPEN,
+    MutesWatch::OPEN,
+];
+
+/// Publishes a watch the block stack publishes itself, which must be one of `STACK_OWNED`: the
+/// one way the stack publishes, so none is left out of that list.
+pub fn publish_stack<W: Watch>(value: &W::Value) {
+    debug_assert!(
+        STACK_OWNED.contains(&W::OPEN),
+        "{} is published by the stack, so it belongs in STACK_OWNED",
+        W::INTERFACE
+    );
+    be_host_base::watches::publish::<W>(value);
+}
+
+/// What this host offers and published, as it hands it to the block stack's instance
+/// (`be3:root`'s `published`): every value but the stack's own (`STACK_OWNED`), in method order.
+pub fn relayed_values() -> (be_wasm_stack_api::PublishedOffer, Vec<be_wasm_stack_api::PublishedValue>) {
+    let mut values: Vec<_> = be_host_base::watches::published()
+        .into_iter()
+        .filter(|(open, _)| !STACK_OWNED.contains(open))
+        .map(|(open, value)| be_wasm_stack_api::PublishedValue {
+            open,
+            value: value.to_vec(),
+        })
+        .collect();
+    values.sort_by_key(|value| value.open);
+    (offer(), values)
+}
+
+/// Takes in what the host the block stack's instance serves editors for offers and published
+/// (`be3:stack`'s `publish`): offered here from now on, and published here as there, but the
+/// stack's own watches (`STACK_OWNED`), which the instance publishes itself.
+pub fn take_relayed(values: be_wasm_stack_api::PublishedValues) {
+    serve_offer(values.offer);
+    for value in values.values {
+        if !STACK_OWNED.contains(&value.open) {
+            be_host_base::watches::publish_encoded(value.open, value.value);
+        }
+    }
+}
+
+/// Whether an editor of `app` may make the published call `started` on this host, the session's
+/// shell or not, as a local editor of it may: the app's manifest grants the interface's
+/// extension (`Wire`'s refusal), the host offers the interface (`offered`), and only the shell
+/// makes the shell's calls (`Watched::call`). A call relayed from the block stack's instance
+/// passes here before the host takes it (`be3:root`'s `call-published`).
+pub fn admits(app: &AppManifest, shell: bool, started: &Started) -> bool {
+    let Some(interface) = interface_of(started) else {
+        return false;
+    };
+    let Some(extension) = extension_of(interface) else {
+        return false;
+    };
+    app.extensions.iter().any(|granted| granted == extension)
+        && offered(interface)
+        && (shell || !shell_only_call(started))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,6 +243,19 @@ impl Watched {
         for reported in self.reported.values_mut() {
             *reported = None;
         }
+    }
+
+    /// The watches open, those only the shell hears left out unless it is the shell.
+    pub fn opens(&self, shell: bool) -> impl Iterator<Item = MethodId> + '_ {
+        self.reported
+            .keys()
+            .copied()
+            .filter(move |open| shell || !shell_only(*open))
+    }
+
+    /// Every call made, oldest first, handed on as they are.
+    pub fn drain_calls(&mut self) -> Vec<Started> {
+        std::mem::take(&mut self.calls)
     }
 
     pub fn take_calls(&mut self, accept: &mut dyn FnMut(&Started) -> bool) {
