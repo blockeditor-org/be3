@@ -61,6 +61,10 @@ pub trait Editors {
     /// The blocks quick open offers for `text` (`find-blocks`), or none until the search index
     /// answered it, which is wanted until then and is asked again for each step.
     fn find_blocks(&mut self, text: &str) -> Option<Vec<OpenableBlock>>;
+    /// Opens `block` as the editor `from` (the root's instance and the editor) asked to, or as
+    /// the session's editor would for none: the nearest editor placing it that shows blocks
+    /// shows it, the session's editor being the one showing `showing`.
+    fn open_block(&mut self, from: Option<(u64, u64)>, block: OpenableBlock, showing: Option<Uuid>);
 }
 
 /// The block stack as the person deals with it: its accounts, organizations, keys and what
@@ -587,6 +591,20 @@ impl stack::Guest for Stack {
             drop(served);
             secret.ok().flatten()
         })
+    }
+
+    fn open_block(
+        &self,
+        opener: Option<be_wasm_stack_api::OpenedIn>,
+        block: OpenableBlock,
+    ) -> LocalFuture<()> {
+        let showing = self
+            .with_core(|core| core.view().showing)
+            .flatten()
+            .map(Uuid::from_bytes);
+        let from = opener.map(|opener| (opener.instance, opener.editor));
+        self.0.editors.borrow_mut().open_block(from, block, showing);
+        Box::pin(async {})
     }
 
     fn find_blocks(&self, text: String) -> LocalFuture<Vec<OpenableBlock>> {

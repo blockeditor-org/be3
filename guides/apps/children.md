@@ -137,7 +137,9 @@ dock, as under be-host.
 A block a root's editor opens (`open-block`) goes to the editor that handles
 show requests, as under be-host: the nearest of the asking editor and those
 placing it, which the root names in `host.show-children`, whose manifest
-accepts them, else the editor showing the session's block. The root tells
+accepts them, else the editor showing the session's block. A root that reaches
+the stack through its instance asks it (`be3:stack`'s `open-block`), which routes
+it alike among the editors it opened (be-host-blocks' `placing::handler`). The root tells
 every app it embeds the catalog, which names block types and draws their
 icons: the stack's (`block-types`, through its host or its instance; the apps
 staged, their block types, templates and editors) with the editors of the

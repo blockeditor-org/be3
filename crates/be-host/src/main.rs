@@ -20,7 +20,6 @@ mod login_session;
 mod memory;
 #[cfg(any(target_arch = "wasm32", target_os = "android"))]
 mod pressed_notifications;
-mod reveals;
 #[cfg(not(target_os = "android"))]
 mod root;
 mod shell_route;
@@ -696,7 +695,7 @@ struct HostCore {
     programs: be_host_desktop::programs::Programs,
     pending_destructive_action: Option<PendingDestructiveAction>,
     /// Blocks opened at a place, which their editors are told once open (`reveal_opened`).
-    reveals: reveals::Reveals,
+    reveals: be_host_blocks::reveals::Reveals,
     allow_close: bool,
     data_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
@@ -1049,7 +1048,7 @@ impl HostCore {
             discarding_unsent: None,
             programs: be_host_desktop::programs::Programs::default(),
             pending_destructive_action: None,
-            reveals: reveals::Reveals::default(),
+            reveals: be_host_blocks::reveals::Reveals::default(),
             allow_close: false,
             data_dir: PathBuf::new(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -2475,9 +2474,11 @@ impl HostCore {
         let editors = self.editors.clone();
         self.reveals.deliver(host::now(), |block, at| {
             editors.with(|open| match open.get(&block) {
-                Some(editor) if editor.reveal(at.clone()) => reveals::Delivery::Told,
-                Some(_) => reveals::Delivery::Opening,
-                None => reveals::Delivery::NoEditor,
+                Some(editor) if editor.reveal(at.clone()) => {
+                    be_host_blocks::reveals::Delivery::Told
+                }
+                Some(_) => be_host_blocks::reveals::Delivery::Opening,
+                None => be_host_blocks::reveals::Delivery::NoEditor,
             })
         });
     }

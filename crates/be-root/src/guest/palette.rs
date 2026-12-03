@@ -456,7 +456,7 @@ impl Root {
         }
         // The block chosen opens as the editor that asked for quick open asked to.
         if let Some(Run::Open(block)) = run {
-            let opened = host::open_block(from, block);
+            let opened = be_sdk_root::stack::reach().open_block(from, block);
             be_wasm_ops::guest::spawn(async move {
                 // A host that stopped answering stops the root too.
                 let _ = opened.await;

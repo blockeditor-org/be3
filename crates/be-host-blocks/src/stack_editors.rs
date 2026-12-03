@@ -33,6 +33,13 @@ pub struct StackEditors {
     last_editor: u64,
     /// What the editors answered the frames the root forwarded, for the next step to hand on.
     relayed: Vec<RelayedFrames>,
+    /// The editor placing each editor it opened that a placer shows (`show_children`), by the
+    /// root's instance and the editor.
+    placers: HashMap<(u64, u64), (u64, u64)>,
+    /// The editors it opened whose manifests accept show requests (`open_block`).
+    accepting: Vec<(u64, u64)>,
+    /// Places blocks were opened at (a search hit's), until the editor showing them is open.
+    reveals: crate::reveals::Reveals,
     /// What quick open was asked to find since the last step (`find_blocks`) that the search
     /// index has not answered yet, which the step wants searched.
     searching: Vec<String>,
@@ -64,6 +71,44 @@ impl StackEditors {
     }
 }
 
+impl StackEditors {
+    /// Lets go of what it kept of the editors `gone` names, which closed.
+    fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
+        self.placers
+            .retain(|child, placer| !gone(child) && !gone(placer));
+        self.accepting.retain(|key| !gone(key));
+    }
+
+    /// Tells each block opened at a place (a search hit's) that place (`editor-event.reveal`)
+    /// once an editor it opened shows it, as be-host tells its own.
+    fn reveal_opened(&mut self) {
+        if self.reveals.is_empty() {
+            return;
+        }
+        let mut reveals = std::mem::take(&mut self.reveals);
+        reveals.deliver(be_host_base::host::now(), |block, at| {
+            let showing: Vec<(u64, u64)> = self
+                .opened
+                .iter()
+                .filter(|(_, opened)| **opened == block)
+                .map(|(key, _)| *key)
+                .collect();
+            let mut delivery = crate::reveals::Delivery::NoEditor;
+            for (instance, editor) in showing {
+                let Some(forwarded) = self.served.get_mut(&instance) else {
+                    continue;
+                };
+                if forwarded.reveal(EditorInstanceId(editor), at.clone()) {
+                    return crate::reveals::Delivery::Told;
+                }
+                delivery = crate::reveals::Delivery::Opening;
+            }
+            delivery
+        });
+        self.reveals = reveals;
+    }
+}
+
 impl be_host_stack::instance::Editors for StackEditors {
     fn editor_of(&mut self, shown: &Shown) -> Option<Result<EditorApp, String>> {
         let chosen = self.chosen(shown)?;
@@ -85,6 +130,12 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.last_editor += 1;
         let opened = EditorInstanceId(self.last_editor);
         self.opened.insert((instance, opened.0), block.id);
+        if app
+            .editor(editor.into_bytes())
+            .is_some_and(|editor| editor.accepts(be_sdk_manifest::ShellRequest::ShowBlock))
+        {
+            self.accepting.push((instance, opened.0));
+        }
         let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
         let frames = self
             .served
@@ -127,7 +178,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         if let Some(forwarded) = self.served.get_mut(&instance) {
             forwarded.close(EditorInstanceId(editor));
         }
-        self.opened.remove(&(instance, editor));
+        if let Some(block) = self.opened.remove(&(instance, editor)) {
+            self.reveals.closed(block);
+        }
+        self.forget(|key| *key == (instance, editor));
     }
 
     fn let_go(&mut self, instance: u64) {
@@ -135,6 +189,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             forwarded.close_all();
         }
         self.opened.retain(|(of, _), _| *of != instance);
+        self.forget(|(of, _)| *of == instance);
     }
 
     fn forward(&mut self, instance: u64, frames: Vec<Vec<u8>>) {
@@ -153,9 +208,60 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
     }
 
-    fn show_children(&mut self, _: u64, _: u64, _: u64, _: Vec<ShownChild>) {
-        // The statuses of the children an editor places are be-host's to word (`child_status`)
-        // until the stack words them.
+    fn show_children(&mut self, instance: u64, editor: u64, _: u64, children: Vec<ShownChild>) {
+        // Which editor places which, as an editor's show request goes to the nearest placing it
+        // that shows blocks (`open_block`). The statuses of the children are be-host's to word
+        // (`child_status`) until the stack words them.
+        let placer = (instance, editor);
+        self.placers.retain(|_, held| *held != placer);
+        for child in children {
+            if let Some(opened) = child.shown_in {
+                self.placers
+                    .insert((opened.instance, opened.editor), placer);
+            }
+        }
+    }
+
+    fn open_block(
+        &mut self,
+        from: Option<(u64, u64)>,
+        block: be_wasm_stack_api::OpenableBlock,
+        showing: Option<Uuid>,
+    ) {
+        // The session's editor: the one showing the session's block that nothing places.
+        let shell = self
+            .opened
+            .iter()
+            .find(|(key, block)| Some(**block) == showing && !self.placers.contains_key(key))
+            .map(|(key, _)| *key);
+        let accepting = &self.accepting;
+        let placers = &self.placers;
+        let Some((instance, editor)) = crate::placing::handler(
+            from,
+            shell,
+            |key| accepting.contains(key),
+            |key| placers.get(key).copied(),
+        ) else {
+            return;
+        };
+        let id = Uuid::from_bytes(block.block);
+        // A root that encodes what no host can read opens the block where it opens.
+        let at = be_sdk_api::ops::decode::<be_sdk_api::SearchLocation>(&block.at);
+        // Where it is opened at (a search hit), which its editor is told once it opens.
+        self.reveals
+            .opened(id, at.clone(), be_host_base::host::now());
+        if let Some(forwarded) = self.served.get_mut(&instance) {
+            forwarded.show_block(
+                EditorInstanceId(editor),
+                be_sdk_api::blocks::OpenRequest {
+                    block_id: block.block,
+                    block_type: block.block_type,
+                    via: None,
+                    editor: None,
+                    at,
+                },
+            );
+        }
     }
 
     fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>) {
@@ -258,6 +364,7 @@ impl be_host_stack::instance::Editors for StackEditors {
     }
 
     fn step(&mut self) -> Vec<RelayedFrames> {
+        self.reveal_opened();
         // What quick open waits on the search index for, asked again each step until answered.
         let searching: Vec<be_host_stack::SearchAsk> = std::mem::take(&mut self.searching)
             .iter()
