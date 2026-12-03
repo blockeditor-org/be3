@@ -2222,12 +2222,15 @@ where
             Job::Input(Input::Content { id }) | Job::Input(Input::Seal { id, .. }) => {
                 self.reply(id, Answer::Unknown);
             }
-            // An edit toward a state edited by hand is answered as every one is, refused.
+            // An edit toward a state edited by hand is answered as every one is, refused, by a
+            // replica that cannot read its content. One that waits to open again (`not_yet`), or
+            // has let go, answers nothing: the host gives the edit again to the replica it opens
+            // next, which answers it.
             Job::Input(Input::Message {
                 from: Endpoint::Editor(editor),
                 bytes,
                 ..
-            }) => {
+            }) if self.unreadable.is_some() && !self.released => {
                 if let Some(FromEditor::EditToward { id, .. }) = FromEditor::decode(&bytes) {
                     let result = Err("the content cannot be read".to_owned());
                     self.tell_editor(editor, &ToEditor::EditedToward { id, result });
