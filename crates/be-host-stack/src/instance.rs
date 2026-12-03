@@ -525,13 +525,13 @@ impl Stack {
         })
     }
 
-    /// The core, opened the first time a call needs it, or why it could not be (`unread`,
-    /// which `core` shows).
     /// The session's block, once the core lists it.
     fn showing(&self) -> Option<Uuid> {
         self.with_core(|core| core.showing()).flatten()
     }
 
+    /// The core, opened the first time a call needs it, or why it could not be (`unread`,
+    /// which `core` shows).
     fn with_core<R>(&self, with: impl FnOnce(&mut dyn Core) -> R) -> Option<R> {
         let mut core = self.0.core_state.borrow_mut();
         if core.is_none() {

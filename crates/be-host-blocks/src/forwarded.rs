@@ -43,6 +43,11 @@ impl<H: ServingHost + Default> Forwarded<H> {
     /// Serves the app `app` with its manifest's grants: its extensions, its network, its block
     /// agents and sharing.
     pub fn new(app: &AppManifest) -> Self {
+        Self::with_host(app, H::default())
+    }
+
+    /// Serves the app `app` as `new` does, reaching the host that runs it through `outside`.
+    pub fn with_host(app: &AppManifest, outside: H) -> Self {
         let mut serving = Serving::default();
         serving.network = app.network.clone();
         serving.block_agents = app.block_agents;
@@ -55,7 +60,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
                 .offering(crate::published::offered)
                 .relayed(),
             serving,
-            outside: H::default(),
+            outside,
             shell: None,
             published: None,
         }
