@@ -20,10 +20,7 @@ use be_lib_ui_types::input::{
     TouchPhase, TouchpadGesture,
 };
 
-/// How far, in points, the pointer may move while a wheel or held gesture stays latched to
-/// what it began on: a finger landing on a touchpad jitters the pointer this much, as
-/// `beui_types::WHEEL_LATCH_SLOP` for beui's own latch.
-pub const WHEEL_LATCH_SLOP: f32 = 2.0;
+pub use be_lib_ui_types::input::WHEEL_LATCH_SLOP;
 
 /// What the router asks of the surfaces of one window, however they are found.
 pub trait HitTest {

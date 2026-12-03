@@ -37,17 +37,13 @@ impl WheelLatch {
         let at = StoredCell::new(None);
         let timer = create_timer(move || {
             let_go(held, at);
+            forget(held);
             None
         });
         let latch = Self { held, at, timer };
         on_cleanup(move || {
             latch.timer.stop();
-            HELD.with(|held| {
-                let mut held = held.borrow_mut();
-                if held.as_ref() == Some(&latch) {
-                    *held = None;
-                }
-            });
+            forget(latch.held);
         });
         latch
     }
@@ -61,8 +57,10 @@ impl WheelLatch {
         self.held.get_untracked()
     }
 
-    /// It took a wheel at `pos`: the gesture is latched to it, and to no other.
-    pub(crate) fn latch(&self, pos: Pos2) {
+    /// It took a wheel at `pos`: the gesture is latched to it, and to no other. While fingers
+    /// rest on a touchpad (`held`) it stays latched, so their lift comes to it; from any other
+    /// wheel it lets go once none comes for `WHEEL_LATCH_TIMEOUT`.
+    pub(crate) fn latch(&self, pos: Pos2, held: bool) {
         let before = HELD.with(|held| held.borrow_mut().replace(*self));
         if let Some(before) = before.filter(|before| before != self) {
             before.let_go();
@@ -71,7 +69,10 @@ impl WheelLatch {
             self.held.set(true);
         }
         self.at.set(Some(pos));
-        self.timer.restart(WHEEL_LATCH_TIMEOUT);
+        match held {
+            true => self.timer.stop(),
+            false => self.timer.restart(WHEEL_LATCH_TIMEOUT),
+        }
     }
 
     /// The pointer moved to `pos` over the scroll: past the slop, the gesture is over.
@@ -88,13 +89,18 @@ impl WheelLatch {
     pub(crate) fn let_go(&self) {
         self.timer.stop();
         let_go(self.held, self.at);
-        HELD.with(|held| {
-            let mut held = held.borrow_mut();
-            if held.as_ref() == Some(self) {
-                *held = None;
-            }
-        });
+        forget(self.held);
     }
+}
+
+/// The latch whose `held` this is holds no longer.
+fn forget(latch: Signal<bool>) {
+    HELD.with(|held| {
+        let mut held = held.borrow_mut();
+        if held.as_ref().is_some_and(|held| held.held == latch) {
+            *held = None;
+        }
+    });
 }
 
 fn let_go(held: Signal<bool>, at: StoredCell<Option<Pos2>>) {

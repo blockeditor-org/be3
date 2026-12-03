@@ -1,3 +1,8 @@
+/// How far, in points, the pointer may move while a wheel gesture stays latched to what it
+/// began on: a finger landing on a touchpad jitters the pointer this much. beui's latch
+/// (`beui_types::WHEEL_LATCH_SLOP`) and the input router's both use it.
+pub const WHEEL_LATCH_SLOP: f32 = 2.0;
+
 pub use crate::types::{
     BackEdge, BackGesture, CursorIcon, ImeEvent, ImeText, Input, Keyboard, Keystroke, Pen,
     PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,

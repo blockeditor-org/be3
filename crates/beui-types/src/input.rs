@@ -21,9 +21,7 @@ pub const LONG_PRESS_DELAY: Duration = Duration::from_millis(500);
 /// How long after its last wheel a wheel gesture stays latched to the scroll that took it
 /// (decisions/beui_wheel_latch_is_unstyled_scrolls.md).
 pub const WHEEL_LATCH_TIMEOUT: Duration = Duration::from_millis(500);
-/// How far, in points, the pointer may move while a wheel gesture stays latched: a finger landing
-/// on a touchpad jitters the pointer this much.
-pub const WHEEL_LATCH_SLOP: f32 = 2.0;
+pub use be_lib_ui_types::input::WHEEL_LATCH_SLOP;
 pub const TOUCH_VELOCITY_WINDOW: f32 = 0.12;
 pub const MAX_TOUCH_VELOCITY: f32 = 4_000.0;
 

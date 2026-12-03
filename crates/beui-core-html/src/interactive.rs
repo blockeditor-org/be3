@@ -1557,7 +1557,11 @@ mod web {
                 "wheel",
                 capture,
                 Box::new(move |event| {
-                    if capture && !held.switches.takes_wheel.get() {
+                    // At its own element both listeners hear it: the bubbling one offers it.
+                    if capture
+                        && (!held.switches.takes_wheel.get()
+                            || event.event_phase() == web_sys::Event::AT_TARGET)
+                    {
                         return;
                     }
                     let (Some(event), Some(element)) =
