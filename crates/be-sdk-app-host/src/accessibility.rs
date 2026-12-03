@@ -7,7 +7,9 @@
 
 use be_lib_geometry::{Rect, Vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::accesskit::{Affine, Node, NodeId, Rect as AccessRect, Role, TreeUpdate};
+use be_sdk_api::accesskit::{
+    Action, Affine, Node, NodeId, Rect as AccessRect, Role, TreeUpdate,
+};
 
 /// A host id is `document << DOCUMENT_SHIFT | local`: each grafted screen numbers its nodes in a
 /// document of its own, which the host gives it (`Graft::new`) from the same space as its own
@@ -60,11 +62,62 @@ pub struct Graft {
     next: u64,
     changed: HashSet<NodeId>,
     restructured: bool,
-    /// Each node's place in the tree as sent, while its shape holds: its index in preorder and
-    /// the last index under it (`order`), by which a text selection's ends are known to be its
-    /// own runs and a line link to point onwards.
-    order: Option<HashMap<NodeId, (u32, u32)>>,
+    /// The tree's order and its runs, while its shape holds (`order`).
+    order: Option<Order>,
     placed: Option<(Option<String>, Rect, Vec2, f32)>,
+}
+
+/// The tree as sent, worked out once a shape (`Graft::order`): each node's index in preorder and
+/// the last index under it, by which a text selection's ends are known to be its own runs and a
+/// line link to point onwards; which nodes are sent as text runs; and how many of those come
+/// before each index, by which the runs under a node are counted.
+#[derive(Default)]
+struct Order {
+    places: HashMap<NodeId, (u32, u32)>,
+    runs: HashSet<NodeId>,
+    runs_before: Vec<u32>,
+}
+
+impl Order {
+    /// How many nodes sent as runs lie strictly under `id`.
+    fn runs_under(&self, id: NodeId) -> u32 {
+        let Some(&(first, last)) = self.places.get(&id) else {
+            return 0;
+        };
+        self.runs_before[last as usize + 1] - self.runs_before[first as usize + 1]
+    }
+}
+
+/// Whether `node` holds text AccessKit reads as one: a text input, a label, a document, a
+/// terminal, or a node with a selection of its own.
+fn holds_text(node: &Node) -> bool {
+    node.text_selection().is_some()
+        || matches!(
+            node.role(),
+            Role::TextInput
+                | Role::MultilineTextInput
+                | Role::SearchInput
+                | Role::DateInput
+                | Role::DateTimeInput
+                | Role::WeekInput
+                | Role::MonthInput
+                | Role::TimeInput
+                | Role::EmailInput
+                | Role::NumberInput
+                | Role::PasswordInput
+                | Role::PhoneNumberInput
+                | Role::UrlInput
+                | Role::EditableComboBox
+                | Role::SpinButton
+                | Role::Label
+                | Role::Document
+                | Role::Terminal
+        )
+}
+
+/// Whether `node` is a text run with no text.
+fn empty_run(node: &Node) -> bool {
+    node.role() == Role::TextRun && node.value().is_none_or(str::is_empty)
 }
 
 impl Graft {
@@ -135,6 +188,12 @@ impl Graft {
         }
         // Every node the update defines claims its children, one it sends unchanged too: the
         // tree it leaves is the one `check` looked at.
+        let held_parents: HashMap<NodeId, NodeId> = update
+            .nodes
+            .iter()
+            .flat_map(|(_, node)| node.children())
+            .filter_map(|child| Some((*child, *self.parents.get(child)?)))
+            .collect();
         let mut claimed = Vec::new();
         for (id, node) in update.nodes {
             claimed.extend(
@@ -156,16 +215,29 @@ impl Graft {
                         }
                     }
                     // What a node is decides whether another's selection or line link may
-                    // name it (`translate`), so every node is sent again.
-                    self.restructured |= old.role() != node.role();
+                    // name it, and whether a run with no text is sent as one (`translate`),
+                    // so every node is sent again.
+                    self.restructured |= old.role() != node.role()
+                        || empty_run(old) != empty_run(&node)
+                        || old.text_selection().is_some() != node.text_selection().is_some();
                 }
                 None => self.restructured = true,
             }
             self.changed.insert(id);
             self.nodes.insert(id, node);
         }
+        let mut moved = Vec::new();
         for (child, parent) in claimed {
             self.restructured |= self.parents.insert(child, parent) != Some(parent);
+            if held_parents.get(&child).is_some_and(|held| *held != parent) {
+                moved.push(child);
+            }
+        }
+        // A screen reader may hold a range over runs it read (Windows' UI Automation does),
+        // which AccessKit takes back while its ends are still runs, wherever they now are:
+        // moved under another parent, the runs under a node are new nodes to it.
+        for moved in moved {
+            self.renumber_runs_under(moved);
         }
         // What the update defines that no one lists is let go with what it cut off.
         self.detached.extend(
@@ -188,6 +260,26 @@ impl Graft {
             "a graft holds the nodes its root reaches, and those only"
         );
         Ok(())
+    }
+
+    /// Gives every text run at or under `id` a host id it never had.
+    fn renumber_runs_under(&mut self, id: NodeId) {
+        let mut pending = vec![id];
+        while let Some(id) = pending.pop() {
+            let Some(node) = self.nodes.get(&id) else {
+                continue;
+            };
+            if node.role() == Role::TextRun
+                && let Some(local) = self.local.remove(&id)
+            {
+                self.remote.remove(&local);
+            }
+            pending.extend(
+                node.children()
+                    .iter()
+                    .filter(|child| self.parents.get(child) == Some(&id)),
+            );
+        }
     }
 
     /// Whether a node it holds is more than `limit` below its root: one walk, ending at the
@@ -233,42 +325,90 @@ impl Graft {
         reached.len() == self.nodes.len()
     }
 
-    /// Each node's place in the tree as sent (`order`), worked out once a shape: one walk.
-    fn order(&mut self) -> &HashMap<NodeId, (u32, u32)> {
+    /// The tree as sent (`Order`), worked out once a shape: a walk, and for each run with no
+    /// text a walk up to the root, which `MAX_DEPTH` bounds.
+    fn order(&mut self) -> &Order {
         if self.order.is_none() {
-            let mut order =
+            let mut places =
                 HashMap::with_capacity_and_hasher(self.nodes.len(), Default::default());
+            let mut walked = Vec::with_capacity(self.nodes.len());
             if let Some(root) = self.root.filter(|root| self.nodes.contains_key(root)) {
                 let mut next = 0u32;
                 // A node and how many of its children were walked.
                 let mut walking = vec![(root, 0usize)];
-                order.insert(root, (0, 0));
-                while let Some((id, walked)) = walking.last_mut() {
+                places.insert(root, (0, 0));
+                walked.push(root);
+                while let Some((id, done)) = walking.last_mut() {
                     let id = *id;
                     let child = self.nodes[&id]
                         .children()
                         .iter()
-                        .skip(*walked)
+                        .skip(*done)
                         .position(|child| self.parents.get(child) == Some(&id))
-                        .map(|at| *walked + at);
+                        .map(|at| *done + at);
                     match child {
                         Some(at) => {
-                            *walked = at + 1;
+                            *done = at + 1;
                             let child = self.nodes[&id].children()[at];
                             next += 1;
-                            order.insert(child, (next, next));
+                            places.insert(child, (next, next));
+                            walked.push(child);
                             walking.push((child, 0));
                         }
                         None => {
                             walking.pop();
-                            if let Some(place) = order.get_mut(&id) {
+                            if let Some(place) = places.get_mut(&id) {
                                 place.1 = next;
                             }
                         }
                     }
                 }
             }
-            self.order = Some(order);
+            // The app's root is sent as a container, so it is never a run.
+            let is_run = |id: &NodeId| {
+                Some(*id) != self.root && self.nodes[id].role() == Role::TextRun
+            };
+            let counted = |runs: &dyn Fn(&NodeId) -> bool| {
+                let mut before = Vec::with_capacity(walked.len() + 1);
+                let mut count = 0;
+                before.push(0);
+                for id in &walked {
+                    count += u32::from(runs(id));
+                    before.push(count);
+                }
+                before
+            };
+            let all_runs = counted(&is_run);
+            let under = |id: NodeId, before: &[u32]| {
+                let (first, last) = places[&id];
+                before[last as usize + 1] - before[first as usize + 1]
+            };
+            // A run with no text is one only as the one run of every node above it that holds
+            // text: AccessKit steps over runs without a bound, and never past one that is empty.
+            let runs: HashSet<NodeId> = walked
+                .iter()
+                .filter(|id| is_run(id))
+                .filter(|id| {
+                    if !empty_run(&self.nodes[*id]) {
+                        return true;
+                    }
+                    let mut above = self.parents.get(*id).copied();
+                    while let Some(id) = above {
+                        if holds_text(&self.nodes[&id]) && under(id, &all_runs) != 1 {
+                            return false;
+                        }
+                        above = self.parents.get(&id).copied();
+                    }
+                    true
+                })
+                .copied()
+                .collect();
+            let runs_before = counted(&|id| runs.contains(id));
+            self.order = Some(Order {
+                places,
+                runs,
+                runs_before,
+            });
         }
         self.order.as_ref().expect("worked out above")
     }
@@ -508,18 +648,15 @@ impl Graft {
         // them to a line's ends without a bound, and stays in that node's text, as it expects.
         // The root is sent as a container, so it is never a run here.
         let runs_on = |graft: &mut Self, to: Option<NodeId>, forward: bool| {
-            let to = to.filter(|to| {
-                Some(*to) != graft.root
-                    && Some(id) != graft.root
-                    && graft
-                        .nodes
-                        .get(to)
-                        .is_some_and(|run| run.role() == Role::TextRun)
-            })?;
+            let to = to.filter(|_| Some(id) != graft.root)?;
             let holder = *graft.parents.get(&id)?;
             let order = graft.order();
-            let (from, to_at) = (order.get(&id)?.0, order.get(&to)?.0);
-            let &(first, last) = order.get(&holder)?;
+            if !order.runs.contains(&to) {
+                return None;
+            }
+            let places = &order.places;
+            let (from, to_at) = (places.get(&id)?.0, places.get(&to)?.0);
+            let &(first, last) = places.get(&holder)?;
             let onwards = if forward { to_at > from } else { to_at < from };
             (onwards && first < to_at && to_at <= last).then_some(to)
         };
@@ -541,17 +678,11 @@ impl Graft {
         // reading it; one that is not is left out.
         if let Some(mut selection) = node.text_selection().copied() {
             let own = |graft: &mut Self, end: NodeId| {
-                // The root is sent as a container, so it is never a run here.
-                if Some(end) == graft.root
-                    || graft
-                        .nodes
-                        .get(&end)
-                        .is_none_or(|run| run.role() != Role::TextRun)
-                {
+                let order = graft.order();
+                if !order.runs.contains(&end) {
                     return false;
                 }
-                let order = graft.order();
-                match (order.get(&id), order.get(&end)) {
+                match (order.places.get(&id), order.places.get(&end)) {
                     (Some(&(first, last)), Some(&(at, _))) => first < at && at <= last,
                     _ => false,
                 }
@@ -565,6 +696,16 @@ impl Graft {
                 false => node.clear_text_selection(),
             }
         }
+        // A run with no text that is not one (`Order::runs`) is sent as a container.
+        if node.role() == Role::TextRun && !self.order().runs.contains(&id) {
+            node.set_role(Role::GenericContainer);
+        }
+        // Android walks the text of a node that says it takes a selection, reading its first run:
+        // only a node with runs under it says so, and none says it for its children.
+        if node.supports_action(Action::SetTextSelection) && self.order().runs_under(id) == 0 {
+            node.remove_action(Action::SetTextSelection);
+        }
+        node.remove_child_action(Action::SetTextSelection);
         node.clear_tree_id();
         if Some(id) == self.root {
             let local = node.transform().copied().unwrap_or(Affine::IDENTITY);

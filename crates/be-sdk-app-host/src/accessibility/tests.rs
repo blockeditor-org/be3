@@ -6,6 +6,8 @@ use super::*;
 mod a_restarted_app_s_tree_is_forgotten;
 mod an_app_tree_hangs_under_a_pane_where_its_screen_is_drawn;
 mod a_node_sent_unchanged_still_claims_its_children;
+mod a_node_with_no_runs_takes_no_selection;
+mod a_range_over_runs_that_moved_is_let_go;
 mod a_root_that_is_a_text_run_is_never_one_to_another_node;
 mod a_selection_that_no_longer_ends_in_its_runs_is_left_out;
 mod a_tree_too_deep_is_refused_and_selections_are_checked_in_linear_time;
@@ -14,6 +16,7 @@ mod line_links_that_loop_or_name_no_run_are_left_out;
 mod line_links_stay_in_the_node_that_holds_their_run;
 
 mod an_app_tree_update_sends_only_what_changed;
+mod an_empty_run_is_one_only_alone_in_its_text;
 
 fn update(nodes: Vec<(u64, Node)>, root: Option<u64>, focus: u64) -> TreeUpdate {
     TreeUpdate {
