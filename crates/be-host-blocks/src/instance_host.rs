@@ -49,7 +49,7 @@ pub trait RaisedTargets {
 /// edit the block; leaving it is asked of the person, and so is closing an editor that asks
 /// to close itself, by what places it. The rest waits for the slices that move
 /// it (plans/host_as_platform_adapter.md, 5g4d2, 5g4d3, 5g4e and 5g4g): closing the session
-/// or another's editor, artifacts and simulated access, keeping a block hosted, and the transfers of blocks between
+/// or another's editor, artifacts, keeping a block hosted, and the transfers of blocks between
 /// containers.
 pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl RaisedTargets) {
     let app = from.map(|(instance, _)| instance);

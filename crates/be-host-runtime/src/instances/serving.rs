@@ -56,9 +56,6 @@ impl ServingHost for Outside {
                 parent,
                 name,
             }),
-            ServedEvent::SimulateAccess { block, access } => {
-                InstanceEvent::Action(EditorAction::SimulateAccess { id: block, access })
-            }
             ServedEvent::Closed => InstanceEvent::Closed,
             ServedEvent::KeyboardWithdrawn => InstanceEvent::KeyboardAsked(None),
             ServedEvent::Created(created) => InstanceEvent::Created(created),
