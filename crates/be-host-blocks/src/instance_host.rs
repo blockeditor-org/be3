@@ -258,6 +258,7 @@ impl Headless {
             .map(|(key, headless)| be_wasm_stack_api::HeadlessEditor {
                 key: *key,
                 app: headless.app.identity.id.clone(),
+                module: headless.app.entry_point.clone(),
                 role: be_wasm_stack_api::HeadlessRole::Host {
                     block: headless.block.id.into_bytes(),
                     host: headless.host.into_bytes(),

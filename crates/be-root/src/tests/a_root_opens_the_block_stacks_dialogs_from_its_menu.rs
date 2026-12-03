@@ -7,7 +7,8 @@ use super::*;
 use crate::{DIALOG_LAYER, DIALOG_SURFACE, MENU_LAYER, MENU_SURFACE};
 
 /// A company's organization the person administers, with an unsent edit, a block kept
-/// hosting and an escrow key not to be trusted yet.
+/// hosting by the host and one by the stack's instance, and an escrow key not to be trusted
+/// yet.
 fn organization() -> HostView {
     HostView {
         hosting: vec![HostedBlock {
@@ -28,6 +29,11 @@ fn organization() -> HostView {
             }],
             company: true,
             administrator: true,
+            hosting: vec![HostedBlock {
+                block: [8; 16],
+                name: "Loom".to_owned(),
+                now: false,
+            }],
             escrow_warning: Some(
                 "Its fingerprint changed since this device last saw it.".to_owned(),
             ),

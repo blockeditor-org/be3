@@ -3827,7 +3827,7 @@ fn close(editor: &Editor, embedding: &mut Embedding, mut docks: Option<&mut Dock
 }
 
 /// Every one of a list of futures, polled together until each finished.
-struct All(Vec<Pin<Box<dyn Future<Output = ()>>>>);
+pub(crate) struct All(pub(crate) Vec<Pin<Box<dyn Future<Output = ()>>>>);
 
 impl Future for All {
     type Output = ();

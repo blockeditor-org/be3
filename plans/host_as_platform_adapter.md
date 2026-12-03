@@ -3719,6 +3719,13 @@ Each step lands on its own.
            editors open, `Headless`), tells its editors what this device hosts
            (`InstanceHost::hosting`), and keeps hosting what an editor of the block asks to.
            A local account's blocks have no live session, so nothing is hosted for them.
+         - Built, 5g4e3: the root's side. be-sdk-root's `headless` follows the watch through
+           the instance (`hear_through`, from `reach_through`, ending the hearing before),
+           spawns each app with no screens (`Embedded::spawn_app`), has the stack open it
+           there (`Embedded::open_headless`), lets go of those listed no more, and paces them
+           (`headless::frame`), which be-root runs each frame without waiting on it and lists
+           in its Running Apps panel. be-root's menu lists the blocks the instance keeps
+           hosting beside the host's, each stopped where it is kept.
        - 5g4f. What remains of `HostCore`'s stack reads under `--root`, found while building
          the slices above. drive's `synced` and `offline` stay host-side until 5g6.
        - 5g4g. The transfers of blocks between containers an editor asks for (delete, move,
