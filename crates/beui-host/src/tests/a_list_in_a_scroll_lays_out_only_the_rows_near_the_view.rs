@@ -66,7 +66,7 @@ fn a_list_in_a_scroll_lays_out_only_the_rows_near_the_view() {
         .document_mut()
         .set_scroll_offset(scroll.id(), offset + 1.0);
     harness.frame(Vec::new());
-    let work = harness.document().latest_performance().work;
+    let work = harness.document().performance().latest().work;
     assert!(
         work.placed <= 2,
         "scrolling a pixel that brings no row in or out laid out {} nodes",

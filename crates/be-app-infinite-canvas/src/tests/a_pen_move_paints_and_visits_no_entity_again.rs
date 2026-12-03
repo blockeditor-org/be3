@@ -25,7 +25,7 @@ fn pen(editor: &mut BeuiTest<CanvasRoot>, phase: PenPhase, pos: Pos2) -> (usize,
             ..Pen::default()
         },
     }]);
-    let work = editor.document().latest_performance().work;
+    let work = editor.document().performance().latest().work;
     (work.painted_nodes, work.replayed_nodes)
 }
 

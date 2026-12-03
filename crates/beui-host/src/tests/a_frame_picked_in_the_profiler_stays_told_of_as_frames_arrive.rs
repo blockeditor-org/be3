@@ -59,7 +59,7 @@ fn a_frame_picked_in_the_profiler_stays_told_of_as_frames_arrive() {
     let picked = told(&harness);
     measured(&mut harness, 3);
     assert!(
-        harness.document().latest_performance().number > picked,
+        harness.document().performance().latest().number > picked,
         "newer frames arrived"
     );
     assert_eq!(told(&harness), picked, "the picked frame stays told of");
@@ -77,7 +77,7 @@ fn a_frame_picked_in_the_profiler_stays_told_of_as_frames_arrive() {
     let paused = told(&harness);
     measured(&mut harness, 3);
     assert!(
-        harness.document().latest_performance().number > paused,
+        harness.document().performance().latest().number > paused,
         "the document goes on measuring"
     );
     assert_eq!(

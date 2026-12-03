@@ -34,7 +34,7 @@ fn a_measured_row_inside_a_scroll_follows_it_without_laying_its_content_out_agai
         50.0,
         "a measured row hears where its scroll moved it"
     );
-    let latest = &harness.document().latest_performance();
+    let latest = &harness.document().performance().latest();
     assert_eq!(
         latest.layout_passes, 1,
         "following the scroll takes no second layout"

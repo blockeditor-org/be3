@@ -12,5 +12,5 @@ fn the_inspector_shows_document_performance() {
 
     assert!(harness.performance_panel_visible());
     assert!(harness.inspector().entries.is_empty());
-    assert!(harness.document().performance().samples > 0);
+    assert!(harness.document().performance().snapshot().samples > 0);
 }

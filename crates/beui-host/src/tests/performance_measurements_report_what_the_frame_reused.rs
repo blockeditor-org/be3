@@ -8,7 +8,7 @@ fn performance_measurements_report_what_the_frame_reused() {
     let mut harness = Harness::new(panels.document);
     harness.frame(Vec::new());
 
-    let first = harness.document().latest_performance().work;
+    let first = harness.document().performance().latest().work;
     assert!(first.measured > 0, "the first frame has to measure");
     assert_eq!(
         first.reused_measurements, 0,
@@ -22,7 +22,7 @@ fn performance_measurements_report_what_the_frame_reused() {
         .set_frame_color(middle, Color32::from_gray(120));
     harness.frame(Vec::new());
 
-    let after = harness.document().latest_performance().work;
+    let after = harness.document().performance().latest().work;
     assert_eq!(
         (after.measured, after.placed),
         (0, 0),

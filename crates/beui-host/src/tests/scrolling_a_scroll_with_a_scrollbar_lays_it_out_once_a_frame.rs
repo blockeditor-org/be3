@@ -25,7 +25,7 @@ fn scrolling_a_scroll_with_a_scrollbar_lays_it_out_once_a_frame() {
     for _ in 0..3 {
         harness.scroll_at(over, vec2(0.0, -40.0), Modifiers::NONE);
         assert_eq!(
-            harness.document().latest_performance().layout_passes,
+            harness.document().performance().latest().layout_passes,
             1,
             "the scrollbar follows the scroll without a second layout"
         );

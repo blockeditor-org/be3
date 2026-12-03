@@ -50,7 +50,7 @@ fn a_node_on_laid_out_removes_is_gone_before_the_next_layout() {
         "losing the focus with the removed node is laid out before the frame is painted"
     );
     assert_eq!(
-        harness.document().latest_performance().layout_passes,
+        harness.document().performance().latest().layout_passes,
         1,
         "the node is removed as soon as on_laid_out returns, so the one layout it asks for settles the frame"
     );

@@ -46,7 +46,7 @@ fn a_window_sized_to_its_content_lays_out_once_at_that_size() {
     );
     assert_eq!(harness.rect(row.get()).width(), 200.0);
     assert_eq!(
-        harness.document().latest_performance().layout_passes,
+        harness.document().performance().latest().layout_passes,
         1,
         "the new size is worked out before the layout, which runs once at it"
     );

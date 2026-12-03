@@ -219,7 +219,7 @@ mod bench {
                 prepare,
                 present,
                 repaint,
-                perf: self.program().performance(),
+                perf: self.program().performance().snapshot(),
             }
         }
 
