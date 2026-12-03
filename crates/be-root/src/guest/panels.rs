@@ -57,7 +57,8 @@ pub(super) struct RunningApp {
 /// runs once, with how many instances run it.
 fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
     let mut running: Vec<(RunningApp, usize)> = Vec::new();
-    for embedded in embedding.apps() {
+    let headless = be_sdk_root::headless::apps();
+    for embedded in embedding.apps().iter().chain(&headless) {
         let id = embedded.app();
         if let Some((_, instances)) = running.iter_mut().find(|(app, _)| app.id == id) {
             *instances += 1;

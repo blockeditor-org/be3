@@ -67,6 +67,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
         [be_wasm_stack_api::HeadlessEditor {
             key: 5,
             app: "be3.counter".to_owned(),
+            module: "counter.wasm".to_owned(),
             role: be_wasm_stack_api::HeadlessRole::Host {
                 block: block.id.into_bytes(),
                 host: host.into_bytes(),

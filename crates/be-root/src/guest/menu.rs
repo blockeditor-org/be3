@@ -155,7 +155,16 @@ pub(super) fn HostMenu(
         core.with(|view| view.stack.escrow_warning.clone().unwrap_or_default())
     });
     let warned = create_memo(move || !escrow_warning.with(String::is_empty));
-    let hosting = create_memo(move || core.with(|view| view.hosting.clone()));
+    // The blocks kept hosting: the stack's instance's, which it stops (`stop-hosting`), and,
+    // for a root that reaches the stack through its host, the host's.
+    let hosting = create_memo(move || {
+        core.with(|view| {
+            let instance = view.stack.hosting.iter().map(|kept| (kept.clone(), true));
+            // 5g6: remove
+            let host = view.hosting.iter().map(|kept| (kept.clone(), false));
+            instance.chain(host).collect::<Vec<(HostedBlock, bool)>>()
+        })
+    });
     let items = view! {
         <MenuItem
             @test_id={"host.menu.status".to_owned()}
@@ -184,17 +193,23 @@ pub(super) fn HostMenu(
         </Show>
         <ForEach
             value={hosting}
-            key={|kept: &HostedBlock| kept.block}
-        >|kept: ReadSignal<HostedBlock>|
+            key={|kept: &(HostedBlock, bool)| kept.0.block}
+        >|kept: ReadSignal<(HostedBlock, bool)>|
             <MenuItem
-                @test_id={kept.with_untracked(|kept| format!("host.menu.hosting.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(kept.block)))}
-                label={move || kept.with(|kept| format!("Stop hosting {}", kept.name))}
+                @test_id={kept.with_untracked(|(kept, _)| format!("host.menu.hosting.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(kept.block)))}
+                label={move || kept.with(|(kept, _)| format!("Stop hosting {}", kept.name))}
                 glyph=ICON_RADIO_TOWER
-                detail={move || kept.with(|kept| match kept.now {
+                detail={move || kept.with(|(kept, _)| match kept.now {
                     true => "Hosting here now".to_owned(),
                     false => "Kept here, standing by".to_owned(),
                 })}
-                on_click={move || host_command(HostCommand::StopHosting(kept.with_untracked(|kept| kept.block)))}
+                on_click={move || {
+                    let (kept, instance) = kept.with_untracked(Clone::clone);
+                    match instance {
+                        true => command(CoreCommand::StopHosting(kept.block)),
+                        false => host_command(HostCommand::StopHosting(kept.block)),
+                    }
+                }}
             />
         </ForEach>
         <Show value={served}>

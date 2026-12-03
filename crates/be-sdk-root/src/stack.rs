@@ -342,7 +342,8 @@ pub fn reach() -> Reach {
 /// root lets go of its own handles.
 pub fn reach_through(reach: Reach) {
     let before = REACH.replace(reach.clone());
-    crate::embedded::hear_catalog_through(reach);
+    crate::embedded::hear_catalog_through(reach.clone());
+    crate::headless::hear_through(reach);
     if let Reach::Instance(before) = before
         && !reaches(&before)
     {
@@ -685,6 +686,30 @@ impl Reach {
     }
 
     /// What the stack sent the apps the root spawned since the last call, once it sent some.
+    /// The editors the stack wants run with no view, once they differ from the generation
+    /// `seen`: none through the host, which runs its host components itself until the root
+    /// always reaches the instance (plans/host_as_platform_adapter.md, 5g6).
+    pub fn headless(&self, seen: u64) -> Answer<be_wasm_stack_api::HeadlessEditors> {
+        match self {
+            // 5g6: remove
+            Self::Host => answered_by_the_host(),
+            Self::Instance(stack) => stack.ask(|connection| stack::headless(connection, seen)),
+        }
+    }
+
+    /// Opens the headless editor `key` in the app the root spawned as `instance`.
+    pub fn open_headless(&self, instance: u64, key: u64) -> Answer<Result<OpenedEditor, String>> {
+        match self {
+            // 5g6: remove
+            Self::Host => {
+                Box::pin(async { Ok(Err("the host runs no headless editors".to_owned())) })
+            }
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::open_headless(connection, instance, key))
+            }
+        }
+    }
+
     pub fn forwarded(&self) -> Answer<Vec<RelayedFrames>> {
         match self {
             Self::Host => hosted(host::forwarded()),
