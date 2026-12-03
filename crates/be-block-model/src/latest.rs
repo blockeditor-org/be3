@@ -68,6 +68,43 @@ pub(crate) fn merge(
     merged
 }
 
+/// `merge` toward `theirs` (`Document::merged_toward`): each key whose value `theirs` changed
+/// from `base` holds theirs, whatever the stamps, stamped past what `ours` holds there as
+/// `Document::changes_to` stamps it; every other key as `ours` holds it, whatever theirs'
+/// stamp.
+pub(crate) fn merged_toward(
+    base: &BTreeMap<Vec<u8>, Stamped>,
+    ours: &BTreeMap<Vec<u8>, Stamped>,
+    theirs: &BTreeMap<Vec<u8>, Stamped>,
+) -> BTreeMap<Vec<u8>, Stamped> {
+    let value = |stamped: Option<&Stamped>| stamped.and_then(|stamped| stamped.value.clone());
+    let mut merged = ours.clone();
+    let keys: std::collections::BTreeSet<&Vec<u8>> = base.keys().chain(theirs.keys()).collect();
+    for key in keys {
+        let (before, wanted, held) = (base.get(key), theirs.get(key), ours.get(key));
+        if value(before) == value(wanted) || value(held) == value(wanted) {
+            continue;
+        }
+        let stamp = match (held, wanted) {
+            (Some(held), Some(wanted)) if wanted.stamp > held.stamp => wanted.stamp,
+            (Some(held), wanted) => held.stamp.after(
+                wanted.map_or(0, |wanted| wanted.stamp.time),
+                wanted.map(|wanted| wanted.stamp.origin).unwrap_or_default(),
+            ),
+            (None, Some(wanted)) => wanted.stamp,
+            (None, None) => continue,
+        };
+        merged.insert(
+            key.clone(),
+            Stamped {
+                stamp,
+                value: value(wanted),
+            },
+        );
+    }
+    merged
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Latest<T> {
     stamp: Stamp,

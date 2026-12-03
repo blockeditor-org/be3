@@ -222,8 +222,11 @@ fn merge_fields(base: &Object, ours: &Object, theirs: &Object, conflicts: &mut C
                 (Value::Grid(before), Value::Grid(mine), Value::Grid(other)) => {
                     Value::Grid(crate::Cells::merge(before, mine, other, conflicts))
                 }
-                (Value::Latest(_), Value::Latest(mine), Value::Latest(other)) => {
-                    Value::Latest(crate::latest::merge(mine, other))
+                (Value::Latest(before), Value::Latest(mine), Value::Latest(other)) => {
+                    Value::Latest(match conflicts.toward {
+                        true => crate::latest::merged_toward(before, mine, other),
+                        false => crate::latest::merge(mine, other),
+                    })
                 }
                 (Value::Text(before), Value::Text(mine), Value::Text(other)) => {
                     Value::Text(merge_text(before, mine, other, conflicts))
@@ -463,8 +466,8 @@ fn merged_toward_lines<L: Line>(
 }
 
 /// A region of lines both sides changed: the base with each side's changes in it where they
-/// change lines of their own, and each cluster of changes that overlap (change or add at the
-/// same lines) resolved by `both_changed(base, ours, theirs)` over the lines it spans. Every
+/// change lines of their own, and each cluster of changes that overlap (change the same lines,
+/// or both insert at one) resolved by `both_changed(base, ours, theirs)` over the lines it spans. Every
 /// line but the last ends with a newline, so a line one side left last and unended does not
 /// join a line the other put after it. None where `both_changed` refuses.
 fn lines_apart<L: Line>(
@@ -481,17 +484,25 @@ fn lines_apart<L: Line>(
         }
     }
     changes.sort_by_key(|(old, _, _)| (old.start, old.end));
-    // Clusters of changes that overlap or start at one place.
+    // Clusters of changes that overlap, or that both insert at one line: an insertion at a
+    // line the other side changed goes before the change. Sorted, each change joins the
+    // cluster before it if it starts before the furthest that one ends.
     let mut clusters: Vec<Vec<(std::ops::Range<usize>, &[L], bool)>> = Vec::new();
+    let mut furthest = 0;
     for change in changes {
-        match clusters.last_mut() {
-            Some(cluster)
-                if cluster.iter().any(|(old, _, _)| {
-                    old.start == change.0.start || change.0.start < old.end
-                }) =>
-            {
-                cluster.push(change)
-            }
+        let old = &change.0;
+        let joins = clusters.last().is_some_and(|cluster| {
+            old.start < furthest
+                || cluster.last().is_some_and(|(last, _, _)| {
+                    last.is_empty() && old.is_empty() && last.start == old.start
+                })
+        });
+        furthest = match joins {
+            true => furthest.max(old.end),
+            false => old.end,
+        };
+        match (joins, clusters.last_mut()) {
+            (true, Some(cluster)) => cluster.push(change),
             _ => clusters.push(vec![change]),
         }
     }
