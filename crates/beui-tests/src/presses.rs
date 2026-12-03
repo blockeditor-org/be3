@@ -18,6 +18,9 @@ pub fn PressFixture() -> NodeId {
     let listened = create_signal(false);
     let leaked = create_signal(false);
     let rows = create_signal(0_u32);
+    // The stages the pad's last primary press was handed, in order, and a drag source's press.
+    let stages = create_signal(Vec::<&'static str>::new());
+    let source = create_signal((0_u32, 0_u32));
     let list = create_signal("start");
     let report = create_memo(move || {
         let listener = match (listened.get(), leaked.get()) {
@@ -35,6 +38,11 @@ pub fn PressFixture() -> NodeId {
         )
     });
     let last = create_memo(move || format!("Last click count {}", count.get()));
+    let heard = create_memo(move || format!("Last press {}", stages.get().join(" ")));
+    let sourced = create_memo(move || {
+        let (pressed, clicked) = source.get();
+        format!("Source pressed {pressed}, clicked {clicked}")
+    });
     let scrolled =
         create_memo(move || format!("Rows clicked {}, list at the {}", rows.get(), list.get()));
     let press = beui::styled::Press::new()
@@ -55,9 +63,17 @@ pub fn PressFixture() -> NodeId {
     let counted = move |input: PointerInput| {
         if input.press.is_some() && input.button == Some(PointerButton::Primary) {
             match input.stage {
-                PointerStage::Down => open.update(|open| open.push(input.pointer)),
+                PointerStage::Down => {
+                    open.update(|open| open.push(input.pointer));
+                    stages.set(vec!["Down"]);
+                }
                 PointerStage::Up | PointerStage::Cancel => {
                     open.update(|open| open.retain(|pointer| *pointer != input.pointer));
+                    let stage = match input.stage {
+                        PointerStage::Up => "Up",
+                        _ => "Cancel",
+                    };
+                    stages.update(|stages| stages.push(stage));
                 }
                 PointerStage::Move => {}
             }
@@ -68,6 +84,10 @@ pub fn PressFixture() -> NodeId {
         outer_middle.update(|count| *count += 1);
     });
     let row = beui::styled::Press::new().on_click(move || rows.update(|rows| *rows += 1));
+    // A drag source that declines every carry, built on a Press as a draggable control is.
+    let carried = beui::styled::Press::new()
+        .on_press(move |_: PointerPress| source.update(|(pressed, _)| *pressed += 1))
+        .on_click(move || source.update(|(_, clicked)| *clicked += 1));
     view! {
         <List spacing=Space::Md>
             <List direction=beui::Direction::Horizontal spacing=Space::Md>
@@ -87,9 +107,20 @@ pub fn PressFixture() -> NodeId {
                     width=Size::Custom(80.0)
                     height=Size::Custom(80.0)
                 />
+                <Interactive
+                    @test_id="press.source"
+                    lifts_on_press=true
+                    drag={Func::new(move |_: PointerPress| None::<beui::drag::Carry>)}
+                    presses={carried.presses()}
+                    on_pointer={carried.on_pointer()}
+                >
+                    <Frame width=Size::Custom(80.0) height=Size::Custom(80.0) />
+                </Interactive>
             </List>
             <Text>{report}</Text>
             <Text>{last}</Text>
+            <Text>{heard}</Text>
+            <Text>{sourced}</Text>
             <Frame width=Size::Custom(240.0) height=Size::Custom(200.0)>
                 <Scroll on_change={move |at: ScrollPosition| list.set(crate::rows::reach(at))}>
                     <ForEach value={(1..=20).collect::<Vec<u32>>()}>|index: u32|

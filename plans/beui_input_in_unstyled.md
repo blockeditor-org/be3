@@ -48,14 +48,9 @@ browser's `contextmenu`, click counting). Only the constants are shared
 
 1. Done: `takes: FingerClaim` and `settle_finger` in `beui-types/src/finger.rs`, the HTML mapping
    to `touch-action` with an `AfterHold` timer; `claims_touch` is `touch_target`.
-2. Done: `Interactive`'s `presses: Prop<Presses>` and `unstyled::Press`, which every click,
-   press, secondary and middle press is built on; `on_click`, `on_click_at`, `on_press`,
-   `on_secondary_press` and `on_middle_click` are gone from `Interactive` and both cores
-   (decisions/beui_presses_are_declared_and_press_recognises_them.md). Left for step 3, with the
-   drags they belong to: the hold timer in both cores (natively it cancels a held press and
-   routes it as a secondary press; the HTML core times a hold for a node that takes secondary
-   presses instead of taking the browser's `contextmenu`), `on_long_press_drag`, `repeat_drag`,
-   and hover and active recognition.
+2. Done (decisions/beui_presses_are_declared_and_press_recognises_them.md). Left with the drags
+   for step 3: the hold timer in both cores, `on_long_press_drag`, `repeat_drag`, and hover and
+   active recognition.
 3. Drags: the drag recogniser and flings in unstyled; `Interactive`'s `drag` and the carry move
    to unstyled's `DragSource` on the board, `on_long_press_drag` and `repeat_drag` with them;
    long press becomes `Press`'s frame-clock timer over an `AfterHold` claim on both cores, and

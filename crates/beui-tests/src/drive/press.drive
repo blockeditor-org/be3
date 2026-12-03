@@ -6,6 +6,7 @@ clock stop
 wait 'value="Clicks 0, secondary 0, middle 0, outer middle 0, open 0, listened no"'
 click '#press.pad'
 wait 'value="Clicks 1, secondary 0, middle 0, outer middle 0, open 0, listened yes"'
+wait 'value="Last press Down Up"'
 down '#press.pad'
 up '#press.away'
 wait 'value="Clicks 1, secondary 0, middle 0, outer middle 0, open 0, listened yes"'
@@ -16,6 +17,10 @@ wait 'value="Clicks 1, secondary 1, middle 1, outer middle 0, open 0, listened y
 touch down '#press.pad'
 touch up
 wait 'value="Clicks 2, secondary 1, middle 1, outer middle 0, open 0, listened yes"'
+# A tap's press ends once, with its release: a cancel before the browser's late click would
+# end it twice.
+pause 600
+wait 'value="Last press Down Up"'
 touch down '#press.pad+20,40'
 touch move '#press.pad+180,40'
 touch up
@@ -24,6 +29,7 @@ touch down '#press.pad'
 pause 600
 touch up
 wait 'value="Clicks 2, secondary 2, middle 1, outer middle 0, open 0, listened yes"'
+wait 'value="Last press Down Cancel"'
 # The browser's click with no press before it (the keyboard's, a screen reader's) clicks once,
 # as one click.
 #web activate '#press.pad'
@@ -38,3 +44,6 @@ touch move '#press.row3'
 touch move '#press.row2'
 touch up
 wait 'value="Rows clicked 1, list at the middle"'
+# A drag source built on a Press hears its press go down before it lifts, and its click.
+click '#press.source'
+wait 'value="Source pressed 1, clicked 1"'

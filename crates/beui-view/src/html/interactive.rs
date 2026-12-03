@@ -117,7 +117,7 @@ pub(crate) fn interactive(
     let held = switches.clone();
     bind(claims, move |claims| *held.claims.borrow_mut() = claims);
     let held = switches.clone();
-    bind(presses, move |presses| held.presses.set(presses));
+    bind(presses, move |presses| held.set_presses(presses));
     let held = switches.clone();
     bind(every_sample, move |every| held.every_sample.set(every));
     let held = switches.clone();
