@@ -28,3 +28,8 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 - `rich.rs` (line breaking over shaped runs) is its own crate, independent of `Document`; the
   canonical rich layout API it gives settles the deferred item in `plans/deferred/html_core.md`.
 - `guides/beui/core.md` describes the split.
+
+## Steps
+
+1. Done: what a document asks of the platform (`Requests`) and its test ids (`NodeTestIds`) are
+   their own structs, crate-private fields of `Document` behind its methods.

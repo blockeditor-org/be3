@@ -348,6 +348,13 @@ mutates a `Document` directly. The `base` module is private: re-export what is
 meant for composition from `beui::reactive`, and keep helpers for one unstyled
 control crate-private.
 
+`Document` is being split into a struct per concern (plans/beui_core_split.md):
+what it asks of the platform (clipboard, share sheet, paste, file dialogs) is
+`requests.rs`'s `Requests`, and the test ids its nodes carry are `test_ids.rs`'s
+`NodeTestIds`. Each is a crate-private field of `Document`, whose public methods
+(`copy`, `pick_file`, `find_test_id`, ...) stay the one way in; put new state of
+such a concern in its struct, not on `Document`.
+
 The `Element` methods and arena accessors document their contracts. What spans
 them:
 

@@ -12,8 +12,6 @@ use crate::accessibility::{self, AccessibilityTree};
 use crate::child_list::{ChildHost, NodeChildren};
 use crate::context::{Context, Moved};
 use crate::damage::Damage;
-use crate::file_picker::FilePickId;
-use crate::file_saver::FileSaveId;
 use crate::flash::FlashLog;
 use crate::font::Galley;
 use crate::window::Appearance;
@@ -42,8 +40,6 @@ use beui_types::NodeId;
 use beui_types::PixelGrid;
 use beui_types::layout::Direction;
 
-type PickedCallback = Box<dyn FnOnce(FilePick)>;
-type SavedCallback = Box<dyn FnOnce(FileSave)>;
 pub type FingerTap = dyn Fn(usize) -> bool;
 
 /// Runs the actions the frame's `Context::action_requests` ask for, given the focus path and
@@ -168,13 +164,8 @@ pub struct Document {
     pub forward: crate::interact::forward::Routing,
     pub pointers: crate::interact::pointer::Pointers,
     pub drags: Option<Rc<dyn beui_types::drag::Driver>>,
-    paste_requested: bool,
-    unsent_file_picks: Vec<(FileFilter, PickedCallback)>,
-    waiting_file_picks: Vec<(FilePickId, PickedCallback)>,
-    unsent_file_saves: Vec<(SavedFile, SavedCallback)>,
-    waiting_file_saves: Vec<(FileSaveId, SavedCallback)>,
-    test_ids: HashMap<String, Vec<NodeId>>,
-    node_test_ids: HashMap<NodeId, Vec<String>>,
+    requests: crate::requests::Requests,
+    test_ids: crate::test_ids::NodeTestIds,
     layout_revision: u64,
     paint_revision: u64,
     painted_scrims: Option<bool>,
@@ -214,8 +205,6 @@ pub struct Document {
     pub(crate) replicating: std::cell::Cell<Option<NodeId>>,
     pub(crate) canvas_moves: Vec<NodeId>,
     pub(crate) canvas_moves_from: u64,
-    pub copied: Option<crate::clipboard::Clip>,
-    shared: Option<crate::clipboard::Clip>,
     next_paint: Option<Instant>,
     now: Instant,
     reactive_scope: ::beui_reactive::Scope,
@@ -436,13 +425,8 @@ impl Document {
             above_embeds: HashMap::default(),
             forward: Default::default(),
             pointers: Default::default(),
-            paste_requested: false,
-            unsent_file_picks: Vec::new(),
-            waiting_file_picks: Vec::new(),
-            unsent_file_saves: Vec::new(),
-            waiting_file_saves: Vec::new(),
-            test_ids: HashMap::default(),
-            node_test_ids: HashMap::default(),
+            requests: crate::requests::Requests::default(),
+            test_ids: crate::test_ids::NodeTestIds::default(),
             layout_revision: 0,
             paint_revision: 0,
             painted_scrims: None,
@@ -479,8 +463,6 @@ impl Document {
             replicating: std::cell::Cell::new(None),
             canvas_moves: Vec::new(),
             canvas_moves_from: 0,
-            copied: None,
-            shared: None,
             next_paint: None,
             now: crate::timer::frame_clock(),
             reactive_scope: ::beui_reactive::Scope::new(),
@@ -988,7 +970,7 @@ impl Document {
     }
 
     pub fn node_test_ids(&self, id: NodeId) -> &[String] {
-        self.node_test_ids.get(&id).map_or(&[], Vec::as_slice)
+        self.test_ids.of(id)
     }
 
     pub fn node_rect(&self, id: impl Into<NodeId>) -> Option<Rect> {
@@ -1001,31 +983,15 @@ impl Document {
         if test_id.is_empty() {
             return;
         }
-        let named = self.test_ids.entry(test_id.clone()).or_default();
-        if !named.contains(&id) {
-            named.push(id);
-        }
-        let owned = self.node_test_ids.entry(id).or_default();
-        if !owned.iter().any(|existing| existing == &test_id) {
-            owned.push(test_id);
+        if self.test_ids.set(id, test_id) {
             self.arena.touch(id);
         }
     }
 
     pub fn clear_test_id(&mut self, id: NodeId, test_id: &str) {
-        self.forget_test_id(id, test_id);
-        self.drop_test_id(id, test_id);
+        self.test_ids.clear(id, test_id);
         if self.arena.contains(id) {
             self.arena.touch(id);
-        }
-    }
-
-    fn drop_test_id(&mut self, id: NodeId, test_id: &str) {
-        if let Some(named) = self.test_ids.get_mut(test_id) {
-            named.retain(|node| *node != id);
-            if named.is_empty() {
-                self.test_ids.remove(test_id);
-            }
         }
     }
 
@@ -1040,27 +1006,8 @@ impl Document {
         live
     }
 
-    fn named_live(&self, test_id: &str, live: &HashSet<NodeId>) -> Vec<NodeId> {
-        self.test_ids
-            .get(test_id)
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(|node| live.contains(node))
-            .collect()
-    }
-
-    fn forget_test_id(&mut self, id: NodeId, test_id: &str) {
-        if let Some(owned) = self.node_test_ids.get_mut(&id) {
-            owned.retain(|existing| existing != test_id);
-            if owned.is_empty() {
-                self.node_test_ids.remove(&id);
-            }
-        }
-    }
-
     pub fn find_test_ids(&self, test_id: &str) -> Vec<NodeId> {
-        self.named_live(test_id, &self.live_nodes())
+        self.test_ids.named_in(test_id, &self.live_nodes())
     }
 
     pub fn find_test_id(&self, test_id: &str) -> Option<NodeId> {
@@ -1239,58 +1186,36 @@ impl Document {
     }
 
     pub fn copy(&mut self, clip: crate::clipboard::Clip) {
-        self.copied = Some(clip);
+        self.requests.copy(clip);
     }
 
     /// Hands `clip` to the platform's share sheet at the end of the frame.
     pub fn share(&mut self, clip: crate::clipboard::Clip) {
-        self.shared = Some(clip);
+        self.requests.share(clip);
     }
 
     pub fn request_paste(&mut self) {
-        self.paste_requested = true;
+        self.requests.request_paste();
     }
 
     pub(crate) fn paste_requested(&self) -> bool {
-        self.paste_requested
+        self.requests.paste_requested()
     }
 
     pub fn pick_file(&mut self, filter: FileFilter, picked: impl FnOnce(FilePick) + 'static) {
-        self.unsent_file_picks.push((filter, Box::new(picked)));
+        self.requests.pick_file(filter, Box::new(picked));
     }
 
     pub fn save_file(&mut self, file: SavedFile, saved: impl FnOnce(FileSave) + 'static) {
-        self.unsent_file_saves.push((file, Box::new(saved)));
+        self.requests.save_file(file, Box::new(saved));
     }
 
     fn send_file_dialogs(&mut self, ctx: &Context) {
-        for (filter, picked) in std::mem::take(&mut self.unsent_file_picks) {
-            let id = ctx.pick_file(filter);
-            self.waiting_file_picks.push((id, picked));
-        }
-        for (file, saved) in std::mem::take(&mut self.unsent_file_saves) {
-            let id = ctx.save_file(file);
-            self.waiting_file_saves.push((id, saved));
-        }
+        self.requests.send_file_dialogs(ctx);
     }
 
     fn deliver_file_dialogs(&mut self, ctx: &Context) {
-        if self.waiting_file_picks.is_empty() && self.waiting_file_saves.is_empty() {
-            return;
-        }
-        let mut delivered: Vec<Box<dyn FnOnce()>> = Vec::new();
-        for (id, picked) in std::mem::take(&mut self.waiting_file_picks) {
-            match ctx.take_file_pick(id) {
-                Some(pick) => delivered.push(Box::new(move || picked(pick))),
-                None => self.waiting_file_picks.push((id, picked)),
-            }
-        }
-        for (id, saved) in std::mem::take(&mut self.waiting_file_saves) {
-            match ctx.take_file_save(id) {
-                Some(save) => delivered.push(Box::new(move || saved(save))),
-                None => self.waiting_file_saves.push((id, saved)),
-            }
-        }
+        let delivered = self.requests.answered_file_dialogs(ctx);
         if delivered.is_empty() {
             return;
         }
@@ -1446,9 +1371,7 @@ impl Document {
         self.descriptions.remove(&id);
         self.described_for.remove(&id);
         self.accessibility_tree.get_mut().forget(id, &self.arena);
-        for test_id in self.node_test_ids.remove(&id).unwrap_or_default() {
-            self.drop_test_id(id, &test_id);
-        }
+        self.test_ids.forget(id);
         for cell in self.node_refs.remove(&id).unwrap_or_default() {
             if let Some(cell) = cell.upgrade()
                 && cell.get() == Some(id)
@@ -1707,15 +1630,7 @@ impl Document {
             .read_only()
             .with_untracked(|chords| ctx.intercept_keys(chords));
 
-        if let Some(clip) = self.copied.take() {
-            ctx.copy(clip);
-        }
-        if let Some(clip) = self.shared.take() {
-            ctx.share(clip);
-        }
-        if std::mem::take(&mut self.paste_requested) {
-            ctx.request_paste();
-        }
+        self.requests.send_clipboard(ctx);
         ctx.accept_pastes(&self.paste_formats());
         ctx.take_clipboard_keys(self.clipboard_keys());
         let window_resized = std::mem::take(&mut self.windows.focus_resized);
