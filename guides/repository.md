@@ -45,7 +45,8 @@ library is `//crates/NAME:NAME`, abbreviated `//crates/NAME`, with its other tar
   (guides/blocks/server.md, "Tests").
 - `beui-*`: beui and what only beui uses. `beui-devtools` holds the development tools that
   watch a document paint (the paint verifier, the inspector's flashes), which beui-core reaches
-  only through hooks.
+  only through hooks. `beui-text-layout` holds shaped text (`Galley`) and line breaking over
+  runs of many styles (`rich::RichLayout`), shaped through a caller's `Shaper`.
 - `be-tool-*`: build, test and developer tools, including the bootstrap (guides/bootstrap.md),
   `be-tool-cli` (`be`), `be-tool-launcher` (runs any pull request on Android or the desktop) and
   `be-tool-paint-review` (the page for reviewing a pull request's paintings).
