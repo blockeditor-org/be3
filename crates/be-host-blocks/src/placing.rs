@@ -1,15 +1,16 @@
-//! Which editor shows a block another asks to open (`open-block`), as be-host routes show
-//! requests (`shell_route::handler`): a root's host and the stack's instance route them alike.
+//! Which editor handles what another asks of the shell (a block to open, a dialog): be-host's
+//! own editors (by id), a root's host and the stack's instance (by the root's instance and the
+//! editor) route it alike.
 
-/// The editor, by the root's instance and the editor, that handles a show request from `from`:
-/// the nearest of it and the editors placing it (`placer_of`), up to the `shell`, that
-/// `accepts` show requests, else the shell.
-pub fn handler(
-    from: Option<(u64, u64)>,
-    shell: Option<(u64, u64)>,
-    accepts: impl Fn(&(u64, u64)) -> bool,
-    placer_of: impl Fn(&(u64, u64)) -> Option<(u64, u64)>,
-) -> Option<(u64, u64)> {
+/// The editor that handles a request from `from`: the nearest of it and the editors placing it
+/// (`placer_of`), up to the `shell`, that `accepts` the request, else the shell. A chain of
+/// placers that loops back on itself ends at the shell.
+pub fn handler<K: Copy + PartialEq>(
+    from: Option<K>,
+    shell: Option<K>,
+    accepts: impl Fn(&K) -> bool,
+    placer_of: impl Fn(&K) -> Option<K>,
+) -> Option<K> {
     let mut visited = Vec::new();
     let mut current = from;
     while let Some(key) = current {

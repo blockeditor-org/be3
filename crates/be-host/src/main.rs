@@ -22,7 +22,6 @@ mod memory;
 mod pressed_notifications;
 #[cfg(not(target_os = "android"))]
 mod root;
-mod shell_route;
 mod stack_views;
 mod surfaces;
 mod ui;
@@ -2163,12 +2162,12 @@ impl HostCore {
     }
 
     fn handler_for(&self, from: Option<Uuid>, request: ShellRequest) -> Option<Uuid> {
-        Some(shell_route::handler(
+        be_host_blocks::placing::handler(
             from,
-            self.shell?,
-            |id| self.with_editor(id, |editor| editor.accepts(request)) == Some(true),
-            |id| self.editors.parent_of(id),
-        ))
+            self.shell,
+            |id| self.with_editor(*id, |editor| editor.accepts(request)) == Some(true),
+            |id| self.editors.parent_of(*id),
+        )
     }
 
     fn show_dialog(&mut self, from: Option<Uuid>, id: Uuid, dialog: ShellDialog) {

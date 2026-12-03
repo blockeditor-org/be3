@@ -34,6 +34,12 @@ fn a_show_request_goes_to_the_nearest_placer_that_accepts_it_else_the_shell() {
         Some(shell),
         "as for a request no editor made"
     );
+    let looped = (4, 1);
+    assert_eq!(
+        handler(Some(looped), Some(shell), |_| false, |_| Some(looped)),
+        Some(shell),
+        "a chain that loops back on itself ends at the shell"
+    );
     assert_eq!(
         handler(Some(note), None, |_| false, placer_of),
         None,

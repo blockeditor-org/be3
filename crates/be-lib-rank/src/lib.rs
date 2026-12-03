@@ -93,3 +93,6 @@ fn word_score(field: &str, word: &str, scattered: bool) -> Option<u32> {
     let length = word.chars().count() as u32;
     Some(SCATTERED * length / span.max(length))
 }
+
+#[cfg(test)]
+mod tests;

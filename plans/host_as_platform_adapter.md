@@ -1708,7 +1708,7 @@ Each step lands on its own.
                `open-block`s of the root's editors (`root_opens`), and be-host's `open_blocks`
                hands each to the nearest of the asking editor and those placing it (which
                `host.show-children` names) whose manifest accepts show requests, else the editor
-               showing the session's block, as `shell_route::handler` does
+               showing the session's block, as be-host-blocks' `placing::handler` does
                (`Forwarded::show_block`).
              - Names: an app reads block types' display names and icons from its
                `block-types-watch`, which it opens on its own connection, so under a root the

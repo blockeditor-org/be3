@@ -1184,6 +1184,16 @@ pub(super) fn serve_thumbnails(
             );
             continue;
         };
+        // Encoded first: a picture offered and then not kept would be offered for nothing, and
+        // the root, told it was not kept, would never let go of it.
+        let Some(picture) = be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height)
+        else {
+            root.answer_keep(
+                keep.id,
+                Err("the preview's picture could not be encoded".to_owned()),
+            );
+            continue;
+        };
         if !offer(
             root,
             pictures,
@@ -1199,14 +1209,6 @@ pub(super) fn serve_thumbnails(
             );
             continue;
         }
-        let Some(picture) = be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height)
-        else {
-            root.answer_keep(
-                keep.id,
-                Err("the preview's picture could not be encoded".to_owned()),
-            );
-            continue;
-        };
         // Kept in be-host's own block stack, or by the root through the stack's instance.
         if let Some(kept_as) = keep.kept_as {
             be_host_stack::thumbnails::request(
