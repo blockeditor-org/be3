@@ -10,8 +10,7 @@ use std::{
 
 use be_wasm_host::{App, PresentedTexture};
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, Notice, host::LockState, host::PowerAction, host::StagedApp,
-    host::StatisticRow,
+    FrameDone, FrameRequest, Notice, host::LockState, host::PowerAction, host::StatisticRow,
 };
 use be_wasm_sandbox_host::{Loader, Server};
 
@@ -197,6 +196,15 @@ impl Root {
             .unwrap_or_else(|held| held.into_inner()) = Some(Arc::new(wake));
     }
 
+    /// Hands the root the editors of the programs the host lists (`host.program-editors`):
+    /// be-sdk-api's `list<editor-descriptor>`, encoded, in place of those handed before. If the
+    /// root waits on them, its bell rings, which wakes the host to step it.
+    pub fn show_program_editors(&mut self, editors: Vec<u8>) {
+        if self.core.show_program_editors(editors) {
+            self.bell.ring();
+        }
+    }
+
     /// Hands the root the host's catalog (`host.block-types`): `catalog`, be-sdk-api's `Catalog`,
     /// and `debug_templates`, its debug templates, each encoded, and `apps`, the apps it found
     /// staged, in place of the one handed before. If the root waits on it, its bell rings, which
@@ -205,7 +213,7 @@ impl Root {
         &mut self,
         catalog: Vec<u8>,
         debug_templates: Vec<u8>,
-        apps: Vec<StagedApp>,
+        apps: Vec<be_wasm_root_api::FoundApp>,
     ) {
         if self.core.show_block_types(catalog, debug_templates, apps) {
             self.bell.ring();

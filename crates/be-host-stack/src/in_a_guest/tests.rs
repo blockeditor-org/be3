@@ -20,6 +20,7 @@ mod the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one;
 mod the_stacks_instance_refuses_its_push_calls_while_no_stack_runs;
 mod the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops;
 mod the_stacks_instance_shows_its_notices_and_lets_go_of_one_dismissed;
+mod the_stacks_instance_tells_the_catalog_of_the_apps_staged;
 mod the_stacks_instances_push_calls_reach_a_running_stack;
 
 const GUEST: &[u8] = include_bytes!(env!("HOST_STACK_GUEST_WASM"));

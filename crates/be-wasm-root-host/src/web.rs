@@ -18,8 +18,7 @@ use std::{
 
 use be_wasm_guest_host::Wake;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, Notice, host::LockState, host::PowerAction, host::StagedApp,
-    host::StatisticRow,
+    FrameDone, FrameRequest, Notice, host::LockState, host::PowerAction, host::StatisticRow,
 };
 use be_wasm_sandbox_host::{Loader, Server};
 use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
@@ -410,6 +409,16 @@ impl Root {
         self.shared.core.borrow_mut().take_paintings()
     }
 
+    /// Hands the root the editors of the programs the host lists (`host.program-editors`):
+    /// be-sdk-api's `list<editor-descriptor>`, encoded, in place of those handed before, stepped
+    /// for them at once if it waits on them.
+    pub fn show_program_editors(&self, editors: Vec<u8>) {
+        let answered = self.shared.core.borrow_mut().show_program_editors(editors);
+        if answered {
+            ring(self.shared.id);
+        }
+    }
+
     /// Hands the root the host's catalog (`host.block-types`): `catalog`, be-sdk-api's `Catalog`,
     /// and `debug_templates`, its debug templates, each encoded, and `apps`, the apps it found
     /// staged, in place of the one handed before, stepped for it at once if it waits on it.
@@ -417,7 +426,7 @@ impl Root {
         &self,
         catalog: Vec<u8>,
         debug_templates: Vec<u8>,
-        apps: Vec<StagedApp>,
+        apps: Vec<be_wasm_root_api::FoundApp>,
     ) {
         let answered =
             self.shared

@@ -41,7 +41,7 @@ pub(super) struct PanelSurface {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct AppsListed {
     running: Vec<RunningApp>,
-    staged: Vec<be_wasm_root_api::StagedApp>,
+    staged: Vec<be_wasm_root_api::FoundApp>,
 }
 
 /// An app the root runs, as its Running Apps panel lists it, as be-host's lists one of its own.

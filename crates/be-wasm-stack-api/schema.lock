@@ -27,6 +27,12 @@ struct AgentsArea
   3 busy
   4 error
 
+struct BlockCatalog
+  1 generation
+  2 catalog
+  3 debug_templates
+  4 apps
+
 struct BrowserSignIn
   1 url
   2 code
@@ -159,6 +165,11 @@ struct EditorApp
   6 pan_and_zoom
   7 pan
   8 hosts_windows
+
+struct FoundApp
+  1 id
+  2 version
+  3 name
 
 struct HeldLayers
   1 generation
@@ -452,6 +463,9 @@ struct StackAssignSizeArgs
 struct StackBlockNamesArgs
   1 blocks
 
+struct StackBlockTypesArgs
+  1 seen
+
 struct StackCloseEditorArgs
   1 instance
   2 editor
@@ -609,3 +623,4 @@ interface stack
   27 held_settings
   28 write_settings
   29 block_names
+  30 block_types

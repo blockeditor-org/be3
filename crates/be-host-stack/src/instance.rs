@@ -11,10 +11,10 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, Notice, OpenedEditor, PushEndpoint,
-    PushService, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
-    SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig, ViewSize,
-    stack::exports as stack,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, Notice, OpenedEditor,
+    PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand, SettingsBlocks,
+    SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
+    ViewSize, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -55,6 +55,9 @@ pub trait Editors {
     /// Serves the editors what the stack changed: what they sent the apps since the last step,
     /// each app's in order.
     fn step(&mut self) -> Vec<RelayedFrames>;
+    /// The catalog of the apps staged on this device (`block-types`), its generation for the
+    /// instance to count.
+    fn block_types(&mut self) -> BlockCatalog;
 }
 
 /// The block stack as the person deals with it: its accounts, organizations, keys and what
@@ -139,6 +142,8 @@ struct Served {
     paging: RefCell<Vec<oneshot::Sender<Vec<String>>>>,
     /// Whether the person's changes are saved (`saving`).
     saving: Watch<SavingState>,
+    /// The catalog of the apps staged on this device (`block-types`).
+    block_types: Watch<BlockCatalog>,
     /// What the stack shows the person (`core`).
     core: Watch<CoreView>,
     /// The stack's notices (`notices`), be-host-base's in this guest.
@@ -184,6 +189,16 @@ trait Generations: Clone + PartialEq + 'static {
 }
 
 impl Generations for SavingState {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for BlockCatalog {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -292,6 +307,7 @@ impl Stack {
             pages: RefCell::default(),
             paging: RefCell::default(),
             saving: Watch::default(),
+            block_types: Watch::default(),
             core: Watch::default(),
             notices: Watch::default(),
             notices_seen: std::cell::Cell::new(None),
@@ -356,6 +372,8 @@ impl Stack {
         }
         let paged = self.page();
         let saved = self.0.saving.count(saving_now());
+        let catalog = self.0.editors.borrow_mut().block_types();
+        let typed = self.0.block_types.count(catalog);
         let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
             (Some(core), _) => Some(core.view()),
             // A device whose accounts cannot be read shows why, as adding one failing does.
@@ -373,7 +391,7 @@ impl Stack {
         let held = self.hold();
         let asked = self.ask_editors();
         let relayed = self.relay();
-        saved || shown || noticed || held || asked || relayed || handed || paged
+        saved || typed || shown || noticed || held || asked || relayed || handed || paged
     }
 
     /// Steps the settings the host applies, counting each kind in its watch. Whether it answered
@@ -518,6 +536,10 @@ impl stack::Guest for Stack {
 
     fn saving(&self, seen: u64) -> LocalFuture<SavingState> {
         self.0.saving.get(seen, Rc::clone(&self.0))
+    }
+
+    fn block_types(&self, seen: u64) -> LocalFuture<BlockCatalog> {
+        self.0.block_types.get(seen, Rc::clone(&self.0))
     }
 
     fn core(&self, seen: u64) -> LocalFuture<CoreView> {

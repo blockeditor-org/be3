@@ -28,9 +28,9 @@ use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Ticket};
 pub use be_wasm_password::Password;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, Notice, ShownNotices, frames, host, host::BlockCatalog,
-    host::HostStatistics, host::LockState, host::PowerAction, host::StagedApp, host::StatisticRow,
-    input, paintings,
+    BlockCatalog, FoundApp, FrameDone, FrameRequest, Notice, ShownNotices, frames, host,
+    host::HostStatistics, host::LockState, host::PowerAction, host::ProgramEditors,
+    host::StatisticRow, input, paintings,
 };
 use be_wasm_sandbox_host::Server;
 pub use be_wasm_sandbox_host::{Loader, Staged};
@@ -107,6 +107,11 @@ struct Core<G> {
     block_types: BlockCatalog,
     /// The root's `host.block-types` calls waiting for the catalog to change from the one it saw.
     block_types_watchers: Vec<Reply<BlockCatalog, be_wasm_ops::wire::Schema>>,
+    /// The editors of the programs the host lists, which `host.program-editors` answers: the
+    /// generation counts each change.
+    program_editors: ProgramEditors,
+    /// The root's `host.program-editors` calls waiting for them to change from those it saw.
+    program_editors_watchers: Vec<Reply<ProgramEditors, be_wasm_ops::wire::Schema>>,
     /// The host's notices, which `host.notices` answers: the generation counts each change.
     notices: ShownNotices,
     /// The root's `host.notices` calls waiting for the notices to change from those it saw.
@@ -402,6 +407,11 @@ impl<G: Inline> Core<G> {
                 apps: Vec::new(),
             },
             block_types_watchers: Vec::new(),
+            program_editors: ProgramEditors {
+                generation: 1,
+                editors: Vec::new(),
+            },
+            program_editors_watchers: Vec::new(),
             notices: ShownNotices {
                 generation: 1,
                 shown: Vec::new(),
@@ -580,7 +590,7 @@ impl<G: Inline> Core<G> {
         &mut self,
         catalog: Vec<u8>,
         debug_templates: Vec<u8>,
-        apps: Vec<StagedApp>,
+        apps: Vec<FoundApp>,
     ) -> bool {
         if (&catalog, &debug_templates, &apps)
             == (
@@ -601,6 +611,25 @@ impl<G: Inline> Core<G> {
         let answered = !watching.is_empty();
         for reply in watching {
             reply.send(&mut self.connection, &self.block_types);
+        }
+        answered
+    }
+
+    /// Hands the root the editors of the programs the host lists (be-sdk-api's
+    /// `list<editor-descriptor>`, encoded) as `host.program-editors` carries them, in place of
+    /// those handed before. Answers whether a root's call waited for them.
+    fn show_program_editors(&mut self, editors: Vec<u8>) -> bool {
+        if editors == self.program_editors.editors {
+            return false;
+        }
+        self.program_editors = ProgramEditors {
+            generation: self.program_editors.generation + 1,
+            editors,
+        };
+        let watching = std::mem::take(&mut self.program_editors_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.program_editors);
         }
         answered
     }
@@ -1497,6 +1526,12 @@ impl<G: Inline> Core<G> {
                 match seen == self.block_types.generation {
                     true => self.block_types_watchers.push(reply),
                     false => reply.send(&mut self.connection, &self.block_types),
+                }
+            }
+            host::embed::Call::ProgramEditors { seen, reply } => {
+                match seen == self.program_editors.generation {
+                    true => self.program_editors_watchers.push(reply),
+                    false => reply.send(&mut self.connection, &self.program_editors),
                 }
             }
             host::embed::Call::Notices { seen, reply } => match seen == self.notices.generation {

@@ -20,9 +20,9 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, OpenedEditor, RelayedFrames,
-    SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown, ShownChild,
-    ShownNotices, StartConfig, ViewSize, stack::embed as stack,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, OpenedEditor,
+    RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
+    ShownChild, ShownNotices, StartConfig, ViewSize, stack::embed as stack,
 };
 
 /// The directory the host keeps for the stack under its own, preopened to it as `/data`.
@@ -341,11 +341,21 @@ pub fn reach() -> Reach {
 /// as though it stopped, so the watches of it end and let go of it, and it is dropped once the
 /// root lets go of its own handles.
 pub fn reach_through(reach: Reach) {
-    let before = REACH.replace(reach);
+    let before = REACH.replace(reach.clone());
+    crate::embedded::hear_catalog_through(reach);
     if let Reach::Instance(before) = before
         && !reaches(&before)
     {
         before.fail("the root reaches the stack through another instance".to_owned());
+    }
+}
+
+/// Whether the root reaches the stack the way `reach` does still: through its host, or the
+/// same instance.
+pub(crate) fn reaches_by(reach: &Reach) -> bool {
+    match reach {
+        Reach::Host => matches!(self::reach(), Reach::Host),
+        Reach::Instance(stack) => reaches(stack),
     }
 }
 
@@ -452,6 +462,15 @@ impl Reach {
             Self::Instance(stack) => {
                 stack.ask(|connection| stack::write_settings(connection, kind, writes))
             }
+        }
+    }
+
+    /// The catalog of the apps staged on this device, once it differs from the generation
+    /// `seen`, to which the root adds its host's program editors.
+    pub fn block_types(&self, seen: u64) -> Answer<BlockCatalog> {
+        match self {
+            Self::Host => hosted(host::block_types(seen)),
+            Self::Instance(stack) => stack.ask(|connection| stack::block_types(connection, seen)),
         }
     }
 
