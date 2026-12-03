@@ -298,6 +298,7 @@ impl StackEditors {
         showing: Option<Uuid>,
         act: impl FnOnce(&mut crate::transfers::Transfers, &mut Acting<'_>),
     ) {
+        self.hold_transfers();
         let mut transfers = std::mem::take(&mut self.transfers);
         act(
             &mut transfers,
@@ -307,6 +308,19 @@ impl StackEditors {
             },
         );
         self.transfers = transfers;
+        // The types are kept only for the blocks still under way.
+        let under_way: std::collections::HashSet<Uuid> = self.transfers.blocks().collect();
+        self.transfer_types
+            .retain(|block, _| under_way.contains(block));
+    }
+
+    /// Holds its transfers for the account and organization open now: what was queued for
+    /// another (or before signing out) is forgotten, with the types it was told of, as be-host
+    /// forgets its own (`account_switched`).
+    fn hold_transfers(&mut self) {
+        if self.transfers.hold_for(be_host_stack::identity()) {
+            self.transfer_types.clear();
+        }
     }
 
     /// Tells each block opened at a place (a search hit's) that place (`editor-event.reveal`)
@@ -913,6 +927,7 @@ impl RaisedTargets for Acting<'_> {
     }
 
     fn transfer(&mut self, block: Uuid, command: be_sdk_api::BlockCommand) {
+        self.editors.hold_transfers();
         let mut transfers = std::mem::take(&mut self.editors.transfers);
         transfers.queue(self, block, command);
         self.editors.transfers = transfers;

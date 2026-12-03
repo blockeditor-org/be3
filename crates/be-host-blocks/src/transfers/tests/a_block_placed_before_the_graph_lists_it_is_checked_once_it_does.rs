@@ -1,26 +1,5 @@
 use super::*;
 
-/// A host that knows each block's type as a command names it, else as the graph lists it.
-#[derive(Default)]
-struct Typed(std::collections::HashMap<Uuid, Uuid>);
-
-impl TransferHost for Typed {
-    fn block_type_of(&self, block: Uuid) -> Option<Uuid> {
-        self.0
-            .get(&block)
-            .copied()
-            .or_else(|| be_host_stack::node(block).map(|node| node.content_type))
-    }
-
-    fn remember_type(&mut self, block: Uuid, block_type: Uuid) {
-        self.0.insert(block, block_type);
-    }
-
-    fn show_copy(&mut self, _: Uuid, _: Uuid, _: Uuid) {
-        panic!("a placement shows no copy")
-    }
-}
-
 /// An editor places a block it just made (a creation it committed) before the stack has made
 /// it, so the account's access to the block cannot be read yet: the placement waits for the
 /// graph to list the block, then is refused if the account may not edit it, before the
