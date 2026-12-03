@@ -1912,6 +1912,9 @@ impl frames::exports::Guest for Root {
             // Its own surface under everything, then the session's editor filling the window with
             // the children it places, and its notice over it while it loads or after it stopped.
             let mut layers = vec![own];
+            // The headless editors the stack wants run (host components) are paced by the
+            // root's frames too, which do not wait on them: they draw nothing.
+            be_wasm_ops::guest::spawn(be_sdk_root::headless::frame(time));
             layers.extend(root.session_frame(time).await);
             layers.extend(root.session_notice_layer());
             // Its accounts while the block stack waits for one, over the app, taking every press.

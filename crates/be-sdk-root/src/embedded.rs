@@ -434,6 +434,24 @@ impl Embedded {
         Ok(EditorInstanceId(opened.editor))
     }
 
+    /// Has the stack open the headless editor `key` (`be3:stack`'s `open-headless`) in this
+    /// app, which it serves from then on with no view: its instance, once the frames that open
+    /// it are on their way to the app, or why the stack would not.
+    pub async fn open_headless(&self, key: u64) -> Result<EditorInstanceId, String> {
+        let opened = crate::stack::reach()
+            .open_headless(self.instance, key)
+            .await
+            .map_err(|error| format!("the stack did not open the headless editor: {error}"))
+            .and_then(|opened| opened)?;
+        let mut state = self.state.borrow_mut();
+        if let Some(failure) = &state.failure {
+            return Err(failure.clone());
+        }
+        state.name = Some(opened.name);
+        state.relay(opened.frames);
+        Ok(EditorInstanceId(opened.editor))
+    }
+
     /// Asks the app for `screens` of its editor `editor` in place of those of it it was asked
     /// for, keeping its other editors' (`show`).
     pub fn show_editor(&self, editor: EditorInstanceId, screens: Vec<ScreenRequest>) {

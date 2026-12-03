@@ -94,7 +94,7 @@ fn offered() -> Vec<Option<Entry>> {
         if view.stack.escrow_warning.is_some() {
             rows.push(None);
         }
-        rows.extend(view.hosting.iter().map(|_| None));
+        rows.extend(view.stack.hosting.iter().chain(&view.hosting).map(|_| None));
         rows.extend([Some(Entry::Contacts), Some(Entry::ShareLink)]);
         if view.stack.company {
             rows.push(Some(Entry::Invite));

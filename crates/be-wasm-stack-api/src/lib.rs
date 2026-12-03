@@ -931,6 +931,8 @@ pub mod types {
         pub key: u64,
         /// The staged app it runs in, by its manifest's id.
         pub app: String,
+        /// The app's entry point, as its manifest names it, which the root spawns.
+        pub module: String,
         pub role: HeadlessRole,
     }
 

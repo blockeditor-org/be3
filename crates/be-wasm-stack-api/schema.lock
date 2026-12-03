@@ -177,6 +177,7 @@ struct HeadlessEditor
   1 key
   2 app
   3 role
+  4 module
 
 struct HeadlessEditors
   1 generation
