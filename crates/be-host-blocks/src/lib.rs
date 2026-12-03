@@ -18,6 +18,7 @@ pub mod forwarded;
 pub mod heads;
 pub mod hosting;
 pub mod instance_host;
+pub mod instance_services;
 pub mod members;
 pub mod placing;
 pub mod published;

@@ -3799,9 +3799,19 @@ Each step lands on its own.
            the trusted stack vouches for; the host admits it as that app's own editor's
            (`published::admit_relayed`). The stack's own watches
            (`published::STACK_OWNED`, published only through `publish_stack`) are not relayed.
-         - 5g4h2: the platform services an editor asks of its host (`ServingHost`: picking and
-           saving files, opening links, the clipboard, reporting a failure), which the
-           instance's `InstanceHost` refuses, through the root. A design note first.
+         - Built, 5g4h2: the platform services an editor asks of its host (`ServingHost`),
+           which the instance's `InstanceHost` refused (guides/apps/host_services.md,
+           "Platform services through the root"): a failure is among the instance's notices, a
+           paste the root's to read, presence the instance's to keep; a link, a copy (rendered
+           whole first) and a file picked or saved go to the root (`be3:stack`'s
+           `service-requests` and `answer-service`), which opens the link and copies with its
+           own host calls and asks the host for the dialog (`be3:root`'s `pick-file`,
+           `save-file`), the app it is for worked out from the root's instance. At most one
+           dialog of an editor waits. be-host's `RootShell` now opens the dialogs the editors it
+           serves for a root ask for too, which it never did (`frame::open_file_dialogs`). Left
+           out: a copy's lazy Files representation of the blocks it names, which be-host's own
+           clipboard exports from its stack as pasted (`frame::app_clip`); the instance's copy
+           carries what its editor rendered alone.
      - 5g5. The web, before the switch: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
      - 5g6. The switch, natively and on the web, with `Reach::Host`'s removal, in one slice:

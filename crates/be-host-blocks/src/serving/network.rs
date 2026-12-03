@@ -190,7 +190,7 @@ impl Serving {
                 }
             }
             Call::OpenUrl { reply, url } => {
-                let opened = host.open_link(&url).map_err(Failure::Failed);
+                let opened = host.open_link(instance, &url).map_err(Failure::Failed);
                 self.services.answers.push(reply.answer(&opened));
             }
         }

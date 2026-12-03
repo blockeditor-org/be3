@@ -562,6 +562,14 @@ pub mod host {
         /// (`be3:stack`'s `published-watching`), in place of those it said before, which the host
         /// measures and publishes as it does for its own apps' editors. It answers at once.
         async fn published_watching(watching: PublishedWatching);
+        /// Asks the person to pick a file (be-sdk-api's `FileFilter`, in the app protocol's
+        /// encoding) for an editor in the root's `instance`, whose app the host knows from it and
+        /// names in the dialog where the platform can: answered with the `FilePick`, once
+        /// picked. An instance the host runs no app in is refused.
+        async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
+        /// Asks the person where to save `file` (be-sdk-api's `SavedFile`) for an editor in the
+        /// root's `instance`, as `pick-file` asks: answered with the `FileSave`.
+        async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
         /// The catalog of the host's own block stack, once it differs from the
         /// generation `seen`, as `notices` answers: at once for any other
         /// generation, such as 0. A root that reaches the stack through its
@@ -976,7 +984,7 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, Invitation, Lifecycle, PublishedCall, PublishedOffer, PublishedOpenings, PublishedValue, PublishedValues, PublishedWatching, InvitationRow,
+    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, Invitation, Lifecycle, PublishedCall, PublishedOffer, PublishedOpenings, PublishedValue, PublishedValues, PublishedWatching, ServiceAsk, ServiceRequest, InvitationRow,
     InvitationState, InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea,
     NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
     OrganizationsListed, PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow,

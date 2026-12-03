@@ -62,6 +62,8 @@ pub struct StackEditors {
     headless: crate::instance_host::Headless,
     /// Which blocks this device hosts, which its editors are told (`InstanceHost::hosting`).
     hosting: crate::instance_host::Hosting,
+    /// What its editors asked of the platform, which its root does (`service-requests`).
+    services: crate::instance_services::Services,
     /// What changed in the stack since the hosts last looked (the account's access).
     changes: Option<be_host_stack::ChangeWatch>,
     /// The artifacts its editors watch, each with its session, whose exporter the root runs
@@ -94,6 +96,39 @@ impl StackEditors {
 }
 
 impl StackEditors {
+    /// The root's instance the editor `editor` runs in, which it was opened in.
+    fn instance_of(&self, editor: EditorInstanceId) -> Option<u64> {
+        self.opened
+            .keys()
+            .find(|(_, opened)| *opened == editor.0)
+            .map(|(instance, _)| *instance)
+    }
+
+    /// Has the editor that copied since render each representation it offered without a body,
+    /// so the root is handed the copy whole (`Services::copying`).
+    fn render_copy(&mut self) {
+        let Some((editor, offer)) = self.services.take_offer() else {
+            return;
+        };
+        let Some(forwarded) = self
+            .instance_of(editor)
+            .and_then(|instance| self.served.get_mut(&instance))
+        else {
+            return;
+        };
+        let renders: Vec<(u64, usize)> = offer
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| item.body.is_none())
+            .filter_map(|(place, item)| {
+                let request = forwarded.render_clip(editor, offer.serial, item.format.clone())?;
+                Some((request, place))
+            })
+            .collect();
+        self.services.copying(editor, offer.items, renders);
+    }
+
     /// Lets go of what it kept of the editors `gone` names, which closed.
     fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
         self.placers
@@ -312,7 +347,11 @@ impl be_host_stack::instance::Editors for StackEditors {
         let forwarded = self.served.entry(instance).or_insert_with(|| {
             Forwarded::with_host(
                 &app,
-                InstanceHost::new(Rc::clone(&self.raised), Rc::clone(&self.hosting)),
+                InstanceHost::new(
+                    Rc::clone(&self.raised),
+                    Rc::clone(&self.hosting),
+                    self.services.clone(),
+                ),
             )
         });
         // The session's own editor is the shell, as be-host's own UI makes it (`set_shell`):
@@ -360,6 +399,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             self.artifacts.closed(watcher);
             forwarded.close(EditorInstanceId(editor));
         }
+        self.services.closed(EditorInstanceId(editor));
         if let Some(block) = self.opened.remove(&(instance, editor)) {
             self.reveals.closed(block);
             // What its editor simulated it at goes with the last that shows it, as be-host's
@@ -383,6 +423,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             for editor in editors {
                 self.artifacts
                     .closed((app.clone(), EditorInstanceId(editor)));
+                self.services.closed(EditorInstanceId(editor));
             }
         }
         if let Some(mut forwarded) = self.served.remove(&instance) {
@@ -459,9 +500,10 @@ impl be_host_stack::instance::Editors for StackEditors {
     ) -> Result<OpenedEditor, String> {
         let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
         let (raised, hosting) = (Rc::clone(&self.raised), Rc::clone(&self.hosting));
+        let services = self.services.clone();
         self.headless
             .open(&mut self.served, instance, key, client, &catalog, |app| {
-                Forwarded::with_host(app, InstanceHost::new(raised, hosting))
+                Forwarded::with_host(app, InstanceHost::new(raised, hosting, services))
             })
     }
 
@@ -504,6 +546,33 @@ impl be_host_stack::instance::Editors for StackEditors {
                 .map(|(open, count)| be_wasm_stack_api::PublishedOpenings { open, count })
                 .collect(),
         }
+    }
+
+    fn take_service_requests(&mut self) -> Vec<be_wasm_stack_api::ServiceRequest> {
+        use crate::instance_services::Asked;
+        use be_wasm_stack_api::ServiceAsk;
+        let mut requests = Vec::new();
+        for (id, editor, asked) in self.services.take() {
+            // One whose editor the root no longer shows is answered as closed.
+            let Some(instance) = self.instance_of(editor) else {
+                self.services.closed(editor);
+                continue;
+            };
+            let ask = match asked {
+                Asked::PickFile(filter) => ServiceAsk::PickFile(be_sdk_api::ops::encode(&filter)),
+                Asked::SaveFile(file) => ServiceAsk::SaveFile(be_sdk_api::ops::encode(&file)),
+                Asked::OpenLink(url) => ServiceAsk::OpenLink(url),
+                Asked::Copy(items) => {
+                    ServiceAsk::Copy(items.iter().map(be_sdk_api::ops::encode).collect())
+                }
+            };
+            requests.push(be_wasm_stack_api::ServiceRequest { id, instance, ask });
+        }
+        requests
+    }
+
+    fn answer_service(&mut self, id: u64, answer: &[u8]) {
+        self.services.answer(id, answer);
     }
 
     fn kept_hosting(&self) -> Vec<be_wasm_stack_api::HostedBlock> {
@@ -637,6 +706,7 @@ impl be_host_stack::instance::Editors for StackEditors {
 
     fn step(&mut self, showing: Option<Uuid>) -> Vec<RelayedFrames> {
         self.act_on_raised(showing);
+        self.render_copy();
         self.step_hosts();
         self.step_artifacts();
         self.reveal_opened();
@@ -785,6 +855,17 @@ impl RaisedTargets for Acting<'_> {
         {
             session.heard(outcome);
         }
+    }
+
+    fn rendered(
+        &mut self,
+        from: (u64, u64),
+        request: u64,
+        body: Option<be_sdk_api::clipboard::ClipBody>,
+    ) {
+        self.editors
+            .services
+            .rendered(EditorInstanceId(from.1), request, body);
     }
 
     fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction) {

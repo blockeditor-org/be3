@@ -584,6 +584,21 @@ impl Root {
         }
     }
 
+    /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,
+    /// `host.save-file`), oldest first, each with the app it is for, which the host answers
+    /// (`answer_file`).
+    pub fn take_file_asks(&self) -> Vec<crate::FileAsk> {
+        self.shared.core.borrow_mut().take_file_asks()
+    }
+
+    /// Answers the file dialog `id` with `answer`, its `FilePick` or `FileSave` as the app
+    /// protocol encodes it. If the root waits on it, it is stepped for it.
+    pub fn answer_file(&self, id: u64, answer: Vec<u8>) {
+        if self.shared.core.borrow_mut().answer_file(id, answer) {
+            ring(self.shared.id);
+        }
+    }
+
     /// The calls the stack's instance's editors made on published interfaces that the root
     /// handed over since the last call (`host.call-published`), oldest first, which the host
     /// admits as it admits its own apps' (`published::admits`).

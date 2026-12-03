@@ -608,6 +608,35 @@ pub mod types {
         pub shown: Vec<Notice>,
     }
 
+    /// What an editor the stack serves asks of the platform, which the root does with its own
+    /// host, each in the app protocol's own encoding, which this interface does not read.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ServiceAsk {
+        /// Ask the person to pick a file (be-sdk-api's `FileFilter`), answered with the
+        /// `FilePick` (`answer-service`).
+        PickFile(Vec<u8>),
+        /// Ask the person where to save a file (be-sdk-api's `SavedFile`), answered with the
+        /// `FileSave` (`answer-service`).
+        SaveFile(Vec<u8>),
+        /// Open a link in the person's browser, as an app's link (`host.open-page`).
+        OpenLink(String),
+        /// Put what it copied on the clipboard, every representation rendered (be-sdk-api's
+        /// `ClipItem`s, as `host.copy` takes them).
+        Copy(Vec<Vec<u8>>),
+    }
+
+    /// An editor's ask of the platform (`service-requests`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ServiceRequest {
+        /// What `answer-service` names it by.
+        pub id: u64,
+        /// The root's instance the editor runs in, from which its host knows its app.
+        pub instance: u64,
+        pub ask: ServiceAsk,
+    }
+
     /// The platform the host runs on, as it decides which desktop interfaces it offers
     /// (`published-values.offer`).
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
@@ -1427,6 +1456,7 @@ pub mod stack {
     use super::types::PublishedCall;
     use super::types::PublishedValues;
     use super::types::PublishedWatching;
+    use super::types::ServiceRequest;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
@@ -1546,6 +1576,14 @@ pub mod stack {
         /// The published interfaces' watches its editors keep open, once they differ from the
         /// generation `seen`: at once for any other generation, such as 0.
         async fn published_watching(seen: u64) -> PublishedWatching;
+        /// What its editors asked of the platform since this was last answered, oldest first,
+        /// once there is some, which the root does with its own host: at most one pick or save
+        /// of each editor waits for its answer, another refused meanwhile.
+        async fn service_requests() -> Vec<ServiceRequest>;
+        /// Answers the pick or save `id` (`service-requests`) with what the host answered, its
+        /// `FilePick` or `FileSave` in the app protocol's encoding. One no longer waited for (its
+        /// editor closed) changes nothing.
+        async fn answer_service(id: u64, answer: Vec<u8>);
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.
         async fn push_key() -> Result<Vec<u8>, String>;
@@ -1721,7 +1759,7 @@ pub use types::{
     PairingRequest, PanMode, PreviewPicture, ProfileRow, PublishedCall, PublishedOffer, PublishedOpenings, PublishedValue,
     PublishedValues, PublishedWatching, PushEndpoint, PushService,
     Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
-    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
+    ServerAccount, ServiceAsk, ServiceRequest, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
     SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
     ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, SigningIn,
     StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
