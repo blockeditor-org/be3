@@ -1,7 +1,8 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use beui_core::context::{Context, FrameOutput, WindowOutput};
+use beui_core::context::Context;
+use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::display::Layer;
 use beui_core::drawing::Drawing;
 use beui_core::painter::Shape;

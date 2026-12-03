@@ -1,5 +1,5 @@
 use super::*;
-use beui_core::context::FrameOutput;
+use beui_core::frame_output::FrameOutput;
 use beui_core::program::SafeArea;
 use beui_runner::renderer::Loaded;
 use beui_runner::{

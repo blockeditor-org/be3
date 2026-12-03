@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use beui_core::context::WindowOutput;
+use beui_core::frame_output::WindowOutput;
 use beui_core::painting::{
     self, Content, Fade, Frame as Paint, Painting, Pixels, Primitive, Punches, RoundedRect,
     Triangle, Turn, Vertex,

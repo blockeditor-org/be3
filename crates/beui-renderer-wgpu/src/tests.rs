@@ -241,7 +241,7 @@ impl Target {
         context: &Context,
         background: Color32,
         paint: impl FnOnce(&Painter),
-    ) -> Option<beui_core::context::Moved> {
+    ) -> Option<beui_core::frame_output::Moved> {
         let output = context.run(|context| paint(&context.painter()));
         self.damage = output.main().damage;
         let (repaint, moved) = output.main().repaint_moving(background);
@@ -284,9 +284,9 @@ impl Target {
         &mut self,
         context: &Context,
         background: Color32,
-        repaint: impl FnOnce(&beui_core::context::WindowOutput) -> Repaint,
+        repaint: impl FnOnce(&beui_core::frame_output::WindowOutput) -> Repaint,
         paint: impl FnOnce(&Painter),
-    ) -> beui_core::context::FrameOutput {
+    ) -> beui_core::frame_output::FrameOutput {
         let output = context.run(|context| paint(&context.painter()));
         let repaint = repaint(output.main());
         let effective = self.renderer.prepare(

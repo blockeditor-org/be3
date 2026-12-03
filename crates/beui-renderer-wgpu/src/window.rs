@@ -1,7 +1,8 @@
 use std::error::Error;
 use std::sync::Arc;
 
-use beui_core::context::{RendererInfo, WindowOutput};
+use beui_core::context::RendererInfo;
+use beui_core::frame_output::WindowOutput;
 use beui_core::program::Setup;
 use beui_runner::renderer::{Renderer, WindowHandle};
 use beui_types::Color32;

@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::rc::Rc;
 
 use be_lib_layers::LayerId;
-use beui_core::context::{Moved, WindowOutput};
+use beui_core::frame_output::{Moved, WindowOutput};
 use beui_core::display::{Display, Group, Layer, Part, bounds_of};
 use beui_core::draw::{Quad, Turn, push_quads};
 use beui_core::drawing::Drawing;

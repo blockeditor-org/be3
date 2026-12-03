@@ -1,6 +1,7 @@
 use std::f32::consts::TAU;
 
-use beui_core::context::{Context, WindowOutput};
+use beui_core::context::Context;
+use beui_core::frame_output::WindowOutput;
 use beui_core::drawn_cursor;
 use beui_core::icons;
 use beui_core::painter::Painter;

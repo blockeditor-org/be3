@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use beui_core::context::WindowOutput;
+use beui_core::frame_output::WindowOutput;
 use beui_core::drawing::Drawing;
 use beui_core::painting::{Painting, Paints};
 use beui_draw::{Draw, DrawAt};

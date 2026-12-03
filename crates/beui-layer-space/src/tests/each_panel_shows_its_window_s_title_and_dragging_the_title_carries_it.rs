@@ -6,7 +6,7 @@ fn titled(
     id: WindowId,
     size: Vec2,
     title: &str,
-) -> beui_core::context::WindowOutput {
+) -> beui_core::frame_output::WindowOutput {
     let mut output = window(context, id, size, title);
     output.window.appearance.title = Some(title.to_owned());
     output

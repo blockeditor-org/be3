@@ -10,7 +10,8 @@ use accesskit::Node;
 
 use crate::accessibility::{self, AccessibilityTree};
 use crate::child_list::{ChildHost, NodeChildren};
-use crate::context::{Context, Moved};
+use crate::context::Context;
+use crate::frame_output::Moved;
 use crate::damage::Damage;
 use crate::font::Galley;
 use crate::window::Appearance;

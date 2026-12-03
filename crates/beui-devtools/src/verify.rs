@@ -1,7 +1,7 @@
 use be_lib_stable_hash::HashMap;
 use std::rc::Rc;
 
-use beui_core::context::Moved;
+use beui_core::frame_output::Moved;
 use beui_core::damage::bounds;
 use beui_core::display::{Display, Group, Part};
 use beui_core::fade::Fade;

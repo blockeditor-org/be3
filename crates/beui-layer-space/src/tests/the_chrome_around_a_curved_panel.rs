@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
-use beui_core::context::{Context, WindowOutput};
+use beui_core::context::Context;
+use beui_core::frame_output::WindowOutput;
 use beui_core::display::Layer;
 use beui_core::icons::{ICON_FOLDER, ICON_SEARCH, ICON_SETTINGS};
 use beui_core::painter::Shape;

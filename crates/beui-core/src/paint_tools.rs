@@ -10,7 +10,7 @@ use std::time::Instant;
 use beui_types::geometry::Region;
 use beui_types::{NodeId, Rect, Vec2};
 
-use crate::context::Moved;
+use crate::frame_output::Moved;
 use crate::display::Display;
 
 /// A window's painting, as its displays and where each is drawn.
