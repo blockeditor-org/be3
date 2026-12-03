@@ -492,7 +492,7 @@ fn described(doc: &Document, rects: &Rects, id: NodeId, scale: f32) -> String {
     for test_id in doc.node_test_ids(id) {
         text.push_str(&format!(" #{test_id}"));
     }
-    let made: Vec<&str> = std::iter::successors(Some(id), |id| doc.node_parent(*id))
+    let made: Vec<&str> = std::iter::successors(Some(id), |id| doc.arena.parent(*id))
         .flat_map(|id| doc.component_names(id).into_iter())
         .take(8)
         .collect();

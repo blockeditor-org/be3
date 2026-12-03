@@ -273,7 +273,7 @@ impl Document {
                 part.push_str(&format!(" #{}", ids.join(" #")));
             }
             parts.push(part);
-            current = self.node_parent(node);
+            current = self.arena.parent(node);
         }
         let mut shown: Vec<&str> = parts.iter().take(3).map(String::as_str).collect();
         let named = parts.iter().skip(3).find(|part| part.contains(" #"));

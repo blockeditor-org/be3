@@ -20,7 +20,7 @@ fn focusable_around(document: &Document, node: NodeId) -> NodeId {
             return *first;
         }
         at = document
-            .node_parent(at)
+            .arena.parent(at)
             .expect("a focusable is around the tab");
     }
 }
@@ -107,7 +107,7 @@ fn a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus() {
     let content = harness.find("content.2");
     assert_eq!(
         harness.document().focused_node(),
-        harness.document().node_parent(content),
+        harness.document().arena.parent(content),
         "dropped, its row built again in its new bar, the keyboard goes to the tab's content"
     );
     let right = harness.rect(harness.find("content.2"));
