@@ -33,11 +33,7 @@ use beui::styled::*;
 use beui::{Align2, Direction, KeyPhase, NodeId, Pos2, Rect, vec2};
 
 use crate::{
-    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATER, LATER_TEXT, LATE_LAYER, LOCKS_SESSION, LOCK_LAYER, LOCK_SURFACE, OPENS_DIALOG, OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE,
-    STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA,
-    STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD,
-    TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE,
-    UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATER, LATER_TEXT, LATE_LAYER, LOCKS_SESSION, LOCK_LAYER, LOCK_SURFACE, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG, OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -202,6 +198,37 @@ impl Root {
             }
             let shown = host::open_page(format!("{CORE_SHOWS}{STACK_ACCOUNT}"), false);
             let _ = shown.await;
+
+            // A contact link on an account with no server is refused with a notice of the
+            // instance's, which reaches the root (`Reach::notices`); once dismissed, it goes.
+            let link = Password::from("a contact link".to_owned());
+            let asked = be_sdk_root::stack::reach().ask_core(CoreCommand::OpenContactLink(link));
+            asked.await.expect("the stack takes the command");
+            let mut seen = 0;
+            let notice = loop {
+                let notices = be_sdk_root::stack::reach()
+                    .notices(seen)
+                    .await
+                    .expect("the stack shows its notices");
+                seen = notices.generation;
+                if let Some(notice) = notices.shown.into_iter().next() {
+                    break notice;
+                }
+            };
+            let _ = host::open_page(NOTICE_SHOWN.to_owned(), false).await;
+            let dismissed = be_sdk_root::stack::reach().dismiss_notice(notice.id);
+            dismissed.await.expect("the stack lets the notice go");
+            loop {
+                let notices = be_sdk_root::stack::reach()
+                    .notices(seen)
+                    .await
+                    .expect("the stack shows its notices");
+                seen = notices.generation;
+                if notices.shown.is_empty() {
+                    break;
+                }
+            }
+            let _ = host::open_page(NOTICE_GONE.to_owned(), false).await;
         });
     }
 

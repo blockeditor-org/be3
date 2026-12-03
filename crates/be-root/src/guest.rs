@@ -93,8 +93,14 @@ struct Root {
     /// Whether its host's changes are saved, as its host said last, which a menu drawn next
     /// shows first.
     saving_now: Rc<RefCell<SavingState>>,
-    /// The host's notices that document shows as toasts.
+    /// The host's notices and the stack's that document shows as toasts, the stack's numbered
+    /// past the host's (`notices::STACK_NOTICES`).
     shown: Rc<Cell<Option<Signal<Vec<Notice>>>>>,
+    /// The host's notices, as it said last.
+    host_notices: Rc<RefCell<Vec<Notice>>>,
+    /// The stack's instance's notices, as it said last, while the root reaches the stack through
+    /// it: through the host, none, its notices being the host's.
+    stack_notices: Rc<RefCell<Vec<Notice>>>,
     /// Whether its host's changes are saved, as its host said last, which the toasts' document
     /// shows (the slow save's toast).
     saving: Rc<Cell<Option<Signal<SavingState>>>>,
@@ -411,6 +417,8 @@ impl Root {
                 sync: SyncState::Saved,
             })),
             shown: Rc::default(),
+            host_notices: Rc::default(),
+            stack_notices: Rc::default(),
             saving: Rc::default(),
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
@@ -626,6 +634,7 @@ impl Root {
         *self.beui.borrow_mut() = Some(beui);
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
+        be_wasm_ops::guest::spawn(self.clone().hear_stack_notices());
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
         be_wasm_ops::guest::spawn(self.clone().hear_saving());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
@@ -640,11 +649,31 @@ impl Root {
         let mut seen = 0;
         while let Ok(notices) = host::notices(seen).await {
             seen = notices.generation;
-            let toasts = notices.shown;
-            if let (Some(surface), Some(shown)) = (&mut *self.toasts.borrow_mut(), self.shown.get())
-            {
-                surface.enter(|| shown.set(toasts));
-            }
+            *self.host_notices.borrow_mut() = notices.shown;
+            self.show_notices();
+        }
+    }
+
+    /// Shows the stack's instance's notices beside its host's as each change of them comes,
+    /// while the root reaches the stack through it: through the host, it never answers.
+    async fn hear_stack_notices(self) {
+        let mut seen = 0;
+        while let Ok(notices) = be_sdk_root::stack::reach().notices(seen).await {
+            seen = notices.generation;
+            *self.stack_notices.borrow_mut() = notices.shown;
+            self.show_notices();
+        }
+    }
+
+    /// Shows the host's notices and the stack's as toasts, the stack's numbered past the host's.
+    fn show_notices(&self) {
+        let mut toasts = self.host_notices.borrow().clone();
+        toasts.extend(self.stack_notices.borrow().iter().map(|notice| Notice {
+            id: notices::STACK_NOTICES + notice.id,
+            ..notice.clone()
+        }));
+        if let (Some(surface), Some(shown)) = (&mut *self.toasts.borrow_mut(), self.shown.get()) {
+            surface.enter(|| shown.set(toasts));
         }
     }
 

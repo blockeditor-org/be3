@@ -1,7 +1,7 @@
 use std::sync::mpsc;
 
 use be_lib_ui_types::Modifiers;
-use be_sdk_root_testing::{CORE_SHOWS, STACK_ACCOUNT, STARTS_STACK};
+use be_sdk_root_testing::{CORE_SHOWS, NOTICE_GONE, NOTICE_SHOWN, STACK_ACCOUNT, STARTS_STACK};
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 
 use super::*;
@@ -104,7 +104,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
             })
     };
     // A wall-clock bound on the wait, not a clock the test reads: the stack runs in real time.
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
     while !kept() {
         time += 1;
         step(&mut root, time);
@@ -120,21 +120,27 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         let _ = woken.recv_timeout(left);
     }
 
-    // What the instance shows reaches the root through the instance (`Reach::core`), which
-    // says so through its host.
-    let marker = format!("{CORE_SHOWS}{STACK_ACCOUNT}");
+    // What the instance shows reaches the root through the instance (`Reach::core`), and so
+    // does a notice of its, which goes once dismissed (`Reach::notices`): the root says each
+    // through its host.
+    let markers = [
+        format!("{CORE_SHOWS}{STACK_ACCOUNT}"),
+        NOTICE_SHOWN.to_owned(),
+        NOTICE_GONE.to_owned(),
+    ];
     let mut pages = Vec::new();
-    while !pages
-        .iter()
-        .any(|(page, _): &(String, bool)| *page == marker)
-    {
+    while !markers.iter().all(|marker| {
+        pages
+            .iter()
+            .any(|(page, _): &(String, bool)| page == marker)
+    }) {
         time += 1;
         step(&mut root, time);
         pages.extend(root.take_pages());
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         assert!(
             !left.is_zero(),
-            "the root sees the account in the instance's view within the deadline, opened {pages:?}"
+            "the root hears what the instance shows and its notices within the deadline, opened {pages:?}"
         );
         let _ = woken.recv_timeout(left.min(Duration::from_millis(200)));
     }

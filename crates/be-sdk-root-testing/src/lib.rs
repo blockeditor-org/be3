@@ -236,5 +236,10 @@ pub const STACK_ACCOUNT: &str = "Kept by the stack";
 /// stack's instance shows (`Reach::core`) lists the account it added: what a test reads of it.
 pub const CORE_SHOWS: &str = "core-shows:";
 
+/// The page the root opens through its host once a notice of the stack's instance reaches it
+/// (`Reach::notices`), and the one once that notice, dismissed, goes.
+pub const NOTICE_SHOWN: &str = "notice-shown";
+pub const NOTICE_GONE: &str = "notice-gone";
+
 #[cfg(target_arch = "wasm32")]
 mod guest;

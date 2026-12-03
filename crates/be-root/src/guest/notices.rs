@@ -22,13 +22,27 @@ pub(super) fn toast(notice: &Notice) -> Toast {
     }
 }
 
-/// Tells its host the person dismissed its notice `id`, or did what it offered.
+/// Tells whoever showed the notice `id` (its host, or the stack's instance for one numbered from
+/// `STACK_NOTICES`) the person dismissed it, or did what it offered.
 pub(super) fn dismiss(id: u64) {
+    let dismissed = match id.checked_sub(STACK_NOTICES) {
+        Some(id) => be_sdk_root::stack::reach().dismiss_notice(id),
+        None => Box::pin(async move {
+            host::dismiss_notice(id)
+                .await
+                .map_err(|error| format!("{error:?}"))
+        }),
+    };
     be_wasm_ops::guest::spawn(async move {
-        // A host that cannot hear it has stopped, which the root hears from its frames.
-        let _ = host::dismiss_notice(id).await;
+        // One that cannot hear it has stopped, which the root hears otherwise.
+        let _ = dismissed.await;
     });
 }
+
+/// The toasts of the stack's instance's notices are numbered from here, past any its host numbers
+/// its own with, below `OWN_TOASTS`: both count from be-host-base's counter in their own
+/// process, so the same id can name one of each.
+pub(super) const STACK_NOTICES: u64 = 1 << 62;
 
 /// Copies `report` with its host's clipboard.
 fn copy_report(report: String) {
@@ -42,8 +56,8 @@ fn copy_report(report: String) {
 /// The key of a toast's action that opens its notice's link.
 const OPEN_LINK: &str = "open-link";
 
-/// The ids of the root's own toasts start here, past any its host numbers its notices with,
-/// below `SLOW_SAVE_TOAST`.
+/// The ids of the root's own toasts start here, past the host's notices and the stack's
+/// (`STACK_NOTICES`), below `SLOW_SAVE_TOAST`.
 const OWN_TOASTS: u64 = 1 << 63;
 
 /// The key of a toast's action that copies its report.

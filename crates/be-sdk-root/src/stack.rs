@@ -21,7 +21,7 @@ use be_wasm_sandbox_api::{
 };
 use be_wasm_stack_api::{
     CoreCommand, CoreSecret, CoreView, EditorApp, OpenedEditor, RelayedFrames, SavingState,
-    SecretCommand, Shown, ShownChild, StartConfig, ViewSize, stack::embed as stack,
+    SecretCommand, Shown, ShownChild, ShownNotices, StartConfig, ViewSize, stack::embed as stack,
 };
 
 /// The directory the host keeps for the stack under its own, preopened to it as `/data`.
@@ -288,7 +288,7 @@ pub fn reach_through(reach: Reach) {
 }
 
 /// A watch the host answers in its own calls instead (what the stack shows the person, in its
-/// `host-view`), which through it never answers.
+/// `host-view`; the stack's notices, among its own), which through it never answers.
 fn answered_by_the_host<T: 'static>() -> Answer<T> {
     Box::pin(std::future::pending())
 }
@@ -314,6 +314,25 @@ impl Reach {
         match self {
             Self::Host => answered_by_the_host(),
             Self::Instance(stack) => stack.ask(|connection| stack::core(connection, seen)),
+        }
+    }
+
+    /// The stack's notices, once they differ from those of the generation `seen`, which the root
+    /// shows beside its host's own. Through the host it never answers: the host's notices are
+    /// the stack's too.
+    pub fn notices(&self, seen: u64) -> Answer<ShownNotices> {
+        match self {
+            Self::Host => answered_by_the_host(),
+            Self::Instance(stack) => stack.ask(|connection| stack::notices(connection, seen)),
+        }
+    }
+
+    /// The person dismissed the stack's notice `id` (`notices`), or did what it offered. Through
+    /// the host there is none, its notices being the host's.
+    pub fn dismiss_notice(&self, id: u64) -> Answer<()> {
+        match self {
+            Self::Host => Box::pin(async { Ok(()) }),
+            Self::Instance(stack) => stack.ask(|connection| stack::dismiss_notice(connection, id)),
         }
     }
 
