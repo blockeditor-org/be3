@@ -43,7 +43,11 @@ pub const TOO_MANY: &str = "too many requests of the platform wait";
 
 /// A save an editor asked for, from whichever thread (`ServingHost::file_saver`), not yet
 /// queued.
-type UnsentSave = (EditorInstanceId, SavedFile, Box<dyn FnOnce(FileSave) + Send>);
+type UnsentSave = (
+    EditorInstanceId,
+    SavedFile,
+    Box<dyn FnOnce(FileSave) + Send>,
+);
 
 /// Why a second pick or save of an editor's is refused.
 pub const ONE_AT_A_TIME: &str = "another file dialog of this editor is still open";
@@ -119,7 +123,10 @@ impl Services {
         if !hold_dialog(&self.dialogs, editor) {
             return deliver(Err(ONE_AT_A_TIME.to_owned()));
         }
-        self.queue.borrow_mut().picks.push((editor, filter, deliver));
+        self.queue
+            .borrow_mut()
+            .picks
+            .push((editor, filter, deliver));
     }
 
     /// A saver for the editor `editor`, which may be called from any thread: refused at once
@@ -336,8 +343,9 @@ impl Services {
                     .unwrap_or_else(|| Err("the host's answer did not decode".to_owned())),
             ),
             Answering::Save(deliver) => deliver(
-                be_sdk_api::ops::decode::<FileSave>(answer)
-                    .unwrap_or_else(|| FileSave::Failed("the host's answer did not decode".to_owned())),
+                be_sdk_api::ops::decode::<FileSave>(answer).unwrap_or_else(|| {
+                    FileSave::Failed("the host's answer did not decode".to_owned())
+                }),
             ),
         }
         true

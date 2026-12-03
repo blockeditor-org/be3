@@ -198,6 +198,11 @@ struct HeldLayers
   1 generation
   2 read
 
+enum HostPlatform
+  1 Linux
+  2 Windows
+  3 Other
+
 struct HostedBlock
   1 block
   2 name
@@ -334,6 +339,34 @@ struct ProfileRow
   2 name
   3 current
 
+struct PublishedCall
+  1 instance
+  2 shell
+  3 method
+  4 args
+
+struct PublishedOffer
+  1 platform
+  2 desktop
+
+struct PublishedOpenings
+  1 open
+  2 count
+
+struct PublishedValue
+  1 open
+  2 value
+
+struct PublishedValues
+  1 generation
+  2 offer
+  3 values
+
+struct PublishedWatching
+  1 generation
+  2 opens
+  3 openings
+
 struct PushEndpoint
   1 service
   2 address
@@ -390,6 +423,17 @@ enum SecretCommand
 struct ServerAccount
   1 url
   2 gateway
+
+enum ServiceAsk
+  1 PickFile
+  2 SaveFile
+  3 OpenLink
+  4 Copy
+
+struct ServiceRequest
+  1 id
+  2 instance
+  3 ask
 
 struct SessionKind
   1 id
@@ -492,6 +536,10 @@ enum ShownPreview
 struct SigningIn
   1 browser
 
+struct StackAnswerServiceArgs
+  1 id
+  2 answer
+
 struct StackAskCoreArgs
   1 command
 
@@ -583,6 +631,14 @@ struct StackOpenHeadlessArgs
 struct StackOpenPushArgs
   1 message
 
+struct StackPublishArgs
+  1 values
+
+struct StackPublishedCallsArgs
+
+struct StackPublishedWatchingArgs
+  1 seen
+
 struct StackPushKeyArgs
 
 struct StackRegisterPushArgs
@@ -590,6 +646,8 @@ struct StackRegisterPushArgs
 
 struct StackSavingArgs
   1 seen
+
+struct StackServiceRequestsArgs
 
 struct StackShowChildrenArgs
   1 instance
@@ -715,3 +773,8 @@ interface stack
   36 open_headless
   37 headless_failed
   38 lifecycle
+  39 publish
+  40 published_calls
+  41 published_watching
+  42 service_requests
+  43 answer_service

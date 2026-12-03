@@ -57,7 +57,10 @@ fn a_copy_reaches_the_root_once_each_representation_is_rendered() {
             .iter()
             .map(|item| (item.format.as_str(), item.data.as_slice()))
             .collect::<Vec<_>>(),
-        [("text/plain", &b"plain"[..]), ("text/html", &b"<b>html</b>"[..])],
+        [
+            ("text/plain", &b"plain"[..]),
+            ("text/html", &b"<b>html</b>"[..])
+        ],
         "the png it had none of left out"
     );
 

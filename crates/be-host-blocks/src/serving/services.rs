@@ -500,7 +500,11 @@ impl Serving {
             }
             Call::PickFile { reply, filter } => {
                 let answering = self.answering(instance, reply);
-                host.pick_file(instance, filter, Box::new(move |picked| answering.send(picked)));
+                host.pick_file(
+                    instance,
+                    filter,
+                    Box::new(move |picked| answering.send(picked)),
+                );
             }
             Call::SaveFile { reply, file } => {
                 let answering = self.answering(instance, reply);

@@ -72,7 +72,11 @@ fn a_relayed_shell_call_is_taken_only_from_an_app_that_can_be_the_shell() {
         ),
     };
     let admitted = admit_relayed(vec![walls(1), walls(2)], app_of, &manifests);
-    assert_eq!(admitted.len(), 1, "only the desktop's shell walls the pointer");
+    assert_eq!(
+        admitted.len(),
+        1,
+        "only the desktop's shell walls the pointer"
+    );
     assert!(can_be_shell(&manifests[0]));
     assert!(!can_be_shell(&manifests[1]));
     forget_served_offer();

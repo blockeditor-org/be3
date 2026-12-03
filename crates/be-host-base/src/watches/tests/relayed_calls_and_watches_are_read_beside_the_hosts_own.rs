@@ -22,7 +22,10 @@ fn relayed_calls_and_watches_are_read_beside_the_hosts_own() {
     relay_calls(Relayed::Instance, [media(MediaRequest::ToggleMute)]);
     relay_calls(
         Relayed::Forwarded,
-        [media(MediaRequest::SetVolume(0.5)), media(MediaRequest::StepVolume(0.1))],
+        [
+            media(MediaRequest::SetVolume(0.5)),
+            media(MediaRequest::StepVolume(0.1)),
+        ],
     );
     assert_eq!(
         take_calls(requested::media),
@@ -39,7 +42,10 @@ fn relayed_calls_and_watches_are_read_beside_the_hosts_own() {
     relay_watching(Relayed::Instance, [be_sdk_api::MediaWatch::OPEN], []);
     assert!(watched::<be_sdk_api::MediaWatch>());
     relay_watching(Relayed::Instance, [], []);
-    assert!(!watched::<be_sdk_api::MediaWatch>(), "in place of what it said before");
+    assert!(
+        !watched::<be_sdk_api::MediaWatch>(),
+        "in place of what it said before"
+    );
 
     opened(be_sdk_api::InputCaptureWatch::OPEN);
     relay_watching(

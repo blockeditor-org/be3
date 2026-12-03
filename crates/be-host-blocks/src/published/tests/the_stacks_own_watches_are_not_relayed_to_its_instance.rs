@@ -30,14 +30,22 @@ fn the_stacks_own_watches_are_not_relayed_to_its_instance() {
     take_relayed(be_wasm_stack_api::PublishedValues {
         generation: 2,
         offer: offer(),
-        values: STACK_OWNED.into_iter().chain([media]).map(|open| be_wasm_stack_api::PublishedValue {
-            open,
-            value: vec![7],
-        }).collect(),
+        values: STACK_OWNED
+            .into_iter()
+            .chain([media])
+            .map(|open| be_wasm_stack_api::PublishedValue {
+                open,
+                value: vec![7],
+            })
+            .collect(),
     });
     let published: Published = be_host_base::watches::published().into_iter().collect();
     for open in STACK_OWNED {
-        assert_eq!(published[&open].as_ref(), &own, "{open} stays the instance's own");
+        assert_eq!(
+            published[&open].as_ref(),
+            &own,
+            "{open} stays the instance's own"
+        );
     }
     assert_eq!(published[&media].as_ref(), &vec![7]);
     forget_served_offer();

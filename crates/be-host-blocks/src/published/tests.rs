@@ -5,7 +5,9 @@ static OFFER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Takes `OFFER`, whatever a test that panicked holding it left.
 fn offering() -> std::sync::MutexGuard<'static, ()> {
-    OFFER.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    OFFER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 mod a_relayed_call_is_admitted_only_as_its_apps_own_editor_would_be;

@@ -1453,17 +1453,17 @@ pub mod stack {
     use super::types::HeadlessEditors;
     use super::types::HeldLayers;
     use super::types::Lifecycle;
-    use super::types::PublishedCall;
-    use super::types::PublishedValues;
-    use super::types::PublishedWatching;
-    use super::types::ServiceRequest;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
+    use super::types::PublishedCall;
+    use super::types::PublishedValues;
+    use super::types::PublishedWatching;
     use super::types::PushEndpoint;
     use super::types::RelayedFrames;
     use super::types::SavingState;
     use super::types::SecretCommand;
+    use super::types::ServiceRequest;
     use super::types::SettingsBlocks;
     use super::types::SettingsKind;
     use super::types::SettingsWrite;
@@ -1757,15 +1757,16 @@ pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers, HostPlatform, Lifecycle,
-    HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings,
-    Leaving, MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor,
-    OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
-    PairingRequest, PanMode, PreviewPicture, ProfileRow, PublishedCall, PublishedOffer, PublishedOpenings, PublishedValue,
-    PublishedValues, PublishedWatching, PushEndpoint, PushService,
-    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
-    ServerAccount, ServiceAsk, ServiceRequest, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
-    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
-    ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, SigningIn,
-    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
+    DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers,
+    HostPlatform, HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea,
+    LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
+    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, PublishedCall,
+    PublishedOffer, PublishedOpenings, PublishedValue, PublishedValues, PublishedWatching,
+    PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
+    SavingState, SecretCommand, ServerAccount, ServiceAsk, ServiceRequest, SessionKind, SessionRow,
+    SessionsArea, SetAside, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite,
+    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
+    ShownNotices, ShownNotification, ShownPreview, SigningIn, StoredThumbnail, SyncState,
+    ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
 };

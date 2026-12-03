@@ -1798,7 +1798,10 @@ impl<G: Inline> Core<G> {
             host::embed::Call::CallPublished { calls, reply } => {
                 // Bounded, the oldest dropped first, as an editor's own queue is.
                 self.published_calls.extend(calls);
-                let excess = self.published_calls.len().saturating_sub(MAX_PUBLISHED_CALLS);
+                let excess = self
+                    .published_calls
+                    .len()
+                    .saturating_sub(MAX_PUBLISHED_CALLS);
                 self.published_calls.drain(..excess);
                 reply.send(&mut self.connection, &());
             }

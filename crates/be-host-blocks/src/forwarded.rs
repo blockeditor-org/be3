@@ -529,7 +529,10 @@ impl<H: ServingHost> Forwarded<H> {
 /// `Watched::call`); and the watches open, each once.
 pub fn gather_published<'a, H: ServingHost + 'a>(
     served: impl IntoIterator<Item = (&'a u64, &'a mut Forwarded<H>)>,
-) -> (Vec<(u64, bool, be_sdk_api::ops::Started)>, Vec<be_sdk_api::ops::MethodId>) {
+) -> (
+    Vec<(u64, bool, be_sdk_api::ops::Started)>,
+    Vec<be_sdk_api::ops::MethodId>,
+) {
     let mut served: Vec<_> = served.into_iter().collect();
     served.sort_unstable_by_key(|(instance, _)| **instance);
     let mut calls = Vec::new();

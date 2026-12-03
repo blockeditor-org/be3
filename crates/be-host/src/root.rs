@@ -383,8 +383,12 @@ impl RootShell {
     /// to the root once it changed, for the instance.
     fn relay_published(&mut self) {
         use be_host_base::watches::{Relayed, relay_calls, relay_watching};
-        let (calls, opens) = be_host_blocks::forwarded::gather_published(self.editors.served.iter_mut());
-        relay_calls(Relayed::Forwarded, calls.into_iter().map(|(_, _, started)| started));
+        let (calls, opens) =
+            be_host_blocks::forwarded::gather_published(self.editors.served.iter_mut());
+        relay_calls(
+            Relayed::Forwarded,
+            calls.into_iter().map(|(_, _, started)| started),
+        );
         relay_watching(Relayed::Forwarded, opens, []);
         // A root that stopped or was replaced took what its stack's instance relayed with it.
         self.instance_relay

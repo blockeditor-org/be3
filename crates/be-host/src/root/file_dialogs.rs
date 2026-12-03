@@ -56,9 +56,9 @@ impl FileDialogs {
                             filter,
                             Box::new(move |picked| answer(be_sdk_api::ops::encode(&picked))),
                         ),
-                        None => answer(be_sdk_api::ops::encode::<FilePick>(&Err(
-                            NO_APP.to_owned()
-                        ))),
+                        None => {
+                            answer(be_sdk_api::ops::encode::<FilePick>(&Err(NO_APP.to_owned())))
+                        }
                     }
                 }
                 FileAskKind::Save(file) => {

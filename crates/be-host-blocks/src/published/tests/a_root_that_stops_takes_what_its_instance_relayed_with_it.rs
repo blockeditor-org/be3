@@ -53,7 +53,10 @@ fn a_root_that_stops_takes_what_its_instance_relayed_with_it() {
     assert!(relay.changed_values().is_none());
 
     relay.root(Some(1));
-    assert!(relay.changed_values().is_some(), "the root is shown what is published");
+    assert!(
+        relay.changed_values().is_some(),
+        "the root is shown what is published"
+    );
     assert!(relay.changed_values().is_none(), "once, until it changes");
     relay.calls(mute(), app_of, &manifests);
     be_host_base::watches::relay_watching(
@@ -69,7 +72,10 @@ fn a_root_that_stops_takes_what_its_instance_relayed_with_it() {
         "the calls of the root before went with it"
     );
     assert!(!watched(), "and its watches");
-    assert!(relay.changed_values().is_some(), "the next root is shown it afresh");
+    assert!(
+        relay.changed_values().is_some(),
+        "the next root is shown it afresh"
+    );
 
     relay.calls(mute(), app_of, &manifests);
     relay.root(None);

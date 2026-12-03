@@ -316,8 +316,8 @@ impl Root {
         *self.let_go.borrow_mut() = before.map(|before| before.downgrade());
         be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
         be_sdk_root::stack::relay_settings(&stack);
-            be_sdk_root::stack::relay_published(&stack);
-            be_sdk_root::stack::relay_services(&stack);
+        be_sdk_root::stack::relay_published(&stack);
+        be_sdk_root::stack::relay_services(&stack);
         stack
     }
 

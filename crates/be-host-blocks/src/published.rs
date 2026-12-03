@@ -7,8 +7,8 @@ use be_sdk_api::{
     WindowsWatch,
     ops::{MethodId, Started},
 };
-use be_sdk_manifest::AppManifest;
 use be_sdk_app_host::published::interface_of;
+use be_sdk_manifest::AppManifest;
 use be_sdk_manifest::extension_of;
 
 use be_sdk_app_host::calls::{EditorCall, Outbound};
@@ -92,7 +92,10 @@ pub use be_host_base::watches::STACK_OWNED;
 
 /// What this host offers and published, as it hands it to the block stack's instance
 /// (`be3:root`'s `published`): every value but the stack's own (`STACK_OWNED`), in method order.
-pub fn relayed_values() -> (be_wasm_stack_api::PublishedOffer, Vec<be_wasm_stack_api::PublishedValue>) {
+pub fn relayed_values() -> (
+    be_wasm_stack_api::PublishedOffer,
+    Vec<be_wasm_stack_api::PublishedValue>,
+) {
     let mut values: Vec<_> = be_host_base::watches::published()
         .into_iter()
         .filter(|(open, _)| !STACK_OWNED.contains(open))
@@ -165,9 +168,9 @@ pub fn admits(app: &AppManifest, shell: bool, started: &Started) -> bool {
 /// stack's word that it is: an app declaring one of the editors a session opens in
 /// (`be_block::SESSION_EDITORS`).
 pub fn can_be_shell(app: &AppManifest) -> bool {
-    app.editors.iter().any(|editor| {
-        be_block::SESSION_EDITORS.contains(&uuid::Uuid::from_bytes(editor.id))
-    })
+    app.editors
+        .iter()
+        .any(|editor| be_block::SESSION_EDITORS.contains(&uuid::Uuid::from_bytes(editor.id)))
 }
 
 /// What a host relays between the platform and the block stack's instance its root reaches,
@@ -216,7 +219,10 @@ impl InstanceRelay {
     /// What is published, once it changed since the current root was last shown it.
     pub fn changed_values(
         &mut self,
-    ) -> Option<(be_wasm_stack_api::PublishedOffer, Vec<be_wasm_stack_api::PublishedValue>)> {
+    ) -> Option<(
+        be_wasm_stack_api::PublishedOffer,
+        Vec<be_wasm_stack_api::PublishedValue>,
+    )> {
         self.root?;
         let revision = be_host_base::watches::revision();
         if self.shown == Some(revision) {

@@ -84,6 +84,9 @@ struct HostBlockNamesArgs
 struct HostBlockTypesArgs
   1 seen
 
+struct HostCallPublishedArgs
+  1 calls
+
 struct HostCloseEditorArgs
   1 instance
   2 editor
@@ -208,8 +211,22 @@ struct HostPasteArgs
 
 struct HostPasteShortcutArgs
 
+struct HostPickFileArgs
+  1 instance
+  2 filter
+
 struct HostProgramEditorsArgs
   1 seen
+
+struct HostPublishedArgs
+  1 seen
+
+struct HostPublishedWatchingArgs
+  1 watching
+
+struct HostSaveFileArgs
+  1 instance
+  2 file
 
 struct HostSavingArgs
   1 seen
@@ -414,6 +431,11 @@ interface host
   46 offer_thumbnail
   47 keep_picture
   48 lifecycle
+  49 published
+  50 call_published
+  51 published_watching
+  52 pick_file
+  53 save_file
 
 interface input
   1 deliver

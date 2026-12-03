@@ -13,7 +13,10 @@ fn app(extensions: &[&str]) -> AppManifest {
         block_types: Vec::new(),
         entry_point: "settings.wasm".to_owned(),
         network: Vec::new(),
-        extensions: extensions.iter().map(|&extension| extension.to_owned()).collect(),
+        extensions: extensions
+            .iter()
+            .map(|&extension| extension.to_owned())
+            .collect(),
         block_agents: false,
         sharing: false,
         hosts: Vec::new(),
@@ -64,12 +67,18 @@ fn a_relayed_call_is_admitted_only_as_its_apps_own_editor_would_be() {
         ),
     );
     assert!(admits(&granted, true, &walls));
-    assert!(!admits(&granted, false, &walls), "only the shell walls the pointer");
+    assert!(
+        !admits(&granted, false, &walls),
+        "only the shell walls the pointer"
+    );
 
     serve_offer(be_wasm_stack_api::PublishedOffer {
         platform: be_wasm_stack_api::HostPlatform::Windows,
         desktop: true,
     });
-    assert!(!admits(&granted, false, &media), "a host that offers no media");
+    assert!(
+        !admits(&granted, false, &media),
+        "a host that offers no media"
+    );
     forget_served_offer();
 }

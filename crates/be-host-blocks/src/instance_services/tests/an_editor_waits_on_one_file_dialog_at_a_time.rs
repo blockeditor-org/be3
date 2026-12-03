@@ -40,10 +40,20 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
             Asked::Copy(_) => format!("{} copies", editor.0),
         })
         .collect();
-    assert_eq!(kinds, ["2 opens https://example.com", "1 picks", "2 saves notes.txt"]);
+    assert_eq!(
+        kinds,
+        [
+            "2 opens https://example.com",
+            "1 picks",
+            "2 saves notes.txt"
+        ]
+    );
     assert_eq!(
         *heard.borrow(),
-        [format!("again {:?}", FilePick::Err(ONE_AT_A_TIME.to_owned()))],
+        [format!(
+            "again {:?}",
+            FilePick::Err(ONE_AT_A_TIME.to_owned())
+        )],
         "the second pick of an editor that waits on one is refused"
     );
 
@@ -54,11 +64,22 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
         .expect("the pick is asked");
     let answer: FilePick = Ok(None);
     assert!(services.answer(pick, &be_sdk_api::ops::encode(&answer)));
-    assert!(!services.answer(pick, &be_sdk_api::ops::encode(&answer)), "answered once");
+    assert!(
+        !services.answer(pick, &be_sdk_api::ops::encode(&answer)),
+        "answered once"
+    );
     assert_eq!(heard.borrow().last(), Some(&format!("first {answer:?}")));
     services.pick(one, FileFilter::default(), hear("next"));
-    assert_eq!(services.take().len(), 1, "once answered, the editor may pick again");
+    assert_eq!(
+        services.take().len(),
+        1,
+        "once answered, the editor may pick again"
+    );
 
     services.closed(two);
-    assert_eq!(*saved.lock().unwrap(), [FileSave::Cancelled], "its editor closed");
+    assert_eq!(
+        *saved.lock().unwrap(),
+        [FileSave::Cancelled],
+        "its editor closed"
+    );
 }

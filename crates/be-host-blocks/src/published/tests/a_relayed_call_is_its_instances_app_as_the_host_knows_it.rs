@@ -38,10 +38,7 @@ fn a_relayed_call_is_its_instances_app_as_the_host_knows_it() {
         platform: be_wasm_stack_api::HostPlatform::Linux,
         desktop: false,
     });
-    let manifests = [
-        app("be3.settings", &["be3:desktop"]),
-        app("be3.text", &[]),
-    ];
+    let manifests = [app("be3.settings", &["be3:desktop"]), app("be3.text", &[])];
     let app_of = |instance: u64| match instance {
         1 => Some("be3.settings".to_owned()),
         2 => Some("be3.text".to_owned()),

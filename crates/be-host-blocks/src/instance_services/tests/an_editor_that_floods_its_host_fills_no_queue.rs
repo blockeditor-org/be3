@@ -20,7 +20,11 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
         services.open_link(flooding, &format!("https://example.com/{at}"));
         services.pick(flooding, FileFilter::default(), hear());
     }
-    assert_eq!(heard.borrow().len(), 9_999, "every pick but the first refused as asked");
+    assert_eq!(
+        heard.borrow().len(),
+        9_999,
+        "every pick but the first refused as asked"
+    );
     assert!(
         heard
             .borrow()
@@ -42,7 +46,9 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
     let asked = services.take();
     assert_eq!(asked.len(), MAX_SERVICE_REQUESTS);
     assert!(
-        asked.iter().all(|(_, editor, _)| !(100..1_000).contains(&editor.0)),
+        asked
+            .iter()
+            .all(|(_, editor, _)| !(100..1_000).contains(&editor.0)),
         "the oldest went"
     );
     assert!(
@@ -57,7 +63,11 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
     services.pick(closing, FileFilter::default(), hear());
     heard.borrow_mut().clear();
     services.closed(closing);
-    assert_eq!(*heard.borrow(), [Ok(None)], "cancelled before the root took it");
+    assert_eq!(
+        *heard.borrow(),
+        [Ok(None)],
+        "cancelled before the root took it"
+    );
     services.pick(closing, FileFilter::default(), hear());
     assert_eq!(services.take().len(), 1);
     services.closed(closing);

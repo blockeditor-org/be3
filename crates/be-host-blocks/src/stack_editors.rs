@@ -528,12 +528,14 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.published_opens = opens;
         calls
             .into_iter()
-            .map(|(instance, shell, started)| be_wasm_stack_api::PublishedCall {
-                instance,
-                shell,
-                method: started.method,
-                args: started.args().to_vec(),
-            })
+            .map(
+                |(instance, shell, started)| be_wasm_stack_api::PublishedCall {
+                    instance,
+                    shell,
+                    method: started.method,
+                    args: started.args().to_vec(),
+                },
+            )
             .collect()
     }
 

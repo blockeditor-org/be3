@@ -131,7 +131,8 @@ pub fn opened(open: MethodId) {
 /// How many watches of `W` have been opened, for a watch whose every opening starts something
 /// (an input capture), which `watched` alone cannot tell from one kept open.
 pub fn openings<W: Watched>() -> u64 {
-    let own = OPENINGS.with(|openings| openings.borrow().get(&W::OPEN).copied().unwrap_or_default());
+    let own =
+        OPENINGS.with(|openings| openings.borrow().get(&W::OPEN).copied().unwrap_or_default());
     let relayed: u64 = RELAYED.with(|relayed| {
         relayed
             .borrow()
@@ -157,7 +158,8 @@ pub fn all_openings() -> Vec<(MethodId, u64)> {
 }
 
 pub fn watched<W: Watched>() -> bool {
-    HOST.with(Cell::get).is_some_and(|host| host.watched(W::OPEN))
+    HOST.with(Cell::get)
+        .is_some_and(|host| host.watched(W::OPEN))
         || RELAYED.with(|relayed| {
             relayed
                 .borrow()
