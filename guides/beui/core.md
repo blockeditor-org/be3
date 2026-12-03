@@ -373,7 +373,9 @@ its struct, not on `Document`.
 (touch with the mouse, the inspector's input simulation, another screen's size
 and density) is `simulation.rs`'s `Simulation`, and what it does for its
 documents through the platform (the clipboard, the share sheet, pastes, file
-dialogs) is `platform_requests.rs`'s `ContextRequests`, each a crate-private
+dialogs) is `platform_requests.rs`'s `ContextRequests`, and its windows (the
+main one's state and requests, the others it knows and shows, layer spaces and
+escaped layers) are `context_windows.rs`'s `ContextWindows`, each a crate-private
 field of its inner state behind `Context`'s methods.
 
 The `Element` methods and arena accessors document their contracts. What spans

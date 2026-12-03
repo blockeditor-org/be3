@@ -6,6 +6,7 @@ pub mod clipboard;
 mod component_records;
 pub mod component_tree;
 pub mod context;
+mod context_windows;
 pub mod current;
 pub mod damage;
 pub mod display;

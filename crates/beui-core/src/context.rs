@@ -20,6 +20,7 @@ use crate::painter::{Painter, PainterState, Scope, Shape};
 use crate::program::Waker;
 use crate::program::accessibility_dump::{AccessibilityDump, Rendered, TestIds};
 use crate::screen_simulation::ScreenSimulation;
+use crate::context_windows::ShownWindow;
 use crate::window::{Appearance, WindowHosting, WindowState};
 use beui_types::ClipItem;
 use beui_types::Event;
@@ -42,25 +43,6 @@ struct Kept {
     viewport: Option<Vec2>,
 }
 
-#[derive(Clone, Default)]
-struct KnownWindow {
-    size: Option<Vec2>,
-    placement: Option<HostPlacement>,
-    pixels_per_point: Option<f32>,
-    origin: Option<Pos2>,
-}
-
-struct ShownWindow {
-    id: WindowId,
-    size: Vec2,
-    layers: Vec<Layer>,
-    damage: Region,
-    moved: Option<Moved>,
-    title: Option<String>,
-    notice: Option<String>,
-    appearance: Option<Appearance>,
-}
-
 #[derive(Clone)]
 pub struct Context {
     inner: Rc<Inner>,
@@ -76,26 +58,6 @@ struct Inner {
     verifying: Cell<bool>,
     damage: RefCell<Vec<Rect>>,
     moves: RefCell<Vec<ReportedMove>>,
-    window: RefCell<WindowState>,
-    window_requests: RefCell<Vec<WindowRequest>>,
-    windows: RefCell<be_lib_stable_hash::HashMap<WindowId, KnownWindow>>,
-    window_reports: RefCell<Vec<WindowReport>>,
-    shown_windows: RefCell<Vec<ShownWindow>>,
-    drawing_into: Cell<WindowId>,
-    keyboard_window: Cell<WindowId>,
-    every_sample: RefCell<Vec<WindowId>>,
-    window_hosting: Cell<WindowHosting>,
-    shows_main: Cell<bool>,
-    hosts_scrims: Cell<bool>,
-    layer_spaces: RefCell<be_lib_stable_hash::HashMap<WindowId, LayerSpace>>,
-    layer_dismissals: RefCell<Vec<u64>>,
-    escaped: RefCell<Vec<EscapedOutput>>,
-    escaped_targets: RefCell<Vec<(u64, WindowId, HostTransform)>>,
-    keyboard_in_a_window: Cell<bool>,
-    fullscreen: Cell<Option<bool>>,
-    fullscreen_shown: Cell<bool>,
-    close_requested: Cell<bool>,
-    raise_requested: Cell<bool>,
     touchscreen: Cell<bool>,
     preferences: Cell<PreferenceLayers>,
     keyboard: RefCell<crate::software_keyboard::KeyboardState>,
@@ -141,6 +103,7 @@ struct Inner {
     now: Cell<Instant>,
     simulation: crate::simulation::Simulation,
     services: crate::platform_requests::ContextRequests,
+    windows: crate::context_windows::ContextWindows,
 }
 
 pub use crate::simulation::InputSimulation;
@@ -355,26 +318,6 @@ impl Context {
                 verifying: Cell::new(false),
                 damage: RefCell::new(Vec::new()),
                 moves: RefCell::new(Vec::new()),
-                window: RefCell::new(WindowState::default()),
-                window_requests: RefCell::new(Vec::new()),
-                windows: RefCell::new(be_lib_stable_hash::HashMap::default()),
-                window_reports: RefCell::new(Vec::new()),
-                shown_windows: RefCell::new(Vec::new()),
-                drawing_into: Cell::new(WindowId::MAIN),
-                keyboard_window: Cell::new(WindowId::MAIN),
-                every_sample: RefCell::new(Vec::new()),
-                window_hosting: Cell::new(WindowHosting::None),
-                shows_main: Cell::new(true),
-                hosts_scrims: Cell::new(false),
-                layer_spaces: RefCell::new(be_lib_stable_hash::HashMap::default()),
-                layer_dismissals: RefCell::new(Vec::new()),
-                escaped: RefCell::new(Vec::new()),
-                escaped_targets: RefCell::new(Vec::new()),
-                keyboard_in_a_window: Cell::new(false),
-                fullscreen: Cell::new(None),
-                fullscreen_shown: Cell::new(false),
-                close_requested: Cell::new(false),
-                raise_requested: Cell::new(false),
                 touchscreen: Cell::new(false),
                 preferences: Cell::new(PreferenceLayers::default()),
                 keyboard: RefCell::new(Default::default()),
@@ -420,6 +363,7 @@ impl Context {
                 now: Cell::new(crate::timer::frame_clock()),
                 simulation: crate::simulation::Simulation::new(),
                 services: crate::platform_requests::ContextRequests::new(),
+                windows: crate::context_windows::ContextWindows::new(),
             }),
         }
     }
@@ -738,8 +682,8 @@ impl Context {
         let typed = events
             .iter()
             .any(|event| matches!(event, Event::Ime(_) | Event::Text(_)));
-        self.inner.window.borrow_mut().begin_frame(typed);
-        self.inner.every_sample.borrow_mut().clear();
+        self.inner.windows.window.borrow_mut().begin_frame(typed);
+        self.inner.windows.every_sample.borrow_mut().clear();
         self.inner.input.borrow_mut().begin_frame(events, now);
         self.inner.layers.borrow_mut().clear();
         self.inner.grouping.borrow_mut().clear();
@@ -749,13 +693,13 @@ impl Context {
         self.inner.services.copied.borrow_mut().take();
         self.inner.services.shared.borrow_mut().take();
         self.inner.services.paste.set(None);
-        self.inner.fullscreen.set(None);
-        self.inner.window_requests.borrow_mut().clear();
-        self.inner.shown_windows.borrow_mut().clear();
-        self.inner.escaped.borrow_mut().clear();
-        self.inner.keyboard_window.set(WindowId::MAIN);
-        self.inner.close_requested.set(false);
-        self.inner.raise_requested.set(false);
+        self.inner.windows.fullscreen.set(None);
+        self.inner.windows.window_requests.borrow_mut().clear();
+        self.inner.windows.shown_windows.borrow_mut().clear();
+        self.inner.windows.escaped.borrow_mut().clear();
+        self.inner.windows.keyboard_window.set(WindowId::MAIN);
+        self.inner.windows.close_requested.set(false);
+        self.inner.windows.raise_requested.set(false);
         self.inner.accessibility.borrow_mut().clear();
         self.inner.actions.borrow_mut().clear();
         self.inner.overflows.borrow_mut().clear();
@@ -777,9 +721,10 @@ impl Context {
         let layers = Rc::new(std::mem::take(&mut *self.inner.layers.borrow_mut()));
         let scale = self.pixels_per_point();
         let filters = crate::display::filters(&layers);
-        self.inner.window_reports.borrow_mut().clear();
+        self.inner.windows.window_reports.borrow_mut().clear();
         let shown_ids: Vec<WindowId> = self
             .inner
+            .windows
             .shown_windows
             .borrow()
             .iter()
@@ -845,7 +790,7 @@ impl Context {
         let accessibility = std::mem::take(&mut *self.inner.accessibility.borrow_mut());
         let dump = match &mut *self.inner.kept.borrow_mut() {
             Some(kept) => {
-                let window = self.inner.window.borrow();
+                let window = self.inner.windows.window.borrow();
                 kept.dump.update(accessibility::tree_update(
                     window.appearance.title.as_deref().unwrap_or_default(),
                     kept.viewport.unwrap_or(Vec2::splat(f32::MAX)),
@@ -871,7 +816,7 @@ impl Context {
             moved,
             pixels_per_point: main_scale,
         }];
-        let shown = std::mem::take(&mut *self.inner.shown_windows.borrow_mut());
+        let shown = std::mem::take(&mut *self.inner.windows.shown_windows.borrow_mut());
         for ((shown, window), (_, window_scale)) in shown
             .into_iter()
             .zip(others)
@@ -902,8 +847,8 @@ impl Context {
         let window_overflows = std::mem::take(&mut *self.inner.overflows.borrow_mut());
         FrameOutput {
             windows,
-            escaped: std::mem::take(&mut *self.inner.escaped.borrow_mut()),
-            window_requests: std::mem::take(&mut *self.inner.window_requests.borrow_mut()),
+            escaped: std::mem::take(&mut *self.inner.windows.escaped.borrow_mut()),
+            window_requests: std::mem::take(&mut *self.inner.windows.window_requests.borrow_mut()),
             dump,
             copied,
             shared: self.inner.services.shared.borrow_mut().take(),
@@ -913,9 +858,9 @@ impl Context {
             file_saves: std::mem::take(&mut *self.inner.services.file_save_requests.borrow_mut()),
             repaint_after: self.inner.repaint_after.get(),
             animating: self.inner.animating.get(),
-            fullscreen: self.inner.fullscreen.get(),
-            close_requested: self.inner.close_requested.get(),
-            raise_requested: self.inner.raise_requested.get(),
+            fullscreen: self.inner.windows.fullscreen.get(),
+            close_requested: self.inner.windows.close_requested.get(),
+            raise_requested: self.inner.windows.raise_requested.get(),
             repaint: self.inner.repaint.get(),
             accessibility,
             actions: {
@@ -973,52 +918,52 @@ impl Context {
     }
 
     pub fn set_ime_area(&self, area: Option<ImeArea>) {
-        self.inner.window.borrow_mut().requests.ime = area;
+        self.inner.windows.window.borrow_mut().requests.ime = area;
     }
 
     pub fn ime_area(&self) -> Option<ImeArea> {
-        self.inner.window.borrow().requests.ime.clone()
+        self.inner.windows.window.borrow().requests.ime.clone()
     }
 
     pub fn set_fullscreen(&self, fullscreen: bool) {
-        self.inner.fullscreen.set(Some(fullscreen));
+        self.inner.windows.fullscreen.set(Some(fullscreen));
     }
 
     pub fn fullscreen(&self) -> bool {
-        self.inner.fullscreen_shown.get()
+        self.inner.windows.fullscreen_shown.get()
     }
 
     pub fn fullscreen_changed(&self, fullscreen: bool) {
-        if self.inner.fullscreen_shown.replace(fullscreen) != fullscreen {
+        if self.inner.windows.fullscreen_shown.replace(fullscreen) != fullscreen {
             self.request_repaint();
         }
     }
 
     pub fn close_window(&self) {
-        self.inner.close_requested.set(true);
+        self.inner.windows.close_requested.set(true);
     }
 
     pub fn raise_window(&self) {
-        self.inner.raise_requested.set(true);
+        self.inner.windows.raise_requested.set(true);
     }
 
     pub fn handle_back(&self) {
-        self.inner.window.borrow_mut().requests.handles_back = true;
+        self.inner.windows.window.borrow_mut().requests.handles_back = true;
     }
 
     pub fn want_keyboard(&self) {
-        self.inner.window.borrow_mut().requests.wants_keyboard = true;
+        self.inner.windows.window.borrow_mut().requests.wants_keyboard = true;
     }
 
     pub fn want_every_sample(&self, window: WindowId) {
-        let mut windows = self.inner.every_sample.borrow_mut();
+        let mut windows = self.inner.windows.every_sample.borrow_mut();
         if !windows.contains(&window) {
             windows.push(window);
         }
     }
 
     pub fn intercept_keys(&self, chords: &[KeyChord]) {
-        let mut window = self.inner.window.borrow_mut();
+        let mut window = self.inner.windows.window.borrow_mut();
         for chord in chords {
             if !window.requests.intercepted_keys.contains(chord) {
                 window.requests.intercepted_keys.push(*chord);
@@ -1069,11 +1014,11 @@ impl Context {
     }
 
     pub fn accept_pastes(&self, formats: &[String]) {
-        self.inner.window.borrow_mut().requests.pastes = formats.to_vec();
+        self.inner.windows.window.borrow_mut().requests.pastes = formats.to_vec();
     }
 
     pub fn take_clipboard_keys(&self, keys: bool) {
-        self.inner.window.borrow_mut().requests.clipboard_keys = keys;
+        self.inner.windows.window.borrow_mut().requests.clipboard_keys = keys;
     }
 
     /// Reads the clipboard for the program itself, outside any focus: the first
@@ -1144,7 +1089,7 @@ impl Context {
 
     pub fn set_pointer_locked(&self, locked: bool) {
         let changed = std::mem::replace(
-            &mut self.inner.window.borrow_mut().requests.pointer_locked,
+            &mut self.inner.windows.window.borrow_mut().requests.pointer_locked,
             locked,
         ) != locked;
         if changed {
@@ -1153,72 +1098,72 @@ impl Context {
     }
 
     pub fn pointer_locked(&self) -> bool {
-        self.inner.window.borrow().requests.pointer_locked
+        self.inner.windows.window.borrow().requests.pointer_locked
     }
 
     pub fn set_cursor_icon(&self, cursor_icon: CursorIcon) {
-        self.inner.window.borrow_mut().requests.cursor = cursor_icon;
+        self.inner.windows.window.borrow_mut().requests.cursor = cursor_icon;
     }
 
     pub fn set_cursor_image(&self, image: Option<beui_types::CursorImage>) {
-        self.inner.window.borrow_mut().cursor_image = image;
+        self.inner.windows.window.borrow_mut().cursor_image = image;
     }
 
     pub fn set_appearance(&self, appearance: &Appearance) {
-        let mut window = self.inner.window.borrow_mut();
+        let mut window = self.inner.windows.window.borrow_mut();
         if window.appearance != *appearance {
             window.appearance.clone_from(appearance);
         }
     }
 
     pub fn cursor_icon(&self) -> CursorIcon {
-        self.inner.window.borrow().requests.cursor
+        self.inner.windows.window.borrow().requests.cursor
     }
 
     pub fn request_window(&self, request: WindowRequest) {
-        self.inner.window_requests.borrow_mut().push(request);
+        self.inner.windows.window_requests.borrow_mut().push(request);
     }
 
     pub fn opens_windows(&self) -> bool {
-        self.inner.window_hosting.get() == WindowHosting::Any
+        self.inner.windows.window_hosting.get() == WindowHosting::Any
     }
 
     pub fn window_hosting(&self) -> WindowHosting {
-        self.inner.window_hosting.get()
+        self.inner.windows.window_hosting.get()
     }
 
     pub fn set_window_hosting(&self, hosting: WindowHosting) {
-        self.inner.window_hosting.set(hosting);
+        self.inner.windows.window_hosting.set(hosting);
     }
 
     pub fn shows_main(&self) -> bool {
-        self.inner.shows_main.get()
+        self.inner.windows.shows_main.get()
     }
 
     pub fn keyboard_in_a_window(&self) -> bool {
-        self.inner.keyboard_in_a_window.get()
+        self.inner.windows.keyboard_in_a_window.get()
     }
 
     pub fn set_keyboard_in_a_window(&self, own: bool) {
-        self.inner.keyboard_in_a_window.set(own);
+        self.inner.windows.keyboard_in_a_window.set(own);
     }
 
     pub fn set_shows_main(&self, shows: bool) {
-        self.inner.shows_main.set(shows);
+        self.inner.windows.shows_main.set(shows);
     }
 
     pub fn hosts_scrims(&self) -> bool {
-        self.inner.hosts_scrims.get()
+        self.inner.windows.hosts_scrims.get()
     }
 
     pub fn set_hosts_scrims(&self, hosts: bool) {
-        self.inner.hosts_scrims.set(hosts);
+        self.inner.windows.hosts_scrims.set(hosts);
     }
 
     /// Lets `window`'s escaping overlays out of its rectangle (`beui_types::LayerSpace`).
     /// In the app protocol this is the view's anchor space.
     pub fn set_layer_space(&self, window: WindowId, space: Option<LayerSpace>) {
-        let mut spaces = self.inner.layer_spaces.borrow_mut();
+        let mut spaces = self.inner.windows.layer_spaces.borrow_mut();
         let held = spaces.get(&window).copied();
         if held == space {
             return;
@@ -1232,27 +1177,28 @@ impl Context {
     }
 
     pub fn layer_space(&self, window: WindowId) -> Option<LayerSpace> {
-        self.inner.layer_spaces.borrow().get(&window).copied()
+        self.inner.windows.layer_spaces.borrow().get(&window).copied()
     }
 
     pub(crate) fn layer_spaces(&self) -> be_lib_stable_hash::HashMap<WindowId, LayerSpace> {
-        self.inner.layer_spaces.borrow().clone()
+        self.inner.windows.layer_spaces.borrow().clone()
     }
 
     /// Asks an escaped layer to close as a press outside it does, with its nested layers.
     /// Heard after the frame's input, and not at all if that input already asked the layer
     /// to close, so a press on a popover's trigger toggles it closed once.
     pub fn dismiss_layer(&self, id: u64) {
-        self.inner.layer_dismissals.borrow_mut().push(id);
+        self.inner.windows.layer_dismissals.borrow_mut().push(id);
         self.request_repaint();
     }
 
     pub(crate) fn take_layer_dismissals(&self) -> Vec<u64> {
-        std::mem::take(&mut *self.inner.layer_dismissals.borrow_mut())
+        std::mem::take(&mut *self.inner.windows.layer_dismissals.borrow_mut())
     }
 
     pub fn layer_target(&self, id: u64) -> Option<(WindowId, HostTransform)> {
         self.inner
+            .windows
             .escaped_targets
             .borrow()
             .iter()
@@ -1265,13 +1211,14 @@ impl Context {
         escaped: Vec<EscapedOutput>,
         targets: Vec<(u64, WindowId, HostTransform)>,
     ) {
-        *self.inner.escaped_targets.borrow_mut() = targets;
-        *self.inner.escaped.borrow_mut() = escaped;
+        *self.inner.windows.escaped_targets.borrow_mut() = targets;
+        *self.inner.windows.escaped.borrow_mut() = escaped;
     }
 
     pub fn window_size(&self, window: WindowId) -> Option<Vec2> {
         self.inner
             .windows
+            .known
             .borrow()
             .get(&window)
             .and_then(|known| known.size)
@@ -1280,6 +1227,7 @@ impl Context {
     pub fn window_pixels_per_point(&self, window: WindowId) -> f32 {
         self.inner
             .windows
+            .known
             .borrow()
             .get(&window)
             .and_then(|known| known.pixels_per_point)
@@ -1305,6 +1253,7 @@ impl Context {
     pub fn window_placement(&self, window: WindowId) -> Option<HostPlacement> {
         self.inner
             .windows
+            .known
             .borrow()
             .get(&window)
             .and_then(|known| known.placement.clone())
@@ -1313,13 +1262,14 @@ impl Context {
     pub fn window_origin(&self, window: WindowId) -> Option<Pos2> {
         self.inner
             .windows
+            .known
             .borrow()
             .get(&window)
             .and_then(|known| known.origin)
     }
 
     pub fn window_reported(&self, report: WindowReport) {
-        let mut windows = self.inner.windows.borrow_mut();
+        let mut windows = self.inner.windows.known.borrow_mut();
         let changed = match &report {
             WindowReport::Resized { window, size } => {
                 let known = &mut windows.entry(*window).or_default().size;
@@ -1347,12 +1297,12 @@ impl Context {
             WindowReport::Focused { .. } => true,
         };
         if changed {
-            self.inner.window_reports.borrow_mut().push(report);
+            self.inner.windows.window_reports.borrow_mut().push(report);
         }
     }
 
     pub fn take_window_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {
-        let mut reports = self.inner.window_reports.borrow_mut();
+        let mut reports = self.inner.windows.window_reports.borrow_mut();
         let (taken, left) = std::mem::take(&mut *reports)
             .into_iter()
             .partition(|report: &WindowReport| of(report.window()));
@@ -1361,11 +1311,11 @@ impl Context {
     }
 
     pub fn set_keyboard_window(&self, window: WindowId) {
-        self.inner.keyboard_window.set(window);
+        self.inner.windows.keyboard_window.set(window);
     }
 
     pub fn keyboard_window(&self) -> WindowId {
-        self.inner.keyboard_window.get()
+        self.inner.windows.keyboard_window.get()
     }
 
     pub fn show_window(
@@ -1383,7 +1333,7 @@ impl Context {
             .iter()
             .map(|(display, at)| Layer::Display(*at, Rc::clone(display)))
             .collect();
-        self.inner.shown_windows.borrow_mut().push(ShownWindow {
+        self.inner.windows.shown_windows.borrow_mut().push(ShownWindow {
             id,
             size,
             layers,
@@ -1397,8 +1347,8 @@ impl Context {
 
     fn window_states(&self, mut main: WindowState) -> (WindowState, Vec<WindowState>) {
         let pointer = self.inner.input.borrow().pointer.window;
-        let keyboard = self.inner.keyboard_window.get();
-        let shown = self.inner.shown_windows.borrow();
+        let keyboard = self.inner.windows.keyboard_window.get();
+        let shown = self.inner.windows.shown_windows.borrow();
         let mut others = Vec::with_capacity(shown.len());
         for window in shown.iter() {
             let mut state = WindowState {
@@ -1418,7 +1368,7 @@ impl Context {
             if keyboard == window.id {
                 state.requests.ime = main.requests.ime.take();
             }
-            state.requests.every_sample = self.inner.every_sample.borrow().contains(&window.id);
+            state.requests.every_sample = self.inner.windows.every_sample.borrow().contains(&window.id);
             others.push(state);
         }
         if shown.iter().any(|window| window.id == pointer) {
@@ -1429,8 +1379,8 @@ impl Context {
     }
 
     fn shown_window(&self) -> WindowState {
-        let mut window = self.inner.window.borrow().clone();
-        window.requests.every_sample = self.inner.every_sample.borrow().contains(&WindowId::MAIN);
+        let mut window = self.inner.windows.window.borrow().clone();
+        window.requests.every_sample = self.inner.windows.every_sample.borrow().contains(&WindowId::MAIN);
         window.requests.keyboard_toggles = self.inner.keyboard.borrow().toggles();
         if self.touch_emulation() {
             window.requests.cursor = CursorIcon::Touch;
@@ -1740,14 +1690,14 @@ impl Context {
     }
 
     pub fn draw_into<R>(&self, window: WindowId, draw: impl FnOnce() -> R) -> R {
-        let outer = self.inner.drawing_into.replace(window);
+        let outer = self.inner.windows.drawing_into.replace(window);
         let drawn = draw();
-        self.inner.drawing_into.set(outer);
+        self.inner.windows.drawing_into.set(outer);
         drawn
     }
 
     pub fn drawing_window(&self) -> WindowId {
-        self.inner.drawing_into.get()
+        self.inner.windows.drawing_into.get()
     }
 
     pub fn shows_window(&self, window: WindowId) -> bool {
@@ -1758,6 +1708,7 @@ impl Context {
         let window = self.drawing_window();
         if let Some(shown) = self
             .inner
+            .windows
             .shown_windows
             .borrow_mut()
             .iter_mut()
@@ -2014,12 +1965,12 @@ impl Context {
         let damage = self.inner.damage.borrow().len();
         let moves = self.inner.moves.borrow().len();
         let fragments = self.inner.accessibility.borrow().len();
-        let ime = self.inner.window.borrow_mut().requests.ime.take();
+        let ime = self.inner.windows.window.borrow_mut().requests.ime.take();
         let result = self.grouping(layers, content);
         self.unmove(moves);
-        let scaled_ime = std::mem::replace(&mut self.inner.window.borrow_mut().requests.ime, ime);
+        let scaled_ime = std::mem::replace(&mut self.inner.windows.window.borrow_mut().requests.ime, ime);
         if let Some(area) = scaled_ime {
-            self.inner.window.borrow_mut().requests.ime = Some(ImeArea {
+            self.inner.windows.window.borrow_mut().requests.ime = Some(ImeArea {
                 rect: area.rect.scaled(scale),
                 cursor: area.cursor.scaled(scale),
                 ..area
