@@ -22,7 +22,6 @@ pub use beui_text_layout::{Galley, GalleyLine, Glyph, GlyphId, GlyphImage, Wraps
 pub use beui_core::input::InputState;
 pub use beui_core::node::{ClickHandler, Handler, NodeOf};
 pub use beui_core::overflow;
-pub use beui_core::paint_tools::install_paint_tools;
 pub use beui_core::painter::{Painter as NativePainter, Shape};
 pub use beui_core::painting;
 pub use beui_core::path::PathPaint;
