@@ -237,6 +237,27 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         assert!(root.tell_lifecycle(change), "the root takes {change:?}");
     }
 
+    // The published interfaces go between the host and the instance through the root: what
+    // the host published reaches the instance, and the watches its editors keep open reach the
+    // host, none while it serves none.
+    root.show_published(
+        be_wasm_root_api::PublishedOffer::default(),
+        vec![be_wasm_root_api::PublishedValue {
+            open: 7,
+            value: vec![1],
+        }],
+    );
+    let mut watching = None;
+    until(
+        &mut root,
+        "the instance says which published watches its editors keep open",
+        &mut |root: &mut Root| {
+            watching = watching.take().or(root.take_published_watching());
+            watching.is_some()
+        },
+    );
+    assert_eq!(watching.map(|watching| watching.opens), Some(Vec::new()));
+
     let none = SettingsBlocks {
         every_device: None,
         this_device: None,

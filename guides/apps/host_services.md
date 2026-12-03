@@ -287,8 +287,7 @@ whose opening starts something on the host (`be_sdk_api::starts_anew`, whose
 new watches are not told earlier values).
 
 The core watches are in `be_sdk_api::account`; some (contacts, program windows)
-are answered only to the shell (`be-host-runtime/src/published.rs`,
-`shell_only`). The desktop's watches and calls are the `be3:desktop`
+are answered only to the shell (be-host-blocks' `published::shell_only`). The desktop's watches and calls are the `be3:desktop`
 extension (guides/desktop.md), usable only by an app whose manifest names it.
 A host without an extension answers its watches unsupported, which an editor
 sees as never offered.
@@ -305,6 +304,34 @@ which it passes as `Wire::offering`). Adding one is a resource or
 function of its interface, a `publish` or `take_calls` on the host, and `watch` or `act` in the
 editor; nothing else lists them. Tests use `BeuiTest::set_watched::<W>`,
 `host_calls` and `take_host_calls`.
+
+A call is gated three times, and is otherwise trusted (all plugins are, for
+now): by app, the wire refuses an interface whose extension the app's manifest
+does not grant (`Denied`) or the host does not offer (`Unsupported`); by
+editor, only the session's shell makes the shell's calls (be-host-blocks'
+`published::shell_only_call`: the program windows, walling the pointer), and a
+preview's editor makes none; and each editor queues at most `MAX_CALLS` of a
+method. Nothing gates by which app may call power, Wi-Fi or the rest beyond its
+manifest's extensions.
+
+Editors a host serves outside its runtimes reach the same calls and watches
+through be-host-base's relayed part (`watches::relay_calls`, `relay_watching`,
+by `Relayed` source), which `watched`, `openings` and `take_calls` read beside
+the runtimes': be-host relays what the editors it serves for a root
+(`Forwarded`) call and watch, each frame (`forwarded::gather_published`). The
+block stack's instance serves its editors in another process, so its root
+carries the published interfaces across (be-sdk-root's
+`stack::relay_published`): the host's offer and values (`be3:root`'s
+`published`) to the instance (`be3:stack`'s `publish`, which offers its editors
+what the host offers, `published::serve_offer`), and its editors' calls and
+open watches (`published-calls`, `published-watching`) back to the host
+(`call-published`, `published-watching`). A relayed call names its app and
+whether its editor is the shell, and the host admits it as it would that app's
+own editor's (`published::admits`: the extension granted, the interface
+offered, the shell's calls the shell's) before the platform takes it. The
+watches the stack publishes itself (`published::STACK_OWNED`: contacts, role,
+link base, storage, mutes, which it publishes only through
+`published::publish_stack`) are not relayed: the instance publishes its own.
 
 ## Offered and permitted
 

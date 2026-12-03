@@ -197,6 +197,8 @@ struct RootShell {
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
+    /// The revision of what is published (`watches::revision`) the root was last shown.
+    published_revision: Option<u64>,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
@@ -345,6 +347,7 @@ impl RootShell {
             fullscreen: false,
             pastes: Vec::new(),
             painting: false,
+            published_revision: None,
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
@@ -360,6 +363,52 @@ impl RootShell {
             platform: platform::Platform::default(),
             active: false,
             hurried: false,
+        }
+    }
+
+    /// Relays the published interfaces between the platform's parts and the editors it serves
+    /// for the root (`Forwarded`) or the root's stack's instance serves, which be-host's own
+    /// runtimes hand them directly (guides/apps/host_services.md, "Published interfaces"):
+    /// the calls they made and the watches they keep open, each call of the instance's admitted
+    /// as its app's own editor's would be (`published::admits`); and what is published, shown
+    /// to the root once it changed, for the instance.
+    fn relay_published(&mut self) {
+        use be_host_base::watches::{Relayed, relay_calls, relay_watching};
+        let (calls, opens) = be_host_blocks::forwarded::gather_published(self.editors.served.iter_mut());
+        relay_calls(Relayed::Forwarded, calls.into_iter().map(|(_, _, started)| started));
+        relay_watching(Relayed::Forwarded, opens, []);
+        let Some(root) = self.root.as_mut() else {
+            return;
+        };
+        let calls = root.take_published_calls();
+        if !calls.is_empty() {
+            let apps = be_host_stack::discovery::apps();
+            let admitted = calls.into_iter().filter_map(|call| {
+                let started = be_sdk_api::ops::Started::new(0, None, call.method, call.args);
+                let manifest = apps
+                    .manifests()
+                    .iter()
+                    .find(|manifest| manifest.identity.id == call.app)?;
+                be_host_blocks::published::admits(manifest, call.shell, &started)
+                    .then_some(started)
+            });
+            relay_calls(Relayed::Instance, admitted.collect::<Vec<_>>());
+        }
+        if let Some(watching) = root.take_published_watching() {
+            relay_watching(
+                Relayed::Instance,
+                watching.opens,
+                watching
+                    .openings
+                    .into_iter()
+                    .map(|openings| (openings.open, openings.count)),
+            );
+        }
+        let revision = be_host_base::watches::revision();
+        if self.published_revision != Some(revision) {
+            self.published_revision = Some(revision);
+            let (offer, values) = be_host_blocks::published::relayed_values();
+            root.show_published(offer, values);
         }
     }
 
@@ -770,6 +819,9 @@ impl beui::native::Program for RootShell {
         if self.core.desktop {
             Host::before(context, rect, &mut self.document);
         }
+        // What the root's editors called and watch on the published interfaces, before the
+        // platform's parts take it in the core's frame.
+        self.relay_published();
         self.core.frame();
         // The display settings' preferences (the theme among them) over the system's, as
         // be-host's own UI applies them (`Shell::update`): the root is told them as resolved.

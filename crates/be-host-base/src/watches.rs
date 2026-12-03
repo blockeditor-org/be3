@@ -46,16 +46,22 @@ pub fn serve(host: &'static dyn WatchHost) {
 pub fn publish<W: Watched>(value: &W::Value) {
     // As the watch's `next` answers it (`be_sdk_api::Watch`).
     let bytes = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
+    publish_encoded(W::OPEN, bytes);
+}
+
+/// Publishes `bytes` on the watch `open`, encoded as its `next` answers it: what another process
+/// published, which reaches here as it was encoded there (`be3:stack`'s `publish`).
+pub fn publish_encoded(open: MethodId, bytes: Vec<u8>) {
     let value = PUBLISHED.with(|published| {
         let mut published = published.borrow_mut();
         if published
-            .get(&W::OPEN)
+            .get(&open)
             .is_some_and(|published| **published == bytes)
         {
             return None;
         }
         let value = Arc::new(bytes);
-        published.insert(W::OPEN, Arc::clone(&value));
+        published.insert(open, Arc::clone(&value));
         Some(value)
     });
     if value.is_some() {
@@ -67,7 +73,7 @@ pub fn publish<W: Watched>(value: &W::Value) {
     if let Some(value) = value
         && let Some(host) = HOST.with(Cell::get)
     {
-        host.published(W::OPEN, value);
+        host.published(open, value);
     }
 }
 
@@ -89,24 +95,122 @@ pub fn opened(open: MethodId) {
 /// How many watches of `W` have been opened, for a watch whose every opening starts something
 /// (an input capture), which `watched` alone cannot tell from one kept open.
 pub fn openings<W: Watched>() -> u64 {
-    OPENINGS.with(|openings| openings.borrow().get(&W::OPEN).copied().unwrap_or_default())
+    let own = OPENINGS.with(|openings| openings.borrow().get(&W::OPEN).copied().unwrap_or_default());
+    let relayed: u64 = RELAYED.with(|relayed| {
+        relayed
+            .borrow()
+            .values()
+            .filter_map(|part| part.openings.get(&W::OPEN))
+            .sum()
+    });
+    own + relayed
+}
+
+/// The watches opened here so far, each with how often (`opened`), which a process that hands
+/// its editors' watches to another tells it (`relay_watching`).
+pub fn all_openings() -> Vec<(MethodId, u64)> {
+    let mut openings: Vec<_> = OPENINGS.with(|openings| {
+        openings
+            .borrow()
+            .iter()
+            .map(|(open, count)| (*open, *count))
+            .collect()
+    });
+    openings.sort_unstable();
+    openings
 }
 
 pub fn watched<W: Watched>() -> bool {
-    HOST.with(Cell::get)
-        .is_some_and(|host| host.watched(W::OPEN))
+    HOST.with(Cell::get).is_some_and(|host| host.watched(W::OPEN))
+        || RELAYED.with(|relayed| {
+            relayed
+                .borrow()
+                .values()
+                .any(|part| part.opens.contains(&W::OPEN))
+        })
 }
 
 pub fn take_calls<C>(accept: impl Fn(&Started) -> Option<C>) -> Vec<C> {
     let mut taken = Vec::new();
+    let mut take = |called: &Started| match accept(called) {
+        Some(call) => {
+            taken.push(call);
+            true
+        }
+        None => false,
+    };
     if let Some(host) = HOST.with(Cell::get) {
-        host.take_calls(&mut |called| match accept(called) {
-            Some(call) => {
-                taken.push(call);
-                true
-            }
-            None => false,
-        });
+        host.take_calls(&mut take);
     }
+    RELAYED.with(|relayed| {
+        let mut relayed = relayed.borrow_mut();
+        let mut sources: Vec<_> = relayed.keys().copied().collect();
+        sources.sort_unstable();
+        for source in sources {
+            if let Some(part) = relayed.get_mut(&source) {
+                part.calls.retain(|called| !take(called));
+            }
+        }
+    });
     taken
 }
+
+/// Where editors this process's `WatchHost` does not serve are served, whose watches and calls
+/// reach here relayed (`relay_watching`, `relay_calls`): editors served for a root in this
+/// process (`Forwarded`), or those of the block stack's instance, which its root relays.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Relayed {
+    Forwarded,
+    Instance,
+}
+
+/// What editors served from `Relayed` watch and called, which `watched`, `openings` and
+/// `take_calls` read beside the `WatchHost`'s.
+#[derive(Default)]
+struct RelayedPart {
+    opens: Vec<MethodId>,
+    openings: HashMap<MethodId, u64>,
+    /// At most `MAX_RELAYED_CALLS`, the oldest dropped first, as an editor's own queue is
+    /// bounded.
+    calls: std::collections::VecDeque<Started>,
+}
+
+/// How many calls relayed from one source wait to be taken, at most.
+pub const MAX_RELAYED_CALLS: usize = 256;
+
+thread_local! {
+    static RELAYED: RefCell<HashMap<Relayed, RelayedPart>> = RefCell::new(HashMap::new());
+}
+
+/// The watches the editors served from `source` keep open (`opens`), and how often each was
+/// opened there (`openings`, of a process that counts its own), in place of those said before.
+pub fn relay_watching(
+    source: Relayed,
+    opens: impl IntoIterator<Item = MethodId>,
+    openings: impl IntoIterator<Item = (MethodId, u64)>,
+) {
+    RELAYED.with(|relayed| {
+        let mut relayed = relayed.borrow_mut();
+        let part = relayed.entry(source).or_default();
+        part.opens = opens.into_iter().collect();
+        part.opens.sort_unstable();
+        part.opens.dedup();
+        part.openings = openings.into_iter().collect();
+    });
+}
+
+/// Calls the editors served from `source` made, admitted there or by its relay, which
+/// `take_calls` hands on after the `WatchHost`'s.
+pub fn relay_calls(source: Relayed, calls: impl IntoIterator<Item = Started>) {
+    RELAYED.with(|relayed| {
+        let mut relayed = relayed.borrow_mut();
+        let part = relayed.entry(source).or_default();
+        part.calls.extend(calls);
+        while part.calls.len() > MAX_RELAYED_CALLS {
+            part.calls.pop_front();
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests;
