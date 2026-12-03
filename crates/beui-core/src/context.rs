@@ -264,7 +264,7 @@ impl Context {
             .set(self.inner.drive.actions_version.get() + 1);
     }
 
-    pub fn forget_document_actions(&self, document: u32) {
+    pub(crate) fn forget_document_actions(&self, document: u32) {
         let mut held = self.inner.drive.document_actions.borrow_mut();
         let before = held.len();
         held.retain(|(id, _)| *id != document);
@@ -322,15 +322,15 @@ impl Context {
         self.request_repaint();
     }
 
-    pub fn comps_query(&self) -> Option<bool> {
+    pub(crate) fn comps_query(&self) -> Option<bool> {
         self.inner.drive.comps_query.get()
     }
 
-    pub fn answer_comps(&self, answer: String) {
+    pub(crate) fn answer_comps(&self, answer: String) {
         self.inner.drive.comps_answers.borrow_mut().push(answer);
     }
 
-    pub fn report_overflows(&self, found: &[(WindowId, String)]) {
+    pub(crate) fn report_overflows(&self, found: &[(WindowId, String)]) {
         self.inner
             .drive
             .overflows
@@ -344,11 +344,11 @@ impl Context {
         self.request_repaint();
     }
 
-    pub fn hit_query(&self) -> Option<Pos2> {
+    pub(crate) fn hit_query(&self) -> Option<Pos2> {
         self.inner.drive.hit_query.get()
     }
 
-    pub fn answer_hit(&self, answer: String) {
+    pub(crate) fn answer_hit(&self, answer: String) {
         self.inner.drive.hit_answers.borrow_mut().push(answer);
     }
 
@@ -697,7 +697,7 @@ impl Context {
         self.inner.windows.window.borrow_mut().requests.ime = area;
     }
 
-    pub fn ime_area(&self) -> Option<ImeArea> {
+    pub(crate) fn ime_area(&self) -> Option<ImeArea> {
         self.inner.windows.window.borrow().requests.ime.clone()
     }
 
@@ -723,7 +723,7 @@ impl Context {
         self.inner.windows.raise_requested.set(true);
     }
 
-    pub fn handle_back(&self) {
+    pub(crate) fn handle_back(&self) {
         self.inner.windows.window.borrow_mut().requests.handles_back = true;
     }
 
@@ -798,7 +798,7 @@ impl Context {
         self.inner.windows.window.borrow_mut().requests.pastes = formats.to_vec();
     }
 
-    pub fn take_clipboard_keys(&self, keys: bool) {
+    pub(crate) fn take_clipboard_keys(&self, keys: bool) {
         self.inner
             .windows
             .window
@@ -897,11 +897,11 @@ impl Context {
         self.inner.windows.window.borrow_mut().requests.cursor = cursor_icon;
     }
 
-    pub fn set_cursor_image(&self, image: Option<beui_types::CursorImage>) {
+    pub(crate) fn set_cursor_image(&self, image: Option<beui_types::CursorImage>) {
         self.inner.windows.window.borrow_mut().cursor_image = image;
     }
 
-    pub fn set_appearance(&self, appearance: &Appearance) {
+    pub(crate) fn set_appearance(&self, appearance: &Appearance) {
         let mut window = self.inner.windows.window.borrow_mut();
         if window.appearance != *appearance {
             window.appearance.clone_from(appearance);
@@ -936,7 +936,7 @@ impl Context {
         self.inner.windows.shows_main.get()
     }
 
-    pub fn keyboard_in_a_window(&self) -> bool {
+    pub(crate) fn keyboard_in_a_window(&self) -> bool {
         self.inner.windows.keyboard_in_a_window.get()
     }
 
@@ -1013,7 +1013,7 @@ impl Context {
         self.inner.windows.size(window)
     }
 
-    pub fn window_pixels_per_point(&self, window: WindowId) -> f32 {
+    pub(crate) fn window_pixels_per_point(&self, window: WindowId) -> f32 {
         self.inner
             .windows
             .known_pixels_per_point(window)
@@ -1047,11 +1047,11 @@ impl Context {
         self.inner.windows.report(report);
     }
 
-    pub fn take_window_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {
+    pub(crate) fn take_window_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {
         self.inner.windows.take_reports(of)
     }
 
-    pub fn set_keyboard_window(&self, window: WindowId) {
+    pub(crate) fn set_keyboard_window(&self, window: WindowId) {
         self.inner.windows.keyboard_window.set(window);
     }
 
@@ -1172,7 +1172,7 @@ impl Context {
         self.inner.keyboard.borrow().rect()
     }
 
-    pub fn keyboard_trimmed(&self, window: WindowId, rect: Rect) -> Rect {
+    pub(crate) fn keyboard_trimmed(&self, window: WindowId, rect: Rect) -> Rect {
         self.inner.keyboard.borrow().trimmed(window, rect)
     }
 
@@ -1303,7 +1303,7 @@ impl Context {
         self.pop_paint_frame().bounds
     }
 
-    pub fn verifying_paint(&self, verifying: bool) {
+    pub(crate) fn verifying_paint(&self, verifying: bool) {
         self.inner.paint.verifying.set(verifying);
     }
 
@@ -1311,15 +1311,15 @@ impl Context {
         self.inner.paint.verifying.get()
     }
 
-    pub fn note_space_read(&self) {
+    pub(crate) fn note_space_read(&self) {
         self.inner.paint.space_read.set(true);
     }
 
-    pub fn swap_space_read(&self, read: bool) -> bool {
+    pub(crate) fn swap_space_read(&self, read: bool) -> bool {
         self.inner.paint.space_read.replace(read)
     }
 
-    pub fn enter_paint(&self, id: NodeId) {
+    pub(crate) fn enter_paint(&self, id: NodeId) {
         self.push_paint_frame(Some(id));
     }
 
@@ -1335,7 +1335,7 @@ impl Context {
         frame
     }
 
-    pub fn exit_paint(&self) -> Recorded {
+    pub(crate) fn exit_paint(&self) -> Recorded {
         let frame = self.pop_paint_frame();
         Recorded {
             items: frame.items,
@@ -1344,7 +1344,7 @@ impl Context {
         }
     }
 
-    pub fn paint_child(&self, scope: &Option<Rc<Scope>>, id: NodeId, at: Vec2) {
+    pub(crate) fn paint_child(&self, scope: &Option<Rc<Scope>>, id: NodeId, at: Vec2) {
         self.inner.paint.paint_child(scope, id, at);
     }
 
@@ -1352,7 +1352,7 @@ impl Context {
     /// `moved.by`, to be copied rather than painted again, and painted `damage` around it: what
     /// else is painted or damaged where it moved is painted again around the copy
     /// (`settle_moves`).
-    pub fn report_move(&self, moved: Moved, roots: Vec<Rc<Display>>, damage: Region) {
+    pub(crate) fn report_move(&self, moved: Moved, roots: Vec<Rc<Display>>, damage: Region) {
         let reported = self.inner.paint.mark();
         for rect in damage.rects() {
             self.report_damage(*rect);
@@ -1370,11 +1370,11 @@ impl Context {
         drawn
     }
 
-    pub fn drawing_window(&self) -> WindowId {
+    pub(crate) fn drawing_window(&self) -> WindowId {
         self.inner.windows.drawing_into.get()
     }
 
-    pub fn shows_window(&self, window: WindowId) -> bool {
+    pub(crate) fn shows_window(&self, window: WindowId) -> bool {
         !window.is_main() || self.shows_main()
     }
 
@@ -1409,7 +1409,7 @@ impl Context {
         }
     }
 
-    pub fn show_painting(&self, painting: &[(Rc<Display>, Vec2)], within: Rect) {
+    pub(crate) fn show_painting(&self, painting: &[(Rc<Display>, Vec2)], within: Rect) {
         if !self.drawing_window().is_main() {
             self.inner
                 .windows
@@ -1616,11 +1616,11 @@ impl Context {
         result
     }
 
-    pub fn fonts_generation(&self) -> u64 {
+    pub(crate) fn fonts_generation(&self) -> u64 {
         self.inner.fonts.borrow_mut().generation()
     }
 
-    pub fn font_generation(&self) -> u64 {
+    pub(crate) fn font_generation(&self) -> u64 {
         self.inner.fonts.borrow_mut().generation()
     }
 
@@ -1639,7 +1639,7 @@ impl Context {
         self.push_in(&None, shape);
     }
 
-    pub fn push_in(&self, scope: &Option<Rc<Scope>>, shape: Shape) {
+    pub(crate) fn push_in(&self, scope: &Option<Rc<Scope>>, shape: Shape) {
         self.inner.paint.push_in(scope, shape);
     }
 
