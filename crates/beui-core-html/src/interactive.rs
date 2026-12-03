@@ -39,8 +39,9 @@ pub struct Switches {
     pub ime: Cell<bool>,
     pub hit_area: RefCell<Area>,
     pub capture_presses: RefCell<Area>,
-    /// Which presses it takes (decisions/beui_presses_are_declared_and_press_recognises_them.md).
-    pub presses: Cell<beui_types::Presses>,
+    /// Which presses it takes (decisions/beui_presses_are_declared_and_press_recognises_them.md),
+    /// set by `set_presses`.
+    presses: Cell<beui_types::Presses>,
     pub claims: RefCell<Vec<Claim>>,
     pub pointer_locked: Cell<bool>,
     pub every_sample: Cell<bool>,
@@ -51,16 +52,26 @@ pub struct Switches {
     /// `settle_finger`, as natively, and a finger held still past `LONG_PRESS_DELAY` lifts the
     /// node where `FingerMoves::lifts_on_hold` says so.
     moves: Cell<FingerMoves>,
-    /// Told when `moves` changes, to attach or drop the listeners of a node a hold lifts.
-    moves_changed: RefCell<Option<Rc<dyn Fn()>>>,
+    /// Told when `moves` or `presses` changes, to attach or drop the listeners of a node a hold
+    /// lifts or presses.
+    changed: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 impl Switches {
     pub fn set_moves(&self, moves: FingerMoves) {
-        if self.moves.replace(moves) == moves {
-            return;
+        if self.moves.replace(moves) != moves {
+            self.tell_changed();
         }
-        let changed = self.moves_changed.borrow().clone();
+    }
+
+    pub fn set_presses(&self, presses: beui_types::Presses) {
+        if self.presses.replace(presses) != presses {
+            self.tell_changed();
+        }
+    }
+
+    fn tell_changed(&self) {
+        let changed = self.changed.borrow().clone();
         if let Some(changed) = changed {
             changed();
         }
@@ -169,6 +180,10 @@ mod web {
     }
 
     const REPEAT: std::time::Duration = std::time::Duration::from_millis(16);
+
+    /// How long an owned finger's press released over its node waits for the browser's click
+    /// before it ends with a cancel.
+    const TAP_CLICK_GRACE: std::time::Duration = std::time::Duration::from_millis(300);
 
     pub(super) fn lock_pointer(node: NodeId, locked: bool) {
         let (Some(element), Some(document)) = (crate::dom::element(node), crate::dom::document())
@@ -795,11 +810,23 @@ mod web {
                     self.held_secondary.set(false);
                     self.end_owned();
                 }
-                // Its click, if one comes, comes before the next frame.
+                // Its click, if one comes: a mouse's or pen's in the same task as its release,
+                // before the next frame; a finger's tap's after the browser has handled the
+                // touch (Chrome on Android after its ack, Safari later still), so a frame may
+                // run first. The next press ends it sooner (`down`).
                 (_, true) => {
                     let waits = self.owning.get() == Some(pointer) || self.held_secondary.get();
+                    let touch = self
+                        .last_press
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|press| press.touch);
+                    let grace = match touch {
+                        true => TAP_CLICK_GRACE,
+                        false => std::time::Duration::ZERO,
+                    };
                     if let Some(timer) = self.awaiting.get().filter(|_| waits) {
-                        timer.restart(std::time::Duration::ZERO);
+                        timer.restart(grace);
                     }
                 }
             }
@@ -1520,7 +1547,7 @@ mod web {
             None
         })));
         let weak = Rc::downgrade(&state);
-        *state.switches.moves_changed.borrow_mut() = Some(Rc::new(move || {
+        *state.switches.changed.borrow_mut() = Some(Rc::new(move || {
             if let Some(state) = weak.upgrade() {
                 state.sync_hold();
             }
