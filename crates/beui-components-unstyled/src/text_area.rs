@@ -1891,8 +1891,14 @@ fn Editing(field: Field) -> NodeId {
         .on_press(move |event: PointerPress| press(&cx, event))
         .on_click_at(move |event: PointerPress| tap(&cx, event))
         .on_secondary_press(move |event: PointerPress| hold(&cx, event));
+    let gesture = crate::Drag::new()
+        .on_drag(move |event: PointerPress| extend(&cx, event))
+        .repeat(autoscroll)
+        .press(press.on_pressed_change(move |active: bool| release(&cx, active)));
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             @node_ref=&field_node
             focusable=true
             focused
@@ -1920,16 +1926,11 @@ fn Editing(field: Field) -> NodeId {
                     || field_key(&cx, press)
             }}
             cursor
-            repeat_drag={autoscroll}
             capture_presses={move || Area::when(!disabled.get())}
             claims={move || match cx.disabled.get() {
                 true => Vec::new(),
                 false => vec![Claim::always(Area::CaretHandles)],
             }}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_drag={move |event: PointerPress| extend(&cx, event)}
-            on_active_change={move |active: bool| release(&cx, active)}
             on_hover_change={on_hover_change}
             on_hover_move={move |event: PointerPress| {
                 pointer_cursor.set(hover_cursor(&cx, event.pos));

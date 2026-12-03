@@ -47,7 +47,7 @@ pub struct Drag {
     pub(crate) on_drag_end: Callback<DragEnd>,
     pub(crate) on_held: Callback<PointerPress>,
     pub(crate) every_sample: Prop<bool>,
-    pub(crate) repeat: bool,
+    pub(crate) repeat: Prop<bool>,
     pub(crate) press: Press,
 }
 
@@ -71,7 +71,7 @@ impl Default for Drag {
             on_drag_end: Callback::empty(),
             on_held: Callback::empty(),
             every_sample: Prop::Static(false),
-            repeat: false,
+            repeat: Prop::Static(false),
             press: Press::default(),
         }
     }
@@ -114,8 +114,11 @@ impl Drag {
     }
 
     /// Hears a drag held still again each frame.
-    pub fn repeat(self, repeat: bool) -> Self {
-        Self { repeat, ..self }
+    pub fn repeat<M>(self, repeat: impl IntoPropValue<Prop<bool>, M>) -> Self {
+        Self {
+            repeat: repeat.into_prop_value(),
+            ..self
+        }
     }
 
     /// What the node does when it is pressed, beside dragging.
@@ -138,13 +141,15 @@ impl Drag {
     pub fn on_pointer(self) -> Callback<PointerInput, bool> {
         let pressed = self.press.on_pointer();
         let track: Rc<RefCell<Option<Track>>> = Rc::default();
-        let repeat = self.repeat.then(|| {
+        let repeats = self.repeat;
+        let repeat = (!matches!(repeats, Prop::Static(false))).then(|| {
             let track = Rc::clone(&track);
             create_timer(move || {
                 let press = {
                     let mut track = track.borrow_mut();
                     let track = track.as_mut().filter(|track| track.dragging)?;
-                    let still = now().saturating_duration_since(track.moved_at) >= REPEAT;
+                    let still = repeats.get_untracked()
+                        && now().saturating_duration_since(track.moved_at) >= REPEAT;
                     still.then_some(track.last)
                 };
                 if let Some(press) = press {

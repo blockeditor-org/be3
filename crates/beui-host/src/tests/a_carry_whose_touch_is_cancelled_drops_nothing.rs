@@ -21,13 +21,23 @@ fn a_carry_whose_touch_is_cancelled_drops_nothing() {
             Callback::new(move |(payload, ()): (u32, ())| dropped.set(Some(payload))),
         );
         [
-            view! {
-                <Interactive
-                    takes={FingerClaim::all()}
-                    drag={Func::new(|_: PointerPress| Some(Carry::new(7_u32)))}
-                >
-                    <Frame width=40.0 height=40.0 />
-                </Interactive>
+            {
+                let drag_source = beui::styled::DragSource::new(Func::new(|_: PointerPress| {
+                    Some(Carry::new(7_u32))
+                }))
+                .drag(beui::styled::Drag::new())
+                .build();
+                view! {
+                    <Interactive
+                        @node_ref={&drag_source.node()}
+                        presses={drag_source.presses()}
+                        every_sample={drag_source.every_sample()}
+                        on_pointer={drag_source.on_pointer()}
+                        takes={drag_source.takes(FingerClaim::all())}
+                    ><beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Frame width=40.0 height=40.0 />
+                    </beui::styled::CarryFace></Interactive>
+                }
             },
             view! {
                 <Frame @node_ref=&basket width=100.0 height=100.0 />

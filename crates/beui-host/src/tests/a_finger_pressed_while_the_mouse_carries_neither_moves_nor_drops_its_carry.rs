@@ -30,11 +30,20 @@ fn a_finger_pressed_while_the_mouse_carries_neither_moves_nor_drops_its_carry() 
         let on_right = site(right, "right");
         create_effect(move || over.set((on_left.over.get(), on_right.over.get())));
         create_effect(move || carried.set(carrying::<u32>().first().copied()));
+        let drag_source =
+            beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(7_u32))))
+                .drag(beui::styled::Drag::new())
+                .build();
         view! {
             <List spacing=10.0>
-                <Interactive drag={Func::new(|_: PointerPress| Some(Carry::new(7_u32)))}>
+                <Interactive
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
                     <Frame @test_id="item" width=100.0 height=40.0 />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
                 <List direction=Direction::Horizontal spacing=200.0>
                     <Frame @node_ref=&left @test_id="left" width=100.0 height=40.0 />
                     <Frame @node_ref=&right @test_id="right" width=100.0 height=40.0 />

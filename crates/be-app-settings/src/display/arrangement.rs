@@ -344,6 +344,10 @@ fn ArrangedTile(
     // "Main" takes a second line only where the tile has room for it (its fill says which
     // is main either way); the name keeps to one line, cut short where the tile is narrow.
     let says_main = create_memo(move || is_main.get() && shown_size.get().y >= ROOM_FOR_MAIN);
+    let drag_source = beui::styled::DragSource::new(drag)
+        .drag(beui::styled::Drag::new())
+        .focusable(true)
+        .build();
     view! {
         <CanvasItem
             x={move || rect.get().min.x}
@@ -351,7 +355,13 @@ fn ArrangedTile(
             width={move || rect.get().width()}
             height={move || rect.get().height()}
         >
-            <Interactive drag={drag} focusable=true>
+            <Interactive
+                @node_ref={&drag_source.node()}
+                presses={drag_source.presses()}
+                every_sample={drag_source.every_sample()}
+                on_pointer={drag_source.on_pointer()}
+                takes={drag_source.takes_none()}
+                on_key={drag_source.keys()} focusable=true><beui::styled::CarryFace carried={drag_source.clone()}>
                 <Frame
                     @test_id={format!("display.arrangement.{connector}")}
                     width={width}
@@ -376,7 +386,7 @@ fn ArrangedTile(
                         </Show>
                     </List>
                 </Frame>
-            </Interactive>
+            </beui::styled::CarryFace></Interactive>
         </CanvasItem>
     }
 }

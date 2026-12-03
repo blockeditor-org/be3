@@ -184,54 +184,57 @@ impl DragSource {
             pressed.call(press);
             heard
         });
-        Carried {
+        Carried(store(CarriedState {
             source,
             presses: gesture.presses(),
             every_sample: gesture.samples_every_move(),
             lifts_on_long_press: self.lifts_on_long_press,
             on_pointer,
             face: carry.face,
-            finish: Rc::new(RefCell::new(Some(carry.finish))),
+            finish: carry.finish,
             keys: Rc::default(),
-        }
+        }))
     }
 }
 
-/// A drag source's carrying, built: the parts of its node's `Interactive`.
-#[derive(Clone)]
-pub struct Carried {
+/// A drag source's carrying, built: the parts of its node's `Interactive`, held in the
+/// component's scope.
+#[derive(Clone, Copy)]
+pub struct Carried(Stored<CarriedState>);
+
+struct CarriedState {
     source: NodeRef,
     presses: Presses,
     every_sample: Prop<bool>,
     lifts_on_long_press: bool,
     on_pointer: Callback<PointerInput, bool>,
     face: Face,
-    #[allow(clippy::type_complexity)]
-    finish: Rc<RefCell<Option<Box<dyn FnOnce(NodeId) -> Option<Keys>>>>>,
+    /// What the node's face, each time it is built, measures and hears keys by.
+    finish: Rc<dyn Fn(NodeId) -> Option<Keys>>,
     keys: Rc<RefCell<Option<Keys>>>,
 }
 
 impl Carried {
     /// The node, for the `Interactive`'s `@node_ref`.
-    pub fn node(&self) -> &NodeRef {
-        &self.source
+    pub fn node(&self) -> NodeRef {
+        self.0.with(|state| state.source)
     }
 
     /// The presses the node takes.
     pub fn presses(&self) -> Presses {
-        self.presses
+        self.0.with(|state| state.presses)
     }
 
     /// The node's `every_sample`.
     pub fn every_sample(&self) -> Prop<bool> {
-        self.every_sample
+        self.0.with(|state| state.every_sample)
     }
 
     /// The node's finger claim, `claim` holding a finger held still when the source lifts on a
     /// long press.
     pub fn takes<M>(&self, claim: impl IntoPropValue<Prop<FingerClaim>, M>) -> Prop<FingerClaim> {
         let claim = claim.into_prop_value();
-        match self.lifts_on_long_press {
+        match self.0.with(|state| state.lifts_on_long_press) {
             true => claim.map(FingerClaim::held),
             false => claim,
         }
@@ -250,12 +253,14 @@ impl Carried {
 
     /// The node's `on_pointer`.
     pub fn on_pointer(&self) -> Callback<PointerInput, bool> {
-        self.on_pointer
+        self.0.with(|state| state.on_pointer)
     }
 
     /// The node's children, wrapped in what draws the carry of them: a live region saying what
-    /// it does, and, while it is carried, their face where the board puts it. Built once.
-    pub fn face(&self, children: Option<Child>) -> NodeId {
+    /// it does, and, while it is carried, their face where the board puts it. Built where the
+    /// node is, each time it is: the carry is put down when it goes.
+    pub fn face(&self, children: impl Into<Option<Child>>) -> NodeId {
+        let children = children.into();
         let Face {
             said,
             anchor,
@@ -264,14 +269,13 @@ impl Carried {
             preview,
             replicated,
             size,
-        } = self.face.clone();
+        } = self.0.with(|state| state.face.clone());
         let face = view! {
             <CarriedFace said anchor open floats preview replicated size children />
         };
-        let finish = self.finish.borrow_mut().take();
-        if let Some(finish) = finish {
-            *self.keys.borrow_mut() = finish(face);
-        }
+        let finish = self.0.with(|state| Rc::clone(&state.finish));
+        let keys = finish(face);
+        self.0.with(|state| *state.keys.borrow_mut() = keys);
         face
     }
 
@@ -281,7 +285,7 @@ impl Carried {
         on_key: impl IntoPropValue<Callback<KeyPress, bool>, M>,
     ) -> Callback<KeyPress, bool> {
         let on_key = on_key.into_prop_value();
-        let keys = Rc::clone(&self.keys);
+        let keys = self.0.with(|state| Rc::clone(&state.keys));
         Callback::new(move |press: KeyPress| {
             let carried = keys.borrow().clone();
             match carried {
@@ -321,7 +325,7 @@ struct Carrying {
     dragged: Callback<PointerPress>,
     long_pressed: Callback<PointerPress>,
     face: Face,
-    finish: Box<dyn FnOnce(NodeId) -> Option<Keys>>,
+    finish: Rc<dyn Fn(NodeId) -> Option<Keys>>,
 }
 
 /// Wraps a press's drags so the first drag of each press (past the threshold) asks `drag` for a
@@ -501,12 +505,6 @@ fn carrying(
         }
         false => on_long_press_drag,
     };
-    on_cleanup(move || {
-        let id = mine.is_alive().then(|| mine.get_untracked()).flatten();
-        if let (Some(id), Some(driver)) = (id, beui_view::drag::driver()) {
-            driver.put_down(id);
-        }
-    });
     // The frame this node's carry shows, while it holds one.
     let frame = create_memo(move || {
         let id = mine.get()?;
@@ -573,12 +571,20 @@ fn carrying(
         replicated,
         size,
     };
-    let finish = Box::new(move |wrapped: NodeId| -> Option<Keys> {
+    let finish = Rc::new(move |wrapped: NodeId| -> Option<Keys> {
         use beui_view::reactive::{KeyAt, KeyReveal};
         use beui_view::types::KeyPhase;
+        // If the node goes while its carry is held, the carry is put down, dropping nothing.
+        on_cleanup(move || {
+            let id = mine.is_alive().then(|| mine.get_untracked()).flatten();
+            if let (Some(id), Some(driver)) = (id, beui_view::drag::driver()) {
+                driver.put_down(id);
+            }
+        });
         if !lifts_by_keys {
             return None;
         }
+        let keyboard_lift = Rc::clone(&keyboard_lift);
         let laid_out = beui_view::measure::measure(wrapped);
         measured.set(Some(laid_out));
         let at = (wrapped, laid_out);

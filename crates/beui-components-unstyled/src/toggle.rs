@@ -59,7 +59,7 @@ pub fn Toggle(
     let pointed = create_signal(false);
     let active = create_signal(false);
     let focused = create_signal(false);
-    let key_active = create_signal(false);
+    let (by_pointer, by_key) = crate::press::pressed_by_either(active);
     let disabled = create_memo(move || disabled.get());
     let mixed = create_memo(move || mixed.get());
 
@@ -113,25 +113,24 @@ pub fn Toggle(
     api.fill(ToggleApi(checked));
 
     let press = crate::Press::new().on_click(toggle_checked);
+    let gesture = press.on_pressed_change(by_pointer);
     let toggle = view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             focusable=true
             tab_stop
             press_focus
             capture_presses
             on_focus_change={focused}
-            on_activate_change={key_active}
+            on_activate_change={by_key}
             on_activate={key_toggle}
             cursor={move || match disabled.get() {
                 true => CursorIcon::Default,
                 false => CursorIcon::PointingHand,
             }}
-            key_active
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
             on_hover_change={hovered}
             on_pointed_change={pointed}
-            on_active_change={active}
             children={content_node}
         />
     };

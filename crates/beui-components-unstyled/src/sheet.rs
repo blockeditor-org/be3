@@ -782,8 +782,43 @@ fn SheetHandle(
             }
             false
         });
+    let gesture = crate::Drag::new()
+        .on_drag(move |press: PointerPress| {
+            let Some(last) = pressed.get() else {
+                return;
+            };
+            pressed.set(Some(press.pos.y));
+            drag.call(DragGesture {
+                delta: vec2(0.0, press.pos.y - last),
+                ..still()
+            });
+        })
+        .press(
+            press
+                .on_pressed_change(move |active: bool| {
+                    if !active {
+                        grip_taken.call(false);
+                    }
+                    if !active && pressed.take().is_some() {
+                        drag.call(DragGesture {
+                            ended: true,
+                            ..still()
+                        });
+                    }
+                })
+                .on_cancel(move || {
+                    if pressed.take().is_some() {
+                        drag.call(DragGesture {
+                            cancelled: true,
+                            ..still()
+                        });
+                    }
+                }),
+        );
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             @test_id={"sheet.handle"}
             focusable=true
             tab_stop={steps}
@@ -802,28 +837,6 @@ fn SheetHandle(
                 true
             }}
             cursor=CursorIcon::ResizeVertical
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_drag={move |press: PointerPress| {
-                let Some(last) = pressed.get() else {
-                    return;
-                };
-                pressed.set(Some(press.pos.y));
-                drag.call(DragGesture { delta: vec2(0.0, press.pos.y - last), ..still() });
-            }}
-            on_cancel={move || {
-                if pressed.take().is_some() {
-                    drag.call(DragGesture { cancelled: true, ..still() });
-                }
-            }}
-            on_active_change={move |active: bool| {
-                if !active {
-                    grip_taken.call(false);
-                }
-                if !active && pressed.take().is_some() {
-                    drag.call(DragGesture { ended: true, ..still() });
-                }
-            }}
             children={Some(children)}
         />
     }

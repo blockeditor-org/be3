@@ -586,6 +586,9 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
     let press = beui_components_unstyled::Press::new()
         .on_press(move |press: PointerPress| grab.call(press.pos));
+    let gesture = beui_components_unstyled::Drag::new()
+        .on_drag(move |press: PointerPress| drag.call(press.pos))
+        .press(press);
     view! {
         <Frame
             @node_ref=&card
@@ -597,12 +600,11 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
         >
             <List spacing=Space::None>
                 <Interactive
+                    presses={gesture.presses()}
+                    on_pointer={gesture.on_pointer()}
                     @node_ref=&header
                     @test_id={format!("dock.dialog.{}.header", tab.value())}
                     cursor=beui_view::types::CursorIcon::Move
-                    presses={press.presses()}
-                    on_pointer={press.on_pointer()}
-                    on_drag={move |press: PointerPress| drag.call(press.pos)}
                 >
                     <Frame
                         fill={header_fill}

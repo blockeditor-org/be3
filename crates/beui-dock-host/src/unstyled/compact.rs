@@ -161,8 +161,22 @@ fn DockCompactSplitter(
     let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
         grabbed.set(Some((length(), press.pos)));
     });
+    let gesture = beui_components_unstyled::Drag::new()
+        .on_drag(move |press: PointerPress| {
+            let Some((start, from)) = held.get() else {
+                return;
+            };
+            let moved = direction.main(press.pos - from);
+            if moved == 0.0 {
+                return;
+            }
+            resize(start - moved);
+        })
+        .press(press.on_pressed_change(active));
     let node = view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             @test_id="dock.compact.splitter"
             capture_presses=true
             focusable=true
@@ -187,19 +201,6 @@ fn DockCompactSplitter(
             }}
             takes={FingerClaim::along(direction)}
             on_hover_change={hovered}
-            on_active_change={active}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_drag={move |press: PointerPress| {
-                let Some((start, from)) = held.get() else {
-                    return;
-                };
-                let moved = direction.main(press.pos - from);
-                if moved == 0.0 {
-                    return;
-                }
-                resize(start - moved);
-            }}
         >
             <Frame>{face}</Frame>
         </Interactive>
@@ -347,16 +348,16 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
     }));
     let pick = Callback::new(move |()| pick_gathered(dock, tab));
     let press = beui_components_unstyled::Press::new().on_click(pick);
+    let gesture = press.on_pressed_change(active);
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             @node_ref=&handle
             @test_id={format!("dock.tab.{}", dock.test_key(tab))}
             focusable=true
             on_focus_change={focused}
             on_hover_change={hovered}
-            on_active_change={active}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
             on_activate={pick}
             children={face}
         />

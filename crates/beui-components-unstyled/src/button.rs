@@ -72,7 +72,7 @@ pub fn Button(
     let pointed = create_signal(false);
     let active = create_signal(false);
     let focused = create_signal(false);
-    let key_active = create_signal(false);
+    let (by_pointer, by_key) = crate::press::pressed_by_either(active);
     let label = action_label(action.as_ref(), label);
     let glyph = action_glyph(action.as_ref(), glyph);
     let tooltip = action_tooltip(action.as_ref(), label.clone());
@@ -201,12 +201,15 @@ pub fn Button(
     };
     let (key_active_change, key_click): (Callback<bool>, Callback<()>) = match browser_activates {
         true => (Callback::empty(), Callback::empty()),
-        false => (key_active.into(), Callback::new(move |()| key_click())),
+        false => (by_key, Callback::new(move |()| key_click())),
     };
     let press = crate::Press::new().on_click(click).on_click_at(click_at);
 
+    let gesture = press.on_pressed_change(by_pointer);
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             focusable=true
             tab_stop
             press_focus
@@ -221,13 +224,9 @@ pub fn Button(
             on_activate={key_click}
             cursor
             capture_presses
-            key_active
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
             on_hover_change={hovered}
             on_hover_move={on_hover_move}
             on_pointed_change={pointed}
-            on_active_change={active}
             children={content_node}
         />
     }

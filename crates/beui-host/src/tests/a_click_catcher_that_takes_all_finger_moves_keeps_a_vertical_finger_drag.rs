@@ -10,11 +10,14 @@ fn a_click_catcher_that_takes_all_finger_moves_keeps_a_vertical_finger_drag() {
     let drags = create_signal::<Vec<Pos2>>(Vec::new());
     let cancelled = create_signal(false);
     let document = build_node(move || {
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |press: PointerPress| drags.update(|drags| drags.push(press.pos)))
+            .press(beui::styled::Press::new().on_cancel(move || cancelled.set(true)));
         view! {
             <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
                 takes={FingerClaim::all()}
-                on_drag={move |press: PointerPress| drags.update(|drags| drags.push(press.pos))}
-                on_cancel={move || cancelled.set(true)}
             >
                 <Frame width=300.0 height=300.0 />
             </Interactive>

@@ -10,14 +10,22 @@ fn holding_a_carry_at_the_edge_of_a_scroll_scrolls_it() {
     let scroll = NodeRef::new();
     let source = NodeRef::new();
     let document = build_node(move || {
+        let drag_source =
+            beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(7_u32))))
+                .drag(beui::styled::Drag::new())
+                .node(*&source)
+                .build();
         view! {
             <List spacing=0.0>
                 <Interactive
-                    @node_ref=&source
-                    drag={Func::new(|_: PointerPress| Some(Carry::new(7_u32)))}
-                >
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes_none()}
+                ><beui::styled::CarryFace carried={drag_source.clone()}>
                     <Frame width=40.0 height=40.0 />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
                 <ListItem grow=1.0>
                     <Scroll @node_ref=&scroll>
                         <ForEach value={indices(100)}>|index: usize|

@@ -26,17 +26,36 @@ fn enter_lifts_a_source_whose_own_keys_turn_it_down() {
                 dropped.update(|dropped| dropped.push(carried))
             }),
         );
+        let drag_source =
+            beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(1_u32))))
+                .drag(beui::styled::Drag::new())
+                .focusable(true)
+                .build();
+        let drag_source_2 =
+            beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(2_u32))))
+                .drag(beui::styled::Drag::new())
+                .focusable(true)
+                .build();
         view! {
             <List spacing=20.0 align=Align::Start>
                 <Interactive
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes_none()}
+                    on_key={drag_source.keys()}
                     focusable=true
-                    drag={Func::new(|_: PointerPress| Some(Carry::new(1_u32)))}
-                >
+                ><beui::styled::CarryFace carried={drag_source.clone()}>
                     <Frame width=60.0 height=40.0 />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
                 <Interactive
-                    focusable=true
-                    on_key={move |press: KeyPress| {
+                    @node_ref={&drag_source_2.node()}
+                    presses={drag_source_2.presses()}
+                    every_sample={drag_source_2.every_sample()}
+                    on_pointer={drag_source_2.on_pointer()}
+                    takes={drag_source_2.takes_none()}
+                    on_key={drag_source_2.on_key(move |press: KeyPress| {
                         if press.key != Key::Enter {
                             return false;
                         }
@@ -44,11 +63,11 @@ fn enter_lifts_a_source_whose_own_keys_turn_it_down() {
                             entered.update(|entered| *entered += 1);
                         }
                         true
-                    }}
-                    drag={Func::new(|_: PointerPress| Some(Carry::new(2_u32)))}
-                >
+                    })}
+                    focusable=true
+                ><beui::styled::CarryFace carried={drag_source_2.clone()}>
                     <Frame width=60.0 height=40.0 />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
                 <Frame @node_ref={&basket} width=60.0 height=40.0 />
             </List>
         }

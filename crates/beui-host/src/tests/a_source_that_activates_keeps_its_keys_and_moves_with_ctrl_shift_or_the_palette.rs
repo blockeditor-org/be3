@@ -52,15 +52,26 @@ fn a_source_that_activates_keeps_its_keys_and_moves_with_ctrl_shift_or_the_palet
                 wanted
             },
         );
+        let drag_source =
+            beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(7_u32))))
+                .drag(beui::styled::Drag::new())
+                .focusable(true)
+                .activates(true)
+                .build();
         view! {
             <List spacing=20.0 align=Align::Start>
                 <Interactive
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes_none()}
+                    on_key={drag_source.keys()}
                     focusable=true
                     on_activate={move || activated.update(|count| *count += 1)}
-                    drag={Func::new(|_: PointerPress| Some(Carry::new(7_u32)))}
-                >
+                ><beui::styled::CarryFace carried={drag_source.clone()}>
                     <Frame width=60.0 height=40.0 />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
                 <List direction=Direction::Horizontal spacing=30.0>
                     <Frame @node_ref={&baskets[0]} width=60.0 height=40.0 />
                     <Frame @node_ref={&baskets[1]} width=60.0 height=40.0 />

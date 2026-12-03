@@ -8,9 +8,12 @@ fn a_frame_drags_once_to_each_pointers_latest_move() {
     let _root = crate::reactive::RootScope::new();
     let drags = create_signal::<Vec<f32>>(Vec::new());
     let document = build_node(move || {
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |press: PointerPress| drags.update(|drags| drags.push(press.pos.x)));
         view! {
             <Interactive
-                on_drag={move |press: PointerPress| drags.update(|drags| drags.push(press.pos.x))}
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
             >
                 <Frame width=300.0 height=300.0 />
             </Interactive>

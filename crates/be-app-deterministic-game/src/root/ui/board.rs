@@ -392,17 +392,25 @@ pub(crate) fn Stage(
             .on_press(on_press)
             .on_click_at(on_click_at)
             .listening(beui::styled::gestures::secondary_drag(on_secondary_drag));
+        let drag_source = beui::styled::DragSource::new(drag)
+            .drag(
+                beui::styled::Drag::new()
+                    .on_drag(on_drag)
+                    .press(press.on_pressed_change(on_active_change)),
+            )
+            .focusable(true)
+            .build();
         view! {
             <Interactive
+                @node_ref={&drag_source.node()}
+                presses={drag_source.presses()}
+                every_sample={drag_source.every_sample()}
+                on_pointer={drag_source.on_pointer()}
+                takes={drag_source.takes_none()}
+                on_key={drag_source.on_key(on_key)}
                 focusable=true
-                on_key={on_key}
                 capture_presses=true
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-                drag={drag}
-                on_drag={on_drag}
-                on_active_change={on_active_change}
-            >
+            ><beui::styled::CarryFace carried={drag_source.clone()}>
                 <Layers @node_ref=&stage>
                     <List spacing=Space::None>
                         <ListItem grow=1.0>
@@ -449,7 +457,7 @@ pub(crate) fn Stage(
                         </CanvasItem>
                     </Canvas>
                 </Layers>
-            </Interactive>
+            </beui::styled::CarryFace></Interactive>
         }
     };
     built
@@ -573,8 +581,24 @@ fn PieceStop(
         }
         node
     }));
+    let drag_source =
+        beui::styled::DragSource::new(Func::new(move |pointer: PointerPress| {
+            match (pointer.pointer, spot.get_untracked()) {
+                (PointerId::Keyboard, Some(spot)) => lift_from.call(spot),
+                _ => None,
+            }
+        }))
+        .drag(beui::styled::Drag::new())
+        .focusable(true)
+        .build();
     view! {
         <Interactive
+            @node_ref={&drag_source.node()}
+            presses={drag_source.presses()}
+            every_sample={drag_source.every_sample()}
+            on_pointer={drag_source.on_pointer()}
+            takes={drag_source.takes_none()}
+            on_key={drag_source.keys()}
             @test_id={move || match (spot.get(), on_top.get()) {
                 (Some(spot), true) => piece_test_id(spot),
                 _ => format!("game.piece.under.{}", id.0),
@@ -582,13 +606,9 @@ fn PieceStop(
             focusable=true
             tab_stop={movable}
             on_focus_change={focused}
-            drag={Func::new(move |pointer: PointerPress| match (pointer.pointer, spot.get_untracked()) {
-                (PointerId::Keyboard, Some(spot)) => lift_from.call(spot),
-                _ => None,
-            })}
-        >
+        ><beui::styled::CarryFace carried={drag_source.clone()}>
             <FocusRing focused>{children}</FocusRing>
-        </Interactive>
+        </beui::styled::CarryFace></Interactive>
     }
 }
 

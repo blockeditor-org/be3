@@ -172,19 +172,27 @@ pub fn Slider(
 
     let tab_stop = create_memo(move || !disabled.get());
     let press = crate::Press::new().on_press(grabbed);
+    let drag_source = crate::DragSource::new(carry.drag())
+        .drag(
+            crate::Drag::new().press(
+                press
+                    .on_pressed_change(move |active: bool| carry.active(active))
+                    .on_cancel(move || carry.cancel()),
+            ),
+        )
+        .focusable(true)
+        .lifts_on_press(true)
+        .lifts_by_keys(false)
+        .node(*&carry.node)
+        .build();
     view! {
         <Interactive
-            focusable=true
-            tab_stop={tab_stop}
-            on_focus_change={move |next: bool| {
-                focused.set(next);
-                on_focus_change.call(next);
-            }}
-            on_step={move |delta: f32| {
-                let value = current.get_untracked();
-                set_value(stepped(scale, value, delta * STEP, min, max));
-            }}
-            on_key={move |press: KeyPress| {
+            @node_ref={&drag_source.node()}
+            presses={drag_source.presses()}
+            every_sample={drag_source.every_sample()}
+            on_pointer={drag_source.on_pointer()}
+            takes={drag_source.takes_none()}
+            on_key={drag_source.on_key(move |press: KeyPress| {
                 if press.modifiers.ctrl || press.modifiers.alt {
                     return false;
                 }
@@ -200,17 +208,19 @@ pub fn Slider(
                     set_value(next);
                 }
                 true
+            })}
+            focusable=true
+            tab_stop={tab_stop}
+            on_focus_change={move |next: bool| {
+                focused.set(next);
+                on_focus_change.call(next);
+            }}
+            on_step={move |delta: f32| {
+                let value = current.get_untracked();
+                set_value(stepped(scale, value, delta * STEP, min, max));
             }}
             cursor=CursorIcon::PointingHand
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            @node_ref={&carry.node}
-            lifts_on_press=true
-            lifts_by_keys=false
-            drag={carry.drag()}
-            on_cancel={move || carry.cancel()}
-            on_active_change={move |active: bool| carry.active(active)}
-            children={content_node}
+            children={Some(drag_source.face(content_node))}
         />
     }
 }

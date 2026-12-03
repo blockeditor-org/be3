@@ -32,14 +32,24 @@ fn a_keyboard_step_to_a_place_a_scroll_hides_scrolls_it_into_view() {
             );
             create_effect(move || over.set(site.over.get()));
             let rows = rows.clone();
+            let drag_source =
+                beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(7_u32))))
+                    .drag(beui::styled::Drag::new())
+                    .focusable(true)
+                    .build();
             view! {
                 <List spacing=0.0>
                     <Interactive
+                        @node_ref={&drag_source.node()}
+                        presses={drag_source.presses()}
+                        every_sample={drag_source.every_sample()}
+                        on_pointer={drag_source.on_pointer()}
+                        takes={drag_source.takes_none()}
+                        on_key={drag_source.keys()}
                         focusable=true
-                        drag={Func::new(|_: PointerPress| Some(Carry::new(7_u32)))}
-                    >
+                    ><beui::styled::CarryFace carried={drag_source.clone()}>
                         <Frame width=40.0 height=40.0 />
-                    </Interactive>
+                    </beui::styled::CarryFace></Interactive>
                     <Frame height=100.0>
                         <Scroll @node_ref=&scroll>
                             <List spacing=0.0>

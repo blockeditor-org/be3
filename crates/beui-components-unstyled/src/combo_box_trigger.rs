@@ -33,7 +33,7 @@ pub fn ComboBoxTrigger(
     let hovered = create_signal(false);
     let active = create_signal(false);
     let focused = create_signal(false);
-    let key_active = create_signal(false);
+    let (by_pointer, by_key) = crate::press::pressed_by_either(active);
     let disabled = create_memo(move || disabled.get());
     let expanded = create_memo(move || expanded.get());
     component_accessibility(create_memo(move || {
@@ -82,20 +82,19 @@ pub fn ComboBoxTrigger(
         true
     };
     let press = crate::Press::new().on_click(click);
+    let gesture = press.on_pressed_change(by_pointer);
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             focusable=true
             tab_stop={move || !disabled.get()}
             cursor=CursorIcon::PointingHand
             on_focus_change={focused}
-            on_activate_change={key_active}
+            on_activate_change={by_key}
             on_activate={click.clone()}
-            key_active
             on_key={keys}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
             on_hover_change={hovered}
-            on_active_change={active}
         >
             {face}
         </Interactive>

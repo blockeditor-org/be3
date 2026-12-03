@@ -18,11 +18,13 @@ fn a_drag_in_a_text_area_selects_and_reaches_nothing_around_it() {
         let state = TextAreaState::new(document);
         let press = beui::styled::Press::new()
             .on_press(move |_: PointerPress| around.update(|count| *count += 1));
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |_: PointerPress| around.update(|count| *count += 1))
+            .press(press);
         view! {
             <Interactive
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-                on_drag={move |_: PointerPress| around.update(|count| *count += 1)}
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
             >
                 <TextArea
                     colors={area_colors()}

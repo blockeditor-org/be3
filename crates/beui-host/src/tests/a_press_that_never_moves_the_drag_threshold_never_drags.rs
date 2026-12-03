@@ -11,9 +11,12 @@ fn a_press_that_never_moves_the_drag_threshold_never_drags() {
     let _root = crate::reactive::RootScope::new();
     let drags = create_signal::<Vec<Pos2>>(Vec::new());
     let document = build_node(move || {
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |press: PointerPress| drags.update(|drags| drags.push(press.local)));
         view! {
             <Interactive
-                on_drag={move |press: PointerPress| drags.update(|drags| drags.push(press.local))}
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
             >
                 <Frame width=300.0 height=300.0 />
             </Interactive>

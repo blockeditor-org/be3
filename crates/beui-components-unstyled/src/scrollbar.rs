@@ -192,15 +192,30 @@ pub fn Scrollbar(
         };
         on_scroll_to.call((position.offset + page).clamp(0.0, position.max_offset()));
     });
+    let drag_source = crate::DragSource::new(carry.drag())
+        .drag(
+            crate::Drag::new().press(
+                press
+                    .on_pressed_change(move |active: bool| {
+                        held.set(active);
+                        if !active {
+                            carry.active(false);
+                        }
+                    })
+                    .on_cancel(move || carry.cancel()),
+            ),
+        )
+        .lifts_on_press(true)
+        .lifts_by_keys(false)
+        .node(*&carry.node)
+        .build();
     view! {
         <Interactive
-            @node_ref={&carry.node}
-            lifts_on_press=true
-            lifts_by_keys=false
-            drag={carry.drag()}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_cancel={move || carry.cancel()}
+            @node_ref={&drag_source.node()}
+            presses={drag_source.presses()}
+            every_sample={drag_source.every_sample()}
+            on_pointer={drag_source.on_pointer()}
+            takes={drag_source.takes_none()}
             on_hover_move={move |press: PointerPress| {
                 let position = position.get_untracked();
                 let at = along(&direction, press);
@@ -213,13 +228,7 @@ pub fn Scrollbar(
                 }
             }}
             hit_area={create_memo(move || shown.get() && position.get().max_offset() > 0.0)}
-            on_active_change={move |active: bool| {
-                held.set(active);
-                if !active {
-                    carry.active(false);
-                }
-            }}
-            children={content_node}
+            children={Some(drag_source.face(content_node))}
         />
     }
 }

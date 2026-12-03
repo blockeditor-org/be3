@@ -88,6 +88,11 @@ pub fn PressFixture() -> NodeId {
     let carried = beui::styled::Press::new()
         .on_press(move |_: PointerPress| source.update(|(pressed, _)| *pressed += 1))
         .on_click(move || source.update(|(_, clicked)| *clicked += 1));
+    let drag_source =
+        beui::styled::DragSource::new(Func::new(move |_: PointerPress| None::<beui::drag::Carry>))
+            .drag(beui::styled::Drag::new().press(carried))
+            .lifts_on_press(true)
+            .build();
     view! {
         <List spacing=Space::Md>
             <List direction=beui::Direction::Horizontal spacing=Space::Md>
@@ -104,14 +109,15 @@ pub fn PressFixture() -> NodeId {
                 </Interactive>
                 <Frame @test_id="press.away" width=Size::Custom(80.0) height=Size::Custom(80.0) />
                 <Interactive
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes_none()}
                     @test_id="press.source"
-                    lifts_on_press=true
-                    drag={Func::new(move |_: PointerPress| None::<beui::drag::Carry>)}
-                    presses={carried.presses()}
-                    on_pointer={carried.on_pointer()}
-                >
+                ><beui::styled::CarryFace carried={drag_source.clone()}>
                     <Frame width=Size::Custom(80.0) height=Size::Custom(80.0) />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
             </List>
             <Text>{report}</Text>
             <Text>{last}</Text>

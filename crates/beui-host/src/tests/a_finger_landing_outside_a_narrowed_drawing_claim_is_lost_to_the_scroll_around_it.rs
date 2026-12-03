@@ -16,14 +16,20 @@ fn a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_aroun
         // A surface that draws in its top 100 points only, as be-host's AppView draws within
         // its pen surfaces.
         let pen_surface = HitRegion::rect(Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 100.0)));
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |_: PointerPress| drags.update(|drags| *drags += 1))
+            .press(
+                beui::styled::Press::new()
+                    .on_cancel(move || cancels.update(|cancels| *cancels += 1)),
+            );
         view! {
             <Frame width=300.0 height=300.0>
                 <Scroll @node_ref=&scroll style={plain_scroll()}>
                     <Interactive
+                        presses={gesture.presses()}
+                        on_pointer={gesture.on_pointer()}
                         @node_ref=&surface
                         takes={FingerClaim::drawing().within(pen_surface)}
-                        on_drag={move |_: PointerPress| drags.update(|drags| *drags += 1)}
-                        on_cancel={move || cancels.update(|cancels| *cancels += 1)}
                     >
                         <Frame width=300.0 height=1000.0 />
                     </Interactive>

@@ -2753,13 +2753,19 @@ fn DockPaneGrip(
                 .outside(move |_| dock.drop_outside(dragged)),
         )
     });
+    let drag_source = beui_components_unstyled::DragSource::new(drag)
+        .drag(beui_components_unstyled::Drag::new())
+        .build();
     view! {
         <Interactive
+            @node_ref={&drag_source.node()}
+            presses={drag_source.presses()}
+            every_sample={drag_source.every_sample()}
+            on_pointer={drag_source.on_pointer()}
+            takes={drag_source.takes(FingerClaim::all())}
             @test_id={dock.pane_test_id("dock.grip", leaf)}
             cursor=CursorIcon::Grab
-            takes={FingerClaim::all()}
-            drag={Some(drag)}
-        >
+        ><beui_components_unstyled::CarryFace carried={drag_source.clone()}>
             <GripMenu
                 menu
                 vertical
@@ -2772,7 +2778,7 @@ fn DockPaneGrip(
             >
                 {face}
             </GripMenu>
-        </Interactive>
+        </beui_components_unstyled::CarryFace></Interactive>
     }
 }
 
@@ -3528,16 +3534,31 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
             },
         );
     }
+    let drag_source = beui_components_unstyled::DragSource::new(move |_: PointerPress| {
+        Some(
+            Carry::new(carried)
+                .drawn_by_site()
+                .scrolls_nothing()
+                .reads_outside(),
+        )
+    })
+    .drag(
+        beui_components_unstyled::Drag::new()
+            .press(beui_components_unstyled::Press::new().on_pressed_change(active)),
+    )
+    .focusable(true)
+    .lifts_on_press(true)
+    .lifts_on_space(false)
+    .node(*&handle)
+    .build();
     let node = view! {
         <Interactive
-            @node_ref=&handle
-            @test_id={dock.splitter_test_id(split)}
-            capture_presses=true
-            focusable=true
-            lifts_on_space=false
-            lifts_on_press=true
-            on_focus_change={focused}
-            on_key={move |press: KeyPress| {
+            @node_ref={&drag_source.node()}
+            presses={drag_source.presses()}
+            every_sample={drag_source.every_sample()}
+            on_pointer={drag_source.on_pointer()}
+            takes={drag_source.takes(FingerClaim::along(direction))}
+            on_key={drag_source.on_key(move |press: KeyPress| {
                 if !press.pressed {
                     return false;
                 }
@@ -3555,25 +3576,19 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
                 let next = splitter.size.moved(available, step * available);
                 dock.edit(|state| state.set_split_size(split, next));
                 true
-            }}
+            })}
+            @test_id={dock.splitter_test_id(split)}
+            capture_presses=true
+            focusable=true
+            on_focus_change={focused}
             cursor={match direction {
                 Direction::Horizontal => CursorIcon::ResizeHorizontal,
                 Direction::Vertical => CursorIcon::ResizeVertical,
             }}
-            takes={FingerClaim::along(direction)}
             on_hover_change={hovered}
-            on_active_change={active}
-            drag={move |_: PointerPress| {
-                Some(
-                    Carry::new(carried)
-                        .drawn_by_site()
-                        .scrolls_nothing()
-                        .reads_outside(),
-                )
-            }}
-        >
+        ><beui_components_unstyled::CarryFace carried={drag_source.clone()}>
             <Frame>{face}</Frame>
-        </Interactive>
+        </beui_components_unstyled::CarryFace></Interactive>
     };
     above_embeds(node, Some(AboveEmbeds::Reaches));
     node
@@ -3644,8 +3659,24 @@ fn DockSidebarSplitter(dock: State, leaf: LeafId) -> NodeId {
         };
         grabbed.set(Some((start, press.pos, press.pos.x)));
     });
+    let gesture = beui_components_unstyled::Drag::new()
+        .on_drag(move |press: PointerPress| {
+            let Some((start, from, last)) = held.get() else {
+                return;
+            };
+            let moved = press.pos.x - last;
+            if moved == 0.0 {
+                return;
+            }
+            held.set(Some((start, from, press.pos.x)));
+            let next = start + (press.pos.x - from.x);
+            dock.drag_edit(move |state| state.drag_sidebar(leaf, next, moved));
+        })
+        .press(press.on_pressed_change(active));
     let node = view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             @test_id={dock.pane_test_id("dock.sidebar", leaf)}
             focusable=true
             on_focus_change={focused}
@@ -3676,21 +3707,6 @@ fn DockSidebarSplitter(dock: State, leaf: LeafId) -> NodeId {
             cursor=CursorIcon::ResizeHorizontal
             capture_presses=true
             on_hover_change={hovered}
-            on_active_change={active}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_drag={move |press: PointerPress| {
-                let Some((start, from, last)) = held.get() else {
-                    return;
-                };
-                let moved = press.pos.x - last;
-                if moved == 0.0 {
-                    return;
-                }
-                held.set(Some((start, from, press.pos.x)));
-                let next = start + (press.pos.x - from.x);
-                dock.drag_edit(move |state| state.drag_sidebar(leaf, next, moved));
-            }}
             children={face}
         />
     };
@@ -3960,21 +3976,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     dock.raise_window(overlay);
                                                     dock.release_dialog_focus();
                                                 }).listening(beui_components_unstyled::gestures::secondary_drag(resized));
-            view! {
-                <Root clear_color=Color::TRANSPARENT>
-                    <Frame width=outer_width height=outer_height>
-                        <Canvas>
-                            <CanvasItem x=HANDLE_REACH y=HANDLE_REACH width={width} height={height}>
-                                <Frame @node_ref=&frame width=width height=height>
-                                    <Canvas>
-                                        <CanvasItem x=0.0 y=0.0 width={width} height={height}>
-                                            <Interactive
-                                                @node_ref=&catcher
-                                                capture_presses={window_bar}
-                                                claims={claimed}
-                                                presses={press.presses()}
-                                                on_pointer={press.on_pointer()}
-                                                on_drag={move |press: PointerPress| {
+            let gesture = beui_components_unstyled::Drag::new().on_drag(move |press: PointerPress| {
                                                     let Some((start, from)) = grabbed.get() else {
                                                         return;
                                                     };
@@ -3993,14 +3995,27 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                             Rect::from_min_size(origin, start.size()),
                                                         );
                                                     });
-                                                }}
-                                                on_active_change={move |active: bool| {
+                                                }).press(press.on_pressed_change(move |active: bool| {
                                                     if active || handle.is_window() {
                                                         return;
                                                     }
                                                     band.value().borrow_mut().release(beui_view::reactive::now());
                                                     bounce.start();
-                                                }}
+                                                }));
+            view! {
+                <Root clear_color=Color::TRANSPARENT>
+                    <Frame width=outer_width height=outer_height>
+                        <Canvas>
+                            <CanvasItem x=HANDLE_REACH y=HANDLE_REACH width={width} height={height}>
+                                <Frame @node_ref=&frame width=width height=height>
+                                    <Canvas>
+                                        <CanvasItem x=0.0 y=0.0 width={width} height={height}>
+                                            <Interactive
+                                                presses={gesture.presses()}
+                                                on_pointer={gesture.on_pointer()}
+                                                @node_ref=&catcher
+                                                capture_presses={window_bar}
+                                                claims={claimed}
                                             >
                                                 <List spacing=0.0>
                                                     <Dynamic
@@ -4136,20 +4151,20 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     dock.chrome_pressed(leaf, None);
                                                 }
                                             });
-                                view! {
-                                    <CanvasItem x={x} y={y} width={width} height={height}>
-                                        <Interactive
-                                            cursor={grip.cursor()}
-                                            capture_presses=true
-                                            presses={press.presses()}
-                                            on_pointer={press.on_pointer()}
-                                            on_drag={move |press: PointerPress| {
+                                let gesture = beui_components_unstyled::Drag::new().on_drag(move |press: PointerPress| {
                                                 let Some((start, from)) = held.get() else {
                                                     return;
                                                 };
                                                 let resized = grip.resized(start, press.pos - from);
                                                 dock.drag_edit(move |state| state.set_window_rect(surface, resized));
-                                            }}
+                                            }).press(press);
+                                view! {
+                                    <CanvasItem x={x} y={y} width={width} height={height}>
+                                        <Interactive
+                                            presses={gesture.presses()}
+                                            on_pointer={gesture.on_pointer()}
+                                            cursor={grip.cursor()}
+                                            capture_presses=true
                                         ></Interactive>
                                     </CanvasItem>
                                 }

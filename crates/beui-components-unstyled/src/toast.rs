@@ -574,19 +574,23 @@ fn ToastItem(
             Some(Direction::Horizontal),
             move |gesture: DragGesture| motion.value().finger(gesture),
         ));
-    view! {
-        <Frame collapsed={gone}>
-            <Interactive
-                press_focus=false
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-                on_drag={move |press: PointerPress| motion.value().drag(press)}
-                on_cancel={move || motion.value().let_go(true)}
-                on_active_change={move |active: bool| {
+    let gesture = crate::Drag::new()
+        .on_drag(move |press: PointerPress| motion.value().drag(press))
+        .press(
+            press
+                .on_pressed_change(move |active: bool| {
                     if !active {
                         motion.value().let_go(false);
                     }
-                }}
+                })
+                .on_cancel(move || motion.value().let_go(true)),
+        );
+    view! {
+        <Frame collapsed={gone}>
+            <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
+                press_focus=false
                 children={Some(view! {
                     <Frame translate={translate} opacity={opacity}>{card.call(handle)}</Frame>
                 })}

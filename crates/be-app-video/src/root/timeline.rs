@@ -502,8 +502,18 @@ fn ClipControl(
         node
     }));
     let press = beui::styled::Press::new().on_click(move || state.select(Some(id)));
+    let drag_source = beui::styled::DragSource::new(drag)
+        .drag(beui::styled::Drag::new().press(press))
+        .focusable(true)
+        .build();
     view! {
         <Interactive
+            @node_ref={&drag_source.node()}
+            presses={drag_source.presses()}
+            every_sample={drag_source.every_sample()}
+            on_pointer={drag_source.on_pointer()}
+            takes={drag_source.takes_none()}
+            on_key={drag_source.keys()}
             @test_id={named}
             focusable=true
             on_focus_change={move |focus: bool| {
@@ -513,12 +523,9 @@ fn ClipControl(
                 }
             }}
             cursor=CursorIcon::Grab
-            drag={Some(drag)}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-        >
+        ><beui::styled::CarryFace carried={drag_source.clone()}>
             <FocusRing focused radius=CLIP_RADIUS>{children}</FocusRing>
-        </Interactive>
+        </beui::styled::CarryFace></Interactive>
     }
 }
 
@@ -601,25 +608,27 @@ fn TrimHandle(state: VideoState, id: Uuid, scale: ReadSignal<f32>) -> NodeId {
         held.set(length_of().map(|clip| (press.pos.x, clip.length)));
     };
     let press = beui::styled::Press::new().on_press(pressed);
+    let gesture = beui::styled::Drag::new()
+        .on_drag(move |press: PointerPress| {
+            let scale = scale.get_untracked().max(f32::EPSILON);
+            let (Some((from, start)), Some(mut clip)) = (grabbed.get(), length_of()) else {
+                return;
+            };
+            let reach = start as f32 + (press.pos.x - from) / scale;
+            let length = (reach.max(1.0) as u64).max(1);
+            if length != clip.length {
+                clip.length = length;
+                state.update_clip(clip);
+            }
+        })
+        .press(press);
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             cursor=CursorIcon::ResizeHorizontal
             capture_presses=true
             @test_id={format!("video.trim.{}", id)}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_drag={move |press: PointerPress| {
-                let scale = scale.get_untracked().max(f32::EPSILON);
-                let (Some((from, start)), Some(mut clip)) = (grabbed.get(), length_of()) else {
-                    return;
-                };
-                let reach = start as f32 + (press.pos.x - from) / scale;
-                let length = (reach.max(1.0) as u64).max(1);
-                if length != clip.length {
-                    clip.length = length;
-                    state.update_clip(clip);
-                }
-            }}
         >
             <Frame width={Size::Custom(TRIM_HANDLE_WIDTH)} height={Size::Custom(LANE_HEIGHT)} />
         </Interactive>

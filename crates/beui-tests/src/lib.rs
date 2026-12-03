@@ -871,6 +871,10 @@ fn InteractiveFixture() -> NodeId {
         };
         heard.update(|heard| heard.push(word));
     });
+    let gesture = press.on_pressed_change(move |on: bool| {
+        active.set(on);
+        heard.update(|heard| heard.push(if on { "armed" } else { "released" }));
+    });
     view! {
         <List spacing=12.0>
             <Button
@@ -902,13 +906,9 @@ fn InteractiveFixture() -> NodeId {
             </Interactive>
             <Text color={INK}>{text}</Text>
             <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
                 @test_id="interactive.order"
-                on_active_change={move |on: bool| {
-                    active.set(on);
-                    heard.update(|heard| heard.push(if on { "armed" } else { "released" }));
-                }}
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
             >
                 <Frame width=160.0 height=30.0 fill={BLUE} />
             </Interactive>
@@ -938,18 +938,20 @@ fn ThresholdFixture() -> NodeId {
     let press = beui::styled::Press::new()
         .on_press(move |_: beui::PointerPress| first.set(None))
         .on_click(move || clicks.set(clicks.get_untracked() + 1));
+    let gesture = beui::styled::Drag::new()
+        .on_drag(move |press: beui::PointerPress| {
+            drags.set(drags.get_untracked() + 1);
+            if first.get_untracked().is_none() {
+                first.set(Some(press.local));
+            }
+        })
+        .press(press);
     view! {
         <List spacing=12.0>
             <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
                 @test_id="threshold.pad"
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-                on_drag={move |press: beui::PointerPress| {
-                    drags.set(drags.get_untracked() + 1);
-                    if first.get_untracked().is_none() {
-                        first.set(Some(press.local));
-                    }
-                }}
             >
                 <Frame width=200.0 height=100.0 fill={BLUE} />
             </Interactive>
@@ -974,6 +976,7 @@ fn HostFixture() -> NodeId {
         <Frame height=20.0 fill={BLUE} />
     };
     let press = beui::styled::Press::new().on_press(move |_: beui::PointerPress| swap());
+    let gesture = beui::styled::Drag::new().on_drag(move |_: beui::PointerPress| swap());
     let hosted: NodeId = into_child(view! {
         <Show
             value={swapped}
@@ -988,7 +991,9 @@ fn HostFixture() -> NodeId {
                 </Interactive>
             }}
         >
-            <Interactive @test_id="host.second" on_drag={move |_: beui::PointerPress| swap()}>
+            <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()} @test_id="host.second">
                 <Frame height=20.0 fill={AMBER} />
             </Interactive>
         </Show>

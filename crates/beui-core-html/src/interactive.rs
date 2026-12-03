@@ -158,6 +158,8 @@ mod web {
         /// Whether the owner of the press took its pointer, answering a move: its release is
         /// then its end, not the click after it.
         taken: Cell<bool>,
+        /// Whether a finger the node owns has settled on an axis its claim takes.
+        settled: Cell<bool>,
         /// Ends an owned press released over the node once its click has had the chance to come.
         awaiting: Cell<Option<crate::frame::Timer>>,
         /// The listeners `attach_hold` gave, and the element they are on.
@@ -669,6 +671,7 @@ mod web {
                     self.end_owned();
                     self.owning.set(Some(event.pointer_id()));
                     self.taken.set(false);
+                    self.settled.set(false);
                     self.watch_owned(element, event.pointer_id());
                 }
                 // An owner that answers its press going down takes its release as a click,
@@ -762,6 +765,29 @@ mod web {
                         false => vec![event.clone()],
                     };
                     for sample in &samples {
+                        // A finger settles as natively (`settle_finger`): on an axis this node's
+                        // claim does not take, it lets the finger go and hears a cancel, so a
+                        // contender around it takes the moves that follow.
+                        let moves = held.switches.moves.get();
+                        if sample.pointer_type() == "touch"
+                            && moves != FingerMoves::None
+                            && !held.settled.get()
+                            && !held.hold_passed.get()
+                            && let Some(origin) = held.origin.get()
+                        {
+                            let at = press(&element, sample);
+                            match settle_finger(at.pos - origin, threshold(&at), &[moves]) {
+                                None => {}
+                                Some(settled) if settled.claimant.is_some() => {
+                                    held.settled.set(true)
+                                }
+                                Some(_) => {
+                                    held.lose_finger(&element);
+                                    beui_reactive::flush();
+                                    return;
+                                }
+                            }
+                        }
                         let input = owned_input(
                             &element,
                             sample,
@@ -1642,6 +1668,7 @@ mod web {
             owning: Cell::new(None),
             swallows_click: Cell::new(false),
             taken: Cell::new(false),
+            settled: Cell::new(false),
             awaiting: Cell::new(None),
             hold_listeners: RefCell::default(),
         });

@@ -983,25 +983,26 @@ pub(super) fn NativeSelectable(
         .on_press(move |event: PointerPress| press(state, &focusable, on_toolbar, event))
         .on_click_at(move |event: PointerPress| tap(state, on_toolbar, event))
         .on_secondary_press(move |event: PointerPress| long_press(state, on_toolbar, event));
+    let gesture = crate::Drag::new()
+        .on_drag(move |event: PointerPress| drag(state, autoscroll, event))
+        .repeat(autoscroll)
+        .press(press.on_pressed_change(move |active: bool| {
+            if !active {
+                autoscroll.set(false);
+                if state.0.value().grab.borrow_mut().take().is_some() {
+                    show_toolbar(state, on_toolbar);
+                }
+            }
+        }));
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             focusable=true
             @node_ref=&focusable
             tab_stop=false
             touch_target=false
-            repeat_drag={autoscroll}
             claims={vec![Claim::always(Area::CaretHandles)]}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_drag={move |event: PointerPress| drag(state, autoscroll, event)}
-            on_active_change={move |active: bool| {
-                if !active {
-                    autoscroll.set(false);
-                    if state.0.value().grab.borrow_mut().take().is_some() {
-                        show_toolbar(state, on_toolbar);
-                    }
-                }
-            }}
         >
             {children}
         </Interactive>

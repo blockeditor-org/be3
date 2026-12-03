@@ -934,15 +934,15 @@ fn InteractiveCard() -> NodeId {
         )
     });
     let press = beui::styled::Press::new().on_click(move || log.set("Clicked".to_owned()));
+    let gesture = press.on_pressed_change(active);
     view! {
         <List spacing={SECTION_SPACING.px()}>
             <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
                 focusable=true
                 on_hover_change={hovered}
-                on_active_change={active}
                 on_focus_change={focused}
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
                 on_key={move |press: KeyPress| {
                     if press.pressed {
                         log.set(format!("Pressed {:?}", press.key));

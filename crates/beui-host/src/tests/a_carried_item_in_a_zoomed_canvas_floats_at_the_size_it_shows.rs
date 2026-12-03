@@ -9,12 +9,21 @@ fn a_carried_item_in_a_zoomed_canvas_floats_at_the_size_it_shows() {
     let red = Color32::from_rgb(200, 30, 30);
     let document = build_node(move || {
         crate::unstyled::drag_board();
+        let drag_source =
+            beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(1_u32))))
+                .drag(beui::styled::Drag::new())
+                .build();
         view! {
             <Canvas view={Some(CanvasView::new(Pos2::ZERO, 2.0))}>
                 <CanvasItem x=10.0 y=10.0 width=50.0 height=20.0 scales=true>
-                    <Interactive drag={Func::new(|_: PointerPress| Some(Carry::new(1_u32)))}>
+                    <Interactive
+                        @node_ref={&drag_source.node()}
+                        presses={drag_source.presses()}
+                        every_sample={drag_source.every_sample()}
+                        on_pointer={drag_source.on_pointer()}
+                        takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
                         <Frame @test_id="item" width=50.0 height=20.0 fill=red />
-                    </Interactive>
+                    </beui::styled::CarryFace></Interactive>
                 </CanvasItem>
             </Canvas>
         }

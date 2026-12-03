@@ -720,8 +720,11 @@ where
             (true, false) => click(),
         }
     });
+    let gesture = press.on_pressed_change(active);
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             @node_ref=&built
             focusable=true
             tab_stop
@@ -737,14 +740,11 @@ where
                 }
             }}
             on_activate={key_click}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
             on_key={keys}
             on_text={on_text}
             on_hover_change={hovered}
             on_hover_move={on_hover_move}
             on_pointed_change={pointed}
-            on_active_change={active}
             children={face}
         />
     }

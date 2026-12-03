@@ -1163,8 +1163,11 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                     .by(session.pointer);
                 drags.track(point, &|node| drag_order(doc, node));
             }
+            // Its owners hear the release innermost first, as the browser's click bubbles: an
+            // owner inside another (a menu button in a toolbar's grip) is done with the press
+            // before the one around it lets go of it.
             if !cancelled {
-                for owner in owners.iter().rev() {
+                for owner in owners.iter() {
                     own(doc, frame.rects, &session, *owner, PointerStage::Up, pos);
                 }
             }

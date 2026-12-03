@@ -20,15 +20,23 @@ fn Thumb(name: u32, over: Signal<Vec<(u32, f32)>>, dropped: Signal<Vec<(u32, f32
             over.update(|over| over.push((name, at)));
         }
     });
+    let drag_source = beui::styled::DragSource::new(Func::new(move |_: PointerPress| {
+        Some(Carry::new(name).drawn_by_site())
+    }))
+    .drag(beui::styled::Drag::new())
+    .lifts_on_press(true)
+    .build();
     view! {
         <Frame @node_ref=&track width=300.0 height=40.0>
             <Interactive
-                lifts_on_press=true
-                takes={FingerClaim::along(Direction::Horizontal)}
-                drag={Func::new(move |_: PointerPress| Some(Carry::new(name).drawn_by_site()))}
-            >
+                @node_ref={&drag_source.node()}
+                presses={drag_source.presses()}
+                every_sample={drag_source.every_sample()}
+                on_pointer={drag_source.on_pointer()}
+                takes={drag_source.takes(FingerClaim::along(Direction::Horizontal))}
+            ><beui::styled::CarryFace carried={drag_source.clone()}>
                 <Frame @test_id={format!("thumb{name}")} width=20.0 height=40.0 />
-            </Interactive>
+            </beui::styled::CarryFace></Interactive>
         </Frame>
     }
 }

@@ -230,6 +230,9 @@ pub fn NumberInput(
         editing: editing.read_only(),
     }));
     let press = crate::Press::new().on_press(pressed).on_click(clicked);
+    let gesture = crate::Drag::new()
+        .on_drag(dragged)
+        .press(press.on_pressed_change(press_change).on_cancel(cancelled));
     view! {
         <KeepAlive>
             <List spacing=0.0>
@@ -238,6 +241,8 @@ pub fn NumberInput(
                     fallback={move || view! {
                         <Kept key=false>
                             <Interactive
+                                presses={gesture.presses()}
+                                on_pointer={gesture.on_pointer()}
                                 focusable=true
                                 tab_stop
                                 focused={refocus}
@@ -248,12 +253,7 @@ pub fn NumberInput(
                                     false => CursorIcon::Default,
                                 }}
                                 capture_presses=true
-                                presses={press.presses()}
-                                on_pointer={press.on_pointer()}
-                                on_drag={dragged}
-                                on_cancel={cancelled}
                                 on_hover_change={hovered}
-                                on_active_change={press_change}
                                 children={Some(face)}
                             />
                         </Kept>

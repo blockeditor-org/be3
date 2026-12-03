@@ -27,6 +27,10 @@ fn a_carried_item_its_scroll_cuts_is_drawn_whole_and_put_down_only_at_home() {
     let _root = RootScope::new();
     let document = build_node(move || {
         crate::unstyled::drag_board();
+        let drag_source =
+            beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(1_u32))))
+                .drag(beui::styled::Drag::new())
+                .build();
         view! {
             <List spacing=0.0>
                 <Frame width=100.0 height=60.0>
@@ -34,10 +38,14 @@ fn a_carried_item_its_scroll_cuts_is_drawn_whole_and_put_down_only_at_home() {
                         <List spacing=0.0>
                             <Frame width=100.0 height=40.0 />
                             <Interactive
-                                drag={Func::new(|_: PointerPress| Some(Carry::new(1_u32)))}
-                            >
+                                @node_ref={&drag_source.node()}
+                                presses={drag_source.presses()}
+                                every_sample={drag_source.every_sample()}
+                                on_pointer={drag_source.on_pointer()}
+                                takes={drag_source.takes_none()}
+                            ><beui::styled::CarryFace carried={drag_source.clone()}>
                                 <Frame @test_id="item" width=100.0 height=40.0 fill=RED />
-                            </Interactive>
+                            </beui::styled::CarryFace></Interactive>
                         </List>
                     </Scroll>
                 </Frame>

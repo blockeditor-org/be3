@@ -71,31 +71,38 @@ pub fn DockBarGrip(
         pressed.set(Some(press));
         moved.set(false);
     });
+    let drag_source = beui_components_unstyled::DragSource::new(drag)
+        .drag(
+            beui_components_unstyled::Drag::new()
+                .on_drag(move |press: PointerPress| {
+                    let Some(down) = pressed.get() else {
+                        return;
+                    };
+                    // The core drags a press only once it has moved the drag threshold: the
+                    // move begins where it was pressed.
+                    if !moved.replace(true) {
+                        control.begin_move(down);
+                    }
+                    control.begin_move(press);
+                })
+                .press(press.on_pressed_change(move |active: bool| {
+                    if !active {
+                        pressed.set(None);
+                        moved.set(false);
+                        control.end_move();
+                    }
+                })),
+        )
+        .build();
     view! {
         <Interactive
+            @node_ref={&drag_source.node()}
+            presses={drag_source.presses()}
+            every_sample={drag_source.every_sample()}
+            on_pointer={drag_source.on_pointer()}
+            takes={drag_source.takes_none()}
             cursor=beui_view::types::CursorIcon::Grab
-            drag={Some(drag)}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_drag={move |press: PointerPress| {
-                let Some(down) = pressed.get() else {
-                    return;
-                };
-                // The core drags a press only once it has moved the drag threshold: the
-                // move begins where it was pressed.
-                if !moved.replace(true) {
-                    control.begin_move(down);
-                }
-                control.begin_move(press);
-            }}
-            on_active_change={move |active: bool| {
-                if !active {
-                    pressed.set(None);
-                    moved.set(false);
-                    control.end_move();
-                }
-            }}
-        >
+        ><beui_components_unstyled::CarryFace carried={drag_source.clone()}>
             <MenuButton
                 @test_id={format!("dock.bar.{}.grip", control.bar().value())}
                 label="Move toolbar"
@@ -123,6 +130,6 @@ pub fn DockBarGrip(
                     <MenuNodes nodes={menu} test_prefix={"grip".to_owned()} />
                 }}
             />
-        </Interactive>
+        </beui_components_unstyled::CarryFace></Interactive>
     }
 }

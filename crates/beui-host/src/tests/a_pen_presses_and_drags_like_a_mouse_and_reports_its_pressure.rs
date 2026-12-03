@@ -12,12 +12,14 @@ fn a_pen_presses_and_drags_like_a_mouse_and_reports_its_pressure() {
     let document = build_node(move || {
         let press = beui::styled::Press::new()
             .on_press(move |press: PointerPress| presses.update(|presses| presses.push(press)));
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |press: PointerPress| presses.update(|presses| presses.push(press)))
+            .press(press);
         view! {
             <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
                 on_hover_change={hovered}
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-                on_drag={move |press: PointerPress| presses.update(|presses| presses.push(press))}
             >
                 <Frame width=300.0 height=300.0 />
             </Interactive>

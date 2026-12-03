@@ -36,7 +36,7 @@ pub fn Link(
     let hovered = create_signal(false);
     let active = create_signal(false);
     let focused = create_signal(false);
-    let key_active = create_signal(false);
+    let (by_pointer, by_key) = crate::press::pressed_by_either(active);
     let disabled = create_memo(move || disabled.get());
     let label = create_memo(move || label.get());
     let glyph = create_memo(move || glyph.get());
@@ -97,7 +97,7 @@ pub fn Link(
     let (key_active_change, key_click): (Callback<bool>, Callback<()>) = match browser {
         true => (Callback::empty(), Callback::empty()),
         false => (
-            Callback::new(move |down: bool| key_active.set(down && entered.get())),
+            Callback::new(move |down: bool| by_key.call(down && entered.get())),
             Callback::new(move |()| {
                 if entered.get() {
                     click();
@@ -106,8 +106,11 @@ pub fn Link(
         ),
     };
     let press = crate::Press::new().on_click(click);
+    let gesture = press.on_pressed_change(by_pointer);
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             focusable=true
             tab_stop={move || !disabled.get()}
             cursor=CursorIcon::PointingHand
@@ -115,11 +118,7 @@ pub fn Link(
             on_activate_change={key_active_change}
             on_activate={key_click}
             on_key={keys}
-            key_active
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
             on_hover_change={hovered}
-            on_active_change={active}
         >
             {face}
         </Interactive>

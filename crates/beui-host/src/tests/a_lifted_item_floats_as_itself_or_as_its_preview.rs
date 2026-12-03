@@ -9,26 +9,35 @@ fn a_lifted_item_floats_as_itself_or_as_its_preview() {
     let previewed = create_signal(false);
     let document = build_node(move || {
         crate::unstyled::drag_board();
+        let drag_source = beui::styled::DragSource::new(Func::new(move |_: PointerPress| {
+            let carry = Carry::new(1_u32);
+            Some(match previewed.get_untracked() {
+                true => carry.preview(|| {
+                    view! {
+                        <Frame @test_id="preview" width=30.0 height=30.0 />
+                    }
+                }),
+                false => carry,
+            })
+        }))
+        .drag(beui::styled::Drag::new())
+        .build();
         view! {
             <List spacing=10.0>
                 <Interactive
-                    drag={Func::new(move |_: PointerPress| {
-                        let carry = Carry::new(1_u32);
-                        Some(match previewed.get_untracked() {
-                            true => carry.preview(|| view! {
-                                <Frame @test_id="preview" width=30.0 height=30.0 />
-                            }),
-                            false => carry,
-                        })
-                    })}
-                >
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes_none()}
+                ><beui::styled::CarryFace carried={drag_source.clone()}>
                     <Frame
                         @test_id="item"
                         width=100.0
                         height=40.0
                         fill=Color32::from_rgb(200, 30, 30)
                     />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
                 <Frame @test_id="sibling" width=100.0 height=40.0 />
             </List>
         }

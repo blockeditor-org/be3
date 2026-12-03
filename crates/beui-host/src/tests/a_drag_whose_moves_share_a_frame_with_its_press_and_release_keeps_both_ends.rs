@@ -12,12 +12,14 @@ fn a_drag_whose_moves_share_a_frame_with_its_press_and_release_keeps_both_ends()
     let document = build_node(move || {
         let press = beui::styled::Press::new()
             .on_press(move |press: PointerPress| presses.update(|presses| presses.push(press.pos)));
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |press: PointerPress| drags.update(|drags| drags.push(press.pos)))
+            .press(press);
         view! {
             <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
                 takes={FingerClaim::all()}
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-                on_drag={move |press: PointerPress| drags.update(|drags| drags.push(press.pos))}
             >
                 <Frame width=300.0 height=300.0 />
             </Interactive>

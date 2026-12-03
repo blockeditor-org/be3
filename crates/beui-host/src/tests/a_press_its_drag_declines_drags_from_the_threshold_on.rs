@@ -14,15 +14,25 @@ fn a_press_its_drag_declines_drags_from_the_threshold_on() {
         crate::unstyled::drag_board();
         let press =
             beui::styled::Press::new().on_click(move || heard.update(|heard| heard.push(-1.0)));
+        let drag_source = beui::styled::DragSource::new(Func::new(|_: PointerPress| None))
+            .drag(
+                beui::styled::Drag::new()
+                    .on_drag(move |press: PointerPress| {
+                        heard.update(|heard| heard.push(press.local.y))
+                    })
+                    .press(press),
+            )
+            .build();
         view! {
             <Interactive
-                drag={Func::new(|_: PointerPress| None)}
-                on_drag={move |press: PointerPress| heard.update(|heard| heard.push(press.local.y))}
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-            >
+                @node_ref={&drag_source.node()}
+                presses={drag_source.presses()}
+                every_sample={drag_source.every_sample()}
+                on_pointer={drag_source.on_pointer()}
+                takes={drag_source.takes_none()}
+            ><beui::styled::CarryFace carried={drag_source.clone()}>
                 <Frame @test_id="board" width=200.0 height=200.0 />
-            </Interactive>
+            </beui::styled::CarryFace></Interactive>
         }
     });
     let mut harness = Harness::new(document);

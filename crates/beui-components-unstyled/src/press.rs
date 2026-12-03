@@ -91,7 +91,7 @@ impl Press {
     }
 
     /// Hears whether a primary press holds the node down: `true` as one goes down, before
-    /// `on_press`, and `false` as it ends, released or called off.
+    /// `on_press`, and `false` as it ends, after its click, or as it is called off.
     pub fn on_pressed_change<M>(
         self,
         on_pressed_change: impl IntoPropValue<Callback<bool>, M>,
@@ -200,12 +200,13 @@ impl Press {
                         true => !moved,
                         false => input.inside,
                     };
-                    if index.is_some() {
-                        self.on_pressed_change.call(false);
-                    }
+                    // Clicked before it is let go of, as the core armed it before its press.
                     if clicked {
                         self.on_click.call(());
                         self.on_click_at.call(press);
+                    }
+                    if index.is_some() {
+                        self.on_pressed_change.call(false);
                     }
                     self.clicks()
                 }
@@ -229,4 +230,19 @@ impl Press {
 /// the mouse and a pen click wherever they are released over the node.
 fn moved_far(held: &Held, input: PointerInput) -> bool {
     input.pointer.is_touch() && (input.pos - held.origin).length() >= TOUCH_DRAG_THRESHOLD
+}
+
+/// The pressed state of a control a pointer and the keyboard both press: `active` while either
+/// holds it down. Answers what each reports to: `Press::on_pressed_change`, and the
+/// `Interactive`'s `on_activate_change`.
+pub fn pressed_by_either(active: Signal<bool>) -> (Callback<bool>, Callback<bool>) {
+    let (pointer, key) = (create_signal(false), create_signal(false));
+    let held = move |by: Signal<bool>, on: bool| {
+        by.set(on);
+        active.set(pointer.get_untracked() || key.get_untracked());
+    };
+    (
+        Callback::new(move |on: bool| held(pointer, on)),
+        Callback::new(move |on: bool| held(key, on)),
+    )
 }

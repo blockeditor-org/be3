@@ -513,24 +513,25 @@ pub(crate) fn HexView(state: State) -> NodeId {
     on_paste(bytes, pastes, move |pasted: ClipItem| paste(state, pasted));
     let press =
         beui::styled::Press::new().on_press(move |event: PointerPress| hex_press(cx, event));
+    let gesture = beui::styled::Drag::new()
+        .on_drag(move |event: PointerPress| hex_drag(cx, event))
+        .press(press.on_pressed_change(move |active: bool| {
+            if !active {
+                state.inner().hex_selection_anchor.set(None);
+            }
+        }));
     let built = view! {
         <Frame fill=ColorRole::Surface>
             <Scroll>
                 <Interactive
+                    presses={gesture.presses()}
+                    on_pointer={gesture.on_pointer()}
                     @node_ref=&bytes
                     @test_id={"text.hex_bytes"}
                     focusable=true
                     on_key={move |press: KeyPress| key(state, press)}
                     on_text={move |typed: String| type_text(state, &typed)}
                     cursor=CursorIcon::Text
-                    presses={press.presses()}
-                    on_pointer={press.on_pointer()}
-                    on_drag={move |event: PointerPress| hex_drag(cx, event)}
-                    on_active_change={move |active: bool| {
-                        if !active {
-                            state.inner().hex_selection_anchor.set(None);
-                        }
-                    }}
                 >
                     <Frame width=width height=height>
                         <Drawing draw={draw} />

@@ -13,16 +13,16 @@ fn a_finger_drag_from_a_capturing_button_scrolls_the_list_around_it() {
     let document = build_node(move || {
         let press =
             beui::styled::Press::new().on_click(move || clicks.update(|clicks| *clicks += 1));
+        let gesture = press.on_cancel(move || cancels.update(|cancels| *cancels += 1));
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
                     <Scroll @node_ref=&scroll style={plain_scroll()}>
                         <ForEach value={indices(100)}>|_: usize|
                             <Interactive
+                                presses={gesture.presses()}
+                                on_pointer={gesture.on_pointer()}
                                 capture_presses=true
-                                presses={press.presses()}
-                                on_pointer={press.on_pointer()}
-                                on_cancel={move || cancels.update(|cancels| *cancels += 1)}
                             >
                                 <Frame height=30.0 />
                             </Interactive>

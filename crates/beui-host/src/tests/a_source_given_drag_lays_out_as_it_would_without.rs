@@ -11,14 +11,28 @@ fn a_source_given_drag_lays_out_as_it_would_without() {
     let document = build_node(move || {
         crate::unstyled::drag_board();
         let lift = || Func::new(|_: PointerPress| Some(Carry::new(1_u32)));
+        let drag_source = beui::styled::DragSource::new(lift())
+            .drag(beui::styled::Drag::new())
+            .build();
+        let drag_source_2 = beui::styled::DragSource::new(lift())
+            .drag(beui::styled::Drag::new())
+            .build();
+        let drag_source_3 = beui::styled::DragSource::new(lift())
+            .drag(beui::styled::Drag::new())
+            .build();
         view! {
             <List spacing=10.0>
                 <Interactive>
                     <Frame @test_id="plain.stretched" height=30.0 />
                 </Interactive>
-                <Interactive drag={lift()}>
+                <Interactive
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
                     <Frame @test_id="drag.stretched" height=30.0 />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
                 <List direction=Direction::Horizontal spacing=10.0>
                     <Frame width=50.0 height=30.0 />
                     <ListItem grow=1.0>
@@ -30,9 +44,14 @@ fn a_source_given_drag_lays_out_as_it_would_without() {
                 <List direction=Direction::Horizontal spacing=10.0>
                     <Frame width=50.0 height=30.0 />
                     <ListItem grow=1.0>
-                        <Interactive drag={lift()}>
+                        <Interactive
+                            @node_ref={&drag_source_2.node()}
+                            presses={drag_source_2.presses()}
+                            every_sample={drag_source_2.every_sample()}
+                            on_pointer={drag_source_2.on_pointer()}
+                            takes={drag_source_2.takes_none()}><beui::styled::CarryFace carried={drag_source_2.clone()}>
                             <Frame @test_id="drag.grown" height=30.0 />
-                        </Interactive>
+                        </beui::styled::CarryFace></Interactive>
                     </ListItem>
                 </List>
                 <Frame height=60.0>
@@ -41,9 +60,14 @@ fn a_source_given_drag_lays_out_as_it_would_without() {
                     </Interactive>
                 </Frame>
                 <Frame height=60.0>
-                    <Interactive drag={lift()}>
+                    <Interactive
+                        @node_ref={&drag_source_3.node()}
+                        presses={drag_source_3.presses()}
+                        every_sample={drag_source_3.every_sample()}
+                        on_pointer={drag_source_3.on_pointer()}
+                        takes={drag_source_3.takes_none()}><beui::styled::CarryFace carried={drag_source_3.clone()}>
                         <Frame @test_id="drag.filled" height={Extent::fraction(1.0)} />
-                    </Interactive>
+                    </beui::styled::CarryFace></Interactive>
                 </Frame>
                 <Frame @test_id="after" height=10.0 />
             </List>

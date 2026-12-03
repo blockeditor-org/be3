@@ -209,8 +209,17 @@ fn MapSurface(state: MapState, children: Option<Child>) -> NodeId {
     let press = beui::styled::Press::new()
         .on_press(move |press: PointerPress| state.press(press.pos))
         .listening(pan.pointer);
+    let gesture = beui::styled::Drag::new()
+        .on_drag(move |press: PointerPress| state.drag(press.pos))
+        .press(press.on_pressed_change(move |active: bool| {
+            if !active {
+                state.release();
+            }
+        }));
     view! {
         <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
             @node_ref=&surface
             focusable=true
             on_key={move |press: KeyPress| {
@@ -222,14 +231,6 @@ fn MapSurface(state: MapState, children: Option<Child>) -> NodeId {
                 false
             }}
             cursor=CursorIcon::Default
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_drag={move |press: PointerPress| state.drag(press.pos)}
-            on_active_change={move |active: bool| {
-                if !active {
-                    state.release();
-                }
-            }}
             on_wheel={pan.wheel}
             children={children}
         />

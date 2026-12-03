@@ -24,6 +24,12 @@ the press then ends with its release wherever that is, an owned `Up`, rather tha
 browser's click. Answering is a no-op natively, where owners already hear every move. This
 replaces the HTML core's own threshold, its capture-late juggling and its repeat timer.
 
+**Owners hear a release innermost first.** A press goes down to its owners outermost first and
+is released to them innermost first, as the browser's click bubbles: an owner inside another (a
+menu button in a toolbar's grip) has clicked before the one around it hears that the press
+ended. `Press` clicks before it reports the press let go (`on_pressed_change(false)`), as the
+core used to click before it disarmed.
+
 **Unstyled recognises.** `unstyled::Drag`, a value like `Press` (whose presses it composes), is
 the one drag recogniser: a press drags past `DRAG_THRESHOLD` (mouse, pen) or
 `TOUCH_DRAG_THRESHOLD` (a finger, which has by then settled: an owner that does not take the

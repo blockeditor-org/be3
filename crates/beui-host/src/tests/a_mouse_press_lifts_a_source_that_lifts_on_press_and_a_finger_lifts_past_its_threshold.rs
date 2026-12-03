@@ -20,17 +20,23 @@ fn a_mouse_press_lifts_a_source_that_lifts_on_press_and_a_finger_lifts_past_its_
         );
         create_effect(move || over.set(site.over.get()));
         create_effect(move || carried.set(carrying::<u32>().first().copied()));
+        let drag_source = beui::styled::DragSource::new(Func::new(|_: PointerPress| {
+            Some(Carry::new(7_u32).drawn_by_site().scrolls_nothing())
+        }))
+        .drag(beui::styled::Drag::new())
+        .lifts_on_press(true)
+        .build();
         view! {
             <Frame @node_ref=&track width=300.0 height=40.0>
                 <Interactive
-                    lifts_on_press=true
-                    takes={FingerClaim::along(Direction::Horizontal)}
-                    drag={Func::new(|_: PointerPress| {
-                        Some(Carry::new(7_u32).drawn_by_site().scrolls_nothing())
-                    })}
-                >
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes(FingerClaim::along(Direction::Horizontal))}
+                ><beui::styled::CarryFace carried={drag_source.clone()}>
                     <Frame @test_id="thumb" width=20.0 height=40.0 />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
             </Frame>
         }
     });

@@ -11,19 +11,28 @@ fn a_preview_floats_in_the_window_its_source_was_pressed_in() {
     let window = WindowId::next();
     let document = build_node(move || {
         crate::unstyled::drag_board();
+        let drag_source = beui::styled::DragSource::new(Func::new(|_: PointerPress| {
+            Some(Carry::new(1_u32).preview(|| {
+                view! {
+                    <Frame @test_id="preview" width=30.0 height=30.0 />
+                }
+            }))
+        }))
+        .drag(beui::styled::Drag::new())
+        .build();
         view! {
             <List spacing=0.0>
                 <Frame width=200.0 height=200.0 />
                 <Window id={window} size={vec2(160.0, 120.0)}>|_: WindowHandle|
                     <Interactive
-                        drag={Func::new(|_: PointerPress| {
-                            Some(Carry::new(1_u32).preview(|| view! {
-                                <Frame @test_id="preview" width=30.0 height=30.0 />
-                            }))
-                        })}
-                    >
+                        @node_ref={&drag_source.node()}
+                        presses={drag_source.presses()}
+                        every_sample={drag_source.every_sample()}
+                        on_pointer={drag_source.on_pointer()}
+                        takes={drag_source.takes_none()}
+                    ><beui::styled::CarryFace carried={drag_source.clone()}>
                         <Frame width=40.0 height=40.0 />
-                    </Interactive>
+                    </beui::styled::CarryFace></Interactive>
                 </Window>
             </List>
         }

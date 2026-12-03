@@ -154,13 +154,15 @@ pub fn SwipeRowFixture() -> NodeId {
         format!("Row {row}, list at the {}", list.get())
     });
     let press = beui::styled::Press::new().on_press(move |_: PointerPress| swiped.set(false));
+    let gesture = beui::styled::Drag::new()
+        .on_drag(move |_: PointerPress| swiped.set(true))
+        .press(press);
     view! {
         <List spacing=Space::Md>
             <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
                 takes={FingerClaim::along(Direction::Horizontal)}
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-                on_drag={move |_: PointerPress| swiped.set(true)}
             >
                 <Frame width=Size::Custom(240.0) height=Size::Custom(200.0)>
                     <Scroll on_change={move |at: ScrollPosition| list.set(reach(at))}>
@@ -245,13 +247,24 @@ pub fn DragFixture() -> NodeId {
     let carried = |fruit: &'static str| {
         Func::new(move |_: PointerPress| Some(beui::drag::Carry::new(fruit.to_owned())))
     };
+    let drag_source = beui::styled::DragSource::new(carried("apple"))
+        .drag(beui::styled::Drag::new())
+        .build();
+    let drag_source_2 = beui::styled::DragSource::new(carried("pear"))
+        .drag(beui::styled::Drag::new())
+        .build();
     view! {
         <List spacing=Space::Xl>
-            <Interactive drag={carried("apple")}>
+            <Interactive
+                @node_ref={&drag_source.node()}
+                presses={drag_source.presses()}
+                every_sample={drag_source.every_sample()}
+                on_pointer={drag_source.on_pointer()}
+                takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
                 <Card @test_id="drag.apple">
                     <Text>"Apple"</Text>
                 </Card>
-            </Interactive>
+            </beui::styled::CarryFace></Interactive>
             <Frame
                 @node_ref=&basket
                 width=Size::Custom(200.0)
@@ -263,7 +276,12 @@ pub fn DragFixture() -> NodeId {
             </Frame>
             <Frame width=Size::Custom(200.0) height=Size::Custom(120.0)>
                 <Scroll>
-                    <Interactive drag={carried("pear")}>
+                    <Interactive
+                        @node_ref={&drag_source_2.node()}
+                        presses={drag_source_2.presses()}
+                        every_sample={drag_source_2.every_sample()}
+                        on_pointer={drag_source_2.on_pointer()}
+                        takes={drag_source_2.takes_none()}><beui::styled::CarryFace carried={drag_source_2.clone()}>
                         <Frame
                             height=Size::Custom(60.0)
                             fill=ColorRole::Surface
@@ -276,7 +294,7 @@ pub fn DragFixture() -> NodeId {
                                 </Show>
                             </List>
                         </Frame>
-                    </Interactive>
+                    </beui::styled::CarryFace></Interactive>
                     <Frame height=Size::Custom(40.0) />
                     <Frame
                         @node_ref=&bin
@@ -311,15 +329,24 @@ pub fn CarryFixture() -> NodeId {
         Some(()) => "Over basket".to_owned(),
         None => format!("Dropped {}", dropped.get()),
     });
+    let drag_source = beui::styled::DragSource::new(Func::new(|_: PointerPress| {
+        Some(beui::drag::Carry::new("apple".to_owned()))
+    }))
+    .drag(beui::styled::Drag::new())
+    .build();
     view! {
         <List spacing=Space::Xl>
             <Interactive
-                drag={Func::new(|_: PointerPress| Some(beui::drag::Carry::new("apple".to_owned())))}
-            >
+                @node_ref={&drag_source.node()}
+                presses={drag_source.presses()}
+                every_sample={drag_source.every_sample()}
+                on_pointer={drag_source.on_pointer()}
+                takes={drag_source.takes_none()}
+            ><beui::styled::CarryFace carried={drag_source.clone()}>
                 <Card @test_id="carry.apple">
                     <Text>"Apple"</Text>
                 </Card>
-            </Interactive>
+            </beui::styled::CarryFace></Interactive>
             <Frame
                 @node_ref=&basket
                 width=Size::Custom(200.0)

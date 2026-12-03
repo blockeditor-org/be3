@@ -12,12 +12,14 @@ fn a_finger_in_a_list_inside_a_swipe_row_goes_to_the_owner_of_its_axis() {
     let scroll = NodeRef::new();
     let document = build_node(move || {
         let press = beui::styled::Press::new().on_press(move |_: PointerPress| swiped.set(false));
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |_: PointerPress| swiped.set(true))
+            .press(press);
         view! {
             <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
                 takes={FingerClaim::along(Direction::Horizontal)}
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-                on_drag={move |_: PointerPress| swiped.set(true)}
             >
                 <Frame width=240.0 height=200.0>
                     <Scroll @node_ref=&scroll style={plain_scroll()}>

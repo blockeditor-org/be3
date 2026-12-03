@@ -12,13 +12,24 @@ fn an_interactive_that_lifts_a_carry_hears_none_of_its_drags() {
     let panned = create_signal(0_u32);
     let document = build_node(move || {
         crate::unstyled::drag_board();
+        let drag_source = beui::styled::DragSource::new(Func::new(move |_: PointerPress| {
+            lifts.get_untracked().then(|| Carry::new(1_u32))
+        }))
+        .drag(
+            beui::styled::Drag::new()
+                .on_drag(move |_: PointerPress| panned.update(|panned| *panned += 1)),
+        )
+        .build();
         view! {
             <Interactive
-                drag={Func::new(move |_: PointerPress| lifts.get_untracked().then(|| Carry::new(1_u32)))}
-                on_drag={move |_: PointerPress| panned.update(|panned| *panned += 1)}
-            >
+                @node_ref={&drag_source.node()}
+                presses={drag_source.presses()}
+                every_sample={drag_source.every_sample()}
+                on_pointer={drag_source.on_pointer()}
+                takes={drag_source.takes_none()}
+            ><beui::styled::CarryFace carried={drag_source.clone()}>
                 <Frame @test_id="board" width=200.0 height=200.0 />
-            </Interactive>
+            </beui::styled::CarryFace></Interactive>
         }
     });
     let mut harness = Harness::new(document);

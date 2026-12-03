@@ -22,13 +22,17 @@ fn a_driver_draws_with_a_pen_several_samples_a_frame() {
     let frames = create_signal(0_u32);
     let drags = create_signal::<Vec<(f32, u32)>>(Vec::new());
     let document = build_node(move || {
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |press: PointerPress| {
+                let frame = frames.get_untracked();
+                drags.update(|drags| drags.push((press.pos.x, frame)));
+            })
+            .every_sample(true);
         view! {
             <Interactive
-                every_sample=true
-                on_drag={move |press: PointerPress| {
-                    let frame = frames.get_untracked();
-                    drags.update(|drags| drags.push((press.pos.x, frame)));
-                }}
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
+                every_sample={gesture.samples_every_move()}
             >
                 <Frame width=300.0 height=300.0 />
             </Interactive>

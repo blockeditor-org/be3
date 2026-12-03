@@ -5,6 +5,7 @@
 //! the payload and where it goes, and the app makes the move
 //! (decisions/beui_a_move_between_drop_sites_is_the_apps.md).
 
+use crate::CarryFace;
 use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
@@ -781,6 +782,10 @@ where
     let drag = Func::new(move |_: PointerPress| lift(state, key.get_untracked()));
     let lifts_on_long_press = state.with(|state| state.lifts_on_long_press);
     let press = crate::Press::new().on_click_at(clicked);
+    let drag_source = crate::DragSource::new(drag)
+        .drag(crate::Drag::new().press(press))
+        .lifts_on_long_press(lifts_on_long_press)
+        .build();
     let shown = view! {
         <Frame
             opacity={move || match hidden.get() {
@@ -790,22 +795,22 @@ where
             accessibility_hidden={unread}
         >
             <Interactive
-                cursor
-                capture_presses
-                takes={move || match draggable.get() {
+                @node_ref={&drag_source.node()}
+                presses={drag_source.presses()}
+                every_sample={drag_source.every_sample()}
+                on_pointer={drag_source.on_pointer()}
+                takes={drag_source.takes(move || match draggable.get() {
                     true => FingerClaim::along(match direction.get() {
                         Direction::Horizontal => Direction::Vertical,
                         Direction::Vertical => Direction::Horizontal,
                     }),
                     false => FingerClaim::none(),
-                }}
-                drag={Some(drag)}
-                lifts_on_long_press
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-            >
+                })}
+                cursor
+                capture_presses
+            ><CarryFace carried={drag_source.clone()}>
                 {face}
-            </Interactive>
+            </CarryFace></Interactive>
         </Frame>
     };
     let glide = view! {

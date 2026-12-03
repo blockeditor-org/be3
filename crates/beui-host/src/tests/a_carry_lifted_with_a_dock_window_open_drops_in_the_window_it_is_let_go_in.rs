@@ -40,6 +40,12 @@ fn a_carry_lifted_with_a_dock_window_open_drops_in_the_window_it_is_let_go_in() 
             }),
         );
         let layout = dock::DockingLayout::<u64>::new();
+        let drag_source =
+            beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(7_u32))))
+                .drag(beui::styled::Drag::new())
+                .focusable(true)
+                .node(*&source)
+                .build();
         view! {
             <dock_host::styled::DockHost @node_ref=&dock>
                 <dock::Docking layout>
@@ -47,12 +53,16 @@ fn a_carry_lifted_with_a_dock_window_open_drops_in_the_window_it_is_let_go_in() 
                         <dock::DockTab id=1u64 title="Tab 1">
                             <List spacing=0.0 align=Align::Start>
                                 <Interactive
-                                    @node_ref=&source
+                                    @node_ref={&drag_source.node()}
+                                    presses={drag_source.presses()}
+                                    every_sample={drag_source.every_sample()}
+                                    on_pointer={drag_source.on_pointer()}
+                                    takes={drag_source.takes_none()}
+                                    on_key={drag_source.keys()}
                                     focusable=true
-                                    drag={Func::new(|_: PointerPress| Some(Carry::new(7_u32)))}
-                                >
+                                ><beui::styled::CarryFace carried={drag_source.clone()}>
                                     <Frame width=40.0 height=40.0 />
-                                </Interactive>
+                                </beui::styled::CarryFace></Interactive>
                                 <Frame height=100.0 />
                                 <Frame @node_ref=&under width=40.0 height=200.0 />
                             </List>

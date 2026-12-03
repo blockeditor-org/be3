@@ -32,17 +32,26 @@ fn a_source_that_cannot_lift_now_offers_no_move_until_it_can() {
                 wanted
             },
         );
+        let drag_source = beui::styled::DragSource::new(Func::new(move |_: PointerPress| {
+            lifts.get_untracked().then(|| Carry::new(7_u32))
+        }))
+        .drag(beui::styled::Drag::new())
+        .focusable(true)
+        .can_lift(lifts)
+        .build();
         view! {
             <List spacing=0.0>
                 <Interactive
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes_none()}
+                    on_key={drag_source.keys()}
                     focusable=true
-                    drag={Func::new(move |_: PointerPress| {
-                        lifts.get_untracked().then(|| Carry::new(7_u32))
-                    })}
-                    can_lift={lifts}
-                >
+                ><beui::styled::CarryFace carried={drag_source.clone()}>
                     <Frame width={Size::Custom(60.0)} height={Size::Custom(40.0)} />
-                </Interactive>
+                </beui::styled::CarryFace></Interactive>
                 <CommandPalette @node_ref=&palette open />
             </List>
         }

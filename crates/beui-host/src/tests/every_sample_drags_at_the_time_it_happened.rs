@@ -10,10 +10,14 @@ fn every_sample_drags_at_the_time_it_happened() {
     let _root = crate::reactive::RootScope::new();
     let drags = create_signal::<Vec<PointerPress>>(Vec::new());
     let document = build_node(move || {
+        let gesture = beui::styled::Drag::new()
+            .on_drag(move |press: PointerPress| drags.update(|drags| drags.push(press)))
+            .every_sample(true);
         view! {
             <Interactive
-                every_sample=true
-                on_drag={move |press: PointerPress| drags.update(|drags| drags.push(press))}
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
+                every_sample={gesture.samples_every_move()}
             >
                 <Frame width=300.0 height=300.0 />
             </Interactive>

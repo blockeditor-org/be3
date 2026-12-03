@@ -24,12 +24,21 @@ fn an_item_whose_source_goes_mid_carry_is_put_down_dropping_nothing() {
             Callback::new(move |_: (u32, ())| dropped.update(|dropped| *dropped += 1)),
         );
         create_effect(move || carried.set(carrying::<u32>().first().copied()));
+        let drag_source =
+            beui::styled::DragSource::new(Func::new(|_: PointerPress| Some(Carry::new(7_u32))))
+                .drag(beui::styled::Drag::new())
+                .build();
         view! {
             <List spacing=10.0>
                 <Show value={shown}>
-                    <Interactive drag={Func::new(|_: PointerPress| Some(Carry::new(7_u32)))}>
+                    <Interactive
+                        @node_ref={&drag_source.node()}
+                        presses={drag_source.presses()}
+                        every_sample={drag_source.every_sample()}
+                        on_pointer={drag_source.on_pointer()}
+                        takes={drag_source.takes_none()}><beui::styled::CarryFace carried={drag_source.clone()}>
                         <Frame @test_id="item" width=100.0 height=40.0 />
-                    </Interactive>
+                    </beui::styled::CarryFace></Interactive>
                 </Show>
                 <Frame @node_ref=&basket @test_id="basket" width=100.0 height=40.0 />
             </List>

@@ -363,6 +363,11 @@ fn HotbarSlotButton(
             .join(".")
     );
     let press = beui::styled::Press::new().on_click(clicked);
+    let drag_source = beui::styled::DragSource::new(drag)
+        .drag(beui::styled::Drag::new().press(press))
+        .focusable(true)
+        .activates(true)
+        .build();
     view! {
         <Frame @node_ref=&face border={border} radius=Radius::Sm>
             <ContextMenu
@@ -387,17 +392,20 @@ fn HotbarSlotButton(
             >
                 <Tooltip label={label}>
                     <Interactive
+                        @node_ref={&drag_source.node()}
+                        presses={drag_source.presses()}
+                        every_sample={drag_source.every_sample()}
+                        on_pointer={drag_source.on_pointer()}
+                        takes={drag_source.takes_none()}
+                        on_key={drag_source.keys()}
                         @test_id={element_test_id}
                         focusable=true
                         cursor=CursorIcon::PointingHand
-                        drag={Some(drag)}
                         on_activate={clicked}
-                        presses={press.presses()}
-                        on_pointer={press.on_pointer()}
                         on_hover_change={hovered}
-                    >
+                    ><beui::styled::CarryFace carried={drag_source.clone()}>
                         <SlotFace shown={shown} hovered={hovered.read_only()} />
-                    </Interactive>
+                    </beui::styled::CarryFace></Interactive>
                 </Tooltip>
             </ContextMenu>
         </Frame>

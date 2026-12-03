@@ -206,25 +206,41 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
     let press = beui::styled::Press::new()
         .on_press(move |press: PointerPress| state.press(press))
         .on_secondary_press(move |press: PointerPress| state.secondary_press(press));
+    let drag_source =
+        beui::styled::DragSource::new(move |press: PointerPress| state.lift_move(press))
+            .drag(
+                beui::styled::Drag::new()
+                    .on_drag(move |press: PointerPress| state.drag(press))
+                    .every_sample(inking)
+                    .press(
+                        press
+                            .on_pressed_change(move |active: bool| {
+                                if !active {
+                                    state.release();
+                                }
+                            })
+                            .on_cancel(move || state.cancel()),
+                    ),
+            )
+            .focusable(true)
+            .lifts_on_space(false)
+            .can_lift(can_lift)
+            .node(*&surface)
+            .build();
     view! {
         <Interactive
-            @node_ref=&surface
-            focusable=true
-            tab_stop={interactive}
-            on_key={move |press: KeyPress| state.key(press)}
-            cursor={cursor}
-            takes={match interactive {
+            @node_ref={&drag_source.node()}
+            presses={drag_source.presses()}
+            every_sample={drag_source.every_sample()}
+            on_pointer={drag_source.on_pointer()}
+            takes={drag_source.takes(match interactive {
                 true => FingerClaim::drawing(),
                 false => FingerClaim::none(),
-            }}
-            every_sample={inking}
-            on_cancel={move || state.cancel()}
-            presses={press.presses()}
-            on_pointer={press.on_pointer()}
-            on_drag={move |press: PointerPress| state.drag(press)}
-            drag={move |press: PointerPress| state.lift_move(press)}
-            can_lift={can_lift}
-            lifts_on_space=false
+            })}
+            on_key={drag_source.on_key(move |press: KeyPress| state.key(press))}
+            focusable=true
+            tab_stop={interactive}
+            cursor={cursor}
             on_hover_move={move |press: PointerPress| {
                 state.hover(state.world_at(press.pos));
             }}
@@ -233,12 +249,7 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
                     state.hover(None);
                 }
             }}
-            on_active_change={move |active: bool| {
-                if !active {
-                    state.release();
-                }
-            }}
-            children={children}
+            children={Some(drag_source.face(children))}
         />
     }
 }
