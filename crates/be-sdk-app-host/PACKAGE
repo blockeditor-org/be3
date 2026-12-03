@@ -29,6 +29,7 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-wasm-host:be-wasm-host",
                 "//crates/be-wasm-sandbox-host:be-wasm-sandbox-host",
+                "//third-party/rust:accesskit_consumer-0.38.0",
             ],
             "test_features": [],
         },
@@ -47,6 +48,7 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-wasm-host:be-wasm-host",
                 "//crates/be-wasm-sandbox-host:be-wasm-sandbox-host",
+                "//third-party/rust:accesskit_consumer-0.38.0",
             ],
             "test_features": [],
         },
@@ -65,6 +67,7 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-wasm-host:be-wasm-host",
                 "//crates/be-wasm-sandbox-host:be-wasm-sandbox-host",
+                "//third-party/rust:accesskit_consumer-0.38.0",
             ],
             "test_features": [],
         },
@@ -83,6 +86,7 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-wasm-host:be-wasm-host",
                 "//crates/be-wasm-sandbox-host:be-wasm-sandbox-host",
+                "//third-party/rust:accesskit_consumer-0.38.0",
             ],
             "test_features": [],
         },
@@ -101,6 +105,7 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-wasm-host:be-wasm-host",
                 "//crates/be-wasm-sandbox-host:be-wasm-sandbox-host",
+                "//third-party/rust:accesskit_consumer-0.38.0",
             ],
             "test_features": [],
         },
@@ -149,6 +154,7 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-wasm-host:be-wasm-host",
                 "//crates/be-wasm-sandbox-host:be-wasm-sandbox-host",
+                "//third-party/rust:accesskit_consumer-0.38.0",
             ],
             "test_features": [],
         },
@@ -167,6 +173,7 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-wasm-host:be-wasm-host",
                 "//crates/be-wasm-sandbox-host:be-wasm-sandbox-host",
+                "//third-party/rust:accesskit_consumer-0.38.0",
             ],
             "test_features": [],
         },

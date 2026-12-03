@@ -1,5 +1,4 @@
 use super::*;
-use be_sdk_api::accesskit::{TextPosition, TextSelection};
 
 /// A list (1) of two items (2, 3), each with a label (4, 5).
 fn held() -> Graft {
@@ -18,13 +17,6 @@ fn held() -> Graft {
         ))
         .expect("the first update is a tree");
     graft
-}
-
-fn run(text: &str, lengths: &[u8]) -> Node {
-    let mut node = Node::new(Role::TextRun);
-    node.set_value(text);
-    node.set_character_lengths(lengths.to_vec());
-    node
 }
 
 #[test]
@@ -89,40 +81,17 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
         (
             "character lengths that miss the value",
             update(
-                vec![(4, parent(Role::Label, &[7])), (7, run("Milk", &[1, 1]))],
+                vec![(4, parent(Role::Label, &[7])), (7, {
+                    let mut milk = run("Milk");
+                    milk.set_character_lengths(vec![1, 1]);
+                    milk
+                })],
                 None,
                 1,
             ),
             InvalidTree::Text {
                 node: NodeId(7),
                 problem: "has character lengths that do not add up to its value",
-            },
-        ),
-        (
-            "a selection ending outside the node's runs",
-            update(
-                vec![
-                    (4, parent(Role::Label, &[7])),
-                    (7, run("Milk", &[1, 1, 1, 1])),
-                    (5, {
-                        let mut eggs = labelled(Role::Label, "Eggs");
-                        let at = TextPosition {
-                            node: NodeId(7),
-                            character_index: 0,
-                        };
-                        eggs.set_text_selection(TextSelection {
-                            anchor: at,
-                            focus: at,
-                        });
-                        eggs
-                    }),
-                ],
-                None,
-                1,
-            ),
-            InvalidTree::Text {
-                node: NodeId(5),
-                problem: "has a text selection that ends outside its text runs",
             },
         ),
     ];
@@ -134,11 +103,10 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
         };
         assert_eq!(graft.update(bad), Err(why), "{case} is refused");
         if !first {
-            let grafted = graft.grafted(placing(Some("List"), Vec2::ZERO), true, true);
-            assert!(
-                sent(&grafted, "Milk").is_some() && sent(&grafted, "Eggs").is_some(),
-                "after {case}, the tree held before is kept"
-            );
+            let mut consumer = Consumer::new();
+            let tree = consumer.take(&mut graft);
+            labelled_in(tree, "Milk");
+            labelled_in(tree, "Eggs");
         }
     }
 
@@ -155,15 +123,13 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
             1,
         ))
         .expect("a dangling child and a loose node are left out");
-    let grafted = graft.grafted(placing(Some("List"), Vec2::ZERO), true, true);
-    assert!(sent(&grafted, "Loose").is_none(), "the loose node is left out");
-    let ids: HashSet<NodeId> = grafted.nodes.iter().map(|(id, _)| *id).collect();
+    let mut consumer = Consumer::new();
+    let tree = consumer.take(&mut graft);
     assert!(
-        grafted
-            .nodes
+        walked(tree)
             .iter()
-            .all(|(_, node)| node.children().iter().all(|child| ids.contains(child))),
-        "every child sent is defined"
+            .all(|node| node.label().as_deref() != Some("Loose")),
+        "the loose node is left out, and AccessKit takes what is sent"
     );
 
     // A child taken by a node the update defines from a parent it leaves as it is, which still

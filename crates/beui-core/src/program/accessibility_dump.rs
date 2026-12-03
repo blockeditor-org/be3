@@ -298,7 +298,25 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
+    /// Describes `id` and everything under it in preorder, with a stack of its own rather than
+    /// the thread's: an app's tree may be as deep as it likes.
     fn node(&mut self, id: NodeId, parent: Affine, clip: Rect, depth: usize) {
+        let mut pending = vec![(id, parent, clip, depth)];
+        while let Some((id, parent, clip, depth)) = pending.pop() {
+            let start = pending.len();
+            self.visit(id, parent, clip, depth, &mut pending);
+            pending[start..].reverse();
+        }
+    }
+
+    fn visit(
+        &mut self,
+        id: NodeId,
+        parent: Affine,
+        clip: Rect,
+        depth: usize,
+        pending: &mut Vec<(NodeId, Affine, Rect, usize)>,
+    ) {
         if !self.reached.insert(id) {
             return;
         }
@@ -343,9 +361,11 @@ impl Walk<'_> {
             }
             _ => clip,
         };
-        for child in node.children() {
-            self.node(*child, transform, clip, depth);
-        }
+        pending.extend(
+            node.children()
+                .iter()
+                .map(|child| (*child, transform, clip, depth)),
+        );
     }
 }
 

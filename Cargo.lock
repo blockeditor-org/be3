@@ -2400,6 +2400,7 @@ dependencies = [
 name = "be-sdk-app-host"
 version = "0.1.0"
 dependencies = [
+ "accesskit_consumer",
  "be-lib-geometry",
  "be-lib-stable-hash",
  "be-sdk-api",
