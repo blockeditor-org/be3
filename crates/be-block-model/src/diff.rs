@@ -125,7 +125,8 @@ impl<R: Model> Document<R> {
             // Marks, against the text as spliced: what `new` formats where its text now is.
             let fields = new.tree.object(id).map_or(0, |object| object.fields.len());
             for field in 0..fields {
-                let Some(Value::Rich(wanted)) = new.tree.object(id).and_then(|o| o.fields.get(field))
+                let Some(Value::Rich(wanted)) =
+                    new.tree.object(id).and_then(|o| o.fields.get(field))
                 else {
                     continue;
                 };
@@ -345,8 +346,7 @@ fn splice<T: Clone + PartialEq>(
         .zip(wanted[start..].iter().rev())
         .take_while(|(held, wanted)| held == wanted)
         .count();
-    while end > 0
-        && !(boundary(&shown, shown.len() - end) && boundary(wanted, wanted.len() - end))
+    while end > 0 && !(boundary(&shown, shown.len() - end) && boundary(wanted, wanted.len() - end))
     {
         end -= 1;
     }
@@ -364,7 +364,13 @@ fn char_boundary(bytes: &[u8], at: usize) -> bool {
 
 /// What a mark formats: its visible range in its text, its scope, how it grows, its key and
 /// value.
-type Formatted = (std::ops::Range<usize>, Scope, Expand, Name, Option<MarkValue>);
+type Formatted = (
+    std::ops::Range<usize>,
+    Scope,
+    Expand,
+    Name,
+    Option<MarkValue>,
+);
 
 fn formatted(rich: &Rich, mark: &be_lib_sequence::marks::Mark) -> Option<Formatted> {
     let op = &mark.op;
@@ -432,7 +438,14 @@ fn mark_changes(
             id: held.marks.next_id(local_client()),
             op,
         };
-        apply(work, Change::Mark { object, field, mark });
+        apply(
+            work,
+            Change::Mark {
+                object,
+                field,
+                mark,
+            },
+        );
     }
 }
 

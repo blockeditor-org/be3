@@ -50,7 +50,11 @@ fn changes_to_turns_any_rich_text_and_its_marks_into_another() {
             ..Everything::default()
         });
         let changed = changed_to(&document, &wanted);
-        assert_eq!(changed.root().note.seeds(), wanted.root().note.seeds(), "round {round}");
+        assert_eq!(
+            changed.root().note.seeds(),
+            wanted.root().note.seeds(),
+            "round {round}"
+        );
         assert_eq!(changed.root(), wanted.root(), "round {round}");
     }
 }

@@ -6,14 +6,21 @@ fn branch(cases: &mut Cases, depth: u32) -> Branch {
         weight: Count(cases.below(9) as i64),
         under: match depth {
             0 => List::default(),
-            _ => List::with_ids((0..cases.below(3)).map(|_| (cases.id(), branch(cases, depth - 1)))),
+            _ => {
+                List::with_ids((0..cases.below(3)).map(|_| (cases.id(), branch(cases, depth - 1))))
+            }
         },
     }
 }
 
 /// Removes, inserts, reorders and relabels the items of `list`, and carries some into
 /// `pocket` (and some of `pocket` in), so items move between lists too.
-fn shuffled(cases: &mut Cases, list: &List<Branch>, pocket: &mut Vec<(ObjectId, Branch)>, depth: u32) -> List<Branch> {
+fn shuffled(
+    cases: &mut Cases,
+    list: &List<Branch>,
+    pocket: &mut Vec<(ObjectId, Branch)>,
+    depth: u32,
+) -> List<Branch> {
     let mut items: Vec<(ObjectId, Branch)> = Vec::new();
     for item in list.iter() {
         let mut value = item.value.clone();

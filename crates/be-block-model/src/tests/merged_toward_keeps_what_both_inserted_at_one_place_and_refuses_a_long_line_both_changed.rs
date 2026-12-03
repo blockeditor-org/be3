@@ -55,7 +55,8 @@ fn merged_toward_keeps_what_both_inserted_at_one_place_and_refuses_a_long_line_b
     // a short line beside it.
     let live = typed_into(&base, &format!("S1\n{long}\n"));
     let wanted = Document::new(&with_body(&format!("S2\n{long}y\n")));
-    let merged = Document::merged_toward(&read, &live, &wanted).expect("the long line is one side's");
+    let merged =
+        Document::merged_toward(&read, &live, &wanted).expect("the long line is one side's");
     assert_eq!(merged.root().body.to_str_lossy(), format!("S2\n{long}y\n"));
 
     let long = "x".repeat(5000);

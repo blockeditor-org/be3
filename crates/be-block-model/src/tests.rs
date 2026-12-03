@@ -99,10 +99,10 @@ mod latest_map_keys_merge_to_their_later_write_and_a_later_removal_wins;
 mod latest_values_merge_to_the_later_write_without_a_conflict;
 mod list_ids_survive_saving_and_a_repeated_id_gets_a_fresh_one;
 mod map_entries_merge_key_by_key;
-mod merged_toward_keeps_the_hand_edits_order_for_items_both_moved;
 mod merged_toward_ends_a_line_another_was_put_after;
 mod merged_toward_keeps_a_line_inserted_beside_a_line_changed;
 mod merged_toward_keeps_lines_each_side_changed_in_a_rich_text;
+mod merged_toward_keeps_the_hand_edits_order_for_items_both_moved;
 mod merged_toward_keeps_what_both_inserted_at_one_place_and_refuses_a_long_line_both_changed;
 mod merged_toward_takes_a_latest_value_changed_under_the_stamp_it_read;
 mod merging_a_document_with_itself_changes_nothing;
@@ -607,7 +607,10 @@ impl Cases {
 
 /// `document` made into `wanted` with `changes_to`: what it reads as then, and what `wanted`
 /// reads as, for the caller to compare.
-fn changed_to(document: &Document<Everything>, wanted: &Document<Everything>) -> Document<Everything> {
+fn changed_to(
+    document: &Document<Everything>,
+    wanted: &Document<Everything>,
+) -> Document<Everything> {
     let mut changed = document.clone();
     changed.apply(&Edit(document.changes_to(wanted)));
     changed

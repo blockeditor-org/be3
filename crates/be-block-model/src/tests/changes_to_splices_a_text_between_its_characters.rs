@@ -5,7 +5,12 @@ use be_lib_sequence::SeqOp;
 /// spliced whole characters at a time: what it inserts reads as text.
 #[test]
 fn changes_to_splices_a_text_between_its_characters() {
-    for (held, wanted) in [("héllo", "hèllo"), ("aé", "aè"), ("éa", "èa"), ("日本", "日朝")] {
+    for (held, wanted) in [
+        ("héllo", "hèllo"),
+        ("aé", "aè"),
+        ("éa", "èa"),
+        ("日本", "日朝"),
+    ] {
         let document = Document::new(&Everything {
             body: Text::new(held),
             note: RichText::plain(held),
@@ -27,7 +32,10 @@ fn changes_to_splices_a_text_between_its_characters() {
                 | SeqOp::Undelete { items, .. } => items,
                 SeqOp::Delete { .. } | SeqOp::Move { .. } => Vec::new(),
             };
-            assert!(std::str::from_utf8(&inserted).is_ok(), "{held} to {wanted:?}: {inserted:?}");
+            assert!(
+                std::str::from_utf8(&inserted).is_ok(),
+                "{held} to {wanted:?}: {inserted:?}"
+            );
         }
         assert_eq!(changed_to(&document, &wanted).root(), wanted.root());
     }

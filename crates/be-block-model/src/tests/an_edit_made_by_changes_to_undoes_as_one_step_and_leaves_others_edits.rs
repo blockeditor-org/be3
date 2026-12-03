@@ -21,6 +21,14 @@ fn an_edit_made_by_changes_to_undoes_as_one_step_and_leaves_others_edits() {
 
     document.apply(&Everything::COUNT.add(ObjectId::ROOT, 5).into());
     document.apply(&step.undo());
-    assert_eq!(document.root().name, "before", "the undo puts back what it changed");
-    assert_eq!(document.root().count, Count(5), "and leaves another edit alone");
+    assert_eq!(
+        document.root().name,
+        "before",
+        "the undo puts back what it changed"
+    );
+    assert_eq!(
+        document.root().count,
+        Count(5),
+        "and leaves another edit alone"
+    );
 }

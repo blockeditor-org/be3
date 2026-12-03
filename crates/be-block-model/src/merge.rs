@@ -56,9 +56,9 @@ pub(crate) fn merge3(
         let resolved = match (base.object(id), ours.object(id), theirs.object(id)) {
             // Merging toward theirs, what it changed of an object ours removed has nowhere to go.
             (Some(before), None, Some(other)) if toward && !same_content(before, other) => {
-                conflicts.refused.get_or_insert_with(|| {
-                    "something it changes was removed meanwhile".to_owned()
-                });
+                conflicts
+                    .refused
+                    .get_or_insert_with(|| "something it changes was removed meanwhile".to_owned());
                 None
             }
             (Some(before), None, Some(other)) => removed_or_moved(
@@ -196,7 +196,12 @@ fn merge_object(
     }
 }
 
-fn merge_fields(base: &Object, ours: &Object, theirs: &Object, conflicts: &mut Conflicts) -> Object {
+fn merge_fields(
+    base: &Object,
+    ours: &Object,
+    theirs: &Object,
+    conflicts: &mut Conflicts,
+) -> Object {
     let parent = pick(&base.parent, &ours.parent, &theirs.parent, conflicts);
     let fields = ours
         .fields
@@ -384,7 +389,11 @@ fn merge_text(
 /// Lines both sides changed, merged toward theirs: both where both only added; line by line
 /// where each changed its lines in place, so a long line only one side changed is taken whole;
 /// else a character at a time. None where a line both changed is past `CHARACTER_MERGE_BYTES`.
-fn both_changed_lines(base: &[Vec<u8>], ours: &[Vec<u8>], theirs: &[Vec<u8>]) -> Option<Vec<Vec<u8>>> {
+fn both_changed_lines(
+    base: &[Vec<u8>],
+    ours: &[Vec<u8>],
+    theirs: &[Vec<u8>],
+) -> Option<Vec<Vec<u8>>> {
     if base.is_empty() {
         return Some(both_added(ours, theirs));
     }
@@ -423,7 +432,10 @@ fn too_long(base: &[u8], ours: &[u8], theirs: &[u8]) -> bool {
 /// Lines both sides changed, merged a character at a time: theirs where both changed the same
 /// characters, both where both only added. Never past `CHARACTER_MERGE_BYTES` (`too_long`).
 fn merged_characters(base: &[u8], ours: &[u8], theirs: &[u8]) -> Vec<u8> {
-    debug_assert!(!too_long(base, ours, theirs), "merged a character at a time");
+    debug_assert!(
+        !too_long(base, ours, theirs),
+        "merged a character at a time"
+    );
     let outcome = merge_slices(&characters(base), &characters(ours), &characters(theirs));
     join_lines(&theirs_where_both_changed(&outcome))
 }
@@ -458,7 +470,12 @@ fn merged_toward_lines<L: Line>(
     let mut cursor = 0;
     for conflict in &outcome.conflicts {
         merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
-        merged.extend(lines_apart(&conflict.base, &conflict.ours, &conflict.theirs, &mut both_changed)?);
+        merged.extend(lines_apart(
+            &conflict.base,
+            &conflict.ours,
+            &conflict.theirs,
+            &mut both_changed,
+        )?);
         cursor = conflict.at + conflict.ours.len();
     }
     merged.extend_from_slice(&outcome.merged[cursor..]);
@@ -510,7 +527,11 @@ fn lines_apart<L: Line>(
     let mut at = 0;
     for cluster in clusters {
         let start = cluster[0].0.start;
-        let end = cluster.iter().map(|(old, _, _)| old.end).max().unwrap_or(start);
+        let end = cluster
+            .iter()
+            .map(|(old, _, _)| old.end)
+            .max()
+            .unwrap_or(start);
         merged.extend_from_slice(&base[at..start]);
         // One side's version of the cluster's base lines.
         let side = |mine: bool| {
@@ -550,7 +571,11 @@ fn both_added<L: Line>(ours: &[L], theirs: &[L]) -> Vec<L> {
 
 /// How many units `one` and `other` share at their start, and then at their end.
 fn shared_ends<T: PartialEq>(one: &[T], other: &[T]) -> (usize, usize) {
-    let start = one.iter().zip(other).take_while(|(one, other)| one == other).count();
+    let start = one
+        .iter()
+        .zip(other)
+        .take_while(|(one, other)| one == other)
+        .count();
     let end = one[start..]
         .iter()
         .rev()
@@ -579,7 +604,9 @@ fn characters(bytes: &[u8]) -> Vec<Vec<u8>> {
 /// A merge's units with theirs wherever both sides changed the same ones; where both only added
 /// at the same place (nothing of the base between), ours and then theirs, so nothing either
 /// added is lost.
-fn theirs_where_both_changed<T: Clone + PartialEq>(outcome: &be_block_commit::MergeOutcome<T>) -> Vec<T> {
+fn theirs_where_both_changed<T: Clone + PartialEq>(
+    outcome: &be_block_commit::MergeOutcome<T>,
+) -> Vec<T> {
     let mut merged = Vec::new();
     let mut cursor = 0;
     for conflict in &outcome.conflicts {

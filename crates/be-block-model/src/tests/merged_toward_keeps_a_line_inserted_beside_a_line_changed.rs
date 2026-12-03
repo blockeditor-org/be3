@@ -31,6 +31,10 @@ fn merged_toward_keeps_a_line_inserted_beside_a_line_changed() {
         ("p\nq\n", "q\np\n", "P\nq\n", "q\nP\n"),
     ] {
         let got = merged(base, typed, wanted);
-        assert_eq!(got, [expected, expected], "{base:?} typed {typed:?}, wanted {wanted:?}");
+        assert_eq!(
+            got,
+            [expected, expected],
+            "{base:?} typed {typed:?}, wanted {wanted:?}"
+        );
     }
 }

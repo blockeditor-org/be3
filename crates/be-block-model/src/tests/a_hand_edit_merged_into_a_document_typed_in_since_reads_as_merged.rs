@@ -130,8 +130,14 @@ fn a_hand_edit_merged_into_a_document_typed_in_since_reads_as_merged() {
         let (plain, conflicts) = Document::merge(&read, &live, &wanted);
         if conflicts == 0 {
             let (plain, merged) = (plain.root(), merged.root());
-            assert_eq!(merged.body, plain.body, "round {round}: the body, as merged plainly");
-            assert_eq!(merged.note, plain.note, "round {round}: the note, as merged plainly");
+            assert_eq!(
+                merged.body, plain.body,
+                "round {round}: the body, as merged plainly"
+            );
+            assert_eq!(
+                merged.note, plain.note,
+                "round {round}: the note, as merged plainly"
+            );
         }
         let mut carried = live.clone();
         carried.apply(&Edit(live.changes_to(&merged)));
@@ -157,14 +163,26 @@ fn a_hand_edit_merged_into_a_document_typed_in_since_reads_as_merged() {
             _ => &base_read,
         };
         let side = take(typed.name != base.name, by_hand.name != base.name);
-        assert_eq!(merged.name, pick(side).name, "round {round}: the name, {side}'s");
+        assert_eq!(
+            merged.name,
+            pick(side).name,
+            "round {round}: the name, {side}'s"
+        );
         let side = take(typed.body != base.body, by_hand.body != base.body);
         if side != "hand" || typed.body == base.body {
-            assert_eq!(merged.body, pick(side).body, "round {round}: the body, {side}'s");
+            assert_eq!(
+                merged.body,
+                pick(side).body,
+                "round {round}: the body, {side}'s"
+            );
         }
         let side = take(typed.note != base.note, by_hand.note != base.note);
         if side != "hand" || typed.note == base.note {
-            assert_eq!(merged.note, pick(side).note, "round {round}: the note, {side}'s");
+            assert_eq!(
+                merged.note,
+                pick(side).note,
+                "round {round}: the note, {side}'s"
+            );
         }
         for key in 0..4 {
             let (before, typed, hand) = (
@@ -177,7 +195,11 @@ fn a_hand_edit_merged_into_a_document_typed_in_since_reads_as_merged() {
                 (true, false) => typed,
                 (false, false) => before,
             };
-            assert_eq!(merged.seen.get(&key), expected, "round {round}: seen key {key}");
+            assert_eq!(
+                merged.seen.get(&key),
+                expected,
+                "round {round}: seen key {key}"
+            );
         }
         assert_eq!(
             merged.count.0,

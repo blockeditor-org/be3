@@ -628,8 +628,7 @@ impl<R: Model> Document<R> {
     }
 
     pub fn merge(base: &Self, ours: &Self, theirs: &Self) -> (Self, usize) {
-        let (tree, conflicts) =
-            merge::merge3(R::kind, &base.tree, &ours.tree, &theirs.tree, false);
+        let (tree, conflicts) = merge::merge3(R::kind, &base.tree, &ours.tree, &theirs.tree, false);
         (Self::from_tree(tree), conflicts.count)
     }
 
@@ -643,8 +642,7 @@ impl<R: Model> Document<R> {
     /// to the content as it is now. Refused, with why, where `wanted` changed an object `ours`
     /// removed since.
     pub fn merged_toward(base: &Self, ours: &Self, wanted: &Self) -> Result<Self, String> {
-        let (tree, conflicts) =
-            merge::merge3(R::kind, &base.tree, &ours.tree, &wanted.tree, true);
+        let (tree, conflicts) = merge::merge3(R::kind, &base.tree, &ours.tree, &wanted.tree, true);
         match conflicts.refused {
             Some(why) => Err(why),
             None => Ok(Self::from_tree(tree)),

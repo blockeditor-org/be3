@@ -1,6 +1,6 @@
 use super::*;
-use be_sdk_beui::beui::Pos2;
 use be_sdk_beui::Vec2;
+use be_sdk_beui::beui::Pos2;
 
 /// A PNG of one red pixel.
 const PNG: [u8; 69] = [
