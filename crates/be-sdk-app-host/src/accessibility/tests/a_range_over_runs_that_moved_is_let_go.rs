@@ -25,10 +25,7 @@ fn a_range_over_runs_that_moved_is_let_go() {
     let held = labelled_in(tree, "One").document_range().downgrade();
     graft
         .update(update(
-            vec![
-                (2, input("One", &[6], 1)),
-                (4, input("Two", &[5, 3], 1)),
-            ],
+            vec![(2, input("One", &[6], 1)), (4, input("Two", &[5, 3], 1))],
             None,
             1,
         ))

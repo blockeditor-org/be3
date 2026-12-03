@@ -2,10 +2,7 @@ use super::*;
 
 /// A root over `count` groups side by side, each over a run, as the first update.
 fn flat(count: u64) -> Graft {
-    let mut nodes = vec![(
-        1,
-        parent(Role::Group, &(2..count + 2).collect::<Vec<_>>()),
-    )];
+    let mut nodes = vec![(1, parent(Role::Group, &(2..count + 2).collect::<Vec<_>>()))];
     for id in 2..count + 2 {
         nodes.push((id, parent(Role::Group, &[id + count])));
         nodes.push((id + count, run("x")));
@@ -28,7 +25,11 @@ fn many_nodes_moved_at_once_are_renumbered_in_linear_time() {
     let started = std::time::Instant::now();
     let mut chained = vec![(1, parent(Role::Group, &[2]))];
     chained.extend((2..count + 2).map(|id| {
-        let next = if id + 1 < count + 2 { vec![id + count, id + 1] } else { vec![id + count] };
+        let next = if id + 1 < count + 2 {
+            vec![id + count, id + 1]
+        } else {
+            vec![id + count]
+        };
         (id, parent(Role::Group, &next))
     }));
     assert_eq!(
@@ -42,7 +43,11 @@ fn many_nodes_moved_at_once_are_renumbered_in_linear_time() {
     let started = std::time::Instant::now();
     let moved: Vec<(u64, Node)> = (2..count + 2)
         .map(|id| {
-            let run = if id == 2 { count + 1 + count } else { id + count - 1 };
+            let run = if id == 2 {
+                count + 1 + count
+            } else {
+                id + count - 1
+            };
             (id, parent(Role::Group, &[run]))
         })
         .collect();
@@ -51,7 +56,11 @@ fn many_nodes_moved_at_once_are_renumbered_in_linear_time() {
         .expect("every run moved to the next group is a tree");
     let grafted = graft.grafted(placing(None, Vec2::ZERO), true, true);
     let moving = started.elapsed();
-    assert_eq!(grafted.nodes.len() as u64, 2 * count + 2, "the pane and every node");
+    assert_eq!(
+        grafted.nodes.len() as u64,
+        2 * count + 2,
+        "the pane and every node"
+    );
     for (what, took) in [("chaining", chaining), ("moving", moving)] {
         assert!(
             took < std::time::Duration::from_secs(2),

@@ -10,29 +10,30 @@ fn describe(instances: &mut Instances) {
     root.set_children(vec![NodeId(2)]);
     let mut button = Node::new(Role::Button);
     button.set_label("Save");
-    instances.set_frame_reports(vec![be_sdk_api::FrameReport {
-        description: Some(
-            be_sdk_api::Description {
-                tree: Some(TreeUpdate {
-                    nodes: vec![(NodeId(1), root), (NodeId(2), button)],
-                    tree: Some(Tree::new(NodeId(1))),
-                    tree_id: TreeId::ROOT,
-                    focus: NodeId(2),
-                }),
-            }
-            .into(),
-        ),
-        actions: Some(vec![be_sdk_api::DescribedAction {
-            id: "save".to_owned(),
-            label: "Save".to_owned(),
-            glyph: None,
-            shortcut: None,
-            enabled: true,
-            checked: None,
-            live: true,
-        }]),
-        ..frame_report(screen)
-    }])
+    instances
+        .set_frame_reports(vec![be_sdk_api::FrameReport {
+            description: Some(
+                be_sdk_api::Description {
+                    tree: Some(TreeUpdate {
+                        nodes: vec![(NodeId(1), root), (NodeId(2), button)],
+                        tree: Some(Tree::new(NodeId(1))),
+                        tree_id: TreeId::ROOT,
+                        focus: NodeId(2),
+                    }),
+                }
+                .into(),
+            ),
+            actions: Some(vec![be_sdk_api::DescribedAction {
+                id: "save".to_owned(),
+                label: "Save".to_owned(),
+                glyph: None,
+                shortcut: None,
+                enabled: true,
+                checked: None,
+                live: true,
+            }]),
+            ..frame_report(screen)
+        }])
         .expect("the reports describe trees");
 }
 

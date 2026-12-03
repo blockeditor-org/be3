@@ -44,7 +44,9 @@ fn line_links_that_loop_or_name_no_run_are_left_out() {
     let tree = consumer.take(&mut graft);
     let line = labelled_in(tree, "Line");
     assert_eq!(
-        line.document_start().forward_to_line_end().to_global_usv_index(),
+        line.document_start()
+            .forward_to_line_end()
+            .to_global_usv_index(),
         4,
         "the line runs over both runs"
     );

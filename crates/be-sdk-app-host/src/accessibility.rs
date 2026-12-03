@@ -7,9 +7,7 @@
 
 use be_lib_geometry::{Rect, Vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::accesskit::{
-    Action, Affine, Node, NodeId, Rect as AccessRect, Role, TreeUpdate,
-};
+use be_sdk_api::accesskit::{Action, Affine, Node, NodeId, Rect as AccessRect, Role, TreeUpdate};
 
 /// A host id is `document << DOCUMENT_SHIFT | local`: each grafted screen numbers its nodes in a
 /// document of its own, which the host gives it (`Graft::new`) from the same space as its own
@@ -372,9 +370,8 @@ impl Graft {
                 }
             }
             // The app's root is sent as a container, so it is never a run.
-            let is_run = |id: &NodeId| {
-                Some(*id) != self.root && self.nodes[id].role() == Role::TextRun
-            };
+            let is_run =
+                |id: &NodeId| Some(*id) != self.root && self.nodes[id].role() == Role::TextRun;
             let counted = |runs: &dyn Fn(&NodeId) -> bool| {
                 let mut before = Vec::with_capacity(walked.len() + 1);
                 let mut count = 0;
@@ -408,10 +405,7 @@ impl Graft {
                 .filter(|id| is_run(id))
                 .filter(|id| {
                     !empty_run(&self.nodes[*id])
-                        || !self
-                            .parents
-                            .get(*id)
-                            .is_some_and(|parent| crowded[parent])
+                        || !self.parents.get(*id).is_some_and(|parent| crowded[parent])
                 })
                 .copied()
                 .collect();
@@ -914,7 +908,9 @@ fn check_text(id: NodeId, node: &Node) -> Result<(), InvalidTree> {
         }
         let starts = node.word_starts();
         if starts.windows(2).any(|pair| pair[0] >= pair[1])
-            || starts.last().is_some_and(|last| usize::from(*last) >= lengths.len())
+            || starts
+                .last()
+                .is_some_and(|last| usize::from(*last) >= lengths.len())
         {
             return bad("has word starts out of order or past its characters");
         }

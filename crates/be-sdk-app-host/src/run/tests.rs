@@ -87,13 +87,14 @@ fn described() -> Views {
     button.set_label("Save");
     let mut window = Node::new(Role::Window);
     window.set_children(vec![NodeId(2)]);
-    graft.update(TreeUpdate {
-        nodes: vec![(NodeId(1), window), (NodeId(2), button)],
-        tree: Some(Tree::new(NodeId(1))),
-        tree_id: TreeId::ROOT,
-        focus: NodeId(2),
-    })
-    .expect("the update is a tree");
+    graft
+        .update(TreeUpdate {
+            nodes: vec![(NodeId(1), window), (NodeId(2), button)],
+            tree: Some(Tree::new(NodeId(1))),
+            tree_id: TreeId::ROOT,
+            focus: NodeId(2),
+        })
+        .expect("the update is a tree");
     Views {
         graft,
         actions: vec!["save".into()],

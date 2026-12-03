@@ -21,7 +21,9 @@ fn noted() -> (Graft, Consumer) {
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);
     let note = labelled_in(tree, "Note");
-    let selection = note.text_selection().expect("the input's selection is sent");
+    let selection = note
+        .text_selection()
+        .expect("the input's selection is sent");
     assert_eq!(selection.text(), "a");
     assert_eq!(selection.end().to_global_usv_index(), 1);
     (graft, consumer)

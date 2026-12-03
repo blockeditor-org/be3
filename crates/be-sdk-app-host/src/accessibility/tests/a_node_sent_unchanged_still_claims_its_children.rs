@@ -40,7 +40,10 @@ fn a_node_sent_unchanged_still_claims_its_children() {
         .expect("3 back under 2, which is sent unchanged, and 4 under 3");
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);
-    let labels: Vec<String> = walked(tree).iter().filter_map(|node| node.label()).collect();
+    let labels: Vec<String> = walked(tree)
+        .iter()
+        .filter_map(|node| node.label())
+        .collect();
     assert_eq!(labels.len(), 4, "each node once: {labels:?}");
     let four = labelled_in(tree, "four");
     let three = four.parent().expect("4 has a parent");

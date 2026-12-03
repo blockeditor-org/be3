@@ -103,11 +103,14 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
         (
             "character lengths that miss the value",
             update(
-                vec![(4, parent(Role::Label, &[7])), (7, {
-                    let mut milk = run("Milk");
-                    milk.set_character_lengths(vec![1, 1]);
-                    milk
-                })],
+                vec![
+                    (4, parent(Role::Label, &[7])),
+                    (7, {
+                        let mut milk = run("Milk");
+                        milk.set_character_lengths(vec![1, 1]);
+                        milk
+                    }),
+                ],
                 None,
                 1,
             ),

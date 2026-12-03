@@ -7,10 +7,11 @@ fn report(instances: &mut Instances, view: ViewId, backdrop: Option<Color>) {
     let screen = instances
         .screen_id(INSTANCE, view)
         .expect("the view has a screen");
-    instances.set_frame_reports(vec![be_sdk_api::FrameReport {
-        backdrop,
-        ..frame_report(screen)
-    }])
+    instances
+        .set_frame_reports(vec![be_sdk_api::FrameReport {
+            backdrop,
+            ..frame_report(screen)
+        }])
         .expect("the reports describe trees");
 }
 

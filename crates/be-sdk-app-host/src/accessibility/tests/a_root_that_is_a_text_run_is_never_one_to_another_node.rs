@@ -26,7 +26,10 @@ fn a_root_that_is_a_text_run_is_never_one_to_another_node() {
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);
     for node in walked(tree) {
-        assert!(node.text_selection().is_none(), "no selection names the root");
+        assert!(
+            node.text_selection().is_none(),
+            "no selection names the root"
+        );
     }
 
     let mut text = run("cd");

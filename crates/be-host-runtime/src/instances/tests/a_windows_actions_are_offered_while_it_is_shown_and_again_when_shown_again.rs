@@ -55,7 +55,8 @@ fn a_windows_actions_are_offered_while_it_is_shown_and_again_when_shown_again() 
         laid_view: None,
         backdrop: None,
     };
-    instances.set_frame_reports(vec![report])
+    instances
+        .set_frame_reports(vec![report])
         .expect("the reports describe trees");
     let block_types = Arc::new(crate::AppCatalog::default());
     let role = InstanceRole::Editor(
