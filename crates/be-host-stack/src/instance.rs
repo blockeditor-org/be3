@@ -11,11 +11,11 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, Notice, OpenableBlock,
-    OpenedEditor, PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand,
-    SettingsBlocks, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
-    ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, ViewSize,
-    stack::exports as stack,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor, HeadlessEditors,
+    HeldLayers, HostedBlock, Notice, OpenableBlock, OpenedEditor, PushEndpoint, PushService,
+    RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
+    ShownChild, ShownNotices, ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead,
+    ViewSize, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -62,6 +62,21 @@ pub trait Editors {
     /// The blocks the editors asked to leave since this was last called, which the core asks
     /// the person about (`Core::ask_to_leave`).
     fn take_leaving(&mut self) -> Vec<Uuid>;
+    /// The editors it wants the root to run with no view (`headless`): the host components of
+    /// the blocks this device hosts.
+    fn headless(&self) -> Vec<HeadlessEditor>;
+    /// Opens the headless editor `key` in the root's `instance`, for the device `client`
+    /// (`open-headless`).
+    fn open_headless(
+        &mut self,
+        instance: u64,
+        key: u64,
+        client: Uuid,
+    ) -> Result<OpenedEditor, String>;
+    /// The blocks this device keeps hosting with no editor open (`core-view.hosting`).
+    fn kept_hosting(&self) -> Vec<HostedBlock>;
+    /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
+    fn stop_hosting(&mut self, block: Uuid);
     /// The catalog of the apps staged on this device (`block-types`), its generation for the
     /// instance to count: none while the apps staged are those it was last read from.
     fn changed_block_types(&mut self) -> Option<BlockCatalog>;
@@ -164,6 +179,8 @@ struct Served {
     saving: Watch<SavingState>,
     /// The catalog of the apps staged on this device (`block-types`).
     block_types: Watch<BlockCatalog>,
+    /// The editors it wants the root to run with no view (`headless`).
+    headless: Watch<HeadlessEditors>,
     /// What the stack shows the person (`core`).
     core: Watch<CoreView>,
     /// The stack's notices (`notices`), be-host-base's in this guest.
@@ -209,6 +226,16 @@ trait Generations: Clone + PartialEq + 'static {
 }
 
 impl Generations for SavingState {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for HeadlessEditors {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -328,6 +355,7 @@ impl Stack {
             paging: RefCell::default(),
             saving: Watch::default(),
             block_types: Watch::default(),
+            headless: Watch::default(),
             core: Watch::default(),
             notices: Watch::default(),
             notices_seen: std::cell::Cell::new(None),
@@ -403,6 +431,11 @@ impl Stack {
             }),
             (None, None) => None,
         };
+        // The blocks kept hosting are the editors' (their host components), shown with the rest.
+        let core = core.map(|view| CoreView {
+            hosting: self.0.editors.borrow().kept_hosting(),
+            ..view
+        });
         let shown = core.is_some_and(|core| self.0.core.count(core));
         // Read again only once they changed.
         let generation = be_host_base::notices::generation();
@@ -411,7 +444,20 @@ impl Stack {
         let held = self.hold();
         let asked = self.ask_editors();
         let relayed = self.relay();
-        saved || typed || shown || noticed || held || asked || relayed || handed || paged
+        let headless = self.0.headless.count(HeadlessEditors {
+            generation: 0,
+            editors: self.0.editors.borrow().headless(),
+        });
+        saved
+            || typed
+            || shown
+            || noticed
+            || held
+            || asked
+            || relayed
+            || headless
+            || handed
+            || paged
     }
 
     /// Steps the settings the host applies, counting each kind in its watch. Whether it answered
@@ -591,8 +637,32 @@ impl stack::Guest for Stack {
     }
 
     fn ask_core(&self, command: CoreCommand) -> LocalFuture<()> {
-        self.with_core(|core| core.ask(command));
+        match command {
+            // The editors run the host components (`Editors::stop_hosting`).
+            CoreCommand::StopHosting(block) => self
+                .0
+                .editors
+                .borrow_mut()
+                .stop_hosting(Uuid::from_bytes(block)),
+            command => {
+                self.with_core(|core| core.ask(command));
+            }
+        }
         Box::pin(async {})
+    }
+
+    fn headless(&self, seen: u64) -> LocalFuture<HeadlessEditors> {
+        self.0.headless.get(seen, Rc::clone(&self.0))
+    }
+
+    fn open_headless(&self, instance: u64, key: u64) -> LocalFuture<Result<OpenedEditor, String>> {
+        let opened = self.client().and_then(|client| {
+            self.0
+                .editors
+                .borrow_mut()
+                .open_headless(instance, key, client)
+        });
+        Box::pin(async move { opened })
     }
 
     fn make_secret(&self, command: SecretCommand) -> LocalFuture<Option<CoreSecret>> {

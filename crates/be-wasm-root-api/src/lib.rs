@@ -21,6 +21,7 @@ pub mod host {
     use be_wasm_stack_api::types::CoreSecret;
     use be_wasm_stack_api::types::CoreView;
     use be_wasm_stack_api::types::EditorApp;
+    use be_wasm_stack_api::types::HostedBlock;
     use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_stack_api::types::OpenableBlock;
     use be_wasm_stack_api::types::OpenedEditor;
@@ -186,17 +187,6 @@ pub mod host {
         pub build: String,
     }
 
-    /// A block this device keeps hosting with no editor open (Keep hosting).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct HostedBlock {
-        pub block: BlockId,
-        pub name: String,
-        /// Whether it hosts it now: its component runs and the server names
-        /// this device host, rather than standing by while another hosts it.
-        pub now: bool,
-    }
-
     /// What the root is shown of the host and its block stack: the stack's view (`stack`), and
     /// what only the host knows, beside it.
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
@@ -215,7 +205,9 @@ pub mod host {
         /// the person to confirm it.
         pub discarding: Option<DiscardReason>,
         /// The blocks this device keeps hosting with no editor open, oldest
-        /// first.
+        /// first. A root that reaches the stack through its instance reads
+        /// `core-view.hosting` instead.
+        // 5g6: remove
         pub hosting: Vec<HostedBlock>,
         /// What the host is, as its About says it.
         pub about: AboutHost,
@@ -240,6 +232,9 @@ pub mod host {
         /// Keep the unsaved changes, and do nothing.
         CancelDiscard,
         /// Stop hosting a block this device keeps hosting with no editor open.
+        /// A root that reaches the stack through its instance asks it instead
+        /// (`core-command.stop-hosting`).
+        // 5g6: remove
         StopHosting(BlockId),
         /// Start the block stack again after it failed.
         Restart,
@@ -955,9 +950,9 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeldLayers, Invitation, InvitationRow, InvitationState,
-    InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
-    Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
+    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, Invitation, InvitationRow,
+    InvitationState, InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea,
+    NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
     OrganizationsListed, PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow,
     Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
     ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
@@ -968,7 +963,7 @@ pub use be_wasm_stack_api::{
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, CoreFailure, DiscardReason, DisplayQuestion, DisplayState, HostCommand,
-    HostSettingsBlocks, HostStatistics, HostView, HostedBlock, KeptPicture, KeptThumbnail,
-    KindWrites, LockState, MemoryMinutes, MemoryPoint, PowerAction, ProgramEditors, StatisticRow,
+    HostSettingsBlocks, HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites,
+    LockState, MemoryMinutes, MemoryPoint, PowerAction, ProgramEditors, StatisticRow,
     ThumbnailAnswer, ViewRect,
 };

@@ -211,6 +211,9 @@ impl StackState {
                     .collect(),
             },
             showing: self.showing.map(Uuid::into_bytes),
+            // Kept by whoever runs the host components (the stack's instance's editors, or
+            // be-host's own hosts, which the host's view names), not this state.
+            hosting: Vec::new(),
         }
     }
 }

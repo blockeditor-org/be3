@@ -52,6 +52,18 @@ pub struct StackEditors {
     /// The apps staged the catalog was last read from: read again only once they are others
     /// (`changed_block_types`).
     catalog_of: crate::read_from::ReadFrom<be_host_stack::discovery::Apps>,
+    /// The host components this device runs (guides/blocks/hosted.md, "Hosting"), which the root
+    /// runs as headless editors (`headless`).
+    hosts: crate::hosting::Hosts,
+    /// The host component of each block type, read again once the apps staged are others.
+    hosted: crate::hosting::HostedTypes,
+    hosted_of: crate::read_from::ReadFrom<be_host_stack::discovery::Apps>,
+    /// The headless editors it wants the root to run (`headless`).
+    headless: crate::instance_host::Headless,
+    /// Which blocks this device hosts, which its editors are told (`InstanceHost::hosting`).
+    hosting: crate::instance_host::Hosting,
+    /// What changed in the stack since the hosts last looked (the account's access).
+    changes: Option<be_host_stack::ChangeWatch>,
 }
 
 impl StackEditors {
@@ -126,6 +138,28 @@ impl StackEditors {
             .iter()
             .find(|(key, block)| Some(**block) == showing && !self.placers.contains_key(key))
             .map(|(key, _)| *key)
+    }
+
+    /// Starts and stops the host components of the blocks this device hosts now, which the
+    /// root runs as headless editors: those of the blocks its editors show, and those kept.
+    fn step_hosts(&mut self) {
+        let apps = be_host_stack::discovery::apps();
+        if self.hosted_of.changed(&apps) {
+            self.hosted = crate::hosting::HostedTypes::of(apps.manifests());
+        }
+        let graph_changed = self
+            .changes
+            .get_or_insert_with(be_host_stack::ChangeWatch::new)
+            .take()
+            .graph;
+        let mut runner = crate::instance_host::Runner {
+            editing: self.opened.values().copied().collect(),
+            headless: &mut self.headless,
+            served: &mut self.served,
+            last_editor: &mut self.last_editor,
+            hosting: &self.hosting,
+        };
+        self.hosts.step(&self.hosted, &mut runner, graph_changed);
     }
 
     /// Acts on what its editors raised since the last step (`instance_host::act`), the
@@ -208,7 +242,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
         let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
         let forwarded = self.served.entry(instance).or_insert_with(|| {
-            Forwarded::with_host(&app, InstanceHost::raising_into(Rc::clone(&self.raised)))
+            Forwarded::with_host(
+                &app,
+                InstanceHost::new(Rc::clone(&self.raised), Rc::clone(&self.hosting)),
+            )
         });
         // The session's own editor is the shell, as be-host's own UI makes it (`set_shell`):
         // the dialogs editors ask for show in it.
@@ -269,6 +306,9 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
         self.opened.retain(|(of, _), _| *of != instance);
         self.forget(|(of, _)| *of == instance);
+        // Their host components ended with the app: the hosts start them again no more until
+        // their blocks stop being this device's to host.
+        self.headless.let_go(instance);
     }
 
     fn forward(&mut self, instance: u64, frames: Vec<Vec<u8>>) {
@@ -321,6 +361,57 @@ impl be_host_stack::instance::Editors for StackEditors {
 
     fn take_leaving(&mut self) -> Vec<Uuid> {
         std::mem::take(&mut self.leaving)
+    }
+
+    fn headless(&self) -> Vec<be_wasm_stack_api::HeadlessEditor> {
+        self.headless.listed()
+    }
+
+    fn open_headless(
+        &mut self,
+        instance: u64,
+        key: u64,
+        client: Uuid,
+    ) -> Result<OpenedEditor, String> {
+        let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
+        let (raised, hosting) = (Rc::clone(&self.raised), Rc::clone(&self.hosting));
+        self.headless
+            .open(&mut self.served, instance, key, client, &catalog, |app| {
+                Forwarded::with_host(app, InstanceHost::new(raised, hosting))
+            })
+    }
+
+    fn kept_hosting(&self) -> Vec<be_wasm_stack_api::HostedBlock> {
+        let mut kept: Vec<be_wasm_stack_api::HostedBlock> = self
+            .hosts
+            .kept()
+            .into_iter()
+            .map(|kept| {
+                // Named after itself, else its type, as be-host names its own.
+                let name = be_host_stack::node(kept.block)
+                    .and_then(|node| node.metadata.name())
+                    .or_else(|| {
+                        be_host_stack::discovery::block_type(kept.block_type)
+                            .map(|block_type| block_type.display_name)
+                    })
+                    .unwrap_or_else(|| "Untitled".to_owned());
+                be_wasm_stack_api::HostedBlock {
+                    block: kept.block.into_bytes(),
+                    name,
+                    now: kept.now,
+                }
+            })
+            .collect();
+        kept.sort_by(|left, right| {
+            left.name
+                .cmp(&right.name)
+                .then(left.block.cmp(&right.block))
+        });
+        kept
+    }
+
+    fn stop_hosting(&mut self, block: Uuid) {
+        self.hosts.keep(block, false);
     }
 
     fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>) {
@@ -421,6 +512,7 @@ impl be_host_stack::instance::Editors for StackEditors {
 
     fn step(&mut self, showing: Option<Uuid>) -> Vec<RelayedFrames> {
         self.act_on_raised(showing);
+        self.step_hosts();
         self.reveal_opened();
         // What quick open waits on the search index for, asked again each step until answered.
         let searching: Vec<be_host_stack::SearchAsk> = std::mem::take(&mut self.searching)
@@ -545,6 +637,10 @@ impl RaisedTargets for Acting<'_> {
 
     fn leave(&mut self, block: Uuid) {
         self.editors.leaving.push(block);
+    }
+
+    fn keep_hosting(&mut self, block: Uuid, keep: bool) {
+        self.editors.hosts.keep(block, keep);
     }
 
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid> {
