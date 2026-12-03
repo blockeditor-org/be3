@@ -941,9 +941,7 @@ impl<G: Inline> Core<G> {
     /// yet: one the same as the last it has not heard is told once. Answers whether a root's
     /// call waited for it.
     fn tell_lifecycle(&mut self, change: be_wasm_root_api::Lifecycle) -> bool {
-        if self.lifecycle.last() != Some(&change) {
-            self.lifecycle.push(change);
-        }
+        queue_lifecycle(&mut self.lifecycle, change);
         let Some(reply) = self.lifecycle_watcher.take() else {
             return false;
         };
@@ -1960,6 +1958,25 @@ impl<G: Inline> Core<G> {
                 self.pasting.push((id, reply));
             }
         }
+    }
+}
+
+/// How many changes of the app's the root has yet to hear, at most: past it the oldest go,
+/// as only how things stand now matters.
+const MAX_LIFECYCLE: usize = 16;
+
+/// Queues `change` for the root (`host.lifecycle`): one the same as the last queued is told
+/// once, and at most `MAX_LIFECYCLE` wait, the oldest dropped first.
+fn queue_lifecycle(
+    queue: &mut Vec<be_wasm_root_api::Lifecycle>,
+    change: be_wasm_root_api::Lifecycle,
+) {
+    if queue.last() == Some(&change) {
+        return;
+    }
+    queue.push(change);
+    if queue.len() > MAX_LIFECYCLE {
+        queue.remove(0);
     }
 }
 

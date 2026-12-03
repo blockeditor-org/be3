@@ -191,6 +191,11 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                     .map_err(|error| format!("{error:?}"))?;
                 Ok(Some(format!("kept {client}")))
             }
+            // How often the stack heard each change of the app's (`be_host_stack::lifecycle`).
+            ["lifecycle"] => {
+                let [background, foreground, hurried] = be_host_stack::lifecycle_heard();
+                Ok(Some(format!("heard {background} {foreground} {hurried}")))
+            }
             ["read"] => {
                 let (store, client) = host_state()?;
                 let apps = store.warm_apps().map_err(|error| format!("{error:?}"))?;
