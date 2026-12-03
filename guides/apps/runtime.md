@@ -524,7 +524,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   first.
 - **V8's stack.** A guest's stack may grow to near the end of its thread's stack, however deep
   in it the guest is entered: after each lock of its isolate, be-wasm-host sets V8's stack
-  limit from the thread's real stack end (`engine::limit_stack`, `STACK_MARGIN` short of it),
+  limit from the thread's real stack end (`engine::limit_stack`, `STACK_MARGIN` short of it, or a quarter of a smaller stack),
   since V8 would otherwise allow a fixed size below where the thread first locked the isolate.
   The v8 crate does not bind `Isolate::SetStackLimit`, so it is called by its C++ name.
 - **Traps.** A trap's backtrace is V8's stack (`--stack-trace-limit=100`);
