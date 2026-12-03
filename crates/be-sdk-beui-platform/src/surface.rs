@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use be_sdk::driver::{Damage, Surface};
 use beui_core::context::RendererInfo;
-use beui_core::frame_output::{Moved, WindowOutput};
 use beui_core::display::Layer;
+use beui_core::frame_output::{Moved, WindowOutput};
 use beui_core::painter::Shape;
 use beui_core::program::Setup;
 use beui_runner::renderer::Renderer;

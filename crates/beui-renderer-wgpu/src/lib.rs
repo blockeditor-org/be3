@@ -2,13 +2,13 @@ use be_lib_stable_hash::HashMap;
 use std::rc::Rc;
 
 use be_lib_layers::LayerId;
-use beui_core::frame_output::{Moved, WindowOutput};
 use beui_core::display::{Display, Group, Layer, Part, bounds_of};
 use beui_core::draw::{Quad, Turn, push_quads};
 use beui_core::drawing::Drawing;
 use beui_core::fade::Fade;
 use beui_core::filter::Filter;
 use beui_core::font::{GlyphId, GlyphImage};
+use beui_core::frame_output::{Moved, WindowOutput};
 use beui_core::painter::{Shape, placed_shape};
 use beui_core::pixels::{Shift, overlap, pixels, shift_on, translated};
 use beui_draw::compose::Placed;

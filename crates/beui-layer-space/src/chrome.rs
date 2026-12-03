@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use beui_core::context::Context;
-use beui_core::frame_output::WindowOutput;
 use beui_core::display::Layer;
+use beui_core::frame_output::WindowOutput;
 use beui_core::icons::{ICON_MOVE, ICON_ROTATE_3D, ICON_ROTATE_CW_SQUARE, ICON_SPLINE};
 use beui_core::painter::Shape;
 use beui_core::window::WindowState;

@@ -3,7 +3,6 @@ pub use beui_core::accessibility;
 pub use beui_core::base::embed::{EmbedPlacement, EmbedSlot};
 pub use beui_core::clipboard::{PasteAnswer, PasteRequest};
 pub use beui_core::context::{Context, InputSimulation, RendererInfo};
-pub use beui_core::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
 pub use beui_core::current::{
     enter, last_pointer, try_with_document, with_document, with_reactive_scope,
 };
@@ -20,6 +19,7 @@ pub use beui_core::focus::focus_within;
 pub use beui_core::font::{
     FontBackend, Galley, GalleyLine, Glyph, GlyphId, GlyphImage, Shaping, Wraps, line_height,
 };
+pub use beui_core::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
 pub use beui_core::input::InputState;
 pub use beui_core::node::{ClickHandler, Handler, NodeOf};
 pub use beui_core::overflow;

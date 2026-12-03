@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
-use beui_core::frame_output::WindowOutput;
 use beui_core::current::enter;
 use beui_core::display::Layer;
 use beui_core::document::Document;
+use beui_core::frame_output::WindowOutput;
 use beui_core::painter::Shape;
 use beui_keyboard::styled::SoftwareKeyboard;
 use beui_types::Color32;

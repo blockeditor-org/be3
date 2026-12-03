@@ -8,8 +8,8 @@ use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{CursorIcon, HostPlacement, Pos2, Vec2, WindowId, WindowReport, WindowRequest};
 
-use crate::frame_output::{EscapedOutput, Moved};
 use crate::display::Layer;
+use crate::frame_output::{EscapedOutput, Moved};
 use crate::window::{Appearance, WindowHosting, WindowState};
 
 #[derive(Clone, Default)]

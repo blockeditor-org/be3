@@ -13,8 +13,8 @@ use crate::display::{Display, Group, Layer};
 use crate::file_picker::{FilePickId, FilePickRequest};
 use crate::file_saver::{FileSaveId, FileSaveRequest};
 use crate::filter::Filter;
-use crate::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
 use crate::font::{FontBackend, Fonts, Galley};
+use crate::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
 use crate::input::InputState;
 use crate::paint::Recorded;
 use crate::painter::{Painter, PainterState, Scope, Shape};
@@ -513,11 +513,15 @@ impl Context {
             .chain(shown_ids)
             .map(|window| (window, self.window_pixels_per_point(window)))
             .collect();
-        let previous = self.inner.paint.previous.replace(Some(crate::paint_recorder::Previous {
-            pixels_per_point: scale,
-            windows: window_scales.clone(),
-            filters: filters.clone(),
-        }));
+        let previous = self
+            .inner
+            .paint
+            .previous
+            .replace(Some(crate::paint_recorder::Previous {
+                pixels_per_point: scale,
+                windows: window_scales.clone(),
+                filters: filters.clone(),
+            }));
         let rescaled = |window: WindowId, now: f32| {
             previous.as_ref().is_none_or(|old| {
                 old.pixels_per_point != scale
@@ -1439,7 +1443,13 @@ impl Context {
     pub fn set_aside<R>(&self, content: impl FnOnce() -> R) -> (R, Vec<Layer>) {
         let layers = self.inner.paint.layers.borrow().len();
         let result = content();
-        let aside = self.inner.paint.layers.borrow_mut().drain(layers..).collect();
+        let aside = self
+            .inner
+            .paint
+            .layers
+            .borrow_mut()
+            .drain(layers..)
+            .collect();
         (result, aside)
     }
 
