@@ -12,8 +12,8 @@ use std::{cell::RefCell, rc::Rc};
 use uuid::Uuid;
 
 use super::{
-    ArtifactSession, ArtifactStatus, DirectEditorCapabilities, DirectEditorInteraction,
-    DirectEditorResize, EditorRegistry, PendingCreation,
+    ArtifactSettings, DirectEditorCapabilities, DirectEditorInteraction, DirectEditorResize,
+    EditorRegistry, PendingCreation,
 };
 use crate::{compositor::ViewEditor, surfaces::HostedView};
 use be_host_base::host;
@@ -683,8 +683,12 @@ impl Drop for AppArtifact {
     }
 }
 
-impl ArtifactSession for AppArtifact {
-    fn poll(&mut self, registry: &EditorRegistry, data: &[u8]) -> ArtifactStatus {
+impl be_host_blocks::artifacts::ArtifactSession<EditorRegistry> for AppArtifact {
+    fn poll(
+        &mut self,
+        registry: &EditorRegistry,
+        data: &[u8],
+    ) -> be_host_blocks::artifacts::ArtifactStatus {
         self.opened = true;
         let state = be_host_runtime::artifact(ArtifactSlot {
             app: &self.app,
@@ -716,12 +720,32 @@ impl ArtifactSession for AppArtifact {
             self.regenerating = false;
         }
         match state {
-            ArtifactState::Starting => ArtifactStatus::Starting,
-            ArtifactState::Described(summary) => ArtifactStatus::Described(summary),
-            ArtifactState::Failed(error) => ArtifactStatus::Failed(error),
+            ArtifactState::Starting => be_host_blocks::artifacts::ArtifactStatus::Starting,
+            ArtifactState::Described(summary) => {
+                be_host_blocks::artifacts::ArtifactStatus::Described(summary)
+            }
+            ArtifactState::Failed(error) => {
+                be_host_blocks::artifacts::ArtifactStatus::Failed(error)
+            }
         }
     }
 
+    fn regenerate(&mut self, data: &[u8]) {
+        self.outcome = None;
+        self.regenerating = true;
+        be_host_runtime::regenerate_artifact(&self.app.identity.id, self.instance, data);
+    }
+
+    fn take_outcome(&mut self) -> Option<Result<(), String>> {
+        self.outcome.take()
+    }
+
+    fn regenerating(&self) -> bool {
+        self.regenerating
+    }
+}
+
+impl ArtifactSettings for AppArtifact {
     fn settings_region(&mut self, registry: &EditorRegistry) -> HostedView {
         self.opened = true;
         HostedView {
@@ -776,20 +800,6 @@ impl ArtifactSession for AppArtifact {
     fn close_dialog(&mut self) {
         self.dismissed = false;
         be_host_runtime::forget_dialog_answer(&self.app.identity.id, self.instance);
-    }
-
-    fn regenerate(&mut self, data: &[u8]) {
-        self.outcome = None;
-        self.regenerating = true;
-        be_host_runtime::regenerate_artifact(&self.app.identity.id, self.instance, data);
-    }
-
-    fn take_outcome(&mut self) -> Option<Result<(), String>> {
-        self.outcome.take()
-    }
-
-    fn regenerating(&self) -> bool {
-        self.regenerating
     }
 }
 
