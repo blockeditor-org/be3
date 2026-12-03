@@ -357,17 +357,28 @@ fn merge_text(
         let mut cursor = 0;
         for conflict in &outcome.conflicts {
             merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
-            let (before, mine, other) = (
-                join_lines(&conflict.base),
-                join_lines(&conflict.ours),
-                join_lines(&conflict.theirs),
-            );
-            if before.len().max(mine.len()).max(other.len()) > CHARACTER_MERGE_BYTES {
-                conflicts.refused.get_or_insert_with(|| {
-                    "it and what was written since change the same long line".to_owned()
-                });
+            let (before, mine, other) = (&conflict.base, &conflict.ours, &conflict.theirs);
+            if let Some(lines) = lines_apart(before, mine, other) {
+                // Each side changed lines of its own, next to the other's: both stand.
+                merged.extend(lines);
+            } else if before.is_empty() {
+                // Both only added here: what was typed, then the hand edit's.
+                merged.extend(both_added(mine, other));
+            } else {
+                let (before, mine, other) =
+                    (join_lines(before), join_lines(mine), join_lines(other));
+                match too_long(&before, &mine, &other) {
+                    true => {
+                        conflicts.refused.get_or_insert_with(|| {
+                            "it and what was written since change the same long line".to_owned()
+                        });
+                        merged.extend(split_lines(&other));
+                    }
+                    false => {
+                        merged.extend(split_lines(&merged_characters(&before, &mine, &other)))
+                    }
+                }
             }
-            merged.extend(split_lines(&merged_characters(&before, &mine, &other)));
             cursor = conflict.at + conflict.ours.len();
         }
         merged.extend_from_slice(&outcome.merged[cursor..]);
@@ -390,20 +401,80 @@ fn merge_text(
     )
 }
 
-/// The most bytes a side of a region both changed may hold for it to be merged a character at a
-/// time: the diff is quadratic in what differs, so a larger region refuses the merge
-/// (`Conflicts::refused`) rather than lose what ours wrote there.
+/// The most bytes a side of the lines both sides changed may hold for them to be merged a
+/// character at a time: the diff is quadratic in what differs, so larger lines refuse the
+/// merge (`Conflicts::refused`) rather than lose what ours wrote there.
 const CHARACTER_MERGE_BYTES: usize = 4096;
 
-/// A region both sides changed, merged a character at a time, theirs where both changed the
-/// same characters (both of them where both only added); theirs whole past
-/// `CHARACTER_MERGE_BYTES`, which the caller refuses.
+/// Whether lines both sides changed are past `CHARACTER_MERGE_BYTES`.
+fn too_long(base: &[u8], ours: &[u8], theirs: &[u8]) -> bool {
+    base.len().max(ours.len()).max(theirs.len()) > CHARACTER_MERGE_BYTES
+}
+
+/// Lines both sides changed, merged a character at a time: theirs where both changed the same
+/// characters, both where both only added. Never past `CHARACTER_MERGE_BYTES` (`too_long`).
 fn merged_characters(base: &[u8], ours: &[u8], theirs: &[u8]) -> Vec<u8> {
-    if base.len().max(ours.len()).max(theirs.len()) > CHARACTER_MERGE_BYTES {
-        return theirs.to_vec();
-    }
+    debug_assert!(!too_long(base, ours, theirs), "merged a character at a time");
     let outcome = merge_slices(&characters(base), &characters(ours), &characters(theirs));
     join_lines(&theirs_where_both_changed(&outcome))
+}
+
+/// A region of lines both sides changed, where each changed lines of the base the other did
+/// not and added nowhere the other did: the base with each side's changes in it. None where
+/// they changed or added at the same lines.
+fn lines_apart(base: &[Vec<u8>], ours: &[Vec<u8>], theirs: &[Vec<u8>]) -> Option<Vec<Vec<u8>>> {
+    let mut changes: Vec<(std::ops::Range<usize>, &[Vec<u8>])> = Vec::new();
+    for lines in [ours, theirs] {
+        for (old, new) in changed_regions(base, lines) {
+            changes.push((old, &lines[new]));
+        }
+    }
+    changes.sort_by_key(|(old, _)| (old.start, old.end));
+    for pair in changes.windows(2) {
+        let (one, other) = (&pair[0].0, &pair[1].0);
+        if one.start == other.start || other.start < one.end {
+            return None;
+        }
+    }
+    let mut merged = Vec::new();
+    let mut at = 0;
+    for (old, new) in changes {
+        merged.extend_from_slice(&base[at..old.start]);
+        merged.extend_from_slice(new);
+        at = old.end;
+    }
+    merged.extend_from_slice(&base[at..]);
+    Some(merged)
+}
+
+/// What both sides added at one place, as lines: ours, then what of theirs ours does not
+/// already begin or end with, on a line of its own.
+fn both_added(ours: &[Vec<u8>], theirs: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let (start, end) = shared_ends(ours, theirs);
+    let mut lines = ours.to_vec();
+    let added = &theirs[start..theirs.len() - end];
+    let at = ours.len() - end;
+    // Ours ending its text with no newline, theirs starts a line of its own after it.
+    if !added.is_empty()
+        && let Some(last) = at.checked_sub(1).and_then(|last| lines.get_mut(last))
+        && !last.ends_with(b"\n")
+    {
+        last.push(b'\n');
+    }
+    lines.splice(at..at, added.iter().cloned());
+    lines
+}
+
+/// How many units `one` and `other` share at their start, and then at their end.
+fn shared_ends<T: PartialEq>(one: &[T], other: &[T]) -> (usize, usize) {
+    let start = one.iter().zip(other).take_while(|(one, other)| one == other).count();
+    let end = one[start..]
+        .iter()
+        .rev()
+        .zip(other[start..].iter().rev())
+        .take_while(|(one, other)| one == other)
+        .count();
+    (start, end)
 }
 
 /// `bytes` a character at a time, each byte of what is not UTF-8 alone.
@@ -425,15 +496,23 @@ fn characters(bytes: &[u8]) -> Vec<Vec<u8>> {
 /// A merge's units with theirs wherever both sides changed the same ones; where both only added
 /// at the same place (nothing of the base between), ours and then theirs, so nothing either
 /// added is lost.
-fn theirs_where_both_changed<T: Clone>(outcome: &be_block_commit::MergeOutcome<T>) -> Vec<T> {
+fn theirs_where_both_changed<T: Clone + PartialEq>(outcome: &be_block_commit::MergeOutcome<T>) -> Vec<T> {
     let mut merged = Vec::new();
     let mut cursor = 0;
     for conflict in &outcome.conflicts {
         merged.extend_from_slice(&outcome.merged[cursor..conflict.at]);
-        if conflict.base.is_empty() {
-            merged.extend_from_slice(&conflict.ours);
+        match conflict.base.is_empty() {
+            // Both only added here: ours, then what of theirs ours does not already hold at
+            // either end, so an addition one side made of the other's is not doubled.
+            true => {
+                let (start, end) = shared_ends(&conflict.ours, &conflict.theirs);
+                let at = merged.len() + conflict.ours.len() - end;
+                merged.extend_from_slice(&conflict.ours);
+                let added = &conflict.theirs[start..conflict.theirs.len() - end];
+                merged.splice(at..at, added.iter().cloned());
+            }
+            false => merged.extend_from_slice(&conflict.theirs),
         }
-        merged.extend_from_slice(&conflict.theirs);
         cursor = conflict.at + conflict.ours.len();
     }
     merged.extend_from_slice(&outcome.merged[cursor..]);
