@@ -3767,23 +3767,17 @@ Each step lands on its own.
            windows' input (`desktop_host::configure`'s `owned`, read from the host's
            `StackState::showing`), and drive's `busy` (the host's stack's and its own reasons:
            an account or organization request pending, the dev workspace not open yet).
-       - 5g4g. The transfers of blocks between containers an editor asks for (delete, move,
-         reorder, place, copy, restore), which must land before the switch (5g6). Until then
-         the instance drops these commands under `--root`, where be-host does them today.
-         No editor takes part: a container's content changes through its type
-         (`be_host_stack::change_child`, `replace_with_copy`), which be-host reached through
-         the editor record it opened of the container (`ensure_editor`, `AppEditor`), and the
-         instance reaches as directly, so it asks the root for nothing.
-         - Built, 5g4g1: the state machine moved, unchanged, from be-host's main.rs into
-           be-host-blocks' `transfers` (`Transfers`, with `Restoring`, `restore_to`, the
-           refusals and `SidebarDragSource`), run through a `TransferHost` (be-host's
-           `HostCore`, through its `AppEditor`s).
-         - 5g4g1b: the access gate up front, in both hosts: a source and destination the
-           account may not edit (`be_host_stack::access`, under any simulated), and a Restore
-           of a deleted root it may not, are refused with the notice the type's refusal gives.
-         - 5g4g2: the instance runs it (`RaisedTargets::transfer`, a `TransferHost` over its
-           stack). Open: a command is not scoped to the blocks its editor shows or places, so
-           any editor may move or delete any block the account may edit
+       - Built, 5g4g. The transfers of blocks between containers an editor asks for (delete,
+         move, reorder, place, copy, restore), in be-host-blocks' `transfers`, which be-host
+         and the instance run alike (`Transfers::queue`, stepped each frame). No editor takes
+         part: a container's content changes through its type (`be_host_stack::change_child`,
+         `replace_with_copy`), so a `TransferHost` gives only the types it knows its blocks by
+         and where an Unlink's copy shows. Each is refused up front, with the notice the type's
+         refusal gives, unless the account may edit what it changes (`be_host_stack::access`,
+         under any simulated): a move's source and destination, a Restore's deleted root. The
+         instance queues them from `act` (`RaisedTargets::transfer`).
+         - Open: a command is not scoped to the blocks its editor shows or places, so any
+           editor may move or delete any block the account may edit
            (guides/apps/host_services.md).
        - 5g4h. The platform's watches and services for the instance's editors. be-host
          publishes what its platform parts know (displays, input devices and keyboard
