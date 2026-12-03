@@ -26,7 +26,7 @@ use be_wasm_root_api::{
     FrameDone, FrameRequest, HostStatistics, LockState, Notice, frames, host::guest as host, input,
     paintings,
 };
-use be_wasm_stack_api::{Account, CoreCommand, NewAccount, StartConfig};
+use be_wasm_stack_api::{CoreCommand, NewAccount, OrganizationsListed, StartConfig};
 use beui::native::painting::{Frame as PaintFrame, Painting, ScreenPaintings};
 use beui::reactive::*;
 use beui::styled::*;
@@ -38,10 +38,10 @@ use crate::{
     LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
     OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER,
     ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SETTINGS_REFUSED,
-    SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_LET_GO, STACK_ORGANIZATION, STARTS_STACK,
-    STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE,
-    STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER,
-    TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_LET_GO, STARTS_STACK, STATISTICS_AREA,
+    STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD,
+    TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE,
+    UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -197,6 +197,24 @@ impl Root {
             }
             let shown = host::open_page(format!("{CORE_SHOWS}{STACK_ACCOUNT}"), false);
             let _ = shown.await;
+            // The account's organization, once listed, opens: the instance starts its block
+            // stack itself, the account's secrets staying with it.
+            let mut seen = 0;
+            let organization = loop {
+                let view = be_sdk_root::stack::reach()
+                    .core(seen)
+                    .await
+                    .expect("the stack shows its view");
+                seen = view.generation;
+                if let OrganizationsListed::Loaded(listed) = view.organizations.listed
+                    && let Some(first) = listed.into_iter().next()
+                {
+                    break first.id;
+                }
+            };
+            let opened =
+                be_sdk_root::stack::reach().ask_core(CoreCommand::OpenOrganization(organization));
+            opened.await.expect("the stack takes the command");
 
             // A contact link on an account with no server is refused with a notice of the
             // instance's, which reaches the root (`Reach::notices`); once dismissed, it goes.
@@ -640,19 +658,10 @@ impl Root {
     }
 }
 
-/// What the stack the root starts starts with: a local account and no apps.
+/// What the stack the root starts starts with: no apps, and no dev workspace.
 fn stack_config() -> StartConfig {
     StartConfig {
-        account: Account {
-            local: true,
-            server_url: String::new(),
-            token: String::new(),
-            account: [1; 16],
-            organization: STACK_ORGANIZATION,
-            identity: [7; 32],
-            display_name: "Root".to_owned(),
-            email: "root@example.com".to_owned(),
-        },
+        dev_workspace: false,
         apps: Vec::new(),
         build: None,
         utc_offset: 0,

@@ -2,16 +2,6 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
-struct Account
-  1 local
-  2 server_url
-  3 token
-  4 account
-  5 organization
-  6 identity
-  7 display_name
-  8 email
-
 struct AccountRow
   1 key
   2 name
@@ -519,10 +509,11 @@ struct StagedApp
   3 type_module_tag
 
 struct StartConfig
-  1 account
+  1 retired account
   2 apps
   3 build
   4 utc_offset
+  5 dev_workspace
 
 enum SyncState
   1 Saved

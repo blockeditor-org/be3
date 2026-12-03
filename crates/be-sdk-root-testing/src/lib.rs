@@ -209,8 +209,9 @@ pub const LOCK_LAYER: LayerId = LayerId(7);
 pub const LOCK_SURFACE: u32 = 8;
 
 /// The key that makes the root spawn the block stack's instance (`STACK_APP`) with its grants
-/// and start it for a local account in `STACK_ORGANIZATION`, which it holds from then on:
-/// intercepted wherever the focus is.
+/// and start it, which it holds from then on, add a local account through it (`STACK_ACCOUNT`)
+/// and open the account's organization, whose block stack the instance then runs: intercepted
+/// wherever the focus is.
 pub const STARTS_STACK: Key = Key::F6;
 
 /// A key that makes the root describe its window, on its next frame, in an update to its tree
@@ -236,9 +237,6 @@ pub const STACK_APP: &str = "be3.stack";
 
 /// Its entry point's name among the staged files.
 pub const STACK_ENTRY: &str = "stack.wasm";
-
-/// The organization the stack the root starts keeps its blocks in.
-pub const STACK_ORGANIZATION: [u8; 16] = [5; 16];
 
 /// The local account the root adds through the stack once it started it, reaching the stack
 /// through the instance (`be_sdk_root::stack::Reach::Instance`): the instance keeps it in its

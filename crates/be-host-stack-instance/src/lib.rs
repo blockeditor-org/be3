@@ -31,8 +31,7 @@ mod entry {
                 be_host_core::instance::InstanceSettings::default(),
                 Box::new(be_host_core::instance::InstanceCore::open),
             );
-            let executor = stack.executor();
-            executor.set_waker(move || waker.wake());
+            let executor = stack.executor(move || waker.wake());
             Ok(Self { executor, stack })
         }
 

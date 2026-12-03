@@ -162,11 +162,14 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   grants staged apps everything but the sandbox so far (`NO_GRANTS_YET`). The block stack's instance
   (`crates/be-host-stack-instance`, be-host-stack's `instance`) is such a guest: granted
   `/data`, timers and the sandbox, it serves `be3:stack` (`crates/be-wasm-stack-api`:
-  `start` with the account, the staged apps and their type modules' session tags, `stop`,
-  which answers once what open blocks held is kept, the `saving` watch, and `core`,
-  `ask-core` and `make-secret`). It answers those three from be-host-core's `StackState`, as
-  be-host answers a root from its own, over the accounts in its own `/data/accounts.sqlite3`,
-  apart from be-host's until 5g hands those over. It reaches that state through be-host-stack's
+  `start` with the staged apps, their type modules' session tags and whether the dev
+  workspace opens, `stop`, which answers once what open blocks held is kept, the `saving`
+  watch, and `core`, `ask-core` and `make-secret`). It answers those three from be-host-core's
+  `StackState`, as be-host answers a root from its own, over the accounts in its own
+  `/data/accounts.sqlite3`, apart from be-host's until 5g hands those over. From `start` until
+  `stop` it runs the block stack itself for the account and organization the person has open
+  (`InstanceCore::run`, as be-host's frame does), so the account's token and identity never
+  leave it; a letter posted between its steps wakes it (`instance::Stack::executor`). It reaches that state through be-host-stack's
   `instance::Core`, since be-host-stack cannot link be-host-core, and
   crates/be-host-stack-instance hands it be-host-core's `instance::InstanceCore`. `be3:root`
   shares `be3:stack`'s `types`. The input remapper runs on

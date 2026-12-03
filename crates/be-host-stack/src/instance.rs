@@ -79,6 +79,12 @@ pub trait Core {
     /// Lets go of the notice `id` (`dismiss-notice`): an account's notice from the server it
     /// dismisses there too.
     fn dismiss_notice(&mut self, id: u64);
+    /// Starts the block stack for the account and organization the person has open, and from
+    /// then on for whichever they open (`start`), until `stop`: the account's token and identity
+    /// stay with the core. With `dev_workspace`, the dev workspace opens.
+    fn start(&mut self, dev_workspace: bool);
+    /// Starts no block stack from now on (`stop`), which the instance stops.
+    fn stop(&mut self);
 }
 
 /// The settings the host applies itself, as the stack holds them (`hold-settings`,
@@ -296,9 +302,15 @@ impl Stack {
         }))
     }
 
-    /// An executor serving these calls.
-    pub fn executor(&self) -> Executor {
-        be_wasm_stack_api::executor(self.clone())
+    /// An executor serving these calls, made once per guest since `wake` is installed for the
+    /// process (be-host-base's host waker), which asks its guest's host for a step through `wake`:
+    /// for work done outside a step that sends frames, and for a letter posted between steps (a
+    /// request answered, the organizations listed), which the step delivers.
+    pub fn executor(&self, wake: impl Fn() + Send + Sync + Clone + 'static) -> Executor {
+        be_host_base::host::install_waker(wake.clone());
+        let executor = be_wasm_stack_api::executor(self.clone());
+        executor.set_waker(wake);
+        executor
     }
 
     /// Steps `executor` with `inbound`, then answers the watches the step changed, sending the
@@ -312,7 +324,7 @@ impl Stack {
     ) -> Result<(), String> {
         executor.step(inbound, outbound)?;
         // Each step that answered a watch may change what they watch, which the next counts.
-        while self.count() {
+        while self.count(executor) {
             executor.step(Vec::new(), outbound)?;
         }
         Ok(())
@@ -320,7 +332,7 @@ impl Stack {
 
     /// Takes in what the step changed and counts it in the watches, answering those waiting on
     /// them. Whether it answered any.
-    fn count(&self) -> bool {
+    fn count(&self, executor: &Executor) -> bool {
         // What the core's requests answered, which they posted in the step.
         be_host_base::host::deliver();
         let secrets = Rc::clone(&self.0);
@@ -329,11 +341,15 @@ impl Stack {
         let mut handed = false;
         // Only a core a call opened: opening it, and trying again after it failed, is the
         // calls' (`core`, `ask-core`, `make-secret`, `open-editor`), not every pass's.
+        // Entered, as what it does may start a request (listing the organizations, starting
+        // the block stack).
         if let Some(core) = self.0.core_state.borrow_mut().as_mut() {
-            core.step(&mut |id, secret| {
-                let waited = answer_secret(&secrets, id, secret);
-                handed |= waited;
-                waited
+            executor.enter(|| {
+                core.step(&mut |id, secret| {
+                    let waited = answer_secret(&secrets, id, secret);
+                    handed |= waited;
+                    waited
+                })
             });
             self.0.pages.borrow_mut().extend(core.sign_in_pages());
         }
@@ -485,11 +501,16 @@ fn answer_secret(served: &Served, id: u64, secret: Option<CoreSecret>) -> bool {
 
 impl stack::Guest for Stack {
     fn start(&self, config: StartConfig) -> LocalFuture<()> {
-        start(config);
+        let dev_workspace = start(config);
+        self.with_core(|core| core.start(dev_workspace));
         Box::pin(async {})
     }
 
     fn stop(&self) -> LocalFuture<()> {
+        // A core not opened yet runs no stack: opening it only to say so is not needed.
+        if let Some(core) = self.0.core_state.borrow_mut().as_mut() {
+            core.stop();
+        }
         Box::pin(crate::stop_and_wait())
     }
 
@@ -778,10 +799,11 @@ fn notices_now() -> ShownNotices {
     }
 }
 
-/// Starts the stack `config` names, handing it the apps staged on this device.
-fn start(config: StartConfig) {
+/// Hands the stack the apps staged on this device that `config` names, and the person's time
+/// zone, before its core starts the block stack: answers whether the dev workspace opens.
+fn start(config: StartConfig) -> bool {
     let StartConfig {
-        account,
+        dev_workspace,
         apps,
         build,
         utc_offset,
@@ -799,18 +821,8 @@ fn start(config: StartConfig) {
             .map(|app| (app.name, app.manifest))
             .collect(),
     ));
-    crate::start(crate::Config {
-        local: account.local,
-        server_url: account.server_url,
-        token: account.token,
-        account: Uuid::from_bytes(account.account),
-        organization: Uuid::from_bytes(account.organization),
-        identity: account.identity,
-        display_name: account.display_name,
-        email: account.email,
-        data_dir: "/data".into(),
-        clock: be_block_client::Clock::real(),
-    });
+    crate::stop();
+    dev_workspace
 }
 
 /// Whether the person's changes are saved now, with generation 0 (`Stack::count` counts it).

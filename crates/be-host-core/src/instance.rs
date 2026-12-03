@@ -27,7 +27,12 @@ pub struct InstanceCore {
     /// The browser sign-in pages the stack's state asked to open, until the instance takes them
     /// (`sign-in-pages`).
     pages: Vec<String>,
+    /// Whether it runs the block stack for the organization open (`start`, until `stop`).
+    running: bool,
 }
+
+/// The directory the instance was granted, which the block stack keeps its data in.
+const DATA: &str = "/data";
 
 impl InstanceCore {
     /// Opens the accounts kept in `data` (`accounts.sqlite3`), and the organizations each last
@@ -44,7 +49,51 @@ impl InstanceCore {
             secrets: Secrets::default(),
             client,
             pages: Vec::new(),
+            running: false,
         }))
+    }
+
+    /// Does what the stack's state asked of its host since it was last heard, then runs the
+    /// block stack for the organization open, until what that asked is heard too.
+    fn settle(&mut self) {
+        loop {
+            self.hear();
+            self.run();
+            if self.stack.events.is_empty() {
+                return;
+            }
+        }
+    }
+
+    /// While it runs the block stack (`start`), does with it what be-host's frame does: none
+    /// runs while no account is signed in, no organization is open or the account's keys are
+    /// locked, the organizations listed meanwhile; else the one for the organization open runs,
+    /// started once it does not already.
+    fn run(&mut self) {
+        if !self.running {
+            return;
+        }
+        let state = &mut self.stack;
+        if !state.signed_in {
+            be_host_stack::stop();
+            return;
+        }
+        if std::mem::take(&mut state.scheduled_organization_list) {
+            let mut account = state.account.clone();
+            account.last_organization_id = None;
+            let _ = state.store.set_last_organization(&account, None);
+            state.switch_account(account);
+        }
+        if state.organization.is_none() || state.locked() {
+            be_host_stack::stop();
+            state.load_organizations_if_needed();
+            return;
+        }
+        state.load_organizations_if_needed();
+        if let Some(config) = state.stack_config(DATA.into()) {
+            state.publish_open();
+            be_host_stack::start(config);
+        }
     }
 
     /// Does what the stack's state asked of its host since it was last heard, as far as an
@@ -65,12 +114,16 @@ impl InstanceCore {
                 }
                 // The root opens it, through its host's `open-page`.
                 StackEvent::SignInPage(page) => self.pages.push(page),
-                // The root starts and stops the stack for an organization (`start`, `stop`) and
-                // keeps what it held for one (plans/host_as_platform_adapter.md, 5g): the
-                // instance has none of these to let go of.
-                StackEvent::OrganizationOpened
-                | StackEvent::AccountSwitched
-                | StackEvent::LocalAccountAdded => {}
+                // The block stack of the organization open before stops: `run` starts the next
+                // one's.
+                StackEvent::OrganizationOpened | StackEvent::AccountSwitched => {
+                    if self.running {
+                        be_host_stack::stop();
+                    }
+                }
+                // Natively a local account's storage is kept: the web's asking to keep it is
+                // its root's (plans/host_as_platform_adapter.md, 5g5).
+                StackEvent::LocalAccountAdded => {}
             }
         }
     }
@@ -83,13 +136,13 @@ impl Core for InstanceCore {
 
     fn ask(&mut self, command: CoreCommand) {
         self.stack.core_command(command);
-        self.hear();
+        self.settle();
     }
 
     fn make_secret(&mut self, id: u64, command: SecretCommand, answer: &mut Answer<'_>) {
         self.secrets
             .ask(&mut self.stack, vec![(id, command)], &mut *answer);
-        self.hear();
+        self.settle();
     }
 
     fn step(&mut self, answer: &mut Answer<'_>) {
@@ -97,7 +150,7 @@ impl Core for InstanceCore {
         self.secrets.answer_made(&mut self.stack, &mut &mut *answer);
         // An agent deferred until the organization's last request was answered.
         self.secrets.ask(&mut self.stack, Vec::new(), &mut *answer);
-        self.hear();
+        self.settle();
     }
 
     fn client(&self) -> Result<Uuid, String> {
@@ -110,6 +163,19 @@ impl Core for InstanceCore {
 
     fn dismiss_notice(&mut self, id: u64) {
         self.stack.dismiss_notice(id);
+    }
+
+    fn start(&mut self, dev_workspace: bool) {
+        self.running = true;
+        self.stack.resume_organization();
+        if dev_workspace {
+            self.stack.open_dev_workspace(None, None);
+        }
+        self.settle();
+    }
+
+    fn stop(&mut self) {
+        self.running = false;
     }
 }
 

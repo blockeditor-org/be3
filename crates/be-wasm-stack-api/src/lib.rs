@@ -1137,30 +1137,8 @@ pub mod stack {
     use super::types::ShownNotices;
     use super::types::ShownNotification;
     use super::types::ViewSize;
-    use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::Hash;
-    use be_wasm_ops::ids::OrganizationId;
     use be_wasm_schema::Schema;
-
-    /// The account whose blocks the stack keeps, in an organization of its.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct Account {
-        /// A local account's, which has no server: its blocks are kept on this device alone,
-        /// and `server-url` and `token` are unused.
-        pub local: bool,
-        /// The server it syncs with.
-        pub server_url: String,
-        /// The account's token on that server.
-        pub token: String,
-        pub account: AccountId,
-        pub organization: OrganizationId,
-        /// The seed of this device's identity, which signs what it sends.
-        pub identity: Hash,
-        /// The account's name and address, as the blocks it makes name their maker.
-        pub display_name: String,
-        pub email: String,
-    }
 
     /// An app staged on this device, which the stack knows the block types of.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -1179,7 +1157,9 @@ pub mod stack {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct StartConfig {
-        pub account: Account,
+        /// Whether the dev workspace opens (be-host's `--dev-workspace`): a local account named
+        /// Dev, added if this device keeps none, opens on its first organization.
+        pub dev_workspace: bool,
         /// The apps staged on this device.
         pub apps: Vec<StagedApp>,
         /// The build's metadata (be-lib-build-id's `FILE`), if the stack is to know it.
@@ -1193,10 +1173,16 @@ pub mod stack {
     // 5e2).
 
     pub trait Stack {
-        /// Starts the stack for `config`, stopping one already running first, as `stop` does
-        /// without waiting for it: the new one opens the store once the last one let it go.
+        /// Starts the stack for `config`: from then on it runs the block stack for the account
+        /// and organization the person has open, stopping it and starting it again as they open
+        /// another, so the account's secrets never leave it. A stack already running is stopped
+        /// first, as `stop` does without waiting for it: the new one opens the store once the
+        /// last one let it go. Answers once the stack for the organization open on this device,
+        /// if one is, started; when the organization must be listed first (the dev workspace's,
+        /// or none was open), it answers before any stack runs, which starts once it opens.
         async fn start(config: StartConfig);
-        /// Stops the stack: what its open blocks hold is kept on this device, and it answers once
+        /// Stops the stack, starting none for an organization opened after until `start`: what
+        /// its open blocks hold is kept on this device, and it answers once
         /// its worker ended, so the spawner may let the instance go without losing an edit. Answers
         /// at once when no stack runs.
         async fn stop();
@@ -1348,7 +1334,7 @@ pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
     }))
 }
 
-pub use stack::{Account, StagedApp, StartConfig};
+pub use stack::{StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,

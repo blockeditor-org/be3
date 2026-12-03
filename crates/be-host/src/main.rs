@@ -1463,37 +1463,7 @@ impl HostCore {
     /// an account, crates/be-host-tests), and otherwise through the browser.
     #[cfg(not(target_os = "android"))]
     fn open_dev_workspace(&mut self, remote_url: Option<String>, token: Option<String>) {
-        // An organization resumed already is the one it asks for: an organization chosen
-        // later is the person's to choose, as on a host started without it.
-        self.stack.dev_workspace = self.stack.organization.is_none();
-        if self.stack.signed_in {
-            return;
-        }
-        let server = match &remote_url {
-            Some(url) => ServerLocation::Remote(url.clone()),
-            None => ServerLocation::Local,
-        };
-        if let Some(account) = self
-            .stack
-            .book
-            .accounts()
-            .iter()
-            .find(|account| account.server == server)
-            .cloned()
-        {
-            self.switch_account(account);
-            return;
-        }
-        self.stack.add_account_open = remote_url.is_some() && token.is_none();
-        self.stack.begin_account_request(
-            be_host_core::AccountForm {
-                remote: remote_url.is_some(),
-                remote_url: remote_url.unwrap_or_default(),
-                authorization: String::new(),
-                display_name: "Dev".to_owned(),
-            },
-            token,
-        );
+        self.stack.open_dev_workspace(remote_url, token);
         self.hear_stack();
     }
 
@@ -3259,27 +3229,10 @@ impl HostCore {
                 .pairing_refused
                 .retain(|from, _| open.contains(from));
         }
-        let Some(organization) = self
-            .stack
-            .organization
-            .as_ref()
-            .map(|organization| organization.id)
-        else {
+        let Some(config) = self.stack.stack_config(self.data_dir.clone()) else {
             return;
         };
-        let Some(identity) = self.stack.identity else {
-            return;
-        };
-        if be_host_stack::installed_for(self.stack.account.id, organization) {
-            return;
-        }
-        let link_base = if self.stack.server_url.is_empty() {
-            String::new()
-        } else {
-            accounts::link_base(&self.stack.server_url)
-        };
-        be_host_base::watches::publish::<be_sdk_api::LinkBaseWatch>(&link_base);
-        self.stack.publish_role();
+        self.stack.publish_open();
         // On the web a local account lives only in this origin's storage, which the browser may
         // evict unless asked to keep it: asked each time it starts, and said so when it is made.
         let tell = std::mem::take(&mut self.tell_unkept_storage);
@@ -3293,18 +3246,7 @@ impl HostCore {
         }
         #[cfg(not(target_arch = "wasm32"))]
         let _ = tell;
-        be_host_stack::start(be_host_stack::Config {
-            local: self.stack.account.server == ServerLocation::Local,
-            server_url: self.stack.server_url.clone(),
-            token: self.stack.account.token.clone(),
-            account: self.stack.account.id,
-            organization,
-            identity,
-            display_name: self.stack.account.name.clone(),
-            email: self.stack.account.email.clone(),
-            data_dir: self.data_dir.clone(),
-            clock: be_block_client::Clock::real(),
-        });
+        be_host_stack::start(config);
     }
 
     /// Follows the account's storage while an editor watches it, and publishes each answer.

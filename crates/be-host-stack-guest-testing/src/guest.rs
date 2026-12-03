@@ -65,6 +65,10 @@ impl be_host_stack::instance::Core for FakeCore {
     fn dismiss_notice(&mut self, id: u64) {
         be_host_base::notices::dismiss(id);
     }
+
+    fn start(&mut self, _: bool) {}
+
+    fn stop(&mut self) {}
 }
 
 thread_local! {
@@ -93,12 +97,10 @@ impl Guest for HostStack {
             ),
         );
         let guest = Self {
-            executor: stack.executor(),
+            executor: stack.executor(move || waker.wake()),
             stack,
             counting: None,
         };
-        // Work done outside a step (`enter`) asks for one to send its frames.
-        guest.executor.set_waker(move || waker.wake());
         Ok(guest)
     }
 
