@@ -3686,11 +3686,18 @@ Each step lands on its own.
            reaches), their states (`state_of`), and Regenerate, Unlink and stored settings on
            the block's `ARTIFACT` metadata; be-host's `AppArtifact` is such a session, its
            settings dialog be-host's own (`ArtifactSettings`).
-         - 5g4d3b, after 5g4e: the instance's sessions. A session runs the exporter's editor
-           headless, as an app only the root spawns: the instance asks the root for it on the
-           same `be3:stack` watch as host components (`headless(seen)`, 5g4e), serves it
-           through a `Forwarded`, keeps its `Artifacts`, hands the states to
-           `Forwarded::set_artifact_states`, and acts on Regenerate and Unlink.
+         - Built, 5g4d3b: the instance's sessions. `StackEditors` keeps `Artifacts` of
+           `instance_host::InstanceArtifact`, from what its editors watch (`artifact-watch`,
+           let go of as they close): each session wants its exporter (the source type's
+           default editor declaring that exporter, `artifacts::artifact_editor`) run as a
+           headless editor (`headless-role.exporter`), which the root opens as an artifact
+           editor of its app (`Forwarded::open_artifact`); it polls what the exporter says it
+           makes (`Forwarded::artifact_description`, `artifact_failure`), hands on new settings
+           and making it again (`Forwarded::artifact_settings`, `regenerate_artifact`, through
+           the shared `Serving`, which be-host's runtime uses too), takes the exporter's
+           outcome, and is failed by a failed app (`headless-failed`). The states go to the
+           watching editors (`set_artifact_states`); Regenerate and Unlink from an editor act on
+           them. An exporter whose session goes is wanted no more.
          - Built: `simulate-access`. The access a block is simulated at moved out of
            be-host's editor layer into the stack (`be_host_stack::simulate_access`), which
            `access` answers at most, capping every gate that reads it (editors attached
@@ -3722,6 +3729,10 @@ Each step lands on its own.
            editors open, `Headless`), tells its editors what this device hosts
            (`InstanceHost::hosting`), and keeps hosting what an editor of the block asks to.
            A local account's blocks have no live session, so nothing is hosted for them.
+         - No test builds an `Embedded` that never says hello and checks it fails at
+           `LOAD_TIMEOUT`: it spawns its app through the sandbox's guest calls, which
+           be-sdk-root's native tests cannot make. Its headless use is covered with stub apps
+           (`headless::tests`), and its load timeout by be-host's own and the host tests.
          - Built, 5g4e3: the root's side. be-sdk-root's `headless` follows the watch through
            the instance (`hear_through`, from `reach_through`, ending the hearing before),
            spawns each app with no screens (`Embedded::spawn_app`), has the stack open it

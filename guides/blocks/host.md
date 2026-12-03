@@ -991,8 +991,8 @@ one again last failed, and the `ArtifactState`s the watchers are told. Regenerat
 Unlink and settings a dialog accepted act on the metadata (`regenerate`,
 `unlink`, `store_settings`). be-host runs the sessions in its runtime
 (`AppArtifact`, whose settings dialog is its own UI's); the block stack's
-instance is to ask its root to run them (plans/host_as_platform_adapter.md,
-5g4d3b).
+instance runs each exporter as a headless editor its root opens
+(`InstanceArtifact`, `be3:stack`'s `headless`), as it runs host components.
 
 ## Creating, seeding and replacing
 

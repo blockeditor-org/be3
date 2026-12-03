@@ -180,6 +180,10 @@ impl<S> Artifacts<S> {
         self.sessions.values()
     }
 
+    pub fn sessions_mut(&mut self) -> impl Iterator<Item = &mut S> {
+        self.sessions.values_mut()
+    }
+
     /// Polls the session of every block editors watch that is an artifact, starting the
     /// sessions of those with none (`start`, which says why it cannot), and keeps the states
     /// they stand at for the watching editors (`states`). Answers the blocks that are no
@@ -317,6 +321,30 @@ pub fn state_of(
         None => state.error = Some(unsupported.unwrap_or_default()),
     }
     state
+}
+
+/// The app and editor that make an artifact of a `source_type` block with its exporter
+/// `exporter` among the apps staged (`manifests`): the type's default editor, if its manifest
+/// declares that exporter.
+pub fn artifact_editor(
+    manifests: &[std::sync::Arc<be_sdk_manifest::AppManifest>],
+    source_type: Uuid,
+    exporter: &str,
+) -> Result<(std::sync::Arc<be_sdk_manifest::AppManifest>, Uuid), String> {
+    let (app, editor) = manifests
+        .iter()
+        .find_map(|app| {
+            let editor = app
+                .editors
+                .iter()
+                .find(|editor| editor.edits == be_sdk_api::Edits::Type(source_type.into_bytes()))?;
+            Some((app, editor))
+        })
+        .ok_or_else(|| format!("unsupported dynamic artifact source type {source_type}"))?;
+    match editor.exporter(exporter) {
+        Some(_) => Ok((std::sync::Arc::clone(app), Uuid::from_bytes(editor.id))),
+        None => Err(format!("these blocks are not exported as \"{exporter}\"")),
+    }
 }
 
 /// The artifact `id` is, as the stack lists it: what makes it, and from what.

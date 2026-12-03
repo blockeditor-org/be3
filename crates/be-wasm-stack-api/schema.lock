@@ -185,6 +185,10 @@ struct HeadlessEditors
 
 enum HeadlessRole
   1 Host
+  2 Exporter
+
+struct HeadlessRole#Exporter
+  1 block
 
 struct HeadlessRole#Host
   1 block
