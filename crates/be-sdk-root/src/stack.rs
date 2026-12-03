@@ -288,7 +288,8 @@ pub fn reach_through(reach: Reach) {
 }
 
 /// A watch the host answers in its own calls instead (what the stack shows the person, in its
-/// `host-view`; the stack's notices, among its own), which through it never answers.
+/// `host-view`; the stack's notices, among its own; the sign-in pages it opens itself), which
+/// through it never answers.
 fn answered_by_the_host<T: 'static>() -> Answer<T> {
     Box::pin(std::future::pending())
 }
@@ -333,6 +334,16 @@ impl Reach {
         match self {
             Self::Host => Box::pin(async { Ok(()) }),
             Self::Instance(stack) => stack.ask(|connection| stack::dismiss_notice(connection, id)),
+        }
+    }
+
+    /// The browser sign-in pages the stack asked to open since this was last answered, oldest
+    /// first, once there are some, which the root opens through its host's `open-page` as
+    /// sign-in pages. Through the host it never answers: the host opens them itself.
+    pub fn sign_in_pages(&self) -> Answer<Vec<String>> {
+        match self {
+            Self::Host => answered_by_the_host(),
+            Self::Instance(stack) => stack.ask(stack::sign_in_pages),
         }
     }
 

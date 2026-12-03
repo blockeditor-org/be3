@@ -635,6 +635,7 @@ impl Root {
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices());
+        be_wasm_ops::guest::spawn(hear_sign_in_pages());
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
         be_wasm_ops::guest::spawn(self.clone().hear_saving());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
@@ -1707,6 +1708,18 @@ fn ask_core(command: CoreCommand) {
         // A host that cannot hear it has stopped, which the root hears from its frames.
         let _ = be_sdk_root::stack::reach().ask_core(command).await;
     });
+}
+
+/// Opens the browser sign-in pages the stack's instance asks to open, through its host as
+/// sign-in pages, while the root reaches the stack through it: through the host, which opens
+/// them itself, it never answers. On the web the root reaches no instance yet
+/// (plans/host_as_platform_adapter.md, 5g5), where a page opens only within a press.
+async fn hear_sign_in_pages() {
+    while let Ok(pages) = be_sdk_root::stack::reach().sign_in_pages().await {
+        for page in pages {
+            open_page(page, true);
+        }
+    }
 }
 
 /// Asks the host to open the page at `url` in the person's browser (`host.open-page`): a
