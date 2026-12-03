@@ -3787,6 +3787,19 @@ Each step lands on its own.
          host and the instance it reaches, through `be3:stack` calls of their own, as it
          relays the host-applied settings; what each watch and service carries stays the app
          protocol's own encoding, which neither interface reads. Before 5g5.
+         - Built, 5g4h1: the published interfaces. be-host-base's `watches` reads a relayed
+           part beside its `WatchHost` (`relay_calls`, `relay_watching`, by source), which
+           be-host fills each frame from the editors it serves for a root (`Forwarded`, whose
+           calls nothing took before, under `Reach::Host` too) and from the instance's, through
+           the root: `be3:root`'s `published` (the host's offer and values) to `be3:stack`'s
+           `publish`, and `published-calls` and `published-watching` back to `call-published`
+           and `published-watching` (be-sdk-root's `stack::relay_published`). A relayed call
+           names its app and whether its editor is the shell, and the host admits it as that
+           app's own editor's (`published::admits`). The stack's own watches
+           (`published::STACK_OWNED`, published only through `publish_stack`) are not relayed.
+         - 5g4h2: the platform services an editor asks of its host (`ServingHost`: picking and
+           saving files, opening links, the clipboard, reporting a failure), which the
+           instance's `InstanceHost` refuses, through the root. A design note first.
      - 5g5. The web, before the switch: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
      - 5g6. The switch, natively and on the web, with `Reach::Host`'s removal, in one slice:

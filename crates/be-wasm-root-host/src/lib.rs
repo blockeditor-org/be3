@@ -44,6 +44,9 @@ mod web;
 #[cfg(target_arch = "wasm32")]
 pub use web::Root;
 
+/// How many calls the stack's instance's editors made the host has yet to take, at most.
+const MAX_PUBLISHED_CALLS: usize = 256;
+
 /// The root guest as its host steps it, inline on the host's thread.
 trait Inline {
     /// Queues `frames` for the root's next step.
@@ -196,6 +199,16 @@ struct Core<G> {
     /// The root's `host.settings-writes` call waiting for writes, while one does.
     settings_writes_watcher:
         Option<Reply<Vec<be_wasm_root_api::KindWrites>, be_wasm_ops::wire::Schema>>,
+    /// What the host offers and published on the published interfaces (`host.published`).
+    published: be_wasm_root_api::PublishedValues,
+    /// The root's `host.published` calls waiting for them to change.
+    published_watchers: Vec<Reply<be_wasm_root_api::PublishedValues, be_wasm_ops::wire::Schema>>,
+    /// The calls the stack's instance's editors made on published interfaces, which the root
+    /// handed the host (`host.call-published`) and the host has not taken yet.
+    published_calls: Vec<be_wasm_root_api::PublishedCall>,
+    /// The published interfaces' watches the stack's instance's editors keep open, as the root
+    /// last said (`host.published-watching`), until the host takes it.
+    published_watching: Option<be_wasm_root_api::PublishedWatching>,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
     lifecycle: Vec<be_wasm_root_api::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
@@ -518,6 +531,13 @@ impl<G: Inline> Core<G> {
             applied_settings: Vec::new(),
             settings_writes: Vec::new(),
             settings_writes_watcher: None,
+            published: be_wasm_root_api::PublishedValues {
+                generation: 1,
+                ..Default::default()
+            },
+            published_watchers: Vec::new(),
+            published_calls: Vec::new(),
+            published_watching: None,
             lifecycle: Vec::new(),
             lifecycle_watcher: None,
             secret_requests: Vec::new(),
@@ -935,6 +955,41 @@ impl<G: Inline> Core<G> {
             &std::mem::take(&mut self.settings_writes),
         );
         true
+    }
+
+    /// Shows the root what the host offers and published (`host.published`). Answers whether a
+    /// root's call waited for a change.
+    fn show_published(
+        &mut self,
+        offer: be_wasm_root_api::PublishedOffer,
+        values: Vec<be_wasm_root_api::PublishedValue>,
+    ) -> bool {
+        if (offer, &values) == (self.published.offer, &self.published.values) {
+            return false;
+        }
+        self.published = be_wasm_root_api::PublishedValues {
+            generation: self.published.generation + 1,
+            offer,
+            values,
+        };
+        let watching = std::mem::take(&mut self.published_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.published);
+        }
+        answered
+    }
+
+    /// The calls the stack's instance's editors made that the root handed over since the last
+    /// call (`host.call-published`), oldest first.
+    fn take_published_calls(&mut self) -> Vec<be_wasm_root_api::PublishedCall> {
+        std::mem::take(&mut self.published_calls)
+    }
+
+    /// The watches the stack's instance's editors keep open, once the root said they changed
+    /// (`host.published-watching`).
+    fn take_published_watching(&mut self) -> Option<be_wasm_root_api::PublishedWatching> {
+        self.published_watching.take()
     }
 
     /// Hands the root what happened to the app (`host.lifecycle`), after what it has not heard
@@ -1676,6 +1731,23 @@ impl<G: Inline> Core<G> {
                     &std::mem::take(&mut self.settings_writes),
                 ),
             },
+            host::embed::Call::Published { seen, reply } => {
+                match seen == self.published.generation {
+                    true => self.published_watchers.push(reply),
+                    false => reply.send(&mut self.connection, &self.published),
+                }
+            }
+            host::embed::Call::CallPublished { calls, reply } => {
+                // Bounded, the oldest dropped first, as an editor's own queue is.
+                self.published_calls.extend(calls);
+                let excess = self.published_calls.len().saturating_sub(MAX_PUBLISHED_CALLS);
+                self.published_calls.drain(..excess);
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::PublishedWatching { watching, reply } => {
+                self.published_watching = Some(watching);
+                reply.send(&mut self.connection, &());
+            }
             // One call waits at a time, as `settings-writes`.
             host::embed::Call::Lifecycle { reply } => match self.lifecycle.is_empty() {
                 true => self.lifecycle_watcher = Some(reply),

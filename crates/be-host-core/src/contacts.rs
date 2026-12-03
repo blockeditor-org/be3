@@ -161,7 +161,7 @@ impl Contacts {
                 verified: contact.public.is_some(),
             })
             .collect();
-        be_host_base::watches::publish::<be_sdk_api::ContactsWatch>(&contacts);
+        be_host_blocks::published::publish_stack::<be_sdk_api::ContactsWatch>(&contacts);
     }
 
     /// Opens a link the page was opened with once the organization is ready; a local account,

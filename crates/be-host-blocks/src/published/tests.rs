@@ -1,3 +1,6 @@
 use super::*;
 
+mod a_relayed_call_is_admitted_only_as_its_apps_own_editor_would_be;
 mod the_desktop_interfaces_are_offered_where_the_host_backs_them;
+mod the_stack_publishes_only_the_watches_listed_as_its_own;
+mod the_stacks_own_watches_are_not_relayed_to_its_instance;

@@ -242,6 +242,43 @@ impl Serving {
         })
     }
 
+    /// Every published call its instances made, oldest first by instance, each with whether its
+    /// instance is the shell, handed on as they are: what a host that serves these editors
+    /// outside its runtimes relays to whatever takes the calls (`watches::relay_calls`).
+    pub fn take_published_calls(&mut self) -> Vec<(bool, be_sdk_api::ops::Started)> {
+        let mut instances: Vec<_> = self.blocks.keys().copied().collect();
+        instances.sort_by_key(|instance| instance.0);
+        let mut calls = Vec::new();
+        for instance in instances {
+            let shell = self.shell == Some(instance);
+            if let Some(entry) = self.blocks.get_mut(&instance) {
+                calls.extend(
+                    entry
+                        .state
+                        .published
+                        .drain_calls()
+                        .into_iter()
+                        .map(|started| (shell, started)),
+                );
+            }
+        }
+        calls
+    }
+
+    /// The published interfaces' watches its instances keep open, each once.
+    pub fn published_opens(&self) -> Vec<be_sdk_api::ops::MethodId> {
+        let mut opens: Vec<_> = self
+            .blocks
+            .iter()
+            .flat_map(|(instance, entry)| {
+                entry.state.published.opens(self.shell == Some(*instance))
+            })
+            .collect();
+        opens.sort_unstable();
+        opens.dedup();
+        opens
+    }
+
     /// Whether an editor served for a root (`Forwarded`) waits for a block's content: the root
     /// mounts its views, so it waits whether or not this side saw one mounted.
     pub fn awaiting_forwarded_content(&self) -> bool {
