@@ -21,6 +21,7 @@ pub mod dialog;
 pub mod disclosure;
 pub mod drag;
 mod drag_board;
+pub mod drag_source;
 pub mod drop_site;
 pub mod first_fit;
 pub mod fling;
@@ -121,6 +122,7 @@ pub use dialog::{
 pub use disclosure::{Disclosure, DisclosureApi, DisclosureHandle};
 pub use drag::{Drag, DragEnd};
 pub use drag_board::{Board, drag_board};
+pub use drag_source::{Carried, CarryFace, DragSource};
 pub use drop_site::{DropSiteHandle, carrying, is_carried, place_on, slots_in, use_drop_site};
 pub use first_fit::FirstFit;
 pub use floating::{Edge, Floating};

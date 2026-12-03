@@ -29,6 +29,8 @@ pub struct Press {
     on_click_at: Callback<PointerPress>,
     on_secondary_press: Callback<PointerPress>,
     on_middle_click: Callback<()>,
+    on_pressed_change: Callback<bool>,
+    on_cancel: Callback<()>,
     listener: Callback<PointerInput, bool>,
 }
 
@@ -88,6 +90,27 @@ impl Press {
         }
     }
 
+    /// Hears whether a primary press holds the node down: `true` as one goes down, before
+    /// `on_press`, and `false` as it ends, released or called off.
+    pub fn on_pressed_change<M>(
+        self,
+        on_pressed_change: impl IntoPropValue<Callback<bool>, M>,
+    ) -> Self {
+        Self {
+            on_pressed_change: on_pressed_change.into_prop_value(),
+            ..self
+        }
+    }
+
+    /// Hears a primary press called off before it ended: another took the finger, a second
+    /// finger came, the node lost the press to a hold.
+    pub fn on_cancel<M>(self, on_cancel: impl IntoPropValue<Callback<()>, M>) -> Self {
+        Self {
+            on_cancel: on_cancel.into_prop_value(),
+            ..self
+        }
+    }
+
     /// What the node hears as a listener, the pointers it does not own (`PointerInput::press`
     /// is none), as `Interactive`'s `on_pointer` would.
     pub fn listening<M>(
@@ -107,7 +130,10 @@ impl Press {
     /// The presses the node takes: those something here hears.
     pub fn presses(&self) -> Presses {
         Presses {
-            primary: !self.on_press.is_empty() || self.clicks(),
+            primary: !self.on_press.is_empty()
+                || self.clicks()
+                || !self.on_pressed_change.is_empty()
+                || !self.on_cancel.is_empty(),
             secondary: !self.on_secondary_press.is_empty(),
             middle: !self.on_middle_click.is_empty(),
         }
@@ -151,6 +177,7 @@ impl Press {
                         moved: false,
                         held: false,
                     });
+                    self.on_pressed_change.call(true);
                     self.on_press.call(press);
                     // Answering says the release is a click here, so a node around it that
                     // drags leaves the pointer to it (the HTML core).
@@ -173,6 +200,9 @@ impl Press {
                         true => !moved,
                         false => input.inside,
                     };
+                    if index.is_some() {
+                        self.on_pressed_change.call(false);
+                    }
                     if clicked {
                         self.on_click.call(());
                         self.on_click_at.call(press);
@@ -180,7 +210,12 @@ impl Press {
                     self.clicks()
                 }
                 (_, PointerStage::Cancel) => {
+                    let ended = held.iter().any(|held| held.pointer == input.pointer);
                     held.retain(|held| held.pointer != input.pointer);
+                    if ended {
+                        self.on_cancel.call(());
+                        self.on_pressed_change.call(false);
+                    }
                     false
                 }
                 // No core hands an owner anything else.

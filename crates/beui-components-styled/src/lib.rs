@@ -79,7 +79,7 @@ pub use beui_components_unstyled::{
 };
 pub use beui_components_unstyled::{
     Anchored, AnchoredHandle, AnchoredSheetHandle, AnchoredStyle, Board, ButtonHandle, Dropdown,
-    Drag, DragEnd, Press, SUBMENU_DELAY, SheetWhen, ZOOM_STEP, drag_board, gestures, rubber_band,
+    Carried, CarryFace, Drag, DragEnd, DragSource, Press, SUBMENU_DELAY, SheetWhen, ZOOM_STEP, drag_board, gestures, rubber_band,
 };
 pub use beui_components_unstyled::{
     ChoiceOption, Container, DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes,

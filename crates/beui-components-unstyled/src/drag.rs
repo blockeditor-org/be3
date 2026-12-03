@@ -41,14 +41,14 @@ pub struct DragEnd {
 /// every move after it drags. With `repeat`, a drag held still hears its last place again each
 /// frame (autoscroll at an edge). `on_drag_end` hears it end, with its velocity. The node's
 /// presses (a click, a secondary press) go to the `Press` handed to `press`.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub struct Drag {
-    on_drag: Callback<PointerPress>,
-    on_drag_end: Callback<DragEnd>,
-    on_held: Callback<PointerPress>,
-    every_sample: bool,
-    repeat: bool,
-    press: Press,
+    pub(crate) on_drag: Callback<PointerPress>,
+    pub(crate) on_drag_end: Callback<DragEnd>,
+    pub(crate) on_held: Callback<PointerPress>,
+    pub(crate) every_sample: Prop<bool>,
+    pub(crate) repeat: bool,
+    pub(crate) press: Press,
 }
 
 /// The press being dragged.
@@ -62,6 +62,19 @@ struct Track {
     /// When, on the frame clock, the press last moved.
     moved_at: std::time::Instant,
     velocity: Velocity,
+}
+
+impl Default for Drag {
+    fn default() -> Self {
+        Self {
+            on_drag: Callback::empty(),
+            on_drag_end: Callback::empty(),
+            on_held: Callback::empty(),
+            every_sample: Prop::Static(false),
+            repeat: false,
+            press: Press::default(),
+        }
+    }
 }
 
 impl Drag {
@@ -93,9 +106,9 @@ impl Drag {
 
     /// Drags from the first move, short of the threshold: give the `Interactive` the same
     /// `every_sample`, so it hears every sample.
-    pub fn every_sample(self, every_sample: bool) -> Self {
+    pub fn every_sample<M>(self, every_sample: impl IntoPropValue<Prop<bool>, M>) -> Self {
         Self {
-            every_sample,
+            every_sample: every_sample.into_prop_value(),
             ..self
         }
     }
@@ -116,7 +129,7 @@ impl Drag {
     }
 
     /// Whether the node drags from the first sample, for its `Interactive`'s `every_sample`.
-    pub fn samples_every_move(&self) -> bool {
+    pub fn samples_every_move(&self) -> Prop<bool> {
         self.every_sample
     }
 
@@ -179,7 +192,10 @@ impl Drag {
                             false => DRAG_THRESHOLD,
                         };
                         track.dragging |= (input.pos - track.origin).length() >= threshold;
-                        (track.dragging, track.dragging || self.every_sample)
+                        (
+                            track.dragging,
+                            track.dragging || self.every_sample.get_untracked(),
+                        )
                     };
                     let (dragging, drags) = dragged;
                     if drags {
