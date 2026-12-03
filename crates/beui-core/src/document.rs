@@ -123,12 +123,7 @@ pub struct Document {
     pub(crate) layer_listener: beui_tree::callback::Callback<beui_types::LayerReport, bool>,
     /// Whether the layer listener takes back now (`set_wants_back`).
     pub(crate) wants_back: bool,
-    timers: Rc<RefCell<crate::timer::Timers>>,
-    /// Counts the frames that ran timers, so a frame fires each timer at most once.
-    timer_frame: Cell<u64>,
-    /// From the frame's timers until it asks for a frame for the next one due: a timer started
-    /// meanwhile is fired late in the frame or asked for then, so it asks for nothing itself.
-    timers_open: Cell<bool>,
+    pub(crate) timers: crate::timer::FrameTimers,
     scale: ::beui_reactive::OwnedSignal<f32>,
     attached: ::beui_reactive::OwnedTrigger,
     focus_visible: ::beui_reactive::OwnedSignal<bool>,
@@ -389,9 +384,7 @@ impl Document {
             focus_into: None,
             layer_listener: beui_tree::callback::Callback::empty(),
             wants_back: false,
-            timers: Rc::default(),
-            timer_frame: Cell::new(0),
-            timers_open: Cell::new(false),
+            timers: crate::timer::FrameTimers::default(),
             scale: ::beui_reactive::OwnedSignal::new(1.0),
             attached: ::beui_reactive::OwnedTrigger::new(),
             focus_visible: ::beui_reactive::OwnedSignal::new(false),
@@ -594,7 +587,7 @@ impl Document {
         armed: &Rc<RefCell<crate::timer::Timers>>,
         delay: std::time::Duration,
     ) {
-        if !(self.timers_open.get() && Rc::ptr_eq(armed, &self.timers)) {
+        if self.timers.asks_for_repaint(armed) {
             self.request_repaint_after(delay);
         }
     }
@@ -603,10 +596,6 @@ impl Document {
         if let Some((ctx, _, _)) = &self.viewport {
             ctx.request_repaint_after(delay);
         }
-    }
-
-    pub fn timers(&self) -> Rc<RefCell<crate::timer::Timers>> {
-        Rc::clone(&self.timers)
     }
 
     /// Notified when the document is attached to a context again, as when its fonts change.
@@ -844,41 +833,14 @@ impl Document {
             self.attached.notify();
         }
         self.publish_pointer_lock(reattached);
-        self.timer_frame.set(self.timer_frame.get() + 1);
-        self.timers_open.set(true);
+        self.timers.open_frame();
         self.fire_due_timers();
     }
 
     /// Fires the timers due by the frame's time that have not fired in this frame, and says
     /// whether any did.
     fn fire_due_timers(&self) -> bool {
-        let now = self.now;
-        let frame = self.timer_frame.get();
-        let mut timers = self.timers.borrow_mut();
-        timers.retain(|timer| {
-            timer
-                .upgrade()
-                .is_some_and(|timer| timer.due().is_some() || timer.unlist())
-        });
-        let due: Vec<_> = timers
-            .iter()
-            .filter_map(Weak::upgrade)
-            .filter(|timer| timer.due().is_some_and(|due| due <= now) && timer.fired_in() != frame)
-            .collect();
-        drop(timers);
-        for timer in &due {
-            timer.fire(now, frame);
-        }
-        !due.is_empty()
-    }
-
-    fn next_timer(&self) -> Option<Instant> {
-        self.timers
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-            .filter_map(|timer| timer.due())
-            .min()
+        self.timers.fire_due(self.now)
     }
 
     pub fn register_node_ref(&mut self, node: NodeId, cell: Weak<Cell<Option<NodeId>>>) {
@@ -1799,8 +1761,8 @@ impl Document {
         if let Some(deadline) = self.next_paint {
             ctx.request_repaint_after(deadline.saturating_duration_since(self.now));
         }
-        self.timers_open.set(false);
-        if let Some(deadline) = self.next_timer() {
+        self.timers.close_frame();
+        if let Some(deadline) = self.timers.next_due() {
             ctx.request_repaint_after(deadline.saturating_duration_since(self.now));
         }
         if self.animations.get() > 0 {

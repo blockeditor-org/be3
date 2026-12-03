@@ -124,7 +124,7 @@ pub fn wall_clock() -> Duration {
 }
 
 pub fn create_timer(work: impl Fn() -> Option<Duration> + 'static) -> Timer {
-    let armed = with_document(|document| document.timers());
+    let armed = with_document(|document| document.timers.list());
     let state = store(TimerState {
         due: Cell::new(None),
         work: Box::new(work),
@@ -139,3 +139,68 @@ pub fn create_timer(work: impl Fn() -> Option<Duration> + 'static) -> Timer {
 }
 
 pub type Timers = Vec<Weak<TimerState>>;
+
+/// A document's timers: those armed, the frame each fires in at most once, and whether the frame
+/// that runs them is still to ask for the next one due.
+#[derive(Default)]
+pub(crate) struct FrameTimers {
+    list: Rc<RefCell<Timers>>,
+    /// Counts the frames that ran timers, so a frame fires each timer at most once.
+    frame: Cell<u64>,
+    /// From the frame's timers until it asks for a frame for the next one due: a timer started
+    /// meanwhile needs no repaint of its own.
+    open: Cell<bool>,
+}
+
+impl FrameTimers {
+    /// The list `create_timer` arms its timers in.
+    pub(crate) fn list(&self) -> Rc<RefCell<Timers>> {
+        Rc::clone(&self.list)
+    }
+
+    /// Whether a timer just started in `armed` needs to ask for a repaint itself: unless it is
+    /// these timers' and the frame running them will still fire it or ask for it.
+    pub(crate) fn asks_for_repaint(&self, armed: &Rc<RefCell<Timers>>) -> bool {
+        !(self.open.get() && Rc::ptr_eq(armed, &self.list))
+    }
+
+    pub(crate) fn open_frame(&self) {
+        self.frame.set(self.frame.get() + 1);
+        self.open.set(true);
+    }
+
+    pub(crate) fn close_frame(&self) {
+        self.open.set(false);
+    }
+
+    /// Fires the timers due by `now` that have not fired in this frame, and says whether any
+    /// did.
+    pub(crate) fn fire_due(&self, now: Instant) -> bool {
+        let frame = self.frame.get();
+        let mut timers = self.list.borrow_mut();
+        timers.retain(|timer| {
+            timer
+                .upgrade()
+                .is_some_and(|timer| timer.due().is_some() || timer.unlist())
+        });
+        let due: Vec<_> = timers
+            .iter()
+            .filter_map(Weak::upgrade)
+            .filter(|timer| timer.due().is_some_and(|due| due <= now) && timer.fired_in() != frame)
+            .collect();
+        drop(timers);
+        for timer in &due {
+            timer.fire(now, frame);
+        }
+        !due.is_empty()
+    }
+
+    pub(crate) fn next_due(&self) -> Option<Instant> {
+        self.list
+            .borrow()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .filter_map(|timer| timer.due())
+            .min()
+    }
+}

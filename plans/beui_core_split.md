@@ -33,3 +33,4 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 
 1. Done: what a document asks of the platform (`Requests`) and its test ids (`NodeTestIds`) are
    their own structs, crate-private fields of `Document` behind its methods.
+2. Done: its timers are `FrameTimers` (`timer.rs`).
