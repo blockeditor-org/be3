@@ -1,7 +1,7 @@
 //! Rects of pixels on a target, as `[left, top, right, bottom]`, and what a copy of a move
 //! (`Moved`) takes and where it lands, which every presenter of a move works out alike.
 
-use crate::context::Moved;
+use crate::frame_output::Moved;
 use beui_types::{Rect, Vec2};
 
 /// `rect` in points as pixels at `factor`, each edge rounded, moved by `origin` pixels.

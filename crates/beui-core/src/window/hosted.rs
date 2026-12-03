@@ -9,7 +9,8 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use beui_reactive::{Get, Set};
 
 use crate::base::overlay::OverlayNode;
-use crate::context::{Context, Moved};
+use crate::context::Context;
+use crate::frame_output::Moved;
 use crate::damage::Taken;
 use crate::display::Display;
 use crate::document::Document;

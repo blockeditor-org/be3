@@ -10,7 +10,8 @@ use std::rc::Rc;
 use be_lib_stable_hash::HashMap;
 
 use crate::base::overlay::OverlayNode;
-use crate::context::{Context, EscapedOutput, WindowOutput};
+use crate::context::Context;
+use crate::frame_output::{EscapedOutput, WindowOutput};
 use crate::display::{Display, Group, Layer as Shown};
 use crate::document::Document;
 use crate::layer::LayerKind;

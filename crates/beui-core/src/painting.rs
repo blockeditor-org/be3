@@ -10,7 +10,7 @@ pub use beui_paint_format::{
     ScreenPaintings, TextureKey, Triangle, Turn, Vertex, preview_key, previewed,
 };
 
-use crate::context::{FrameOutput, WindowOutput};
+use crate::frame_output::{FrameOutput, WindowOutput};
 use crate::display::Flat;
 use crate::draw::Quad;
 use crate::font::GlyphImage;

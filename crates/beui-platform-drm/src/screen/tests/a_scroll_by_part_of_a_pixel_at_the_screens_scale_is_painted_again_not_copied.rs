@@ -1,5 +1,5 @@
 use super::*;
-use beui_core::context::Moved;
+use beui_core::frame_output::Moved;
 
 /// Rows 4 points tall, shaded apart, `offset` points down the screen.
 fn rows(context: &beui::native::Context, offset: f32) -> beui::native::WindowOutput {

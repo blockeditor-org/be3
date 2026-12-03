@@ -2,9 +2,8 @@ pub use crate::geometry::Region;
 pub use beui_core::accessibility;
 pub use beui_core::base::embed::{EmbedPlacement, EmbedSlot};
 pub use beui_core::clipboard::{PasteAnswer, PasteRequest};
-pub use beui_core::context::{
-    Context, EscapedOutput, FrameOutput, InputSimulation, Moved, RendererInfo, WindowOutput,
-};
+pub use beui_core::context::{Context, InputSimulation, RendererInfo};
+pub use beui_core::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
 pub use beui_core::current::{
     enter, last_pointer, try_with_document, with_document, with_reactive_scope,
 };

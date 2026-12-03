@@ -1,10 +1,10 @@
 use super::*;
 use be_sdk::driver::{Damage, Surface};
-use beui_core::context::Moved;
+use beui_core::frame_output::Moved;
 use beui_types::geometry::Region;
 use beui_types::{Color32, Rect, vec2};
 
-fn rows(offset: f32) -> beui_core::context::WindowOutput {
+fn rows(offset: f32) -> beui_core::frame_output::WindowOutput {
     let context = beui_host::native::context();
     let mut output = context
         .run(|context| {

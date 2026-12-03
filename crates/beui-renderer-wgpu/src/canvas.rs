@@ -1,6 +1,7 @@
 use std::error::Error;
 
-use beui_core::context::{RendererInfo, WindowOutput};
+use beui_core::context::RendererInfo;
+use beui_core::frame_output::WindowOutput;
 use beui_core::program::Setup;
 use beui_runner::renderer;
 use beui_types::Color32;

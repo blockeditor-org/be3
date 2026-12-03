@@ -10,7 +10,7 @@ use std::time::Duration;
 use be_lib_stable_hash::HashSet;
 use beui_types::{NodeId, Rect, Vec2, WindowId};
 
-use crate::context::Moved;
+use crate::frame_output::Moved;
 use crate::damage;
 use crate::display::{Display, Group, Layer, Part};
 use crate::filter::Filter;

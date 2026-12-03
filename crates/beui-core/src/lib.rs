@@ -26,6 +26,7 @@ pub mod filter;
 pub mod focus;
 pub mod focus_scope;
 pub mod font;
+pub mod frame_output;
 pub mod icons;
 pub mod input;
 pub mod interact;

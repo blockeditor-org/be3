@@ -4,7 +4,8 @@ use accesskit::TreeUpdate;
 
 use crate::renderer::Capture;
 use beui_core::clipboard::{Clip, PasteAnswer};
-use beui_core::context::{Context, FrameOutput, WindowOutput};
+use beui_core::context::Context;
+use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::file_picker::{FilePickAnswer, FilePickRequest};
 use beui_core::file_saver::{FileSaveAnswer, FileSaveRequest};
 use beui_core::program::{Program, Setup};

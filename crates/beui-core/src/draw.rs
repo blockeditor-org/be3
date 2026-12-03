@@ -1,4 +1,4 @@
-use crate::context::WindowOutput;
+use crate::frame_output::WindowOutput;
 use crate::drawing::Drawing;
 use crate::font::Glyph;
 use crate::painter::Shape;

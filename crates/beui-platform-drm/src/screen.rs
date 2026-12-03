@@ -1,5 +1,5 @@
 use beui::{Rect, Vec2, native::WindowOutput, vec2};
-use beui_core::context::Moved;
+use beui_core::frame_output::Moved;
 use beui_host::{native::Renderer, native::Repaint, native::Repainting};
 use smithay::utils::{Physical, Rectangle};
 

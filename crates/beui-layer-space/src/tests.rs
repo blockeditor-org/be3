@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
-use beui_core::context::{Context, FrameOutput};
+use beui_core::context::Context;
+use beui_core::frame_output::FrameOutput;
 use beui_runner::{Controller, Hand, HandPose, Incoming, LayerView, Units};
 use beui_types::Rect;
 use beui_types::{
@@ -498,7 +499,7 @@ fn painted_space() -> (Space, Instant, Context) {
 fn assert_scene(
     space: &mut Space,
     now: Instant,
-    windows: &[beui_core::context::WindowOutput],
+    windows: &[beui_core::frame_output::WindowOutput],
     name: &str,
 ) {
     let frame = space.scene(windows, &view(now));
@@ -606,7 +607,7 @@ impl InSpace {
         ::beui_reactive::flush();
     }
 
-    pub(crate) fn output(&self) -> &beui_core::context::FrameOutput {
+    pub(crate) fn output(&self) -> &beui_core::frame_output::FrameOutput {
         self.runner.output().expect("the runner has run a frame")
     }
 

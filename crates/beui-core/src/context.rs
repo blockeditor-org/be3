@@ -3,7 +3,7 @@ use std::cell::{Cell, Ref, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use accesskit::{ActionRequest, TreeUpdate};
+use accesskit::ActionRequest;
 
 use crate::accessibility::{self, Fragment};
 use crate::clipboard::{Clip, ClipboardRead, PasteRequest};
@@ -13,20 +13,21 @@ use crate::display::{Display, Group, Layer};
 use crate::file_picker::{FilePickId, FilePickRequest};
 use crate::file_saver::{FileSaveId, FileSaveRequest};
 use crate::filter::Filter;
+use crate::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
 use crate::font::{FontBackend, Fonts, Galley};
 use crate::input::InputState;
 use crate::paint::Recorded;
 use crate::painter::{Painter, PainterState, Scope, Shape};
 use crate::program::Waker;
-use crate::program::accessibility_dump::{AccessibilityDump, Rendered, TestIds};
+use crate::program::accessibility_dump::AccessibilityDump;
 use crate::screen_simulation::ScreenSimulation;
-use crate::window::{Appearance, WindowHosting, WindowState};
+use crate::window::{Appearance, WindowHosting};
 use beui_types::ClipItem;
 use beui_types::Event;
 use beui_types::NodeId;
 use beui_types::Vec2;
 use beui_types::geometry::Region;
-use beui_types::layer::{EscapedLayer, HostTransform, LayerSpace};
+use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{CursorIcon, ImeArea, KeyChord};
 use beui_types::{FileFilter, FilePick};
 use beui_types::{FileSave, SavedFile};
@@ -92,182 +93,6 @@ impl Inner {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct RendererInfo {
     pub rows: Vec<(&'static str, String)>,
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Moved {
-    pub from: Rect,
-    pub by: beui_types::Vec2,
-}
-
-impl Moved {
-    pub fn to(&self) -> Rect {
-        self.from.translate(self.by)
-    }
-
-    /// Whether this moves by whole pixels at `pixels_per_point`, which a copy needs: a copy by a
-    /// rounded offset lands off, more with every move.
-    pub fn whole_pixels(&self, pixels_per_point: f32) -> bool {
-        let whole = |value: f32| {
-            ((value * pixels_per_point).round() - value * pixels_per_point).abs() < 1e-3
-        };
-        whole(self.by.x) && whole(self.by.y)
-    }
-}
-
-#[derive(Clone)]
-pub struct WindowOutput {
-    pub id: WindowId,
-    pub size: Vec2,
-    pub layers: Rc<Vec<Layer>>,
-    pub window: WindowState,
-    pub changed: bool,
-    pub damage: Region,
-    pub moved: Option<Moved>,
-    pub pixels_per_point: f32,
-}
-
-impl WindowOutput {
-    pub fn shapes(&self) -> Vec<Shape> {
-        crate::display::flatten(&self.layers)
-    }
-
-    pub fn filters(&self) -> Vec<Filter> {
-        crate::display::filters(&self.layers)
-    }
-
-    pub fn damaged(&self) -> Option<Region> {
-        let damage = self.unmoved();
-        (!damage.is_empty()).then_some(damage)
-    }
-
-    pub fn moved(&self) -> Option<Moved> {
-        self.moved
-    }
-
-    pub fn unmoved(&self) -> Region {
-        match self.moved {
-            Some(moved) => self.damage.union(moved.to().into()),
-            None => self.damage,
-        }
-    }
-
-    pub fn damage(&self) -> Option<Rect> {
-        let bounds = self.unmoved().bounds();
-        bounds.is_positive().then_some(bounds)
-    }
-}
-
-#[derive(Clone)]
-pub struct EscapedOutput {
-    pub layer: EscapedLayer,
-    pub output: WindowOutput,
-}
-
-pub struct FrameOutput {
-    pub windows: Vec<WindowOutput>,
-    pub escaped: Vec<EscapedOutput>,
-    pub window_requests: Vec<WindowRequest>,
-    dump: Option<AccessibilityDump>,
-    pub fullscreen: Option<bool>,
-    pub close_requested: bool,
-    pub raise_requested: bool,
-    pub copied: Option<Clip>,
-    /// What the frame handed to the platform's share sheet.
-    pub shared: Option<Clip>,
-    pub paste: Option<PasteRequest>,
-    pub clipboard_reads: Vec<ClipboardRead>,
-    pub file_picks: Vec<FilePickRequest>,
-    pub file_saves: Vec<FileSaveRequest>,
-    pub repaint: bool,
-    pub repaint_after: Duration,
-    pub animating: bool,
-    accessibility: Vec<Fragment>,
-    /// While automated, every document's actions (`every_document_action`), then what the host
-    /// published this frame (`publish_actions`).
-    pub actions: Vec<ActionGroup>,
-    pub unran_actions: Vec<String>,
-    pub hits: Option<Vec<String>>,
-    pub comps: Option<Vec<String>>,
-    pub overflows: Vec<String>,
-    pub window_overflows: Vec<(WindowId, String)>,
-    pub typed: Vec<beui_types::Input>,
-    pixels_per_point: f32,
-}
-
-impl FrameOutput {
-    /// The plain text of what the frame copied.
-    pub fn copied_text(&self) -> Option<String> {
-        self.copied.as_ref().and_then(Clip::plain_text)
-    }
-
-    pub fn main(&self) -> &WindowOutput {
-        self.window(WindowId::MAIN)
-            .expect("a frame always holds the main window")
-    }
-
-    pub fn window(&self, id: WindowId) -> Option<&WindowOutput> {
-        self.windows.iter().find(|window| window.id == id)
-    }
-
-    pub fn pixels_per_point(&self) -> f32 {
-        self.pixels_per_point
-    }
-
-    /// The accessibility tree as `drive` reads it, empty unless the frame was automated.
-    pub fn tree(&self) -> Rc<Rendered> {
-        self.dump
-            .as_ref()
-            .map(AccessibilityDump::rendered)
-            .unwrap_or_default()
-    }
-
-    pub fn test_ids(&self) -> Rc<TestIds> {
-        Rc::clone(self.tree().test_ids())
-    }
-
-    pub fn test_id_rect(&self, test_id: &str) -> Option<Rect> {
-        self.test_ids().rect(test_id)
-    }
-
-    pub fn accessibility_tree(&self, title: &str, viewport: beui_types::Vec2) -> TreeUpdate {
-        accessibility::tree_update(
-            title,
-            viewport,
-            self.pixels_per_point,
-            self.accessibility.clone(),
-        )
-    }
-
-    pub fn escaped_accessibility_tree(
-        &self,
-        layer: u64,
-        viewport: beui_types::Vec2,
-        origin: beui_types::Pos2,
-        to_host: beui_types::HostTransform,
-    ) -> Option<TreeUpdate> {
-        accessibility::escaped_tree_update(
-            layer,
-            viewport,
-            (to_host.origin - origin, to_host.scale),
-            &self.accessibility,
-        )
-    }
-
-    pub fn window_accessibility_tree(
-        &self,
-        window: WindowId,
-        title: &str,
-        viewport: beui_types::Vec2,
-    ) -> TreeUpdate {
-        accessibility::window_tree_update(
-            window,
-            title,
-            viewport,
-            self.pixels_per_point,
-            &self.accessibility,
-        )
-    }
 }
 
 impl Context {

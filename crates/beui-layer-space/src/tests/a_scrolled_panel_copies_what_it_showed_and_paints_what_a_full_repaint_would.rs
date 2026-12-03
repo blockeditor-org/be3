@@ -1,6 +1,6 @@
 use super::*;
 use crate::render::Compositor;
-use beui_core::context::{Moved, WindowOutput};
+use beui_core::frame_output::{Moved, WindowOutput};
 use beui_types::Color32;
 use beui_types::geometry::Region;
 
