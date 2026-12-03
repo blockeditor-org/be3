@@ -437,9 +437,23 @@ node or a service is a compile error on both cores until both give it.
 `./scripts/verify` builds both on every run: the native one natively, the HTML
 one as wasm (for `beui-tests:web-test`) and on the host (each `html-test`).
 `Overlay` and `WindowLayer` share one, `OverlayProps`: their props, with the
-scrim their content's `Backdrop` sets. `Interactive`, the handles that hold a
-per-core value (`TextGeometry`, `Painter`, `Timer`) and the per-core hooks still
-reach their core module directly (plans/beui_core_contract.md lists them).
+scrim their content's `Backdrop` sets; `Interactive`'s is `InteractiveProps`,
+its props as the component takes them. A core that does not do a prop yet still
+binds it and drops it (`let _ = (..)`), naming it where it is ignored.
+
+Outside the trait, deliberately:
+
+- Handles that hold a per-core value in a private field: `TextGeometry`
+  (`measure.rs`), `Painter` and `TextBlock` (`painter.rs`), `Timer`
+  (`animation.rs`), `Escape` (`escape.rs`) and the data a `TextItem` keeps
+  (`text::ItemData`, `text_children.rs`). Putting them on the trait needs an
+  associated type each, for no check the shared field does not already give.
+- Hooks and helpers that are one function per core with no props: `reactive.rs`,
+  `actions.rs`, `drag.rs`, `window.rs`, `selection.rs`, `animation.rs`,
+  `colors.rs`, `file_picker.rs`, `file_saver.rs` and `component_ref.rs`
+  (`tree::set_component_state`), and the per-core helpers they reach in
+  `nodes`/`reactive`: `tree_local` and the preference hooks (`use_preferences`,
+  `use_preference_layers`, `use_preference_layer`).
 
 Document order is each core's: natively the retained tree, on HTML the page's
 elements. An overlay's elements sit in the page's top layer, so nodes in

@@ -1,3 +1,4 @@
+use crate::contract::{Active, Backend};
 use crate::reactive::Callback;
 use crate::reactive::Child;
 use crate::reactive::ImeCursor;
@@ -92,7 +93,7 @@ pub fn Interactive(
         );
         presses
     });
-    crate::core::interactive(
+    Active::interactive(InteractiveProps {
         focusable,
         tab_stop,
         yields_tab_stop,
@@ -133,5 +134,49 @@ pub fn Interactive(
         claims,
         on_press_outside,
         children,
-    )
+    })
+}
+
+/// What a core is handed to build an `Interactive`: its props, as the component takes them.
+pub(crate) struct InteractiveProps {
+    pub(crate) focusable: bool,
+    pub(crate) tab_stop: Prop<bool>,
+    pub(crate) yields_tab_stop: bool,
+    pub(crate) press_focus: Prop<bool>,
+    pub(crate) focused: Prop<bool>,
+    pub(crate) ime: Prop<bool>,
+    pub(crate) keyboard: Prop<SoftKeyboard>,
+    pub(crate) ime_cursor: Prop<Option<ImeCursor>>,
+    pub(crate) ime_text: Prop<Option<ImeText>>,
+    pub(crate) on_focus_change: Callback<bool>,
+    pub(crate) on_activate_change: Callback<bool>,
+    pub(crate) on_activate: Callback<()>,
+    pub(crate) on_step: Callback<f32>,
+    pub(crate) on_text: Callback<String>,
+    pub(crate) on_ime: Callback<ImeEvent>,
+    pub(crate) on_key: Callback<KeyPress, bool>,
+    pub(crate) on_motion: Callback<Vec2>,
+    pub(crate) cursor: Prop<Option<CursorIcon>>,
+    pub(crate) cursor_image: Prop<Option<CursorImage>>,
+    pub(crate) pointer_locked: Prop<bool>,
+    pub(crate) capture_presses: Prop<Area>,
+    pub(crate) presses: Prop<Presses>,
+    pub(crate) takes: Prop<FingerClaim>,
+    pub(crate) touch_target: Prop<bool>,
+    pub(crate) every_sample: Prop<bool>,
+    pub(crate) grabs_pointer: Prop<bool>,
+    pub(crate) takes_wheel: Prop<bool>,
+    pub(crate) on_hover_change: Callback<bool>,
+    pub(crate) on_hover_move: Callback<PointerPress>,
+    pub(crate) on_pointed_change: Callback<bool>,
+    pub(crate) on_pointer: Callback<PointerInput, bool>,
+    pub(crate) on_wheel: Callback<WheelInput, bool>,
+    pub(crate) hit_area: Prop<Area>,
+    pub(crate) on_forward: Callback<ForwardedInput>,
+    pub(crate) inhibits_shortcuts: Prop<bool>,
+    pub(crate) clipboard_keys: Prop<bool>,
+    pub(crate) forwards_wheel: Prop<bool>,
+    pub(crate) claims: Prop<Vec<Claim>>,
+    pub(crate) on_press_outside: Callback<Pos2>,
+    pub(crate) children: Option<Child>,
 }
