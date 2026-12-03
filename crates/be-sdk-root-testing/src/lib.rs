@@ -257,6 +257,10 @@ pub const NOTICE_GONE: &str = "notice-gone";
 /// this device and lists among the organization's sessions.
 pub const SESSION_SHOWN: &str = "session-shown";
 
+/// The page the root opens through its host, followed by the name, once the stack's instance
+/// names the block of the session it shows (`block-names`).
+pub const SESSION_NAMED: &str = "session-named:";
+
 /// The page the root opens through its host, followed by why, when the stack's instance refuses
 /// the host's writes to its settings, which the root relays (`be_sdk_root::stack::relay_settings`).
 pub const SETTINGS_REFUSED: &str = "settings-refused:";

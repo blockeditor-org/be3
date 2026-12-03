@@ -625,6 +625,14 @@ impl stack::Guest for Stack {
         self.0.notices.get(seen, Rc::clone(&self.0))
     }
 
+    fn block_names(&self, blocks: Vec<[u8; 16]>) -> LocalFuture<Vec<Option<String>>> {
+        let names = blocks
+            .into_iter()
+            .map(|block| crate::node(Uuid::from_bytes(block))?.metadata.name())
+            .collect();
+        Box::pin(async move { names })
+    }
+
     fn dismiss_notice(&self, id: u64) -> LocalFuture<()> {
         // With no core to dismiss an account's notice on the server, it goes here alone.
         if self.with_core(|core| core.dismiss_notice(id)).is_none() {

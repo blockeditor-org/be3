@@ -180,11 +180,11 @@ impl Root {
         named.sort_unstable();
         named.dedup();
         if !named.is_empty() {
-            let asked = host::block_names(named.clone());
+            let asked = be_sdk_root::stack::reach().block_names(named.clone());
             let names = Rc::clone(&names);
             let waker = self.waker.clone();
             be_wasm_ops::guest::spawn(async move {
-                // A host that stopped answering stops the root too.
+                // A stack that stopped answering names none.
                 if let Ok(answer) = asked.await {
                     *names.borrow_mut() = Some(
                         named
