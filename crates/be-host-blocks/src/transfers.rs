@@ -54,7 +54,10 @@ fn change_child(
 }
 
 /// What `container`'s type's manifest says of its children, none while it is not known yet.
-fn children_of(host: &impl TransferHost, container: Uuid) -> Option<be_sdk_manifest::ChildOperations> {
+fn children_of(
+    host: &impl TransferHost,
+    container: Uuid,
+) -> Option<be_sdk_manifest::ChildOperations> {
     Some(be_host_stack::discovery::block_type(host.block_type_of(container)?)?.children)
 }
 
@@ -305,9 +308,8 @@ impl Transfers {
             .transfers
             .iter()
             .filter_map(|transfer| match &transfer.stage {
-                TransferStage::DeletingSource(answer) | TransferStage::AddingDestination(answer) => {
-                    Some(answer.clone())
-                }
+                TransferStage::DeletingSource(answer)
+                | TransferStage::AddingDestination(answer) => Some(answer.clone()),
                 _ => None,
             });
         let reorders = self
@@ -317,7 +319,14 @@ impl Transfers {
         copies.chain(transfers).chain(reorders).collect()
     }
 
-    pub(crate) fn queue_placement(&mut self, host: &mut impl TransferHost, child: Uuid, block_type: Uuid, parent: Uuid, linked: bool) {
+    pub(crate) fn queue_placement(
+        &mut self,
+        host: &mut impl TransferHost,
+        child: Uuid,
+        block_type: Uuid,
+        parent: Uuid,
+        linked: bool,
+    ) {
         if refused_offline(parent) || refused_editing(parent, child, true) {
             return;
         }
@@ -427,7 +436,13 @@ impl Transfers {
         });
     }
 
-    pub(crate) fn queue_reorder(&mut self, host: &mut impl TransferHost, child: Uuid, parent: Uuid, after: Option<Uuid>) {
+    pub(crate) fn queue_reorder(
+        &mut self,
+        host: &mut impl TransferHost,
+        child: Uuid,
+        parent: Uuid,
+        after: Option<Uuid>,
+    ) {
         if child == parent || after == Some(child) || refused_offline(parent) {
             return;
         }
@@ -525,7 +540,8 @@ impl Transfers {
                 be_host_stack::set_parent(root, BlockParent::Block(destination))
             }
             true => refuse_transfer(destination, &name_of(root, "that block"), true),
-            false => self.queue_move(host, 
+            false => self.queue_move(
+                host,
                 root,
                 node.content_type,
                 SidebarDragSource::Orphaned,
@@ -535,7 +551,13 @@ impl Transfers {
         }
     }
 
-    pub(crate) fn queue_delete(&mut self, host: &mut impl TransferHost, child: Uuid, block_type: Uuid, source: SidebarDragSource) {
+    pub(crate) fn queue_delete(
+        &mut self,
+        host: &mut impl TransferHost,
+        child: Uuid,
+        block_type: Uuid,
+        source: SidebarDragSource,
+    ) {
         if let SidebarDragSource::Block(source) = source
             && (refused_offline(source) || refused_editing(source, child, false))
         {
@@ -643,7 +665,11 @@ impl Transfers {
                         TransferStage::AddDestination
                     }
                     Some(SidebarDragSource::Block(source)) => {
-                        let deleting = change_child(host, source, be_block_content::ChildChange::Delete(transfer.child));
+                        let deleting = change_child(
+                            host,
+                            source,
+                            be_block_content::ChildChange::Delete(transfer.child),
+                        );
                         let Some(answer) = deleting else {
                             self.transfers.push(transfer);
                             continue;
@@ -676,7 +702,11 @@ impl Transfers {
                 && let Some(destination) = transfer.destination
                 && !is_unfiled(destination)
             {
-                let adding = change_child(host, destination, be_block_content::ChildChange::Add(transfer.child));
+                let adding = change_child(
+                    host,
+                    destination,
+                    be_block_content::ChildChange::Add(transfer.child),
+                );
                 let Some(answer) = adding else {
                     self.transfers.push(transfer);
                     continue;
@@ -763,7 +793,12 @@ impl Transfers {
     /// container is checked: not that it holds `source`, nor that the account may view
     /// `source`, which its type and the stack's `duplicate` answer for. Acceptable while apps are
     /// trusted (guides/apps/host_services.md).
-    pub(crate) fn queue_copy(&mut self, host: &mut impl TransferHost, source: Uuid, container: Uuid) {
+    pub(crate) fn queue_copy(
+        &mut self,
+        host: &mut impl TransferHost,
+        source: Uuid,
+        container: Uuid,
+    ) {
         if refused_offline(container) {
             return;
         }
@@ -965,7 +1000,6 @@ enum CopyStage {
     },
 }
 
-
 /// What Restore knows of a deleted block: where it was, and what it was deleted from when its
 /// parent no longer says (`DELETED_FROM`).
 pub struct Restoring {
@@ -1114,12 +1148,12 @@ pub fn drag_source(location: be_sdk_api::BlockLocation) -> SidebarDragSource {
         be_sdk_api::BlockLocation::Root => SidebarDragSource::Root,
         be_sdk_api::BlockLocation::Detached => SidebarDragSource::Orphaned,
         be_sdk_api::BlockLocation::Unfiled => SidebarDragSource::Unfiled,
-        be_sdk_api::BlockLocation::Block(id) if is_unfiled(Uuid::from_bytes(id)) => SidebarDragSource::Unfiled,
+        be_sdk_api::BlockLocation::Block(id) if is_unfiled(Uuid::from_bytes(id)) => {
+            SidebarDragSource::Unfiled
+        }
         be_sdk_api::BlockLocation::Block(id) => SidebarDragSource::Block(Uuid::from_bytes(id)),
     }
 }
-
-
 
 /// Whether Restore may put a block back in `parent`: the account may edit it
 /// (`may_edit`, under any simulated access) and it is not deleted itself.

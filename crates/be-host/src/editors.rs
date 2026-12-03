@@ -52,7 +52,6 @@ pub fn editor_access_ceiling(id: Uuid) -> Access {
     }
 }
 
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Chrome {
     #[default]

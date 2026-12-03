@@ -11,7 +11,14 @@ fn a_queued_move_is_checked_again_when_it_runs() {
     let mut transfers = Transfers::default();
     let mut host = Typed::default();
 
-    transfers.queue_move(&mut host, note, Uuid::from_u128(0xa), SidebarDragSource::Root, folder, false);
+    transfers.queue_move(
+        &mut host,
+        note,
+        Uuid::from_u128(0xa),
+        SidebarDragSource::Root,
+        folder,
+        false,
+    );
     assert!(!transfers.is_empty());
     be_host_stack::simulate_access(folder, Some(Access::View));
     transfers.step(&mut host);

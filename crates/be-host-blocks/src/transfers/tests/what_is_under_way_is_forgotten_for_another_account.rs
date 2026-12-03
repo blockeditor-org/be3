@@ -15,13 +15,25 @@ fn what_is_under_way_is_forgotten_for_another_account() {
     );
 
     transfers.hold_for(first);
-    transfers.queue_placement(&mut host, Uuid::new_v4(), Uuid::from_u128(0xa), folder, false);
+    transfers.queue_placement(
+        &mut host,
+        Uuid::new_v4(),
+        Uuid::from_u128(0xa),
+        folder,
+        false,
+    );
     assert!(!transfers.hold_for(first), "the same account keeps it");
     assert!(!transfers.is_empty());
     assert!(transfers.hold_for(second), "another account forgets it");
     assert!(transfers.is_empty());
 
-    transfers.queue_placement(&mut host, Uuid::new_v4(), Uuid::from_u128(0xa), folder, false);
+    transfers.queue_placement(
+        &mut host,
+        Uuid::new_v4(),
+        Uuid::from_u128(0xa),
+        folder,
+        false,
+    );
     assert!(transfers.hold_for(None), "signing out forgets it");
     assert!(transfers.is_empty());
 }

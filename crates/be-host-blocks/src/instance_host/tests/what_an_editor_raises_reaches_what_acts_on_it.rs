@@ -183,7 +183,10 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             format!("keep hosting {block} true"),
             "ask to close (7, 3)".to_owned(),
             format!("transfer {} Restore", Uuid::from_u128(2)),
-            format!("transfer {block} Reorder {{ parent: {:?}, after: None }}", [3u8; 16]),
+            format!(
+                "transfer {block} Reorder {{ parent: {:?}, after: None }}",
+                [3u8; 16]
+            ),
             format!("redo {block}"),
         ],
         "undo where the account may not edit, and closing or keeping hosting another's block, do nothing"

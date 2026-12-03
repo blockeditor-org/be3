@@ -19,11 +19,25 @@ fn a_transfer_that_moves_a_block_the_account_may_not_edit_is_refused() {
     be_host_stack::simulate_access(viewed, Some(Access::View));
 
     let moved = "Viewed note can't be moved: you can't edit it.";
-    transfers.queue_move(&mut host, note, note_type, SidebarDragSource::Root, folder, false);
+    transfers.queue_move(
+        &mut host,
+        note,
+        note_type,
+        SidebarDragSource::Root,
+        folder,
+        false,
+    );
     assert!(refused(moved), "a move out of the root");
     be_host_base::notices::clear();
     // A reference out of the root still detaches the block.
-    transfers.queue_move(&mut host, note, note_type, SidebarDragSource::Root, folder, true);
+    transfers.queue_move(
+        &mut host,
+        note,
+        note_type,
+        SidebarDragSource::Root,
+        folder,
+        true,
+    );
     assert!(refused(moved), "a reference out of the root");
     be_host_base::notices::clear();
     transfers.queue_delete(&mut host, note, note_type, SidebarDragSource::Root);

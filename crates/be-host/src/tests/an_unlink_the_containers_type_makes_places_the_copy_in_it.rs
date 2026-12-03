@@ -32,13 +32,15 @@ fn an_unlink_the_containers_type_makes_places_the_copy_in_it() {
     core.block_types.insert(source, text);
     core.block_types.insert(notes, text);
 
-    core.transfer(|transfers, host| transfers.queue(
+    core.transfer(|transfers, host| {
+        transfers.queue(
             host,
             source,
             BlockCommand::Unlink {
                 container: notes.into_bytes(),
             },
-        ));
+        )
+    });
     core.transfer(|transfers, host| transfers.process_pending_copies(host));
     let copy = core
         .transfers

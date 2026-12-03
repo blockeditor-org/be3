@@ -16,7 +16,10 @@ fn a_block_placed_before_the_graph_lists_it_is_checked_once_it_does() {
     transfers.queue_placement(&mut host, made, Uuid::from_u128(0xa), folder, false);
     transfers.step(&mut host);
     assert!(!transfers.is_empty(), "the placement waits for the block");
-    assert!(be_host_base::notices::shown().is_empty(), "nothing is refused yet");
+    assert!(
+        be_host_base::notices::shown().is_empty(),
+        "nothing is refused yet"
+    );
 
     be_host_stack::simulate_access(made, Some(Access::View));
     be_host_stack::create(
