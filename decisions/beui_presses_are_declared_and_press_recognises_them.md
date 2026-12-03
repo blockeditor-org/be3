@@ -12,17 +12,29 @@ read only that prop for what used to follow from a press callback being set:
   else hears the press) and hands it the press's raw stream.
 - **Secondary routing**: a secondary press (and a finger held still, below) goes to the nodes
   under it that take secondary presses, innermost last.
-- **Middle clicks**: a node that takes middle presses owns a middle press under it and stops it
-  reaching what is outside it.
+- **Middle clicks**: the innermost node under a middle press that takes middle presses owns it,
+  and the press reaches nothing outside it.
 
 An owner hears its press through `on_pointer`, as a `PointerInput` whose `press` is set (the
 press as its owner sees it: where, the click count, the window, the pen), apart from what the
 node hears as a listener, whose `press` is none. Natively an owner hears the press go down, each
 move, the release (with `inside` saying whether it ended over the node in the window it began
 in) or a cancel when it loses the press. On the HTML core it hears the press go down, the
-browser's `click` as the release (so a click the browser makes for a screen reader is one
-too), `pointercancel`, `contextmenu` as a secondary press and `auxclick` as a
-middle one.
+browser's `click` as the release (so a click the browser makes for a screen reader, with no
+press before it, is one too, of one click), `pointercancel`, a mouse's `contextmenu` as a
+secondary press, a finger held still past `LONG_PRESS_DELAY` (timed on the frame clock) as one,
+and `auxclick` as a middle one.
+
+Every press an owner hears go down ends, on both cores, with a release or a cancel. On the HTML
+core a press released off the node, or over it with no click following before the next frame
+(a finger past the browser's tap slop, an inner node's click that stopped there, a hold), ends
+with a cancel.
+
+Nested owners differ by core. Natively every owner on the path up to the first node that
+captures the press hears it and clicks. On the HTML core a node that clicks stops the browser's
+`click` there (`stop_propagation`, as a `<button>` inside a clickable row would want), so only
+the innermost of nested `Press` nodes clicks and the others hear a cancel; capture a press
+(`capture_presses`) where natively only the inner one should click.
 
 `unstyled::Press` recognises from that stream, once, for both cores: the press (`on_press`),
 a tap or click (`on_click`, `on_click_at`: released inside, and for a finger not moved past
@@ -41,7 +53,8 @@ the HTML core a real `<button>` where `unstyled::Button` picks one), not a press
 - The hold timer natively: a finger held still past the long-press delay cancels the press for
   its owners (so nothing drags or clicks after it) or lifts a node that lifts on a hold; the
   core then routes it as a secondary press, which `Press` hears like a mouse's. The HTML core
-  still takes a finger's secondary press from the browser's `contextmenu`. Both become
+  times it for a node that takes secondary presses and keeps the browser's own `contextmenu`
+  off it. Both become
   `Press`'s own frame-clock timer over an `AfterHold` claim once the drag recogniser can be told
   the hold took the finger.
 - `on_long_press_drag`, `repeat_drag` and `on_drag`, and the carry of `drag`, which marks its
