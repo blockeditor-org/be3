@@ -1512,6 +1512,10 @@ pub mod stack {
         /// `instance`, which runs its app, as `open-editor` opens one with a view: the root runs
         /// it with no screens, forwarding and relaying its frames as an editor's.
         async fn open_headless(instance: u64, key: u64) -> Result<OpenedEditor, String>;
+        /// Tells the stack the headless editor `key` failed, for `why`: its app's open was
+        /// refused or it stopped. The stack stops wanting it (`headless`) and starts it again
+        /// only once its block stops being one this device hosts and becomes one again.
+        async fn headless_failed(key: u64, why: String);
         /// Hands the stack what the editor `editor`, opened in the root's
         /// `instance`, told the shell that the stack acts on (be-sdk-api's
         /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): for a dialog

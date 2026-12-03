@@ -425,9 +425,13 @@ signed logs no longer let it in, checked again on `KeysChanged`, `Roots`,
 of the block's access or a ban. A component that starts hears every member
 already admitted join. be-host looks again at which components should run only
 when a lease (`be_host_stack::lease_revision`), the instances running
-(`be_host_runtime::roles_revision`) or the graph changed, and does not start a
-failed one again until the block stops being one it should host. In
-be-sdk-beui, `Editor::on_member` and `Editor::tell_member`.
+(`be_host_blocks::serving::roles_revision`) or the graph changed, and does not start a
+failed one again until the block stops being one it should host. Under a root
+that reaches the block stack through its instance, the instance runs the same
+`Hosts` and asks the root to run each component as a headless editor
+(`be3:stack`'s `headless` and `open-headless`), listing the blocks kept in
+`core-view.hosting`. In be-sdk-beui, `Editor::on_member` and
+`Editor::tell_member`.
 
 An editor hears whether this device hosts its block as `editor-event.hosting`
 (`hosting-here`: `no`, `yes`, `kept`), told by `Hosts` through

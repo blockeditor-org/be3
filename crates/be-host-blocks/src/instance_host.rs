@@ -248,6 +248,8 @@ struct HeadlessEditor {
     block: EditorBlock,
     /// The root's instance it was opened in.
     opened_in: Option<u64>,
+    /// Whether the root said its app failed (`failed`).
+    failed: bool,
 }
 
 impl Headless {
@@ -285,21 +287,37 @@ impl Headless {
         if headless.opened_in.is_some() {
             return Err("the headless editor is open already".to_owned());
         }
-        let frames = served
+        let forwarded = served
             .entry(instance)
-            .or_insert_with(|| make(&headless.app))
-            .open(
-                EditorInstanceId(key),
-                InstanceRole::Host(headless.host, headless.block),
-                client,
-                catalog,
-            );
+            .or_insert_with(|| make(&headless.app));
+        // An instance runs one app: another app's editors run in another instance.
+        if forwarded.app_id() != headless.app.identity.id {
+            return Err(format!(
+                "the root's instance runs {}, not {}",
+                forwarded.app_id(),
+                headless.app.identity.id
+            ));
+        }
+        let frames = forwarded.open(
+            EditorInstanceId(key),
+            InstanceRole::Host(headless.host, headless.block),
+            client,
+            catalog,
+        );
         headless.opened_in = Some(instance);
         Ok(be_wasm_stack_api::OpenedEditor {
             editor: key,
             frames,
             name: headless.app.identity.name.clone(),
         })
+    }
+
+    /// Takes in that the root's app for the headless editor `key` failed: one not opened yet
+    /// fails to open (`Opening::Failed`), and one that ran ends as its instance is let go of.
+    pub fn failed(&mut self, key: u64) {
+        if let Some(headless) = self.0.get_mut(&key) {
+            headless.failed = true;
+        }
     }
 
     /// Lets go of what was opened in the root's `instance`, which is gone: its components
@@ -376,10 +394,12 @@ impl HostRunner for Runner<'_> {
                 host,
                 block,
                 opened_in: None,
+                failed: false,
             });
-        match headless.opened_in {
-            Some(_) => Opening::Ready,
-            None => Opening::Starting,
+        match (headless.failed, headless.opened_in) {
+            (true, _) => Opening::Failed,
+            (false, Some(_)) => Opening::Ready,
+            (false, None) => Opening::Starting,
         }
     }
 

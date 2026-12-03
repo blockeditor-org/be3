@@ -685,7 +685,6 @@ impl Reach {
         }
     }
 
-    /// What the stack sent the apps the root spawned since the last call, once it sent some.
     /// The editors the stack wants run with no view, once they differ from the generation
     /// `seen`: none through the host, which runs its host components itself until the root
     /// always reaches the instance (plans/host_as_platform_adapter.md, 5g6).
@@ -710,6 +709,18 @@ impl Reach {
         }
     }
 
+    /// Tells the stack the headless editor `key` failed, for `why`.
+    pub fn headless_failed(&self, key: u64, why: String) -> Answer<()> {
+        match self {
+            // 5g6: remove
+            Self::Host => Box::pin(async { Ok(()) }),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::headless_failed(connection, key, why))
+            }
+        }
+    }
+
+    /// What the stack sent the apps the root spawned since the last call, once it sent some.
     pub fn forwarded(&self) -> Answer<Vec<RelayedFrames>> {
         match self {
             Self::Host => hosted(host::forwarded()),

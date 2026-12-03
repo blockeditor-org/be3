@@ -381,6 +381,11 @@ impl be_host_stack::instance::Editors for StackEditors {
             })
     }
 
+    fn headless_failed(&mut self, key: u64, why: String) {
+        eprintln!("be-host-stack: the host component {key} failed: {why}");
+        self.headless.failed(key);
+    }
+
     fn kept_hosting(&self) -> Vec<be_wasm_stack_api::HostedBlock> {
         let mut kept: Vec<be_wasm_stack_api::HostedBlock> = self
             .hosts

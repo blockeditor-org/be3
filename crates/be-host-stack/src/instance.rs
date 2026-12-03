@@ -73,6 +73,8 @@ pub trait Editors {
         key: u64,
         client: Uuid,
     ) -> Result<OpenedEditor, String>;
+    /// Takes in that the headless editor `key` failed, for `why` (`headless-failed`).
+    fn headless_failed(&mut self, key: u64, why: String);
     /// The blocks this device keeps hosting with no editor open (`core-view.hosting`).
     fn kept_hosting(&self) -> Vec<HostedBlock>;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
@@ -648,6 +650,11 @@ impl stack::Guest for Stack {
                 self.with_core(|core| core.ask(command));
             }
         }
+        Box::pin(async {})
+    }
+
+    fn headless_failed(&self, key: u64, why: String) -> LocalFuture<()> {
+        self.0.editors.borrow_mut().headless_failed(key, why);
         Box::pin(async {})
     }
 

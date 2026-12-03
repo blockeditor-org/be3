@@ -66,6 +66,11 @@ impl<H: ServingHost + Default> Forwarded<H> {
         }
     }
 
+    /// The id of the app it serves, as its manifest gives it.
+    pub fn app_id(&self) -> &str {
+        &self.serving.app_id
+    }
+
     /// Opens an editor of `role` as `instance`, for the account's device `client_id`, telling
     /// it the app's block types: the frames that open it, for the root to send the app.
     pub fn open(
