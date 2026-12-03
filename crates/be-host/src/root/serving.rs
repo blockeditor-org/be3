@@ -566,15 +566,15 @@ pub(super) fn reveal_opened(editors: &mut Editors) {
             .filter(|(_, opened)| opened.block == Some(block))
             .map(|(key, _)| *key)
             .collect();
-        let mut delivery = crate::reveals::Delivery::NoEditor;
+        let mut delivery = be_host_blocks::reveals::Delivery::NoEditor;
         for (instance, editor) in showing {
             let Some(forwarded) = editors.served.get_mut(&instance) else {
                 continue;
             };
             if forwarded.reveal(EditorInstanceId(editor), at.clone()) {
-                return crate::reveals::Delivery::Told;
+                return be_host_blocks::reveals::Delivery::Told;
             }
-            delivery = crate::reveals::Delivery::Opening;
+            delivery = be_host_blocks::reveals::Delivery::Opening;
         }
         delivery
     });
@@ -646,8 +646,8 @@ pub(super) fn openable(block: crate::compositor::OpenableBlock) -> be_wasm_root_
     }
 }
 
-/// The editor that handles a show request from `from` (be-host's `shell_route::handler`): the
-/// nearest of it and the editors placing it, up to the `shell`, whose manifest accepts show
+/// The editor that handles a show request from `from` (be-host-blocks' `placing::handler`):
+/// the nearest of it and the editors placing it, up to the `shell`, whose manifest accepts show
 /// requests, else the shell.
 pub(super) fn handler(
     from: Option<(u64, u64)>,
@@ -662,19 +662,9 @@ pub(super) fn handler(
                 .is_some_and(|editor| editor.accepts(be_sdk_manifest::ShellRequest::ShowBlock))
         })
     };
-    let mut visited = Vec::new();
-    let mut current = from;
-    while let Some(key) = current {
-        if Some(key) == shell || visited.contains(&key) {
-            break;
-        }
-        if accepts(&key) {
-            return Some(key);
-        }
-        visited.push(key);
-        current = editors.placers.get(&key).copied();
-    }
-    shell
+    be_host_blocks::placing::handler(from, shell, accepts, |key| {
+        editors.placers.get(key).copied()
+    })
 }
 
 /// Whether an ask naming `shown` waits for the stack to list its block (`unlisted_yet`): a
@@ -879,7 +869,7 @@ pub(super) struct Editors {
     pub(super) artifact_applies: Vec<(Uuid, Vec<u8>)>,
     /// Places blocks were opened at (a search hit's), held until an editor showing the block
     /// is open.
-    pub(super) reveals: crate::reveals::Reveals,
+    pub(super) reveals: be_host_blocks::reveals::Reveals,
     /// The pictures of previews offered to the apps placing them (`shown-child.picture`, and
     /// kept thumbnails, `host.thumbnail`), by the placer's instance and the image.
     pub(super) pictures: HashMap<(u64, u64), Offered>,

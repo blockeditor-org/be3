@@ -16,8 +16,10 @@ pub mod cuts;
 pub mod forwarded;
 pub mod heads;
 pub mod members;
+pub mod placing;
 pub mod published;
 pub mod quick_open;
+pub mod reveals;
 pub mod serving;
 #[cfg(be_guest)]
 pub mod stack_editors;

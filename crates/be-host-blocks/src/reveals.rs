@@ -15,7 +15,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 
 /// What became of a place handed to its block's editor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Delivery {
+pub enum Delivery {
     /// The editor took the place.
     Told,
     /// The block has an editor, still opening: the place waits for it.
@@ -25,13 +25,13 @@ pub(crate) enum Delivery {
 }
 
 #[derive(Default)]
-pub(crate) struct Reveals {
+pub struct Reveals {
     waiting: HashMap<Uuid, (SearchLocation, Duration)>,
 }
 
 impl Reveals {
     /// An open of `block`, at `at` or at no place: the latest open of a block decides.
-    pub(crate) fn opened(&mut self, block: Uuid, at: Option<SearchLocation>, now: Duration) {
+    pub fn opened(&mut self, block: Uuid, at: Option<SearchLocation>, now: Duration) {
         match at {
             Some(at) => self.waiting.insert(block, (at, now + PATIENCE)),
             None => self.waiting.remove(&block),
@@ -39,14 +39,14 @@ impl Reveals {
     }
 
     /// The block's editor closed: whatever waited for it goes.
-    pub(crate) fn closed(&mut self, block: Uuid) {
+    pub fn closed(&mut self, block: Uuid) {
         self.waiting.remove(&block);
     }
 
     /// Hands each waiting place to `reveal`. A place its editor took goes; one whose editor is
     /// still opening waits on, its clock restarted; one with no editor goes once `PATIENCE` has
     /// passed without one.
-    pub(crate) fn deliver(
+    pub fn deliver(
         &mut self,
         now: Duration,
         mut reveal: impl FnMut(Uuid, &SearchLocation) -> Delivery,
@@ -62,7 +62,7 @@ impl Reveals {
             });
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.waiting.is_empty()
     }
 }

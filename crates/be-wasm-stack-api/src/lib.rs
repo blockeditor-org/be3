@@ -1243,6 +1243,7 @@ pub mod stack {
     use super::types::HeldLayers;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
+    use super::types::OpenedIn;
     use super::types::PushEndpoint;
     use super::types::RelayedFrames;
     use super::types::SavingState;
@@ -1370,6 +1371,10 @@ pub mod stack {
         /// those open in an editor first, then the search index's hits in content, once the
         /// index answered; every block it holds, by name, for no text.
         async fn find_blocks(text: String) -> Vec<OpenableBlock>;
+        /// Opens `block` as the editor `opener` names asked to (its `open-block` action), or as
+        /// the session's editor would for none: the nearest editor placing it that shows blocks
+        /// shows it, as the stack routes an editor's own.
+        async fn open_block(opener: Option<OpenedIn>, block: OpenableBlock);
         /// Holds the blocks of each layer of `kind`, which the host names until the stack keeps
         /// the sessions and profiles that name them (plans/host_as_platform_adapter.md, 5g): read
         /// as they change, and the writes on their way to a layer whose block changed let go of.

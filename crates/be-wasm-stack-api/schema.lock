@@ -517,6 +517,10 @@ struct StackMakeSecretArgs
 struct StackNoticesArgs
   1 seen
 
+struct StackOpenBlockArgs
+  1 opener
+  2 block
+
 struct StackOpenEditorArgs
   1 instance
   2 shown
@@ -635,3 +639,4 @@ interface stack
   29 block_names
   30 block_types
   31 find_blocks
+  32 open_block

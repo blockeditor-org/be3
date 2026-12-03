@@ -3650,8 +3650,14 @@ Each step lands on its own.
            editors of the programs the host lists, which the root adds to it before telling
            its apps. `host.block-types` carries be-host's own stack's catalog, without the
            program editors, for `Reach::Host` until 5g6 removes it.
-         - `find-blocks` and `open-block`: quick open's search moves to be-host-blocks, and an
-           opened block goes to the instance's opened editors.
+         - Built: `find-blocks` and `open-block`. Quick open's search is be-host-blocks'
+           (`quick_open`), which be-host's palette and the instance's `StackEditors` share;
+           the instance asks the search index each step until it answers (`Ask::Find`).
+           `open-block` routes as be-host does (be-host-blocks' `placing::handler`, from the
+           editors the root names in `show-children` and those whose manifests accept show
+           requests, else the editor showing the session's block) and tells the place opened
+           at once its editor opens (`reveals`, moved from be-host). be-root's palette reaches
+           both through `Reach`.
          - The thumbnails (`thumbnail`, `keep-thumbnail`, `forget-thumbnail`).
        - 5g4d. What editors raise (`open-block`, shell dialogs, artifact watches), which the
          instance's `Forwarded` hears, as `be3:stack` watches in place of the host's.

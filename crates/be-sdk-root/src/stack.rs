@@ -482,6 +482,21 @@ impl Reach {
         }
     }
 
+    /// Opens `block` as the editor `opener` names asked to, or as the session's editor would for
+    /// none.
+    pub fn open_block(
+        &self,
+        opener: Option<be_wasm_stack_api::OpenedIn>,
+        block: be_wasm_stack_api::OpenableBlock,
+    ) -> Answer<()> {
+        match self {
+            Self::Host => hosted(host::open_block(opener, block)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::open_block(connection, opener, block))
+            }
+        }
+    }
+
     /// The names of `blocks`, in their order, as the stack's graph holds them.
     pub fn block_names(
         &self,
