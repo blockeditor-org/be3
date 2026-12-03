@@ -573,7 +573,7 @@ impl Root {
 
     /// The instance the root named its session's editor's since the last call
     /// (`host.set-shell`), as natively.
-    pub fn take_shell(&self) -> Option<Option<(u64, String)>> {
+    pub fn take_shell(&self) -> Option<Option<u64>> {
         self.shared.core.borrow_mut().take_shell()
     }
 

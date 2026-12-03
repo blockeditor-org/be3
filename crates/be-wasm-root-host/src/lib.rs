@@ -989,10 +989,9 @@ impl<G: Inline> Core<G> {
     }
 
     /// The instance the root named its session's editor's since the last call
-    /// (`host.set-shell`), with the app it runs, if it named one.
-    fn take_shell(&mut self) -> Option<Option<(u64, String)>> {
-        let named = self.shell.take()?;
-        Some(named.and_then(|instance| Some((instance, self.app_of(instance)?))))
+    /// (`host.set-shell`): none named, `Some(None)`; nothing named since, `None`.
+    fn take_shell(&mut self) -> Option<Option<u64>> {
+        self.shell.take()
     }
 
     /// The file dialogs the root asked for since the last call, oldest first.

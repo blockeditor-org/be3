@@ -338,9 +338,8 @@ impl Root {
     }
 
     /// The instance the root named its session's editor's since the last call
-    /// (`host.set-shell`), with the staged app it runs: none named, or one the host runs no app
-    /// in, is `Some(None)`; nothing named since, `None`.
-    pub fn take_shell(&mut self) -> Option<Option<(u64, String)>> {
+    /// (`host.set-shell`): none named, `Some(None)`; nothing named since, `None`.
+    pub fn take_shell(&mut self) -> Option<Option<u64>> {
         self.core.take_shell()
     }
 

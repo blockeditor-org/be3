@@ -67,7 +67,9 @@ input, handed to an app by whoever embeds one of its editors.
   only per instance at spawn. That would also fix the shell flag being per instance: the shell's
   grants would be its editor's alone.
   It would also restore refusing a revision preview's editor the published calls, which a grant
-  per instance gives every editor of a granted instance.
+  per instance gives every editor of a granted instance, and keep the shell's watches and calls
+  to the session's own editor, where the shell's instance now gives them to every editor it
+  serves (the dialogs the session's editor runs in its app, any editor the host opens there).
 - A headless editor (an artifact's exporter, a hosted block's component) would be an editor
   without the surface grant.
 - A parent editor embedding a child block's editor would hand it a narrowed surface grant: its
