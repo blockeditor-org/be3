@@ -289,20 +289,30 @@ pub(crate) fn start(
     .start(dir, Some(log))
 }
 
-pub(crate) fn wait_for_exit(mut child: Child, timeout: Duration) -> Result<(), String> {
+pub(crate) fn wait_for_exit(child: Child, timeout: Duration) -> Result<(), String> {
+    match wait_for_end(child, timeout)? {
+        status if status.success() => Ok(()),
+        status => Err(format!("the app exited with {status}")),
+    }
+}
+
+/// Waits for `child` to exit, however it exits, killing it once `timeout` passes.
+pub(crate) fn wait_for_end(
+    mut child: Child,
+    timeout: Duration,
+) -> Result<std::process::ExitStatus, String> {
     let pid = child.id();
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(child.wait());
     });
     match receiver.recv_timeout(timeout) {
-        Ok(Ok(status)) if status.success() => Ok(()),
-        Ok(Ok(status)) => Err(format!("the app exited with {status}")),
+        Ok(Ok(status)) => Ok(status),
         Ok(Err(error)) => Err(format!("could not wait for the app: {error}")),
         Err(_) => {
             kill_group(pid);
             Err(format!(
-                "the app did not exit within {} seconds of closing",
+                "the app did not exit within {} seconds",
                 timeout.as_secs()
             ))
         }

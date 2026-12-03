@@ -16,6 +16,21 @@ fn surfaces(host: &mut HostTest) -> Vec<f32> {
         .collect()
 }
 
+/// Waits for the tree to show two text surfaces side by side, a frame's worth of the stopped
+/// clock at a time (the drop or the restored dock lays them out over a few frames), and says
+/// where they are.
+fn side_by_side(host: &mut HostTest, what: &str) -> Vec<f32> {
+    host.run(&["settle"]);
+    for _ in 0..120 {
+        let shown = surfaces(host);
+        if shown.len() == 2 && (shown[0] - shown[1]).abs() > 100.0 {
+            return shown;
+        }
+        host.pause(16);
+    }
+    panic!("{what}: {:?}", surfaces(host));
+}
+
 /// Two texts open side by side, as the person left them, come back so after a restart, and the
 /// window's accessibility tree takes each once. be-host draws its root more than once a frame
 /// (its passes), and published the root's tree each time, so the window listed the root's
@@ -38,23 +53,14 @@ fn two_texts_side_by_side_describe_themselves_after_a_restart() {
         shown.1 + shown.3 * 0.5
     );
     host.run(&["drag", "Tab \"Text\"", &edge]);
-    host.run(&["settle"]);
-    host.pause(1000);
-    let beside = surfaces(&mut host);
-    assert!(
-        beside.len() == 2 && (beside[0] - beside[1]).abs() > 100.0,
-        "the texts are side by side: {beside:?}"
-    );
+    side_by_side(&mut host, "the texts are side by side");
 
     host.restart();
     host.wait("Tab \"Second\"");
     host.gone("#editor.loading");
-    host.run(&["settle"]);
-    host.pause(1000);
-    let restored = surfaces(&mut host);
-    assert!(
-        restored.len() == 2 && (restored[0] - restored[1]).abs() > 100.0,
-        "both texts come back side by side, each described once: {restored:?}"
+    side_by_side(
+        &mut host,
+        "both texts come back side by side, each described once",
     );
     host.close();
 }

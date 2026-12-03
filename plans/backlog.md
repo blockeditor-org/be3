@@ -362,3 +362,43 @@ large change, and a concurrent edit that deletes anything in between refuses the
 Done: one splice per region that differs
 (the regions a diff of the two gives), with a test that two changes far apart leave the text
 between them untouched.
+
+||||||| parent of 8b4fc46a8c (fix: an app's accessibility tree that is not a tree stops that app, not its host)
+
+## 51. A view's accessibility tree that is not a tree on its own
+
+An app describes each of its views as a tree of its own (`Frame::description`), cut out of one
+beui document's tree by `window_tree_update` (a window: every view of an app is one) and
+`escaped_tree_update` (a layer that escaped its window, which an anchored view shows), both in
+beui-core's accessibility.rs. Each keeps the nodes of the update that are in its window or layer
+(`Fragment::windows`, `Fragment::escaped`) under a window node whose children are the tree's
+roots (`Fragment::window_roots`, `Fragment::escaped_roots`), and `window_tree_update` takes the
+escaped roots out of the children it keeps. That holds only while the root of every window and
+escaped layer is itself a node of the accessibility tree. When one is not described (an
+overlay or window node with nothing to say, whose children are gathered into its parent's;
+`escaped_access` finds no `entries` for it), its described descendants hang off a node of
+another view's tree: that view's tree lists a child it never defines, and the layer's tree
+defines nodes no one lists and names a root it does not hold. Seen: the canvas's Block menu
+(`a_press_on_the_files_add_button_closes_a_canvas_menu_and_opens_theirs`), where the canvas's
+view listed the menu's first node under its window node and the menu's view held it unlisted;
+the Workspace, Files, Presentation and Desktop apps do the same with their menus and popups.
+A raw AccessKit consumer panics on both (`pending_children`, `pending_nodes`).
+
+The graft repairs both for now (be-sdk-app-host's `Graft::update` leaves out a child never
+defined and a node neither in the tree nor anyone's child), and guides/apps/editor.md says so.
+
+What each view should root: the nodes of its window or layer whose accessibility parent is in
+another window or layer, or none, whether or not the window or layer node is described, listed
+by the view's window node every frame (the window node is sent whole each frame, the rest as
+changes). So beui's tree keeps, across frames, which described nodes root each window and layer
+(`AccessibilityTree::parents` knows each node's parent; a node's window and layer are
+`window_of` and `escape_holding`), and each view's tree leaves out of its nodes' children any
+node another view's tree holds. Two smaller faults go with it: a view that gets its window
+after the frame that described the whole tree (be-sdk-beui-platform matches windows after the
+runner's frame) first describes it as changes only, so its first tree lacks every node that did
+not change that frame; such a view should describe nothing until a frame that starts from the
+whole tree, and likewise an anchored view whose layer is new to it.
+
+Done: `Graft::update` refuses a child never defined and a node neither in the tree nor anyone's
+child as it refuses the rest (`InvalidTree`), the repair and its words in editor.md go, and every
+host test passes with the graft that strict (97 of them fail under it today).

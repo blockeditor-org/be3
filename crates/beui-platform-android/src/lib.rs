@@ -311,7 +311,16 @@ impl PlatformServices for AndroidPlatform {
 
     fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
         if let Some(accessibility) = &mut self.accessibility {
-            accessibility.update_if_active(tree);
+            accessibility.update_if_active(|| {
+                let update = tree();
+                // accesskit panics on a duplicate child without saying whose: name both parents.
+                debug_assert!(
+                    beui_core::accessibility::duplicate_child(&update).is_none(),
+                    "the tree update lists a child twice (child, first parent, second parent): {:?}",
+                    beui_core::accessibility::duplicate_child(&update)
+                );
+                update
+            });
         }
     }
 }

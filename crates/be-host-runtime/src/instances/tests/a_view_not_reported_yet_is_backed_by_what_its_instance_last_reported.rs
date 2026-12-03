@@ -10,7 +10,8 @@ fn report(instances: &mut Instances, view: ViewId, backdrop: Option<Color>) {
     instances.set_frame_reports(vec![be_sdk_api::FrameReport {
         backdrop,
         ..frame_report(screen)
-    }]);
+    }])
+        .expect("the reports describe trees");
 }
 
 /// A dock tab's body is a view of its own, mounted again each time the tab is shown: until its

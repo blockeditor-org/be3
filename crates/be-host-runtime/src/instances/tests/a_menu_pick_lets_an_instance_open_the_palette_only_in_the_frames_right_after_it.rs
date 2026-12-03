@@ -55,7 +55,8 @@ fn a_menu_pick_lets_an_instance_open_the_palette_only_in_the_frames_right_after_
         laid_view: None,
         backdrop: None,
     };
-    instances.set_frame_reports(vec![report]);
+    instances.set_frame_reports(vec![report])
+        .expect("the reports describe trees");
     let block_types = Arc::new(crate::AppCatalog::default());
     let role = InstanceRole::Editor(
         Uuid::nil(),
@@ -89,7 +90,8 @@ fn a_menu_pick_lets_an_instance_open_the_palette_only_in_the_frames_right_after_
 
     instances.note_menu_pick(INSTANCE);
     for _ in 0..3 {
-        instances.set_frame_reports(Vec::new());
+        instances.set_frame_reports(Vec::new())
+        .expect("the reports describe trees");
     }
     assert!(
         !instances.may_open_palette(INSTANCE),

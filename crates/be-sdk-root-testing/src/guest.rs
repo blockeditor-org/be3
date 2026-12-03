@@ -36,7 +36,7 @@ use crate::{
     APP, APP_ENTRY, CLOSES, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE,
     LATE_LAYER, LATER, LATER_TEXT, LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, OPENS_DIALOG,
     OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE,
-    SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE, STACK_ACCOUNT, STACK_APP,
+    DESCRIBES_AN_INVALID_TREE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE, STACK_ACCOUNT, STACK_APP,
     STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER,
     STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER,
     TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE,
@@ -86,6 +86,9 @@ struct Root {
     shown_statistics: Rc<Cell<Option<Signal<HostStatistics>>>>,
     /// Counts the panel's openings, so a watch begun for an earlier one stops.
     statistics_opened: Rc<Cell<u64>>,
+    /// Whether `DESCRIBES_AN_INVALID_TREE` asked its next frame to describe a tree that is not
+    /// one.
+    invalid_tree: Rc<Cell<bool>>,
     /// The session's screen lock as the host said last, until a frame shows it.
     lock_state: Rc<RefCell<Option<LockState>>>,
     /// Its lock screen, while the session is locked.
@@ -145,6 +148,7 @@ impl Root {
             statistics: Rc::default(),
             shown_statistics: Rc::default(),
             statistics_opened: Rc::default(),
+            invalid_tree: Rc::default(),
             lock_state: Rc::default(),
             lock: Rc::default(),
             stack: Rc::default(),
@@ -382,6 +386,10 @@ impl Root {
                         }
                         None
                     }
+                    Some(key) if key == DESCRIBES_AN_INVALID_TREE => {
+                        self.invalid_tree.set(true);
+                        None
+                    }
                     Some(key) if key == STARTS_STACK => {
                         self.start_stack();
                         None
@@ -574,6 +582,20 @@ impl Root {
 /// session, F6, which starts the block stack, and Escape while
 /// the dialog is open but the focus is outside it. With the focus in the dialog, Escape is its
 /// document's, which closes it once nothing in it (a popup) took the key first.
+/// A window whose node lists its one child twice, encoded as `frame-done.accessibility` is.
+fn invalid_tree() -> Vec<u8> {
+    use be_sdk_api::accesskit::{Node, NodeId, Role, Tree, TreeId, TreeUpdate};
+    let mut window = Node::new(Role::Window);
+    window.set_children(vec![NodeId(2), NodeId(2)]);
+    let tree = TreeUpdate {
+        nodes: vec![(NodeId(1), window), (NodeId(2), Node::new(Role::Button))],
+        tree: Some(Tree::new(NodeId(1))),
+        tree_id: TreeId::ROOT,
+        focus: NodeId(1),
+    };
+    be_wasm_ops::encode(&tree)
+}
+
 fn chords(escape: bool) -> Vec<KeyChord> {
     let mut chords = vec![
         KeyChord::new(OPENS_DIALOG, Modifiers::NONE),
@@ -581,6 +603,7 @@ fn chords(escape: bool) -> Vec<KeyChord> {
         KeyChord::new(LOCKS_SESSION, Modifiers::NONE),
         KeyChord::new(UNLOCKS_TWICE, Modifiers::NONE),
         KeyChord::new(STARTS_STACK, Modifiers::NONE),
+        KeyChord::new(DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
     ];
     if escape {
         chords.push(KeyChord::new(Key::Escape, Modifiers::NONE));
@@ -1064,7 +1087,7 @@ impl frames::exports::Guest for Root {
                 cursor: requests.cursor.name().to_owned(),
                 pointer_locked: requests.pointer_locked,
                 fullscreen: false,
-                accessibility: None,
+                accessibility: root.invalid_tree.take().then(invalid_tree),
                 host_input,
             }
         })

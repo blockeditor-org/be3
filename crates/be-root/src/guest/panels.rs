@@ -6,7 +6,7 @@
 
 use be_lib_layers::Layer;
 use be_sdk_api::{ChildId, EditorInstanceId, HostPanel, ViewId};
-use be_sdk_root::{Embedded, PanelPlace, PanelReport};
+use be_sdk_root::{PanelPlace, PanelReport};
 use beui::Vec2;
 
 use super::*;
@@ -330,19 +330,22 @@ impl Root {
             return;
         }
         let session_app = self.session_app();
-        let apps: Vec<Embedded> = self.embedding.borrow().apps().to_vec();
+        // Those it let go of once they stopped too, which the children showing them may have
+        // closed before this heard them stop.
+        let mut stopped: Vec<be_sdk_root::StoppedApp> = self
+            .embedding
+            .borrow()
+            .apps()
+            .iter()
+            .filter_map(be_sdk_root::StoppedApp::of)
+            .collect();
+        stopped.extend(self.embedding.borrow_mut().take_stopped());
         self.stops_told
             .borrow_mut()
-            .retain(|told| apps.iter().any(|app| app.instance() == *told));
-        for app in &apps {
-            let Some(why) = app.failure() else {
-                continue;
-            };
-            let instance = app.instance();
-            if !app.started()
-                || Some(instance) == session_app
-                || self.stops_told.borrow().contains(&instance)
-            {
+            .retain(|told| stopped.iter().any(|app| app.instance == *told));
+        for app in &stopped {
+            let instance = app.instance;
+            if Some(instance) == session_app || self.stops_told.borrow().contains(&instance) {
                 continue;
             }
             self.stops_told.borrow_mut().push(instance);
@@ -353,7 +356,7 @@ impl Root {
                 was
             };
             if !killed {
-                self.toast_stopped(&app.name().unwrap_or_else(|| app.app()), &why);
+                self.toast_stopped(&app.name, &app.why);
             }
         }
         let listed = apps_listed(&self.embedding.borrow());

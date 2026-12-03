@@ -33,7 +33,8 @@
 //! It shows its host's screen lock (`host.lock`): while the session is locked, a lock screen
 //! (`LOCK_LAYER`, drawn with beui on `LOCK_SURFACE`) over everything, toasts hidden, which takes
 //! the focus for its password field and gives it back once unlocked; it intercepts none of its
-//! own keys then, only the F5 test fixture (`UNLOCKS_TWICE`).
+//! own keys then, only the F5 test fixture (`UNLOCKS_TWICE`). F7 (`DESCRIBES_AN_INVALID_TREE`)
+//! makes it describe its window in an update to its tree that is not one, which stops it.
 //! Its field hands what was typed to the host to check (`host.unlock`), cleared as it does, and
 //! shows why the host refused it. F4 (`LOCKS_SESSION`) asks the host to lock the session.
 //! A frame at `CLOSES` lets go of the app, which stops it. The window's input is routed by the
@@ -211,6 +212,11 @@ pub const LOCK_SURFACE: u32 = 8;
 /// and start it for a local account in `STACK_ORGANIZATION`, which it holds from then on:
 /// intercepted wherever the focus is.
 pub const STARTS_STACK: Key = Key::F6;
+
+/// A key that makes the root describe its window, on its next frame, in an update to its tree
+/// that is not one (it lists a child twice), as a root gone wrong might: the host stops the root
+/// for it. Intercepted wherever the focus is.
+pub const DESCRIBES_AN_INVALID_TREE: Key = Key::F7;
 
 /// The block stack's instance as a staged app (crates/be-host-stack-instance).
 pub const STACK_APP: &str = "be3.stack";

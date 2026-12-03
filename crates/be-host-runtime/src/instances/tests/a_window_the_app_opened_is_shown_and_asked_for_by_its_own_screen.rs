@@ -47,7 +47,8 @@ fn a_window_the_app_opened_is_shown_and_asked_for_by_its_own_screen() {
         laid_view: None,
         backdrop: None,
     };
-    instances.set_frame_reports(vec![report.clone()]);
+    instances.set_frame_reports(vec![report.clone()])
+        .expect("the reports describe trees");
     assert_eq!(
         instances.frame_report(INSTANCE, window),
         Some(&report),

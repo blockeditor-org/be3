@@ -233,20 +233,27 @@ struct RootShell {
 }
 
 /// Takes in what the root's frame said of its tree (`frame-done.accessibility`), which the
-/// host frame grafts once its passes are done (`publish_tree`).
-fn take_tree(graft: &mut be_sdk_app_host::accessibility::Graft, tree: Option<&[u8]>) {
+/// host frame grafts once its passes are done (`publish_tree`). A tree AccessKit would reject
+/// is refused, and stops the root, as any of its failures does.
+fn take_tree(
+    graft: &mut be_sdk_app_host::accessibility::Graft,
+    tree: Option<&[u8]>,
+) -> Result<(), String> {
     if let Some(tree) = tree.and_then(be_sdk_api::ops::decode::<be_sdk_api::accesskit::TreeUpdate>)
     {
-        graft.update(tree);
+        graft.update(tree).map_err(|invalid| {
+            format!("it described its window in an accessibility tree that is not one: {invalid}")
+        })?;
     }
+    Ok(())
 }
 
 /// Grafts the root's tree, as its frames described it (`take_tree`), under the window's, where
 /// the root is drawn (`area`), as be-host grafts an app's screen: once a host frame, however
 /// many times it drew the root, as a document is one fragment of the window's tree and one
-/// published twice would list its root twice, a duplicate child accesskit rejects. Actions taken on its
-/// nodes (a screen reader's, drive's `a11y`) come back in the root's ids, for the root to do
-/// (`input.act`).
+/// published twice would list its root twice, a duplicate child accesskit rejects. Actions
+/// taken on its nodes (a screen reader's, drive's `a11y`) come back in the root's ids, for the
+/// root to do (`input.act`).
 ///
 /// Published every frame once the root described itself, whether or not it sent a change, as
 /// be-host publishes its apps' screens (be-host-runtime's `description`): a frame whose tree no
@@ -619,7 +626,10 @@ impl RootShell {
                 Host::deliver(HostWindowId(delivered.surface), input);
             }
         }
-        take_tree(&mut self.tree, done.accessibility.as_deref());
+        if let Err(why) = take_tree(&mut self.tree, done.accessibility.as_deref()) {
+            self.stopped(&why);
+            return None;
+        }
         clipboard(context, root, &self.pasted);
         serve_editors(&mut self.core, root, &mut self.editors);
         for (id, data) in std::mem::take(&mut self.editors.artifact_applies) {

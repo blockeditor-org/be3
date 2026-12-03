@@ -565,7 +565,9 @@ fn report_anchored(instances: &mut Instances, layers: Vec<Layer>) {
         .collect();
     instances.keep_anchored(&layout);
     instances.adopt_anchored(&reports, &layout);
-    instances.set_frame_reports(reports);
+    instances
+        .set_frame_reports(reports)
+        .expect("the reports describe no tree");
 }
 
 fn shown_rects(instances: &Instances) -> Vec<Rect> {

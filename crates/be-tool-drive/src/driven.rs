@@ -140,6 +140,17 @@ impl Driven {
         self.close_child()
     }
 
+    /// Waits for the program to exit on its own, as one does once it stopped, and answers its
+    /// log; fails unless it exits within [`CLOSING`].
+    pub fn exits(mut self) -> Result<String, String> {
+        let Some(child) = self.child.take() else {
+            return Err("the program is not running".to_owned());
+        };
+        launch::wait_for_end(child, CLOSING)
+            .map_err(|error| format!("{error}\n\n{}", self.log_report()))?;
+        Ok(std::fs::read_to_string(&self.log).unwrap_or_default())
+    }
+
     fn close_child(&mut self) -> Result<(), String> {
         let Some(child) = self.child.take() else {
             return Ok(());

@@ -632,6 +632,15 @@ impl HostTest {
         );
     }
 
+    /// Waits for the host to exit on its own, as it does once its root stopped, and answers
+    /// its log, which says why.
+    pub fn stops(mut self) -> String {
+        self.steps.push("(the host exits)".to_owned());
+        let host = self.host.take().expect("the host is still open");
+        host.exits()
+            .unwrap_or_else(|error| panic!("the host did not exit: {error}"))
+    }
+
     fn paint(&mut self) -> Snapshot {
         self.paint_as(true)
     }

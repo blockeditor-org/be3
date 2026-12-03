@@ -92,7 +92,8 @@ fn described() -> Views {
         tree: Some(Tree::new(NodeId(1))),
         tree_id: TreeId::ROOT,
         focus: NodeId(2),
-    });
+    })
+    .expect("the update is a tree");
     Views {
         graft,
         actions: vec!["save".into()],
