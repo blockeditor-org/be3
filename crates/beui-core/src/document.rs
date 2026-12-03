@@ -116,8 +116,6 @@ pub struct Document {
     laid_out_again: bool,
     measurements: crate::measurements::Measurements,
     layout_parent: Option<NodeId>,
-    placed_children: NodeMap<Vec<NodeId>>,
-    placing: Vec<NodeId>,
     pub interact_bounds: NodeMap<Rect>,
     pub interact_bounds_version: Option<u64>,
     pub placed_pass: NodeMap<u64>,
@@ -162,20 +160,12 @@ pub struct Document {
     pub work: WorkCounters,
     flashes: Option<Rc<dyn crate::paint_tools::PaintFlashes>>,
     damage: Damage,
-    painters: NodeMap<Placing>,
+    placements: crate::placements::Placements,
     preferences: crate::preferences::DocumentPreferences,
     out_of_bounds: Option<Vec<(WindowId, String)>>,
     animations: Rc<Cell<usize>>,
     pub(crate) windows: crate::window::hosted::Windows,
     pub(crate) escapes: crate::escape::Escapes,
-}
-
-#[derive(Clone, Copy)]
-struct Placing {
-    given: PainterState,
-    own: PainterState,
-    sight: Sight,
-    culled: bool,
 }
 
 /// The nodes an open overlay lies within, as of a layout pass.
@@ -313,8 +303,6 @@ impl Document {
             laid_out_again: false,
             measurements: Default::default(),
             layout_parent: None,
-            placed_children: NodeMap::default(),
-            placing: Vec::new(),
             interact_bounds: NodeMap::default(),
             interact_bounds_version: None,
             placed_pass: NodeMap::default(),
@@ -355,7 +343,7 @@ impl Document {
             work: WorkCounters::default(),
             flashes: None,
             damage: Damage::default(),
-            painters: NodeMap::default(),
+            placements: Default::default(),
             preferences: crate::preferences::DocumentPreferences::new(),
             out_of_bounds: None,
             animations: Rc::default(),
@@ -1130,7 +1118,7 @@ impl Document {
         self.measured_text.remove(&id);
         self.measurements.forget(id);
         self.components.forget(id);
-        self.placed_children.remove(&id);
+        self.placements.forget_children(id);
         self.placed_pass.remove(&id);
         self.press_claimants.remove(&id);
         self.raised.remove(&id);
@@ -2158,7 +2146,7 @@ impl Document {
     pub fn enter_layout(&mut self, id: NodeId) -> LayoutFrame {
         let frame = LayoutFrame {
             parent: self.layout_parent,
-            base: self.placing.len(),
+            base: self.placements.base(),
         };
         self.layout_parent = Some(id);
         frame
@@ -2167,13 +2155,13 @@ impl Document {
     pub fn leave_layout(&mut self, id: NodeId, frame: LayoutFrame, out: &Rects) {
         self.layout_parent = frame.parent;
         let mut dropped = Vec::new();
-        for child in self.dropped_children(id, frame.base) {
+        for child in self.placements.dropped_children(id, frame.base) {
             self.drop_placement(child, out, &mut dropped);
         }
         for node in dropped {
             self.release_placement(node);
         }
-        self.placing.truncate(frame.base);
+        self.placements.end(frame.base);
     }
 
     fn release_placement(&mut self, id: NodeId) {
@@ -2185,34 +2173,16 @@ impl Document {
         self.arena.put_back(id, element);
     }
 
-    fn dropped_children(&mut self, id: NodeId, base: usize) -> Vec<NodeId> {
-        let placed = &self.placing[base..];
-        let dropped: Vec<NodeId> = match self.placed_children.get(&id) {
-            Some(held) if held.as_slice() == placed => return Vec::new(),
-            Some(held) => {
-                let kept: HashSet<NodeId> = placed.iter().copied().collect();
-                held.iter()
-                    .copied()
-                    .filter(|child| !kept.contains(child))
-                    .collect()
-            }
-            None => Vec::new(),
-        };
-        let replacement = self.placing[base..].to_vec();
-        self.placed_children.insert(id, replacement);
-        dropped
-    }
-
     fn drop_placement(&mut self, id: NodeId, out: &Rects, dropped: &mut Vec<NodeId>) {
         if self.reached_pass.get(&id) == Some(&self.layout_pass) {
             return;
         }
-        self.painters.remove(&id);
+        let children = self.placements.drop(id);
         if out.remove(&id).is_some() {
             self.accessibility_tree.get_mut().mark(id, &self.arena);
         }
         dropped.push(id);
-        for child in self.placed_children.remove(&id).unwrap_or_default() {
+        for child in children {
             self.drop_placement(child, out, dropped);
         }
     }
@@ -2263,11 +2233,11 @@ impl Document {
     }
 
     pub(crate) fn forget_placing(&mut self) {
-        self.placing.clear();
+        self.placements.clear();
     }
 
     pub fn note_placed(&mut self, id: NodeId) {
-        self.placing.push(id);
+        self.placements.note_placed(id);
         self.reached_pass.insert(id, self.layout_pass);
     }
 
@@ -2375,14 +2345,14 @@ impl Document {
                 placed.space == given.space && placed.rect.size() == rect.size()
             })
             && self
-                .painters
-                .get(&id)
+                .placements
+                .get(id)
                 .is_some_and(|held| held.own.settles(own) && held.sight.holds(held.own, own))
-            && self.placed_children.contains_key(&id);
+            && self.placements.placed_children(id);
         if !reusable {
             return false;
         }
-        if let Some(held) = self.painters.get_mut(&id) {
+        if let Some(held) = self.placements.get_mut(id) {
             held.given = given;
             held.own = own;
         }
@@ -2427,7 +2397,7 @@ impl Document {
             self.arena.note_relaid(id);
         }
         self.placed_pass.insert(id, self.layout_pass);
-        let held = Placing {
+        let held = crate::placements::Placing {
             given,
             own,
             sight: match culled {
@@ -2437,7 +2407,7 @@ impl Document {
             culled,
         };
         let previous_held = self
-            .painters
+            .placements
             .insert(id, held)
             .map(|held| (held.given.clip, held.culled));
         if previous != Some(placed) || previous_held.map(|(_, was)| was) != Some(culled) {
@@ -2456,11 +2426,7 @@ impl Document {
         }
         if culled {
             let mut dropped = Vec::new();
-            for child in self
-                .placed_children
-                .insert(id, Vec::new())
-                .unwrap_or_default()
-            {
+            for child in self.placements.replace_children(id, Vec::new()) {
                 self.drop_placement(child, out, &mut dropped);
             }
             if previous_held.is_none_or(|(_, was)| !was) {
@@ -2473,7 +2439,7 @@ impl Document {
     }
 
     pub fn is_culled(&self, id: NodeId) -> bool {
-        self.painters.get(&id).is_some_and(|held| held.culled)
+        self.placements.get(id).is_some_and(|held| held.culled)
     }
 
     pub fn culls(&mut self, id: NodeId, size: Vec2, own: PainterState) -> bool {
@@ -2561,16 +2527,17 @@ impl Document {
     }
 
     pub fn note_space_reads(&mut self, id: NodeId, reads: bool, base: usize) {
-        let Some(own) = self.painters.get(&id).map(|held| held.own) else {
+        let Some(held) = self.placements.get(id) else {
             return;
         };
-        let mut sight = self.painters[&id].sight.exact(reads);
-        for child in self.placing.get(base..).unwrap_or_default() {
-            if let Some(held) = self.painters.get(child) {
+        let own = held.own;
+        let mut sight = held.sight.exact(reads);
+        for child in self.placements.placed_since(base) {
+            if let Some(held) = self.placements.get(*child) {
                 sight = sight.and(held.sight.beneath(held.own, own));
             }
         }
-        if let Some(held) = self.painters.get_mut(&id) {
+        if let Some(held) = self.placements.get_mut(id) {
             held.sight = sight;
         }
     }
@@ -2781,7 +2748,7 @@ impl Document {
     fn lay_out_tree(&mut self, ctx: &Context, rect: Rect) {
         self.layout_pass = self.layout_pass.wrapping_add(1);
         let rects = Rc::clone(&self.rects);
-        self.placing.clear();
+        self.placements.clear();
         let mut removing = false;
         if let Some(root) = self.root {
             let painter = ctx.window_painter(ctx.drawing_window());
@@ -2796,7 +2763,7 @@ impl Document {
                 })
             });
         }
-        self.placing.clear();
+        self.placements.clear();
         self.canvas_moves_from += self.canvas_moves.len() as u64;
         self.canvas_moves.clear();
         self.anchor_shift = 0.0;
@@ -2866,7 +2833,7 @@ impl Document {
                 continue;
             }
             let (Some(placed), Some(held)) =
-                (rects.placed(&boundary), self.painters.get(&boundary))
+                (rects.placed(&boundary), self.placements.get(boundary).copied())
             else {
                 continue;
             };
@@ -2884,7 +2851,7 @@ impl Document {
             layout::layout(self, &painter, boundary, placed.rect, rects);
             self.swap_window_viewport(held);
             self.layout_parent = None;
-            self.placing.clear();
+            self.placements.clear();
         }
     }
 }
