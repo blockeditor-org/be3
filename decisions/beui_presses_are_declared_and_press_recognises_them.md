@@ -20,8 +20,8 @@ press as its owner sees it: where, the click count, the window, the pen), apart 
 node hears as a listener, whose `press` is none. Natively an owner hears the press go down, each
 move, the release (with `inside` saying whether it ended over the node in the window it began
 in) or a cancel when it loses the press. On the HTML core it hears the press go down, the
-browser's `click` as the release (so a click the browser makes for a screen reader or a
-`<label>` is one too), `pointercancel`, `contextmenu` as a secondary press and `auxclick` as a
+browser's `click` as the release (so a click the browser makes for a screen reader is one
+too), `pointercancel`, `contextmenu` as a secondary press and `auxclick` as a
 middle one.
 
 `unstyled::Press` recognises from that stream, once, for both cores: the press (`on_press`),
