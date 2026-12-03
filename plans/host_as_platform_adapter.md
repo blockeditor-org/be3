@@ -3770,11 +3770,21 @@ Each step lands on its own.
        - 5g4g. The transfers of blocks between containers an editor asks for (delete, move,
          reorder, place, copy, restore), which must land before the switch (5g6). Until then
          the instance drops these commands under `--root`, where be-host does them today.
-         Questions to settle: the transfer state machine (`pending_transfers`, about 400
-         lines of be-host's main.rs) moves into a shared crate, which be-host and the instance
-         run alike; and it opens the source block's editor to edit its children
-         (`ensure_editor`), which in the instance means asking the root to open it, a
-         `be3:stack` watch or call of its own.
+         No editor takes part: a container's content changes through its type
+         (`be_host_stack::change_child`, `replace_with_copy`), which be-host reached through
+         the editor record it opened of the container (`ensure_editor`, `AppEditor`), and the
+         instance reaches as directly, so it asks the root for nothing.
+         - Built, 5g4g1: the state machine moved, unchanged, from be-host's main.rs into
+           be-host-blocks' `transfers` (`Transfers`, with `Restoring`, `restore_to`, the
+           refusals and `SidebarDragSource`), run through a `TransferHost` (be-host's
+           `HostCore`, through its `AppEditor`s).
+         - 5g4g1b: the access gate up front, in both hosts: a source and destination the
+           account may not edit (`be_host_stack::access`, under any simulated), and a Restore
+           of a deleted root it may not, are refused with the notice the type's refusal gives.
+         - 5g4g2: the instance runs it (`RaisedTargets::transfer`, a `TransferHost` over its
+           stack). Open: a command is not scoped to the blocks its editor shows or places, so
+           any editor may move or delete any block the account may edit
+           (guides/apps/host_services.md).
        - 5g4h. The platform's watches and services for the instance's editors. be-host
          publishes what its platform parts know (displays, input devices and keyboard
          layouts, the desktop's windows and programs, Wi-Fi, media, the tray, notifications,

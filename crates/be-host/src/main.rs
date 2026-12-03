@@ -51,12 +51,12 @@ use be_host_runtime::{BlockOpen, EditorAction};
 #[cfg(target_os = "linux")]
 use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
 use be_host_stack::offline_choice;
-use be_sdk_api::{ArtifactAction, BlockCommand, BlockLocation, HostPanel, ShellDialog};
+use be_sdk_api::{ArtifactAction, BlockCommand, HostPanel, ShellDialog};
 use be_sdk_manifest::ShellRequest;
 use beui::native::Document;
-use editors::{
-    AppEditor, ArtifactSettings, EditorRegistry, SidebarDragSource, app::InstanceSource,
-};
+use be_host_blocks::transfers::drag_source;
+pub(crate) use be_host_blocks::transfers::name_of;
+use editors::{AppEditor, ArtifactSettings, EditorRegistry, app::InstanceSource};
 use host_state::{AccountStore, HostStateStore, SavedAccount, ServerLocation};
 use local_settings::SettingsSync;
 use surfaces::SurfaceId;
@@ -669,9 +669,8 @@ struct HostCore {
 
     dynamic_artifact_settings_open: Option<Uuid>,
 
-    pending_transfers: Vec<PendingTransfer>,
-    pending_reorders: Vec<PendingReorder>,
-    pending_copies: Vec<PendingCopy>,
+    /// The transfers of blocks between containers its editors asked for.
+    transfers: be_host_blocks::transfers::Transfers,
     about_open: bool,
     unsent_open: bool,
     discarding_unsent: Option<Uuid>,
@@ -727,60 +726,79 @@ enum PendingDestructiveAction {
     Close,
 }
 
-#[derive(Clone)]
-struct PendingTransfer {
-    child: Uuid,
-    source: Option<SidebarDragSource>,
-    destination: Option<Uuid>,
-    parent_after: Option<BlockParent>,
-    stage: TransferStage,
-    /// Puts a block back in the source a refused move took it out of: refused again, it is not
-    /// reported twice.
-    putting_back: bool,
-    /// What the block is called as it is queued, for a refusal to name: the graph can let it go
-    /// once its source does.
-    name: String,
-    /// Where the block sat in a source block, after which sibling (none: first), as it was
-    /// queued: a block put back after a refusal goes back there when the source keeps an order.
-    was_after: Option<Option<Uuid>>,
-}
+/// be-host runs its transfers through the editors it opens of the containers (`AppEditor`),
+/// which change a container's content through its type.
+impl be_host_blocks::transfers::TransferHost for HostCore {
+    fn block_type_of(&self, block: Uuid) -> Option<Uuid> {
+        HostCore::block_type_of(self, block)
+    }
 
-#[derive(Clone)]
-struct PendingReorder {
-    child: Uuid,
-    parent: Uuid,
-    after: Option<Uuid>,
-    /// What the parent's type answered, once the reorder was sent.
-    answer: Option<be_host_stack::ChildChanged>,
-}
+    fn remember_type(&mut self, block: Uuid, block_type: Uuid) {
+        self.block_types.insert(block, block_type);
+    }
 
-/// A transfer takes a block out of its source, then puts it in its destination, each through
-/// the container's type, which answers whether it made the change.
-#[derive(Clone)]
-enum TransferStage {
-    DeleteSource,
-    DeletingSource(be_host_stack::ChildChanged),
-    AddDestination,
-    AddingDestination(be_host_stack::ChildChanged),
-}
+    fn ensure_container(&mut self, block: Uuid) -> bool {
+        self.ensure_editor(block)
+    }
 
-#[derive(Clone)]
-struct PendingCopy {
-    source: Uuid,
-    container: Uuid,
-    stage: CopyStage,
-}
+    fn add_child(&mut self, container: Uuid, child: Uuid) -> Option<be_host_stack::ChildChanged> {
+        self.with_editor(container, |editor| editor.add_child(child))
+            .flatten()
+    }
 
-#[derive(Clone)]
-enum CopyStage {
-    Duplicate,
-    /// The container's type was asked to put a copy, `copy_id`, in the original's place: the
-    /// stack makes the copy as the type takes it (`be_host_stack::replace_with_copy`), so a
-    /// refusal leaves no copy behind, and the host places it in the container once it answers.
-    Replacing {
-        copy_id: Uuid,
-        answer: be_host_stack::ChildChanged,
-    },
+    fn delete_child(
+        &mut self,
+        container: Uuid,
+        child: Uuid,
+    ) -> Option<be_host_stack::ChildChanged> {
+        self.with_editor(container, |editor| editor.delete_child(child))
+            .flatten()
+    }
+
+    fn reorder_child(
+        &mut self,
+        container: Uuid,
+        child: Uuid,
+        after: Option<Uuid>,
+    ) -> Option<be_host_stack::ChildChanged> {
+        self.with_editor(container, |editor| editor.reorder_child(child, after))
+            .flatten()
+    }
+
+    fn takes_replace(&mut self, container: Uuid) -> Option<bool> {
+        self.with_editor(container, |editor| editor.takes_replace())
+            .flatten()
+    }
+
+    fn copy_in_place(
+        &mut self,
+        container: Uuid,
+        source: Uuid,
+    ) -> Option<(Uuid, be_host_stack::ChildChanged)> {
+        self.with_editor(container, |editor| editor.copy_in_place(source))
+            .flatten()
+    }
+
+    fn unfiled(&self) -> Option<Uuid> {
+        self.stack.root_settings.unfiled()
+    }
+
+    fn set_block_parent(&mut self, block: Uuid, parent: BlockParent) {
+        be_host_stack::set_parent(block, parent);
+    }
+
+    fn show_copy(&mut self, container: Uuid, copy: Uuid, block_type: Uuid) {
+        self.show_block(
+            Some(container),
+            BlockOpen {
+                id: copy,
+                block_type,
+                via: Some(container),
+                editor: None,
+                at: None,
+            },
+        );
+    }
 }
 
 /// Does a `UiCommand` that only the block stack's state does, which `HostCore::command`
@@ -1016,9 +1034,7 @@ impl HostCore {
             editors,
             dynamic_artifact_settings: HashMap::new(),
             dynamic_artifact_settings_open: None,
-            pending_transfers: Vec::new(),
-            pending_reorders: Vec::new(),
-            pending_copies: Vec::new(),
+            transfers: Default::default(),
             about_open: false,
             unsent_open: false,
             discarding_unsent: None,
@@ -1380,9 +1396,9 @@ impl HostCore {
                 self.stack.pending_organization_request.is_some(),
                 "an organization request is pending",
             ),
-            (!self.pending_transfers.is_empty(), "a transfer is pending"),
-            (!self.pending_reorders.is_empty(), "a reorder is pending"),
-            (!self.pending_copies.is_empty(), "a copy is pending"),
+            self.transfers.busy()[0],
+            self.transfers.busy()[1],
+            self.transfers.busy()[2],
             (
                 // Its exporter's answer arrives as an event, which wakes the host for it.
                 self.artifacts
@@ -1478,8 +1494,7 @@ impl HostCore {
     fn account_switched(&mut self) {
         // What it held for the organization open goes, as when another opens.
         self.organization_opened();
-        self.pending_transfers.clear();
-        self.pending_reorders.clear();
+        self.transfers.forget_moves();
         self.about_open = false;
         self.unsent_open = false;
         self.discarding_unsent = None;
@@ -1543,459 +1558,15 @@ impl HostCore {
         true
     }
 
-    fn queue_placement(&mut self, child: Uuid, block_type: Uuid, parent: Uuid, linked: bool) {
-        if refused_offline(parent) {
-            return;
-        }
-        if child == parent
-            || self
-                .pending_transfers
-                .iter()
-                .any(|pending| pending.child == child && pending.destination == Some(parent))
-        {
-            return;
-        }
-        self.block_types.insert(child, block_type);
-        if is_unfiled(parent) {
-            if !linked {
-                be_host_stack::set_parent(child, BlockParent::Block(parent));
-            }
-            return;
-        }
-        if !self.ensure_editor(parent) {
-            return;
-        }
-        if !linked {
-            be_host_stack::placing(child, true);
-        }
-        self.pending_transfers.push(PendingTransfer {
-            child,
-            source: None,
-            destination: Some(parent),
-            parent_after: (!linked).then_some(BlockParent::Block(parent)),
-            stage: TransferStage::AddDestination,
-            putting_back: false,
-            name: name_of(child, "that block"),
-            was_after: None,
-        });
-    }
-
-    fn set_block_parent(&mut self, id: Uuid, parent: BlockParent) {
-        be_host_stack::set_parent(id, parent);
-    }
-
-    fn queue_move(
+    /// Does `act` with its transfers, itself the host that runs them.
+    fn transfer<R>(
         &mut self,
-        child: Uuid,
-        block_type: Uuid,
-        source: SidebarDragSource,
-        destination: Uuid,
-        is_reference: bool,
-    ) {
-        if refused_offline(destination)
-            || matches!(source, SidebarDragSource::Block(source) if refused_offline(source))
-        {
-            return;
-        }
-        if self
-            .pending_transfers
-            .iter()
-            .any(|pending| pending.child == child && pending.destination == Some(destination))
-        {
-            return;
-        }
-        self.block_types.insert(child, block_type);
-        let source_ready = match source {
-            SidebarDragSource::Root | SidebarDragSource::Orphaned | SidebarDragSource::Unfiled => {
-                true
-            }
-            SidebarDragSource::Block(source) => self.ensure_editor(source),
-        };
-        if !source_ready || !(is_unfiled(destination) || self.ensure_editor(destination)) {
-            return;
-        }
-        if source == SidebarDragSource::Orphaned && !is_reference && !is_unfiled(destination) {
-            be_host_stack::placing(child, true);
-        }
-        self.pending_transfers.push(PendingTransfer {
-            child,
-            source: Some(source),
-            destination: Some(destination),
-            parent_after: (!is_reference).then_some(BlockParent::Block(destination)),
-            stage: TransferStage::DeleteSource,
-            putting_back: false,
-            name: name_of(child, "that block"),
-            was_after: match source {
-                SidebarDragSource::Block(source) => sibling_before(source, child),
-                _ => None,
-            },
-        });
-    }
-
-    fn queue_reorder(&mut self, child: Uuid, parent: Uuid, after: Option<Uuid>) {
-        if child == parent || after == Some(child) || refused_offline(parent) {
-            return;
-        }
-        let queued = self.pending_reorders.iter().any(|reorder| {
-            (reorder.child, reorder.parent, reorder.after) == (child, parent, after)
-        });
-        if queued || !self.ensure_editor(parent) {
-            return;
-        }
-        self.pending_reorders.push(PendingReorder {
-            child,
-            parent,
-            after,
-            answer: None,
-        });
-    }
-
-    fn process_pending_reorders(&mut self) {
-        let pending = std::mem::take(&mut self.pending_reorders);
-        for mut reorder in pending {
-            if let Some(answer) = &reorder.answer {
-                match answer.answer() {
-                    None => self.pending_reorders.push(reorder),
-                    Some(false) => refuse_reorder(reorder.parent, reorder.child),
-                    Some(true) => {}
-                }
-                continue;
-            }
-            let moving = self
-                .pending_transfers
-                .iter()
-                .any(|transfer| transfer.child == reorder.child);
-            if !moving {
-                reorder.answer = self
-                    .with_editor(reorder.parent, |editor| {
-                        editor.reorder_child(reorder.child, reorder.after)
-                    })
-                    .flatten();
-            }
-            self.pending_reorders.push(reorder);
-        }
-    }
-
-    fn restore(&mut self, id: Uuid) {
-        let Some(root) = be_host_stack::with_graph(|graph| graph.deleted_root(id)).flatten() else {
-            return;
-        };
-        let Some(node) = be_host_stack::node(root) else {
-            return;
-        };
-        let usable = |parent: Uuid| {
-            be_host_stack::node(parent).is_some_and(|parent| parent.access.can_edit())
-                && be_host_stack::with_graph(|graph| graph.deleted_root(parent).is_none())
-                    .unwrap_or(false)
-        };
-        let addable = |parent: Uuid| {
-            be_host_stack::node(parent)
-                .and_then(|parent| be_host_stack::discovery::block_type(parent.content_type))
-                .is_some_and(|block_type| block_type.children.add)
-        };
-        let restoring = Restoring {
-            parent: node.parent,
-            deleted_from: node.metadata.get(&be_block_content::DELETED_FROM),
-            unfiled: self.stack.root_settings.unfiled(),
-            root_addable: addable(root),
-        };
-        let destination = match restore_to(&restoring, usable, addable) {
-            RestoreTo::Nowhere => return,
-            RestoreTo::Placed(parent) => {
-                self.queue_placement(root, node.content_type, parent, false);
-                return;
-            }
-            RestoreTo::Root => {
-                be_host_stack::set_parent(root, BlockParent::Root);
-                return;
-            }
-            RestoreTo::Unfiled(unfiled) => {
-                be_host_stack::set_parent(root, BlockParent::Block(unfiled));
-                return;
-            }
-            RestoreTo::Into(destination) => destination,
-        };
-        // While the destination's content is not read, as the server says it holds the block.
-        let listed = be_host_stack::node(destination)
-            .and_then(|parent| parent.refers_to(root))
-            .unwrap_or(node.held && node.parent == Some(BlockParent::Block(destination)));
-        match listed {
-            true => be_host_stack::set_parent(root, BlockParent::Block(destination)),
-            false => self.queue_move(
-                root,
-                node.content_type,
-                SidebarDragSource::Orphaned,
-                destination,
-                false,
-            ),
-        }
-    }
-
-    fn queue_delete(&mut self, child: Uuid, block_type: Uuid, source: SidebarDragSource) {
-        if let SidebarDragSource::Block(source) = source
-            && refused_offline(source)
-        {
-            return;
-        }
-        if self.pending_transfers.iter().any(|pending| {
-            pending.child == child
-                && pending.source == Some(source)
-                && pending.destination.is_none()
-        }) {
-            return;
-        }
-        self.block_types.insert(child, block_type);
-        let ready = match source {
-            SidebarDragSource::Root | SidebarDragSource::Orphaned | SidebarDragSource::Unfiled => {
-                true
-            }
-            SidebarDragSource::Block(source) => self.ensure_editor(source),
-        };
-        if !ready {
-            return;
-        }
-        self.pending_transfers.push(PendingTransfer {
-            child,
-            source: Some(source),
-            destination: None,
-            parent_after: None,
-            stage: TransferStage::DeleteSource,
-            putting_back: false,
-            name: name_of(child, "that block"),
-            was_after: None,
-        });
-    }
-
-    fn process_pending_transfers(&mut self) {
-        let pending = std::mem::take(&mut self.pending_transfers);
-        for mut transfer in pending {
-            // The transfer lives only in memory: leaving the source before the destination can
-            // take the block would lose it from both on a restart.
-            if matches!(transfer.stage, TransferStage::DeleteSource)
-                && transfer.destination.is_some_and(|destination| {
-                    !is_unfiled(destination) && be_host_stack::out_of_reach(destination)
-                })
-            {
-                self.pending_transfers.push(transfer);
-                continue;
-            }
-            if matches!(transfer.stage, TransferStage::DeleteSource) {
-                transfer.stage = match transfer.source {
-                    None | Some(SidebarDragSource::Orphaned) => TransferStage::AddDestination,
-                    Some(SidebarDragSource::Unfiled) if transfer.destination.is_some() => {
-                        TransferStage::AddDestination
-                    }
-                    Some(SidebarDragSource::Root | SidebarDragSource::Unfiled) => {
-                        be_host_stack::set_parent(transfer.child, BlockParent::Detached);
-                        TransferStage::AddDestination
-                    }
-                    Some(SidebarDragSource::Block(source)) => {
-                        let deleting = self
-                            .with_editor(source, |editor| editor.delete_child(transfer.child))
-                            .flatten();
-                        let Some(answer) = deleting else {
-                            self.pending_transfers.push(transfer);
-                            continue;
-                        };
-                        TransferStage::DeletingSource(answer)
-                    }
-                };
-            }
-            if let TransferStage::DeletingSource(answer) = &transfer.stage {
-                match answer.answer() {
-                    None => {
-                        self.pending_transfers.push(transfer);
-                        continue;
-                    }
-                    Some(false) => {
-                        self.refused_transfer(transfer, false);
-                        continue;
-                    }
-                    Some(true) => transfer.stage = TransferStage::AddDestination,
-                }
-            }
-            if matches!(transfer.stage, TransferStage::AddDestination)
-                && let Some(destination) = transfer.destination
-                && !is_unfiled(destination)
-            {
-                let adding = self
-                    .with_editor(destination, |editor| editor.add_child(transfer.child))
-                    .flatten();
-                let Some(answer) = adding else {
-                    self.pending_transfers.push(transfer);
-                    continue;
-                };
-                transfer.stage = TransferStage::AddingDestination(answer);
-            }
-            if let TransferStage::AddingDestination(answer) = &transfer.stage {
-                match answer.answer() {
-                    None => {
-                        self.pending_transfers.push(transfer);
-                        continue;
-                    }
-                    Some(false) => {
-                        self.refused_transfer(transfer, true);
-                        continue;
-                    }
-                    Some(true) => {}
-                }
-            }
-
-            // A block put back goes where it sat, when its source keeps an order and still
-            // holds the sibling it followed: adding put it last.
-            if transfer.putting_back
-                && let (Some(after), Some(source)) = (transfer.was_after, transfer.destination)
-                && self.keeps_order(source)
-                && after.is_none_or(|sibling| {
-                    be_host_stack::node(source)
-                        .is_some_and(|node| node.contents().contains(&sibling))
-                })
-            {
-                self.queue_reorder(transfer.child, source, after);
-            }
-            if let Some(parent) = transfer.parent_after {
-                self.set_block_parent(transfer.child, parent);
-            }
-            if !matches!(transfer.parent_after, Some(BlockParent::Block(_))) {
-                be_host_stack::placing(transfer.child, false);
-            }
-        }
-    }
-
-    /// Whether `block`'s type keeps an order of its children (its manifest's
-    /// `children.reorder`).
-    fn keeps_order(&self, block: Uuid) -> bool {
-        self.block_type_of(block)
-            .and_then(be_host_stack::discovery::block_type)
-            .is_some_and(|block_type| block_type.children.reorder)
-    }
-
-    /// A container's type refused a transfer's change: out of its source (`into` false) or into
-    /// its destination. The block goes back where the file tree showed it, its source taking it
-    /// again when it already let it go, and the person is told why.
-    fn refused_transfer(&mut self, transfer: PendingTransfer, into: bool) {
-        be_host_stack::placing(transfer.child, false);
-        if into {
-            match transfer.source {
-                Some(SidebarDragSource::Block(source)) => {
-                    self.pending_transfers.push(PendingTransfer {
-                        child: transfer.child,
-                        source: None,
-                        destination: Some(source),
-                        parent_after: None,
-                        stage: TransferStage::AddDestination,
-                        putting_back: true,
-                        name: transfer.name.clone(),
-                        was_after: transfer.was_after,
-                    });
-                }
-                Some(SidebarDragSource::Root) => {
-                    be_host_stack::set_parent(transfer.child, BlockParent::Root);
-                }
-                Some(SidebarDragSource::Unfiled | SidebarDragSource::Orphaned) | None => {}
-            }
-        }
-        if transfer.putting_back {
-            if let Some(source) = transfer.destination {
-                refuse_put_back(source, &transfer.name);
-            }
-            return;
-        }
-        let container = match (into, transfer.destination, transfer.source) {
-            (true, Some(destination), _) => destination,
-            (false, _, Some(SidebarDragSource::Block(source))) => source,
-            _ => return,
-        };
-        refuse_transfer(container, &transfer.name, into);
-    }
-
-    fn queue_copy(&mut self, source: Uuid, container: Uuid) {
-        if refused_offline(container) {
-            return;
-        }
-        if self
-            .pending_copies
-            .iter()
-            .any(|pending| pending.source == source && pending.container == container)
-        {
-            return;
-        }
-        self.ensure_editor(source);
-        self.ensure_editor(container);
-        self.pending_copies.push(PendingCopy {
-            source,
-            container,
-            stage: CopyStage::Duplicate,
-        });
-    }
-
-    fn process_pending_copies(&mut self) {
-        let pending = std::mem::take(&mut self.pending_copies);
-        for mut copy in pending {
-            if let CopyStage::Duplicate = copy.stage {
-                if !self.ensure_editor(copy.source) || !self.ensure_editor(copy.container) {
-                    self.pending_copies.push(copy);
-                    continue;
-                }
-                match self
-                    .with_editor(copy.container, |editor| editor.takes_replace())
-                    .flatten()
-                {
-                    None => {
-                        self.pending_copies.push(copy);
-                        continue;
-                    }
-                    Some(false) => {
-                        refuse_copy(copy.container);
-                        continue;
-                    }
-                    Some(true) => {}
-                }
-                // The stack makes the copy as the container takes it, before it answers.
-                let replacing = self
-                    .with_editor(copy.container, |editor| editor.copy_in_place(copy.source))
-                    .flatten();
-                let Some((copy_id, answer)) = replacing else {
-                    self.pending_copies.push(copy);
-                    continue;
-                };
-                copy.stage = CopyStage::Replacing { copy_id, answer };
-            }
-            let CopyStage::Replacing { copy_id, answer } = &copy.stage else {
-                unreachable!("copy stage was just set to Replacing")
-            };
-            let copy_id = *copy_id;
-            match answer.answer() {
-                None => {
-                    self.pending_copies.push(copy);
-                    continue;
-                }
-                // Refused before any copy was made: nothing is left behind.
-                Some(false) => {
-                    refuse_copy(copy.container);
-                    continue;
-                }
-                Some(true) => {}
-            }
-            // Made: the copy exists, detached, and goes in the container now. A host stopped
-            // before this leaves it detached, and the container still names it.
-            let made = be_host_stack::node(copy_id).map(|node| node.content_type);
-            let Some(block_type) = made.or_else(|| self.block_type_of(copy.source)) else {
-                self.pending_copies.push(copy);
-                continue;
-            };
-            self.set_block_parent(copy_id, BlockParent::Block(copy.container));
-            self.show_block(
-                Some(copy.container),
-                BlockOpen {
-                    id: copy_id,
-                    block_type,
-                    via: Some(copy.container),
-                    editor: None,
-                    at: None,
-                },
-            );
-        }
+        act: impl FnOnce(&mut be_host_blocks::transfers::Transfers, &mut Self) -> R,
+    ) -> R {
+        let mut transfers = std::mem::take(&mut self.transfers);
+        let done = act(&mut transfers, self);
+        self.transfers = transfers;
+        done
     }
 
     fn editor_access_ceiling(&self, id: Uuid) -> Access {
@@ -2692,28 +2263,37 @@ impl HostCore {
                 }
             }
             BlockCommand::Unlink { container } => {
-                self.queue_copy(id, Uuid::from_bytes(container));
+                self.transfer(|transfers, host| {
+                    transfers.queue_copy(host, id, Uuid::from_bytes(container))
+                });
             }
             BlockCommand::Artifact { action } => self.act_on_artifact(id, action),
             BlockCommand::Delete { block_type, source } => {
-                self.queue_delete(id, Uuid::from_bytes(block_type), drag_source(source))
+                self.transfer(|transfers, host| {
+                    transfers.queue_delete(host, id, Uuid::from_bytes(block_type), drag_source(source))
+                })
             }
             BlockCommand::Move {
                 block_type,
                 source,
                 destination,
                 is_reference,
-            } => self.queue_move(
-                id,
-                Uuid::from_bytes(block_type),
-                drag_source(source),
-                Uuid::from_bytes(destination),
-                is_reference,
-            ),
+            } => self.transfer(|transfers, host| {
+                transfers.queue_move(
+                    host,
+                    id,
+                    Uuid::from_bytes(block_type),
+                    drag_source(source),
+                    Uuid::from_bytes(destination),
+                    is_reference,
+                )
+            }),
             BlockCommand::Reorder { parent, after } => {
-                self.queue_reorder(id, Uuid::from_bytes(parent), after.map(Uuid::from_bytes))
+                self.transfer(|transfers, host| {
+                    transfers.queue_reorder(host, id, Uuid::from_bytes(parent), after.map(Uuid::from_bytes))
+                })
             }
-            BlockCommand::Restore => self.restore(id),
+            BlockCommand::Restore => self.transfer(|transfers, host| transfers.restore(host, id)),
             // The runtime answers them for a host component and a Join member
             // (`Instances::act_on`).
             BlockCommand::TellMember(_) | BlockCommand::TellHost(_) => {}
@@ -2721,12 +2301,15 @@ impl HostCore {
                 block_type,
                 parent,
                 linked,
-            } => self.queue_placement(
-                id,
-                Uuid::from_bytes(block_type),
-                Uuid::from_bytes(parent),
-                linked,
-            ),
+            } => self.transfer(|transfers, host| {
+                transfers.queue_placement(
+                    host,
+                    id,
+                    Uuid::from_bytes(block_type),
+                    Uuid::from_bytes(parent),
+                    linked,
+                )
+            }),
         }
     }
 
@@ -2946,9 +2529,7 @@ impl HostCore {
             },
             changes.graph,
         );
-        self.process_pending_transfers();
-        self.process_pending_reorders();
-        self.process_pending_copies();
+        self.transfer(|transfers, host| transfers.step(host));
         match self.under_root {
             #[cfg(not(target_os = "android"))]
             // Once the stack lists it: before, the root could not open it.
@@ -3585,146 +3166,6 @@ fn discard_view(action: &PendingDestructiveAction) -> ui::DiscardView {
 }
 
 use be_host_blocks::artifacts::artifact_of;
-
-/// What Restore knows of a deleted block: where it was, and what it was deleted from when its
-/// parent no longer says (`DELETED_FROM`).
-struct Restoring {
-    parent: Option<BlockParent>,
-    deleted_from: Option<be_block_content::DeletedFrom>,
-    /// The account's Unfiled, once the graph has it at the root.
-    unfiled: Option<Uuid>,
-    /// Whether the block itself may stand at the root (a workspace).
-    root_addable: bool,
-}
-
-#[derive(Debug, PartialEq)]
-enum RestoreTo {
-    /// Its parent still holds it in place: list it there again.
-    Placed(Uuid),
-    Root,
-    /// Into the account's Unfiled, which lists nothing, so setting the parent is enough.
-    Unfiled(Uuid),
-    /// Into a block that must list it.
-    Into(Uuid),
-    Nowhere,
-}
-
-/// Where Restore puts a deleted block back: where it was deleted from when that still takes
-/// it, else into the account's Unfiled.
-fn restore_to(
-    restoring: &Restoring,
-    usable: impl Fn(Uuid) -> bool,
-    addable: impl Fn(Uuid) -> bool,
-) -> RestoreTo {
-    if let Some(BlockParent::Block(parent)) = restoring.parent
-        && usable(parent)
-        && addable(parent)
-    {
-        return RestoreTo::Placed(parent);
-    }
-    let from = match restoring.parent {
-        Some(BlockParent::Block(parent)) => Some(be_block_content::DeletedFrom::Block(parent)),
-        _ => restoring.deleted_from,
-    };
-    match from {
-        Some(be_block_content::DeletedFrom::Block(parent))
-            if restoring.unfiled == Some(parent) && usable(parent) =>
-        {
-            RestoreTo::Unfiled(parent)
-        }
-        Some(be_block_content::DeletedFrom::Root) if restoring.root_addable => RestoreTo::Root,
-        Some(be_block_content::DeletedFrom::Block(parent)) if usable(parent) && addable(parent) => {
-            RestoreTo::Into(parent)
-        }
-        Some(be_block_content::DeletedFrom::Root | be_block_content::DeletedFrom::Block(_))
-        | None => restoring
-            .unfiled
-            .map_or(RestoreTo::Nowhere, RestoreTo::Unfiled),
-    }
-}
-
-/// Whether `block` is an account's Unfiled, which lists nothing: a block goes into it by its
-/// parent alone.
-fn is_unfiled(block: Uuid) -> bool {
-    be_host_stack::node(block).is_some_and(|node| node.unfiled())
-}
-
-/// Says that `container` keeps linking to the block an unlink would have copied: its type
-/// cannot put a copy in the block's place, or the container can't be changed right now.
-fn name_of(block: Uuid, otherwise: &str) -> String {
-    be_host_stack::node(block)
-        .and_then(|node| node.metadata.name())
-        .unwrap_or_else(|| otherwise.to_owned())
-}
-
-/// A container's type refused to let the block called `child` out (`into` false) or to take it
-/// in.
-fn refuse_transfer(container: Uuid, child: &str, into: bool) {
-    let container = name_of(container, "That block");
-    notices::refuse(match into {
-        true => format!("{container} can't hold {child}, so it stays where it was."),
-        false => format!("{container} can't let go of {child}, so it stays where it was."),
-    });
-}
-
-/// The sibling `child` follows in `container`'s content (none: it is first), or none when the
-/// container does not hold it.
-fn sibling_before(container: Uuid, child: Uuid) -> Option<Option<Uuid>> {
-    let contents = be_host_stack::node(container)?.contents();
-    let at = contents.iter().position(|held| *held == child)?;
-    Some(at.checked_sub(1).map(|before| contents[before]))
-}
-
-/// A source that let a block go refused to take it back after its destination refused it.
-fn refuse_put_back(source: Uuid, child: &str) {
-    let source = name_of(source, "Its folder");
-    notices::refuse(format!("{source} couldn't take {child} back either."));
-}
-
-/// A container's type refused to put `child` somewhere else in its order.
-fn refuse_reorder(container: Uuid, child: Uuid) {
-    let (container, child) = (
-        name_of(container, "That block"),
-        name_of(child, "that block"),
-    );
-    notices::refuse(format!(
-        "{container} can't move {child} within it, so it stays where it was."
-    ));
-}
-
-fn refuse_copy(container: Uuid) {
-    let name = name_of(container, "That block");
-    notices::refuse(format!(
-        "{name} can't take its own copy of that block, so it still links to the original."
-    ));
-}
-
-/// Offline, a block goes into, out of or along a container by changing the container's content,
-/// which this device must hold: refuses, saying why, when it holds none
-/// (`be_host_stack::out_of_reach`).
-fn refused_offline(container: Uuid) -> bool {
-    if is_unfiled(container) || !be_host_stack::out_of_reach(container) {
-        return false;
-    }
-    let name = be_host_stack::node(container)
-        .and_then(|node| node.metadata.name())
-        .unwrap_or_else(|| "That folder".to_owned());
-    notices::refuse(format!(
-        "{name} hasn't been opened on this device, so it can't be changed while you're offline. \
-         Try again once you're back online."
-    ));
-    true
-}
-
-fn drag_source(location: BlockLocation) -> SidebarDragSource {
-    match location {
-        BlockLocation::Root => SidebarDragSource::Root,
-        BlockLocation::Detached => SidebarDragSource::Orphaned,
-        BlockLocation::Unfiled => SidebarDragSource::Unfiled,
-        BlockLocation::Block(id) if is_unfiled(Uuid::from_bytes(id)) => SidebarDragSource::Unfiled,
-        BlockLocation::Block(id) => SidebarDragSource::Block(Uuid::from_bytes(id)),
-    }
-}
 
 /// An editor asked to leave `block`: the dialog asks about it, unless it already asks about
 /// another, which a second ask never swaps out from under the person.

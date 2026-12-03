@@ -59,7 +59,9 @@ fn a_move_into_a_container_whose_type_refuses_it_puts_the_block_back() {
     core.block_types.insert(child, text);
     core.block_types.insert(notes, text);
 
-    core.queue_move(child, text, SidebarDragSource::Block(folder), notes, false);
+    core.transfer(|transfers, host| {
+        transfers.queue_move(host, child, text, SidebarDragSource::Block(folder), notes, false)
+    });
     settle(&mut core);
 
     assert!(refused("Notes can't hold Child"));
