@@ -53,6 +53,7 @@ pub(crate) fn interactive(
     touch_target: Prop<bool>,
     every_sample: Prop<bool>,
     grabs_pointer: Prop<bool>,
+    takes_wheel: Prop<bool>,
     on_hover_change: Callback<bool>,
     on_hover_move: Callback<PointerPress>,
     on_pointed_change: Callback<bool>,
@@ -171,6 +172,7 @@ pub(crate) fn interactive(
     create_binding(move || {
         let pressing = press_focus.get();
         let (target, grabs) = (touch_target.get(), grabs_pointer.get());
+        let takes_wheel = takes_wheel.get();
         let every = every_sample.get();
         let inhibits = inhibits_shortcuts.get();
         let wheel = forwards_wheel.get();
@@ -181,6 +183,7 @@ pub(crate) fn interactive(
             document.set_interactive_touch_target(interactive, target);
             document.set_interactive_every_sample(interactive, every);
             document.set_interactive_grabs_pointer(interactive, grabs);
+            document.set_interactive_takes_wheel(interactive, takes_wheel);
             document.set_interactive_inhibits_shortcuts(interactive, inhibits);
             document.set_interactive_forwards_wheel(interactive, wheel);
         })

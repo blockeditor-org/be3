@@ -51,6 +51,7 @@ pub(crate) fn interactive(
     touch_target: Prop<bool>,
     every_sample: Prop<bool>,
     grabs_pointer: Prop<bool>,
+    takes_wheel: Prop<bool>,
     on_hover_change: Callback<bool>,
     on_hover_move: Callback<PointerPress>,
     on_pointed_change: Callback<bool>,
@@ -115,6 +116,8 @@ pub(crate) fn interactive(
     bind(every_sample, move |every| held.every_sample.set(every));
     let held = switches.clone();
     bind(grabs_pointer, move |grabs| held.grabs_pointer.set(grabs));
+    let held = switches.clone();
+    bind(takes_wheel, move |takes| held.takes_wheel.set(takes));
     let held = switches.clone();
     bind(pointer_locked, move |locked| {
         held.pointer_locked.set(locked);

@@ -64,6 +64,11 @@ pub fn Interactive(
     #[prop(default = false)]
     every_sample: Prop<bool>,
     #[prop(default = false)] grabs_pointer: Prop<bool>,
+    /// Whether it is offered every wheel over it before anything inside it: `unstyled::Scroll`
+    /// sets it while a wheel gesture is latched to it
+    /// (decisions/beui_wheel_latch_is_unstyled_scrolls.md).
+    #[prop(default = false)]
+    takes_wheel: Prop<bool>,
     on_hover_change: Callback<bool>,
     on_hover_move: Callback<PointerPress>,
     on_pointed_change: Callback<bool>,
@@ -114,6 +119,7 @@ pub fn Interactive(
         touch_target,
         every_sample,
         grabs_pointer,
+        takes_wheel,
         on_hover_change,
         on_hover_move,
         on_pointed_change,

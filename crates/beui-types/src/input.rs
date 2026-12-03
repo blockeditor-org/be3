@@ -18,7 +18,12 @@ pub const DRAG_THRESHOLD: f32 = 4.0;
 /// How long a finger is held still before it is a hold, which a claim that holds takes the
 /// finger at (`FingerClaim::hold`): a secondary press, or a lift.
 pub const LONG_PRESS_DELAY: Duration = Duration::from_millis(500);
+/// How long after its last wheel a wheel gesture stays latched to the scroll that took it
+/// (decisions/beui_wheel_latch_is_unstyled_scrolls.md).
 pub const WHEEL_LATCH_TIMEOUT: Duration = Duration::from_millis(500);
+/// How far, in points, the pointer may move while a wheel gesture stays latched: a finger landing
+/// on a touchpad jitters the pointer this much.
+pub const WHEEL_LATCH_SLOP: f32 = 2.0;
 pub const TOUCH_VELOCITY_WINDOW: f32 = 0.12;
 pub const MAX_TOUCH_VELOCITY: f32 = 4_000.0;
 

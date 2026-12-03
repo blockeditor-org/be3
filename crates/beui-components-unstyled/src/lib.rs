@@ -73,6 +73,7 @@ pub mod tree;
 pub mod treemap;
 pub mod typeahead;
 pub mod value_drag;
+mod wheel_latch;
 mod watched;
 pub mod window;
 
