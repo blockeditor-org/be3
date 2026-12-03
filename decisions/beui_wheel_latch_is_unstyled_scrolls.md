@@ -19,8 +19,12 @@ wheel in another window. A browser's own scroll on the HTML core (one without st
 itself and has no latch of beui's.
 
 **The core's part is `Interactive`'s `takes_wheel`**, a mechanism with no policy: while true, the
-node is offered every wheel over it before anything inside it, and counts as a claim, so no
-embedded editor under it is forwarded the wheel. Natively the outermost such node on the hit path
+node is offered every wheel over it before anything inside it. A wheel it takes, and a gesture's
+start and end while it takes wheels, are forwarded to no embedded editor under it: an editor a
+latched scroll carries under the pointer hears none of the gesture, where the core's old latch
+forwarded it every wheel. A wheel it leaves (turned past the slop) is forwarded and offered as
+any other. Fingers resting on a touchpad keep the latch however long they rest, so their lift
+reaches the scroll they stretched. Natively the outermost such node on the hit path
 is offered it first, then a node taking pinches, then the path, innermost first. On the HTML core
 its wheel listener captures, so it hears the wheel on its way in and stops it when taken. The
 touchpad's fingers lifted with no fling go to the node that takes the wheel under them. The core

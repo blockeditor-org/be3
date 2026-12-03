@@ -1505,18 +1505,12 @@ fn wheel(doc: &mut Document, frame: &Frame, event: PointerEvent, delta: Vec2, fl
     let pos = event.pos;
     let path = hit(doc, frame.rects, event.window, pos, false).path;
     let taker = wheel_taker(doc, &path);
-    let claimed = taker.or_else(|| gesture_claimant(doc, frame.rects, &path, pos));
-    let found = match claimed {
-        Some(_) => None,
-        None => wheel_sink(doc, frame, event.window, pos),
-    };
+    let pinching = gesture_claimant(doc, frame.rects, &path, pos);
     let phase = match event.phase {
         PointerPhase::ScrollStarted => Phase::Began,
         PointerPhase::ScrollEnded { .. } => Phase::Ended,
         _ => Phase::Moved,
     };
-    let sink = forward::gesture(doc, found, pos, phase);
-    doc.pointers.route(sink);
     let (delta, fling) = match event.modifiers.shift && delta.x == 0.0 && fling.x == 0.0 {
         true => (vec2(delta.y, 0.0), vec2(fling.y, 0.0)),
         false => (delta, fling),
@@ -1525,9 +1519,6 @@ fn wheel(doc: &mut Document, frame: &Frame, event: PointerEvent, delta: Vec2, fl
         Vec2::ZERO => fling,
         delta => delta,
     };
-    if along == Vec2::ZERO {
-        return;
-    }
     let held = doc.pointers.wheel_held;
     let gesture = |id: NodeId, unclaimed: bool| {
         let (local, size) = local(frame.rects, id, pos);
@@ -1542,6 +1533,20 @@ fn wheel(doc: &mut Document, frame: &Frame, event: PointerEvent, delta: Vec2, fl
             unclaimed,
         })
     };
+    // The node a gesture is latched to takes the wheel first. While it takes it, and for the
+    // gesture's start and end, which move nothing, nothing under it is forwarded the wheel; a
+    // wheel it leaves is forwarded and offered as any other.
+    let taken = along != Vec2::ZERO && taker.is_some_and(|id| turn(doc, id, gesture(id, false)));
+    let kept = taken || (along == Vec2::ZERO && taker.is_some()) || pinching.is_some();
+    let found = match kept {
+        true => None,
+        false => wheel_sink(doc, frame, event.window, pos),
+    };
+    let sink = forward::gesture(doc, found, pos, phase);
+    doc.pointers.route(sink);
+    if along == Vec2::ZERO || taken {
+        return;
+    }
     let along_path = |unclaimed: bool| {
         for id in path.iter().copied() {
             let node = interactive(doc, id)?;
@@ -1555,10 +1560,8 @@ fn wheel(doc: &mut Document, frame: &Frame, event: PointerEvent, delta: Vec2, fl
         }
         None
     };
-    let pinching = gesture_claimant(doc, frame.rects, &path, pos);
-    let _ = taker
+    let _ = pinching
         .filter(|id| turn(doc, *id, gesture(*id, false)))
-        .or_else(|| pinching.filter(|id| turn(doc, *id, gesture(*id, false))))
         .or_else(|| along_path(false))
         .or_else(|| along_path(true));
 }

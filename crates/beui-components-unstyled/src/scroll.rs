@@ -503,13 +503,17 @@ fn chaining(
             return false;
         }
         let taken = wheel.call(input);
-        // A wheel that moves it, or fingers set down on a touchpad, latch the gesture to it.
+        // A wheel that moves it, or fingers set down on a touchpad, latch the gesture to it; a
+        // lift of the fingers keeps it latched a while longer.
         if taken
             && let WheelInput::Scroll(gesture) = input
-            && (gesture.held || gesture.delta != Vec2::ZERO || gesture.fling != Vec2::ZERO)
             && let Some(latch) = motion.value().latch
+            && (gesture.held
+                || gesture.delta != Vec2::ZERO
+                || gesture.fling != Vec2::ZERO
+                || latch.held())
         {
-            latch.latch(gesture.pos);
+            latch.latch(gesture.pos, gesture.held);
         }
         taken
     })
