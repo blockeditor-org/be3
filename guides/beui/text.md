@@ -23,7 +23,7 @@ A `Phrase` (`beui::text::Phrase`) is the same runs as a value, for a prop that t
 
 ### Wrapping
 
-Every wrapped text on the native core breaks lines by one rule, in `Builder::breakpoint` (`beui-core/src/rich.rs`), deliberately not the usual "last word that fits". The *break zone* is the last `BREAK_ZONE_EMS` (6) ems of a line's width, in the size of the `Text`'s own base font, even where a span inside it is larger. When the rest of a paragraph does not fit, the line breaks at the rightmost break point inside the zone of the best tier that has one:
+Every wrapped text on the native core breaks lines by one rule, in `Builder::breakpoint` (`beui-text-layout/src/rich.rs`), deliberately not the usual "last word that fits". The *break zone* is the last `BREAK_ZONE_EMS` (6) ems of a line's width, in the size of the `Text`'s own base font, even where a span inside it is larger. When the rest of a paragraph does not fit, the line breaks at the rightmost break point inside the zone of the best tier that has one:
 
 1. Good: a Unicode line break opportunity (UAX #14, the `unicode-linebreak` crate): after spaces, after a hyphen before a letter, between CJK characters, and so on; also either side of a `Gap`, and the end of a piece that says `break_after`.
 2. Less good: after `/ . _ : , ; ) ] } -` or before `( [ {` inside a word, for code, paths, URLs, and the ids and dates UAX #14 keeps whole because a digit follows the hyphen.
