@@ -1806,7 +1806,7 @@ fn waits_for(view: &HostView) -> Option<Wait> {
         Some(CoreWait::Organization) => Some(Wait::Organization),
         Some(CoreWait::Recovery) => Some(Wait::Recovery),
         Some(CoreWait::Unlock) => Some(Wait::Unlock),
-        None if view.choosing_session => Some(Wait::Session),
+        None if view.stack.choosing_session => Some(Wait::Session),
         None => None,
     }
 }

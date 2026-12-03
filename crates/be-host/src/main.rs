@@ -619,9 +619,6 @@ struct HostCore {
     /// Whether a root guest shows the host in place of its own UI (`--root=APP`): the host
     /// opens no editor of the session's own, which the root embeds (root.rs).
     under_root: bool,
-    /// The block of the session a root shows (`ensure_session`), once there is one.
-    #[cfg(not(target_os = "android"))]
-    root_session: Option<Uuid>,
     /// Whether the organization's blocks are open under a root but the stack does not list the
     /// session's block yet: the host is busy until it does, so the root shows it.
     #[cfg(not(target_os = "android"))]
@@ -1000,8 +997,6 @@ impl HostCore {
             login_session_mode: false,
             desktop: false,
             under_root: false,
-            #[cfg(not(target_os = "android"))]
-            root_session: None,
             #[cfg(not(target_os = "android"))]
             root_session_pending: false,
             #[cfg(not(target_os = "android"))]
@@ -2086,7 +2081,7 @@ impl HostCore {
         if !be_host_stack::access(block).can_join() {
             return Err("the person may neither view nor join the block".to_owned());
         }
-        let shell = match self.root_session == Some(block) {
+        let shell = match self.stack.showing == Some(block) {
             true => self.stack.root_settings.session_editor(block),
             false => None,
         };
@@ -3020,7 +3015,7 @@ impl HostCore {
         // session) leaves it none.
         #[cfg(not(target_os = "android"))]
         {
-            self.root_session = None;
+            self.stack.showing = None;
             self.root_session_pending = false;
         }
         be_host_runtime::poll();
@@ -3136,10 +3131,10 @@ impl HostCore {
             // Once the stack lists it: before, the root could not open it.
             true => {
                 self.hear_artifact_watches();
-                self.root_session = self
+                self.stack.showing = self
                     .ensure_session()
                     .filter(|session| be_host_stack::node(*session).is_some());
-                self.root_session_pending = self.root_session.is_none();
+                self.root_session_pending = self.stack.showing.is_none();
                 // The desktop host runs under the root too (`RootShell`).
                 if self.desktop {
                     Host::frame();

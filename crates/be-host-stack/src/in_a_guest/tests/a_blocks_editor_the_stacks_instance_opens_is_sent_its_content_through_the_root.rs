@@ -84,6 +84,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
     let block = uuid::Uuid::new_v4();
     let config = StartConfig {
         dev_workspace: true,
+        device: be_wasm_stack_api::DeviceClass::Desktop,
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),

@@ -66,7 +66,7 @@ impl be_host_stack::instance::Core for FakeCore {
         be_host_base::notices::dismiss(id);
     }
 
-    fn start(&mut self, _: bool) {}
+    fn start(&mut self, _: bool, _: be_wasm_stack_api::DeviceClass) {}
 
     fn stop(&mut self) {}
 }

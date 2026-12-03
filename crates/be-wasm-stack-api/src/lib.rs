@@ -15,6 +15,7 @@ pub use be_wasm_ops as ops;
 pub mod types {
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
+    use be_wasm_ops::ids::BlockTypeId;
     use be_wasm_ops::ids::OrganizationId;
     use be_wasm_ops::ids::Uuid;
     use be_wasm_schema::Schema;
@@ -693,6 +694,53 @@ pub mod types {
         Code(Password),
     }
 
+    /// A session of the organization: the blocks the person had open, as
+    /// they left them.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SessionRow {
+        pub id: Uuid,
+        pub name: String,
+        /// The type of session it is, which the editor it opens in names.
+        pub session_type: BlockTypeId,
+        /// Whether it is the session the person used last.
+        pub current: bool,
+    }
+
+    /// A type a new session can be, with its name.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SessionKind {
+        pub id: BlockTypeId,
+        pub name: String,
+    }
+
+    /// A profile: which settings this device uses.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ProfileRow {
+        pub id: Uuid,
+        pub name: String,
+        /// Whether this device uses it now.
+        pub current: bool,
+    }
+
+    /// The organization's sessions and this device's profiles.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SessionsArea {
+        /// Whether the sessions and profiles are read yet.
+        pub loaded: bool,
+        /// The organization's sessions, of every type.
+        pub sessions: Vec<SessionRow>,
+        /// The types a new session can be.
+        pub session_kinds: Vec<SessionKind>,
+        /// The type of session this device opens, which a new session is
+        /// unless the person picks another.
+        pub session_type: BlockTypeId,
+        pub profiles: Vec<ProfileRow>,
+    }
+
     /// What the block stack shows the person, a field per area, each the
     /// plain data its area shows; the root words it, and holds what is open
     /// and what is being asked itself. It changes at the rate its slowest
@@ -757,6 +805,17 @@ pub mod types {
         /// The server this build signs in to unless the person names another,
         /// which adding an account offers first.
         pub default_server: Option<DefaultServer>,
+        /// Whether the person is choosing a session of the organization open
+        /// (`choose-session`), which the root shows once the stack waits for
+        /// nothing.
+        pub choosing_session: bool,
+        /// The organization's sessions and this device's profiles, which the
+        /// account's settings at the root keep.
+        pub sessions: SessionsArea,
+        /// The block of the session this device shows, while the
+        /// organization's blocks are open: the root shows its editor
+        /// (`editor-of`), filling the window under its own UI.
+        pub showing: Option<BlockId>,
     }
 
     /// The server a build signs in to unless the person names another.
@@ -866,6 +925,18 @@ pub mod types {
         CancelPairing,
         /// Approve a device's pairing request with the code it shows.
         ApprovePairing(PairingApproval),
+        /// Choose another session of the organization open.
+        ChooseSession,
+        /// Stop choosing a session, back in the one open.
+        CloseSessions,
+        /// Open the session of this id.
+        OpenSession(Uuid),
+        /// Open a new session of this type.
+        NewSession(BlockTypeId),
+        /// Use the profile of this id on this device.
+        UseProfile(Uuid),
+        /// Make a new profile, and use it on this device.
+        NewProfile,
     }
 
     // unsafe(memory)
@@ -1153,6 +1224,18 @@ pub mod stack {
         pub type_module_tag: Option<Hash>,
     }
 
+    /// The kind of device the stack runs on, which a device profile it makes for it takes.
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DeviceClass {
+        #[default]
+        Desktop,
+        Phone,
+        Tablet,
+        /// A tablet with an e-paper display.
+        EpaperTablet,
+    }
+
     /// What a stack starts with.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -1160,6 +1243,8 @@ pub mod stack {
         /// Whether the dev workspace opens (be-host's `--dev-workspace`): a local account named
         /// Dev, added if this device keeps none, opens on its first organization.
         pub dev_workspace: bool,
+        /// The kind of device it runs on.
+        pub device: DeviceClass,
         /// The apps staged on this device.
         pub apps: Vec<StagedApp>,
         /// The build's metadata (be-lib-build-id's `FILE`), if the stack is to know it.
@@ -1334,17 +1419,17 @@ pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
     }))
 }
 
-pub use stack::{StagedApp, StartConfig};
+pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, HeldLayers, Invitation, InvitationRow, InvitationState,
     InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
     Notice, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, PushEndpoint, PushService,
-    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
-    ServerAccount, SetAside, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite,
-    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownNotices, ShownNotification, ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit,
-    ViewSize,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, PushEndpoint,
+    PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState,
+    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks,
+    SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown,
+    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, SigningIn,
+    SyncState, UnlockArea, UnsentEdit, ViewSize,
 };

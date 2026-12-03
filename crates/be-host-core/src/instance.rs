@@ -28,6 +28,10 @@ pub struct InstanceCore {
     pages: Vec<String>,
     /// Whether it runs the block stack for the organization open (`start`, until `stop`).
     running: bool,
+    /// The kind of device it runs on, which a device profile it makes takes (`start`).
+    device: be_block::DeviceClass,
+    /// What the block stack changed since the last `run`.
+    changes: be_host_stack::ChangeWatch,
 }
 
 /// The directory the instance was granted, which the block stack keeps its data in.
@@ -47,6 +51,8 @@ impl InstanceCore {
             secrets: Secrets::default(),
             pages: Vec::new(),
             running: false,
+            device: be_block::DeviceClass::Desktop,
+            changes: be_host_stack::ChangeWatch::new(),
         }))
     }
 
@@ -71,6 +77,7 @@ impl InstanceCore {
             return;
         }
         let state = &mut self.stack;
+        state.showing = None;
         if !state.signed_in {
             be_host_stack::stop();
             return;
@@ -90,6 +97,16 @@ impl InstanceCore {
         if let Some(config) = state.stack_config(DATA.into()) {
             state.publish_open();
             be_host_stack::start(config);
+        }
+        // The session it shows, once the stack lists its block; none while the person chooses
+        // another.
+        state.root_settings.heard(&self.changes.take());
+        if state.choosing_session {
+            state.root_settings.ensure();
+        } else {
+            state.showing = state
+                .ensure_session(self.device)
+                .filter(|session| be_host_stack::node(*session).is_some());
         }
     }
 
@@ -162,8 +179,14 @@ impl Core for InstanceCore {
         self.stack.dismiss_notice(id);
     }
 
-    fn start(&mut self, dev_workspace: bool) {
+    fn start(&mut self, dev_workspace: bool, device: be_wasm_stack_api::DeviceClass) {
         self.running = true;
+        self.device = match device {
+            be_wasm_stack_api::DeviceClass::Desktop => be_block::DeviceClass::Desktop,
+            be_wasm_stack_api::DeviceClass::Phone => be_block::DeviceClass::Phone,
+            be_wasm_stack_api::DeviceClass::Tablet => be_block::DeviceClass::Tablet,
+            be_wasm_stack_api::DeviceClass::EpaperTablet => be_block::DeviceClass::EpaperTablet,
+        };
         self.stack.resume_organization();
         if dev_workspace {
             self.stack.open_dev_workspace(None, None);

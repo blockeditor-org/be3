@@ -291,7 +291,7 @@ impl Root {
         // A session shows once nothing is waited for and one is chosen (`settle_session`).
         let shown = {
             let core = self.core.borrow();
-            waits_for(&core).is_none() && core.showing.is_some()
+            waits_for(&core).is_none() && core.stack.showing.is_some()
         };
         let row = |id: &str, title: &str, glyph, enabled: bool, run: Run| Row {
             item: PaletteItem {

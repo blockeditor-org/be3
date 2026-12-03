@@ -11,15 +11,12 @@
 
 use be_wasm_root_api::{
     AboutHost, CoreCommand, CoreFailure, CoreSecret, DiscardReason, HostCommand, HostView,
-    HostedBlock, ProfileRow, SecretCommand, SessionKind, SessionRow, SessionsArea, SettingsBlocks,
-    SettingsKind,
+    HostedBlock, SecretCommand, SettingsBlocks, SettingsKind,
 };
 use be_wasm_root_host::Root;
 use uuid::Uuid;
 
 use be_host_core::secrets::Secrets;
-
-use be_host_core::root_settings;
 
 use crate::{HostCore, PendingDestructiveAction, ui};
 
@@ -113,12 +110,6 @@ fn host_command(command: HostCommand) -> Vec<ui::UiCommand> {
     let id = Uuid::from_bytes;
     match command {
         HostCommand::CycleTheme => vec![Ui::CycleTheme],
-        HostCommand::ChooseSession => vec![Ui::SwitchSession],
-        HostCommand::CloseSessions => vec![Ui::CloseSessions],
-        HostCommand::OpenSession(session) => vec![Ui::OpenSession(id(session))],
-        HostCommand::NewSession(kind) => vec![Ui::OpenNewSession(id(kind))],
-        HostCommand::UseProfile(profile) => vec![Ui::UseProfile(id(profile))],
-        HostCommand::NewProfile => vec![Ui::NewProfile],
         HostCommand::SwitchOrganization => vec![Ui::SwitchOrganization],
         HostCommand::ConfirmDiscard => vec![Ui::Discard],
         HostCommand::CancelDiscard => vec![Ui::CancelDiscard],
@@ -142,41 +133,6 @@ fn view(core: &HostCore) -> HostView {
     HostView {
         generation: 0,
         stack: core.stack.core_view(),
-        choosing_session: core.stack.choosing_session,
-        sessions: SessionsArea {
-            loaded: core.stack.root_settings.loaded(),
-            sessions: core
-                .stack
-                .root_settings
-                .sessions(core.stack.client, true)
-                .into_iter()
-                .map(|session| SessionRow {
-                    id: session.id.into_bytes(),
-                    name: session.name,
-                    session_type: session.editor.into_bytes(),
-                    current: session.current,
-                })
-                .collect(),
-            session_kinds: root_settings::SESSION_TYPES
-                .iter()
-                .map(|(id, name)| SessionKind {
-                    id: id.into_bytes(),
-                    name: (*name).to_owned(),
-                })
-                .collect(),
-            session_type: core.stack.root_settings.shell().into_bytes(),
-            profiles: core
-                .stack
-                .root_settings
-                .profiles(core.stack.client)
-                .into_iter()
-                .map(|profile| ProfileRow {
-                    id: profile.id.into_bytes(),
-                    name: profile.name,
-                    current: profile.current,
-                })
-                .collect(),
-        },
         discarding: core
             .pending_destructive_action
             .as_ref()
@@ -198,7 +154,6 @@ fn view(core: &HostCore) -> HostView {
                 now: kept.now,
             })
             .collect(),
-        showing: core.root_session.map(Uuid::into_bytes),
         about: AboutHost {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             build: crate::build().to_owned(),

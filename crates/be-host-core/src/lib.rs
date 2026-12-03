@@ -135,6 +135,9 @@ pub struct StackState {
     pub choosing_session: bool,
     /// The device profile just set up for this device, until the host shows it.
     pub set_up_profile: Option<Uuid>,
+    /// The block of the session this device shows, while the organization's blocks are open
+    /// and the stack lists it (`ensure_session`, kept by whoever runs the stack each frame).
+    pub showing: Option<Uuid>,
 }
 
 pub type Account = SavedAccount;
@@ -270,6 +273,7 @@ impl StackState {
             root_settings: root_settings::RootSettings::new(be_block::WORKSPACE_EDITOR),
             choosing_session: false,
             set_up_profile: None,
+            showing: None,
         })
     }
 

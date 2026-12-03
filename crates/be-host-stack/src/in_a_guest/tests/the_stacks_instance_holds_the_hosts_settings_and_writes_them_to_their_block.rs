@@ -112,6 +112,7 @@ fn started(directory: PathBuf) -> Served {
     let mut served = Served::new(directory);
     let config = StartConfig {
         dev_workspace: true,
+        device: be_wasm_stack_api::DeviceClass::Desktop,
         apps: Vec::new(),
         build: None,
         utc_offset: 0,

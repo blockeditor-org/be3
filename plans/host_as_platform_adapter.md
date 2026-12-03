@@ -3632,11 +3632,15 @@ Each step lands on its own.
          be-host's frame. The instance's core steps inside its executor, and a letter posted
          between steps wakes it (`instance::Stack::executor(wake)`). be-sdk-root-testing's root
          adds a local account and opens its organization through the instance.
-       - 5g4b. Sessions and profiles into the stack: `RootSettings` moves to be-host-core;
-         `core-view` gains the sessions, profiles, session kinds, `choosing_session`,
-         `showing` and `discarding`; their `host-command`s (and switching organization with
-         its discard) become `core-command`s; the root's session (`ensure_session`) is the
-         instance's. `host-view` keeps the host's failure, `about` and `can_close`.
+       - 5g4b. Built: sessions and profiles in the stack. `RootSettings` is be-host-core's,
+         held by `StackState` with `choosing_session`, the profile just set up, the client id
+         and `showing`, the session's block once listed (`StackState::ensure_session`, which
+         be-host's frame and `InstanceCore::run` both call). `core-view` gains
+         `choosing_session`, `sessions` and `showing`, and `core-command` the session and
+         profile commands, which `host-view` and `host-command` lose. `start` gains the
+         device's class, which a profile the instance makes for it takes. Switching
+         organization and its discard stay the host's until 5g6, as Close's discard is.
+         be-sdk-root-testing's root waits for the instance to show a session it made.
        - 5g4c. The block reads into `be3:stack`: `block-types`, `find-blocks`, `block-names`,
          the thumbnails and `open-block`.
        - 5g4d. What editors raise (`open-block`, shell dialogs, artifact watches), which the

@@ -16,6 +16,7 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
     let block = uuid::Uuid::new_v4();
     let config = StartConfig {
         dev_workspace: true,
+        device: be_wasm_stack_api::DeviceClass::Desktop,
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),
@@ -27,13 +28,17 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
 
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config.clone());
+    // What the instance made as the organization opened (the account's files, a device
+    // profile, a session) is saved on this device first.
     let saving = stack::saving(&mut served.connection, 0);
-    let first = served.answer(saving);
-    assert!(!first.unsaved, "nothing is unsaved yet, got {first:?}");
-    assert_eq!(
-        first.sync,
-        SyncState::Saved,
-        "a local account is saved on this device"
+    let mut first = served.answer(saving);
+    while first.unsaved {
+        let saving = stack::saving(&mut served.connection, first.generation);
+        first = served.answer(saving);
+    }
+    assert!(
+        matches!(first.sync, SyncState::Saved | SyncState::Syncing),
+        "a local account, which has no server, is never offline, got {first:?}"
     );
 
     // Watched while the count is made and kept, each watch asked as the last is answered.
