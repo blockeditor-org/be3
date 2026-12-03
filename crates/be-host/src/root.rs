@@ -202,9 +202,10 @@ struct RootShell {
     instance_relay: be_host_blocks::published::InstanceRelay,
     /// How many roots it started, which names the one it runs now.
     roots_started: u64,
-    /// The file dialogs asked for the root that the person closed, by the id the root waits on
-    /// each by, with their answer, which the next frame hands it (`relay_file_dialogs`).
-    file_answers: std::sync::Arc<std::sync::Mutex<Vec<(u64, Vec<u8>)>>>,
+    /// The file dialogs asked for the root that the person closed, each with the root it was
+    /// asked for (`roots_started`) and the id it waits on it by, with their answer, which the
+    /// next frame hands it if it still runs (`relay_file_dialogs`).
+    file_answers: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Vec<u8>)>>>,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
@@ -430,16 +431,21 @@ impl RootShell {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
-        for (id, answer) in answered {
+        // One asked for a root that stopped since is for none: another counts its ids anew.
+        for (_, id, answer) in answered
+            .into_iter()
+            .filter(|(asked_for, _, _)| *asked_for == self.roots_started)
+        {
             root.answer_file(id, answer);
         }
+        let asked_for = self.roots_started;
         for ask in root.take_file_asks() {
             let answers = std::sync::Arc::clone(&self.file_answers);
             let answer = move |answer: Vec<u8>| {
                 answers
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .push((ask.id, answer));
+                    .push((asked_for, ask.id, answer));
                 be_host_base::host::wake();
             };
             let why = "no app the host runs asked for it";
